@@ -11,9 +11,9 @@ import { BOOT } from '../core/quality.js';
 export const BAKED = new URLSearchParams(location.search).get('baked') === '1';
 let index = null, all = null, base = '', trees = null, treesLoad = null;
 
-/** Load the district's chunk index (only with ?baked=1). Without it every builder builds on the device as before. */
+/** Load the district's chunk index (only with ?baked=1 where DecompressionStream exists). Without it every builder builds on the device as before. */
 export async function loadChunkIndex(district) {
-  if (!BAKED || !district.world) return null;
+  if (!BAKED || !district.world || typeof DecompressionStream === 'undefined') return null;
   try {
     const res = await fetchRelease(district.world + 'chunks.json', true);
     all = res.ok ? await res.json() : null;

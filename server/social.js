@@ -7,6 +7,7 @@ import { isVpn } from './vpn.js';
 import { walletOf } from './econ.js';
 import { worthOf } from './save.js';
 import { course } from '../src/activities/races/racerules.js';
+import { chatEvaded } from './offences.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -177,11 +178,15 @@ export async function getMessages(request, env) {
 
 /** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
 export async function postMessage(request, env) {
-  const { accountId: me, vpn } = await requireSession(env, request);
+  const { accountId: me, mute, vpn } = await requireSession(env, request);
+  if (mute === -1 || mute > Date.now()) throw new HttpError(403, 'muted');
   const body = await readJson(request);
   const text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
-  if (hasSlur(text)) throw new HttpError(422, 'not_sent');
+  if (hasSlur(text)) {
+    await chatEvaded(env, {}, me, 'dm', text);
+    throw new HttpError(422, 'not_sent');
+  }
   const myCode = await ensureCode(env, me);
   const them = await byCode(env, body.to);
   if (them.id === me) throw new HttpError(400, 'self');

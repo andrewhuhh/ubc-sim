@@ -4,7 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, PRESENCE, BAN, regionName } from '../../src/net/protocol.js';
 import { BAN_LINES } from '../../src/net/banlines.js';
-import { banAccount } from '../bans.js';
+import { banAccount, muteAccount, liftMute } from '../bans.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
@@ -148,6 +148,60 @@ describe('bans', () => {
     await until(() => bad.closed === BAN.kick);
     await new Promise((r) => setTimeout(r, 100));
     expect(other.feed().find((f) => f.k === 'ban')).toBeUndefined();
+  });
+
+  it('mutes room chat and DMs live and on reconnect, tells only the muted player, and lifts', async () => {
+    const room = 'mutes-live';
+    const loud = await player(room, 'Loud'), ear = await player(room, 'Ear2');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(loud.c.id)?.room === room));
+    const said = () => ear.text.filter((m) => m[1]?.[1] === 'chat').map((m) => m[1][2]);
+    const r = await admin('POST', 'bans', { action: 'mute', code: loud.c.code, ms: 3600000, reason: 'spam' });
+    expect(r.status).toBe(201);
+    expect(r.data.mute.id).toBeGreaterThan(0);
+    loud.ws.send(JSON.stringify([0, ['e', 'chat', 'still here']]));
+    const told = await until(() => loud.text.find((m) => m[1]?.[1] === 'muted'));
+    expect(told[1][2]).toBeGreaterThan(Date.now());
+    expect(said()).not.toContain('still here');
+    expect(ear.text.some((m) => m[1]?.[1] === 'muted')).toBe(false);
+    expect((await loud.c.call('POST', '/api/messages', { body: { to: ear.c.code, body: 'hi' } })).status).toBe(403);
+    expect((await loud.c.call('POST', '/api/session')).status).toBe(200);
+    expect((await socket(loud.c, room)).status).toBe(101);
+    const row = await env.DB.prepare("SELECT kind, actor FROM bans WHERE id = ?").bind(r.data.mute.id).first();
+    expect(row).toEqual({ kind: 'mute', actor: 'key' });
+
+    expect((await admin('POST', 'bans', { action: 'unmute', code: loud.c.code })).data.lifted).toBe(true);
+    loud.ws.send(JSON.stringify([0, ['e', 'chat', 'back again']]));
+    await until(() => said().includes('back again'));
+  });
+
+  it('gives a muted account a muted flag on its next socket, and lifts from server code', async () => {
+    const room = 'mutes-later';
+    const c = await account('Later');
+    const m = await muteAccount(env, c.id, { ms: 3600000, actor: 'auto' });
+    expect(m).toMatchObject({ code: c.code, reason: '' });
+    const ws = (await socket(c, room)).webSocket;
+    ws.accept();
+    const text = [];
+    ws.addEventListener('message', (e) => text.push(JSON.parse(e.data)));
+    await until(() => text.find((x) => x[0] === 'w'));
+    ws.send(JSON.stringify([0, ['h', 'id-later', 'Later', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].some((o) => o.hello)));
+    ws.send(JSON.stringify([0, ['e', 'chat', 'hello']]));
+    await until(() => text.find((x) => x[1]?.[1] === 'muted'));
+    const watcher = await player(room, 'Seen');
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(watcher.c.id)?.room === room));
+    expect(await liftMute(env, c.id)).toBe(true);
+    expect(await runInDurableObject(region(room), (r) => [...r.conns.values()].find((o) => o.account === c.id).mute)).toBe(0);
+  });
+
+  it('re-runs a kick for a banned account and refuses it for others', async () => {
+    const c = await account('Kicky');
+    expect((await admin('POST', 'bans', { action: 'kick', code: c.code })).status).toBe(409);
+    const b = await banAccount(env, c.id, { quiet: true, actor: 'auto' });
+    expect(b.kicked).toBe(true);
+    expect(b.id).toBeGreaterThan(0);
+    expect((await admin('POST', 'bans', { action: 'kick', code: c.code, quiet: true })).data.kicked).toBe(true);
   });
 
   it('lists chat reports with their lines', async () => {

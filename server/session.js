@@ -17,7 +17,8 @@ export async function logout(request, env) {
 }
 
 /**
- * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null.
+ * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null,
+ * and an active mute as `mute`: its end in ms, -1 when permanent, 0 when none.
  * A rotated token still counts for ROTATE_GRACE.
  */
 export async function findSession(env, request, now = Date.now()) {
@@ -25,12 +26,12 @@ export async function findSession(env, request, now = Date.now()) {
   if (!token || token.length > 64) return null;
   const hash = await sha256(token);
   const row = await env.DB.prepare(
-    'SELECT s.token_hash, s.account_id, s.replaced_at, s.vpn, b.id AS ban_id, b.reason AS ban_reason, b.expires_at AS ban_until FROM sessions s ' +
-      'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1) ' +
+    'SELECT s.token_hash, s.account_id, s.replaced_at, s.vpn, b.id, b.kind, b.reason, b.expires_at FROM sessions s ' +
+      'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY kind = \'ban\' DESC, expires_at IS NULL DESC, expires_at DESC LIMIT 1) ' +
       'WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(now, hash, now).first();
   if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id, vpn: !!row.vpn };
+  return { hash: row.token_hash, accountId: row.account_id, ban: row.kind === 'ban' ? banInfo(row) : null, banId: row.kind === 'ban' ? row.id : null, mute: row.kind === 'mute' ? (row.expires_at ?? -1) : 0, vpn: !!row.vpn };
 }
 
 /** A session that may act: signed in and not banned. Every write and socket goes through it. */
@@ -46,11 +47,11 @@ export const banInfo = (row) => ({ until: row.expires_at ?? null, reason: row.re
 
 /** The account's active ban row (bans table), or null. */
 export const activeBan = (env, accountId, now = Date.now()) =>
-  env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(accountId, now).first();
+  env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND kind = 'ban' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(accountId, now).first();
 
 /** An active ban issued within BAN.ipDays from this IP hash, or null: a new guest from it is refused. */
 export const ipBan = (env, hash, now = Date.now()) =>
-  hash ? env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
+  hash ? env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND kind = 'ban' AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
 
 /** The request's IP, salted (IP_SALT, else ADMIN_KEY) and hashed, or null without either. Only bans read it; it is never shown. */
 export async function ipHash(env, request) {
