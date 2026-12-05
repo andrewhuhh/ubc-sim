@@ -34,25 +34,39 @@ export async function settle(work) {
   return r;
 }
 
+/** The backdrop loops' encodings (tools/bake-backdrop.mjs), best first. */
+const LOOPS = [['webm', 'video/webm; codecs="av01.0.08M.08"'], ['mp4', 'video/mp4; codecs="avc1.640028"']];
+
+/** The first loop encoding this device decodes in hardware, or null: a software decode would compete with loading the game. */
+async function loopFormat(portrait) {
+  const video = { width: portrait ? 720 : 1920, height: portrait ? 1280 : 1080, bitrate: portrait ? 9e5 : 1.5e6, framerate: 30 };
+  for (const [ext, contentType] of LOOPS) {
+    const info = await navigator.mediaCapabilities?.decodingInfo({ type: 'file', video: { ...video, contentType } }).catch(() => null);
+    if (info?.supported && info.powerEfficient) return [ext, contentType];
+  }
+  return null;
+}
+
 /**
- * Starts the backdrop's video loop (tools/bake-backdrop.mjs) once its poster has painted, and fades it in over the
- * poster when it plays. Reduced motion and Save-Data keep the poster.
+ * Starts the backdrop's video loop once its poster has painted, and fades it in over the poster when it plays. Reduced
+ * motion, Save-Data and devices without a hardware decoder for either encoding keep the poster.
  */
-function backdropLoop() {
-  const el = document.getElementById('backdrop'), img = el?.querySelector('.bd-pan img');
-  if (!img || !el.dataset.loop || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return;
-  const start = () => requestAnimationFrame(() => {
+async function backdropLoop() {
+  const el = document.getElementById('backdrop'), img = el?.querySelector('.bd-pan img'), src = el?.dataset.loop;
+  if (!img || !src || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return;
+  const format = await loopFormat(src.endsWith('-phone'));
+  if (!format) return;
+  if (!img.complete) await new Promise((r) => img.addEventListener('load', r, { once: true }));
+  requestAnimationFrame(() => {
     const v = document.createElement('video');
     v.muted = v.loop = v.playsInline = v.autoplay = true;
     v.preload = 'metadata';
     v.setAttribute('aria-hidden', 'true');
-    v.innerHTML = '<source src="' + el.dataset.loop + '.webm" type="video/webm; codecs=av01.0.08M.08"><source src="' + el.dataset.loop + '.mp4" type="video/mp4">';
     v.addEventListener('playing', () => v.classList.add('in'), { once: true });
+    v.src = src + '.' + format[0];
     img.after(v);
     v.play().catch(() => v.remove());
   });
-  if (img.complete) start();
-  else img.addEventListener('load', start, { once: true });
 }
 backdropLoop();
 

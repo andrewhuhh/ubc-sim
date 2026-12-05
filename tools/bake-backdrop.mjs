@@ -4,8 +4,8 @@
 // seconds; the clock also runs FADE seconds past it and those frames are faded over the start, so trees, water and
 // people loop too. Per shot and form it writes to assets/backdrop/:
 //   <shot>-<form>.webp   the poster (the loop's first frame): 2560x1440 desktop (and -1920.webp), 1080x1920 phone
-//   <shot>-<form>.mp4    H.264, 1920x1080 / 720x1280 (frames drawn at poster size and scaled down)
-//   <shot>-<form>.webm   AV1, same size
+//   <shot>-<form>.mp4    H.264, 1920x1080 / 720x1280 (frames drawn at poster size and scaled down), about 2.6 / 1.6 MB
+//   <shot>-<form>.webm   AV1, same size, about 2.1 / 1.3 MB
 // node tools/bake-backdrop.mjs [shot ...] [--form desktop|phone] [--gpu] [--fps 30] [--settle 20] [--frames N]
 //   --gpu draws on the machine's GPU instead of SwiftShader. --frames stops early (a quick look, no seam).
 //   BAKE_CHROMIUM=/path/to/chrome uses that browser. Needs ffmpeg with libx264 and libsvtav1, and playwright's chromium.
@@ -27,8 +27,8 @@ const intro = fs.readFileSync(path.join(ROOT, 'src/render/introcam.js'), 'utf8')
 const LOOP = +intro.match(/LOOP = ([\d.]+)/)[1], FADE = 1.5;
 const SHOT_IDS = [...intro.matchAll(/^  (\w+): \{ at:/gm)].map((m) => m[1]);
 const FORMS = {
-  desktop: { draw: [2560, 1440], video: [1920, 1080], small: 1920, crf: [23, 36] },
-  phone: { draw: [1080, 1920], video: [720, 1280], crf: [25, 38] },
+  desktop: { draw: [2560, 1440], video: [1920, 1080], small: 1920, kbps: [1500, 1200] },
+  phone: { draw: [1080, 1920], video: [720, 1280], kbps: [900, 750] },
 };
 const forms = opt('form', null) ? [opt('form')] : Object.keys(FORMS);
 const shots = named.length ? named : SHOT_IDS;
@@ -116,8 +116,11 @@ function encode(shot, form, F, dir, total) {
     : '[0:v]' + scale + ',format=yuv420p[v]';
   const env = { ...process.env, SVT_LOG: '1' };
   const run = (extra) => execFileSync('ffmpeg', [...input, '-filter_complex', filter, '-map', '[v]', '-an', ...extra], { stdio: 'inherit', env });
-  run(['-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(F.crf[0]), '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out + '.mp4']);
-  run(['-c:v', 'libsvtav1', '-preset', '4', '-crf', String(F.crf[1]), '-g', String(FPS * 2), '-pix_fmt', 'yuv420p', out + '.webm']);
+  const [h264, av1] = F.kbps, log = path.join(dir, 'x264');
+  const x264 = ['-c:v', 'libx264', '-preset', 'veryslow', '-b:v', h264 + 'k', '-maxrate', h264 * 1.5 + 'k', '-bufsize', h264 * 2 + 'k', '-passlogfile', log];
+  run([...x264, '-pass', '1', '-f', 'null', os.devNull]);
+  run([...x264, '-pass', '2', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out + '.mp4']);
+  run(['-c:v', 'libsvtav1', '-preset', '4', '-b:v', av1 + 'k', '-svtav1-params', 'rc=1', '-g', String(FPS * 2), '-pix_fmt', 'yuv420p', out + '.webm']);
   const poster = path.join(dir, String(seam ? L : 0).padStart(4, '0') + '.png');
   const still = (file, w) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', poster, ...(w ? ['-vf', 'scale=' + w + ':-1:flags=lanczos'] : []), '-c:v', 'libwebp', '-quality', '80', file], { stdio: 'inherit' });
   still(out + '.webp');
