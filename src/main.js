@@ -1799,11 +1799,11 @@ function setGraphics(g) {
 
 /** Auto's first benchmark, timed on the game's own draws in play: it only stores the tier, for the next load, and nudges when that differs. */
 function benchOnce() {
-  Promise.resolve(world.stream?.done).then(() => frameBench.start());
-  frameBench.result.then((ms) => {
+  Promise.resolve(world.stream?.done).then(() => frameBench.start(QUALITY.tier));
+  frameBench.result.then((r) => {
     const g = graphicsSave();
-    if (ms == null || g.preset !== 'auto' || g.bench) return;
-    const tier = benchTier(ms, QUALITY.tier);
+    if (!r || g.preset !== 'auto' || g.bench) return;
+    const { ms, tier } = r;
     saveGraphics((graphics = { ...g, bench: { tier, ms: Math.round(ms * 10) / 10, at: Date.now() } }));
     graphicsPanel?.sync(graphics);
     if (tier !== QUALITY.tier) graphicsNudge($('gfx-nudge'), TIERS.indexOf(tier) > QUALITY.level, () => { saveSpot(); reloadAt(here()); });

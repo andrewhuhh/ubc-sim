@@ -16,7 +16,7 @@ const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
 const session = connect();
 let picked = null, locked = true;
 
-/** The name the player typed in the shell, or null when they came back with one. */
+/** The name the shell settled on (typed, or the account's), or null when the saved look already had one. */
 export const shellName = () => picked;
 
 /** Keeps an element inert while the page is still loading; main.js calls it for controls it builds. */
@@ -46,7 +46,7 @@ function nameStep() {
   return new Promise((done) => {
     let busy = false;
     session.then(() => {
-      if (!busy && !input.value.trim() && !placeholderName(account.name)) done(null);
+      if (!busy && !input.value.trim() && !placeholderName(account.name)) done(account.name);
     });
     input.addEventListener('input', () => say(''));
     form.addEventListener('submit', async (e) => {
