@@ -15,11 +15,9 @@ export function loaded() {
   document.getElementById('backdrop').classList.add('ready');
 }
 
-/** Fades the backdrop still and its loop out over the live title shot, keeping the title; the loop stops once hidden. */
+/** Fades the backdrop still out over the live title shot, keeping the title. */
 export function reveal() {
-  const el = document.getElementById('backdrop'), v = el?.querySelector('video');
-  el?.classList.add('live');
-  v?.parentElement.addEventListener('transitionend', (e) => e.target === v.parentElement && v.pause());
+  document.getElementById('backdrop')?.classList.add('live');
 }
 
 let files = null;
