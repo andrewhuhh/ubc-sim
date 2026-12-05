@@ -4,7 +4,7 @@
 */
 
 html.touch, body.touch { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-body.touch { position: fixed; inset: 0; --sl: max(var(--ui-s3), env(safe-area-inset-left)); --sr: max(var(--ui-s3), env(safe-area-inset-right)); --st: max(10px, env(safe-area-inset-top)); --sb: max(var(--ui-s3), env(safe-area-inset-bottom)); }
+body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-safe-r); --st: var(--ui-safe-t); --sb: var(--ui-safe-b); }
 body.touch input, body.touch textarea { -webkit-user-select: text; user-select: text; }
 body.touch button, body.touch select, body.touch input { touch-action: manipulation; }
 body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card { touch-action: pan-y; }
@@ -136,7 +136,7 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
 @media (max-width: 600px) {
   #fishbook { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(68vh, 560px); }
   #fishbook { height: min(56vh, 480px); }
-  #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in var(--ui-dur-3) var(--ui-ease-out); }
+  #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: var(--ui-safe-b); animation: sheet-in var(--ui-dur-3) var(--ui-ease-out); }
   #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: var(--ui-s1); margin-top: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-line-soft); }
   #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
   body.book-open #minimap, body.book-open #speedo { transform: none; }
@@ -148,9 +148,9 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
   body.intro .ph-bar, body.intro #credits, body.intro .ph-hand { display: none; }
   body.intro .ph-screen { border-radius: 0; }
   body.intro .ph-device[data-screen="onboard"] .ph-screen { background: none; }
-  body.intro .ph-hero { padding-top: calc(env(safe-area-inset-top) + var(--ui-s7) + var(--ui-s4)); }
-  body.intro .ph-form { padding-bottom: calc(calc(var(--ui-s3) + var(--ui-s0)) + env(safe-area-inset-bottom)); }
-  body.intro .ph-lock { padding: calc(env(safe-area-inset-top) + var(--ui-s7)) var(--ui-s5) calc(env(safe-area-inset-bottom) + var(--ui-s6)); }
+  body.intro .ph-hero { padding-top: calc(var(--ui-safe-t) + var(--ui-s7) + var(--ui-s4)); }
+  body.intro .ph-form { padding-bottom: calc(calc(var(--ui-s3) + var(--ui-s0)) + var(--ui-safe-b)); }
+  body.intro .ph-lock { padding: calc(var(--ui-safe-t) + var(--ui-s7)) var(--ui-s5) calc(var(--ui-safe-b) + var(--ui-s6)); }
 }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 @media (max-height: 500px) and (min-width: 601px) {

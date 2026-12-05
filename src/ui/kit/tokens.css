@@ -254,10 +254,13 @@
   --ui-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ui-ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
 
-  --ui-safe-t: env(safe-area-inset-top, 0px);
-  --ui-safe-r: env(safe-area-inset-right, 0px);
-  --ui-safe-b: env(safe-area-inset-bottom, 0px);
-  --ui-safe-l: env(safe-area-inset-left, 0px);
+  --ui-safe-min-t: 0px;
+  --ui-safe-min-x: 0px;
+  --ui-safe-min-b: 0px;
+  --ui-safe-t: max(env(safe-area-inset-top, 0px), var(--ui-safe-min-t));
+  --ui-safe-r: max(env(safe-area-inset-right, 0px), var(--ui-safe-min-x));
+  --ui-safe-b: max(env(safe-area-inset-bottom, 0px), var(--ui-safe-min-b));
+  --ui-safe-l: max(env(safe-area-inset-left, 0px), var(--ui-safe-min-x));
   --ui-edge: var(--ui-s4);
   --ui-hit-touch: 44px;
   --ui-hit: 32px;
@@ -309,6 +312,9 @@
 }
 @media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); --ui-hud-btn: var(--ui-hit-touch); } }
 @media (max-width: 600px) { :root { --ui-edge: var(--ui-s3); } }
+html.touch { --ui-safe-min-t: var(--ui-s2); --ui-safe-min-x: var(--ui-s3); --ui-safe-min-b: var(--ui-s3); }
+@media (display-mode: fullscreen), (display-mode: standalone) { html.touch { --ui-safe-min-t: calc(var(--ui-s7) - var(--ui-s2)); --ui-safe-min-b: var(--ui-s5); } }
+@media (display-mode: fullscreen) and (orientation: landscape), (display-mode: standalone) and (orientation: landscape) { html.touch { --ui-safe-min-t: var(--ui-s3); --ui-safe-min-x: var(--ui-s5); --ui-safe-min-b: var(--ui-s3); } }
 @media (prefers-reduced-motion: reduce) {
   :root { --ui-dur-1: 0ms; --ui-dur-2: 0ms; --ui-dur-3: 0ms; --ui-dur-4: 0ms; --ui-dur-5: 0ms; }
 }
