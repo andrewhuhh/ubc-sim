@@ -234,8 +234,9 @@ export class Room {
   /**
    * Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab.
    * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
+   * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
    */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true } = {}) {
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [] } = {}) {
     const r = this.ring, n = walls ? r.length / 2 : 0;
     const list = levels ?? this.levels.map((_, i) => i);
     for (const i of list) {
@@ -245,7 +246,7 @@ export class Room {
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = i === 0 ? this.doors.filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
+        const gaps = i === 0 ? [...this.doors, ...open].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 ? w : null });
       }
@@ -294,7 +295,7 @@ export class Room {
     }
     geo.computeVertexNormals();
     this.parts.paint.push(geo);
-    this.ramps.push({ rect, y0, y1, dir });
+    this.ramps.push({ rect, y0, y1, dir, thick });
   }
 
   /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */

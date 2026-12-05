@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { override } from '../templates.js';
 import { registerProps } from '../interior-props.js';
+import { indoorShops } from '../types/shops.js';
 
 // The AMS Student Nest (2015, DIALOG with B+H), from Wikimedia Commons photos of the Agora and the 2022 AMS building
 // directory: a skylit atrium along the west glass wall facing the Knoll, with terraced wooden seating rising from the
@@ -21,6 +22,28 @@ const OUTLETS = [
   [0, ['The Delly', 'Grand Noodle Emporium', 'The Soup Market', 'Flavour Lab', 'INS Market', 'Campus Vision'], ['#c8553d', '#e0a23c', '#3d8b5a', '#7a5aa6', '#2f62b0', '#4aa3c8']],
   [1, ['Blue Chip Cafe', 'TeaDot', 'Thirstyyy', 'Seoul Hotdog', 'Honour Roll', 'RBC'], ['#1f3f8f', '#5aa36b', '#e0663a', '#d23a3a', '#c9a24a', '#2a5ba8']],
 ];
+
+// OSM names for the same counters, and the OSM shops the layout places in rooms of their own.
+const ALIAS = { internationalnewsmarket: 'insmarket' };
+const OWN_ROOM = new Set(['thepit']);
+const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Counter rows: the directory's outlets, then the building's other indoor shops on the Lower Level, then Level 1. */
+function outletRows(b) {
+  const known = OUTLETS.flatMap(([, names]) => names.map(key));
+  const extra = indoorShops(b).filter((it) => {
+    const k = ALIAS[key(it.shop.n)] || key(it.shop.n);
+    return !OWN_ROOM.has(k) && !known.some((n) => n.startsWith(k) || k.startsWith(n));
+  });
+  const rows = OUTLETS.map(([level, names, colors]) => ({ level, s0: -34, list: names.map((n, k) => [n, colors[k]]) }));
+  extra.forEach((it, k) => {
+    const level = k < 4 ? 0 : 1;
+    let row = rows.find((r) => r.level === level && r.s0 > 0);
+    if (!row) rows.push((row = { level, s0: 9.2, list: [] }));
+    row.list.push([it.shop.n, it.look.fascia]);
+  });
+  return rows;
+}
 
 registerProps({
   nestChair: (L, { box }) => {
@@ -144,10 +167,10 @@ override({ id: 426 }, (room, entry) => {
 
   // Food outlets along the east wall on the Lower Level and Level 1.
   const T0 = -23.6, T1 = -19.2;
-  for (const [level, names, colors] of OUTLETS) {
-    const y = room.ly(level), w = 7.2, s0 = -34;
-    names.forEach((name, k) => {
-      const sa = s0 + k * w, sm = sa + w / 2, col = colors[k];
+  for (const { level, s0, list } of outletRows(entry.b)) {
+    const y = room.ly(level), w = 7.2;
+    list.forEach(([name, col], k) => {
+      const sa = s0 + k * w, sm = sa + w / 2;
       room.wall(level, sa, T0, sa, T1 - 0.6, { color: C.wall });
       room.box(sm, T1, y, w - 1.2, 1.05, 0.7, col, { solid: true });
       room.box(sm, T1, y + 1.05, w - 1.1, 0.05, 0.8, '#ece8df');
@@ -159,6 +182,7 @@ override({ id: 426 }, (room, entry) => {
       room.spot('counter', sm, T1 + 0.9, level, { heading: Math.PI, tag: name });
       if (k % 2 === 0) room.light(sm, T1 + 2, level, { power: 0.35, range: 9, color: '#ffdcb0', w: 0.5, d: 0.5 });
     });
+    if (s0 > 0) room.wall(level, s0 + list.length * w, T0, s0 + list.length * w, T1 - 0.6, { color: C.wall });
   }
 
   // The Pit at the south end of the Lower Level: a dark pub behind a wall with one wide door.

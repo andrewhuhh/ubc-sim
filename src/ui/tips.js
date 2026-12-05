@@ -40,7 +40,7 @@ const nudges = {
   parkourline: () => 'Fun mode stays on for the run. Reach each beam of light in order. Press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set.',
   clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
   paintball: () => (TOUCH ? 'Tap the arrows to switch weapons and the knife button to slash.' : 'Press 1, 2 and 3 to switch weapons, ' + K.hint('melee') + ' to slash and ' + K.hint('inspect') + ' to inspect.'),
-  poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Tap Pin' : 'Press ' + K.hint('interact')) + ' to pin it there for a week.',
+  poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Hold Place' : 'Hold the left mouse button') + ' to pin it there for a week.',
   party: () => 'Start a chat line with /p to talk only to your party.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };

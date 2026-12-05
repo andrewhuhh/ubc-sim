@@ -1,24 +1,39 @@
-// Checks that the baked parcel thumbnail sheets (data/thumbs/, made by tools/bake-thumbs.mjs) are current: the index
-// lists every theme with the cells src/ui/parcels/sheetdata.js asks for, each theme's pieces hash as they did at the
-// bake, the code that draws a thumbnail (every module the garment model, the thumbnail renderer and the Parcels view
-// import, and three.js) hashes the same, and each sheet is a WebP of the right size. Rebake with node tools/bake-thumbs.mjs.
+// Checks that the baked thumbnail sheets under data/thumbs/ (made by tools/bake-thumbs.mjs) are current. Each set
+// (SETS) has an index listing its sheets; a sheet is current when its cells are the ones the set's data module lists,
+// the catalog records it draws hash as they did at the bake, the code that draws it (every module its entries import,
+// catalog data aside, and three.js) hashes the same, and its WebP has the right size. Rebake with node
+// tools/bake-thumbs.mjs, which redraws only the stale sheets.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ENTRIES = ['src/player/garments.js', 'src/render/dressroom.js', 'src/ui/parcels/pieceshot.js', 'src/ui/parcels/sheetdata.js'];
+const at = (f) => pathToFileURL(path.join(ROOT, f)).href;
 const DATA = ['src/player/cosmeticdata.js', 'src/player/boxdata.js'];
 const IMPORT = /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/gm;
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
 
-const { PIECE, PATTERNS, SLOTS, THEMES } = await import(pathToFileURL(path.join(ROOT, 'src/player/cosmeticdata.js')).href);
-const { SHEET, sheetKeys } = await import(pathToFileURL(path.join(ROOT, 'src/ui/parcels/sheetdata.js')).href);
+const { PIECE, PATTERNS, SLOTS } = await import(at('src/player/cosmeticdata.js'));
+const parcels = await import(at('src/ui/parcels/sheetdata.js'));
+const tiles = await import(at('src/ui/inventory/tiledata.js'));
+const { itemOf } = await import(at('src/economy/prices.js'));
+const GARMENT = ['src/player/garments.js', 'src/render/dressroom.js', 'src/ui/parcels/pieceshot.js'];
+const pieces = (keys) => JSON.stringify([...new Set(keys.map((k) => k.split(':')[0]))].map((id) => PIECE[id]));
 
-/** The source files a thumbnail depends on (the catalog aside, which is hashed per theme), sorted. */
-export function sources() {
-  const seen = new Set(), todo = [...ENTRIES];
+/**
+ * The sets: where the index goes, the sheet layout, every sheet's cells (sheets()), what each sheet's drawing reads
+ * from the catalog (data(id, keys), hashed per sheet) and the modules that draw a cell (entries, hashed per set).
+ */
+export const SETS = {
+  parcels: { spec: parcels.SHEET, sheets: parcels.sheets, entries: [...GARMENT, 'src/ui/parcels/sheetdata.js'], extra: [PATTERNS, SLOTS], data: (id, keys) => pieces(keys) },
+  clothes: { spec: tiles.CLOTHES, sheets: tiles.clothesSheets, entries: GARMENT, extra: [PATTERNS, SLOTS], data: (id, keys) => pieces(keys) + tiles.BAND_WEAR[+id.split('.')[1]] },
+  items: { spec: tiles.ITEMS, sheets: tiles.itemSheets, entries: ['src/ui/inventory/itemmodel.js', 'src/render/dressroom.js', 'src/activities/fishing/fishmodels.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => itemOf({ k: k.split(':')[0], id: k.split(':')[1].replace('*', '') }))) },
+};
+
+/** The source files a set's cells depend on (the catalog aside, which is hashed per sheet), sorted. */
+export function sources(set) {
+  const seen = new Set(), todo = [...SETS[set].entries];
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f) || DATA.includes(f)) continue;
@@ -29,15 +44,13 @@ export function sources() {
   return [...seen, 'vendor/three.module.min.js'].sort();
 }
 
-/** What the index records: the code hash, and per theme its cells and the hash of its pieces. */
-export function fingerprint() {
-  const code = sha(sources().map((f) => f + '\n' + fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n') + JSON.stringify([PATTERNS, SLOTS]));
-  const themes = {};
-  for (const t of THEMES) {
-    const keys = sheetKeys(t.id);
-    themes[t.id] = { file: t.id + '.webp', keys, data: sha(JSON.stringify([...new Set(keys.map((k) => k.split(':')[0]))].map((id) => PIECE[id]))) };
-  }
-  return { v: 1, size: SHEET.size, cols: SHEET.cols, code, themes };
+/** What a set's index records: the layout, the code hash, and per sheet its file, cells and catalog hash. */
+export function fingerprint(set) {
+  const S = SETS[set];
+  const code = sha(sources(set).map((f) => f + '\n' + fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n') + JSON.stringify(S.extra));
+  const sheets = {};
+  for (const [id, keys] of Object.entries(S.sheets())) sheets[id] = { file: id + '.webp', keys, data: sha(S.data(id, keys)) };
+  return { v: 2, size: S.spec.size, cols: S.spec.cols, code, sheets };
 }
 
 /** A WebP's pixel size, or null. */
@@ -50,29 +63,44 @@ export function webpSize(b) {
   return null;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const want = fingerprint(), file = path.join(ROOT, SHEET.index), bad = [];
-  const have = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-  if (!have) bad.push(SHEET.index + ' is missing');
-  else {
-    if (have.v !== want.v || have.size !== want.size || have.cols !== want.cols) bad.push('the sheet layout changed (size ' + have.size + ', ' + have.cols + ' columns)');
-    if (have.code !== want.code) bad.push('the code that draws a thumbnail changed since the bake (' + sources().length + ' files, see sources())');
-    for (const [id, t] of Object.entries(want.themes)) {
-      const h = have.themes?.[id];
-      if (!h) { bad.push(id + ' has no sheet'); continue; }
-      if (h.file !== t.file || JSON.stringify(h.keys) !== JSON.stringify(t.keys)) bad.push(id + "'s cells changed (pieces or variants added, removed or moved)");
-      else if (h.data !== t.data) bad.push(id + "'s pieces changed since the bake");
-      const img = path.join(ROOT, SHEET.dir, t.file), dims = fs.existsSync(img) && webpSize(fs.readFileSync(img));
-      const rows = Math.ceil(t.keys.length / want.cols);
-      if (!dims) bad.push(SHEET.dir + t.file + ' is missing or not a WebP');
-      else if (dims[0] !== want.cols * want.size || dims[1] !== rows * want.size) bad.push(SHEET.dir + t.file + ' is ' + dims.join('x') + ', not ' + want.cols * want.size + 'x' + rows * want.size);
-    }
-    for (const id of Object.keys(have.themes || {})) if (!want.themes[id]) bad.push(id + ' is no longer a theme');
+export const indexFile = (set) => path.join(ROOT, SETS[set].spec.index);
+export const readIndex = (set) => (fs.existsSync(indexFile(set)) ? JSON.parse(fs.readFileSync(indexFile(set), 'utf8')) : null);
+
+/** Why each of a set's sheets is stale, by sheet id (none when current), plus set-wide problems under ''. */
+export function stale(set) {
+  const want = fingerprint(set), have = readIndex(set), out = {}, dir = path.dirname(indexFile(set));
+  const add = (id, why) => (out[id] ??= []).push(why);
+  if (!have) add('', SETS[set].spec.index + ' is missing');
+  else if (have.v !== want.v || have.size !== want.size || have.cols !== want.cols) add('', 'the sheet layout changed');
+  const code = have && have.code === want.code;
+  for (const [id, t] of Object.entries(want.sheets)) {
+    const h = have?.sheets?.[id];
+    if (!have) continue;
+    if (!h) { add(id, 'no sheet'); continue; }
+    if (!code) add(id, 'the code that draws it changed (' + sources(set).length + ' files)');
+    if (h.file !== t.file || JSON.stringify(h.keys) !== JSON.stringify(t.keys)) add(id, 'its cells changed');
+    else if (h.data !== t.data) add(id, 'its catalog entries changed');
+    const img = path.join(dir, t.file), dims = fs.existsSync(img) && webpSize(fs.readFileSync(img)), rows = Math.ceil(t.keys.length / want.cols);
+    if (!dims) add(id, t.file + ' is missing or not a WebP');
+    else if (dims[0] !== want.cols * want.size || dims[1] !== rows * want.size) add(id, t.file + ' is ' + dims.join('x') + ', not ' + want.cols * want.size + 'x' + rows * want.size);
   }
-  if (bad.length) {
-    for (const b of bad) console.error('thumbs-check: ' + b);
+  for (const id of Object.keys(have?.sheets || {})) if (!want.sheets[id]) add('', id + ' is no longer a sheet');
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let bad = 0, n = 0;
+  for (const set of Object.keys(SETS)) {
+    const s = stale(set);
+    n += Object.keys(SETS[set].sheets()).length;
+    for (const [id, why] of Object.entries(s)) {
+      bad++;
+      console.error('thumbs-check: ' + set + (id ? '/' + id : '') + ': ' + why.join('; '));
+    }
+  }
+  if (bad) {
     console.error('thumbs-check: rebake with node tools/bake-thumbs.mjs (needs: npx playwright install chromium)');
     process.exit(1);
   }
-  console.log('thumbs-check: ' + Object.keys(want.themes).length + ' theme sheets match the catalog and the ' + sources().length + ' files that draw them');
+  console.log('thumbs-check: ' + n + ' sheets in ' + Object.keys(SETS).length + ' sets match the catalog and the code that draws them');
 }
