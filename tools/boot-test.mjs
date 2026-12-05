@@ -10,6 +10,8 @@
 // Positions come from the packets the game sends on the realtime socket and footprints from data/campus.json, so the
 // game needs no test hook. Durations are game time: the game steps at most 50 ms a frame, and the init script sums
 // frame time the same way, so slow software-GL frames don't shorten a walk.
+// Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
+// and fails unless the inventory's Notebook tile draws the book.
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -17,6 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
+import { recordCatch } from '../src/activities/fishing/fishloot.js';
+import { SECTION_OF } from '../src/net/protocol.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
@@ -34,6 +38,10 @@ const HOLD_MS = 120000, SEED = 0x5eed, RT_PATH = '/api/rt';
  * map rebuild moves them: the test fails with "spawned … from the seeded spot" or "stopped … short". */
 const WALL = { label: 'Eton south face', building: 363, edge: [972.2, 749.6, 943.7, 742.5], spot: { x: 963.5, z: 744.3, heading: -0.244 } };
 const DOOR = { label: 'Granite Terrace III east door', building: 5788, spot: { x: 596.1, z: 650.1, heading: -1.073 } };
+
+/** One caught fish and one mushroom (recorded as the game records them), added to every account save the server answers with, so the notebook's Specimens pages draw caught entries. The server owns both books, so a seed in localStorage would be replaced. */
+const CAUGHT = { fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 1, best: { shaggy: 0.2 } } };
+recordCatch(CAUGHT.fishbook, { id: 'herring', kg: 0.4, shiny: false }, 'Wreck Beach', [], Date.now());
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const campus = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
@@ -112,6 +120,24 @@ async function open(name, spot) {
       console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
     });
   }, [SEED, spot || null]);
+  await context.route(/\/api\/(save|econ)(\?|$)/, async (route) => {
+    const res = await route.fetch();
+    let body;
+    try { body = await res.json(); } catch { return route.fulfill({ response: res }); }
+    const seed = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (o.sections && typeof o.sections === 'object') {
+        for (const [k, v] of Object.entries(CAUGHT)) {
+          const sec = (o.sections[SECTION_OF[k]] ||= { v: 1, keys: {} });
+          sec.keys = { ...sec.keys, [k]: v };
+        }
+      }
+      for (const v of Object.values(o)) seed(v);
+    };
+    if (route.request().method() === 'GET' && /\/api\/save/.test(route.request().url()) && body && typeof body === 'object') body.data = { ...body.data, sections: body.data?.sections || {} };
+    seed(body);
+    return route.fulfill({ response: res, json: body });
+  });
   const page = await context.newPage();
   const b = { name, context, page, api: { session: [], save: [] }, rt: { opened: false, closed: 0, states: [] } };
   const tag = '[' + name + '] ';
@@ -276,6 +302,40 @@ async function doorWalk(b) {
   summary.door = r;
 }
 
+/** Opens the notebook (J) on each tab and fails if a page shown is blank, then fails unless the inventory's Notebook tile draws the book. */
+async function books(b) {
+  const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
+  const pagesText = () => b.page.evaluate(() => {
+    const nb = document.getElementById('notebook');
+    if (!nb || nb.hidden) return null;
+    return [...nb.querySelectorAll(':scope .nb-book > .nb-page')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.textContent.trim().length);
+  });
+  await press('KeyJ');
+  if (!(await until(b, 'the notebook opens (J)', async () => (await pagesText()) !== null, 30000))) return;
+  for (const sec of await b.page.evaluate(() => [...document.querySelectorAll('#notebook [data-sec]')].map((el) => el.dataset.sec))) {
+    await b.page.evaluate((sec) => document.querySelector('#notebook [data-sec="' + sec + '"]').click(), sec);
+    await b.page.waitForTimeout(1500);
+    const lens = await pagesText();
+    say(b.name + ': notebook ' + sec + ' page text ' + JSON.stringify(lens));
+    if (!lens?.length || lens.some((n) => n === 0)) fail(b.name + ': the notebook\'s ' + sec + ' pages are blank: ' + JSON.stringify(lens));
+  }
+  await press('KeyJ');
+  await b.page.waitForTimeout(1500);
+  await press('KeyI');
+  await b.page.waitForTimeout(1500);
+  await b.page.evaluate(() => document.querySelector('.inv-tabs [data-tab="tools"]')?.click());
+  const inked = () => b.page.evaluate(() => {
+    const cv = document.querySelector('canvas[data-thumb="tool:notebook"]');
+    if (!cv) return 0;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+  if (await until(b, 'the inventory\'s Notebook tile draws the book', async () => (await inked()) > 0, 60000)) say(b.name + ': notebook tile ' + (await inked()) + ' px');
+  await press('KeyI');
+}
+
 let b = null;
 try {
   if (PHONE) b = await boot('phone');
@@ -286,6 +346,7 @@ try {
     b = await boot('desktop', WALL.spot);
     if (!failures.length) await wallWalk(b);
   }
+  if (!failures.length) await books(b);
 } catch (e) {
   fail('harness error: ' + (e.stack || e.message));
 } finally {
