@@ -1,33 +1,33 @@
 // The HUD every race shares (activities/races/meets.js, lines.js, rec/stormwall.js): the lobby and result card at the
-// bottom middle (#race-card), the in-race counter at the side (#race-run: a large time over the next checkpoints and
-// the splits, with no background: bottom right on desktop, over the speed readout, with the tips stacked above it
-// through body.racing and --race-h; the left side on touch), the big 3, 2, 1, GO of a countdown (#race-count), and quitting: the held `abandon` key, or its hold button on touch (ui/touch.js reads
-// #race-run's and #race-card's data-quit). One race owns the HUD at a time: show(by, view) every frame while it has
-// something to show, clear(by) when it has nothing.
+// bottom middle (#race-card), the in-race counter (a large time over the next checkpoints and the splits) in the quest
+// tracker's slot (ui/tracker.js, which a race takes over), the big 3, 2, 1, GO of a countdown (#race-count), and
+// quitting: the held `abandon` key, or its hold button on touch (ui/touch.js reads #tracker's and #race-card's
+// data-quit). One race owns the HUD at a time: show(by, view) every frame while it has something to show, clear(by)
+// when it has nothing.
 import { bindings as K } from '../core/bindings.js';
+import { rows } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 export const QUIT_HOLD = 800;
 
-const rows = (list) => (list || []).map((r) => '<li' + (r.cls ? ' class="' + r.cls + '"' : '') + '><span>' + (r.html ?? esc(r.text)) + '</span>' + (r.value != null ? '<b>' + esc(r.value) + '</b>' : '') + '</li>').join('');
 const set = (el, key, v) => {
   if (el[key] !== v) el[key] = v;
 };
 
 export class RaceHud {
-  constructor() {
+  constructor({ tracker }) {
     this.card = $('race-card');
-    this.run = $('race-run');
+    this.tracker = tracker;
+    this.run = tracker.el;
     this.by = null;
     this.quit = null;
     this.dismiss = null;
     this.held = null;
   }
 
-  /** Whether the in-race counter is up: new tips wait (ui/tips.js hold) and the tip stack sits above the counter. */
+  /** Whether the in-race counter is up: new tips wait (ui/tips.js hold). */
   get racing() {
-    return !this.run.hidden;
+    return this.tracker.by === 'race';
   }
 
   /** Shows a countdown tick (a numeral or GO) big in the middle of the screen, in step with its beep. */
@@ -67,37 +67,24 @@ export class RaceHud {
       set($('rc-list'), 'innerHTML', rows(card.rows));
       set($('rc-foot'), 'innerHTML', card.foot || '');
     }
-    this.run.hidden = !run;
-    if (run) {
-      set($('rr-name'), 'textContent', run.name);
-      set($('rr-time'), 'textContent', run.time);
-      set($('rr-list'), 'innerHTML', rows(run.rows));
-    }
     const q = quit ? K.hint('abandon') + ' Hold to quit' : '';
-    set($('rr-quit'), 'innerHTML', run ? q : '');
+    if (run) this.tracker.show('race', { name: run.name, value: run.time, rows: run.rows, foot: q });
+    else this.tracker.clear('race');
     set($('rc-quit'), 'innerHTML', run ? '' : q);
     for (const el of [this.run, this.card]) delete el.dataset.quit;
     if (quit) (run ? this.run : this.card).dataset.quit = '';
-    this.stack();
-  }
-
-  /** Puts body.racing and the counter's height (--race-h) where the tip stack's CSS reads them. */
-  stack() {
-    const on = !this.run.hidden, h = on ? this.run.offsetHeight + 'px' : '0px';
-    document.body.classList.toggle('racing', on);
-    if (h !== this.h) document.documentElement.style.setProperty('--race-h', (this.h = h));
   }
 
   /** Hides the HUD if `by` owns it. */
   clear(by) {
     if (this.by !== by) return;
     this.by = this.quit = this.dismiss = null;
-    this.card.hidden = this.run.hidden = true;
+    this.card.hidden = true;
+    this.tracker.clear('race');
     this.card.removeAttribute('data-live');
     for (const el of [this.run, this.card]) delete el.dataset.quit;
     delete this.card.dataset.lobby;
     this.held = null;
-    this.stack();
   }
 
   /** The result card's close button or the dismiss key. */
@@ -112,7 +99,7 @@ export class RaceHud {
     if (!this.quit || !held) this.held = null;
     else this.held ??= now;
     const k = this.held == null ? 0 : Math.max(0, Math.min(1, (now - this.held) / QUIT_HOLD));
-    for (const id of ['rr-quit', 'rc-quit']) $(id).style.setProperty('--hold', k.toFixed(3));
+    for (const id of ['tk-foot', 'rc-quit']) $(id).style.setProperty('--hold', k.toFixed(3));
     if (k < 1) return;
     const q = this.quit;
     this.held = Infinity;

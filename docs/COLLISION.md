@@ -15,12 +15,20 @@ Knocks are client-local: each player sees only the props they knocked over, and 
 
 Everything you can stand on is solid from below too. Each step, `Physics.headroom` holds the head under the lowest ceiling it started below: interior slabs and ramps (stairs are solid to the floor), an open building's roof, a raised building's underside and the bottom of any walkable top (roofs, canopies, decks). A jump that meets one stops rising and falls back, and a crouched player can't stand up under one. `node tools/interiors-walk-check.mjs` jumps under every interior floor, raised building and overhead top, walks every staircase and ramp, and walks up every raised door's steps.
 
+## Drawn geometry
+
+Hand-modelled geometry (landmark modules, storefronts) gets colliders from its own triangles at boot (`world/drawn.js`, run in slices between boot steps): every face that faces up (up to 60 degrees) becomes a sloped roof shape, solid from half a metre under its lowest corner up to the face, and every upright face becomes thin wall strips behind it, wherever physics doesn't already hold the face (a footprint, the module's own colliders). Foliage, flags and water mark their materials `soft` and get none; unlit and shader materials (glows, signs, effects) get none; glass is solid.
+
+`node tools/collider-audit.mjs` samples every face of the landmarks, the storefronts and the streamed building shells: a top must catch a walker landing on it within 0.35 m, and an upright face a walker leans 15 cm into must push it back. It lists the gaps by class and by building (`--near x,z,r` narrows it, `--parity` prints each collider family's count and shape hash). `node tools/collider-check.mjs` runs it in verify against a budget per class; the building shells' remainder is thin trim and a few freestanding panels.
+
 ## Audit
 
 | Collider | Where | Shape | Class | Snap (car / bike, m/s) |
 | --- | --- | --- | --- | --- |
 | Building footprints | `world/physics.js` | Polygon walls, roof top | Hard | – |
 | Building walls, roofs, stairs, railings | `buildings/buildings.js` (`solidRing`, `roofParts`) | OBBs, sloped roof boxes | Hard | – |
+| Shopfront awnings on building shells | `buildings/buildings.js` (`awning`) | OBB at the awning's mid height | Hard | – |
+| Landmark and storefront geometry with no collider of its own | `world/drawn.js` | A sloped roof shape per face a walker can land on, thin wall strips (at most 2 m wide) behind upright faces | Hard (`MESH`: an open interior's door knocks them out) | – |
 | Terrain steps | `world/terrain.js` heights | None: step-up of 0.6 m on foot, 0.3 m on the bike, 0.45 m for cars | – | – |
 | Columns under walkways, canopies, pilotis | `buildings/supports.js` | OBB | Sturdy (pillar) | – |
 | Totem pole, upside-down tree | `world/world.js` | OBB, cylinder | Sturdy (pillar) | – |

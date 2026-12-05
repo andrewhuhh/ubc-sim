@@ -205,12 +205,13 @@ export class Colliders {
     return h;
   }
 
-  /** The lowest bottom at or above y of a walkable top over (x, z): roofs, canopies and decks are solid from below too. */
+  /** The lowest bottom at or above y of a walkable top over (x, z): roofs, canopies and decks are solid from below too. A
+   * sloped roof shape has a bottom only where its surface stands above it (a triangle's box is empty past its edges). */
   under(x, z, y, c = Infinity) {
     const n = this.gather(x, z, x, z, TOP), buf = this.buf;
     for (let i = 0; i < n; i++) {
       const s = buf[i];
-      if (s.y0 >= y && s.y0 < c && this.inside(s, x, z)) c = s.y0;
+      if (s.y0 >= y && s.y0 < c && this.inside(s, x, z) && (s.k !== 2 || this.topAt(s, x, z) > s.y0)) c = s.y0;
     }
     return c;
   }
