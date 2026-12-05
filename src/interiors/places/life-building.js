@@ -1,5 +1,6 @@
 import { override } from '../templates.js';
 import { bake, partition } from '../kits/place.js';
+import { indoorShops } from '../types/shops.js';
 
 const CONCRETE = '#b3b5b7';
 const SOFFIT = '#bfc0c0';
@@ -75,11 +76,14 @@ override({ name: 'Life Building' }, (room, entry) => {
   const ft = cw + 9;
   room.label(0, [-L, L * 0.2, cw, ft], 'Food outlets');
   partition(room, 0, -L, ft, L * 0.2, ft, { color: PART, doors: [[-L * 0.4, ft, 2], [0, ft, 2]] });
-  const stalls = ['stallRed', 'stallGreen', 'stallGold', 'stallBlue', 'stallRed'];
+  const stalls = ['stallRed', 'stallGreen', 'stallGold', 'stallBlue', 'stallRed'], shops = indoorShops(entry.b);
   for (let i = 0; i < 5; i++) {
-    const s = -L + 4 + i * 4.1;
+    const s = -L + 4 + i * 4.1, it = shops[i];
     bake(room, stalls[i], s, ft - 1.3, 0, { rot: Math.PI });
     room.spot('queue', s, ft - 3.2, 0, { heading: 0 });
+    if (!it) continue;
+    room.label(0, [s - 1.6, s + 1.6, ft - 3.6, ft], it.shop.n);
+    room.spot('counter', s, ft - 0.9, 0, { heading: Math.PI, tag: { shirt: it.look.fascia, pants: '#24282c' } });
   }
   for (let r = 0; r < 2; r++) {
     for (let c = 0; c < 8; c++) {

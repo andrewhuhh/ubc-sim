@@ -40,9 +40,13 @@ export function addMapPlaces(places, data, world) {
 
 export function addShopPlaces(places, world, physics) {
   const count = new Map();
-  for (const f of world.storefronts.fronts) count.set(f.shop.n, (count.get(f.shop.n) || 0) + 1);
+  for (const f of [...world.storefronts.fronts, ...(world.storefronts.indoor || [])]) count.set(f.shop.n, (count.get(f.shop.n) || 0) + 1);
   for (const f of world.storefronts.fronts) {
     const where = count.get(f.shop.n) > 1 ? f.b.n || physics.nearestNamed(f.x, f.z, 80)?.name : null;
     places.add({ name: f.shop.n + (where ? ' (' + where + ')' : ''), x: f.x + f.nx * 2.5, z: f.z + f.nz * 2.5, kind: 'shop', cat: f.shop.t });
+  }
+  for (const it of world.storefronts.indoor || []) {
+    const where = count.get(it.shop.n) > 1 ? it.b.n || physics.nearestNamed(it.x, it.z, 80)?.name : null;
+    places.add({ name: it.shop.n + (where ? ' (' + where + ')' : ''), x: it.x, z: it.z, kind: 'shop', cat: it.shop.t });
   }
 }
