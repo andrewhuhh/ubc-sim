@@ -8,9 +8,10 @@ const SAMPLE = 0.25, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
 /**
  * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop'
  * or 'touch'; hitch(t0, t1): the game frame's own breakdown of a long frame in that span ({ work, outside, top: [[lap, ms]],
- * shaders, made: [program names], upload: { tex, buf } bytes }, core/diag.js prof.hitchIn), or null.
+ * shaders, made: [program names], upload: { tex, buf } bytes }, core/diag.js prof.hitchIn), or null; gpu: the GPU family
+ * (core/diag.js gpuFamily); par: whether the driver compiles shaders in parallel (KHR_parallel_shader_compile).
  */
-export function watchLongFrames({ state, tier, dev, hitch = () => null, sample = SAMPLE }) {
+export function watchLongFrames({ state, tier, dev, hitch = () => null, gpu = '', par = false, sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
   const queue = [], t0 = performance.now();
   let posts = 0, hiddenAt = -Infinity;
@@ -33,7 +34,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, sample =
     if (!queue.length || posts >= MAX_POSTS) return;
     posts++;
     for (const f of queue) laps(f);
-    const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), dev, frames: queue.splice(0, BATCH) });
+    const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), dev, gpu, par, frames: queue.splice(0, BATCH) });
     if (!navigator.sendBeacon?.('/api/perf', new Blob([body], { type: 'application/json' }))) fetch('/api/perf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
   };
   if (PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) {

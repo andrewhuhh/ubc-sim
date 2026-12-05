@@ -1,5 +1,5 @@
 // Long-frame report: what players' frames of 200 ms or more were spent on (server/perf.js, src/core/longframes.js).
-// ADMIN_KEY=<key> node tools/perf-report.mjs [--days 7] [--by cause|state|sha|tier|lap|gl] [--sha <sha>] [--url https://ubcsim.ca]
+// ADMIN_KEY=<key> node tools/perf-report.mjs [--days 7] [--by cause|state|sha|tier|lap|gl|gpu] [--sha <sha>] [--url https://ubcsim.ca]
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 const key = process.env.ADMIN_KEY;
