@@ -29,7 +29,7 @@ export async function findSession(env, request, now = Date.now()) {
       'WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(now, hash, now).first();
   if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }) };
+  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id };
 }
 
 /** A session that may act: signed in and not banned. Every write and socket goes through it. */

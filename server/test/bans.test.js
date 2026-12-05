@@ -104,6 +104,16 @@ describe('bans', () => {
     expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.ip } })).status).toBe(201);
   });
 
+  it('takes the IP hash from the banned player\'s next session call when the ban had none', async () => {
+    const bad = await account('Old');
+    await env.DB.prepare('UPDATE sessions SET ip_hash = NULL WHERE account_id = ?').bind(bad.id).run();
+    await banAccount(env, bad.id, { quiet: true });
+    expect((await env.DB.prepare('SELECT ip_hash FROM bans WHERE account_id = ?').bind(bad.id).first()).ip_hash).toBeNull();
+    expect((await bad.call('POST', '/api/session')).status).toBe(403);
+    expect((await env.DB.prepare('SELECT ip_hash FROM bans WHERE account_id = ?').bind(bad.id).first()).ip_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.ip } })).status).toBe(403);
+  });
+
   it('lets a timed ban run out', async () => {
     const bad = await account('Brief');
     await banAccount(env, bad.id, { ms: 50, quiet: true });

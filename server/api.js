@@ -17,15 +17,19 @@ import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
- * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }.
+ * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
+ * issued without an IP hash (the account's sessions had none) takes this request's.
  */
 async function session(request, env) {
   let s = await findSession(env, request);
-  if (s?.ban) throw new HttpError(403, 'banned', { ban: s.ban });
+  const hash = await ipHash(env, request);
+  if (s?.ban) {
+    if (hash) await env.DB.prepare('UPDATE bans SET ip_hash = ? WHERE id = ? AND ip_hash IS NULL').bind(hash, s.banId).run();
+    throw new HttpError(403, 'banned', { ban: s.ban });
+  }
   let accountId = s?.accountId;
   if (accountId && !(await loadAccount(env, accountId))) s = accountId = null;
   const created = !accountId;
-  const hash = await ipHash(env, request);
   if (created) {
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
     const banned = await ipBan(env, hash);
