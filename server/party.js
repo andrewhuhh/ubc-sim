@@ -1,17 +1,20 @@
 // Parties, run by the Region (server/region.js): a few players of one room who see each other in a compact HUD and
-// talk in party chat. The region owns every party: members are kept by account (any of their tabs in the room
+// talk in party chat and a group call. The region owns every party: members are kept by account (any of their tabs in the room
 // counts), the roster is stored so it survives the object sleeping, and nothing a party says is ever stored. Every message to a client is a region event [0, ['e', 'party', m]].
 //
 // From a client, ['e', 'party', [op, ...]]: ['invite', code] (leader, or anyone not yet in a party), ['yes', code] or
-// ['no', code] answering code's invite, ['leave'], ['kick', code] (leader) and ['say', text].
+// ['no', code] answering code's invite, ['leave'], ['kick', code] (leader), ['say', text], ['call', 1 | 0] and
+// ['sig', tid, signal] (WebRTC between two tabs seated in the party call).
 //
-// To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]] } (id null when not in a
-// party), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
-// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent') and { t: 'say', from: [code, name], text }.
+// To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]], you } (id null when not in a
+// party; you is the receiving tab's tid), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
+// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent'), { t: 'say', from: [code, name], text } and
+// { t: 'sig', from: tid, s }.
 import { PARTY, CHAT, cleanCode } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 
 const KEY = 'parties';
+const SIG_MAX = 3500;
 const CHAT_BURST = CHAT.burst + 1;
 const CHAT_MS = 1000 / (CHAT.rate * CHAT.slack);
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -63,7 +66,12 @@ export class Parties {
   }
 
   tell(account, m, skip) {
-    for (const c of this.tabs(account)) if (c !== skip) this.host.text(c, [0, ['e', 'party', m]]);
+    for (const c of this.tabs(account)) if (c !== skip) this.post(c, m);
+  }
+
+  /** Sends one tab a party message; a roster carries the tab's own tid so it can find its seat in the call. */
+  post(c, m) {
+    this.host.text(c, [0, ['e', 'party', m.t === 'state' ? { ...m, you: c.tid } : m]]);
   }
 
   view(p) {
@@ -94,8 +102,8 @@ export class Parties {
       if (back) {
         this.save();
         this.share(p);
-      } else this.host.text(c, [0, ['e', 'party', this.view(p)]]);
-    } else this.host.text(c, [0, ['e', 'party', this.view(null)]]);
+      } else this.post(c, this.view(p));
+    } else this.post(c, this.view(null));
     for (const [from, inv] of this.invites.get(c.account) ?? []) {
       if (Date.now() - inv.at < PARTY.invite) this.host.text(c, [0, ['e', 'party', { t: 'invite', from: [inv.code, inv.name], n: this.of.get(from)?.members.length ?? 1 }]]);
     }
@@ -164,6 +172,8 @@ export class Parties {
     if (op === 'leave') return this.remove(p, c.account, null);
     if (op === 'kick') return this.kick(c, p, cleanCode(m[1]));
     if (op === 'say') return this.say(c, p, m[1], now);
+    if (op === 'call') return this.call(c, p, !!m[1]);
+    if (op === 'sig') return this.signal(c, p, m[1], m[2]);
   }
 
   note(c, why, code) {
@@ -230,5 +240,25 @@ export class Parties {
     if (hasSlur(text)) return this.note(c, 'unsent');
     const out = { t: 'say', from: [c.code, c.name], text };
     for (const m of p.members) this.tell(m.account, out, c);
+  }
+
+  /** Takes a seat in the party call for this tab (one tab per account), or gives it up. */
+  call(c, p, on) {
+    const had = p.call.get(c.account);
+    if (on && had === c.tid) return;
+    if (!on && had !== c.tid) return;
+    if (on) p.call.set(c.account, c.tid);
+    else p.call.delete(c.account);
+    this.save();
+    this.share(p);
+  }
+
+  /** WebRTC signalling between two tabs that both hold a seat in the same party call, and nothing else. */
+  signal(c, p, tid, s) {
+    if (p.call.get(c.account) !== c.tid || !Number.isInteger(tid) || !s || typeof s !== 'object') return;
+    if (![...p.call.values()].includes(tid) || tid === c.tid) return;
+    const t = this.host.conns.get(tid);
+    if (!t || JSON.stringify(s).length > SIG_MAX) return;
+    this.host.text(t, [0, ['e', 'party', { t: 'sig', from: c.tid, s }]]);
   }
 }

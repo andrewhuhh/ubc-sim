@@ -48,7 +48,7 @@ describe('parties', () => {
   it('invites, joins, chats only to members, passes the lead on leave and closes a party of one', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di');
-    expect(a.last('state')).toEqual({ t: 'state', id: null });
+    expect(a.last('state')).toMatchObject({ t: 'state', id: null, you: a.tid });
 
     a.party('invite', b.code);
     await until(() => a.last('note')?.why === 'sent');
@@ -119,6 +119,45 @@ describe('parties', () => {
     expect(extra.got().filter((m) => m.t === 'invite').map((m) => m.from[0])).not.toContain(lead.code);
     for (const p of ps) p.ws.close(1000);
   }, 30000);
+
+  it('seats one tab per account in the party call and relays signalling only between seated tabs', async () => {
+    const room = 'party-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di');
+    for (const p of [b, c]) {
+      a.party('invite', p.code);
+      await until(() => p.last('invite'));
+      p.party('yes', a.code);
+    }
+    await until(() => roster(a)?.length === 3);
+    const sigs = (p) => p.got().filter((m) => m.t === 'sig');
+    a.party('call', 1);
+    b.party('call', 1);
+    await until(() => a.last('state').call.length === 2 && c.last('state').call.length === 2);
+    expect(a.last('state').call).toEqual([[a.code, a.tid], [b.code, b.tid]]);
+    expect(b.last('state').you).toBe(b.tid);
+
+    a.party('sig', b.tid, { d: { type: 'offer', sdp: 'v=0' } });
+    await until(() => sigs(b).length === 1);
+    expect(sigs(b)[0]).toEqual({ t: 'sig', from: a.tid, s: { d: { type: 'offer', sdp: 'v=0' } } });
+    a.party('sig', c.tid, { c: {} });
+    c.party('sig', a.tid, { c: {} });
+    d.party('sig', a.tid, { c: {} });
+    a.party('sig', b.tid, { c: { candidate: 'x'.repeat(4000) } });
+    await wait(150);
+    expect(sigs(c)).toHaveLength(0);
+    expect(sigs(a)).toHaveLength(0);
+    expect(sigs(b)).toHaveLength(1);
+
+    const a2 = await connect(a.c, room, 'Ann');
+    a2.party('call', 1);
+    await until(() => b.last('state').call.some((s) => s[1] === a2.tid));
+    expect(b.last('state').call).toHaveLength(2);
+    b.ws.close(1000);
+    await until(() => a2.last('state').call.length === 1);
+    a2.party('leave');
+    await until(() => c.last('state')?.call?.length === 0 || c.last('state')?.id === null);
+    for (const p of [a, a2, c, d]) p.ws.close(1000);
+  }, 20000);
 
   it('keeps a dropped member for the grace period, welcomes them back, then lets them go', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);

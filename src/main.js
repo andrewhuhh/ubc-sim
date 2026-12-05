@@ -149,6 +149,7 @@ import { messagesApp } from './ui/phone/messages.js';
 import { callApp, callState } from './ui/phone/call.js';
 import { Calls } from './net/call.js';
 import { Party } from './net/party.js';
+import { PartyCall } from './net/partycall.js';
 import { partyApp } from './ui/phone/party.js';
 import { PartyHud } from './ui/partyhud.js';
 import { PhoneCamera } from './ui/phone/camera.js';
@@ -1305,7 +1306,7 @@ const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
 };
-const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged, engaged: () => partyCall.on });
 const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 if (UBC) fareChip($('hud'));
@@ -1351,8 +1352,10 @@ function openProfile(p, from = null) {
 phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
-phone.addApp(partyApp({ party, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look }));
-new PartyHud({ party, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
+const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
+phone.addApp(partyScreen);
+new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
@@ -1525,7 +1528,10 @@ function setOption(key, value) {
   if (key === 'view') cam.view = value;
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
-  if (key === 'voice') calls.volume();
+  if (key === 'voice' || key === 'voiceMute') {
+    calls.volume();
+    partyCall.volume();
+  }
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);

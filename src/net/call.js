@@ -13,7 +13,7 @@ const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export class Calls {
-  /** ctx: { social, voice, sound, settings, toast, notify, changed } */
+  /** ctx: { social, voice, sound, settings, toast, notify, changed, engaged?: () => bool (on the party call) } */
   constructor(ctx) {
     this.ctx = ctx;
     this.call = null;
@@ -52,7 +52,7 @@ export class Calls {
 
   /** Calls a friend. */
   async start(code) {
-    if (this.call) return this.ctx.toast('Already on a call', 1400);
+    if (this.call || this.ctx.engaged?.()) return this.ctx.toast('Already on a call', 1400);
     if (!this.ctx.social.online.has(code)) return this.ctx.toast(this.name(code) + ' is offline', 1600);
     if (!(await this.ctx.voice.ready())) return;
     if (this.call) return;
@@ -128,7 +128,7 @@ export class Calls {
     const c = this.call;
     if (s.t === 'ring') {
       if (!this.ctx.social.isFriend(code)) return;
-      if (c) return this.ctx.social.signal(code, { t: 'busy', id: s.id });
+      if (c || this.ctx.engaged?.()) return this.ctx.social.signal(code, { t: 'busy', id: s.id });
       this.call = { code, id: String(s.id).slice(0, 32), dir: 'in', phase: 'ringing', since: 0, muted: false, pc: null, play: null, timer: 0 };
       this.call.timer = setTimeout(() => this.end('Missed call from ' + this.name(code)), RING_FOR);
       this.ctx.notify(this.name(code) + ' is calling');

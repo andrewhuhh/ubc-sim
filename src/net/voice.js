@@ -27,6 +27,7 @@ export class Voice {
     this.linkAt = 0;
     this.hintAt = -Infinity;
     this.bus = null;
+    this.quiet = null;
     const { net } = ctx;
     net.on('talk', (on, id) => {
       if (on) this.talkers.add(id);
@@ -130,7 +131,7 @@ export class Voice {
     el.muted = true;
     el.srcObject = stream;
     el.play().catch(() => {});
-    this.voices.set(id, { stream, el, src: null, panner: null });
+    this.voices.set(id, { stream, el, src: null, panner: null, gain: null });
   }
 
   forget(id, keep) {
@@ -138,6 +139,7 @@ export class Voice {
     if (v) {
       v.src?.disconnect();
       v.panner?.disconnect();
+      v.gain?.disconnect();
       v.el.srcObject = null;
       this.voices.delete(id);
     }
@@ -161,7 +163,8 @@ export class Voice {
   wire(v, ac) {
     v.src = ac.createMediaStreamSource(v.stream);
     v.panner = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 2, maxDistance: RADIUS, rolloffFactor: 1 });
-    v.src.connect(v.panner).connect(this.bus);
+    v.gain = ac.createGain();
+    v.src.connect(v.panner).connect(v.gain).connect(this.bus);
   }
 
   update(camera, focus) {
@@ -202,6 +205,7 @@ export class Voice {
       const s = net.peers.get(id)?.state;
       if (!s) continue;
       if (!v.src) this.wire(v, ac);
+      v.gain.gain.value = this.quiet?.(id) ? 0 : 1;
       v.panner.positionX.value = s.x;
       v.panner.positionY.value = s.y + 1.6;
       v.panner.positionZ.value = s.z;
