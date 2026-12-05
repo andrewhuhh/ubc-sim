@@ -1925,8 +1925,13 @@ function frame(now) {
   });
   const ride = P.driving && cars.get(P.driving.it);
   drone.fly(dt, droneInput());
-  view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
+  view.lend(alpha, () => {
+    if (ride) ride.lend(alpha, () => rig.update(dt));
+    else rig.update(dt);
+    mp.players.drawn.copy(P.pos);
+  });
   const shot = intro.update(dt, now, camera, state === 'intro');
+  camera.updateMatrixWorld();
   const focus = shot?.focus ?? P.pos, hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
