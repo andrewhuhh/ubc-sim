@@ -526,6 +526,7 @@ const shoreDressing = new THREE.Group();
 scene.add(shoreDressing);
 let beaches = null, southShore = null;
 function dressShore() {
+  if (beaches) return;
   beaches = addBeaches(data, shoreDressing, shoreKeep);
   southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
@@ -595,6 +596,7 @@ function openPhone(app, direct = false) {
 function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   started = true;
+  dressShore();
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
