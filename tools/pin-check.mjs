@@ -50,6 +50,8 @@ try {
   if (!main || !fs.existsSync(path.join(tmp, main))) bad.push('hash: index.html must load the bundle from h/');
   if (!/^\/h\//.test(three) || !fs.existsSync(path.join(tmp, three))) bad.push('hash: the import map must point three at h/');
   if (!files['data/campus.json']) bad.push('hash: index.html must list the hashed data files');
+  const workers = JSON.parse(/<script type="application\/json" id="release-workers">([\s\S]*?)<\/script>/.exec(built)?.[1] || '{}');
+  if (!workers['src/core/bootworker.js'] || !fs.existsSync(path.join(tmp, workers['src/core/bootworker.js']))) bad.push('hash: index.html must list the bundled boot worker under h/');
   for (const [from, to] of Object.entries(files)) if (!fs.existsSync(path.join(tmp, to)) || !fs.readFileSync(path.join(tmp, to)).equals(fs.readFileSync(path.join(tmp, 'r', sha, from)))) bad.push('hash: ' + to + ' must hold ' + from);
   if (built.indexOf('<script type="importmap">') > built.indexOf('<link rel="modulepreload"')) bad.push('hash: the modulepreloads must follow the import map, or "three" fails to resolve');
   unpin(tmp);
