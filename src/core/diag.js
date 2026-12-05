@@ -62,6 +62,10 @@ export const prof = {
   work: 0,
   programs: -1,
   shaders: 0,
+  seen: new WeakSet(),
+  made: [],
+  tex: 0,
+  buf: 0,
   hiddenAt: -1e9,
   recent: [],
   detail: false,
@@ -81,6 +85,8 @@ export const prof = {
     this.start = this.mark = now;
     this.laps = 0;
     this.shaders = 0;
+    this.made.length = 0;
+    this.tex = this.buf = 0;
     this.lap('before frame');
   },
   lap(name) {
@@ -91,11 +97,18 @@ export const prof = {
     }
     this.mark = t;
   },
-  end(programs) {
+  /** list: the renderer's programs (renderer.info.programs); the ones it hasn't seen are this frame's compiles. */
+  end(list = []) {
     this.work = performance.now() - this.start;
-    if (this.programs >= 0 && programs > this.programs) {
-      this.shaders = programs - this.programs;
-      note('shader', '+' + this.shaders + ' program' + (this.shaders > 1 ? 's' : '') + ' compiled (' + programs + ' total)', { frame: Math.round(this.work) });
+    const programs = list.length;
+    for (const p of list) {
+      if (this.seen.has(p)) continue;
+      this.seen.add(p);
+      if (this.programs >= 0) this.made.push(programName(p));
+    }
+    if (this.programs >= 0 && this.made.length) {
+      this.shaders = this.made.length;
+      note('shader', '+' + this.shaders + ' program' + (this.shaders > 1 ? 's' : '') + ' compiled (' + programs + ' total): ' + this.made.join(', '), { frame: Math.round(this.work) });
     }
     this.programs = programs;
     if (!this.detail) return;
@@ -109,6 +122,8 @@ export const prof = {
     const work = Math.round(this.work);
     const data = { gap: Math.round(gap), work, outside: Math.max(0, Math.round(gap - this.work)), top: top.slice(0, 6) };
     if (this.shaders) data.shaders = this.shaders;
+    if (this.made.length) data.made = this.made.slice(0, 4);
+    if (this.tex || this.buf) data.upload = { tex: this.tex, buf: this.buf };
     this.recent.push({ at: this.start, ...data });
     if (this.recent.length > 32) this.recent.shift();
     const why = top.length ? top.slice(0, 3).map(([n, ms]) => n + ' ' + ms).join(', ') : 'frame ' + work + ' ms';
@@ -146,6 +161,33 @@ export const prof = {
   },
 };
 prof.HITCH = HITCH;
+
+/** A program as its material type and name and a short hash of its cache key, so a report can be matched to a warm-up list. */
+export function programName(p) {
+  let h = 0x811c9dc5;
+  const key = p.cacheKey || '';
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
+  return ((p.type || '?') + (p.name ? ':' + p.name : '')).replace(/[^\w.:-]/g, '').slice(0, 40) + '#' + (h >>> 0).toString(36).slice(0, 5);
+}
+
+const BPP = 4;
+const pixels = (src) => (src?.videoWidth || src?.naturalWidth || src?.displayWidth || src?.width || 0) * (src?.videoHeight || src?.naturalHeight || src?.displayHeight || src?.height || 0);
+const view = (a) => a.find((x) => ArrayBuffer.isView(x))?.byteLength ?? 0;
+
+/** Counts the bytes each frame uploads to the GPU (textures and buffers) into prof.tex and prof.buf. */
+export function countUploads(gl) {
+  const wrap = (name, bytes, key) => {
+    const orig = gl[name];
+    if (orig) gl[name] = function (...a) { prof[key] += bytes(a); return orig.apply(gl, a); };
+  };
+  wrap('texImage2D', (a) => (typeof a[3] === 'number' && a.length >= 8 ? a[3] * a[4] * BPP : pixels(a[a.length - 1]) * BPP), 'tex');
+  wrap('texSubImage2D', (a) => (typeof a[4] === 'number' && a.length >= 9 ? a[4] * a[5] * BPP : pixels(a[a.length - 1]) * BPP), 'tex');
+  wrap('texImage3D', (a) => a[3] * a[4] * a[5] * BPP, 'tex');
+  wrap('texSubImage3D', (a) => a[5] * a[6] * a[7] * BPP, 'tex');
+  for (const name of ['compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D', 'compressedTexSubImage3D']) wrap(name, view, 'tex');
+  wrap('bufferData', (a) => (typeof a[1] === 'number' ? a[1] : a[1]?.byteLength || 0), 'buf');
+  wrap('bufferSubData', (a) => a[2]?.byteLength || 0, 'buf');
+}
 
 let sampler = null;
 export function sampleEvery(ms, fn) {

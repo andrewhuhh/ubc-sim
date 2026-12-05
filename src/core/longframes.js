@@ -8,7 +8,7 @@ const SAMPLE = 0.25, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
 /**
  * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop'
  * or 'touch'; hitch(t0, t1): the game frame's own breakdown of a long frame in that span ({ work, outside, top: [[lap, ms]],
- * shaders }, core/diag.js prof.hitchIn), or null.
+ * shaders, made: [program names], upload: { tex, buf } bytes }, core/diag.js prof.hitchIn), or null.
  */
 export function watchLongFrames({ state, tier, dev, hitch = () => null, sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
@@ -25,6 +25,8 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, sample =
     delete f.start;
     if (!h) return;
     f.lap = top[0]?.[0] || '';
+    const mb = (b) => (b / 1048576).toFixed(1) + 'MB';
+    f.gl = ((h.made?.length ? h.made.join(' ') + ' ' : '') + (h.upload ? 'tex ' + mb(h.upload.tex) + ' buf ' + mb(h.upload.buf) : '')).trim().slice(0, 160);
     f.laps = ('work ' + h.work + ' out ' + h.outside + (top.length ? ': ' + top.map(([n, v]) => n + ' ' + Math.round(v)).join(', ') : '') + (h.shaders ? ' +' + h.shaders + ' programs' : '')).slice(0, 80);
   };
   const flush = () => {

@@ -1,4 +1,4 @@
-import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
+import { note, prof, sampleEvery, gpuName, heap, countUploads } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
@@ -270,6 +270,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
 bootGL(renderer);
+countUploads(renderer.getContext());
 const post = new PaintPost(renderer);
 const resizePost = (scale = quality.scale) => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -2029,7 +2030,7 @@ function frame(now) {
   quality.end();
   devPanel.update(now);
   prof.lap('devpanel');
-  prof.end(renderer.info.programs?.length ?? 0);
+  prof.end(renderer.info.programs);
   requestAnimationFrame(frame);
 }
 

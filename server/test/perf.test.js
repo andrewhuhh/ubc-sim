@@ -29,6 +29,14 @@ describe('long-frame telemetry', () => {
     expect(l.data.rows.map((x) => [x.k, x.n])).toEqual([['interiors (still)', 1], [' (still)', 1]]);
   });
 
+  it('keeps what a frame compiled and uploaded and sums by it', async () => {
+    const { call } = client();
+    const gl = 'MeshStandardMaterial#k3x9a ShaderMaterial:paint#0b7qz tex 12.3MB buf 0.4MB';
+    await call('POST', '/api/perf', { body: { sha: 'cafef00d12', frames: [frame({ lap: 'render', gl }), frame({ gl: 'x'.repeat(161) })] } });
+    const g = await call('GET', '/api/admin/perf?days=1&sha=cafef00d12&by=gl', { headers: ADMIN });
+    expect(g.data.rows.map((x) => x.k).sort()).toEqual(['', gl]);
+  });
+
   it('rejects bad batches and hides the admin view without the key', async () => {
     const { call } = client();
     expect((await call('POST', '/api/perf', { body: { frames: [] } })).status).toBe(400);
