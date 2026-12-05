@@ -2065,6 +2065,7 @@ drawn = null;
 bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
 paintReady();
+sound.prepare();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
 setStatus('Almost ready…');
