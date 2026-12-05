@@ -148,6 +148,9 @@ import { roomList } from './net/everyone.js';
 import { messagesApp } from './ui/phone/messages.js';
 import { callApp, callState } from './ui/phone/call.js';
 import { Calls } from './net/call.js';
+import { Party } from './net/party.js';
+import { partyApp } from './ui/phone/party.js';
+import { PartyHud } from './ui/partyhud.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -563,6 +566,7 @@ function openPhone(app, direct = false) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
+  else if (!app && party.invites.size && !party.id) app = 'party';
   if (app) phone.openApp(app, undefined, direct);
   else if (!phone.follow()) phone.home();
   if (held.open('phone')) phone.seen();
@@ -1346,6 +1350,9 @@ function openProfile(p, from = null) {
 }
 phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
+const party = new Party({ net, me: () => social.code });
+phone.addApp(partyApp({ party, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look }));
+new PartyHud({ party, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
