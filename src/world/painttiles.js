@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { bake } from './furniture.js';
 import { chunked, chunkFile, loadChunk } from './chunks.js';
 
-const PREFETCH = 240, UPLOAD_MS = 2;
-
 /** Every paint tile, for tools/bake-chunks.mjs: { name, key, e } with e.m the built mesh. */
 export const PAINTED = [];
 
@@ -11,13 +9,13 @@ export const PAINTED = [];
 export const drapeLater = (t, drape) => (chunked() ? { ops: [], poly(pts, normal, col) { this.ops.push(pts, normal, col); } } : drape(t));
 
 const landing = [], settle = [];
-let booting = true, loading = 0;
+let loading = 0;
 
 /**
  * One merged mesh per tile of ground paint (t.p/n/c from drape) and small parts (t.parts, baked), hidden until shown.
  * Returns show(near): near(at, pad) says whether a tile's anchors (t.at) are in range, pad metres further out.
- * With baked chunks (?baked=1) a tile's mesh is fetched once the player comes within PREFETCH m of its range and
- * added by pumpPaint, at most UPLOAD_MS a frame after the game is ready; the builder only places colliders and props.
+ * With baked chunks (?baked=1) every tile's mesh is fetched as the world builds and added by pumpPaint before Play
+ * (main.js awaits paintSettled), so nothing loads in while playing; the builder only places colliders and props.
  */
 export function paintTiles(tiles, { mat, name, group, own, drape }) {
   const add = (e, g) => {
@@ -60,8 +58,11 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
   };
   const list = [];
   for (const [key, t] of tiles) {
-    const e = { t, m: null, at: t.at, show: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, asked: false, land };
-    if (!e.file) local(e);
+    const e = { t, m: null, at: t.at, show: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, land };
+    if (e.file) {
+      loading++;
+      loadChunk(e.file).then((m) => landing.push([e, m]), () => landing.push([e, null])).finally(() => loading--);
+    } else local(e);
     if (e.m || e.file) list.push(e);
     PAINTED.push({ name, key: String(key), e });
   }
@@ -69,33 +70,19 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
   return (near) => {
     for (const e of list) {
       e.show = near(e.at, 0);
-      if (e.file && !e.asked && (e.show || near(e.at, PREFETCH))) {
-        e.asked = true;
-        loading++;
-        loadChunk(e.file).then((m) => landing.push([e, m]), () => landing.push([e, null])).finally(() => loading--);
-      }
       if (e.m) e.m.visible = e.show;
     }
   };
 }
 
-/** Add fetched tiles, those in range first: all of them while the game loads, then up to UPLOAD_MS a frame. Call once a frame. */
+/** Add the fetched tiles. Call once a frame. */
 export function pumpPaint() {
-  if (landing.length) {
-    landing.sort((a, b) => b[0].show - a[0].show);
-    const end = performance.now() + UPLOAD_MS;
-    do {
-      const [e, m] = landing.shift();
-      e.land(e, m);
-    } while (landing.length && (booting || performance.now() < end));
+  while (landing.length) {
+    const [e, m] = landing.shift();
+    e.land(e, m);
   }
   if (!loading && !landing.length) while (settle.length) settle.pop()();
 }
 
-/** Resolves once every tile asked for so far has landed. */
+/** Resolves once every tile has landed. */
 export const paintSettled = () => new Promise((r) => settle.push(r));
-
-/** The game is playable: from now on tiles land a slice at a time. */
-export function paintReady() {
-  booting = false;
-}
