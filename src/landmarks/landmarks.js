@@ -33,6 +33,10 @@ import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { addNestPlaza } from './nestplaza.js';
 import { prepareUbcSign, addUbcSign } from './ubcsign.js';
+import { prepareSopron, addSopron } from './sopron.js';
+import { prepareTimeMachine, addTimeMachine } from './timemachine.js';
+import { prepareLookout, addLookout } from './lookout.js';
+import { addPoolCoping } from './poolcoping.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -77,6 +81,9 @@ addLandmarks.prepare = (data) => {
   };
   plan = {};
   prepareUbcSign(data);
+  prepareSopron(data);
+  prepareTimeMachine(data);
+  prepareLookout(data);
 
   const towers = data.buildings.filter((b) => {
     const [x, z] = mean(b.p);
@@ -626,6 +633,10 @@ export function addLandmarks({ data, group, paint }) {
 
   addNestPlaza({ M, mats, merge, box, T });
   addUbcSign({ M, merge, T });
+  addPoolCoping({ data, M, merge, box, T });
+  addSopron({ data, M, merge, box, T });
+  addTimeMachine({ data, M, merge, box, T });
+  addLookout({ data, M, merge, box, T });
 
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;

@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
-import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes } from './session.js';
+import { HttpError, json, readJson, randomToken } from './http.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable } from './session.js';
 import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -27,25 +27,31 @@ import { postFeedback, adminFeedback } from './feedback.js';
  */
 async function session(request, env) {
   let s = await findSession(env, request);
-  const hash = await ipHash(env, request);
+  const hash = await ipHash(env, request), asn = requestAsn(request), devices = deviceIds(request);
   if (s?.ban) {
-    if (hash) await env.DB.prepare('UPDATE bans SET ip_hash = ? WHERE id = ? AND ip_hash IS NULL').bind(hash, s.banId).run();
+    await env.DB.prepare('UPDATE bans SET ip_hash = coalesce(ip_hash, ?), device = coalesce(device, ?) WHERE id = ?').bind(ipBlockable(asn) ? hash : null, devices[0] || null, s.banId).run();
     throw new HttpError(403, 'banned', { ban: s.ban });
   }
   let accountId = s?.accountId;
-  if (accountId && !(await loadAccount(env, accountId))) s = accountId = null;
-  const created = !accountId;
+  let acct = accountId ? await loadAccount(env, accountId) : null;
+  if (!acct) s = accountId = null;
+  const onDevice = acct?.role === 'admin' ? null : await deviceBan(env, devices);
+  if (onDevice) throw new HttpError(403, 'banned', { ban: banInfo(onDevice) });
+  const created = !accountId, device = devices[0] || randomToken();
   if (created) {
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
-    const banned = await ipBan(env, hash);
+    const banned = ipBlockable(asn) ? await ipBan(env, hash) : null;
     if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
     if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
     accountId = await createGuest(env);
+    acct = await loadAccount(env, accountId);
   }
   const vpn = isVpn(request);
-  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, vpn);
-  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env) };
-  return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), device };
+  const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
+  res.headers.append('Set-Cookie', deviceCookie(device));
+  return res;
 }
 
 /**

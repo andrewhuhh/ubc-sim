@@ -1,9 +1,11 @@
 // Moderation (server/bans.js): find a player, ban, mute or lift, list bans and triage chat reports. Needs the
 // Worker's ADMIN_KEY secret in the environment. <who> is a friend code, an account id or a display name (exact,
 // any case; with several matches it lists them so you can pick a code). A ban posts a system line to every room
-// unless --quiet; a mute tells only the player. Reasons are shown only to that player.
+// unless --quiet; a timeout is a quiet ban for a time; a mute (chat, DMs and voice) tells only the player. Bans and
+// timeouts also lock the player's device. Reasons are shown only to that player.
 //   ADMIN_KEY=... node tools/mod-admin.mjs [--url https://ubcsim.ca] find <name | code>
 //   ADMIN_KEY=... node tools/mod-admin.mjs ban <who> [--for 7d] [--reason "..."] [--quiet]
+//   ADMIN_KEY=... node tools/mod-admin.mjs timeout <who> [--for 1h] [--reason "..."]
 //   ADMIN_KEY=... node tools/mod-admin.mjs mute <who> [--for 1h] [--reason "..."]
 //   ADMIN_KEY=... node tools/mod-admin.mjs unban <who> | unmute <who>
 //   ADMIN_KEY=... node tools/mod-admin.mjs kick <who> [--quiet]     re-run a ban's kick and announcement
@@ -13,10 +15,11 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs reverse <action id>  lifts an automatic mute or ban and clears the offences behind it
 //   ADMIN_KEY=... node tools/mod-admin.mjs confirm <action id>  makes a review a permanent ban
 //   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
-// Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a mute without --for lasts 1h.
+// Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a timeout or mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
   find <name|code>                              who is it (recent first)
   ban <who> [--for 7d] [--reason "..."] [--quiet]   permanent without --for
+  timeout <who> [--for 1h] [--reason "..."]         quiet ban, 1h without --for
   mute <who> [--for 1h] [--reason "..."]            1h without --for
   unban <who> | unmute <who>
   kick <who> [--quiet]                          re-run a ban's kick and announcement
@@ -44,12 +47,12 @@ const arg = rest.join(' ').trim();
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
-const NEEDS = ['find', 'ban', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm'];
+const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm'];
 if (!key || ![...NEEDS, 'list', 'reports', 'auto', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
 }
-const ms = dur ? Number(dur[1]) * UNITS[dur[2]] : cmd === 'mute' ? UNITS.h : null;
+const ms = dur ? Number(dur[1]) * UNITS[dur[2]] : cmd === 'mute' || cmd === 'timeout' ? UNITS.h : null;
 const call = async (path, init = {}) => {
   const res = await fetch(base + '/api/admin/' + path, { ...init, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', ...init.headers } });
   if (!res.ok) throw new Error(res.status + ' ' + (await res.text()));
@@ -118,6 +121,10 @@ if (cmd === 'find') {
     const { ban } = await post({ ms, reason: reason || '', quiet });
     console.log('Banned ' + name + ' ' + until(ban.until) + (ban.announced ? ', announced' : ', quietly'));
     if (ban.kicked === false) console.log('Some game servers were still restarting after a deploy; the kick and announcement retry on their own every minute.');
+  } else if (cmd === 'timeout') {
+    const { ban } = await post({ ms, reason: reason || '' });
+    console.log('Timed out ' + name + ' ' + until(ban.until));
+    if (ban.kicked === false) console.log('Some game servers were still restarting after a deploy; the kick retries on its own every minute.');
   } else if (cmd === 'mute') {
     const { mute } = await post({ ms, reason: reason || '' });
     console.log('Muted ' + name + ' ' + until(mute.until));

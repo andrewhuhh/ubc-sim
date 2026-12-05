@@ -47,6 +47,7 @@ export function relayTransport(room, h) {
 
   async function signal(tid, s) {
     if (!known.has(tid) || !s || typeof s !== 'object') return;
+    if (s.x) return hangUp(tid);
     const c = await call(tid);
     const { pc } = c;
     try {

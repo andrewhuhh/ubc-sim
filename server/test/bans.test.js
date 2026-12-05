@@ -19,11 +19,12 @@ const until = async (fn, ms = 2000) => {
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 let ips = 0;
 
-async function account(name, ip = 'fd00::ba:' + (++ips).toString(16)) {
+async function account(name, ip = 'fd00::ba:' + (++ips).toString(16), cf = undefined) {
   const c = client(ORIGIN);
   c.ip = ip;
+  c.device = 'dev-' + crypto.randomUUID();
   const raw = c.call;
-  c.call = (method, path, o = {}) => raw(method, path, { ...o, headers: { 'CF-Connecting-IP': ip, ...o.headers } });
+  c.call = (method, path, o = {}) => raw(method, path, { cf, ...o, headers: { 'CF-Connecting-IP': ip, 'X-Device': c.device, ...o.headers } });
   c.id = (await c.call('POST', '/api/session')).data.account.id;
   await c.call('PUT', '/api/profile', { body: { name } });
   c.code = (await c.call('GET', '/api/friends')).data.code;
@@ -42,6 +43,10 @@ async function player(room, name) {
   await until(() => p.text.find((m) => m[0] === 'w'));
   const pres = (await worker.fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env)).webSocket;
   pres.accept();
+  p.pres = pres;
+  p.ptext = [];
+  p.tid = p.text.find((m) => m[0] === 'w')[1];
+  pres.addEventListener('message', (e) => p.ptext.push(JSON.parse(e.data)));
   pres.addEventListener('close', (e) => { p.presClosed = e.code; });
   pres.send(JSON.stringify(['p', room, 0, 0, 0]));
   ws.send(JSON.stringify([0, ['h', 'id-' + name, name, { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
@@ -193,6 +198,110 @@ describe('bans', () => {
     await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(watcher.c.id)?.room === room));
     expect(await liftMute(env, c.id)).toBe(true);
     expect(await runInDurableObject(region(room), (r) => [...r.conns.values()].find((o) => o.account === c.id).mute)).toBe(0);
+  });
+
+  it('blocks a muted player\'s voice: proximity signals both ways, the party call and friend calls, and hangs up the other side', async () => {
+    const room = 'mute-voice';
+    const loud = await player(room, 'Mic'), ear = await player(room, 'Ear3');
+    const send = (p, to, msg) => p.ws.send(JSON.stringify([to, msg]));
+    const voice = (p, from) => p.text.filter((m) => m[0] === from && m[1]?.[0] === 'v').map((m) => m[1][1]);
+    const ends = () => ear.ptext.filter((m) => m[0] === 'c' && m[1] === loud.c.code && m[2].t === 'end' && m[2].id === '*');
+    const seated = () => runInDurableObject(region(room), (r) => !!r.parties.of.get(loud.c.id)?.call.has(loud.c.id));
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    send(loud, ear.tid, ['v', { d: 'offer' }]);
+    await until(() => voice(ear, loud.tid).length === 1);
+    send(loud, 0, ['e', 'party', ['invite', ear.c.code]]);
+    await until(() => ear.text.find((m) => m[1]?.[1] === 'party' && m[1][2]?.t === 'invite'));
+    send(ear, 0, ['e', 'party', ['yes', loud.c.code]]);
+    await until(() => runInDurableObject(region(room), (r) => r.parties.of.get(loud.c.id)?.members.length === 2));
+    send(loud, 0, ['e', 'party', ['call', 1]]);
+    await until(seated);
+    await loud.c.call('POST', '/api/friends', { body: { action: 'add', code: ear.c.code } });
+    await ear.c.call('POST', '/api/friends', { body: { action: 'accept', code: loud.c.code } });
+    await until(() => ear.ptext.find((m) => m[0] === 'r'));
+    loud.pres.send(JSON.stringify(['c', ear.c.code, { t: 'ring', id: 'r1' }]));
+    await until(() => ear.ptext.find((m) => m[0] === 'c' && m[2].t === 'ring' && m[2].id === 'r1'));
+
+    expect((await admin('POST', 'bans', { action: 'mute', code: loud.c.code, ms: 3600000 })).status).toBe(201);
+    await until(() => voice(ear, loud.tid).some((v) => v.x === 1));
+    await until(() => ends().length === 1);
+    expect(await seated()).toBe(false);
+
+    send(loud, ear.tid, ['v', { d: 'again' }]);
+    send(ear, loud.tid, ['v', { d: 'back' }]);
+    send(loud, 0, ['e', 'party', ['call', 1]]);
+    await until(() => loud.text.find((m) => m[1]?.[1] === 'party' && m[1][2]?.why === 'muted'));
+    loud.pres.send(JSON.stringify(['c', ear.c.code, { t: 'ring', id: 'r2' }]));
+    loud.pres.send(JSON.stringify(['p', room, 7, 7, 0]));
+    send(loud, 0, ['e', 'emote', 'wave']);
+    send(ear, 0, ['e', 'emote', 'wave']);
+    await until(() => ear.text.find((m) => m[0] === loud.tid && m[1]?.[1] === 'emote'));
+    await until(() => loud.text.find((m) => m[0] === ear.tid && m[1]?.[1] === 'emote'));
+    await until(() => ear.ptext.find((m) => m[0] === 'f' && m[1].some((e) => e[0] === loud.c.code && e[2] === 7)));
+    expect(voice(ear, loud.tid)).toEqual([{ d: 'offer' }, { x: 1 }]);
+    expect(voice(loud, ear.tid)).toEqual([]);
+    expect(ear.ptext.some((m) => m[0] === 'c' && m[2].id === 'r2')).toBe(false);
+    expect(await seated()).toBe(false);
+
+    await liftMute(env, loud.c.id);
+    send(loud, ear.tid, ['v', { d: 'later' }]);
+    await until(() => voice(ear, loud.tid).some((v) => v.d === 'later'));
+  });
+
+  it('times out: kicks now, refuses the account, its device and new guests from its IP, then lets them all back', async () => {
+    const room = 'timeouts';
+    const bad = await player(room, 'Brat'), roomie = await account('Roomie', bad.c.ip);
+    expect((await admin('POST', 'bans', { action: 'timeout', code: bad.c.code })).status).toBe(400);
+    const r = await admin('POST', 'bans', { action: 'timeout', code: bad.c.code, ms: 3600000, reason: 'cool off' });
+    expect(r.status).toBe(201);
+    expect(r.data.ban).toMatchObject({ announced: false, reason: 'cool off' });
+    expect(r.data.ban.until).toBeGreaterThan(Date.now());
+    await until(() => bad.closed === BAN.kick);
+    const row = await env.DB.prepare('SELECT device, ip_hash, expires_at FROM bans WHERE id = ?').bind(r.data.ban.id).first();
+    expect(row.device).toBe(bad.c.device);
+    expect(row.ip_hash).toMatch(/^[0-9a-f]{64}$/);
+
+    const s = await bad.c.call('POST', '/api/session');
+    expect(s.status).toBe(403);
+    expect(s.data.ban).toEqual({ until: row.expires_at, reason: 'cool off' });
+    const alt = client(ORIGIN);
+    expect((await alt.call('POST', '/api/session', { headers: { 'X-Device': bad.c.device } })).status).toBe(403);
+    expect((await alt.call('POST', '/api/session', { headers: { Cookie: 'ubcsim_device=' + bad.c.device } })).status).toBe(403);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.c.ip } })).status).toBe(403);
+    expect((await roomie.call('POST', '/api/session')).status).toBe(200);
+
+    await env.DB.prepare('UPDATE bans SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, r.data.ban.id).run();
+    expect((await bad.c.call('POST', '/api/session')).status).toBe(200);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'X-Device': bad.c.device } })).status).toBe(201);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.c.ip } })).status).toBe(201);
+  });
+
+  it('hands every browser a device id, kept from its cookie or its X-Device copy', async () => {
+    const c = client(ORIGIN);
+    const r = await c.call('POST', '/api/session');
+    expect(r.data.device).toMatch(/^[\w-]{16,64}$/);
+    expect(r.setCookie).toContain('ubcsim_device=' + r.data.device);
+    expect((await c.call('POST', '/api/session', { headers: { 'X-Device': r.data.device } })).data.device).toBe(r.data.device);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'X-Device': 'short' } })).data.device).not.toBe('short');
+  });
+
+  it('never IP-blocks UBC\'s network or a mobile carrier, but still locks the account and device', async () => {
+    const ubc = await account('Campus', 'fd00::ubc:1', { asn: 393249 });
+    const ban = await banAccount(env, ubc.id, { quiet: true });
+    const row = await env.DB.prepare('SELECT ip_hash, device FROM bans WHERE id = ?').bind(ban.id).first();
+    expect(row).toEqual({ ip_hash: null, device: ubc.device });
+    expect((await ubc.call('POST', '/api/session')).status).toBe(403);
+    expect((await env.DB.prepare('SELECT ip_hash FROM bans WHERE id = ?').bind(ban.id).first()).ip_hash).toBeNull();
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': ubc.ip }, cf: { asn: 393249 } })).status).toBe(201);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'X-Device': ubc.device }, cf: { asn: 393249 } })).status).toBe(403);
+
+    const phone = await account('Phone', 'fd00::bell:1', { asn: 36522 });
+    await banAccount(env, phone.id, { ms: 3600000, quiet: true });
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': phone.ip }, cf: { asn: 36522 } })).status).toBe(201);
+
+    const home = await account('Home', 'fd00::shaw:1', { asn: 6327 });
+    await banAccount(env, home.id, { quiet: true });
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': home.ip }, cf: { asn: 6327 } })).status).toBe(403);
   });
 
   it('re-runs a kick for a banned account and refuses it for others', async () => {
