@@ -32,8 +32,9 @@ export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { addNestPlaza } from './nestplaza.js';
+import { prepareUbcSign, addUbcSign } from './ubcsign.js';
 
-export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
+export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
 export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
@@ -75,6 +76,7 @@ addLandmarks.prepare = (data) => {
     return b;
   };
   plan = {};
+  prepareUbcSign(data);
 
   const towers = data.buildings.filter((b) => {
     const [x, z] = mean(b.p);
@@ -623,6 +625,7 @@ export function addLandmarks({ data, group, paint }) {
   const nest = plan.nest ? addNest(plan.nest, { M, mats, merge, box, T, group }) : null;
 
   addNestPlaza({ M, mats, merge, box, T });
+  addUbcSign({ M, merge, T });
 
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;

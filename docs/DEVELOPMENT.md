@@ -35,7 +35,7 @@ On `localhost` and `127.0.0.1` only: `?autostart` skips the title and onboarding
 
 The `boot (desktop)`, `boot (door)` and `boot (phone)` jobs run beside it: each serves the pinned release bundle with `PIN_RELEASE=1 npx wrangler dev` and runs `node tools/boot-test.mjs [--walk door | --phone]`, which plays in headless Chromium and fails on a page error, a failed session, save or realtime connection or a blank canvas. Desktop then walks into a building wall, slides along it and backs off (failing if the player tunnels in or sticks), and door walks through a doorway. On failure the screenshot, console log and `wrangler.log` are uploaded as the `boot-<view>` artifact.
 
-The ones to know before touching their area: `prices-check` (below), `arch-check` (folder ownership), `ui-check` (tokens, plus `ui-contrast-check` and `ui-accent-check`), `tips-check` ([TUTORIALS.md](TUTORIALS.md)), `bindings-check` (default keys never clash, rebinding survives a reload) and `data-check` (the generated data against `origin/main`).
+The ones to know before touching their area: `prices-check` (below), `arch-check` (folder ownership), `bindings-check` (default keys never clash, rebinding survives a reload) and `data-check` (the generated data against `origin/main`).
 
 ## Item prices
 

@@ -235,6 +235,11 @@ export class Chat {
     this.players.say(id, shown);
   }
 
+  /** A moderation notice from the server (server/autoban.js), for this player alone. */
+  moderation(n) {
+    if (n?.k === 'warn') this.system('Warning: keep chat respectful or you will be muted');
+  }
+
   system(text) {
     if (this.enabled) this.add(null, cleanText(text), 'system');
   }

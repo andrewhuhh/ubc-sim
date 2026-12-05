@@ -1,9 +1,0 @@
-<!doctype html><script type="module">
-import { account, call } from '/src/net/account.js';
-import { startSaves } from '/src/net/saves.js';
-import * as ledger from '/src/net/ledger.js';
-window.L = ledger;
-window.call = call;
-window.boot = async () => { const r = await call('POST', '/session'); Object.assign(account, { online: true, id: r.data.account.id }); await startSaves(); return r.data.account.id; };
-window.ready = true;
-</script>

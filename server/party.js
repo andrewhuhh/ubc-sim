@@ -311,6 +311,7 @@ export class Parties {
     if (hasSlur(text)) {
       const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
       if (logged) this.host.ctx.waitUntil?.(logged);
+      else this.host.offend(c, 'slur', { where: 'party' });
       return this.note(c, 'unsent');
     }
     const out = { t: 'say', from: [c.code, c.name], text };
