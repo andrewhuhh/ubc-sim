@@ -2,11 +2,12 @@
 // masks profanity in what other players say unless the Unfiltered chat setting is on.
 // Matching is per word: a word counts only as a whole (the WHOLE lists) or, for a few stems that never sit inside an
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
-import { LEET } from './namefilter.js';
+// Words are read through net/textfold.js, the folding the name filter uses too.
+import { foldChar, plainWords, loose } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
 export const SLURS = {
-  inside: ['nigger', 'nigga', 'faggot', 'retard', 'wetback', 'raghead', 'towelhead', 'zipperhead', 'golliwog', 'jigaboo', 'porchmonkey'],
+  inside: ['nigger', 'nigga', 'faggot', 'retard', 'wetback', 'raghead', 'towelhead', 'zipperhead', 'golliwog', 'jigaboo', 'porchmonkey', 'ngger', 'nggr', 'foid'],
   whole: ['niggas', 'niggaz', 'nig', 'nigs', 'fag', 'fags', 'faggy', 'kike', 'kikes', 'kyke', 'spic', 'spics', 'gook', 'gooks', 'beaner', 'beaners',
     'coon', 'coons', 'darkie', 'darkies', 'paki', 'pakis', 'tranny', 'trannies', 'tard', 'tards'],
 };
@@ -20,20 +21,12 @@ export const PROFANITY = {
 /** Ordinary words and place names that hold an `inside` stem. */
 const ALLOWED = ['scunthorpe', 'shiitake', 'shitake', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'retardation'];
 
-const loose = (w) => [...w].map((ch) => ch + '+').join('');
 const compile = (list) => ({ inside: new RegExp(list.inside.map(loose).join('|')), whole: new RegExp('^(?:' + list.whole.map(loose).join('|') + ')$') });
 const LISTS = { slurs: compile(SLURS), profanity: compile(PROFANITY) };
 const ALLOWED_RE = new RegExp(ALLOWED.map(loose).join('|'), 'g');
 const LEAD = /^["'“‘(\[{<]+/;
 const TRAIL = /["'”’)\]}>!?.,;:~]+$/;
 const SINGLES = 24;
-
-/** A character read as a letter: lower case, accents and look-alikes folded, leetspeak read as letters (1 as i, or as l when ell is 'l'). Anything else reads as ''. */
-function letter(ch, ell) {
-  const c = ch.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-  const f = c === '1' || c === '|' ? ell : LEET[c] ?? c;
-  return /^[a-z]$/.test(f) ? f : '';
-}
 
 /** The words of a message with where each sits: [start, end) of the word without its surrounding punctuation, and its letters for both readings of 1. */
 function words(text) {
@@ -42,7 +35,7 @@ function words(text) {
     const lead = m[0].match(LEAD)?.[0].length ?? 0;
     const core = m[0].slice(lead).replace(TRAIL, '') || m[0];
     const start = m.index + (core === m[0] ? 0 : lead), end = start + core.length;
-    const read = (ell) => [...core].map((ch) => letter(ch, ell)).join('');
+    const read = (ell) => [...core].map((ch) => foldChar(ch, ell)).join('');
     out.push({ start, end, i: read('i'), l: read('l') });
   }
   return out;
@@ -82,6 +75,9 @@ function scan(text, re) {
 
 /** True when the text carries a slur in any spelling the normalisation catches. */
 export const hasSlur = (text) => typeof text === 'string' && scan(text, LISTS.slurs).length > 0;
+
+/** True when the text carries a slur only in disguise: no plain lower-case word of it is one (net/textfold.js plainWords). */
+export const slurEvasion = (text) => hasSlur(text) && !plainWords(text).some((w) => hits(LISTS.slurs, w));
 
 /** The text with each swear word (and any slur) masked after its first character: "f***". */
 export function maskProfanity(text) {

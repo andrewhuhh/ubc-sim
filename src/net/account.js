@@ -4,10 +4,10 @@
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
 import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
-import { blockedName } from './namefilter.js';
+import { nameVerdict } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, role: null, staff: new Set() };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -81,11 +81,18 @@ export function saveProfile(look) {
 /**
  * Asks the server for a new name. Resolves { ok, name } or { ok: false, error } with error bad_name, name_blocked,
  * name_cooldown (account.renameAt then says until when) or failed. dry only checks it. Offline the name stays on this device.
+ * A name the filter here refuses still goes to the server as a dry check, which keeps the record of refused names.
+ * Online, a staff look-alike is left to the server, which lets an admin account pick one.
  */
 export async function rename(raw, dry = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
-  if (placeholderName(name) || blockedName(name)) return { ok: false, error: 'name_blocked' };
+  if (placeholderName(name)) return { ok: false, error: 'name_blocked' };
+  const refused = nameVerdict(name);
+  if (refused && !(refused.rule === 'staff' && account.online)) {
+    if (account.online) call('PUT', '/profile', { name, dry: true }).catch(() => null);
+    return { ok: false, error: 'name_blocked' };
+  }
   if (!account.online) return { ok: true, name };
   const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
   if (!r?.ok) {
@@ -158,7 +165,7 @@ async function open() {
     }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
-    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0 });
+    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []) });
     changed();
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
