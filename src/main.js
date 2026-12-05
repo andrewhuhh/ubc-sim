@@ -516,11 +516,18 @@ const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTile
 const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'paintball', 'table', 'held', 'parcel', 'study', 'sport')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
-const beaches = addBeaches(data, scene, [
+const shoreKeep = [
   ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36], ...DERBY_KEEP,
   [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
-]);
-const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
+], southKeep = shops.list.map((s) => [s.x, s.z, 9]);
+const shoreDressing = new THREE.Group();
+scene.add(shoreDressing);
+let beaches = null, southShore = null;
+function dressShore() {
+  beaches = addBeaches(data, shoreDressing, shoreKeep);
+  southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
+}
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
@@ -1901,7 +1908,7 @@ function frame(now) {
   prof.lap('seascape');
   world.update(dt, now / 1000, hour, focus, kind, look);
   props.update(dt, focus);
-  beaches.update(focus);
+  beaches?.update(focus);
   shore.update(focus, camera);
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
   prof.lap('world');
@@ -1985,8 +1992,9 @@ bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
-if (benchFirst) runBench(() => state !== 'intro').then(() => intro.ready(QUALITY.level > 0));
-else intro.ready(QUALITY.level > 0);
+const dress = () => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(dressShore, { timeout: 3000 });
+if (benchFirst) runBench(() => state !== 'intro').then(() => { dress(); intro.ready(QUALITY.level > 0); });
+else { dress(); intro.ready(QUALITY.level > 0); }
 phone.rise();
 if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
