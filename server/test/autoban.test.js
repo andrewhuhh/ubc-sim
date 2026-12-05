@@ -69,6 +69,7 @@ describe('autoban ladder', () => {
     expect(await offend(env, a.id, 'slur', {}, t)).toMatchObject({ action: 'warn' });
     await until(() => got.some((m) => m[0] === '!' && m[1].k === 'warn'));
     expect(await offend(env, a.id, 'slur', {}, t + 1000)).toMatchObject({ action: 'mute', ms: 10 * MIN });
+    expect(await env.DB.prepare('SELECT kind, actor, expires_at FROM bans WHERE account_id = ? ORDER BY id DESC LIMIT 1').bind(a.id).first()).toEqual({ kind: 'mute', actor: 'auto', expires_at: t + 1000 + 10 * MIN });
     expect(await offend(env, a.id, 'flood', {}, t + 2000)).toBe(null);
     expect(await offend(env, a.id, 'slur', {}, t + 3000)).toMatchObject({ action: 'mute', ms: HOUR });
     const ban = await offend(env, a.id, 'slur', {}, t + 4000);
@@ -110,7 +111,7 @@ describe('autoban ladder', () => {
     expect((await score(env, a.id)).reports).toBe(12 * LADDER.reports.each);
     const steps = (await actions(a.id)).map((m) => m.action);
     expect(steps).toEqual(['warn', 'mute', 'mute']);
-    expect(await activeBan(a.id, Date.now()).then((b) => b?.kind ?? null)).not.toBe('ban');
+    expect((await activeBan(a.id, Date.now())).kind).toBe('mute');
   });
 });
 
