@@ -7,6 +7,7 @@ import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
 import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
+import { getTransfers, postTransfers } from './etransfer.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
@@ -80,6 +81,8 @@ const ROUTES = {
   'POST /api/messages': postMessage,
   'POST /api/messages/read': readMessages,
   'POST /api/report': postReport,
+  'GET /api/transfers': getTransfers,
+  'POST /api/transfers': postTransfers,
   'GET /api/posters': listPosters,
   'POST /api/posters': placePoster,
   'GET /api/admin/posters': adminList,
