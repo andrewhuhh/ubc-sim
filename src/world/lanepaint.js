@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DECAL_LIFT } from './groundlayers.js';
 
 const BIKE_LANE = 1.5, SYMBOL = 50;
 // A bicycle in metres, x to the rider's right and y ahead: wheel centres, then the frame and the sharrow chevrons as segments.
@@ -96,7 +97,7 @@ export function paintLanes(roads, { quad, tri, calm, white }) {
         for (let u = 0; u < len; u += 2) {
           const v = Math.min(len, u + 2), mx = ax + ux * (u + v) / 2, mz = az + uz * (u + v) / 2;
           if (!calm(mx + nx * o, mz + nz * o)) continue;
-          quad(mx + nx * o, mz + nz * o, ux, uz, (v - u) / 2 + 0.02, half - 0.1, BUS_RED);
+          quad(mx + nx * o, mz + nz * o, ux, uz, (v - u) / 2 + 0.02, half - 0.1, BUS_RED, DECAL_LIFT.markBase);
           if (k > 0) quad(mx + nx * (o - half), mz + nz * (o - half), ux, uz, (v - u) / 2 + 0.02, 0.1, WHITE);
         }
         for (let u = (BUS_TEXT / 2 - (s % BUS_TEXT) + BUS_TEXT) % BUS_TEXT; u < len; u += BUS_TEXT) {
