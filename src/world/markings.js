@@ -4,9 +4,11 @@ import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
 import { paintLanes } from './lanepaint.js';
 import { drapeLater, paintTiles } from './painttiles.js';
+import { DECAL_LIFT, DECAL_OFFSET } from './groundlayers.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const TILE = 400;
-const Y = 0.125;
+const Y = DECAL_LIFT.mark, BASE = DECAL_LIFT.markBase;
 const MIN_ROAD = 7;
 const WHITE = new THREE.Color('#ecebe4');
 const YELLOW = new THREE.Color('#dcb43c');
@@ -145,20 +147,20 @@ export function addMarkings(data, group, drape) {
     return t.d;
   };
   const up = [0, 1, 0];
-  const quad = (cx, cz, ux, uz, hl, hw, col) => {
+  const quad = (cx, cz, ux, uz, hl, hw, col, y = Y) => {
     const nx = -uz, nz = ux;
     B(cx, cz).poly([
-      [cx - ux * hl - nx * hw, Y, cz - uz * hl - nz * hw],
-      [cx + ux * hl - nx * hw, Y, cz + uz * hl - nz * hw],
-      [cx + ux * hl + nx * hw, Y, cz + uz * hl + nz * hw],
-      [cx - ux * hl + nx * hw, Y, cz - uz * hl + nz * hw],
+      [cx - ux * hl - nx * hw, y, cz - uz * hl - nz * hw],
+      [cx + ux * hl - nx * hw, y, cz + uz * hl - nz * hw],
+      [cx + ux * hl + nx * hw, y, cz + uz * hl + nz * hw],
+      [cx - ux * hl + nx * hw, y, cz - uz * hl + nz * hw],
     ], up, col);
   };
 
   for (const w of walks) {
     const nx = -w.uz, nz = w.ux, half = w.w / 2 - 0.35;
     if (w.m === 1 || w.m === 3) for (let o = -half + STRIPE / 2; o <= half - STRIPE / 2 + 1e-6; o += PITCH) quad(w.x + nx * o, w.z + nz * o, w.ux, w.uz, w.depth / 2 - (w.m === 3 ? 0.3 : 0), STRIPE / 2, WHITE);
-    if (w.m === 4) quad(w.x, w.z, w.ux, w.uz, w.depth / 2, half, SURFACE);
+    if (w.m === 4) quad(w.x, w.z, w.ux, w.uz, w.depth / 2, half, SURFACE, BASE);
     for (const s of [-1, 1]) {
       const cx = w.x + w.ux * s * (w.depth / 2), cz = w.z + w.uz * s * (w.depth / 2);
       if (w.m === 2 || w.m === 3) quad(cx, cz, w.ux, w.uz, 0.1, half, WHITE);
@@ -251,7 +253,7 @@ export function addMarkings(data, group, drape) {
   paintLanes(roads, { quad, tri: (pts) => B(pts[0][0], pts[0][1]).poly(pts.map(([x, z]) => [x, Y, z]), up, WHITE), calm, white: WHITE });
 
 
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mat = depthOffset(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET.paint, polygonOffsetUnits: DECAL_OFFSET.paint })));
   for (const t of tiles.values()) t.at = [[t.x, t.z]];
   const show = paintTiles(tiles, { mat, name: 'markings', group, drape });
 

@@ -11,7 +11,7 @@ import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, clothesTile } from '../inventory/tiledata.js';
-import { Stage } from '../stage.js';
+import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
 
 const LOCK = icon('lock', 'sm');
@@ -56,11 +56,23 @@ function avatarShot(L, region) {
   return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
 }
 
-export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
+/**
+ * The Look app. Changes go straight onto your avatar, which the camera frames beside the phone (selfie); a piece you
+ * don't own is worn on it for you alone (wearLocal) until you pick something else. In the onboarding, before the
+ * camera is yours, a portrait of the look stands in.
+ */
+export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light }) {
   let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
-  let stage = null, thumbs = null;
-  const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
+  let ctl = null, thumbs = null, big = null, portrait = null, open = false, onboard = false, base = null, peeked = null;
+  const look = () => base || saved();
+  const update = (patch) => {
+    const b = base;
+    base = null;
+    peeked = null;
+    save(b ? { ...b, ...patch } : patch);
+  };
+  const put = (cv, key, make, T = thumbs) => cv.dataset.thumb !== key && T.want(cv, key, make);
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
   /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
   const groups = () => {
@@ -136,14 +148,26 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     more();
   };
 
+  /** Shows the look, with the previewed piece on: on the avatar in play, in the portrait in the onboarding. */
   const stageLook = () => {
-    const L = look();
-    stage.setLook(preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L, preview ? pieceName(PIECE[preview[0]], preview[1]) : '');
-    if (preview) stage.tagEl.insertAdjacentHTML('beforeend', icon('x', 'sm'));
+    const L = look(), shownLook = preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L;
+    if (onboard) return put(portrait, 'look:' + JSON.stringify({ ...shownLook, name: '' }), () => avatarShot(shownLook, 'outfit'), big);
+    ctl.tag.hidden = !preview;
+    ctl.tag.innerHTML = preview ? esc(pieceName(PIECE[preview[0]], preview[1])) + icon('x', 'sm') : '';
+    if (preview) {
+      base ??= L;
+      const k = JSON.stringify(shownLook.fit);
+      if (k !== peeked) wearLocal(shownLook);
+      peeked = k;
+    } else if (base) {
+      peeked = null;
+      base = null;
+      wearLocal(L);
+    }
   };
 
   const sync = () => {
-    if (!stage || el.hidden) return;
+    if (!thumbs || !open) return;
     const L = look(), fit = L.fit || {};
     stageLook();
     const s = owned().map((x) => x.u + ':' + x.w + (isWorn(fit, x) ? '*' : '')).join(',');
@@ -181,11 +205,17 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
   };
 
   const mount = () => {
-    stage = new Stage();
     thumbs = new Thumbs({ size: 144 });
+    big = new Thumbs({ size: 288, cap: 8 });
     grid = el.querySelector('.lk-grid');
     bar = el.querySelector('.lk-copies');
-    stage.mount(el.querySelector('.lk-stage'));
+    ctl = new LookControls({ device: el.closest('.ph-device'), light });
+    ctl.tag.addEventListener('click', () => {
+      preview = null;
+      sync();
+    });
+    el.querySelector('.lk-stage').innerHTML = '<canvas class="lk-portrait" width="288" height="288"></canvas>';
+    portrait = el.querySelector('.lk-portrait');
     for (const [key, colors] of Object.entries(SWATCHES)) {
       el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
     }
@@ -216,10 +246,6 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
       if (e.target.closest('.lk-owned')) {
         f.owned = !f.owned;
         return fill();
-      }
-      if (e.target.closest('.stage-tag')) {
-        preview = null;
-        return sync();
       }
       const off = e.target.closest('.cover');
       if (off) return update({ fit: takeOff(fit, off.dataset.off) });
@@ -270,15 +296,24 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     color: '#ff9f0a',
     sync,
     render(root) { el = root; },
+    /** The pose the avatar holds while the app is up and it stands still. */
+    get pose() {
+      return open && !onboard ? ctl.pose : 'idle';
+    },
     onOpen() {
-      if (!stage) mount();
+      if (!thumbs) mount();
+      open = true;
+      onboard = !!el.closest('.ph-look-slot');
       sync();
-      stage.show(true);
-      selfie(true);
+      if (onboard) return;
+      ctl.show(true);
+      selfie(ctl.frame);
     },
     onLeave() {
       preview = null;
-      stage.show(false);
+      if (!onboard) stageLook();
+      open = false;
+      ctl?.show(false);
       selfie(false);
     },
   };

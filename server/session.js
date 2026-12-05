@@ -16,7 +16,8 @@ export async function logout(request, env) {
 }
 
 /**
- * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null.
+ * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null,
+ * and an active mute as `mute`: its end in ms, -1 when permanent, 0 when none.
  * A rotated token still counts for ROTATE_GRACE.
  */
 export async function findSession(env, request, now = Date.now()) {
@@ -24,12 +25,12 @@ export async function findSession(env, request, now = Date.now()) {
   if (!token || token.length > 64) return null;
   const hash = await sha256(token);
   const row = await env.DB.prepare(
-    'SELECT s.token_hash, s.account_id, s.replaced_at, b.id AS ban_id, b.reason AS ban_reason, b.expires_at AS ban_until FROM sessions s ' +
-      'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1) ' +
+    'SELECT s.token_hash, s.account_id, s.replaced_at, b.id, b.kind, b.reason, b.expires_at FROM sessions s ' +
+      'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY kind = \'ban\' DESC, expires_at IS NULL DESC, expires_at DESC LIMIT 1) ' +
       'WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(now, hash, now).first();
   if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id };
+  return { hash: row.token_hash, accountId: row.account_id, ban: row.kind === 'ban' ? banInfo(row) : null, banId: row.kind === 'ban' ? row.id : null, mute: row.kind === 'mute' ? (row.expires_at ?? -1) : 0 };
 }
 
 /** A session that may act: signed in and not banned. Every write and socket goes through it. */
@@ -45,11 +46,11 @@ export const banInfo = (row) => ({ until: row.expires_at ?? null, reason: row.re
 
 /** The account's active ban row (bans table), or null. */
 export const activeBan = (env, accountId, now = Date.now()) =>
-  env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(accountId, now).first();
+  env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND kind = 'ban' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(accountId, now).first();
 
 /** An active ban issued within BAN.ipDays from this IP hash, or null: a new guest from it is refused. */
 export const ipBan = (env, hash, now = Date.now()) =>
-  hash ? env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
+  hash ? env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND kind = 'ban' AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
 
 /** The request's IP, salted (IP_SALT, else ADMIN_KEY) and hashed, or null without either. Only bans read it; it is never shown. */
 export async function ipHash(env, request) {
@@ -76,7 +77,13 @@ export async function createGuest(env, now = Date.now()) {
 
 /** @returns {Promise<import('../src/net/protocol.js').Account | null>} */
 export async function loadAccount(env, id) {
-  const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes, role FROM accounts WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row) };
+  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), ...(row.role ? { role: row.role } : {}) };
+}
+
+/** The friend codes of staff accounts (accounts.role 'admin'), which every client badges as Dev. */
+export async function staffCodes(env) {
+  const { results } = await env.DB.prepare("SELECT code FROM accounts WHERE role = 'admin' AND code IS NOT NULL").all();
+  return results.map((r) => r.code);
 }
