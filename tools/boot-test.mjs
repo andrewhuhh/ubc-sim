@@ -4,13 +4,12 @@
 // Math.random (spawn picks), then checks: no page errors or unhandled rejections; POST /api/session answers 200/201,
 // /api/save answers 200 and the realtime WebSocket opens; the canvas draws a non-blank frame; and holding forward moves
 // the player (read from the position packets on the realtime socket), then backing off moves them again, so a collider
-// that holds the player fails. Console log, screenshot and a JSON summary land in --out on every run.
+// that holds the player fails. Console log and a JSON summary land in --out on every run, plus a screenshot on failure.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone] [--timeout 300]
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, devices } from 'playwright';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
@@ -19,7 +18,7 @@ const OUT = opt('out', 'boot-test');
 const PHONE = args.includes('--phone');
 const NAME = PHONE ? 'phone' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const WALK_FRAMES = 24, WALK_MS = 90000, MIN_MOVE = 1.5, SEED = 0x5eed;
+const WALK_FRAMES = 20, WALK_MS = 60000, MIN_MOVE = 1.5, SEED = 0x5eed;
 const RT_PATH = '/api/rt';
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -48,6 +47,10 @@ await context.addInitScript((seed) => {
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
+    return getContext.call(this, kind, /^webgl/.test(kind) ? { ...attrs, preserveDrawingBuffer: true } : attrs);
   };
   window.__bootFrames = 0;
   const tick = () => { window.__bootFrames++; requestAnimationFrame(tick); };
@@ -100,23 +103,23 @@ async function until(what, fn, ms) {
 
 async function shot(name) {
   const file = path.join(OUT, NAME + '-' + name + '.png');
-  try { await page.screenshot({ path: file, timeout: 30000 }); } catch (e) { note('[boot-test] screenshot failed: ' + e.message); return null; }
-  return file;
+  try { await page.screenshot({ path: file, timeout: 60000 }); return file; } catch (e) { note('[boot-test] screenshot failed: ' + e.message); return null; }
 }
 
-/** Standard deviation of the luma over a grid of the screenshot: a blank or single-colour canvas scores near 0. */
-async function contrast(file) {
-  const img = await loadImage(fs.readFileSync(file));
-  const c = createCanvas(img.width, img.height), g = c.getContext('2d');
-  g.drawImage(img, 0, 0);
-  const { data } = g.getImageData(0, 0, img.width, img.height);
+/** Standard deviation of the luma of #scene scaled to 160x90 (the init script keeps WebGL drawing buffers, so this is the last frame): a blank or single-colour canvas scores near 0. Page screenshots wait for a fresh compositor frame, which takes over 30 s in software GL. */
+const contrast = () => page.evaluate(() => {
+  const scene = document.getElementById('scene'), c = document.createElement('canvas');
+  c.width = 160; c.height = 90;
+  const g = c.getContext('2d');
+  g.drawImage(scene, 0, 0, c.width, c.height);
+  const { data } = g.getImageData(0, 0, c.width, c.height);
   let n = 0, sum = 0, sq = 0;
-  for (let y = 0; y < img.height; y += 8) for (let x = 0; x < img.width; x += 8) {
-    const i = (y * img.width + x) * 4, l = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+  for (let i = 0; i < data.length; i += 4) {
+    const l = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     n++; sum += l; sq += l * l;
   }
   return Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2));
-}
+});
 
 const latest = () => rt.states[rt.states.length - 1];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -158,8 +161,7 @@ try {
     if (fps <= 0) fail('no frames drawn in 5 s');
   }
   if (!failures.length) {
-    const file = await shot('play');
-    const score = file ? await contrast(file) : 0;
+    const score = await contrast();
     say('frame contrast ' + score.toFixed(1));
     if (score < 4) fail('the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
   }
@@ -179,7 +181,6 @@ try {
     say('back ' + d2.toFixed(2) + ' m');
     if (d2 < MIN_MOVE) fail('holding S after walking forward moved the player ' + d2.toFixed(2) + ' m: stuck in a collider?');
     summary.walk = { start, forward: fwd, back, forwardM: d1, backM: d2 };
-    await shot('walked');
   }
   if (rt.closed && !failures.length) note('[boot-test] realtime socket closed ' + rt.closed + ' time(s) during the run');
 } catch (e) {
