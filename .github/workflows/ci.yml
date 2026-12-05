@@ -42,3 +42,43 @@ jobs:
           name: module-map
           path: docs/MODULES.md
           if-no-files-found: ignore
+
+  boot:
+    name: boot (${{ matrix.view }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [desktop, phone]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install headless Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Local D1
+        run: npx wrangler d1 migrations apply ubc-sim --local
+      - name: Boot the release build on wrangler dev and play
+        run: |
+          PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          node tools/boot-test.mjs --url http://127.0.0.1:8787 --out boot-test ${{ matrix.view == 'phone' && '--phone' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: boot-${{ matrix.view }}
+          path: |
+            boot-test/
+            wrangler.log
+          if-no-files-found: ignore
