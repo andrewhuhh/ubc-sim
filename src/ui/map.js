@@ -1,5 +1,6 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
+import { PING, SNAP, TONE } from './marks/markdata.js';
 
 export const MAP_WATER = '#9cc5dc';
 const WATER = MAP_WATER, LAND = '#e3e8d6', WILD = '#b5cba4';
@@ -211,6 +212,30 @@ function waypointDot(g, x, y, r) {
   g.stroke();
 }
 
+/** A live ping (ui/marks): a dot in its kind's colour with a ring, fading out with it; yours has a white edge. */
+function pingDot(g, x, y, r, p) {
+  const c = TONE[PING[p.kind]?.tone] || (p.mine ? TONE.mine : TONE.party);
+  g.globalAlpha = Math.min(1, p.fade * 3);
+  g.lineWidth = 2;
+  g.strokeStyle = c;
+  g.beginPath();
+  g.arc(x, y, r * (1.6 + (1 - p.fade) * 0.8), 0, Math.PI * 2);
+  g.stroke();
+  dot(g, x, y, r, c, p.mine ? '#ffffff' : '#002145');
+  g.globalAlpha = 1;
+}
+
+/** The place a map click would snap a waypoint to (ui/marks/snap.js). */
+function snapRing(g, x, y) {
+  g.lineWidth = 2;
+  g.strokeStyle = '#35c4ff';
+  g.setLineDash([4, 3]);
+  g.beginPath();
+  g.arc(x, y, 11, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+}
+
 function activePlantDot(g, x, y, r) {
   dot(g, x, y, r, '#3f8e4d', '#f2a900');
 }
@@ -248,6 +273,9 @@ function playerDot(g, x, y, p, label) {
   g.fillStyle = '#fbf7ee';
   g.fillText(p.name, x, y - 8);
 }
+
+/** A touch held this long on the map (ms) pings the spot instead of dropping a waypoint. */
+const PING_HOLD = 500;
 
 export class Minimap {
   constructor(canvas, img) {
@@ -307,6 +335,10 @@ export class Minimap {
       const [x, y] = clampEdge(toScreen(w.x, w.z));
       waypointDot(g, x, y, 6);
     }
+    for (const p of m.pings || []) {
+      const [x, y] = clampEdge(toScreen(p.x, p.z));
+      pingDot(g, x, y, 4, p);
+    }
     for (const p of m.players) {
       const s = toScreen(p.x, p.z), [x, y] = clampEdge(s);
       playerDot(g, x, y, p, x === s[0] && y === s[1]);
@@ -324,7 +356,7 @@ export class Minimap {
 }
 
 export class FullMap {
-  constructor(root, img, { physics, places, onPick, markers, locate }) {
+  constructor(root, img, { physics, places, onPick, onPing, snap, markers, locate }) {
     this.root = root;
     this.cv = root.querySelector('canvas');
     this.g = this.cv.getContext('2d');
@@ -332,6 +364,9 @@ export class FullMap {
     this.physics = physics;
     this.places = places;
     this.onPick = onPick;
+    this.onPing = onPing;
+    this.snap = snap;
+    this.snapped = null;
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
     this.view = { x: 0, z: 0, k: 1 };
@@ -357,7 +392,7 @@ export class FullMap {
         if (drag) drag.moved = true;
         return;
       }
-      drag = { x: e.clientX, y: e.clientY, vx: this.view.x, vz: this.view.z, moved: false, slop: e.pointerType === 'touch' ? 10 : 4 };
+      drag = { x: e.clientX, y: e.clientY, vx: this.view.x, vz: this.view.z, moved: false, slop: e.pointerType === 'touch' ? 10 : 4, at: performance.now() };
     });
     this.cv.addEventListener('pointermove', (e) => {
       if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
@@ -393,12 +428,16 @@ export class FullMap {
         return;
       }
       if (e.type === 'pointerup' && drag && !drag.moved) {
-        const [x, z] = this.toWorld(...local(e));
-        this.onPick(x, z, 12 / this.view.k);
+        const [x, z] = this.toWorld(...local(e)), touch = e.pointerType === 'touch';
+        if (e.button === 2 || (touch && performance.now() - drag.at > PING_HOLD)) this.onPing?.(x, z);
+        else this.onPick(x, z, 12 / this.view.k, (touch ? SNAP.touchPx : SNAP.px) / this.view.k);
+        this.snapped = null;
       }
       drag = null;
     };
     this.cv.addEventListener('pointerup', end);
+    this.cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.cv.addEventListener('pointerleave', () => { this.snapped = null; });
     this.cv.addEventListener('pointercancel', end);
     this.cv.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -460,8 +499,10 @@ export class FullMap {
 
   hover(sx, sy) {
     const [x, z] = this.toWorld(sx, sy);
+    const s = this.snap?.(x, z, SNAP.px / this.view.k);
+    this.snapped = s?.name ? s : null;
     const b = this.physics.buildingAt(x, z);
-    let name = b?.name;
+    let name = s?.name || b?.name;
     if (!name) {
       let best = 14 / this.view.k;
       for (const p of this.places) {
@@ -564,6 +605,11 @@ export class FullMap {
       const [x, y] = this.toScreen(w.x, w.z);
       waypointDot(g, x, y, 8);
     }
+    for (const p of m.pings || []) {
+      const [x, y] = this.toScreen(p.x, p.z);
+      pingDot(g, x, y, 6, p);
+    }
+    if (this.snapped) snapRing(g, ...this.toScreen(this.snapped.x, this.snapped.z));
     const [px, py] = this.toScreen(m.player.x, m.player.z);
     arrow(g, px, py, Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 11, '#002145');
   }
