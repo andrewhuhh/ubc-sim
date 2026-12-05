@@ -1,6 +1,7 @@
 {
   "name": "ubc-sim",
   "main": "server/index.js",
+  "triggers": { "crons": ["* * * * *"] },
   "compatibility_date": "2026-11-27",
   "build": {
     "command": "node tools/stamp-version.mjs && node tools/bake-world.mjs && node tools/bake-terrain.mjs && node tools/bake-chunks.mjs && node tools/bake-map.mjs && node tools/pin-release.mjs"

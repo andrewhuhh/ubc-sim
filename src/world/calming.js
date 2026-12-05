@@ -3,6 +3,7 @@ import { QUALITY } from '../core/quality.js';
 import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { calmingList } from './trafficplan.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const MAX = 48, STEP = 0.5, ROAD = 0.1;
 const ASPHALT = new THREE.Color('#53575c'), PAINT = new THREE.Color('#e9e6dc');
@@ -44,7 +45,7 @@ export function addCalming({ data, group }) {
     }
     return { ...c, id: Math.round(c.x * 10) * 7919 + Math.round(c.z * 10), pos, col };
   });
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const mat = depthOffset(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   mesh.name = 'traffic-calming';
   mesh.receiveShadow = true;

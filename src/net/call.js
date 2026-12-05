@@ -1,15 +1,16 @@
 // Phone calls between friends. The ring, answer and WebRTC signalling go through the Presence object
 // (net/social.js, server/presence.js); audio is peer-to-peer with ICE servers from /api/rt/ice. The friend's voice
-// plays without position, like a phone at your ear. Your side is the proximity-voice mic (net/voice.js), which stays
-// live for the whole call, so players near you hear your half of the conversation.
+// plays without position, like a phone at your ear. Your side is the call line of net/voice.js: a clone of the mic
+// track that only this call carries, so players near you hear nothing unless you press the proximity key.
 //
 // Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
 // for the callee's other tabs once one of them answers.
-import { RT } from './protocol.js';
+import { watchPeer } from './rtcwatch.js';
+import { iceServers } from './ice.js';
 
 const RING_FOR = 30000;
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+const DROP_AFTER = 20000;
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export class Calls {
@@ -17,7 +18,6 @@ export class Calls {
   constructor(ctx) {
     this.ctx = ctx;
     this.call = null;
-    this.ice = null;
     this.tone = null;
     this.queue = Promise.resolve();
     ctx.social.listen('signal', (code, s) => { this.queue = this.queue.then(() => this.signal(code, s)).catch(() => {}); });
@@ -33,11 +33,6 @@ export class Calls {
     return this.ctx.social.name(code) || 'Friend';
   }
 
-  servers() {
-    this.ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
-    return this.ice;
-  }
-
   tell(t, extra = {}) {
     if (this.call) this.ctx.social.signal(this.call.code, { t, id: this.call.id, ...extra });
   }
@@ -45,7 +40,7 @@ export class Calls {
   set(phase) {
     if (!this.call) return;
     this.call.phase = phase;
-    if (phase === 'live') this.call.since = Date.now();
+    if (phase === 'live' && !this.call.since) this.call.since = Date.now();
     this.ring(phase === 'ringing' ? this.call.dir : null);
     this.ctx.changed();
   }
@@ -91,7 +86,7 @@ export class Calls {
   mute(on = !this.call?.muted) {
     if (!this.call) return;
     this.call.muted = on;
-    this.ctx.voice.hold(!on);
+    this.ctx.voice.hold(!on, 'Call');
     this.ctx.changed();
   }
 
@@ -102,22 +97,36 @@ export class Calls {
   }
 
   async link(c) {
-    const pc = new RTCPeerConnection({ iceServers: await this.servers() });
+    const pc = new RTCPeerConnection({ iceServers: await iceServers() });
     if (this.call !== c) return pc.close();
     c.pc = pc;
-    const { stream, track } = this.ctx.voice;
-    if (track) pc.addTrack(track, stream);
-    this.ctx.voice.hold(!c.muted);
+    const { lineStream, line } = this.ctx.voice;
+    if (line) pc.addTrack(line, lineStream);
+    this.ctx.voice.hold(!c.muted, 'Call');
     pc.onicecandidate = ({ candidate }) => { if (candidate) this.tell('ice', { c: candidate.toJSON() }); };
     pc.ontrack = ({ track, streams }) => this.hear(streams[0] || new MediaStream([track]));
-    pc.onconnectionstatechange = () => {
-      if (this.call !== c) return;
-      if (pc.connectionState === 'connected' && c.phase !== 'live') this.set('live');
-      else if (pc.connectionState === 'failed') {
-        this.tell('end');
-        this.end('Call failed');
-      }
+    pc.onnegotiationneeded = async () => {
+      if (this.call !== c || c.phase !== 'reconnecting' || c.dir !== 'out') return;
+      try {
+        await pc.setLocalDescription();
+        this.tell('sdp', { d: pc.localDescription });
+      } catch {}
     };
+    c.watch = watchPeer(pc, (s) => {
+      if (this.call !== c) return;
+      clearTimeout(c.drop);
+      if (s === 'live') return this.set('live');
+      if (!c.since) {
+        this.tell('end');
+        return this.end('Call failed');
+      }
+      this.set('reconnecting');
+      c.drop = setTimeout(() => {
+        if (this.call !== c) return;
+        this.tell('end');
+        this.end('Call dropped');
+      }, DROP_AFTER);
+    }, { kind: 'call', lead: c.dir === 'out', beat: true });
     if (c.dir === 'out') {
       await pc.setLocalDescription();
       this.tell('sdp', { d: pc.localDescription });
@@ -189,7 +198,9 @@ export class Calls {
     if (!c) return;
     this.call = null;
     clearTimeout(c.timer);
+    clearTimeout(c.drop);
     this.ring(null);
+    c.watch?.stop();
     c.pc?.close();
     if (c.play) {
       c.play.src?.disconnect();

@@ -33,12 +33,31 @@ const SWAY = 0.02;
 const LEAN = 0.025;
 const JOLT = 4;
 const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 0.012, reach: 0.1 };
+/**
+ * The Look app's portrait view of your own avatar: a long lens from the front three-quarter (yaw past the heading),
+ * a little above, backed off so a body of `height` m fills `fill` of the screen area the app leaves free, but no further
+ * than `far` m (a small free area widens the lens instead, as does a wall that stops the camera short); `mid` is the
+ * body's middle below the head pivot, `time` the move in and out.
+ */
+const CHAR = { fov: 30, far: 8, yaw: 0.3, pitch: 0.06, height: 1.85, fill: 0.7, mid: 0.72, time: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const turn = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+/** The view after `at` in the view cycle; on touch it skips the views marked `noTouch`. */
+export function nextView(views, at, touch) {
+  for (let i = 1; i <= views.length; i++) {
+    const n = (at + i) % views.length;
+    if (!(touch && views[n].noTouch)) return n;
+  }
+  return at;
+}
+
+/** `at`, or on touch the next view when `at` is one touch skips (a view saved on desktop or from before the skip). */
+export const startView = (views, at, touch) => (touch && views[at]?.noTouch ? nextView(views, at, touch) : at);
 
 export class CameraRig {
   constructor(ctx) {
@@ -172,6 +191,21 @@ export class CameraRig {
   }
 
   /** A slow, small wander of the view while the player stands still, eased in over a few seconds (off on Low). */
+  /** Moves offset a e of the way to b around the body (angle, radius and height eased apart), not through it. */
+  swing(a, b, e) {
+    const a0 = Math.atan2(a.x, a.z), r0 = Math.hypot(a.x, a.z), r = r0 + (Math.hypot(b.x, b.z) - r0) * e;
+    const t = turn(a0, Math.atan2(b.x, b.z), e);
+    a.set(Math.sin(t) * r, a.y + (b.y - a.y) * e, Math.cos(t) * r);
+  }
+
+  /** Turns the portrait view's aim so the avatar sits at the middle of the free screen area (selfie(), in NDC) at fov. */
+  aimBeside(fov) {
+    const F = this.ctx.selfie(), t = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+    this.goalDir.applyAxisAngle(UP, Math.atan((F.x || 0) * t * this.ctx.camera.aspect));
+    this.side.crossVectors(this.goalDir, UP).normalize();
+    this.goalDir.applyAxisAngle(this.side, -Math.atan((F.y || 0) * t));
+  }
+
   idle(dt, still) {
     this.still = Math.max(0, Math.min(1, (this.still || 0) + (still ? dt / 3 : -dt * 2)));
     this.idleT = ((this.idleT || 0) + dt) % 3600;
@@ -241,6 +275,8 @@ export class CameraRig {
     const aiming = paintball.aiming;
     const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || paintball.firstPerson ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
+      if (this.mode === 'char') cam.yaw = this.charYaw;
+      if (mode === 'char') this.charYaw = cam.yaw;
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
         this.from.off.subVectors(camera.position, this.eye);
@@ -248,8 +284,9 @@ export class CameraRig {
         this.from.fov = camera.fov;
         this.from.yaw = cam.yaw;
         this.t = 0;
-        this.dur = ads ? AIM_TIME : VIEW_TIME;
+        this.dur = ads ? AIM_TIME : mode === 'char' || this.mode === 'char' ? CHAR.time : VIEW_TIME;
         this.curve = ads ? easeOut : easeInOut;
+        this.orbit = mode === 'char' || this.mode === 'char';
       }
       if (mode !== 'fp' && mode !== 'char' && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       this.mode = mode;
@@ -289,10 +326,12 @@ export class CameraRig {
       let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
       if (mode === 'char') {
-        yaw = P.heading + 0.35;
-        pitch = 0.1;
-        dist = 3.4;
-        side = 0.9;
+        const span = CHAR.height / (2 * CHAR.fill * (this.ctx.selfie().h || 1));
+        dist = Math.min(CHAR.far, span / Math.tan(THREE.MathUtils.degToRad(CHAR.fov) / 2));
+        fov = this.charFov = 2 * THREE.MathUtils.radToDeg(Math.atan(span / dist));
+        yaw = P.heading + CHAR.yaw + cam.yaw - this.charYaw;
+        pitch = CHAR.pitch;
+        side = 0;
       }
       if (D) {
         pitch = Math.max(cam.pitch, v.minPitch ?? 0.06);
@@ -300,7 +339,7 @@ export class CameraRig {
         side = 0;
       }
       dist *= Math.tan(THREE.MathUtils.degToRad(fov) / 2) / Math.tan(THREE.MathUtils.degToRad(fov + kick) / 2);
-      const pivotY = headY - (mode === 'char' ? 0.5 : 0);
+      const pivotY = mode === 'char' ? headY - CHAR.mid : headY;
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
       if (D || this.ty === null) this.ty = pivotY;
@@ -336,8 +375,10 @@ export class CameraRig {
       if (this.arm === null || room < this.arm) this.arm = room;
       else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
+      if (mode === 'char') fov = Math.min(Math.max(baseFov, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
       desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
+      if (mode === 'char') this.aimBeside(fov);
     }
 
     this.t = Math.min(1, this.t + dt / this.dur);
@@ -346,7 +387,9 @@ export class CameraRig {
       this.dir.copy(this.goalDir);
     } else {
       const e = this.curve(this.t), dyaw = cam.yaw - this.from.yaw;
-      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw).lerp(this.goal.sub(this.eye), e);
+      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw);
+      if (this.orbit) this.swing(this.off, this.goal.sub(this.eye), e);
+      else this.off.lerp(this.goal.sub(this.eye), e);
       camera.position.addVectors(this.eye, this.off);
       const from = mode === 'fp' ? this.eye : this.target;
       const b = this.blocked(from, camera.position);
@@ -354,6 +397,11 @@ export class CameraRig {
       this.dir.copy(this.from.dir).applyAxisAngle(UP, dyaw);
       this.q.setFromUnitVectors(this.dir, this.goalDir);
       this.dir.applyQuaternion(this.qt.identity().slerp(this.q, e));
+      if (this.orbit) {
+        this.probe.subVectors(this.target, camera.position).normalize();
+        this.q.setFromUnitVectors(this.dir, this.probe);
+        this.dir.applyQuaternion(this.qt.identity().slerp(this.q, Math.sin(Math.PI * e)));
+      }
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);

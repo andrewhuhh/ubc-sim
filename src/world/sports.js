@@ -4,10 +4,12 @@ import { colliders, POST, ARCH } from './colliders.js';
 import { pointInRing } from './physics.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
+import { DECAL_LIFT, DECAL_OFFSET } from './groundlayers.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const TILE = 512;
 const GROUP = 'sports';
-const FILL = 0.112, FILL2 = 0.118, LINE = 0.126, LW = 0.1;
+const FILL = DECAL_LIFT.sports, FILL2 = FILL + 0.006, LINE = FILL + 0.014, LW = 0.1;
 const C = {
   white: new THREE.Color('#eeeee8'), stripe: new THREE.Color('#71ad57'),
   hard: new THREE.Color('#4f5458'), concrete: new THREE.Color('#9a9894'), key: new THREE.Color('#8c4c3e'),
@@ -441,7 +443,7 @@ export function addSports({ data, group, paint, drape }) {
     if (f.goals.length || f.hoops.length) venues.push({ name: a.n || null, sport: sp, surface: a.s || null, ring: a.p, x: o.x, z: o.z, ux: o.ux, uz: o.uz, L, W, goals: f.goals, hoops: f.hoops, spot: f.spot });
   }
 
-  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mat = depthOffset(paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET.paint, polygonOffsetUnits: DECAL_OFFSET.paint })));
   const show = paintTiles(tiles, { mat, name: 'sports', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;

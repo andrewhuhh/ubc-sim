@@ -37,6 +37,7 @@ import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js'
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
+import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { Soundscape } from './audio/audio.js';
@@ -47,7 +48,7 @@ import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
 import { useStorefronts } from './interiors/types/shops.js';
 import { ShopStaff } from './interiors/shopstaff.js';
-import { CameraRig } from './player/camera.js';
+import { CameraRig, nextView, startView } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
@@ -57,6 +58,7 @@ import { Cash } from './ui/cash.js';
 import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
+import { chatMenu } from './ui/chatmenu.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -80,7 +82,7 @@ import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
-import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
@@ -204,6 +206,7 @@ if (!store.get('graphics', null)) {
   if (settings.resolution && settings.resolution !== 'auto') over.scale = String(settings.resolution);
   if (settings.shadows === false && QUALITY.shadows) over.shadows = 'off';
   saveGraphics({ preset: DEFAULT_PRESET, over, bench: null });
+  Object.assign(BOOT, resolveQuality());
   applyGraphics();
 }
 let graphics = graphicsSave();
@@ -237,7 +240,7 @@ const phone = new Phone({
   rename,
   setFun: (on) => setOption('fun', on),
   pov: () => !!VIEWS[cam.view].fp,
-  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? 0 : cam.view),
+  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? nextView(VIEWS, cam.view, TOUCH) : cam.view),
   spawn: () => 'Spawn at ' + spawnAt.label,
   dressRandom: () => updateLook(starterLook(myLook().name)),
   play: () => start(true),
@@ -258,7 +261,8 @@ const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started }
 onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
-const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+const ring = new RingLight();
+const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k) });
 phone.addApp(charLook);
 $('phone').hidden = false;
 if (firstRun) phone.onboard(!!shellName());
@@ -422,12 +426,12 @@ const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const drone = new Drone({ player: P, rig: () => rig });
 const VIEWS = [
-  { name: 'Close', dist: 4.2, side: 0.55 },
+  { name: 'Close', dist: 4.2, side: 0.55, noTouch: true },
   { name: 'Wide', dist: 8.5, side: 0.2 },
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
   { name: 'First person', fp: true },
 ];
-cam.view = Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0));
+cam.view = startView(VIEWS, Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0)), TOUCH);
 
 const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
 await breathe();
@@ -443,6 +447,7 @@ const askName = () => { if (!started && phone.screen === 'lock' && placeholderNa
 askName();
 remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
+ring.attach(avatar);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
   return g === h ? g + surface.at(x, z).y : g;
@@ -784,7 +789,7 @@ addEventListener('keydown', (e) => {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
-      setOption('view', (cam.view + 1) % VIEWS.length);
+      setOption('view', nextView(VIEWS, cam.view, TOUCH));
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
@@ -1208,6 +1213,7 @@ function step(dt) {
 
   const mode = P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   if (drone.on && mode === 'idle' && photo.pose !== 'idle') P.posed = photo.pose;
+  else if (selfie && mode === 'idle' && charLook.pose !== 'idle') P.posed = charLook.pose;
   else if (meets.prep || lines.prep) P.posed = 'ready';
   else P.posed = emotes.pose(mode);
   const G = P.posed && GAIT[P.posed];
@@ -1402,6 +1408,7 @@ function openProfile(p, from = null) {
   if (from) phone.openApp('profile');
   else openPhone('profile');
 }
+chatMenu({ chat: mp.chat, social, safety: mp.safety, toast, profile: (code) => openProfile({ code }), message: openThread });
 phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
@@ -1456,7 +1463,8 @@ phone.addApp({
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
+const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatty: () => mp.chat.enabled && (mp.players.entries.size > 0 || !!party.id) }) : null;
+const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -2022,6 +2030,7 @@ function frame(now) {
   wetReady = true;
   updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+  ring.update(dt);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;

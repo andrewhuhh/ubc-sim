@@ -7,7 +7,7 @@ import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName
 import { nameVerdict } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, chatOpenAt: 0 };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, role: null, staff: new Set(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -165,7 +165,7 @@ async function open() {
     }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
-    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, chatOpenAt: acc.chatOpenAt || 0 });
+    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), chatOpenAt: acc.chatOpenAt || 0 });
     changed();
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {

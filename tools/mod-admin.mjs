@@ -117,7 +117,7 @@ if (cmd === 'find') {
   if (cmd === 'ban') {
     const { ban } = await post({ ms, reason: reason || '', quiet });
     console.log('Banned ' + name + ' ' + until(ban.until) + (ban.announced ? ', announced' : ', quietly'));
-    if (ban.kicked === false) console.log('Some game servers were still restarting after a deploy, so the live kick may not have landed. Run `kick ' + (target.code || target.id) + '` in 5 minutes.');
+    if (ban.kicked === false) console.log('Some game servers were still restarting after a deploy; the kick and announcement retry on their own every minute.');
   } else if (cmd === 'mute') {
     const { mute } = await post({ ms, reason: reason || '' });
     console.log('Muted ' + name + ' ' + until(mute.until));
