@@ -1,5 +1,6 @@
-// Each residence unit's room as pure data, matched to UBC Student Housing's photos (Totem Park single, Brock Commons
-// Tallwood studio) and a Wesbrook Village one-bedroom. Unit-local metres: s across the room (0 at the left wall, seen
+// Each residence unit's room as pure data, matched to UBC Student Housing's photos and room types (Totem Park single and
+// connected single, Place Vanier single and shared, Orchard Commons connected single and shared, Brock Commons Tallwood
+// studio) and a Wesbrook Village one-bedroom. Unit-local metres: s across the room (0 at the left wall, seen
 // from the door), t into it (0 at the door wall), y up from the floor. A box is [s, t, y, w, h, d, colour, solid]
 // with its base at y; the interior template (interiors/places/residences.js) places and draws them.
 // `door` is the door's centre s and width; `bed` where the player wakes; `locker` the wardrobe's front; `hooks` the
@@ -36,6 +37,35 @@ const glazing = (s, t, w, sill, h) => [
   [s - w / 2, t, sill, 0.05, h, 0.08, C.frame, false], [s + w / 2, t, sill, 0.05, h, 0.08, C.frame, false], [s, t, sill, 0.04, h, 0.06, C.frame, false],
 ];
 
+/** A desk against the far wall: centre s, t, length along s. */
+const deskFar = (s, t, len) => [
+  [s, t, 0, len, 0.74, 0.6, C.maple, true], [s, t, 0.74, len + 0.02, 0.03, 0.62, C.mapleDark, false],
+  [s - len / 2 + 0.25, t, 0.1, 0.44, 0.6, 0.58, C.mapleDark, false],
+];
+/** A chair at a far-wall desk, its back towards the door. */
+const chairFar = (s, t) => [
+  [s, t, 0, 0.5, 0.05, 0.5, C.black, false], [s, t, 0.05, 0.06, 0.38, 0.06, C.black, false], [s, t, 0.43, 0.46, 0.07, 0.46, C.black, false],
+  [s, t - 0.22, 0.5, 0.44, 0.48, 0.05, C.black, false],
+];
+/** A desk lamp: base at s, t on a desk top. */
+const deskLamp = (s, t) => [[s, t, 0.77, 0.12, 0.3, 0.12, C.black, false], [s, t, 1.07, 0.22, 0.14, 0.22, C.lamp, false]];
+/** A wardrobe on the door wall, opening into the room: centre s, width along s. */
+const wardrobeIn = (s, w, wood, face) => [[s, 0.33, 0, w, 2.05, 0.6, wood, true], [s, 0.64, 0.06, w - 0.06, 1.95, 0.02, face, false]];
+/** A wardrobe on the right wall, opening towards -s: centre t, depth along t. */
+const wardrobeRight = (W, t, d, wood, face) => [[W - 0.3, t, 0, 0.6, 2.05, d, wood, true], [W - 0.61, t, 0.06, 0.02, 1.95, d - 0.06, face, false]];
+/** The semi-private washroom in the near-left corner (s 0..w, t 0..d), shut, its door on the room side. */
+const washroom = (w, d, h, wall, door) => [
+  [(w + 0.1) / 2, d + 0.05, 0, w + 0.1, h, 0.1, wall, true], [w + 0.05, d / 2, 0, 0.1, h, d, wall, true],
+  [w + 0.11, d / 2 + 0.1, 0, 0.02, 2.05, 0.8, door, false], [w + 0.13, d / 2 + 0.4, 1.0, 0.03, 0.03, 0.12, C.steel, false],
+];
+/** A heater under a window centred at s on the far wall t = D. */
+const heater = (s, D, w) => [[s, D - 0.06, 0.1, w, 0.22, 0.08, C.heater, false]];
+/** A bike hook on the right wall at t. */
+const bikeHook = (W, t) => [[W - 0.04, t, 1.75, 0.06, 0.16, 0.04, C.steel, false], [W - 0.1, t, 1.88, 0.14, 0.04, 0.04, C.steel, false]];
+
+const V = { floor: '#8a7b66', wall: '#ece5d6', oak: '#9c7148', face: '#87603b' };
+const O = { floor: '#b59a78', birch: '#e0c9a6', face: '#cdb48c', door: '#d8c7a8' };
+
 export const UNIT_PLANS = {
   totem: {
     size: [3.0, 4.2, 2.6], floor: C.carpet, wall: C.wall, door: [2.4, 0.9],
@@ -54,6 +84,75 @@ export const UNIT_PLANS = {
     ],
     bed: [0.55, 2.4], locker: [2.62, 1.0, 0.68], lamp: [2.35, 2.55, 1.15],
     hooks: [[0.02, 1.6, 1.55, 1], [0.02, 2.4, 1.55, 1]],
+  },
+  hemlesem: {
+    size: [2.9, 5.0, 2.6], floor: C.carpet, wall: C.wall, door: [2.35, 0.85],
+    boxes: [
+      ...washroom(1.4, 1.8, 2.6, C.wall, C.door),
+      ...wardrobeRight(2.9, 2.2, 0.75, C.maple, C.mapleDark),
+      ...bedFrame(0.52, 3.2, 1.0, 2.0, C.blanket),
+      ...desk(2.59, 3.75, 1.2), ...chair(2.1, 3.85, -1), ...deskLamp(2.4, 3.3),
+      [2.78, 3.75, 1.2, 0.24, 0.03, 1.1, C.mapleDark, false],
+      ...glazing(1.45, 4.98, 1.6, 0.8, 1.5), ...heater(1.45, 5.0, 1.4),
+      ...bikeHook(2.9, 1.2),
+      [1.45, 2.9, 0, 0.8, 0.01, 1.3, '#b33f40', false],
+    ],
+    bed: [0.52, 2.9], locker: [2.0, 2.2, 1.8], lamp: [2.4, 3.3, 1.15],
+    hooks: [[0.02, 2.7, 1.6, 1], [0.02, 3.6, 1.6, 1]],
+  },
+  vanier: {
+    size: [2.8, 3.8, 2.5], floor: V.floor, wall: V.wall, door: [2.25, 0.85],
+    boxes: [
+      ...wardrobeIn(0.45, 0.85, V.oak, V.face),
+      ...bedFrame(0.52, 2.65, 1.0, 2.0, '#7a2e35'),
+      ...glazing(1.5, 3.78, 1.2, 0.9, 1.2), ...heater(1.5, 3.8, 1.1),
+      ...desk(2.49, 2.85, 1.2), ...chair(2.0, 2.95, -1), ...deskLamp(2.45, 2.4),
+      [2.78, 2.85, 1.45, 0.02, 0.6, 0.9, '#b98a55', false],
+      [1.45, 1.9, 0, 0.9, 0.01, 1.2, '#4f6b52', false],
+    ],
+    bed: [0.52, 2.3], locker: [0.45, 0.33, 0.63], lamp: [2.45, 2.4, 1.15],
+    hooks: [[0.02, 2.1, 1.6, 1], [0.02, 3.0, 1.6, 1]],
+  },
+  vaniershared: {
+    size: [4.2, 4.4, 2.5], floor: V.floor, wall: V.wall, door: [2.1, 0.9],
+    boxes: [
+      ...wardrobeIn(0.5, 0.9, V.oak, V.face), ...wardrobeIn(3.7, 0.9, V.oak, V.face),
+      ...bedFrame(0.52, 2.55, 1.0, 2.0, '#7a2e35'), ...bedFrame(3.68, 2.55, 1.0, 2.0, '#2e5a7a'),
+      ...deskFar(1.45, 4.08, 1.0), ...chairFar(1.45, 3.5), ...deskLamp(1.15, 4.15),
+      ...deskFar(2.75, 4.08, 1.0), ...chairFar(2.75, 3.5), ...deskLamp(3.05, 4.15),
+      ...glazing(2.1, 4.38, 2.2, 0.95, 1.2), ...heater(2.1, 4.4, 1.8),
+      [2.1, 2.3, 0, 1.4, 0.01, 1.6, '#6b5b4b', false],
+    ],
+    bed: [3.68, 2.2], locker: [3.7, 0.33, 0.63], lamp: [3.05, 4.15, 1.15],
+    hooks: [[4.18, 2.9, 1.6, -1]],
+  },
+  orchard: {
+    size: [3.0, 5.4, 2.6], floor: O.floor, wall: C.white, door: [2.4, 0.9],
+    boxes: [
+      ...washroom(1.5, 1.9, 2.6, C.white, O.door),
+      ...wardrobeRight(3.0, 2.35, 0.8, O.birch, O.face),
+      ...bedFrame(0.52, 3.35, 1.0, 2.0, '#2f6e6a'),
+      ...desk(2.69, 3.95, 1.3), ...chair(2.2, 4.05, -1), ...deskLamp(2.45, 3.45),
+      [2.88, 3.95, 1.2, 0.24, 0.03, 1.2, C.mapleDark, false],
+      ...glazing(1.5, 5.38, 2.5, 0.45, 1.95), ...heater(1.5, 5.4, 1.2),
+      ...bikeHook(3.0, 1.3),
+    ],
+    bed: [0.52, 3.0], locker: [2.1, 2.35, 1.95], lamp: [2.45, 3.45, 1.15],
+    hooks: [[0.02, 2.7, 1.6, 1], [0.02, 3.5, 1.6, 1], [0.02, 4.3, 1.6, 1]],
+  },
+  orchardshared: {
+    size: [4.0, 5.2, 2.6], floor: O.floor, wall: C.white, door: [2.3, 0.9],
+    boxes: [
+      ...washroom(1.5, 2.0, 2.6, C.white, O.door),
+      ...wardrobeIn(3.4, 1.1, O.birch, O.face), [3.4, 0.655, 0.06, 0.02, 1.95, 0.01, C.steel, false],
+      ...bedFrame(0.52, 3.2, 1.0, 2.0, '#2f6e6a'), ...bedFrame(3.48, 2.9, 1.0, 2.0, '#8a4f7d'),
+      ...deskFar(1.55, 4.88, 1.0), ...chairFar(1.55, 4.3), ...deskLamp(1.25, 4.95),
+      ...deskFar(2.75, 4.88, 1.0), ...chairFar(2.75, 4.3), ...deskLamp(3.05, 4.95),
+      ...glazing(2.0, 5.18, 3.0, 0.45, 1.95), ...heater(2.0, 5.2, 1.0),
+      ...bikeHook(4.0, 4.5),
+    ],
+    bed: [3.48, 2.6], locker: [3.4, 0.33, 0.63], lamp: [3.05, 4.95, 1.15],
+    hooks: [[3.98, 4.3, 1.6, -1], [0.02, 4.6, 1.6, 1]],
   },
   brock: {
     size: [3.4, 6.6, 2.7], floor: C.carpetGrey, wall: C.white, door: [0.8, 0.95],

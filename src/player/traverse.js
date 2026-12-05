@@ -12,6 +12,7 @@ import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
 import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN, JUMP } from './movedata.js';
+import { NO_PERK, perkOf } from './outfitdata.js';
 
 const FLIP_SPEED = 2.5;
 const HANG = 0.75;
@@ -119,8 +120,18 @@ export class Traverse {
     return this.ctx.settings.fun;
   }
 
+  /** The worn outfit's movement passive (outfitdata.js perk), none while a competitive mode is on. */
+  get perk() {
+    const id = this.ctx.statFree?.() ? null : this.ctx.outfit?.();
+    return id ? perkOf(id) : NO_PERK;
+  }
+
+  /** The gait for the mode, its walk and sprint speeds times the perk's `top`. */
   get gait() {
-    return GAIT[this.on ? 'fun' : 'normal'];
+    const G = GAIT[this.on ? 'fun' : 'normal'], k = this.perk.top;
+    if (k === 1) return G;
+    if (this.topGait?.G !== G || this.topGait.k !== k) this.topGait = { G, k, gait: { ...G, walk: G.walk * k, sprint: G.sprint * k } };
+    return this.topGait.gait;
   }
 
   get bikeFlip() {
@@ -278,7 +289,7 @@ export class Traverse {
   steer(dt, tx, tz, input) {
     const P = this.P;
     if (!input) return;
-    const hs = Math.hypot(P.vel.x, P.vel.z), ts = Math.hypot(tx, tz) || 1;
+    const hs = Math.hypot(P.vel.x, P.vel.z), ts = Math.hypot(tx, tz) || 1, air = this.perk.air;
     const R = this.rope;
     if (R) {
       if (hs > 1) {
@@ -288,12 +299,12 @@ export class Traverse {
         P.vel.x = Math.sin(a + turn) * hs;
         P.vel.z = Math.cos(a + turn) * hs;
       }
-      const pump = 22 * taper(P.vel.length()) * dt;
+      const pump = 22 * air * taper(P.vel.length()) * dt;
       P.vel.x += (tx / ts) * pump;
       P.vel.z += (tz / ts) * pump;
       return;
     }
-    const acc = 16 * dt;
+    const acc = 16 * air * dt;
     P.vel.x += (tx / ts) * acc;
     P.vel.z += (tz / ts) * acc;
     const cap = Math.max(hs, ts), n = Math.hypot(P.vel.x, P.vel.z);

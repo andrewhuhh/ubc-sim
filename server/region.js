@@ -4,6 +4,7 @@ import { hasSlur } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
+import { PERK_TOP } from '../src/player/outfitdata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
@@ -23,10 +24,11 @@ const BOUND = 1e5;
 const BURST = 80;
 const RATE = 40;
 
-const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
+const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
 /**
  * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
- * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
+ * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
+ * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
 const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
@@ -42,6 +44,12 @@ const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
 /** Paintball: shots per weapon may come SHOTS.burst at once and then one per SHOTS.pace of the weapon's rate. A hit must land within SHOTS.ttl of its shot, and within the weapon's range plus SHOTS.reach of where the region last placed the shooter. */
 const SHOTS = { burst: 3, pace: 0.9, ttl: 4000, keep: 32, reach: 12 };
 const OUT_MS = 6000;
+/** A melee hit is vouched within the weapon's reach plus this many metres of movement lag (guns get SHOTS.reach). */
+const MELEE_REACH = 3;
+/** A reload is honoured after this share of the weapon's reload time. */
+const RELOAD_SLACK = 0.85;
+/** A spawn shield without a knockout the region saw (a student's paintballs) is granted at most this often. */
+const SPAWN_MS = 15000;
 const FLAG_MS = 30000;
 const WEAPON = new Map(WEAPONS.map((w) => [w.id, w]));
 const COMBAT = new Set(RT.combat);
@@ -123,7 +131,7 @@ export class Region extends DurableObject {
   add(ws, a) {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
-      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {},
+      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, mags: {}, pb: 0, lock: 0, down: 0, shield: 0, spawnAt: 0, flags: {},
       away: 0, listing: false, asks: { at: now, left: RT.census.asks }, chat: { at: now, left: CHAT_BURST } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
@@ -366,56 +374,106 @@ export class Region extends DurableObject {
     return false;
   }
 
-  /** The paintball events: the region relays only shots, hits and knockouts it can vouch for, marked v: 1. */
+  /**
+   * The paintball events: the region relays only shots, hits and knockouts it can vouch for, marked v: 1. It keeps each
+   * player's magazines (shots need rounds, 'reload' refills after the weapon's reload time), whether they are in paintball
+   * mode ('pb'), their knockout (a player knocked out acts again after 'spawn' or PAINTBALL.downMax) and spawn shield (no
+   * shots fired or taken), and the exit lock: PAINTBALL.exitLock s after a hit between players, leaving is refused and
+   * hits still count.
+   */
   combat(c, type, d, now) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
     if (type === 'shot') return this.shot(c, d, now);
     if (type === 'hit') return this.hit(c, d, now);
     if (type === 'out') return this.out(c, d, now);
+    if (type === 'reload') return this.reload(c, d, now);
+    if (type === 'spawn') return this.spawn(c, now);
+    if (type === 'pb') return this.mode(c, d, now);
+  }
+
+  /** Knocked out and not yet back, or inside the spawn shield: no shots, no hits either way. */
+  sidelined(c, now) {
+    return (c.down && now - c.down < PAINTBALL.downMax * 1000) || now < c.shield;
+  }
+
+  mag(c, w) {
+    return (c.mags[w.id] ||= { left: w.mag, ready: 0 });
   }
 
   shot(c, d, now) {
     const w = WEAPON.get(d.w);
-    if (!w || typeof d.id !== 'string' || d.id.length > 48 || c.shots.has(d.id) || !c.pos) return;
+    if (!w || typeof d.id !== 'string' || d.id.length > 48 || c.shots.has(d.id) || !c.pos || this.sidelined(c, now)) return;
     if (!draw((c.fire[w.id] ||= { at: now, left: SHOTS.burst }), SHOTS.burst, w.rate * SHOTS.pace * 1000, now)) return this.flag(c, 'fire', { w: w.id });
+    if (w.mode !== 'melee') {
+      const m = this.mag(c, w);
+      if (now < m.ready || m.left <= 0) return this.flag(c, 'ammo', { w: w.id, left: m.left });
+      m.left--;
+    }
     const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 1;
     c.shots.set(d.id, { w, k, at: now, pos: { ...c.pos }, hit: new Set() });
     if (c.shots.size > SHOTS.keep) c.shots.delete(c.shots.keys().next().value);
     this.fanout(c, JSON.stringify([c.tid, ['e', 'shot', { ...d, from: c.id, v: 1 }]]));
   }
 
+  reload(c, d, now) {
+    const w = WEAPON.get(d.w);
+    if (!w || w.mode === 'melee') return;
+    const m = this.mag(c, w);
+    if (m.left >= w.mag || now < m.ready) return;
+    m.left = w.mag;
+    m.ready = now + w.reload * RELOAD_SLACK * 1000;
+  }
+
   hit(c, d, now) {
     const t = this.byId(d.target);
     const [id, n = '0'] = String(d.shot ?? '').split('/');
     const s = c.shots.get(id), pellet = Number(n);
+    if (t && (this.sidelined(c, now) || this.sidelined(t, now))) return;
     let why = '';
     if (!t || t === c || !t.pos) why = 'target';
     else if (!s) why = 'shot';
     else if (!(Number.isInteger(pellet) && pellet >= 0 && pellet < (s.w.pellets || 1)) || s.hit.has(t.tid + '/' + pellet)) why = 'pellet';
     else if (now - s.at > SHOTS.ttl) why = 'late';
     else if (!c.view.has(t.tid)) why = 'view';
-    else if (Math.min(dist2(s.pos, t.pos), dist2(c.pos, t.pos)) > (s.w.range + SHOTS.reach) ** 2) why = 'range';
+    else if (Math.min(dist2(s.pos, t.pos), dist2(c.pos, t.pos)) > (s.w.range + (s.w.mode === 'melee' ? MELEE_REACH : SHOTS.reach)) ** 2) why = 'range';
     else if (!Number.isFinite(d.damage) || d.damage <= 0) why = 'damage';
     if (why) return this.flag(c, 'hit', { why, w: s?.w.id });
     s.hit.add(t.tid + '/' + pellet);
     const damage = Math.min(Math.round(d.damage), damageCap(s.w, s.k));
-    const hp = this.health(t, now);
-    hp.left -= damage;
-    hp.at = now;
-    hp.by.set(c.tid, now);
+    const counts = t.pb === 1 || now < t.lock;
+    c.lock = now + PAINTBALL.exitLock * 1000;
+    if (counts) t.lock = now + PAINTBALL.exitLock * 1000;
     const vec = (p) => (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p : null);
     const out = { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), color: typeof d.color === 'string' ? d.color.slice(0, 16) : null, damage, v: 1 };
     if (Array.isArray(d.b) && d.b.length <= 12 && d.b.every(Number.isFinite)) out.b = d.b;
     this.vouch(c, t, [c.tid, ['e', 'hit', out]]);
+    if (!counts) return;
+    const hp = this.health(t, now);
+    hp.left -= damage;
+    hp.at = now;
+    hp.by.set(c.tid, now);
+    if (hp.left <= 0) this.knock(t, c, now);
   }
 
-  /** A player says they were knocked out by `d.by`: relayed and paid only when the region's own record of the hits agrees. */
+  /**
+   * A player says they were knocked out by `d.by`. The region knocks players out itself when its own count of the hits
+   * reaches zero (knock), so this only stands for a knockout it already made; anything else is refused.
+   */
   out(c, d, now) {
     const s = this.byId(d.by);
+    if (c.down && now - c.down < OUT_MS) return;
     const hp = c.hp && this.health(c, now);
     if (!s || s === c || !hp || hp.left > 0 || !(now - (hp.by.get(s.tid) ?? -Infinity) < OUT_MS)) return this.flag(c, 'out', { by: !!s });
+    this.knock(c, s, now);
+  }
+
+  /** Knocks `c` out by `s`: tells everyone who sees `c`, `s` and `c` itself, announces it and pays the bounty. */
+  knock(c, s, now) {
     c.hp = null;
-    this.vouch(c, s, [c.tid, ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }]]);
+    c.down = now;
+    const ev = ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }];
+    this.vouch(c, s, [c.tid, ev]);
+    this.text(c, [0, ev]);
     this.announce({ kind: 'ko', account: s.account, name: s.name, whoAccount: c.account, who: c.name });
     const key = s.account + '>' + c.account;
     if (!s.account || !c.account || s.account === c.account || now - (this.paid.get(key) ?? -Infinity) < PAINTBALL.bountyEvery * 1000) return;
@@ -425,6 +483,24 @@ export class Region extends DurableObject {
       .then((cents) => { if (cents && this.conns.get(s.tid) === s) this.text(s, [c.tid, ['e', 'paid', { c: cents, v: 1 }]]); })
       .catch((err) => console.error('rt bounty', err));
     this.ctx.waitUntil?.(paying);
+  }
+
+  /** Back from a knockout: the spawn shield starts, full magazines, full health; everyone who sees the player is told. */
+  spawn(c, now) {
+    if (!c.down && now - c.spawnAt < SPAWN_MS) return;
+    c.down = 0;
+    c.spawnAt = now;
+    c.shield = now + PAINTBALL.shield * 1000;
+    c.mags = {};
+    c.hp = null;
+    this.fanout(c, JSON.stringify([c.tid, ['e', 'spawn', { from: c.id, ms: PAINTBALL.shield * 1000, v: 1 }]]));
+  }
+
+  /** Paintball mode on or off. Leaving inside the exit lock is refused: the player hears back how long is left. */
+  mode(c, d, now) {
+    if (d.on) c.pb = 1;
+    else if (now >= c.lock) c.pb = 0;
+    this.text(c, [0, ['e', 'pb', { on: c.pb, lock: Math.max(0, c.lock - now), v: 1 }]]);
   }
 
   /** A player's health as the region counts it from vouched hits, with the game's regeneration (PAINTBALL). */

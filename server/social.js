@@ -2,6 +2,8 @@ import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
+import { walletOf } from './econ.js';
+import { course } from '../src/activities/races/racerules.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -221,4 +223,32 @@ export async function postReport(request, env) {
   const detail = { about: them.id, code: them.code, name: them.name, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
   await env.DB.prepare('INSERT INTO anomalies (account_id, kind, detail, at) VALUES (?, ?, ?, ?)').bind(me, 'chat_report', JSON.stringify(detail), now).run();
   return json({ ok: true }, 201);
+}
+
+/**
+ * GET /api/player?code=: what a player's profile shows besides presence. Anyone signed in gets their public records,
+ * the ones the race boards and spot signboards already show: race bests on each course's current layout as
+ * [route, ms] and spot records held as [zone, kind, item, kg, shiny]. An accepted friend also gets their wallet
+ * (cents) and biggest coin flip win (net cents, 0 when none). A block either way answers not_found.
+ */
+export async function getPlayer(request, env) {
+  const { accountId: me } = await requireSession(env, request);
+  const them = await byCode(env, new URL(request.url).searchParams.get('code'));
+  if (them.id !== me && (await blockedEither(env, me, them.id))) throw new HttpError(404, 'not_found');
+  const friend = them.id === me || !!(await areFriends(env, me, them.id));
+  const [races, fish, flip] = await env.DB.batch([
+    env.DB.prepare('SELECT route, version, ms FROM race_records WHERE account_id = ?').bind(them.id),
+    env.DB.prepare('SELECT zone, kind, item, kg, shiny FROM fish_records WHERE account_id = ?').bind(them.id),
+    env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id),
+  ]);
+  const out = {
+    code: them.code,
+    races: races.results.filter((r) => course(r.route)?.version === r.version).map((r) => [r.route, r.ms]),
+    fish: fish.results.map((r) => [r.zone, r.kind, r.item, r.kg, !!r.shiny]),
+  };
+  if (friend) {
+    out.wallet = await walletOf(env, them.id);
+    out.flip = Math.floor((flip.results[0]?.c || 0) / 2);
+  }
+  return json(out, 200, { 'Cache-Control': 'no-store' });
 }

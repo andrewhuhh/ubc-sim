@@ -231,6 +231,10 @@ export class WreckBeach {
     return { s, d: best };
   }
 
+  get competitive() {
+    return !!this.run && this.run.phase !== 'done';
+  }
+
   get free() {
     const P = this.ctx.player;
     return !P.riding && !P.driving && !P.swimming;

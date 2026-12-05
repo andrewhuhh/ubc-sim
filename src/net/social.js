@@ -84,6 +84,7 @@ export class Social {
 
   apply(data) {
     if (!data || !Array.isArray(data.friends)) return;
+    this.cards?.clear();
     const was = new Set(this.incoming.map((f) => f.code));
     this.code = data.code;
     this.friends = new Map(data.friends.map((f) => [f.code, f]));
@@ -98,6 +99,16 @@ export class Social {
   async refresh() {
     const r = await call('GET', '/friends').catch(() => null);
     if (r?.ok) this.apply(r.data);
+  }
+
+  /** A player's card from GET /api/player: { races, fish } for anyone, plus { wallet, flip } for a friend; null when it can't be had. Kept for a minute. */
+  async player(code) {
+    const hit = (this.cards ||= new Map()).get(code);
+    if (hit && performance.now() - hit.at < 60000) return hit.card;
+    const r = await call('GET', '/player?code=' + encodeURIComponent(code)).catch(() => null);
+    const card = r?.ok ? r.data : null;
+    this.cards.set(code, { card, at: performance.now() });
+    return card;
   }
 
   /** Runs a friends action ('add', 'accept', 'decline', 'cancel', 'remove', 'block', 'unblock'). Resolves with null or an error code. */

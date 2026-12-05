@@ -464,7 +464,7 @@ export class Fishing {
         toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
         return;
       }
-      if (paintball?.active) paintball.toggle(false);
+      if (paintball?.active && paintball.toggle(false) === false) return;
       this.zone = zone;
       this.equipped = true;
       pushEsc(this.esc);
