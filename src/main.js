@@ -113,7 +113,7 @@ import { Units, wakeSpot } from './activities/residences/units.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
-import { Traffic } from './world/traffic.js';
+import { Traffic, primeTraffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
@@ -279,6 +279,7 @@ setStatus('Loading campus…');
 setProgress(0.03);
 const [[data, lots], , mapIndex] = await Promise.all([loadWorldData(district, 0.03, 0.7), loadTerrain(district.terrain), loadMapIndex(district.map)]);
 data.lots = lots;
+const trafficPlanned = DISTRICT === 'ubc' ? primeTraffic(data) : null;
 bootMark('fetch+parse');
 setStatus('Building campus…');
 setProgress(0.75);
@@ -551,6 +552,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
+await trafficPlanned;
 const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() || lines.ghost() }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
