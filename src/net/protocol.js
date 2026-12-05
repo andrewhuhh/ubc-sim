@@ -380,7 +380,7 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
  * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
-export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
+export const PARTY = { max: 6, invite: 60000, grace: 60000, invites: { burst: 7, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
 
 /**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
