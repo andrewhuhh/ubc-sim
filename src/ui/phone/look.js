@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
-import { OUTFITS } from '../../player/outfitdata.js';
+import { OUTFITS, perkLabel } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
 import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
@@ -151,7 +151,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     const base = { ...L, fit: null, outfit: 'none' };
     const tone = [L.build, L.skin, L.hairColor, L.hair, L.topColor, L.pantsColor, L.top, L.bag].join();
     el.querySelector('.outfits').innerHTML = OUTFITS.map((o) => {
-      if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '"' + (fit.outfit ? ' class="covered"' : '') + '><canvas width="144" height="144"></canvas><span>' + o.name + '</span></button>';
+      if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '"' + (fit.outfit ? ' class="covered"' : '') + '><canvas width="144" height="144"></canvas><span>' + o.name + '</span>' + (perkLabel(o.id) ? '<small>' + perkLabel(o.id) + '</small>' : '') + '</button>';
       return '<button type="button" class="locked" disabled data-v="' + o.id + '" style="--p:' + wardrobe.progress(o).toFixed(3) + '"><canvas width="144" height="144"></canvas><span>' + LOCK + ' ' + o.name + '</span><small>' + o.unlock.label + '</small></button>';
     }).join('');
     for (const b of el.querySelectorAll('.outfits button')) put(b.querySelector('canvas'), 'outfit:' + b.dataset.v + '|' + tone, () => avatarShot({ ...base, outfit: b.dataset.v }, 'outfit'));
