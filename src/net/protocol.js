@@ -353,7 +353,7 @@ export const SOCIAL = {
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
- * Posters (server/posters.js). The image is a WebP of exactly w x h pixels and at most `bytes`; on a wall it is
+ * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
  * `size` metres. An account with a verified email places one by spending a poster from its stock (prices.js POSTER);
  * it keeps at most `live` placed for `life` ms, one per `gap` ms and `perDay` a day, within `reach` metres of where
  * the region last saw it and outside every `keep` circle ([x, z, r], the Martha Piper Fountain). Lists come per

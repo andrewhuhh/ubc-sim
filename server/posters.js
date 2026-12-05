@@ -43,6 +43,27 @@ export function webpSize(b) {
   return null;
 }
 
+/** The size of a baseline or progressive JPEG: { w, h } from its first SOF marker, or null. */
+export function jpegSize(b) {
+  if (!(b instanceof Uint8Array) || b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length; ) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (m === 0xc0 || m === 0xc1 || m === 0xc2) return { w: (b[i + 7] << 8) | b[i + 8], h: (b[i + 5] << 8) | b[i + 6] };
+    if (m === 0xd9 || m === 0xda || len < 2) return null;
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** An image's type and size: WebP, or JPEG for browsers that can't encode WebP (Safari). */
+export const imageOf = (b) => {
+  const w = webpSize(b);
+  if (w) return { type: 'image/webp', ...w };
+  const j = jpegSize(b);
+  return j ? { type: 'image/jpeg', ...j } : null;
+};
+
 /** Base64 to bytes, or null. */
 function unbase64(s) {
   if (typeof s !== 'string' || s.length > Math.ceil((POSTERS.bytes * 4) / 3) + 4) return null;
@@ -95,7 +116,8 @@ const liveCount = async (env, accountId, now) =>
   (await env.DB.prepare("SELECT COUNT(*) AS n FROM posters WHERE account_id = ? AND status IN ('live', 'hidden') AND expires_at > ?").bind(accountId, now).first())?.n ?? 0;
 
 /**
- * POST /api/posters { room, image, x, y, z, n: [nx, ny, nz], spin }: pins a poster. `image` is base64 WebP, exactly
+ * POST /api/posters { room, image, x, y, z, n: [nx, ny, nz], spin }: pins a poster. `image` is base64 WebP (JPEG
+ * from browsers that can't encode WebP), exactly
  * POSTERS.w x POSTERS.h and at most POSTERS.bytes. Needs a verified email, a poster in stock (spent in the same write
  * that stores the poster), fewer than POSTERS.live placed, the gap since the last one and the daily cap, a unit
  * normal, a spot inside the world and outside the keep circles, within POSTERS.reach of where the room's region last
@@ -115,7 +137,7 @@ export async function placePoster(request, env, now = Date.now()) {
   if (keptOut(x, z)) throw new HttpError(400, 'keep_out');
   const image = unbase64(body?.image);
   if (!image || image.length > POSTERS.bytes) throw new HttpError(400, image ? 'image_too_large' : 'bad_image');
-  const size = webpSize(image);
+  const size = imageOf(image);
   if (!size || size.w !== POSTERS.w || size.h !== POSTERS.h) throw new HttpError(400, 'bad_image');
   const fix = await whereIs(env, body.room, accountId);
   if (!fix || now - fix.at > FIX_FRESH) throw new HttpError(409, 'no_fix');
@@ -136,8 +158,8 @@ export async function placePoster(request, env, now = Date.now()) {
     if (!(postersOf(s.wallet) > 0)) throw new HttpError(409, 'no_posters');
     s.wallet.posters = postersOf(s.wallet) - 1;
     putEconomy(data, s);
-    const insert = env.DB.prepare('INSERT INTO posters (id, account_id, tx, tz, x, y, z, nx, ny, nz, spin, image, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1')
-      .bind(id, accountId, tx, tz, x, y, z, n[0], n[1], n[2], spin, image, now, exp);
+    const insert = env.DB.prepare('INSERT INTO posters (id, account_id, tx, tz, x, y, z, nx, ny, nz, spin, mime, image, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1')
+      .bind(id, accountId, tx, tz, x, y, z, n[0], n[1], n[2], spin, size.type, image, now, exp);
     if (!(await writeSave(env, accountId, row?.version ?? 0, data, now, [insert]))) continue;
     await env.DB.prepare('UPDATE posters SET image = NULL WHERE expires_at < ? AND image IS NOT NULL').bind(now).run().catch((e) => console.error('poster sweep', e));
     const version = (row?.version ?? 0) + 1;
@@ -146,15 +168,15 @@ export async function placePoster(request, env, now = Date.now()) {
   throw new HttpError(409, 'busy');
 }
 
-const webp = (image, headers = {}) => new Response(image instanceof Uint8Array ? image : new Uint8Array(image), { headers: { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', ...headers } });
+const picture = (r, headers = {}) => new Response(new Uint8Array(r.image), { headers: { 'Content-Type': r.mime || 'image/webp', 'X-Content-Type-Options': 'nosniff', ...headers } });
 
 /** GET /api/posters/:id: a live poster's image. It never changes, so it caches until the poster expires. */
 async function posterImage(request, env, id, now = Date.now()) {
-  const r = await env.DB.prepare("SELECT image, expires_at FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
+  const r = await env.DB.prepare("SELECT image, mime, expires_at FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
   if (!r || r.expires_at <= now) throw new HttpError(404, 'not_found');
   const etag = '"' + id + '"';
   if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
-  return webp(r.image, { 'Cache-Control': 'public, max-age=' + Math.max(60, Math.floor((r.expires_at - now) / 1000)) + ', immutable', ETag: etag });
+  return picture(r, { 'Cache-Control': 'public, max-age=' + Math.max(60, Math.floor((r.expires_at - now) / 1000)) + ', immutable', ETag: etag });
 }
 
 /** DELETE /api/posters/:id: the owner takes a poster down. It is gone for good and the poster isn't given back. */
@@ -205,9 +227,9 @@ export async function adminList(request, env) {
 /** GET /api/admin/posters/:id: a poster's image whatever its status, while it still has one. */
 async function adminImage(request, env, id) {
   await requireAdmin(request, env);
-  const r = await env.DB.prepare('SELECT image FROM posters WHERE id = ? AND image IS NOT NULL').bind(id).first();
+  const r = await env.DB.prepare('SELECT image, mime FROM posters WHERE id = ? AND image IS NOT NULL').bind(id).first();
   if (!r) throw new HttpError(404, 'not_found');
-  return webp(r.image, { 'Cache-Control': 'no-store' });
+  return picture(r, { 'Cache-Control': 'no-store' });
 }
 
 /** POST /api/admin/posters/:id { action: 'remove' | 'restore' }: removes a poster for good, or puts a hidden one back with its report count cleared (past reporters can't report it again). */

@@ -15,6 +15,7 @@ CREATE TABLE posters (
   spin REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'live',
   reports INTEGER NOT NULL DEFAULT 0,
+  mime TEXT NOT NULL DEFAULT 'image/webp',
   image BLOB,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL

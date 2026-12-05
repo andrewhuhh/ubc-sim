@@ -5,7 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, POSTERS, CHAT, regionName, writeState, stateBytes, posterTile } from '../../src/net/protocol.js';
 import { POSTER } from '../../src/economy/prices.js';
 import { apply, fresh, cleanState, postersOf } from '../../src/economy/actions.js';
-import { webpSize, keptOut } from '../posters.js';
+import { webpSize, imageOf, keptOut } from '../posters.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer ' + env.ADMIN_KEY };
@@ -74,6 +74,9 @@ describe('poster rules', () => {
     bad[8] = 0x50;
     expect(webpSize(bad)).toBe(null);
     expect(webpSize(fakeWebp().slice(0, 300))).toBe(null);
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 2, 0, 1, 128, 3, 0, 0, 0, 0]);
+    expect(imageOf(jpeg)).toEqual({ type: 'image/jpeg', w: 384, h: 512 });
+    expect(imageOf(fakeWebp())).toEqual({ type: 'image/webp', w: 384, h: 512 });
   });
 
   it('keeps the fountain clear', () => {
