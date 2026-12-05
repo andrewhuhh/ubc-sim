@@ -1,57 +1,56 @@
-// The Near me app (Tab): everyone in your room, in three groups: friends, strangers in view (nearest first) and
-// everyone else from the region's player list (net/everyone.js), with add-friend and message.
+// The Near me app (Tab): friends online, strangers in view (nearest first) and everyone else in your room from the
+// region's player list (net/everyone.js), which the phone asks for as it comes out so it is usually here already.
+// Until it is, the summary's names and a few placeholder rows stand in. A row opens the player's profile.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
-import { roomList } from '../../net/everyone.js';
 import { RT } from '../../net/protocol.js';
-import { safetyButtons, safetyAct } from './safetyacts.js';
+import { BUSY, status } from './people.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
-const BUSY = new Set(['ride', 'sit', 'drive']);
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
+const SKELETONS = 6;
 
-export function nearApp({ mp, social, player, message, toast }) {
-  let el = null, timer = 0, html = '', open = null;
-  const safety = mp.safety;
-  const list = roomList(mp.net);
+export function nearApp({ mp, social, list, people, profile, message, toast }) {
+  let el = null, timer = 0, html = '';
   const draw = () => {
-    const net = mp.net, me = player.pos;
-    const dist = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? Math.hypot(x - me.x, z - me.z) : Infinity);
-    const seen = new Set(), people = [];
+    const net = mp.net;
+    const seen = new Set(), all = [];
     const add = (key, p) => {
       if (seen.has(key)) return;
       seen.add(key);
-      if (!p.code || (p.code !== social.code && social.relation(p.code) !== 'blocked')) people.push(p);
+      if (!p.code || (p.code !== social.code && social.relation(p.code) !== 'blocked')) all.push(p);
     };
-    for (const p of net.peers.values()) add(p.code || p.id, { code: p.code, name: p.name, look: p.look, d: p.state ? dist(p.state.x, p.state.z) : Infinity, away: p.away, busy: BUSY.has(p.state?.mode) });
-    for (const r of list.rows.values()) add(r.code || 'tid' + r.tid, { ...r, d: dist(r.x, r.z), far: true });
-    if (net.status !== 'off') {
-      for (const [code, o] of social.online) if (o.room === net.room) add(code, { code, name: social.name(code) || 'Player', look: social.friends.get(code)?.look, d: dist(o.x, o.z), away: o.away, far: true });
-    }
+    for (const p of net.peers.values()) add(p.code || p.id, { code: p.code, name: p.name, look: p.look, d: p.state ? people.dist(p.state.x, p.state.z) : Infinity, away: p.away, busy: BUSY.has(p.state?.mode) });
+    for (const r of list.rows.values()) add(r.code || 'tid' + r.tid, { ...r, d: people.dist(r.x, r.z), far: true });
+    if (net.status !== 'off') for (const code of social.online.keys()) if (social.relation(code) === 'friend') add(code, { ...people.find(code), name: social.name(code) || 'Player' });
     const friend = (p) => social.relation(p.code) === 'friend';
-    const friends = people.filter(friend).sort(byDist);
-    const nearby = people.filter((p) => !friend(p) && p.d <= RT.view).sort(byDist);
-    const rest = people.filter((p) => !friend(p) && !(p.d <= RT.view)).sort(byDist);
+    const friends = all.filter(friend).sort((a, b) => (!!a.where - !!b.where) || byDist(a, b));
+    const nearby = all.filter((p) => !friend(p) && p.d <= RT.view).sort(byDist);
+    const rest = all.filter((p) => !friend(p) && !(p.d <= RT.view)).sort(byDist);
     const row = (p) => {
-      const rel = social.relation(p.code);
-      const acts = !p.code || !social.ready ? '' :
+      const rel = social.relation(p.code), open = p.code && social.ready;
+      const acts = !open ? '' :
         (rel === 'friend' ? '' : rel === 'outgoing' ? btn('add', p.code, 'Requested', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
-      const info = [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', p.busy ? 'busy' : '', p.away ? 'away' : ''].filter(Boolean).join(' · ');
-      const more = p.code && social.ready ? ' data-act="more" data-code="' + esc(p.code) + '"' : '';
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + face(p.look, p.name) + '<span class="fr-name"' + more + '><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>' +
-        (more && open === p.code ? '<li class="ui-row fr-more"><span class="fr-acts">' + safetyButtons(safety, p.code, btn) + '</span></li>' : '');
+      const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
-    const group = (title, rows) => (rows.length ? '<h3 class="ui-h">' + title + ' · ' + rows.length + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + '</ul>' : '');
+    const group = (title, rows, extra = '', n = rows.length) => (rows.length || extra ? '<h3 class="ui-h">' + title + ' · ' + n + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + extra + '</ul>' : '');
+    const sum = list.summary, others = Math.max(sum?.n ?? 0, (net.population || 0) - 1);
+    const known = nearby.length + rest.length + friends.filter((p) => !p.where).length;
+    const missing = list.live && !list.fresh ? Math.max(0, others - known) : 0;
+    const names = (sum?.names || []).filter((n) => !all.some((p) => p.name === n));
+    const skeleton = Array.from({ length: Math.min(missing, SKELETONS) }, (_, i) => '<li class="ui-row nm-skel" aria-hidden="true"><i class="face"></i><span class="fr-name">' + (names[i] ? '<b>' + esc(names[i]) + '</b>' : '<b><i></i></b>') + '<small><i></i></small></span></li>').join('');
     const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
-      (people.length ? group('Friends', friends) + group('Nearby', nearby) + group('Everyone else', rest) : '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
+      (all.length || skeleton ? group('Friends online', friends) + group('Nearby', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
+        '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
     el.innerHTML = html = next;
     paintFaces(el);
   };
+  const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
   return {
     id: 'near',
     name: 'Near me',
@@ -63,33 +62,25 @@ export function nearApp({ mp, social, player, message, toast }) {
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const code = b.dataset.code, act = b.dataset.act;
+        if (act === 'profile') return profile(code, { id: 'near', name: 'Near me' });
         if (act === 'message') return message(code);
-        if (act === 'more') open = open === code ? null : code;
-        else {
-          b.disabled = true;
-          if (await safetyAct(act, code, { safety, social, toast })) {
-            if (act === 'block') open = null;
-          } else {
-            const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
-            if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
-          }
-        }
-        html = '';
-        draw();
+        b.disabled = true;
+        const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
+        if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
+        redraw();
       });
-      social.listen('friends', () => { if (!el.hidden) { html = ''; draw(); } });
+      social.listen('friends', redraw);
+      list.listen(() => { if (el && !el.hidden) draw(); });
     },
     onOpen() {
-      list.open();
-      html = '';
-      draw();
+      list.watch('near', true);
+      redraw();
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
     onLeave: () => {
       clearInterval(timer);
-      list.close();
-      open = null;
+      list.watch('near', false);
     },
   };
 }

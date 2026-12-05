@@ -1299,7 +1299,7 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .pf { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); padding: calc(var(--ui-s4) + var(--ui-s1)) 0 calc(var(--ui-s1) + var(--ui-s0)); text-align: center; }
 .pf-name { font-size: var(--ui-t-h); font-weight: 750; }
 .pf-sub { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
-.pf-btns { display: flex; gap: var(--ui-s2); margin-top: calc(var(--ui-s2) + var(--ui-s0)); }
+.pf-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); margin-top: calc(var(--ui-s2) + var(--ui-s0)); }
 .pf-btns .ui-btn.on { background: var(--ui-green-ink); border-color: var(--ui-green-ink); color: var(--ui-on-green); opacity: 1; }
 .pf-duel { display: flex; flex-direction: column; gap: var(--ui-s2); padding: calc(var(--ui-s2) + var(--ui-s0)); }
 .pf-chips { display: flex; gap: calc(var(--ui-s1) + var(--ui-s0)); }
@@ -1309,6 +1309,12 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .pf-wager span { font-weight: 700; }
 .pf-wager .ui-input { flex: 1; min-width: 0; }
 .pf-note { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
+.pf-more { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s4) 0 var(--ui-s2); }
+.fr-list .ui-row.nm-open { cursor: pointer; }
+.nm-skel .face, .nm-skel i { background: var(--ph-line); animation: nm-skel calc(var(--ui-dur-5) * 2) var(--ui-ease-in-out) infinite alternate; }
+.nm-skel b i, .nm-skel small i { display: block; width: 60%; height: var(--ui-s2); margin: var(--ui-s1) 0; border-radius: var(--ui-r-pill); }
+.nm-skel small i { width: 35%; }
+@keyframes nm-skel { to { opacity: 0.4; } }
 .fl { padding-top: var(--ui-s6); }
 .fl-amt { font-size: var(--ui-t-3xl); font-weight: 800; font-variant-numeric: tabular-nums; }
 .fl.done.won .fl-amt { color: #1f8a3c; }

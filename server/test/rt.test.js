@@ -301,6 +301,25 @@ describe('realtime regions', () => {
     for (const p of [a, b, c]) p.ws.close(1000);
   }, 20000);
 
+  it('answers a throttled summary of the room: how many others and up to three names', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const sums = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'everyone' && m[1][2]?.sum).map((m) => m[1][2].sum);
+    const a = await player(room, 0, 0, 'Ann');
+    const others = [];
+    for (const name of ['Bo', 'Cy', 'Di', 'Ed']) others.push(await player(room, 3000, 0, name));
+    await new Promise((r) => setTimeout(r, 100));
+    a.send(0, ['e', 'everyone', 2]);
+    const [n, names] = await until(() => sums(a)[0]);
+    expect(n).toBe(4);
+    expect(names).toHaveLength(3);
+    expect(names.every((x) => ['Bo', 'Cy', 'Di', 'Ed'].includes(x))).toBe(true);
+    a.send(0, ['e', 'everyone', 2]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sums(a)).toHaveLength(1);
+    expect(a.text.some((m) => m[0] === 0 && m[1]?.[2]?.all)).toBe(false);
+    for (const p of [a, ...others]) p.ws.close(1000);
+  });
+
   it('drops players from view when they walk away', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');

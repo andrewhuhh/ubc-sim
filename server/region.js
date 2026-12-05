@@ -231,7 +231,7 @@ export class Region extends DurableObject {
       return;
     }
     if (kind === 'e' && msg[1] === 'everyone') {
-      if (!to) this.everyone(c, !!msg[2]);
+      if (!to) msg[2] === 2 ? this.summary(c) : this.everyone(c, !!msg[2]);
       return;
     }
     if (!c.hello) return;
@@ -606,6 +606,21 @@ export class Region extends DurableObject {
     this.census = new Map();
     for (const o of this.conns.values()) if (o.hello) this.census.set(o.tid, this.spot(o));
     setTimeout(() => this.recount(), RT.census.every);
+  }
+
+  /** Answers a summary of the room's player list: how many others are in it and up to three of their names. */
+  summary(c) {
+    const now = Date.now();
+    if (now - (c.sumAt || 0) < RT.census.sumMin) return;
+    c.sumAt = now;
+    let n = 0;
+    const names = [];
+    for (const o of this.conns.values()) {
+      if (o === c || !o.hello) continue;
+      n++;
+      if (names.length < 3) names.push(cleanName(o.name) || '');
+    }
+    this.text(c, [0, ['e', 'everyone', { sum: [n, names] }]]);
   }
 
   row(c, s) {
