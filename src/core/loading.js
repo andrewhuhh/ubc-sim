@@ -21,10 +21,16 @@ export function reveal() {
 }
 
 let files = null;
+const listed = (id) => JSON.parse(document.getElementById(id)?.textContent || '{}');
+
+/** The URL this release serves a source path from: its content-hashed copy when the page lists one (tools/pin-release.mjs). */
+export function releaseUrl(url) {
+  files ??= { ...listed('release-files'), ...listed('release-workers') };
+  return files[url] || url;
+}
 
 export async function fetchRelease(url, optional = false) {
-  files ??= JSON.parse(document.getElementById('release-files')?.textContent || '{}');
-  const res = await fetch(files[url] || url);
+  const res = await fetch(releaseUrl(url));
   if (res.status !== 410) return res;
   releaseGone(optional);
   throw Object.assign(new Error(url + ': this page\'s release was replaced'), { gone: true });

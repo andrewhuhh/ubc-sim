@@ -6,3 +6,7 @@ export const PAINTBALL_OPEN = false;
 // Residences (activities/residences/): the lobby noticeboards, mailboxes and unit interiors. Off hides them; the
 // economy's acts run either way. `?residences` on localhost shows them while off.
 export const RESIDENCES_OPEN = true;
+
+// Posters (server/posters.js, ui/posters/, world/posters.js): player-made posters pinned in the world. Off refuses
+// every poster route on the server and hides the editor, placement and the posters themselves.
+export const POSTERS_OPEN = false;

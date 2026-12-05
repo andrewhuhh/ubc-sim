@@ -2,9 +2,9 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice } from '../src/economy/prices.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
-import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
+import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 
 const bad = [];
 const ok = (e) => {
@@ -66,6 +66,8 @@ for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);
 }
+if (!(Number.isInteger(POSTER.cents) && POSTER.cents > 0 && Number.isInteger(POSTER.start) && POSTER.start >= 0 && POSTER.max >= POSTER.start)) bad.push('POSTER has a bad price or stock');
+if (![...SHOPS, ...CARTS].some((s) => s.id === POSTER.shop)) bad.push('POSTER is sold at unknown shop ' + POSTER.shop);
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);

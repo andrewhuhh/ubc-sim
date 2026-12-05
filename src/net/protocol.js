@@ -247,6 +247,7 @@ export function cleanSave(blob) {
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
 // move rows [tid, x, z, flags] (x and z rounded to RT.census.grid metres, null before the first state; flags 1 in a vehicle or seat, 2 away), gone [tid, ...].
+// ['e', 'everyone', 2] asks for a summary instead: [0, ['e', 'everyone', { sum: [others in the room, [up to 3 names]] }]].
 // Clients may not send 'everyone' to anyone else; the region keeps it.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
@@ -266,8 +267,12 @@ export const RT = {
   global: ['chat'],
   /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
   combat: ['shot', 'hit', 'out', 'paid'],
-  /** The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`. */
-  census: { every: 3000, grid: 10, asks: 3, asksMs: 6000 },
+  /**
+   * The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`
+   * (a client asks again after `retry` ms without one and drops the list `linger` ms after its last watcher); a summary every `sumEvery` ms between looks,
+   * answered at most once per `sumMin` ms.
+   */
+  census: { every: 3000, grid: 10, asks: 3, asksMs: 6000, retry: 2500, linger: 20000, sumEvery: 15000, sumMin: 5000 },
 };
 
 /** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss. */
@@ -348,9 +353,31 @@ export const SOCIAL = {
  * Room chat and chat reports. A client sends at most `burst` lines at once, then `rate` a second, each at most `max`
  * characters; the region enforces the same bucket with `slack` for network jitter (server/region.js). A report
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
- * `reportsPerHour`, and the server adds up to `reportDms` of the newest direct messages between the two.
+ * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+
+/**
+ * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
+ * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
+ * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come
+ * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
+ */
+export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000 } };
+
+/**
+ * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
+ * `size` metres. An account with a verified email places one by spending a poster from its stock (prices.js POSTER);
+ * it keeps at most `live` placed for `life` ms, one per `gap` ms and `perDay` a day, within `reach` metres of where
+ * the region last saw it and outside every `keep` circle ([x, z, r], the Martha Piper Fountain). Lists come per
+ * `tile` metres square; `reports` distinct reporters hide a poster pending review. Nothing edits a placed poster.
+ */
+export const POSTERS = {
+  path: '/posters', w: 384, h: 512, bytes: 48 * 1024, size: [0.6, 0.8], live: 4, life: 7 * 24 * 3600e3, gap: 30e3, perDay: 8,
+  reach: 6, tile: 512, reports: 3, bounds: 4000, keep: [[-602.8, -474.5, 20]],
+};
+/** The list tile [tx, tz] a world position falls in. */
+export const posterTile = (x, z) => [Math.floor(x / POSTERS.tile), Math.floor(z / POSTERS.tile)];
 
 /** @returns {string | null} an upper-cased friend code, or null when it can't be one */
 export function cleanCode(v) {

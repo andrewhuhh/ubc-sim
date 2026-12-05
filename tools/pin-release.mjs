@@ -7,6 +7,7 @@
 // hashRelease then bundles src/ into one minified module and copies three.js and every data file to h/<name>.<hash>,
 // named by content and served immutable, so a deploy only re-downloads what changed. index.html loads the bundle,
 // preloads it with three.js and the campus data, and carries the data names for fetchRelease (src/core/loading.js).
+// Each module worker in WORKERS is bundled on its own to h/ and listed by source path for releaseUrl.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,6 +20,7 @@ const ENTRY = '<script type="module" src="src/main.js"';
 const THREE = '"three": "./vendor/three.module.min.js"';
 const RELEASE = /\n\s*<!--release-->[\s\S]*?<!--\/release-->/;
 const PRELOAD = ['data/campus.json', 'data/lots.json', 'data/terrain.bin'];
+const WORKERS = ['src/core/bootworker.js'];
 
 export function unpin(root) {
   fs.rmSync(path.join(root, 'r'), { recursive: true, force: true });
@@ -50,6 +52,11 @@ export async function hashRelease(root) {
     external: ['three', 'trystero'], write: false, logLevel: 'error', legalComments: 'none',
   });
   const main = hashed(root, 'main.js', Buffer.from(out.outputFiles[0].contents));
+  const workers = {};
+  for (const entry of WORKERS) {
+    const w = await build({ entryPoints: [path.join(root, entry)], bundle: true, format: 'esm', target: 'es2022', minify: true, write: false, logLevel: 'error', legalComments: 'none' });
+    workers[entry] = hashed(root, path.basename(entry), Buffer.from(w.outputFiles[0].contents));
+  }
   const three = hashed(root, 'three.module.min.js', fs.readFileSync(path.join(root, 'vendor/three.module.min.js')));
   const files = {};
   for (const f of walk(path.join(root, 'data'))) {
@@ -58,6 +65,7 @@ export async function hashRelease(root) {
   }
   const tags = [
     '<script type="application/json" id="release-files">' + JSON.stringify(files) + '</script>',
+    '<script type="application/json" id="release-workers">' + JSON.stringify(workers) + '</script>',
     ...[main, three].map((u) => '<link rel="modulepreload" href="' + u + '">'),
     ...PRELOAD.filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
   ];

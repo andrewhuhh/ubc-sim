@@ -13,4 +13,5 @@ export const ICONS = {
   near: icon('radio'),
   messages: icon('message-square'),
   look: icon('shirt'),
+  party: icon('party-popper'),
 };
