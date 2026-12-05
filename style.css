@@ -115,11 +115,12 @@ body.racing:not(.touch) #tip-stack { bottom: calc(var(--ui-edge) + var(--ui-safe
 .pt-row .ui-icon { flex: none; color: var(--ui-gold-hi); }
 .pt-dot { flex: none; width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-party); }
 .pt-row.me span { color: var(--ui-gold-hi); }
+.pt-row .pt-mic { color: var(--ui-text-2); }
 .pt-row.off { color: var(--ui-text-3); }
 .pt-row.off .pt-dot { background: var(--ui-text-3); }
 .pt-row.talk .pt-dot { background: var(--ui-friend); animation: voice-pulse var(--ui-dur-4) ease-in-out infinite alternate; }
 #chat-log li.party { border-color: var(--ui-party); }
-.pt-foot { display: flex; justify-content: center; padding: var(--ui-s3) 0; }
+.pt-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); padding: var(--ui-s3) 0; }
 .pt-foot .ui-btn { gap: var(--ui-s1); }
 .ui-row.off .fr-name b { color: var(--ph-ink-2); }
 #cash i.down { color: var(--ui-down-hi); }

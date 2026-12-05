@@ -152,6 +152,7 @@ import { messagesApp } from './ui/phone/messages.js';
 import { callApp, callState } from './ui/phone/call.js';
 import { Calls } from './net/call.js';
 import { Party } from './net/party.js';
+import { PartyCall } from './net/partycall.js';
 import { partyApp } from './ui/phone/party.js';
 import { PartyHud } from './ui/partyhud.js';
 import { PhoneCamera } from './ui/phone/camera.js';
@@ -1312,7 +1313,7 @@ const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
 };
-const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged, engaged: () => partyCall.on });
 const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 if (UBC) fareChip($('hud'));
@@ -1358,8 +1359,10 @@ function openProfile(p, from = null) {
 phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
-phone.addApp(partyApp({ party, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look }));
-new PartyHud({ party, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
+const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
+phone.addApp(partyScreen);
+new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
@@ -1536,7 +1539,10 @@ function setOption(key, value) {
   if (key === 'view') cam.view = value;
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
-  if (key === 'voice') calls.volume();
+  if (key === 'voice' || key === 'voiceMute') {
+    calls.volume();
+    partyCall.volume();
+  }
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
@@ -1722,7 +1728,7 @@ function setGraphics(g) {
   graphicsPanel?.sync(graphics);
 }
 
-async function runBench() {
+async function runBench(abort) {
   benching = true;
   graphicsPanel?.sync(graphics, true);
   const [x, z] = transit.at, y = heightAt(x, z), d = Math.hypot(x, z) || 1;
@@ -1730,8 +1736,9 @@ async function runBench() {
   view.position.set(x, y + 6, z);
   view.lookAt(x - (x / d) * 120, heightAt(x - (x / d) * 120, z - (z / d) * 120) + 2, z - (z / d) * 120);
   world.update(0, performance.now() / 1000, hourSetting(), new THREE.Vector3(x, y, z), weatherKind(), weatherLook());
-  const ms = await benchmark(renderer, () => post.render(scene, view));
+  const ms = await benchmark(renderer, () => post.render(scene, view), 3, abort);
   benching = false;
+  if (ms == null) return graphicsPanel?.sync(graphics);
   setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
 }
 
@@ -1969,13 +1976,11 @@ bootFrame('first frame');
 await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
 drawn = null;
 bootMark('shaders');
-if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
-  setStatus('Tuning graphics…');
-  await runBench();
-}
+const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
-intro.ready(QUALITY.level > 0);
+if (benchFirst) runBench(() => state !== 'intro').then(() => intro.ready(QUALITY.level > 0));
+else intro.ready(QUALITY.level > 0);
 phone.rise();
 if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
