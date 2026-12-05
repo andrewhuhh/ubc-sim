@@ -319,6 +319,18 @@ export class Inventory {
     return [...out.values()];
   }
 
+  /** Draws the tools tab's pictures into the card cache in idle time after loading, one per idle slot, so the tab opens drawn. */
+  primeTools() {
+    const list = [...(this.ctx.tools?.() || [])], idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+    const next = () => {
+      const t = list.shift();
+      if (!t) return;
+      this.thumbs.prime('tool:' + t.id, t.shot);
+      idle(next);
+    };
+    idle(next);
+  }
+
   /** For warmRoom: the shots still drawn live (the tools tab, worn pieces without a baked tile). */
   warmShots() {
     const worn = Object.values(this.ctx.fit?.() || {}).filter((f) => Array.isArray(f) && !clothesTile(f[0], f[1] ?? null, f[2])).map((f) => () => this.ctx.pieceShot?.(f[0], f[1] ?? null, f[2], f[3]));
