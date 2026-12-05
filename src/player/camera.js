@@ -336,7 +336,7 @@ export class CameraRig {
       if (this.arm === null || room < this.arm) this.arm = room;
       else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
-      desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
+      desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
     }
 

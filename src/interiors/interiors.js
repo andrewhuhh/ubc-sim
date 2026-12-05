@@ -424,7 +424,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
     }
     return null;
   }
@@ -480,10 +480,22 @@ export class Interiors {
   }
 
   // Physics hooks (physics.extra): slabs and ramps are the floors, walls are ordinary colliders.
+  /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
+  dug(x, z) {
+    for (const st of this.open.values()) {
+      const R = st.room;
+      if (R.levels[0] >= 0) continue;
+      const [s, t] = R.local(x, z);
+      if (R.inside(s, t)) return st.y + R.levels[0] - SLAB;
+    }
+    return null;
+  }
+
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
+        if (R.levels[0] < 0 && h < st.y + 0.5) h = Math.min(h, st.y + R.levels[0] - SLAB);
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;
