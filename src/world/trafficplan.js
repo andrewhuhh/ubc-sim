@@ -496,11 +496,10 @@ function timing(L, dwell, spec) {
 function rotate(L, j) {
   const M = L.M, x = new Float64Array(M + 1), z = new Float64Array(M + 1), limit = new Float64Array(M + 1);
   for (let k = 0; k <= M; k++) { x[k] = L.x[(j + k) % M]; z[k] = L.z[(j + k) % M]; limit[k] = L.limit[(j + k) % M]; }
-  const shift = (i) => ((i - j) % M + M) % M;
-  return { ...L, x, z, limit, shift };
+  return { ...L, x, z, limit };
 }
 
-function vehicle(G, v, points, opts) {
+function vehicle(G, v, points, timed, opts) {
   const legs = paths(G, points).map((leg) => {
     let L = lane(G, leg, opts.len);
     if (leg.cyclic) {
@@ -508,8 +507,9 @@ function vehicle(G, v, points, opts) {
       const R = rotate(L, j);
       L = { ...R, at: L.at.map((s) => ((s - j * L.ds) % L.len + L.len) % L.len) };
     }
-    return schedule(L, leg, v, opts);
+    return timed ? schedule(L, leg, v, opts) : L;
   });
+  if (!timed) return { legs };
   const cyclic = !points.some((p) => p.edge);
   const rest = legs.map((L) => Math.ceil((L.dur + (cyclic ? 0 : L.park ? L.park.dwell : FLEET.layover)) / CYCLE) * CYCLE - L.dur);
   return { ...opts.info, len: opts.len, wide: opts.wide, legs, cyclic, rest, points, opts };
@@ -580,15 +580,8 @@ function overlap(a, b, A, B) {
   return true;
 }
 
-/**
- * The whole fleet: `buses` lines from RUN and `cars` trips from CARS on the roads of `data` (campus.json), all on
- * one shared cycle (`period` s) and spread over it so no two vehicles meet. Each vehicle has `offset` s.
- */
-const PLANS = new WeakMap();
-
-/** The fleet's schedule for this district; the default plan is computed once per data object (kerbside parking reads it too). */
-export function planTraffic(data, opts) {
-  if (!opts && PLANS.has(data)) return PLANS.get(data);
+/** The fleet's routes on the roads of `data`: each vehicle's lane paths, scheduled in time when `timed`. */
+function fleetOf(data, opts, timed) {
   const { buses = FLEET.buses, cars = FLEET.cars } = opts || {};
   const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl), signs = roadSigns(data.ctl), calm = calmingList(data.ctl);
   const fleet = [];
@@ -600,12 +593,36 @@ export function planTraffic(data, opts) {
       if (s) holds.push({ x: s.x, z: s.z, reach: STOP_REACH, secs: FLEET.bus.dwell, kind: 'stop', name: n });
     }
     const points = [...HUB.route, ...L.route.map((p) => (p === L.turn ? { ...p, sign: 'in' } : p.edge ? { ...p, sign: 'in' } : p))];
-    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, signs, calm, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
+    fleet.push(vehicle(G, fleet.length, points, timed, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, signs, calm, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
   });
   CARS.slice(0, cars).forEach((c, i) => {
     const size = SIZE[c.kind];
-    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, signs, calm, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
+    fleet.push(vehicle(G, fleet.length, c.route, timed, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, signs, calm, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
   });
+  return { G, fleet };
+}
+
+/** Where the default fleet drives and parks, without its timetable: each vehicle's lane samples (`legs[k].x`, `.z`) and the driveway ends it parks at. */
+export function trafficRoutes(data) {
+  const { fleet } = fleetOf(data, null, false);
+  return { fleet, parks: fleet.flatMap((V) => V.legs.filter((L) => L.park).map((L) => [L.x[L.M], L.z[L.M]])) };
+}
+
+/** Adopt a default plan computed elsewhere (the boot worker) for this data object. */
+export function adoptTraffic(data, plan) {
+  PLANS.set(data, plan);
+}
+
+/**
+ * The whole fleet: `buses` lines from RUN and `cars` trips from CARS on the roads of `data` (campus.json), all on
+ * one shared cycle (`period` s) and spread over it so no two vehicles meet. Each vehicle has `offset` s.
+ */
+const PLANS = new WeakMap();
+
+/** The fleet's schedule for this district; the default plan is computed once per data object (kerbside parking reads it too). */
+export function planTraffic(data, opts) {
+  if (!opts && PLANS.has(data)) return PLANS.get(data);
+  const { G, fleet } = fleetOf(data, opts, true);
   const natural = fleet.map((V) => V.legs.reduce((s, L, k) => s + L.dur + V.rest[k], 0));
   const period = Math.ceil(Math.max(60, ...natural) / CYCLE) * CYCLE;
   fleet.forEach((V, i) => {

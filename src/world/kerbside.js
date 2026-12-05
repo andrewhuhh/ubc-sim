@@ -4,7 +4,7 @@ import { Acc, geometryFrom, TRIM_ATTRS } from '../buildings/buildkit.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
-import { planTraffic } from './trafficplan.js';
+import { trafficRoutes } from './trafficplan.js';
 import { gameAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
 
@@ -74,7 +74,7 @@ function mailbox(acc, x, z, ux, uz, y) {
  */
 export function addKerbside({ data, lots, group }) {
   const busy = new Set(), key = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8);
-  const plan = planTraffic(data);
+  const plan = trafficRoutes(data);
   for (const V of plan.fleet) for (const L of V.legs) for (let i = 0; i < L.x.length; i++) busy.add(key(L.x[i], L.z[i]));
   const nearTraffic = (x, z) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (busy.has(Math.floor(x / 8) + i + ',' + (Math.floor(z / 8) + j))) return true;
