@@ -142,7 +142,11 @@ for (const m of mods.values()) {
   for (const k of m.src.matchAll(/\.(send|on)\(\s*['"]([\w-]+)['"]/g)) bucket(net, k[2], () => ({ send: new Set(), on: new Set() }))[k[1]].add(mod(m.file));
 }
 const region = path.join(SRC, '..', 'server', 'region.js');
-if (fs.existsSync(region)) for (const k of fs.readFileSync(region, 'utf8').matchAll(/\['e', '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).send.add('server/region.js');
+if (fs.existsSync(region)) {
+  const src = fs.readFileSync(region, 'utf8');
+  for (const k of src.matchAll(/\['e', '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).send.add('server/region.js');
+  for (const k of src.matchAll(/\btype === '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).on.add('server/region.js');
+}
 const system = /const SYSTEM = new Set\((\[[^\]]*\])\)/.exec(mods.get(path.join(SRC, 'net', 'net.js'))?.src || '');
 if (!system) fail('net/net.js: could not find the SYSTEM message set');
 const NET_BUILTINS = new Set(system ? JSON.parse(system[1].replace(/'/g, '"')) : []);

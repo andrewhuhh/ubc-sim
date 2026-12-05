@@ -138,6 +138,7 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
+import { wornOutfit } from './player/outfitdata.js';
 import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
@@ -431,7 +432,7 @@ const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(r
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast, tips,
   look: () => avatar.look,
   aimMode: () => settings.aim,
   state: () => state,
@@ -736,7 +737,7 @@ addEventListener('keydown', (e) => {
     else if (!P.riding && state === 'play') drive.ride();
   }
   if (K.is(e, 'bike')) callBike();
-  if (K.is(e, 'view')) {
+  if (K.is(e, 'view') && !paintball.firstPerson) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
@@ -765,7 +766,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave')) emotes.play('wave');
+  if (K.is(e, 'wave') && !paintball.firstPerson) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
@@ -1026,11 +1027,13 @@ function step(dt) {
   const radius = P.riding ? 0.5 : 0.36, sub = Math.min(8, Math.ceil((Math.hypot(P.vel.x, P.vel.z) * dt) / MAX_MOVE) || 1);
   let hit = null;
   for (let i = 0; i < sub; i++) {
+    const fromY = P.pos.y;
     P.pos.x += (P.vel.x * dt) / sub;
     P.pos.z += (P.vel.z * dt) / sub;
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
+    trav.headroom(fromY);
     if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
   }
   const brushed = props.brush(P.riding ? 'bike' : 'foot', P.pos.x, P.pos.y, P.pos.z, radius, Math.hypot(P.vel.x, P.vel.z), dt);
@@ -1205,7 +1208,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), statFree: () => !!paintball.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
