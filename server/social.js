@@ -214,7 +214,7 @@ export async function postReport(request, env) {
   const them = await byCode(env, body?.code);
   if (them.id === me) throw new HttpError(400, 'self');
   const now = Date.now();
-  if ((await count(env, "SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'chat_report' AND at > ?", me, now - HOUR)) >= CHAT.reportsPerHour) throw new HttpError(429, 'rate_limited');
+  if ((await count(env, "SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind IN ('chat_report', 'poster_report') AND at > ?", me, now - HOUR)) >= CHAT.reportsPerHour) throw new HttpError(429, 'rate_limited');
   const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-CHAT.reportLines).filter((l) => typeof l === 'string').map((l) => [...l.replace(/[\u0000-\u001f\u007f]/g, ' ')].slice(0, CHAT.max).join(''));
   const dms = await env.DB.prepare('SELECT from_id, body, created_at FROM messages WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT ?')
     .bind(me, them.id, them.id, me, CHAT.reportDms).all();
