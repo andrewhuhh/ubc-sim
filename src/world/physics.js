@@ -4,6 +4,10 @@ import { colliders, RAY } from './colliders.js';
 export const STEP = 0.6;
 /** How far inside an open building's wall a player still counts as on its threshold (outside the interior's walls). */
 const THRESHOLD = 0.55;
+/** An open building's roof thickness, seen from below. */
+const ROOF = 0.3;
+/** How far a head may already be into a ceiling and still meet it (rounding at the start of a step). */
+const HEAD_SLACK = 0.02;
 /** segmentBlocked samples every SEGMENT.step metres, at least SEGMENT.min and at most SEGMENT.cap times (NPC fights call it every frame). */
 const SEGMENT = { step: 0.5, min: 14, cap: 64 };
 
@@ -95,6 +99,26 @@ export class Physics {
     });
     for (const e of this.extra) h = e.groundAt(x, z, y, h);
     return colliders.top(x, z, y, h);
+  }
+
+  /** The lowest underside at or above y over (x, z): a raised building's underside, interior slabs and ramps, an open building's roof, and the bottoms of walkable tops. */
+  ceilingAt(x, z, y) {
+    let c = Infinity;
+    this.query(x, z, x, z, (b) => {
+      const under = b.open ? b.top - ROOF : b.m;
+      if (under >= y && under < c && this.contains(b, x, z)) c = under;
+    });
+    for (const e of this.extra) if (e.ceilingAt) c = e.ceilingAt(x, z, y, c);
+    return colliders.under(x, z, y, c);
+  }
+
+  /** Holds a body of height tall under the lowest ceiling its head started below (fromY is its feet at the start of the
+   * step), so slabs, roofs and decks are solid from below. Returns whether the head met one. */
+  headroom(pos, fromY, tall) {
+    const c = this.ceilingAt(pos.x, pos.z, fromY + tall - HEAD_SLACK);
+    if (pos.y + tall <= c) return false;
+    pos.y = c - tall;
+    return true;
   }
 
   surfaceAt(b, x, z) {

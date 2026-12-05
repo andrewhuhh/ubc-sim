@@ -297,7 +297,7 @@ export class Room {
     }
     geo.computeVertexNormals();
     this.parts.paint.push(geo);
-    this.ramps.push({ rect, y0, y1, dir });
+    this.ramps.push({ rect, y0, y1, dir, thick });
   }
 
   /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */

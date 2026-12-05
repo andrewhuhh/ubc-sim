@@ -201,6 +201,16 @@ export class Colliders {
     return h;
   }
 
+  /** The lowest bottom at or above y of a walkable top over (x, z): roofs, canopies and decks are solid from below too. */
+  under(x, z, y, c = Infinity) {
+    const n = this.gather(x, z, x, z, TOP), buf = this.buf;
+    for (let i = 0; i < n; i++) {
+      const s = buf[i];
+      if (s.y0 >= y && s.y0 < c && this.inside(s, x, z)) c = s.y0;
+    }
+    return c;
+  }
+
   resolve(pos, r, height, pass = null) {
     const n = this.gather(pos.x - r, pos.z - r, pos.x + r, pos.z + r, SOLID), buf = this.buf;
     const step = r >= 0.45 ? BIKE_STEP : STEP_UP;

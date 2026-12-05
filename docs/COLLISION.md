@@ -13,6 +13,8 @@ Knocked props tip over around their base (fences around their bottom rail) with 
 
 Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
 
+Everything you can stand on is solid from below too. Each step, `Physics.headroom` holds the head under the lowest ceiling it started below: interior slabs and ramps (stairs are solid to the floor), an open building's roof, a raised building's underside and the bottom of any walkable top (roofs, canopies, decks). A jump that meets one stops rising and falls back, and a crouched player can't stand up under one. `node tools/interiors-walk-check.mjs` jumps under every interior floor, raised building and overhead top, walks every staircase and ramp, and walks up every raised door's steps.
+
 ## Audit
 
 | Collider | Where | Shape | Class | Snap (car / bike, m/s) |
