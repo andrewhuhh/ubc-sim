@@ -19,7 +19,7 @@ const moved = new THREE.Vector3();
 
 function place(el, x, y, lift) {
   el.style.display = 'block';
-  el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%, calc(-100% - ' + lift + 'px))';
+  el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%, calc(-100% - ' + lift + 'px))';
 }
 
 function dispose(root) {
@@ -43,6 +43,7 @@ export class RemotePlayers {
     this.picked = [];
     this.pickAt = 0;
     this.said = new Map();
+    this.drawn = new THREE.Vector3();
     this.hidden = null;
     this.veil = null;
     this.isFriend = () => false;
@@ -231,7 +232,7 @@ export class RemotePlayers {
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';
-      e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
+      e.tag.style.transform = 'translate3d(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px,0) translate(-50%,-100%)';
       e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));
       const b = this.said.get(id);
       if (b) {
@@ -241,7 +242,7 @@ export class RemotePlayers {
     }
     const mine = this.said.get('self');
     if (mine && self && showTags) {
-      proj.set(self.pos.x, self.pos.y + (self.riding ? 2.5 : 2.4), self.pos.z);
+      proj.set(this.drawn.x, this.drawn.y + (self.riding ? 2.5 : 2.4), this.drawn.z);
       if (camera.position.distanceTo(proj) > 1.6 && proj.project(camera).z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {
         place(mine.el, (proj.x + 1) / 2 * W, (1 - proj.y) / 2 * H, 6);
         spoke.add('self');

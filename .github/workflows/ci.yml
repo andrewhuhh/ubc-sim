@@ -50,8 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # door is off while its first in-play frames flake under software GL (AGA-208); add it back with the fix.
-        view: [desktop, phone]
+        view: [desktop, door, phone]
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -65,9 +64,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install headless Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Local D1
         run: npx wrangler d1 migrations apply ubc-sim --local
       - name: Boot the release build on wrangler dev and play

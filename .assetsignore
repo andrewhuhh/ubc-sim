@@ -12,4 +12,7 @@ package.json
 package-lock.json
 vitest.config.js
 .github
-docs/screenshots
+CHANGELOG.md
+changes
+docs
+ui-kit.html
