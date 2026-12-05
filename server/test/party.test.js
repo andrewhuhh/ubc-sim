@@ -100,6 +100,7 @@ describe('parties', () => {
     const extra = rest[PARTY.max - 1], other = rest[PARTY.max];
     lead.party('invite', extra.code);
     await until(() => lead.last('note')?.why === 'full');
+    expect(roster(lead)).toHaveLength(6);
 
     extra.party('invite', other.code);
     await until(() => other.last('invite'));
