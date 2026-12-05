@@ -77,7 +77,8 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
+import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -1744,6 +1745,11 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
+watchLongFrames({
+  dev: TOUCH ? 'touch' : 'desktop',
+  tier: () => resolvedTier(graphics),
+  state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
+});
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),

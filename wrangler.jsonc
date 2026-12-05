@@ -37,6 +37,11 @@
       "name": "GUEST_LIMIT",
       "namespace_id": "1001",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "PERF_LIMIT",
+      "namespace_id": "1002",
+      "simple": { "limit": 4, "period": 60 }
     }
   ],
   "send_email": [

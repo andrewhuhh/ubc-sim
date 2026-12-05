@@ -210,7 +210,7 @@ async function report(request, env, id, now = Date.now()) {
 }
 
 /** Admin calls need `Authorization: Bearer <ADMIN_KEY>`; without the secret set, or with a wrong key, they don't exist. */
-async function requireAdmin(request, env) {
+export async function requireAdmin(request, env) {
   const key = env.ADMIN_KEY, got = /^Bearer (.{16,200})$/.exec(request.headers.get('Authorization') || '')?.[1];
   if (!key || !got || (await sha256(got)) !== (await sha256(key))) throw new HttpError(404, 'not_found');
 }
