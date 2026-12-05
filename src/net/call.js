@@ -1,7 +1,7 @@
 // Phone calls between friends. The ring, answer and WebRTC signalling go through the Presence object
 // (net/social.js, server/presence.js); audio is peer-to-peer with ICE servers from /api/rt/ice. The friend's voice
-// plays without position, like a phone at your ear. Your side is the proximity-voice mic (net/voice.js), which stays
-// live for the whole call, so players near you hear your half of the conversation.
+// plays without position, like a phone at your ear. Your side is the call line of net/voice.js: a clone of the mic
+// track that only this call carries, so players near you hear nothing unless you press the proximity key.
 //
 // Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
@@ -91,7 +91,7 @@ export class Calls {
   mute(on = !this.call?.muted) {
     if (!this.call) return;
     this.call.muted = on;
-    this.ctx.voice.hold(!on);
+    this.ctx.voice.hold(!on, 'Call');
     this.ctx.changed();
   }
 
@@ -105,9 +105,9 @@ export class Calls {
     const pc = new RTCPeerConnection({ iceServers: await this.servers() });
     if (this.call !== c) return pc.close();
     c.pc = pc;
-    const { stream, track } = this.ctx.voice;
-    if (track) pc.addTrack(track, stream);
-    this.ctx.voice.hold(!c.muted);
+    const { lineStream, line } = this.ctx.voice;
+    if (line) pc.addTrack(line, lineStream);
+    this.ctx.voice.hold(!c.muted, 'Call');
     pc.onicecandidate = ({ candidate }) => { if (candidate) this.tell('ice', { c: candidate.toJSON() }); };
     pc.ontrack = ({ track, streams }) => this.hear(streams[0] || new MediaStream([track]));
     pc.onconnectionstatechange = () => {
