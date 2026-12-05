@@ -1,8 +1,11 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE, PRESENCE, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
+import { SfuApi } from '../sfu.js';
+import { presence } from '../social.js';
+import { fakeSfu } from './fakesfu.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 3000) => {
@@ -121,6 +124,50 @@ describe('presence', () => {
     pc.send(['c', b.code, { t: 'ring', id: 'k2' }]);
     await sleep(200);
     expect(pb.got.some((m) => m[0] === 'c' && m[2].id === 'k2')).toBe(false);
+    for (const p of [pa, pb, pb2, pc]) p.ws.close(1000);
+  });
+
+  it('runs a friend call on the SFU between the ringing tab and the answering tab only, keeps it through hibernation and ends it', async () => {
+    const sfu = fakeSfu();
+    await runInDurableObject(presence(env), (p) => { p.sfu.api = new SfuApi(env, sfu.fetch); });
+    const a = await player('Ann'), b = await player('Bo'), c = await player('Cy');
+    await befriend(a, b);
+    const pa = await connect(a), pb = await connect(b), pb2 = await connect(b), pc = await connect(c);
+    await sleep(50);
+    const sfus = (p) => p.got.filter((m) => m[0] === 's').map((m) => m[2]);
+    const offer = 'v=0 ' + 'o'.repeat(9000);
+    pa.send(['c', b.code, { t: 'ring', id: 'q1', sfu: 1 }]);
+    await until(() => pb.got.find((m) => m[0] === 'c' && m[2].t === 'ring' && m[2].sfu === 1));
+    pb2.send(['s', 'q1', 'pub', 0, offer, '0']);
+    pb.send(['c', a.code, { t: 'ok', id: 'q1', sfu: 1 }]);
+    await until(() => pa.got.find((m) => m[0] === 'c' && m[2].t === 'ok'));
+    for (const p of [pa, pb]) p.send(['s', 'q1', 'pub', 0, offer, '0']);
+    pc.send(['s', 'q1', 'pub', 0, offer, '0']);
+    await until(() => sfus(pa).some((m) => m.a) && sfus(pb).some((m) => m.a));
+    pa.send(['s', 'q1', 'up', 0]);
+    pb.send(['s', 'q1', 'up', 0]);
+    const oa = await until(() => sfus(pa).find((m) => m.o)), ob = await until(() => sfus(pb).find((m) => m.o));
+    expect(Object.values(oa.m)).toEqual([b.code]);
+    expect(Object.values(ob.m)).toEqual([a.code]);
+    pa.send(['s', 'q1', 'ans', oa.q, 'v=0 answer sdp']);
+    pb.send(['s', 'q1', 'ans', ob.q, 'v=0 answer sdp']);
+    await until(() => sfu.calls.filter((x) => x.path.endsWith('/renegotiate')).length === 2);
+    const [sa, sb] = sfu.calls.filter((x) => x.body?.tracks?.[0]?.location === 'local').map((x) => x.path.split('/')[2]);
+    expect(sfu.pulled(sa)).toEqual([sb]);
+    expect(sfu.pulled(sb)).toEqual([sa]);
+    expect(sfus(pb2)).toEqual([]);
+    expect(sfus(pc)).toEqual([]);
+    expect(sfu.calls.filter((x) => x.path === '/sessions/new')).toHaveLength(2);
+    const back = await runInDurableObject(presence(env), async (p) => {
+      p.calls.clear();
+      await p.wake();
+      const k = p.calls.get('q1');
+      return k && [k.a.ep.sid, k.b.ep.sid, k.a.ep.up, [...k.a.ep.pulls.keys()], k.a.ws === [...p.accts.values()].find((x) => x.code === k.a.code).conns.values().next().value];
+    });
+    expect(back).toEqual([sa, sb, true, [sb], true]);
+    pa.send(['c', b.code, { t: 'end', id: 'q1' }]);
+    await until(() => pb.got.find((m) => m[0] === 'c' && m[2].t === 'end'));
+    expect(await runInDurableObject(presence(env), async (p) => p.calls.has('q1') || !!(await p.ctx.storage.get('call:q1')))).toBe(false);
     for (const p of [pa, pb, pb2, pc]) p.ws.close(1000);
   });
 });

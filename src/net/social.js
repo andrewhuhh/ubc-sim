@@ -176,6 +176,12 @@ export class Social {
     return this.up;
   }
 
+  /** Sends a message of a friend call on the SFU (server/sfu.js) for call id through the Presence object. */
+  sfu(id, ...m) {
+    if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['s', id, ...m]));
+    return this.up;
+  }
+
   /** Sends a coin flip duel message ('ask', code, cents or 'yes' | 'no', id) through the Presence object. */
   duel(...m) {
     if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['d', ...m]));
@@ -234,6 +240,8 @@ export class Social {
       this.emit('message', msg);
     } else if (m[0] === 'c' && m[2] && typeof m[2] === 'object') {
       this.emit('signal', m[1], m[2]);
+    } else if (m[0] === 's' && typeof m[1] === 'string' && m[2] && typeof m[2] === 'object') {
+      this.emit('sfu', m[1], m[2]);
     } else if (m[0] === 'd' && m[1] && typeof m[1] === 'object') {
       this.emit('duel', m[1]);
     }
