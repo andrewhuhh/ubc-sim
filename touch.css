@@ -8,7 +8,7 @@ body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-s
 /*
   The HUD below the minimap is a stack of separate boxes. ui/touch.js measures each one into --t-<box>-h (its height plus
   a gap, 0 while hidden) and these offsets add them up: wallet, then the call and fare chips, the party, the corner
-  (speed readout); the race counter, lobby card or club card on the left; then the centre lane (#banners: the update
+  (speed readout); the quest tracker, lobby card or club card on the left; then the centre lane (#banners: the update
   banner, the graphics nudge and the tips) with the toast under it.
 */
 body.touch {
@@ -23,7 +23,7 @@ body.touch input, body.touch textarea { -webkit-user-select: text; user-select: 
 body.touch button, body.touch select, body.touch input { touch-action: manipulation; }
 body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card { touch-action: pan-y; }
 
-#touch { position: fixed; inset: 0; }
+#touch { position: absolute; inset: 0; }
 #touch .t-zone { position: absolute; inset: 0; touch-action: none; }
 
 .t-stick { position: absolute; left: calc(var(--sl) + 78px); bottom: calc(var(--sb) + 78px); width: 0; height: 0; pointer-events: none; opacity: 0.5; transition: opacity var(--ui-dur-3); }
@@ -98,11 +98,12 @@ body.touch #location b { font-size: var(--ui-t-ml); }
 body.touch #location span { font-size: var(--ui-t-xs); }
 body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, calc(100vw - var(--t-side) - var(--ui-minimap-touch) - var(--sl) - var(--ui-s2))); flex-direction: column-reverse; }
 body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3)); }
+body.touch #chat.open #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3) - var(--ui-s7)); }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
 body.touch #cash { top: var(--t-a0); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); }
 body.touch #cash b { font-size: var(--ui-t-md); }
-body.touch #t-chips { top: var(--t-a); right: var(--t-side); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-s1); max-width: var(--ui-minimap-touch); pointer-events: none; }
+body.touch #t-chips { top: var(--t-a); right: var(--t-side); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-s1); max-width: calc(100vw - var(--t-side) - var(--sl)); pointer-events: none; }
 body.touch #t-chips > * { position: static; transform: none; pointer-events: auto; }
 body.touch #t-chips > [hidden] { display: none; }
 body.touch #party-hud { top: calc(var(--t-a) + var(--t-chips-h, 0px)); right: var(--t-side); left: auto; max-width: calc(var(--ui-s7) * 2 + var(--ui-s2)); }
@@ -143,14 +144,15 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   .t-top { flex-direction: row; top: var(--st); right: calc(var(--sr) + var(--ui-hud-btn) * 3 + var(--ui-s2) * 3); }
   body.touch #location { max-width: 34vw; }
   body.touch #chat-log { max-height: 22vh; }
+  body.touch #chat.open #chat-log { max-height: calc(22vh - var(--ui-s7)); }
   body.touch #minimap { top: var(--t-a); right: var(--sr); width: var(--ui-minimap-touch-short); height: var(--ui-minimap-touch-short); }
   body.touch #cash { top: calc(var(--t-a) + var(--ui-minimap-touch-short) + var(--ui-s2)); right: var(--sr); width: var(--ui-minimap-touch-short); }
   body.touch :is(#race-card, #club-hud, #tracker) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4) + 22vh + var(--ui-s3)); }
   body.touch #chat { width: 28vw; }
-  body.touch #t-chips { max-width: calc(30vw - var(--t-side)); }
+  body.touch #t-chips { max-width: calc(33vw - var(--t-side) - var(--ui-s2)); }
   body.touch :is(#race-card, #club-hud) { width: min(calc(var(--ui-s7) * 5), 30vw); }
-  body.touch #banners { left: 34vw; right: 30vw; }
-  body.touch #toast { left: 34vw; right: 30vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
+  body.touch #banners { left: 33vw; right: 33vw; }
+  body.touch #toast { left: 33vw; right: 33vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
 }

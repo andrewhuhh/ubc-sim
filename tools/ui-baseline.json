@@ -24,8 +24,8 @@
     "colour": 215
   },
   "touch.css": {
-    "offset": 22,
-    "size": 35,
+    "offset": 12,
+    "size": 27,
     "colour": 2
   },
   "ui.css": {

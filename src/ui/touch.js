@@ -247,7 +247,7 @@ export class TouchControls {
    */
   measure() {
     if (!this.sizes) {
-      this.sizes = { chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl] };
+      this.sizes = { cash: [$('cash')], chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl] };
       this.heights = new Map();
       this.watch = new ResizeObserver(() => this.relayout());
       for (const els of Object.values(this.sizes)) for (const el of els) if (el) this.watch.observe(el);
