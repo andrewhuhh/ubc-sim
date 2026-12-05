@@ -4,6 +4,7 @@ import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
 import { isVpn } from './vpn.js';
+import { sfuMode } from './sfu.js';
 
 function upgrade(request) {
   if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
@@ -64,8 +65,9 @@ export async function presenceSocket(request, env) {
 }
 
 /**
- * GET /api/rt/ice: ICE servers for proximity voice. With the TURN_KEY_ID and TURN_KEY_TOKEN secrets set it returns
- * short-lived Cloudflare TURN credentials; without them, or when that call fails, STUN only.
+ * GET /api/rt/ice: ICE servers for voice. With the TURN_KEY_ID and TURN_KEY_TOKEN secrets set it returns
+ * short-lived Cloudflare TURN credentials; without them, or when that call fails, STUN only. `sfu` is the calls'
+ * SFU mode (server/sfu.js sfuMode).
  */
 export async function ice(request, env) {
   await requireSession(env, request);
@@ -77,10 +79,10 @@ export async function ice(request, env) {
         body: JSON.stringify({ ttl: ICE_TTL }),
       });
       const data = await res.json();
-      if (res.ok && Array.isArray(data.iceServers)) return json({ iceServers: data.iceServers, turn: true }, 200, { 'Cache-Control': 'private, max-age=3600' });
+      if (res.ok && Array.isArray(data.iceServers)) return json({ iceServers: data.iceServers, turn: true, sfu: sfuMode(env) }, 200, { 'Cache-Control': 'private, max-age=3600' });
     } catch (err) {
       console.error('rt ice', err);
     }
   }
-  return json({ iceServers: STUN, turn: false });
+  return json({ iceServers: STUN, turn: false, sfu: sfuMode(env) });
 }
