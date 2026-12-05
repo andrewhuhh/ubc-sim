@@ -1,6 +1,7 @@
 // Long-frame telemetry: every session (SAMPLE) reports frames of 200 ms or more to /api/perf (server/perf.js),
-// with the script the browser blames (long-animation-frame where supported, else only the frame time), what the player
-// was doing, the build and the quality tier. Batched, at most a few posts a session, and never from localhost.
+// with the script and function the browser blames (long-animation-frame where supported, else only the frame time;
+// an anonymous function as `@` and its character offset), what the player was doing, the build and the quality tier.
+// Batched, at most a few posts a session, and never from localhost.
 import { build } from './version.js';
 
 const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6, JANK_FPS = 20;
@@ -22,7 +23,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
   document.addEventListener('visibilitychange', () => { hiddenAt = performance.now(); });
   const add = (ms, block, s, start) => {
     if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
-    queue.push({ start, ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
+    queue.push({ start, ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || (s?.sourceCharPosition >= 0 ? '@' + s.sourceCharPosition : '')).slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
     if (queue.length >= BATCH) flush();
   };
   const laps = (f) => {
