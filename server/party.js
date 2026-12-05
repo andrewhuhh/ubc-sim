@@ -10,8 +10,9 @@
 // party; you is the receiving tab's tid), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
 // ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent', 'muted'), { t: 'say', from: [code, name], text } and
 // { t: 'sig', from: tid, s } and { t: 'ping', from: code, p: [x, y, z], k: type }.
-import { PARTY, CHAT, cleanCode } from '../src/net/protocol.js';
+import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
+import { chatEvaded } from './offences.js';
 
 const KEY = 'parties';
 const SIG_MAX = 3500;
@@ -237,10 +238,14 @@ export class Parties {
 
   /** Party chat: the room chat's checks, sent to the other members' tabs and never stored. */
   say(c, p, text, now) {
-    if (typeof text !== 'string' || !text.trim() || [...text].length > CHAT.max) return;
+    if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
     if (c.mute === -1 || c.mute > now) return this.note(c, 'muted');
-    if (hasSlur(text)) return this.note(c, 'unsent');
+    if (hasSlur(text)) {
+      const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
+      if (logged) this.host.ctx.waitUntil?.(logged);
+      return this.note(c, 'unsent');
+    }
     const out = { t: 'say', from: [c.code, c.name], text };
     for (const m of p.members) this.tell(m.account, out, c);
   }

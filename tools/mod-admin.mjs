@@ -9,6 +9,7 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs kick <who> [--quiet]     re-run a ban's kick and announcement
 //   ADMIN_KEY=... node tools/mod-admin.mjs list
 //   ADMIN_KEY=... node tools/mod-admin.mjs reports [--days 7]
+//   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
 // Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
   find <name|code>                              who is it (recent first)
@@ -18,6 +19,7 @@ const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <c
   kick <who> [--quiet]                          re-run a ban's kick and announcement
   list                                          bans and mutes
   reports [--days 7]                            chat reports with their lines
+  offences [--days 7]                           filter evasion: disguised names and chat, retried names
 <who> is a friend code, an account id or an exact display name.`;
 process.on('uncaughtException', (err) => {
   console.error(/not_banned/.test(err.message) ? 'That player is not banned.' : /not_found/.test(err.message) ? 'No such player.' : err.message);
@@ -37,7 +39,7 @@ const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
 const NEEDS = ['find', 'ban', 'mute', 'unban', 'unmute', 'kick'];
-if (!key || ![...NEEDS, 'list', 'reports'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
+if (!key || ![...NEEDS, 'list', 'reports', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
 }
@@ -84,6 +86,13 @@ if (cmd === 'find') {
     console.log('#' + r.id + '  ' + when(r.at) + '  ' + (r.about.name || '?') + ' ' + (r.about.code || '') + '  reported by ' + (r.by.name || '?') + ' ' + (r.by.code || ''));
     for (const l of r.lines) console.log('    say: ' + l);
     for (const d of r.dms) console.log('    dm ' + d.from + ': ' + d.body);
+  }
+} else if (cmd === 'offences') {
+  const { offences } = await call('offences' + (days ? '?days=' + Number(days) : ''));
+  if (!offences.length) console.log('No offences.');
+  for (const o of offences) {
+    console.log(['#' + o.id, when(o.at), o.kind, o.why, o.rule, o.where, (o.name || '?') + ' ' + (o.code || o.account), JSON.stringify(o.text), o.n > 1 ? 'x' + o.n : ''].join('  '));
+    if (o.names) console.log('    tried: ' + o.names.map((n) => JSON.stringify(n)).join(', '));
   }
 } else {
   const { label, ...target } = await who(arg);
