@@ -1765,7 +1765,7 @@ watchLongFrames({
   hitch: (t0, t1) => prof.hitchIn(t0, t1),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),
   warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).catch(() => {}),
