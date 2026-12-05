@@ -1,5 +1,8 @@
-import { economy, act, preview, onEconomy } from '../net/ledger.js';
-import { BAG, bagCap, bagPrice, boxPrice, boxesPrice, introLeft } from './prices.js';
+import { economy, act, preview, onEconomy, postersOpen } from '../net/ledger.js';
+
+export { postersOpen };
+import { BAG, POSTER, bagCap, bagPrice, boxPrice, boxesPrice, introLeft } from './prices.js';
+import { postersOf } from './actions.js';
 
 const listeners = new Set();
 let shown = economy().backpack.items;
@@ -23,6 +26,12 @@ export const FULL = [{ text: 'Backpack full', intent: 'warn' }, ' · more room a
 
 /** Buys the next backpack upgrade at the Bookstore. Returns { ok, c, cap } or { ok: false, err }. */
 export const buyBag = () => act({ t: 'bagbuy', shop: BAG.shop });
+
+/** Blank posters held (economy/actions.js postersOf). */
+export const postersLeft = () => postersOf(economy().wallet);
+
+/** Buys one blank poster at the Bookstore. Returns { ok, c, posters } or { ok: false, err }. */
+export const buyPoster = () => act({ t: 'posterbuy', shop: POSTER.shop });
 
 export const has = (u) => items().some((it) => it.u === u);
 

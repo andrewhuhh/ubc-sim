@@ -1,4 +1,4 @@
-import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, keyHtml, norm } from '../core/bindings.js';
+import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, keyHtml, norm, mouseCode } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 
 const BLOCKED = new Set(['Meta']);
@@ -20,14 +20,23 @@ export class ControlsPanel {
     root.addEventListener('click', (e) => this.click(e));
     this.pop.addEventListener('click', (e) => (e.target === this.pop ? this.cancel() : this.click(e)));
     addEventListener('keydown', (e) => this.key(e), true);
-    addEventListener('pointerdown', (e) => { if (this.listen && !this.root.contains(e.target)) this.cancel(); }, true);
+    addEventListener('pointerdown', (e) => {
+      if (!this.listen) return;
+      const code = mouseCode(e.button);
+      if (code) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return this.take(code);
+      }
+      if (!this.root.contains(e.target)) this.cancel();
+    }, true);
   }
 
   render() {
     const slot = (a, i) => {
       const at = (p) => p?.id === a.id && p.slot === i;
       const code = at(this.pending) ? this.pending.code : K.keys(a.id)[i], on = at(this.listen) || at(this.pending);
-      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key. Esc cancels, Backspace clears.">' + (at(this.listen) ? 'Press a key' : code ? keyHtml(code) : 'None') + '</button>';
+      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key or a mouse button. Esc cancels, Backspace clears.">' + (at(this.listen) ? 'Press a key' : code ? keyHtml(code) : 'None') + '</button>';
     };
     this.root.innerHTML = [
       '<p class="kb-help">Click a slot, then press a key. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears.</p>',
@@ -98,6 +107,11 @@ export class ControlsPanel {
     }
     const code = norm(e.code);
     if (!code || code === 'Unidentified') return;
+    this.take(code);
+  }
+
+  take(code) {
+    const { id, slot } = this.listen;
     this.listen = null;
     const users = BLOCKED.has(code) ? null : K.users(code, id);
     if (users && !users.length) return K.set(id, slot, code);
