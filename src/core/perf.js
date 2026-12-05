@@ -186,23 +186,29 @@ export class Quality {
 
 const COST = { low: 0.4, medium: 0.55, high: 1, ultra: 1.4 };
 const BUDGET = 10;
+const ABORT_MIN = 12;
 
 /**
  * Times `draw` once per animation frame for about `seconds` (at most 90 frames), each frame waited out with a
  * one-pixel read so the GPU's share counts and the display's refresh rate doesn't cap it. The first two frames warm up.
- * Resolves to the median milliseconds per frame.
+ * Resolves to the median milliseconds per frame. When `abort()` turns true it stops early: the median of the frames so far
+ * if there are at least ABORT_MIN, else null.
  */
-export function benchmark(renderer, draw, seconds = 3) {
+export function benchmark(renderer, draw, seconds = 3, abort = () => false) {
   const gl = renderer.getContext(), px = new Uint8Array(4), times = [], end = performance.now() + seconds * 1000;
+  const median = () => {
+    const s = times.slice(2).sort((a, b) => a - b);
+    return s[s.length >> 1];
+  };
   return new Promise((done) => {
     const tick = () => {
+      if (abort()) return done(times.length >= ABORT_MIN ? median() : null);
       const t = performance.now();
       draw();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       times.push(performance.now() - t);
       if (times.length < 90 && (performance.now() < end || times.length < 3)) return requestAnimationFrame(tick);
-      const s = times.slice(2).sort((a, b) => a - b);
-      done(s[s.length >> 1]);
+      done(median());
     };
     requestAnimationFrame(tick);
   });
