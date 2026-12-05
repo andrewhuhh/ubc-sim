@@ -19,7 +19,7 @@ export const KINDS = {
   crane: { h: 42, top: (h) => h + 5.5 },
   jib: { h: 42, top: (h) => h + 2.05 },
   station: { h: 10 },
-  clock: { h: 32.7 },
+  clock: { h: 36.8 },
 };
 
 export const ANCHORS = new Map();

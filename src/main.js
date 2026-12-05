@@ -146,6 +146,7 @@ import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
 import { nameGate } from './ui/phone/namegate.js';
+import { Feedback } from './ui/feedback.js';
 import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, settle } from './ui/shell.js';
 import { FrameBench } from './core/framebench.js';
@@ -354,6 +355,20 @@ const [FOUNTAIN] = places.resolve([['Martha Piper Fountain', 'Martha Piper Fount
 const SPAWNS = places.resolve(SPAWN_POINTS);
 const { waterAt, inWater, openGround } = groundQueries(data, physics);
 const spawnPoint = (list = SPAWNS) => pickSpawn(list, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
+const feedback = new Feedback({
+  can: () => state === 'play' && phone.screen !== 'onboard' && !killcam.active,
+  context: () => ({
+    tier: resolvedTier(graphics),
+    gpu: gpuName(renderer.getContext()),
+    state: [state, P.driving ? 'drive' : P.riding ? 'ride' : P.swimming ? 'swim' : 'foot', interiors.inside && 'interior', held.active, DISTRICT].filter(Boolean).join(' '),
+    place: [$('location-name').textContent, $('location-sub').textContent].filter(Boolean).join(', '),
+    room: mp.net.room,
+    pos: [P.pos.x, P.pos.y, P.pos.z],
+  }),
+  opened: () => keys.clear(),
+  closed: () => lockIfFree(),
+  toast: (text) => toast(text),
+});
 const engaged = {
   indoors: () => !!interiors.inside,
   fishing: () => !!fishing.equipped,
@@ -370,9 +385,10 @@ const engaged = {
   sport: () => !!sports.held,
   poster: () => posters.busy,
   realm: () => !!realm.inside || !!realm.fading || !!realm.pending,
+  feedback: () => feedback.open,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
+const focused = () => engaged.feedback() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
 let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport', 'realm') });
@@ -1701,6 +1717,8 @@ $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 $('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
 $('tips-btn').addEventListener('click', () => openGuide());
+$('feedback-btn').addEventListener('click', () => feedback.show());
+$('btn-feedback').addEventListener('click', () => feedback.show());
 $('parcels-btn').addEventListener('click', () => (held.active === 'parcels' ? held.close() : held.open('parcels') && setState('play')));
 
 let creditsTimer = 0;

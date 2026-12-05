@@ -508,6 +508,8 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-device .ui-select { width: 132px; }
 .ph-device .ui-tabs button { min-width: 0; padding: 0 var(--ui-s1); overflow: hidden; font-size: var(--ui-t-sm); text-overflow: ellipsis; }
 .ph-seg, .ph-device .ph-seg { position: sticky; top: 0; z-index: 1; margin: var(--ui-s1) 0 var(--ui-s0); background: var(--ph-bg); box-shadow: 0 0 0 var(--ui-s2) var(--ph-bg); }
+.ph-feedback { display: flex; align-items: center; gap: var(--ui-gap-sm); width: 100%; margin: var(--ui-s2) 0 var(--ui-s1); }
+.ph-feedback kbd { margin-left: auto; }
 .ph-device .ui-seg { flex-wrap: wrap; justify-content: flex-end; }
 .ph-device .ui-seg button { flex: none; padding: 0 var(--ui-inset-sm); }
 .ph-device .kb-slots { gap: var(--ui-s1); }
