@@ -120,6 +120,13 @@ body.racing:not(.touch) #tip-stack { bottom: calc(var(--ui-edge) + var(--ui-safe
 .pt-row.off .pt-dot { background: var(--ui-text-3); }
 .pt-row.talk .pt-dot { background: var(--ui-friend); animation: voice-pulse var(--ui-dur-4) ease-in-out infinite alternate; }
 #chat-log li.party { border-color: var(--ui-party); }
+.ping-mark { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; color: var(--ui-party); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-tight) var(--ui-font-display); text-shadow: var(--ui-hud-shadow); white-space: nowrap; will-change: transform, opacity; }
+.ping-mark i { display: grid; place-items: center; width: var(--ui-s6); height: var(--ui-s6); border: var(--ui-bw-strong) solid currentColor; border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); animation: ping-in var(--ui-dur-4) var(--ui-ease-out); }
+.ping-mark b { margin-top: var(--ui-s1); color: var(--ui-text-strong); }
+.ping-mark span { color: var(--ui-text-2); }
+.ping-mark.mine { color: var(--ui-gold-hi); }
+.ping-mark.edge i { width: var(--ui-s5); height: var(--ui-s5); }
+@keyframes ping-in { from { transform: scale(1.8); opacity: 0; } }
 .pt-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); padding: var(--ui-s3) 0; }
 .pt-foot .ui-btn { gap: var(--ui-s1); }
 .ui-row.off .fr-name b { color: var(--ph-ink-2); }
