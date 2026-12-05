@@ -5,7 +5,7 @@
 //
 // Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
-// for the callee's other tabs once one of them answers.
+// for the callee's other tabs once one of them answers, and { t: 'end', id: '*' } to end any call with a player it muted.
 import { watchPeer } from './rtcwatch.js';
 import { iceServers } from './ice.js';
 
@@ -143,7 +143,7 @@ export class Calls {
       this.ctx.notify(this.name(code) + ' is calling');
       return this.set('ringing');
     }
-    if (!c || c.code !== code || c.id !== s.id) return;
+    if (!c || c.code !== code || (c.id !== s.id && !(s.t === 'end' && s.id === '*'))) return;
     if (s.t === 'ok' && c.dir === 'out' && c.phase === 'ringing') {
       clearTimeout(c.timer);
       this.set('connecting');

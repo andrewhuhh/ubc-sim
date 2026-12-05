@@ -5,6 +5,8 @@
 export const PROTOCOL = 2;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
+/** The browser's device id (server/session.js deviceIds): this cookie, kept in localStorage too and sent as X-Device. */
+export const DEVICE_COOKIE = 'ubcsim_device';
 
 /** Query parameter the magic link carries its token in. The page posts it to /api/auth/consume. */
 export const SIGNIN_PARAM = 'signin';
@@ -390,10 +392,15 @@ export const SOCIAL = {
  */
 /**
  * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
- * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ * { ban: { until, reason } } (until null = permanent), and so does every session from its device. A new guest from a
+ * banned IP hash is refused for at most `ipDays` after the ban (never for the networks in server/modconfig.js).
  * A kick that didn't land (a Durable Object on old code after a deploy) is retried by the cron for `kickRetryMs`.
+ * `mutes` and `timeouts` are the lengths (ms) the admin controls offer (ui/modacts.js).
  */
-export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300, kickRetryMs: 3600000 };
+export const BAN = {
+  kick: 4003, ipDays: 7, reasonMax: 300, kickRetryMs: 3600000,
+  mutes: [900000, 3600000, 86400000, 604800000], timeouts: [900000, 3600000, 86400000, 604800000],
+};
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
