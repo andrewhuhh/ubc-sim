@@ -48,7 +48,7 @@ export function fit(p, pca) {
       const dx = p[i] - cx, dz = p[i + 1] - cz, u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
       u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
     }
-    if (best && (u1 - u0) * (v1 - v0) >= best.area) continue;
+    if (best && (u1 - u0) * (v1 - v0) >= best.area * (1 - 1e-9)) continue;
     const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
     best = { area: (u1 - u0) * (v1 - v0), x: cx + ux * um - uz * vm, z: cz + uz * um + ux * vm, ux, uz, L: u1 - u0, W: v1 - v0 };
   }
