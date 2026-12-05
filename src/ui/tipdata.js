@@ -32,6 +32,7 @@ export const PASSIVE = [
   { id: 'sea', when: { paced: true }, skip: { econ: 'fishbook.total' }, text: () => 'Head to the sea and catch some fish' },
   { id: 'farm', when: { paced: true }, skip: { stat: 'farm.picked' }, text: () => 'Head to UBC Farm to harvest some crops' },
   { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Take a seed packet from a seed cabinet' },
+  { id: 'residence', when: { paced: true }, skip: { stat: 'home.board' }, text: () => 'Rent a room at a residence noticeboard' },
   { id: 'blackjack', when: { paced: true }, skip: { stat: 'blackjack.hand' }, text: () => 'Head to Wreck Beach and try your hand at blackjack' },
 ];
 

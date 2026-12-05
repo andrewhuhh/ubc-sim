@@ -119,7 +119,7 @@ import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
-import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
+import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS } from './activities/absent.js';
@@ -127,6 +127,7 @@ import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
+import { nameGate } from './ui/phone/namegate.js';
 import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
@@ -143,9 +144,15 @@ import { fitPiece } from './ui/parcels/pieceshot.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
+import { people as knownPeople } from './ui/phone/people.js';
+import { roomList } from './net/everyone.js';
 import { messagesApp } from './ui/phone/messages.js';
 import { callApp, callState } from './ui/phone/call.js';
 import { Calls } from './net/call.js';
+import { Party } from './net/party.js';
+import { PartyCall } from './net/partycall.js';
+import { partyApp } from './ui/phone/party.js';
+import { PartyHud } from './ui/partyhud.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -220,6 +227,9 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
+const shownName = () => (account.online && account.name) || myLook().name;
+const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
+onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
@@ -390,9 +400,9 @@ if (remote) {
     if (firstRun) phone.lockscreen();
   }
 }
-const askName = () => { if (!started && phone.screen === 'lock' && placeholderName((account.online && account.name) || myLook().name)) phone.askName(); };
+const askName = () => { if (!started && phone.screen === 'lock' && placeholderName(shownName())) phone.askName(); };
 askName();
-remoteLook.then(askName);
+remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
@@ -477,11 +487,13 @@ const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: 
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
+const roster = roomList(net);
+const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, resume: () => lockPointer() }) : NO_LOBBIES;
+const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -556,6 +568,7 @@ function openPhone(app, direct = false) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
+  else if (!app && party.invites.size && !party.id) app = 'party';
   if (app) phone.openApp(app, undefined, direct);
   else if (!phone.follow()) phone.home();
   if (held.open('phone')) phone.seen();
@@ -578,6 +591,7 @@ function start(onboarded = false) {
   sound.enterWorld();
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
+  askNameInPlay();
 }
 
 function openGuide(topic = tips.active) {
@@ -1207,7 +1221,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   if (phone.app === app) held.close();
   else phone.openApp(app);
   return true;
-}, onEsc: () => phone.back(), onClose: () => phone.onClose() });
+}, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
@@ -1289,7 +1303,7 @@ const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
 };
-const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged, engaged: () => partyCall.on });
 const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 if (UBC) fareChip($('hud'));
@@ -1307,7 +1321,8 @@ function callChanged() {
 }
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
-const friends = friendsApp({ social, safety: mp.safety, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+const callFriend = (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); };
+const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile({ code }, from) });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1324,14 +1339,20 @@ const coinFlip = new CoinFlip({
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
-const profile = profileApp({ social, flip: coinFlip, peer: peerBy, player: P, message: openThread, toast, done: () => phone.openApp('flip') });
+const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id) });
 phone.addApp(profile);
-const openProfile = (p) => {
-  profile.show({ code: p.code, name: p.name, look: p.look });
-  openPhone('profile');
-};
-phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast }));
+function openProfile(p, from = null) {
+  profile.show({ code: p.code, name: p.name, look: p.look }, from);
+  if (from) phone.openApp('profile');
+  else openPhone('profile');
+}
+phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
+const party = new Party({ net, me: () => social.code });
+const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
+const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
+phone.addApp(partyScreen);
+new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
@@ -1504,7 +1525,10 @@ function setOption(key, value) {
   if (key === 'view') cam.view = value;
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
-  if (key === 'voice') calls.volume();
+  if (key === 'voice' || key === 'voiceMute') {
+    calls.volume();
+    partyCall.volume();
+  }
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
@@ -1690,7 +1714,7 @@ function setGraphics(g) {
   graphicsPanel?.sync(graphics);
 }
 
-async function runBench() {
+async function runBench(abort) {
   benching = true;
   graphicsPanel?.sync(graphics, true);
   const [x, z] = transit.at, y = heightAt(x, z), d = Math.hypot(x, z) || 1;
@@ -1698,8 +1722,9 @@ async function runBench() {
   view.position.set(x, y + 6, z);
   view.lookAt(x - (x / d) * 120, heightAt(x - (x / d) * 120, z - (z / d) * 120) + 2, z - (z / d) * 120);
   world.update(0, performance.now() / 1000, hourSetting(), new THREE.Vector3(x, y, z), weatherKind(), weatherLook());
-  const ms = await benchmark(renderer, () => post.render(scene, view));
+  const ms = await benchmark(renderer, () => post.render(scene, view), 3, abort);
   benching = false;
+  if (ms == null) return graphicsPanel?.sync(graphics);
   setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
 }
 
@@ -1935,13 +1960,11 @@ bootFrame('first frame');
 await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
 drawn = null;
 bootMark('shaders');
-if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
-  setStatus('Tuning graphics…');
-  await runBench();
-}
+const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
-intro.ready(QUALITY.level > 0);
+if (benchFirst) runBench(() => state !== 'intro').then(() => intro.ready(QUALITY.level > 0));
+else intro.ready(QUALITY.level > 0);
 phone.rise();
 if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));

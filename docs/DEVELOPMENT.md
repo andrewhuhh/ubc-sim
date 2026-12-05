@@ -86,8 +86,9 @@ Every push to `main` deploys through Cloudflare Workers Builds, and every PR bra
 
 1. `tools/stamp-version.mjs` writes `version.json`, which clients poll to notice a new build.
 2. `tools/bake-world.mjs` splits each district into 512 m tiles under `data/world/`.
-3. `tools/bake-map.mjs` bakes the map tile pyramid.
-4. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
+3. `tools/bake-terrain.mjs` stores which terrain mesh triangles split at each preset's `terrainError` under `data/world/split/`, so boot skips that pass (the game computes it when a file is missing or stale).
+4. `tools/bake-map.mjs` bakes the map tile pyramid.
+5. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. Module workers (`src/core/bootworker.js`) are bundled on their own the same way. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
 
 The parcel thumbnail sheets under `data/thumbs/` are not baked here (Workers Builds has no browser to draw them): `node tools/bake-thumbs.mjs` draws them in headless Chromium and they are committed, so step 4 hashes them with the rest of `data/`. `thumbs-check` fails when the catalog or the drawing code changes without a rebake.
 
