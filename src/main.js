@@ -48,7 +48,7 @@ import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
 import { useStorefronts } from './interiors/types/shops.js';
 import { ShopStaff } from './interiors/shopstaff.js';
-import { CameraRig } from './player/camera.js';
+import { CameraRig, nextView, startView } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
@@ -239,7 +239,7 @@ const phone = new Phone({
   rename,
   setFun: (on) => setOption('fun', on),
   pov: () => !!VIEWS[cam.view].fp,
-  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? 0 : cam.view),
+  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? nextView(VIEWS, cam.view, TOUCH) : cam.view),
   spawn: () => 'Spawn at ' + spawnAt.label,
   dressRandom: () => updateLook(starterLook(myLook().name)),
   play: () => start(true),
@@ -425,12 +425,12 @@ const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const drone = new Drone({ player: P, rig: () => rig });
 const VIEWS = [
-  { name: 'Close', dist: 4.2, side: 0.55 },
+  { name: 'Close', dist: 4.2, side: 0.55, noTouch: true },
   { name: 'Wide', dist: 8.5, side: 0.2 },
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
   { name: 'First person', fp: true },
 ];
-cam.view = Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0));
+cam.view = startView(VIEWS, Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0)), TOUCH);
 
 const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
 await breathe();
@@ -788,7 +788,7 @@ addEventListener('keydown', (e) => {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
-      setOption('view', (cam.view + 1) % VIEWS.length);
+      setOption('view', nextView(VIEWS, cam.view, TOUCH));
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
