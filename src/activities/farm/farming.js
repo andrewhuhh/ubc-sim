@@ -365,7 +365,7 @@ export class Farming {
   plantSeed() {
     if (this.ctx.busy?.()) return;
     if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('Six plants at most');
-    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm');
+    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm', undefined, undefined, { name: 'UBC Farm' });
     this.target = this.plantingTarget();
     if (!this.target) return this.ctx.toast('Needs open grass or dirt');
     const id = this.seedToPlant();

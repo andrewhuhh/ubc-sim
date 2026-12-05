@@ -112,6 +112,7 @@ import { Killcam } from './combat/killcam.js';
 import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
+import { TrackOffer } from './ui/marks/track.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -484,9 +485,10 @@ const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
-function toast(text, ms = 2600, intent) {
+function toast(text, ms = 2600, intent, track) {
   const el = $('toast');
   fillToast(el, text, intent);
+  if (track) trackOffer.attach(el, track, () => { el.hidden = true; });
   el.hidden = false;
   autoclose(el, ms, () => { el.hidden = true; });
 }
@@ -1408,6 +1410,10 @@ const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, m
 phone.addApp(partyScreen);
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), doors: allDoors(data.entrances) });
 const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => paintball.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !paintball.active, resolve: (t) => {
+  const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
+  return p ? { name: t.name, x: p.x, z: p.z } : null;
+} });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
