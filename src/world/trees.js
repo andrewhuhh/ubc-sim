@@ -6,6 +6,7 @@ import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
+import { bakedTrees } from './chunks.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
@@ -79,6 +80,17 @@ const BLOCKED = new Set(['water', 'pool', 'pitch', 'track', 'parking', 'plaza', 
 const LAWN = new Set(['grass', 'park', 'garden']);
 
 export function plantCampus(data) {
+  const baked = bakedTrees(), n = data.trees.length;
+  if (baked && baked.length >= n) {
+    for (let i = 0; i < baked.length; i++) {
+      if (i >= n) data.trees.push(baked[i]);
+      else {
+        data.trees[i].length = 0;
+        data.trees[i].push(...baked[i]);
+      }
+    }
+    return baked.length - n;
+  }
   const blds = grid(50), roads = grid(30), areas = grid(100), trees = grid(12);
   for (const b of data.buildings) {
     const [minx, minz, maxx, maxz] = bounds(b.p);
