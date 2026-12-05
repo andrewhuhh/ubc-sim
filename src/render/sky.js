@@ -9,6 +9,7 @@ import { updateWeathering } from './weathering.js';
 import { createMotes } from './motes.js';
 import { updateGlass } from './glass.js';
 import { PAINT } from './paint.js';
+import { Clouds } from './clouds.js';
 
 const DEG = Math.PI / 180;
 const LAT = 49.2605;
@@ -51,6 +52,7 @@ const saturate = (c, k) => {
 const SKY_FRAG = [
   'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudLit; uniform vec3 cloudDark;',
   'uniform float time; uniform float cover; uniform float sunVis; uniform float starVis; uniform vec3 moonDir; uniform vec3 moonCol; uniform float moonVis;',
+  'uniform sampler2D cloudMap; uniform float cloudOn;',
   'varying vec3 vDir;',
   'float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
   'float hash3( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }',
@@ -80,7 +82,8 @@ const SKY_FRAG = [
   '    float lit = clamp( 0.55 + ( n - n2 ) * 4.5, 0.0, 1.0 );',
   '    vec3 cc = mix( cloudDark, cloudLit, lit * ( 1.0 - 0.35 * dens ) );',
   '    cc += sunCol * pow( sd, 5.0 ) * 0.45 * ( 1.0 - dens * 0.6 ) * sunVis;',
-  '    c = mix( c, cc, dens * smoothstep( 0.0, 0.16, h ) * 0.96 );',
+  '    c = mix( c, cc, dens * smoothstep( 0.0, 0.16, h ) * 0.96 * ( 1.0 - cloudOn * smoothstep( 0.03, 0.09, h ) ) );',
+  '    if ( cloudOn > 0.5 ) { vec4 v = texture2D( cloudMap, d.xz / ( 1.0 + h ) * 0.5 + 0.5 ); c = c * v.a + v.rgb; }',
   '  }',
   '  gl_FragColor = vec4( c, 1.0 );',
   '  #include <colorspace_fragment>',
@@ -192,7 +195,10 @@ export class Sky {
       sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 },
       cloudLit: { value: new THREE.Color() }, cloudDark: { value: new THREE.Color() }, time: { value: 0 }, cover: { value: 0.4 }, starVis: { value: 0 },
       moonDir: { value: new THREE.Vector3(0, 1, 0) }, moonCol: { value: PAL.moonDisc.clone() }, moonVis: { value: 0 },
+      cloudMap: { value: null }, cloudOn: { value: 0 },
     };
+    this.clouds = new Clouds();
+    this.uniforms.cloudMap.value = this.clouds.texture;
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(3000, 32, 16),
       new THREE.ShaderMaterial({
@@ -325,6 +331,11 @@ export class Sky {
     this.ridgeUniforms.uDay.value = day;
     this.ridgeUniforms.uHaze.value = blend(mix, HAZE) + (1 - blend(mix, HAZE)) * over * 0.9;
     U.starVis.value = (1 - day) * (1 - over);
+    const amb = SCRATCH[3].copy(U.cloudLit.value).multiplyScalar(0.6).lerp(U.top.value, 0.25);
+    U.cloudOn.value = this.clouds.update(dt, renderer, camera, {
+      mix, wobble: cover - blend(mix, COVER, 0.46), sunDir: dir, sunCol: U.sunCol.value, sunVis: U.sunVis.value,
+      ambTop: amb, ambLow: U.cloudDark.value, horizon: U.horizon.value, storm: opts.storm,
+    });
     U.moonDir.value.copy(moon);
     U.moonVis.value = (1 - day) * (1 - over * 0.6);
 
