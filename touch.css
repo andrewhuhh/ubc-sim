@@ -56,6 +56,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-swap svg { width: var(--ui-s4); height: var(--ui-s4); }
 
 .t-top { position: absolute; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--sr); display: flex; flex-direction: column; gap: calc(var(--ui-s2) + var(--ui-s0)); }
+.t-top .t-btn[hidden] { display: none; }
 .t-top .t-btn { position: static; width: calc(var(--ui-s6) + var(--ui-s3)); height: calc(var(--ui-s6) + var(--ui-s3)); }
 .t-top .t-btn svg { width: 21px; height: 21px; }
 

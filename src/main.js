@@ -89,7 +89,7 @@ import { build, loadVersion, watchVersion, versionLabel } from './core/version.j
 import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
-import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
+import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices, mouseKeys } from './core/bindings.js';
 import { opensChat } from './core/chatkey.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
@@ -152,6 +152,7 @@ import { Party } from './net/party.js';
 import { PartyCall } from './net/partycall.js';
 import { partyApp } from './ui/phone/party.js';
 import { PartyHud } from './ui/partyhud.js';
+import { PartyPings } from './ui/partypings.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -193,6 +194,7 @@ sound.enabled = settings.sound;
 sound.setVolumes(levels());
 const introVolume = new IntroVolume({ get: () => settings, set: setSound });
 addEventListener('keydown', () => sound.start());
+mouseKeys();
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
 const remoteLook = connect();
@@ -740,6 +742,7 @@ addEventListener('keydown', (e) => {
     toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
   }
   if (K.is(e, 'voice')) voice.press();
+  if (K.is(e, 'ping')) partyPings.ping();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
   if (K.is(e, 'parcels') && held.open('parcels')) setState('play');
@@ -1355,6 +1358,7 @@ const party = new Party({ net, me: () => social.code });
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
 const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
 phone.addApp(partyScreen);
+const partyPings = new PartyPings({ party, camera, player: P, trace: (a, b) => paintball.world.trace(a, b), layer: $('labels'), sound, toast, can: () => state === 'play' && !held.active && !mp.chat.isOpen });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
@@ -1386,7 +1390,7 @@ phone.addApp({
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
+const touch = TOUCH ? new TouchControls({ party: () => !!party.id, cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -1938,6 +1942,7 @@ function frame(now) {
     tips.tick(dt);
     saveNudge.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside);
+    partyPings.update();
     waypoints.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play');

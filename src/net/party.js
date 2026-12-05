@@ -62,7 +62,7 @@ export class Party {
     return null;
   }
 
-  /** Listens for 'change' (roster or invites), 'say' (code, name, text), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal) and 'up' (the relay reconnected). */
+  /** Listens for 'change' (roster or invites), 'say' (code, name, text), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal), 'ping' (code, [x, y, z]) and 'up' (the relay reconnected). */
   listen(type, fn) {
     if (!this.fns.has(type)) this.fns.set(type, new Set());
     this.fns.get(type).add(fn);
@@ -101,6 +101,11 @@ export class Party {
     if (this.leading) this.op('kick', code);
   }
 
+  /** Pings a world point for the other members. */
+  ping(x, y, z) {
+    return !!this.id && this.op('ping', x, y, z);
+  }
+
   say(text) {
     return !!this.id && this.op('say', text);
   }
@@ -127,6 +132,7 @@ export class Party {
       if (fresh) this.emit('invite', code, name);
       setTimeout(() => { if (performance.now() - (this.invites.get(code)?.at ?? Infinity) >= PARTY.invite) this.drop(code); }, PARTY.invite);
     } else if (m.t === 'drop') this.drop(clean(m.from, 12));
+    else if (m.t === 'ping' && Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite)) this.emit('ping', clean(m.from, 12), m.p);
     else if (m.t === 'sig' && Number.isInteger(m.from)) this.emit('sig', m.from, m.s);
     else if (m.t === 'note') this.emit('note', clean(m.why, 12), clean(m.code, 12));
     else if (m.t === 'say' && Array.isArray(m.from) && typeof m.text === 'string') this.emit('say', clean(m.from[0], 12), clean(m.from[1], 18) || 'Player', m.text);
