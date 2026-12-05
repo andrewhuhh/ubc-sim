@@ -30,6 +30,8 @@ const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32,
 const RIDER = new THREE.Vector3(0, 0.11, -0.2);
 /** Stopped on a bike or scooter: seconds still before the left foot comes down, where it lands beside the root, and how far the body shifts over it. */
 const FOOT = { delay: 0.4, x: 0.33, shift: 0.05 };
+/** Away doze: how fast it eases in and out (per second), the breathing rate (radians per second), and the head bow, head tilt, spine and chest slump (radians). */
+const DOZE = { ease: 2.5, breath: 1.6, head: 0.75, tilt: 0.14, spine: 0.16, chest: 0.14 };
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 const CARRY = {
@@ -129,6 +131,7 @@ export class Avatar {
     this.cheerT = 9;
     this.em = null;
     this.wv = 0;
+    this.dozeW = 0;
     this.carryPose = null;
     this.carryW = 0;
     this.carryAt = new THREE.Vector3();
@@ -754,7 +757,7 @@ export class Avatar {
   animate(dt, mode, speed = 0, o = {}) {
     this.t += dt;
     const st = mode === 'sit' && o.bench ? 'benchSit' : STATES.includes(mode) ? mode : 'ground';
-    const benchIdle = st === 'benchSit' && !o.hold && !this.carryW && this.waveT >= 1.8;
+    const benchIdle = st === 'benchSit' && !o.hold && !o.doze && !this.carryW && this.waveT >= 1.8;
     if (benchIdle) {
       this.benchTime += dt;
       if (this.benchTime >= 12) {
@@ -1082,6 +1085,8 @@ export class Avatar {
     }
     this.groove?.(p);
     if (o.hero) Object.assign(p, HERO);
+    this.dozeW += ((o.doze ? 1 : 0) - this.dozeW) * (1 - Math.exp(-DOZE.ease * dt));
+    if (this.dozeW > 0.002) this.dozing(p, smooth(0, 1, this.dozeW));
     const T = o.tumble;
     if (T) this.tumbling(p, T);
     const flip = o.flip || 0;
@@ -1101,6 +1106,26 @@ export class Avatar {
     if (cw > 0.001 && this.prop) this.place(cw);
     const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
     this.act = code + (code === 1 || code === 2 ? this.style * 8 : 0);
+  }
+
+  /** Away: head bowed with slow breathing in any pose; on foot or on a bench or the floor the back slumps and the arms hang too. */
+  dozing(p, w) {
+    const b = Math.sin(this.t * DOZE.breath), slump = w * Math.min(1, this.w.ground + this.w.floorSit + this.w.benchSit);
+    p.hdX += w * (DOZE.head + 0.04 * b);
+    p.hdY *= 1 - w;
+    p.hdZ += w * DOZE.tilt;
+    p.spX += slump * DOZE.spine;
+    p.chX += slump * (DOZE.chest + 0.03 * b);
+    const g = w * this.w.ground;
+    if (g < 0.002) return;
+    p.hipY -= 0.02 * g;
+    for (let i = 0; i < 2; i++) {
+      p['kn' + i] += 0.1 * g;
+      p['thX' + i] -= 0.05 * g;
+      p['shX' + i] = lerp(p['shX' + i], 0.12, g);
+      p['shZ' + i] = lerp(p['shZ' + i], (i ? 1 : -1) * 0.06, g);
+      p['elX' + i] = lerp(p['elX' + i], -0.12, g);
+    }
   }
 
   remote(dt, act = 0) {

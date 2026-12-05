@@ -11,6 +11,8 @@ const RANGE = 220;
 const SHADOW_RANGE = 45;
 const TAG_RANGE = 160;
 const VEIL_TIME = 0.4;
+/** Modes an away player stays in (dozing in its pose) instead of standing idle. */
+const SEATED = new Set(['sit', 'ride', 'drive']);
 
 const proj = new THREE.Vector3();
 const moved = new THREE.Vector3();
@@ -187,7 +189,7 @@ export class RemotePlayers {
         const pitch = s.y - heightAt(s.x, s.z) - GROUND < 0.3 ? -Math.atan((heightAt(s.x + bx, s.z + bz) - heightAt(s.x - bx, s.z - bz)) / 2) : 0;
         e.bike.position.set(s.x, s.y, s.z);
         e.bike.rotation.set(pitch, s.heading, e.lean - BIKE.footLean * e.avatar.footDown);
-        for (const w of e.bike.userData.wheels) w.rotation.x += s.speed * dt / 0.34;
+        for (const w of e.bike.userData.wheels) w.rotation.x += (peer.away ? 0 : s.speed) * dt / 0.34;
       } else {
         e.avatar.root.position.set(s.x, s.y, s.z);
         if (seat?.tilt) e.avatar.root.rotation.set(Number(s.drive[3]) || 0, s.heading, Number(s.drive[4]) || 0, 'YXZ');
@@ -209,7 +211,8 @@ export class RemotePlayers {
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
-      e.avatar.animate(dt, peer.away && !study && s.mode !== 'sit' ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode === 'sit' && s.pose === FLOOR_BYTE ? 'floorSit' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, bench: s.mode === 'sit' && s.pose === 1, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: s.mode === 'wallrun' ? (s.pose === WALL_BYTE.left ? -1 : 1) : 0, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, hero: s.pose === HERO_BYTE && !study, floor: seat?.floor, lean: seat?.lean, still: (riding || !!seat?.foot) && !peer.away && Math.abs(s.speed) < 0.2 });
+      const away = !!peer.away, speed = away ? 0 : s.speed;
+      e.avatar.animate(dt, away && !study && !SEATED.has(s.mode) ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode === 'sit' && s.pose === FLOOR_BYTE ? 'floorSit' : s.mode, s.pose === 2 ? 0 : speed, { ...fx, bench: s.mode === 'sit' && s.pose === 1, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: s.mode === 'wallrun' ? (s.pose === WALL_BYTE.left ? -1 : 1) : 0, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, hero: s.pose === HERO_BYTE && !study && !away, doze: away, floor: seat?.floor, lean: seat?.lean, still: (riding || !!seat?.foot) && Math.abs(speed) < 0.2 });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {
