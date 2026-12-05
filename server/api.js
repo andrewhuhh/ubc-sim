@@ -15,6 +15,7 @@ import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 
 /**
@@ -39,8 +40,9 @@ async function session(request, env) {
     if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
     accountId = await createGuest(env);
   }
-  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash);
-  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env) };
+  const vpn = isVpn(request);
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, vpn);
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env) };
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 

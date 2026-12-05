@@ -525,7 +525,7 @@ onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
 await breathe();
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, tips, onChatClose: lockIfFree });
 const net = mp.net;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
@@ -1360,7 +1360,7 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
-const messages = messagesApp({ social, safety: mp.safety, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
+const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
   messages.open(code);

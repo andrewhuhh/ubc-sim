@@ -26,6 +26,7 @@ const nudges = {
   redline: () => 'Hold through runs to keep tension in the red band. Snagged? Hold in the red to rip the braid free.',
   predator: () => 'Salt water only, and it casts half again as far. The live bait swims free on the line. Legendaries take hooked fish far more often.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
+  newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',
   emotes: () => 'Move the mouse to pick an emote, then let go of ' + K.hint('emote') + '. A tap waves.',
   pings: () => (TOUCH ? 'Drag to pick a ping. A tap pings where you look.' : 'Move the mouse to pick a ping, then let go of ' + K.hint('ping') + '. A tap pings where you look.'),
   rodswap: () => 'Hold ' + K.hint('rod') + ' to swap rods. Move the mouse to pick one, then let go to equip it.',

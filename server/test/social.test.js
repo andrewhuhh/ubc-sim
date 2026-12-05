@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
 import { SOCIAL, cleanCode, cleanMessage } from '../../src/net/protocol.js';
 
 async function player(name) {
   const c = client();
-  await c.call('POST', '/api/session');
+  await established((await c.call('POST', '/api/session')).data.account.id);
   if (name) await c.call('PUT', '/api/profile', { body: { name } });
   const r = await c.call('GET', '/api/friends');
   c.code = r.data.code;

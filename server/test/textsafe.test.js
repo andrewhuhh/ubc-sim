@@ -57,6 +57,7 @@ describe('sanitised on the server', () => {
   async function account(name) {
     const c = client(ORIGIN);
     c.id = (await c.call('POST', '/api/session')).data.account.id;
+    await env.DB.prepare('UPDATE accounts SET email = ? WHERE id = ?').bind(c.id + '@test.ubc', c.id).run();
     await c.call('PUT', '/api/profile', { body: { name } });
     c.code = (await c.call('GET', '/api/friends')).data.code;
     return c;

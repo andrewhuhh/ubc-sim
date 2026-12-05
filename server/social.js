@@ -2,6 +2,8 @@ import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
+import { guardMessage } from './chatguard.js';
+import { isVpn } from './vpn.js';
 import { walletOf } from './econ.js';
 import { worthOf } from './save.js';
 import { course } from '../src/activities/races/racerules.js';
@@ -176,7 +178,7 @@ export async function getMessages(request, env) {
 
 /** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
 export async function postMessage(request, env) {
-  const { accountId: me, mute } = await requireSession(env, request);
+  const { accountId: me, mute, vpn } = await requireSession(env, request);
   if (mute === -1 || mute > Date.now()) throw new HttpError(403, 'muted');
   const body = await readJson(request);
   const text = cleanMessage(body?.body);
@@ -191,7 +193,9 @@ export async function postMessage(request, env) {
   if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
   const now = Date.now();
   if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) throw new HttpError(429, 'rate_limited');
-  if (!(await areFriends(env, me, them.id))) {
+  const friends = !!(await areFriends(env, me, them.id));
+  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now);
+  if (!friends) {
     const unanswered = await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > COALESCE((SELECT MAX(id) FROM messages WHERE from_id = ? AND to_id = ?), 0)', me, them.id, them.id, me);
     if (unanswered >= SOCIAL.strangerMax) throw new HttpError(403, 'wait_reply');
   }

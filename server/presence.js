@@ -225,6 +225,13 @@ export class Presence extends DurableObject {
     return { room, rooms: [...rooms] };
   }
 
+  /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */
+  near(a, b, r) {
+    const x = this.accts.get(a), y = this.accts.get(b);
+    if (!x?.conns.size || !y?.conns.size || !x.room || x.room !== y.room || x.room.startsWith('realm:')) return false;
+    return (x.x - y.x) ** 2 + (x.z - y.z) ** 2 <= r * r;
+  }
+
   /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
   transfers(ids) {
     for (const id of ids) {

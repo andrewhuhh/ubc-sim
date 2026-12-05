@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
 import { SESSION_COOKIE, RT, CHAT, regionName, safeText } from '../../src/net/protocol.js';
 import { hasSlur, maskProfanity, slurEvasion } from '../../src/net/chatfilter.js';
 import { nameVerdict } from '../../src/net/namefilter.js';
@@ -21,6 +21,7 @@ const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)))
 async function account(name) {
   const c = client(ORIGIN);
   c.id = (await c.call('POST', '/api/session')).data.account.id;
+  await established(c.id);
   await c.call('PUT', '/api/profile', { body: { name } });
   c.code = (await c.call('GET', '/api/friends')).data.code;
   return c;
