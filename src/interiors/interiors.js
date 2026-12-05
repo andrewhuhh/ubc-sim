@@ -455,6 +455,7 @@ export class Interiors {
         this.close(far);
       }
       this.openEntry(this.entries.get(rec));
+      break;
     }
   }
 
