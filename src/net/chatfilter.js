@@ -83,6 +83,15 @@ function scan(text, re) {
 /** True when the text carries a slur in any spelling the normalisation catches. */
 export const hasSlur = (text) => typeof text === 'string' && scan(text, LISTS.slurs).length > 0;
 
+const TLD = 'com|net|org|gg|io|ly|me|ca|co|uk|us|xyz|tv|to|link|app|dev|ru|cn|info|biz|site|shop|club|top|online|live|store|lol|sh|cc|tk|ml|ga|cf|gq|ws|su|onion';
+const LINK = new RegExp('(?:https?|hxxps?):|://|\\bwww\\s*\\.|\\b[a-z0-9-]+(?:\\.|\\s*[(\\[{]\\s*(?:dot|\\.)\\s*[)\\]}]\\s*|\\s+dot\\s+)(?:' + TLD + ')(?![a-z0-9])', 'i');
+
+/** Whether a line carries a link or a web address, spelled out (example dot com, example(.)com) or not. */
+export const hasLink = (text) => typeof text === 'string' && LINK.test(text.normalize('NFKC'));
+
+/** A line reduced to its letters and digits, lower case, so repeats compare equal whatever the spacing or punctuation. */
+export const sameKey = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
 /** The text with each swear word (and any slur) masked after its first character: "f***". */
 export function maskProfanity(text) {
   if (typeof text !== 'string' || !text) return text;

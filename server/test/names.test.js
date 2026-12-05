@@ -125,6 +125,7 @@ describe('server-side names', () => {
     const room = 'names-' + crypto.randomUUID().slice(0, 8);
     const join = async (stored, claimed, x) => {
       const c = await guest();
+      await env.DB.prepare('UPDATE accounts SET email = ? WHERE id = ?').bind(c.id + '@test.ubc', c.id).run();
       await c.rename(stored);
       const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token, 'X-Name': 'Header' } }), env);
       const ws = res.webSocket;

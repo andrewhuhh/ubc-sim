@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
-import { hasSlur } from '../src/net/chatfilter.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
@@ -73,6 +73,7 @@ const HOUR = 3600000;
 /** Room chat: CHAT.burst lines, then CHAT.rate a second, with CHAT.slack for jitter; a line over CHAT.max is dropped. */
 const CHAT_BURST = CHAT.burst + 1;
 const CHAT_MS = 1000 / (CHAT.rate * CHAT.slack);
+const { fresh: FRESH_CHAT, dup: DUP } = CHAT_GUARD;
 /** Movement modes that mark a player busy in the room's player list. */
 const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
@@ -97,6 +98,7 @@ export class Region extends DurableObject {
     this.census = null;
     this.room = '';
     this.chatCount = null;
+    this.talk = new Map();
     this.parties = new Parties(this);
     ctx.blockConcurrencyWhile(async () => { this.chatCount = (await ctx.storage.get('chatCount')) ?? null; });
     for (const ws of ctx.getWebSockets()) {
@@ -110,7 +112,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0 };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -130,9 +132,9 @@ export class Region extends DurableObject {
 
   add(ws, a) {
     const now = Date.now();
-    const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
+    const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, mags: {}, pb: 0, lock: 0, down: 0, shield: 0, spawnAt: 0, flags: {},
-      away: 0, listing: false, asks: { at: now, left: RT.census.asks }, chat: { at: now, left: CHAT_BURST } };
+      away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -163,7 +165,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open }); } catch {}
   }
 
   /**
@@ -277,13 +279,16 @@ export class Region extends DurableObject {
   }
 
   /**
-   * A room chat line: dropped when it is not a string, runs over CHAT.max or the sender's bucket, and dropped with an
-   * 'unsent' notice to the sender alone when it carries a slur. Only the counts are kept, never the text.
+   * A room chat line: dropped when it is not a string, runs over CHAT.max or the account's bucket (shared by its tabs),
+   * and dropped with an 'unsent' notice to the sender alone when it carries a slur. A repeat of one of the account's
+   * last lines, and from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
+   * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text.
    */
   chat(c, msg, now) {
     const text = msg[2];
     if (typeof text !== 'string' || !text || [...text].length > CHAT.max) return this.countChat(now, false);
-    if (!draw(c.chat, CHAT_BURST, CHAT_MS, now)) {
+    const t = this.talker(c, now);
+    if (!draw(t.bucket, CHAT_BURST, CHAT_MS, now)) {
       this.flag(c, 'chat', { burst: CHAT_BURST });
       return this.countChat(now, false);
     }
@@ -291,9 +296,35 @@ export class Region extends DurableObject {
       this.text(c, [0, ['e', 'unsent']]);
       return this.countChat(now, false);
     }
+    const why = this.limit(c, t, text, now);
+    if (why) {
+      this.text(c, [0, ['e', 'limit', why]]);
+      return this.countChat(now, false);
+    }
+    t.said = [...t.said.filter((s) => now - s.at < DUP.ms), { key: sameKey(text), at: now }].slice(-DUP.lines);
+    t.at = now;
     this.countChat(now, true);
     const out = JSON.stringify([c.tid, ['e', 'chat', text], [c.id, c.name, c.code]]);
     for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, out);
+  }
+
+  /** The room chat state of the sender's account, shared by its tabs here: the flood bucket, the last lines and when it last spoke. */
+  talker(c, now) {
+    const key = c.account || 'tid:' + c.tid;
+    let t = this.talk.get(key);
+    if (!t) this.talk.set(key, (t = { bucket: { at: now, left: CHAT_BURST }, said: [], at: -Infinity }));
+    return t;
+  }
+
+  /** Why a line that passed the flood bucket and the slur filter is held back, or null: { why: 'dup' | 'slow' | 'long' | 'link', wait? (ms) }. */
+  limit(c, t, text, now) {
+    const key = sameKey(text);
+    if (key && t.said.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
+    if (now >= c.open) return null;
+    if (now - t.at < FRESH_CHAT.slow) return { why: 'slow', wait: Math.ceil(FRESH_CHAT.slow - (now - t.at)) };
+    if ([...text].length > FRESH_CHAT.max) return { why: 'long', max: FRESH_CHAT.max };
+    if (hasLink(text)) return { why: 'link' };
+    return null;
   }
 
   /** Counts one chat line, sent or dropped, in the current hour, writing the last hour's counts first when it has turned. */
@@ -839,6 +870,8 @@ export class Region extends DurableObject {
     const c = this.byWs.get(ws);
     if (!c || this.conns.get(c.tid) !== c) return;
     this.conns.delete(c.tid);
+    const key = c.account || 'tid:' + c.tid;
+    if (![...this.conns.values()].some((o) => (o.account || 'tid:' + o.tid) === key)) this.talk.delete(key);
     const out = JSON.stringify(['-', c.tid, 1]);
     for (const tid of c.seenBy) {
       const o = this.conns.get(tid);

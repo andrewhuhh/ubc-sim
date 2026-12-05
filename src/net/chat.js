@@ -2,8 +2,9 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { CHAT } from './protocol.js';
-import { hasSlur } from './chatfilter.js';
+import { CHAT, CHAT_GUARD } from './protocol.js';
+import { hasSlur, hasLink, sameKey } from './chatfilter.js';
+import { account, serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -12,6 +13,13 @@ const BURST = CHAT.burst;
 const RATE = CHAT.rate;
 const MUTE = 60000;
 const STRIKES = 3;
+const { fresh: FRESH, dup: DUP } = CHAT_GUARD;
+const LIMITS = {
+  dup: () => 'Already sent',
+  slow: (l) => 'Slow mode: wait ' + Math.max(1, Math.ceil((l.wait || FRESH.slow) / 1000)) + ' s',
+  long: () => 'New players: ' + FRESH.max + ' characters max',
+  link: () => 'Links unlock soon',
+};
 
 const $ = (id) => document.getElementById(id);
 const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
@@ -41,7 +49,10 @@ function hue(id) {
 }
 
 export class Chat {
-  constructor({ net, players, safety, enabled, name, onClose }) {
+  constructor({ net, players, safety, enabled, name, onClose, tips }) {
+    this.tips = tips;
+    this.said = [];
+    this.saidAt = -Infinity;
     this.net = net;
     this.safety = safety;
     this.players = players;
@@ -68,6 +79,7 @@ export class Chat {
     this.input.addEventListener('blur', () => this.close());
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('limit', (data, id) => { if (id == null && data && LIMITS[data.why]) this.limited(data); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });
@@ -149,10 +161,31 @@ export class Chat {
       this.system('Slow down a little, one message a second');
       return;
     }
+    const held = this.check(text);
+    if (held) return this.limited(held);
+    this.said = [...this.said.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
+    this.saidAt = performance.now();
     this.net.send('chat', text);
     this.add(this.name(), text, 'self');
     this.players.say(null, text);
     this.close();
+  }
+
+  /** The region's limits on a room line (server/region.js limit), checked before sending so a dropped line never shows as sent. */
+  check(text) {
+    const now = performance.now(), key = sameKey(text);
+    if (key && this.said.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
+    if (!(account.chatOpenAt > serverNow())) return null;
+    if (now - this.saidAt < FRESH.slow) return { why: 'slow', wait: FRESH.slow - (now - this.saidAt) };
+    if ([...text].length > FRESH.max) return { why: 'long' };
+    if (hasLink(text)) return { why: 'link' };
+    return null;
+  }
+
+  /** A held-back line: one short system line, and the first time a new-player limit is met, the tip that explains them. */
+  limited(l) {
+    this.system(LIMITS[l.why](l));
+    if (l.why !== 'dup') this.tips?.show('newchat');
   }
 
   receive(data, id, peer) {
