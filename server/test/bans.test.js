@@ -116,9 +116,9 @@ describe('bans', () => {
 
   it('lets a timed ban run out', async () => {
     const bad = await account('Brief');
-    await banAccount(env, bad.id, { ms: 50, quiet: true });
+    const ban = await banAccount(env, bad.id, { ms: 60000, quiet: true });
     expect((await bad.call('POST', '/api/session')).status).toBe(403);
-    await new Promise((r) => setTimeout(r, 80));
+    await env.DB.prepare('UPDATE bans SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, ban.id).run();
     expect((await bad.call('POST', '/api/session')).status).toBe(200);
   });
 
