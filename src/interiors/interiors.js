@@ -148,6 +148,7 @@ export class Interiors {
     this.listeners = { open: [], close: [] };
     this.tick = 0;
     this.materials = [];
+    this.extraCuts = new Map();
     if (!INTERIORS) return;
     const dev = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search) : new URLSearchParams();
     this.fallback = dev.get('interiors') === 'all' ? 'shell' : null;
@@ -442,6 +443,13 @@ export class Interiors {
     this.updatePrompt(pos);
   }
 
+  /** Holes the shell for a door that isn't an interior's own (a residence unit's entrance): c as a room cut, in world space. */
+  cut(key, c) {
+    if (c) this.extraCuts.set(key, c);
+    else this.extraCuts.delete(key);
+    this.updateCuts();
+  }
+
   updateCuts() {
     const A = CUT.uCutA.value, B = CUT.uCutB.value;
     let n = 0;
@@ -458,6 +466,12 @@ export class Interiors {
         B[n].set(c.hs, c.hy, c.ht, c.uz);
         n++;
       }
+    }
+    for (const c of this.extraCuts.values()) {
+      if (n >= CUT_N) break;
+      A[n].set(c.x, c.y, c.z, c.ux);
+      B[n].set(c.hs, c.hy, c.ht, c.uz);
+      n++;
     }
     CUT.uCutN.value = n;
   }
