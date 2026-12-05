@@ -98,21 +98,38 @@ if (!PAINTBALL_OPEN) {
 }
 
 
-// Crouch went from Ctrl to C and the flashlight moved from C to H: untouched saves follow, custom binds are kept.
+// Crouch went from Ctrl to C and the flashlight moved from C (to H, then R): untouched saves follow, custom binds are kept.
 const OLD = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), crouch: ['Ctrl'], flashlight: ['KeyC'] };
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: {} }));
 K = await boot();
 assert.deepEqual(K.keys('crouch'), ['KeyC', null]);
-assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
+assert.deepEqual(K.keys('flashlight'), ['KeyR', null]);
 assert.ok(!K.is({ code: 'ControlRight' }, 'crouch') && K.is({ code: 'KeyC' }, 'crouch'));
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['Ctrl', 'KeyZ'] } }));
 K = await boot();
 assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyZ']);
-assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
+assert.deepEqual(K.keys('flashlight'), ['KeyR', null]);
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { flashlight: ['KeyG', null] } }));
 K = await boot();
 assert.deepEqual(K.keys('flashlight'), ['KeyG', null]);
 assert.deepEqual(K.keys('crouch'), ['KeyC', null]);
+
+// The horn and the flashlight left H for R so H is only for the interface: an untouched save follows, a custom horn stays.
+const ONH = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), horn: ['KeyH'], flashlight: ['KeyH'] };
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: ONH, keys: {} }));
+K = await boot();
+assert.deepEqual(K.keys('horn'), ['KeyR', null]);
+assert.deepEqual(K.keys('flashlight'), ['KeyR', null]);
+assert.deepEqual(K.keys('dismiss'), ['KeyH', null]);
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: ONH, keys: { horn: ['KeyH', 'KeyB'] } }));
+K = await boot();
+assert.deepEqual(K.keys('horn'), ['KeyH', 'KeyB']);
+assert.deepEqual(K.keys('flashlight'), ['KeyR', null]);
+K.context(() => ({ driving: true }));
+assert.ok(K.live('horn') && !K.live('flashlight'));
+K.context(() => ({}));
+assert.ok(!K.live('horn') && K.live('flashlight'));
+K.context(null);
 
 // Ctrl left crouch for the emote wheel. A save on the old Ctrl-or-C default moves over once, with a notice; a custom
 // crouch on Ctrl stays, and the emote key then waits unbound with its own notice.
@@ -145,29 +162,30 @@ assert.ok(!clash('flashlight', 'tableClear') && clash('flashlight', 'crouch'));
 assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['KeyC', null] } }));
 K = await boot();
-assert.deepEqual(K.users('KeyC', 'wave'), ['crouch']);
+assert.deepEqual(K.users('KeyC', 'bike'), ['crouch']);
 assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
 assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
 
 // Clashes follow the contexts that can hold together, not the layer tree: fishing and on foot are siblings that are
 // both live on foot, while paintball and fishing, or the world and a table, exclude each other.
-assert.ok(clash('flashlight', 'rod') && clash('rod', 'flashlight') && clash('flashlight', 'aim') && clash('rod', 'ready'));
-assert.ok(!clash('rod', 'reload') && !clash('aim', 'cast') && !clash('flashlight', 'tableHit') && !clash('ready', 'tableHit'));
-assert.ok(!clash('flashlight', 'horn') && !clash('flashlight', 'ready'));
+assert.ok(clash('kick', 'rod') && clash('rod', 'kick') && clash('kick', 'aim') && clash('rod', 'ready'));
+assert.ok(!clash('rod', 'reload') && !clash('aim', 'cast') && !clash('kick', 'tableHit') && !clash('ready', 'tableHit'));
+assert.ok(!clash('kick', 'horn') && !clash('flashlight', 'rod') && !clash('horn', 'rod') && !clash('dismiss', 'ready'));
 assert.ok(!clash('studyClock', 'phone') && !clash('pose', 'rod') && clash('pose', 'jump'));
 mem.delete('ubcsim.keys');
 K = await boot();
-assert.deepEqual(K.users('KeyR', 'flashlight'), ['reload', 'rod']);
-assert.deepEqual(K.users('KeyH', 'rod'), ['flashlight', 'horn', 'dismiss', 'ready']);
-assert.deepEqual(K.users('KeyH', 'flashlight'), []);
-K.swap('flashlight', 0, 'KeyR');
+assert.deepEqual(K.users('KeyR', 'flashlight'), []);
+assert.deepEqual(K.users('KeyR', 'dismiss'), ['flashlight', 'horn', 'reload', 'rod', 'pose']);
+assert.deepEqual(K.users('KeyH', 'rod'), ['dismiss', 'ready']);
+K.swap('dismiss', 0, 'KeyR');
 assert.deepEqual(K.bound('rod'), ['KeyH']);
-assert.deepEqual(K.bound('reload'), ['KeyH']);
-assert.deepEqual(K.bound('flashlight'), ['KeyR']);
+assert.deepEqual(K.bound('flashlight'), ['KeyH']);
+assert.deepEqual(K.bound('horn'), ['KeyH']);
+assert.deepEqual(K.bound('dismiss'), ['KeyR']);
 const foot = { table: false, paintball: false, driving: false };
 K.context(() => foot);
-assert.ok(K.is(down('KeyR'), 'flashlight') && !K.is(down('KeyR'), 'rod'));
-mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: { ...OLD, rod: ['KeyT'] }, keys: { flashlight: ['KeyR', null] } }));
+assert.ok(K.is(down('KeyR'), 'dismiss') && !K.is(down('KeyR'), 'flashlight'));
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: { ...OLD, rod: ['KeyT'] }, keys: { dismiss: ['KeyR', null] } }));
 K = await boot();
 assert.deepEqual(K.keys('rod'), [null, null]);
 assert.deepEqual(K.keys('reload'), ['KeyR', null]);

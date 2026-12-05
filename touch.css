@@ -157,3 +157,4 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
   body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
 }
 .at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }
+body.touch #ping-wheel .ui-legend { display: none; }
