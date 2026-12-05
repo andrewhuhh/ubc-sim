@@ -627,6 +627,7 @@ function start(onboarded = false) {
   saveProfile(avatar.look);
   touch?.fullscreen();
   held.close();
+  if (phone.screen === 'onboard') phone.lockscreen();
   setState('play');
   fitView();
   $('backdrop').classList.add('gone');
