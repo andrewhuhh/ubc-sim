@@ -226,6 +226,12 @@ export class Presence extends DurableObject {
     return (x.x - y.x) ** 2 + (x.z - y.z) ** 2 <= r * r;
   }
 
+  /** RPC from the Worker (server/autoban.js): a moderation notice for this account's tabs alone, ['!', notice]. */
+  tell(id, notice) {
+    const a = this.accts.get(id);
+    if (a?.conns.size) this.all(a, ['!', notice]);
+  }
+
   /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
   transfers(ids) {
     for (const id of ids) {

@@ -13,6 +13,7 @@ import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
+import { offend } from './autoban.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -290,15 +291,18 @@ export class Region extends DurableObject {
     const t = this.talker(c, now);
     if (!draw(t.bucket, CHAT_BURST, CHAT_MS, now)) {
       this.flag(c, 'chat', { burst: CHAT_BURST });
+      this.offend(c, 'flood', { where: 'room' });
       return this.countChat(now, false);
     }
     if (hasSlur(text)) {
       this.text(c, [0, ['e', 'unsent']]);
+      this.offend(c, 'slur', { where: 'room' });
       return this.countChat(now, false);
     }
     const why = this.limit(c, t, text, now);
     if (why) {
       this.text(c, [0, ['e', 'limit', why]]);
+      if (why.why === 'dup') this.offend(c, 'dup', { where: 'room' });
       return this.countChat(now, false);
     }
     t.said = [...t.said.filter((s) => now - s.at < DUP.ms), { key: sameKey(text), at: now }].slice(-DUP.lines);
@@ -554,6 +558,11 @@ export class Region extends DurableObject {
     if (typeof id !== 'string' || !id) return null;
     for (const o of this.conns.values()) if (o.hello && o.id === id) return o;
     return null;
+  }
+
+  /** Puts a chat offence on the sender's account for the autoban ladder (server/autoban.js), after this message. */
+  offend(c, kind, detail) {
+    if (c.account) this.ctx.waitUntil?.(offend(this.env, c.account, kind, { detail }));
   }
 
   /** Counts a refused message and logs it to anomalies at most once per FLAG_MS per connection and kind. Never kicks. */

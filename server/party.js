@@ -239,7 +239,10 @@ export class Parties {
   say(c, p, text, now) {
     if (typeof text !== 'string' || !text.trim() || [...text].length > CHAT.max) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
-    if (hasSlur(text)) return this.note(c, 'unsent');
+    if (hasSlur(text)) {
+      this.host.offend(c, 'slur', { where: 'party' });
+      return this.note(c, 'unsent');
+    }
     const out = { t: 'say', from: [c.code, c.name], text };
     for (const m of p.members) this.tell(m.account, out, c);
   }
