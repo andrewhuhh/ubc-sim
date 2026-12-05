@@ -3,6 +3,7 @@ import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { guardMessage } from './chatguard.js';
+import { offend } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { walletOf } from './econ.js';
 import { worthOf } from './save.js';
@@ -184,7 +185,7 @@ export async function postMessage(request, env) {
   const text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
   if (hasSlur(text)) {
-    await chatEvaded(env, {}, me, 'dm', text);
+    await (chatEvaded(env, {}, me, 'dm', text) ?? offend(env, me, 'slur', { detail: { where: 'dm' } }));
     throw new HttpError(422, 'not_sent');
   }
   const myCode = await ensureCode(env, me);
@@ -192,9 +193,15 @@ export async function postMessage(request, env) {
   if (them.id === me) throw new HttpError(400, 'self');
   if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
   const now = Date.now();
-  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) throw new HttpError(429, 'rate_limited');
+  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) {
+    await offend(env, me, 'flood', { detail: { where: 'dm' } }, now);
+    throw new HttpError(429, 'rate_limited');
+  }
   const friends = !!(await areFriends(env, me, them.id));
-  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now);
+  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now).catch(async (err) => {
+    if (err.message === 'duplicate') await offend(env, me, 'dup', { detail: { where: 'dm' } }, now);
+    throw err;
+  });
   if (!friends) {
     const unanswered = await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > COALESCE((SELECT MAX(id) FROM messages WHERE from_id = ? AND to_id = ?), 0)', me, them.id, them.id, me);
     if (unanswered >= SOCIAL.strangerMax) throw new HttpError(403, 'wait_reply');
@@ -232,6 +239,7 @@ export async function postReport(request, env) {
     .bind(me, them.id, them.id, me, CHAT.reportDms).all();
   const detail = { about: them.id, code: them.code, name: them.name, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
   await env.DB.prepare('INSERT INTO anomalies (account_id, kind, detail, at) VALUES (?, ?, ?, ?)').bind(me, 'chat_report', JSON.stringify(detail), now).run();
+  await offend(env, them.id, 'report', { by: me }, now);
   return json({ ok: true }, 201);
 }
 

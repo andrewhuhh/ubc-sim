@@ -3,11 +3,13 @@
 import { laceData, rippleData } from '../render/seatex.js';
 import { planTraffic } from '../world/trafficplan.js';
 import { decodeChunk } from '../world/chunkcodec.js';
+import { noiseVolumeData, coverMapData } from '../render/cloudtex.js';
 
 const JOBS = {
   sea: () => ({ lace: laceData(), ripple: rippleData() }),
   traffic: (data) => planTraffic(data),
   chunk: (bytes) => decodeChunk(bytes),
+  clouds: () => ({ noise: noiseVolumeData(), cover: coverMapData() }),
 };
 
 /** Every typed array's buffer in a result, once, so postMessage moves them instead of copying. */

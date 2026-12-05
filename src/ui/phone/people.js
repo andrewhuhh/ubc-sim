@@ -2,9 +2,15 @@
 // room's player list (net/everyone.js) and friends' presence (net/social.js). Near me, Friends and the profile read it.
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
+import { undoBtn, confirmUndo } from '../kit/undo.js';
 
 export const BUSY = new Set(['ride', 'sit', 'drive']);
 const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
+const REQUESTED = { label: 'Requested', undo: 'Cancel request', ask: 'Cancel?' };
+/** The Requested button on an outgoing friend request (data-act="cancel"): Cancel request on hover, a confirming tap on touch. */
+export const requestedBtn = (code, cls = '', attrs = '') => undoBtn('cancel:' + code, REQUESTED, cls, ' data-act="cancel"' + attrs);
+/** For a click on requestedBtn: true when it should cancel now, false when the tap only armed it. */
+export const confirmCancel = (code, e) => confirmUndo('cancel:' + code, e);
 export const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 
 export function people({ net, social, list, me }) {

@@ -14,7 +14,7 @@ let loading = 0;
 /**
  * One merged mesh per tile of ground paint (t.p/n/c from drape) and small parts (t.parts, baked), hidden until shown.
  * Returns show(near): near(at, pad) says whether a tile's anchors (t.at) are in range, pad metres further out.
- * With baked chunks (?baked=1) every tile's mesh is read from Cache Storage as the world builds and added by pumpPaint
+ * With baked chunks (unless ?baked=0) every tile's mesh is read from Cache Storage as the world builds and added by pumpPaint
  * before Play (main.js awaits paintSettled), so nothing loads in while playing; a tile not cached yet is draped here.
  * The builder only places colliders and props.
  */

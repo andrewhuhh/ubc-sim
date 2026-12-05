@@ -1,5 +1,5 @@
-// ?baked=1: the campus ground (areas and roads draped on the terrain, world.js drawGround) baked at deploy by
-// tools/bake-chunks.mjs for each tier, so the device loads it instead of draping it at boot.
+// Baked chunks (on unless ?baked=0): the campus ground (areas and roads draped on the terrain, world.js drawGround),
+// baked at deploy by tools/bake-chunks.mjs for each tier, so the device loads it instead of draping it at boot.
 import * as THREE from 'three';
 import { chunkFile, loadChunk } from './chunks.js';
 

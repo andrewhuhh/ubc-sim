@@ -236,6 +236,8 @@ export class Social {
       this.emit('signal', m[1], m[2]);
     } else if (m[0] === 'd' && m[1] && typeof m[1] === 'object') {
       this.emit('duel', m[1]);
+    } else if (m[0] === '!' && m[1] && typeof m[1] === 'object') {
+      this.emit('notice', m[1]);
     }
   }
 

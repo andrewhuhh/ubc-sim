@@ -9,7 +9,7 @@
  * Pure: no imports, no three.js, so a preview page or a check can run it.
  */
 
-const WOOD = '#8a6440', DARK_WOOD = '#4a3426', STEEL = '#b9c0c6', CHARCOAL = '#33373b', WHITE = '#f3f1ec', TILE = '#e9e4da';
+const WOOD = '#8a6440', DARK_WOOD = '#664834', STEEL = '#b9c0c6', CHARCOAL = '#50565c', WHITE = '#f3f1ec', TILE = '#e9e4da';
 const SCREEN = '#fdf6e3', FRIDGE = '#e8f4ff', CREAM = '#efe6d2';
 
 const ROOM_FLOOR = {
