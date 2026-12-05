@@ -6,6 +6,7 @@ import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
 import { RT } from '../../net/protocol.js';
 import { BUSY, status, requestedBtn, confirmCancel } from './people.js';
+import { account } from '../../net/account.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
@@ -35,7 +36,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
         (rel === 'friend' ? '' : rel === 'outgoing' ? requestedBtn(p.code, ' sm', ' data-code="' + esc(p.code) + '"') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && account.staff.has(p.code) ? ' <span class="ui-badge gold">Dev</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const group = (title, rows, extra = '', n = rows.length) => (rows.length || extra ? '<h3 class="ui-h">' + title + ' · ' + n + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + extra + '</ul>' : '');
     const sum = list.summary, others = Math.max(sum?.n ?? 0, (net.population || 0) - 1);

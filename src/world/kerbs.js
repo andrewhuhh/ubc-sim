@@ -3,10 +3,12 @@ import { heightAt } from './terrain.js';
 import { colliders, RIM } from './colliders.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
+import { DECAL_LIFT, DECAL_OFFSET } from './groundlayers.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const TILE = 512;
 const GROUP = 'kerbs';
-const Y = 0.13;
+const Y = DECAL_LIFT.kerb;
 const C = {
   apron: new THREE.Color('#bab5aa'), tactile: new THREE.Color('#d9b13b'), dome: new THREE.Color('#b08a28'), kerb: new THREE.Color('#c9c5bb'),
 };
@@ -79,7 +81,7 @@ export function addKerbs({ data, group, paint, drape }) {
     }
   }
 
-  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mat = depthOffset(paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET.kerb, polygonOffsetUnits: DECAL_OFFSET.kerb })));
   const show = paintTiles(tiles, { mat, name: 'kerbs', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;
