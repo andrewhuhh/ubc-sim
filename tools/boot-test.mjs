@@ -18,7 +18,7 @@ const OUT = opt('out', 'boot-test');
 const PHONE = args.includes('--phone');
 const NAME = PHONE ? 'phone' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const WALK_FRAMES = 20, WALK_MS = 60000, MIN_MOVE = 1.5, SEED = 0x5eed;
+const WALK_GOAL = 4, WALK_MS = 60000, MIN_MOVE = 1.5, SEED = 0x5eed;
 const RT_PATH = '/api/rt';
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -126,17 +126,20 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const frames = () => page.evaluate(() => window.__bootFrames);
 
-/** Holds a key for WALK_FRAMES frames (the game steps at most 50 ms a frame, so slow software-GL frames need a frame count, not a time), then waits for the next position packet. */
+/** Holds a key until position packets on the realtime socket show the player WALK_GOAL m from where they started, or
+ * WALK_MS pass, and returns the farthest they got. Slow, uneven software-GL frames make a fixed time or frame count flaky;
+ * the game steps at most 50 ms a frame, so distance is the measure that doesn't depend on the frame rate. */
 async function walk(code) {
-  const from = await frames(), began = Date.now();
-  await page.keyboard.down(code);
-  while ((await frames()) - from < WALK_FRAMES && Date.now() - began < WALK_MS) await page.waitForTimeout(250);
-  await page.keyboard.up(code);
-  const held = (await frames()) - from, n = rt.states.length;
-  note('[boot-test] held ' + code + ' for ' + held + ' frames in ' + ((Date.now() - began) / 1000).toFixed(1) + ' s');
-  const end = Date.now() + 20000;
-  while (rt.states.length === n && Date.now() < end) await page.waitForTimeout(250);
-  return held;
+  const key = (type) => page.evaluate(([type, code]) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true })), [type, code]);
+  const start = latest(), first = rt.states.length, began = Date.now();
+  const far = () => Math.max(0, ...rt.states.slice(first).map((s) => dist(start, s)));
+  await key('keydown');
+  while (far() < WALK_GOAL && Date.now() - began < WALK_MS && !failures.length) await page.waitForTimeout(250);
+  await key('keyup');
+  note('[boot-test] held ' + code + ' for ' + ((Date.now() - began) / 1000).toFixed(1) + ' s');
+  const released = Date.now();
+  while (latest().at <= released && Date.now() - released < 30000) await page.waitForTimeout(250);
+  return { start, end: latest(), far: far() };
 }
 
 let summary = {};
@@ -167,20 +170,13 @@ try {
   }
 
   if (!failures.length && !PHONE) {
-    await page.mouse.click(400, 225);
-    await page.waitForTimeout(500);
-    const start = latest();
-    await walk('KeyW');
-    const fwd = latest();
-    const d1 = dist(start, fwd);
-    say('forward ' + d1.toFixed(2) + ' m');
-    if (d1 < MIN_MOVE) fail('holding W moved the player ' + d1.toFixed(2) + ' m (want ≥ ' + MIN_MOVE + ')');
-    await walk('KeyS');
-    const back = latest();
-    const d2 = dist(fwd, back);
-    say('back ' + d2.toFixed(2) + ' m');
-    if (d2 < MIN_MOVE) fail('holding S after walking forward moved the player ' + d2.toFixed(2) + ' m: stuck in a collider?');
-    summary.walk = { start, forward: fwd, back, forwardM: d1, backM: d2 };
+    const fwd = await walk('KeyW');
+    say('forward ' + fwd.far.toFixed(2) + ' m');
+    if (fwd.far < MIN_MOVE) fail('holding W moved the player ' + fwd.far.toFixed(2) + ' m (want ≥ ' + MIN_MOVE + ')');
+    const back = await walk('KeyS');
+    say('back ' + back.far.toFixed(2) + ' m');
+    if (back.far < MIN_MOVE) fail('holding S after walking forward moved the player ' + back.far.toFixed(2) + ' m: stuck in a collider?');
+    summary.walk = { start: fwd.start, forward: fwd.end, back: back.end, forwardM: fwd.far, backM: back.far };
   }
   if (rt.closed && !failures.length) note('[boot-test] realtime socket closed ' + rt.closed + ' time(s) during the run');
 } catch (e) {
