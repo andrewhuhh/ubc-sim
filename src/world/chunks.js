@@ -1,4 +1,5 @@
-// ?baked=1: world geometry baked at deploy (tools/bake-chunks.mjs) and streamed per tile instead of built at boot.
+// Baked world geometry (on unless ?baked=0): built at deploy (tools/bake-chunks.mjs) and read per tile instead of
+// built at boot.
 // data/world/<district>/chunks.json maps tier, kind, builder and tile key to a chunk file, used only when the booted
 // terrain detail and decor match the tier's preset; files load through Cache Storage
 // (core/chunkcache.js) and decode on the boot worker (world/chunkcodec.js).
@@ -8,10 +9,10 @@ import { cachedFetch, cachedOnly, prune } from '../core/chunkcache.js';
 import { decodeChunk } from './chunkcodec.js';
 import { BOOT } from '../core/quality.js';
 
-export const BAKED = new URLSearchParams(location.search).get('baked') === '1';
+export const BAKED = new URLSearchParams(location.search).get('baked') !== '0';
 let index = null, all = null, base = '', trees = null, treesLoad = null;
 
-/** Load the district's chunk index (only with ?baked=1 where DecompressionStream exists). Without it every builder builds on the device as before. */
+/** Load the district's chunk index (unless ?baked=0, where DecompressionStream exists). Without it every builder builds on the device. */
 export async function loadChunkIndex(district) {
   if (!BAKED || !district.world || typeof DecompressionStream === 'undefined') return null;
   try {
