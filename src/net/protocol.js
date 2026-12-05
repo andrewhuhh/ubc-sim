@@ -76,7 +76,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
- * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number }} Account  renameAt: when the name may next change (server ms), 0 for now
+ * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: Record<string, [string, number]>, writesFloor?: number }} SaveState
@@ -86,7 +86,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
  * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
  *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
- * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
+ * @typedef {{ account: Account, save: { version: number }, created: boolean, staff: string[] }} SessionResponse  POST /api/session; staff: the friend codes badged as Dev
  * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
@@ -94,10 +94,32 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 
-/** @returns {string | null} a trimmed display name, or null when nothing usable is left */
+// Characters that draw nothing or redraw the line: controls, format characters (bidi overrides and isolates,
+// zero-width, word joiners, soft hyphens), private-use and unassigned code points, and blank look-alike letters.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u180e\u2800\u3164\uffa0]/gu;
+// Glyphs drawn far taller or wider than a letter.
+const HUGE = /[\u0bf5\u0bf8\u0e5b\u2e3a\u2e3b\ua9c5\ufdfd\u{12000}-\u{1254f}]/gu;
+/** Most combining marks kept on one character (Zalgo stacks), and most repeats in a row of one character outside ASCII (emoji and symbol walls). */
+export const TEXT_SAFE = { marks: 2, repeat: 10 };
+
+/**
+ * Text as other players may see it, for chat, direct messages, names and poster text: NFC; invisible and
+ * line-redrawing characters gone; at most TEXT_SAFE.marks combining marks per character and TEXT_SAFE.repeat of one
+ * non-ASCII character in a row; huge glyphs dropped; whitespace runs collapsed to one space, or with multiline, line breaks
+ * kept but no more than one blank line in a row. Never longer than what came in.
+ */
+export function safeText(v, multiline = false) {
+  if (typeof v !== 'string') return '';
+  const s = v.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(INVISIBLE, (c) => (c === '\n' ? c : '')).replace(HUGE, '')
+    .replace(new RegExp('(\\p{M}{' + TEXT_SAFE.marks + '})\\p{M}+', 'gu'), '$1')
+    .replace(new RegExp('([^\\0-\\x7f])\\1{' + TEXT_SAFE.repeat + ',}', 'gu'), (run, c) => c.repeat(TEXT_SAFE.repeat));
+  return (multiline ? s.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ')).trim();
+}
+
+/** @returns {string | null} a trimmed display name (safeText, no angle brackets), or null when nothing usable is left */
 export function cleanName(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\p{Cc}\p{Cf}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  const s = [...safeText(v).replace(/[<>]/g, '')].slice(0, NAME_MAX).join('').trim();
   return s || null;
 }
 
@@ -366,7 +388,25 @@ export const SOCIAL = {
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
  * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
+/**
+ * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
+ * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ * A kick that didn't land (a Durable Object on old code after a deploy) is retried by the cron for `kickRetryMs`.
+ */
+export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300, kickRetryMs: 3600000 };
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+
+/**
+ * Chat limits on top of CHAT (server/region.js for room chat, server/chatguard.js for messages; net/chat.js mirrors the
+ * room rules so a line is never shown as sent when it would be dropped). `fresh`: for `ms` after a guest account is
+ * made (signing in lifts it), room chat is one line per `slow` ms, lines and messages are at most `max` characters and
+ * carry no links, and messages go only to friends, players who messaged first and players within RT.view.
+ * Everyone: a room line the same as one of their last `dup.lines` within `dup.ms` is dropped, and a message of at least
+ * `dmDup.min` characters already sent `dmDup.n` times within `dmDup.ms` is refused. A guest whose session comes from a
+ * VPN, hosting or datacenter network (server/vpn.js) keeps the fresh limits for `vpn.ms` instead, and until it signs in
+ * messages only friends and players who messaged it first.
+ */
+export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn: { ms: 15 * 60e3 }, dup: { lines: 2, ms: 30e3 }, dmDup: { n: 2, ms: 10 * 60e3, min: 8 } };
 
 /**
  * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
@@ -375,7 +415,7 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
  * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
-export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
+export const PARTY = { max: 6, invite: 60000, grace: 60000, invites: { burst: 7, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
 
 /**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
@@ -398,10 +438,10 @@ export function cleanCode(v) {
   return s.length === SOCIAL.codeLength && [...s].every((c) => SOCIAL.codeAlphabet.includes(c)) ? s : null;
 }
 
-/** @returns {string | null} a message body without control characters, capped at SOCIAL.messageMax, or null when empty */
+/** @returns {string | null} a message body through safeText (multiline), capped at SOCIAL.messageMax, or null when empty */
 export function cleanMessage(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, SOCIAL.messageMax).trim();
+  const s = [...safeText(v, true)].slice(0, SOCIAL.messageMax).join('').trim();
   return s || null;
 }
 

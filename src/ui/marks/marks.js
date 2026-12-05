@@ -2,10 +2,12 @@
 // party only you see it, in one it also goes to the party (server/party.js checks reach and rate). A waypoint is
 // personal and saved: a beam in the world, an arrow on screen and a dot on both maps, named after the place it snapped
 // to (ui/marks/snap.js), until you reach it, ping its beam or pick it again on the map. Setting one in a party also
-// sends a Waypoint ping. Pings and waypoint arrows are DOM markers; the beams share one geometry and one material.
+// sends a Waypoint ping. The newest waypoint is the tracked one: the quest tracker (ui/tracker.js) shows its name,
+// distance and direction. Pings and waypoint arrows are DOM markers; the beams share one geometry and one material.
 import * as THREE from 'three';
 import { PARTY } from '../../net/protocol.js';
 import { TOUCH } from '../../core/quality.js';
+import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { PING, PINGS, WAYPOINT, SNAP } from './markdata.js';
 
@@ -45,7 +47,7 @@ export function beamHit(o, d, list, far = Infinity) {
 }
 
 export class Marks {
-  /** ctx: { scene, camera, player, ground(x, z), physics, sound, toast, party, trace(a, b) => { point } | null, labels,
+  /** ctx: { tracker, scene, camera, player, ground(x, z), physics, sound, toast, party, trace(a, b) => { point } | null, labels,
    * hud, snap(x, z, r) => { x, z, name, building }, load, save(list), can() => bool } */
   constructor(ctx) {
     this.ctx = ctx;
@@ -62,6 +64,7 @@ export class Marks {
     this.a = new THREE.Vector3();
     this.d = new THREE.Vector3();
     this.b = new THREE.Vector3();
+    this.tracked = null;
     for (const [x, z, name] of ctx.load || []) this.add(x, z, { name, quiet: true });
     ctx.party.listen('ping', (code, p, k) => this.show(code, p, PINGS[k]?.id || 'go', null));
     ctx.party.listen('change', () => { if (!ctx.party.id) this.clear(true); });
@@ -183,12 +186,14 @@ export class Marks {
     w.mesh.position.set(x, w.y, z);
     this.group.add(w.mesh);
     this.list.push(w);
+    this.tracked = w;
     this.save(quiet ? '' : name ? 'Waypoint · ' + name : 'Waypoint set');
     return w;
   }
 
   remove(w, quiet) {
     this.list = this.list.filter((o) => o !== w);
+    if (this.tracked === w) this.tracked = this.list.at(-1) || null;
     this.group.remove(w.mesh);
     w.el.remove();
     this.save(quiet ? '' : 'Waypoint removed');
@@ -200,6 +205,20 @@ export class Marks {
       return w.name ? [...e, w.name] : e;
     }));
     if (msg) this.ctx.toast(msg, 1200);
+  }
+
+  /** Tracks a place ({ name, x, z }): the waypoint already there, else a new one. */
+  track(p) {
+    const w = this.list.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < SNAP.door + 2);
+    if (w) {
+      this.tracked = w;
+      this.ctx.toast('Tracking · ' + (w.name || p.name || 'Waypoint'), 1200);
+    } else this.add(p.x, p.z, { name: p.name || null });
+  }
+
+  /** Stops tracking: the tracked waypoint goes. */
+  untrack() {
+    if (this.tracked) this.remove(this.tracked);
   }
 
   /** A map pick: removes the waypoint within `reach` of (x, z), else adds one where it snaps within `pull` and, in a party, pings it. */
@@ -233,7 +252,8 @@ export class Marks {
   }
 
   updateWaypoints(playing) {
-    const { camera: cam, player: P, physics } = this.ctx, W = innerWidth, H = innerHeight, me = P.pos;
+    const { camera: cam, player: P, physics, tracker } = this.ctx, W = innerWidth, H = innerHeight, me = P.pos;
+    let view = null;
     const reach = P.driving ? WAYPOINT.reach.car : P.riding ? WAYPOINT.reach.bike : WAYPOINT.reach.foot;
     for (const w of this.list) {
       const d = Math.hypot(w.x - me.x, w.z - me.z);
@@ -247,6 +267,7 @@ export class Marks {
       el.hidden = !playing;
       if (!playing) continue;
       v.set(w.x, w.y + 3, w.z).applyMatrix4(cam.matrixWorldInverse);
+      if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z), foot: TOUCH || !K.bound('track').length ? '' : K.hint('track') + ' Untrack' };
       const ahead = v.z < 0, ndcX = ahead ? (v.x * cam.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * cam.projectionMatrix.elements[5]) / -v.z : 0;
       let x = (ndcX + 1) * W / 2, y = (1 - ndcY) * H / 2, angle = Math.PI / 2;
       const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88;
@@ -262,6 +283,8 @@ export class Marks {
       el.firstChild.style.transform = 'rotate(' + angle.toFixed(3) + 'rad)';
       el.lastChild.textContent = fmtDist(d);
     }
+    if (view) tracker.show('track', view);
+    else tracker.clear('track');
   }
 
   updatePings() {

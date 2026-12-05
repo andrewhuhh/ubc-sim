@@ -26,7 +26,7 @@ const row = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
 const hand = (t, cls = '') => '<span class="fg-hand ' + cls + '">' + esc(t) + '</span>';
 
 export class LeaseSheet {
-  /** ctx: { player, toast, sound, resume() } */
+  /** ctx: { player, toast(text, ms, intent, track), sound, resume() } */
   constructor(ctx) {
     this.ctx = ctx;
     this.open = false;
@@ -89,7 +89,8 @@ export class LeaseSheet {
     }
     this.signed = what !== 'sell';
     this.ctx.sound?.chime?.(what === 'sell' ? [988, 784] : [784, 988, 1319]);
-    this.ctx.toast(what === 'sell' ? 'Sold back · +' + money(r.c) : 'Key to the ' + u.name, 2400);
+    if (what === 'sell') this.ctx.toast('Sold back · +' + money(r.c), 2400);
+    else this.ctx.toast('Key to the ' + u.name, 2400, undefined, u.door ? { name: u.building, x: u.door[0], z: u.door[1] } : null);
     this.render();
   }
 

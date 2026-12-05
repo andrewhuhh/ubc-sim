@@ -1,4 +1,5 @@
-// ?baked=1: world geometry baked at deploy (tools/bake-chunks.mjs) and streamed per tile instead of built at boot.
+// Baked world geometry (on unless ?baked=0): built at deploy (tools/bake-chunks.mjs) and read per tile instead of
+// built at boot.
 // data/world/<district>/chunks.json maps tier, kind, builder and tile key to a chunk file, used only when the booted
 // terrain detail and decor match the tier's preset; files load through Cache Storage
 // (core/chunkcache.js) and decode on the boot worker (world/chunkcodec.js).
@@ -8,12 +9,12 @@ import { cachedFetch, cachedOnly, prune } from '../core/chunkcache.js';
 import { decodeChunk } from './chunkcodec.js';
 import { BOOT } from '../core/quality.js';
 
-export const BAKED = new URLSearchParams(location.search).get('baked') === '1';
+export const BAKED = new URLSearchParams(location.search).get('baked') !== '0';
 let index = null, all = null, base = '', trees = null, treesLoad = null;
 
-/** Load the district's chunk index (only with ?baked=1). Without it every builder builds on the device as before. */
+/** Load the district's chunk index (unless ?baked=0, where DecompressionStream exists). Without it every builder builds on the device. */
 export async function loadChunkIndex(district) {
-  if (!BAKED || !district.world) return null;
+  if (!BAKED || !district.world || typeof DecompressionStream === 'undefined') return null;
   try {
     const res = await fetchRelease(district.world + 'chunks.json', true);
     all = res.ok ? await res.json() : null;
@@ -47,20 +48,37 @@ export const chunkFile = (kind, builder, key) => {
   return f ? chunkPath(f) : null;
 };
 
-/** Fetch and decode one chunk: [{ name, index, attrs, sizes }]. */
+/**
+ * Decode one chunk from Cache Storage: [{ name, index, attrs, sizes }], or null when this device hasn't fetched it yet
+ * (the caller builds it here). Like the trees, chunks never add to the boot downloads: pruneChunks fetches them after
+ * ready for the next visit.
+ */
 export async function loadChunk(file) {
-  const res = await cachedFetch(releaseUrl(file));
-  if (!res.ok) throw new Error(file + ' ' + res.status);
+  const res = await cachedOnly(releaseUrl(file));
+  if (!res?.ok) return null;
   const bytes = await res.arrayBuffer();
   return offThread('chunk', () => decodeChunk(bytes), bytes);
 }
 
-/** Drop cached chunks this release no longer lists (any tier), and fetch this tier's baked trees for the next visit. */
-export function pruneChunks() {
+const FETCHES = 4;
+
+const filesOf = (tier) => {
+  const out = [];
+  for (const kind of Object.values(tier)) if (kind && typeof kind === 'object') for (const b of Object.values(kind)) out.push(...Object.values(b));
+  if (tier.trees) out.push(tier.trees);
+  return out.map((f) => releaseUrl(chunkPath(f)));
+};
+
+/** Drop cached chunks this release no longer lists (any tier), then fetch this tier's chunks and trees for the next visit, the ground first, FETCHES at a time. */
+export async function pruneChunks() {
   if (!all) return;
-  if (index?.trees && !trees) cachedFetch(releaseUrl(chunkPath(index.trees))).catch(() => {});
   const keep = new Set();
-  for (const tier of Object.values(all.tiers || {})) for (const kind of Object.values(tier)) if (kind && typeof kind === 'object') for (const b of Object.values(kind)) for (const f of Object.values(b)) keep.add(new URL(releaseUrl(chunkPath(f)), location.href).pathname);
-  for (const tier of Object.values(all.tiers || {})) if (tier.trees) keep.add(new URL(releaseUrl(chunkPath(tier.trees)), location.href).pathname);
-  prune(keep);
+  for (const tier of Object.values(all.tiers || {})) for (const url of filesOf(tier)) keep.add(new URL(url, location.href).pathname);
+  await prune(keep);
+  if (!index) return;
+  const todo = filesOf({ ground: index.ground, ...index });
+  const lane = async () => {
+    for (let url; (url = todo.shift());) if (!(await cachedOnly(url))) await cachedFetch(url).then((r) => r.arrayBuffer(), () => {});
+  };
+  await Promise.all(Array.from({ length: FETCHES }, lane));
 }

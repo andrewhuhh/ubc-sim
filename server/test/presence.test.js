@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
 import { SESSION_COOKIE, PRESENCE, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function player(name) {
   const c = client(ORIGIN);
-  await c.call('POST', '/api/session');
+  await established((await c.call('POST', '/api/session')).data.account.id);
   await c.call('PUT', '/api/profile', { body: { name } });
   c.code = (await c.call('GET', '/api/friends')).data.code;
   return c;
@@ -82,6 +82,19 @@ describe('presence', () => {
     await a.call('POST', '/api/friends', { body: { action: 'remove', code: b.code } });
     await until(() => pb.got.find((m) => m[0] === 'x' && m[1] === a.code));
     pa.ws.close(1000);
+    pb.ws.close(1000);
+  });
+
+  it('tells the recipient live when a request is cancelled', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    await a.call('POST', '/api/friends', { body: { action: 'add', code: b.code } });
+    const pb = await connect(b);
+    pb.send(['p', 'world', 1, 2, 1]);
+    await sleep(50);
+    pb.got.length = 0;
+    await a.call('POST', '/api/friends', { body: { action: 'cancel', code: b.code } });
+    await until(() => pb.got.find((m) => m[0] === 'r'));
+    expect((await b.call('GET', '/api/friends')).data.incoming).toEqual([]);
     pb.ws.close(1000);
   });
 

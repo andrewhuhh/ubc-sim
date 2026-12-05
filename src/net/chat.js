@@ -2,8 +2,9 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { CHAT } from './protocol.js';
-import { hasSlur } from './chatfilter.js';
+import { CHAT, CHAT_GUARD, safeText } from './protocol.js';
+import { hasSlur, slurEvasion, hasLink, sameKey } from './chatfilter.js';
+import { account, serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -12,12 +13,18 @@ const BURST = CHAT.burst;
 const RATE = CHAT.rate;
 const MUTE = 60000;
 const STRIKES = 3;
+const { fresh: FRESH, dup: DUP } = CHAT_GUARD;
+const LIMITS = {
+  dup: () => 'Already sent',
+  slow: (l) => 'Slow mode: wait ' + Math.max(1, Math.ceil((l.wait || FRESH.slow) / 1000)) + ' s',
+  long: () => 'New players: ' + FRESH.max + ' characters max',
+  link: () => 'Links unlock soon',
+};
 
 const $ = (id) => document.getElementById(id);
-const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 export function cleanText(v) {
-  const s = String(v ?? '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
+  const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
 }
 
@@ -40,8 +47,26 @@ function hue(id) {
   return 'hsl(' + h + ', 75%, 74%)';
 }
 
+/** What a muted player is told when a line is refused: until is the mute's end in server ms, -1 when permanent. */
+function mutedLine(until) {
+  const min = Math.ceil((Number(until) - serverNow()) / 60000);
+  if (!(until > 0) || !(min > 0)) return "You're muted";
+  return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
+}
+
+/** The Dev badge staff names carry in chat and Near me. */
+export function devBadge() {
+  const s = document.createElement('span');
+  s.className = 'ui-badge gold dev';
+  s.textContent = 'Dev';
+  return s;
+}
+
 export class Chat {
-  constructor({ net, players, safety, enabled, name, onClose }) {
+  constructor({ net, players, safety, enabled, name, onClose, tips }) {
+    this.tips = tips;
+    this.said = [];
+    this.saidAt = -Infinity;
     this.net = net;
     this.safety = safety;
     this.players = players;
@@ -62,12 +87,19 @@ export class Chat {
         this.submit();
       } else if (e.code === 'Escape') {
         e.preventDefault();
-        this.close();
+        if (!this.beforeClose?.()) this.close();
       }
     });
-    this.input.addEventListener('blur', () => this.close());
+    this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who')) e.preventDefault(); });
+    this.log.addEventListener('click', (e) => {
+      const who = e.target.closest('.who');
+      if (who) this.onName?.(who.dataset.code, who.textContent, who);
+    });
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('limit', (data, id) => { if (id == null && data && LIMITS[data.why]) this.limited(data); });
+    net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });
@@ -142,17 +174,39 @@ export class Chat {
       return this.close();
     }
     if (hasSlur(text)) {
-      this.system('Message not sent');
+      if (this.net.kind === 'relay' && slurEvasion(text)) this.net.send('chat', text);
+      else this.system('Message not sent');
       return this.close();
     }
     if (!take(this.mine)) {
       this.system('Slow down a little, one message a second');
       return;
     }
+    const held = this.check(text);
+    if (held) return this.limited(held);
+    this.said = [...this.said.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
+    this.saidAt = performance.now();
     this.net.send('chat', text);
     this.add(this.name(), text, 'self');
     this.players.say(null, text);
     this.close();
+  }
+
+  /** The region's limits on a room line (server/region.js limit), checked before sending so a dropped line never shows as sent. */
+  check(text) {
+    const now = performance.now(), key = sameKey(text);
+    if (key && this.said.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
+    if (!(account.chatOpenAt > serverNow())) return null;
+    if (now - this.saidAt < FRESH.slow) return { why: 'slow', wait: FRESH.slow - (now - this.saidAt) };
+    if ([...text].length > FRESH.max) return { why: 'long' };
+    if (hasLink(text)) return { why: 'link' };
+    return null;
+  }
+
+  /** A held-back line: one short system line, and the first time a new-player limit is met, the tip that explains them. */
+  limited(l) {
+    this.system(LIMITS[l.why](l));
+    if (l.why !== 'dup') this.tips?.show('newchat');
   }
 
   receive(data, id, peer) {
@@ -185,6 +239,10 @@ export class Chat {
     if (this.enabled) this.add(null, cleanText(text), 'system');
   }
 
+  /**
+   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
+   * account (account.staff, from the server) gets a Dev badge, and so do your own lines when you are staff.
+   */
   add(name, text, kind, id, code) {
     const li = document.createElement('li');
     li.className = kind;
@@ -193,7 +251,13 @@ export class Chat {
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);
-      li.append(b, ' ');
+      if (code && kind === 'peer') {
+        b.className = 'who';
+        b.dataset.code = code;
+      }
+      li.append(b);
+      if (kind === 'self' ? account.role === 'admin' : code && account.staff.has(code)) li.append(' ', devBadge());
+      li.append(' ');
     }
     li.append(text);
     this.push(li);

@@ -98,7 +98,7 @@ a.ui-btn { display: inline-flex; align-items: center; justify-content: center; c
 .ui-btn { font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 button:hover, .ui-btn:hover { background: var(--ui-raised-hover); }
 button:active, .ui-btn:active { transform: translateY(1px); }
-button:disabled, .ui-btn:disabled { opacity: 0.6; cursor: progress; }
+button:disabled, .ui-btn:disabled { opacity: 0.6; cursor: default; }
 button.primary, .ui-btn.primary { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); box-shadow: none; }
 button.primary:hover, .ui-btn.primary:hover { background: var(--ui-gold-hi); border-color: var(--ui-gold-hi); }
 .ui-btn.icon { display: inline-grid; place-items: center; width: var(--ui-s6); height: var(--ui-s6); padding: 0; font-size: var(--ui-t-lg); line-height: var(--ui-lh-1); text-transform: none; }

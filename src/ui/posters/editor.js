@@ -1,5 +1,5 @@
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
-import { POSTERS } from '../../net/protocol.js';
+import { POSTERS, safeText } from '../../net/protocol.js';
 import { hasSlur } from '../../net/chatfilter.js';
 import { icon } from '../kit/icons.js';
 import { enter, exit } from '../kit/motion.js';
@@ -321,6 +321,13 @@ export function openPosterEditor({ draft = null } = {}) {
   $('.pe-done').addEventListener('click', async () => {
     document.activeElement?.blur?.();
     select(null);
+    for (const t of texts) {
+      const clean = safeText(t.text, true);
+      if (clean !== t.text) {
+        t.text = t.area.value = clean;
+        place(t);
+      }
+    }
     if (texts.some((t) => hasSlur(t.text))) return say('Text not allowed');
     busy = true;
     sync();

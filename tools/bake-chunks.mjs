@@ -1,4 +1,4 @@
-// Bakes world geometry into per-tile chunks for ?baked=1 (docs/STREAMING.md): for each quality tier (the terrain mesh
+// Bakes world geometry into per-tile chunks, used unless ?baked=0 (docs/STREAMING.md): for each quality tier (the terrain mesh
 // and so every draped mesh depends on it) runs the real boot chain and buildWorld in Node (tools/browserish.mjs), then
 // writes each paint builder's tile mesh and the campus ground (world/bakedground.js) losslessly (src/world/chunkcodec.js)
 // to data/world/<district>/c/<tier>/ and an index, data/world/<district>/chunks.json, which also names the tier's campus
@@ -11,6 +11,7 @@ import { ROOT } from './browserish.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MeshoptEncoder } from 'meshoptimizer';
+import { gzipSync } from 'node:zlib';
 
 const CHECK = process.argv.includes('--check'), TIER = process.env.BAKE_TIER;
 if (!TIER) {
@@ -71,7 +72,7 @@ const flat = (g) => {
 };
 const write = async (kind, name, key, geo) => {
   const mesh = { name, ...flat(geo) };
-  const buf = encodeChunk([mesh], MeshoptEncoder), file = 'c/' + TIER + '/' + kind + '/' + name + '/' + key + '.bin';
+  const buf = gzipSync(encodeChunk([mesh], MeshoptEncoder), { level: 9 }), file = 'c/' + TIER + '/' + kind + '/' + name + '/' + key + '.bin';
   fs.mkdirSync(path.join(dir, 'c', TIER, kind, name), { recursive: true });
   fs.writeFileSync(path.join(dir, file), buf);
   (index[kind][name] ??= {})[key] = file;

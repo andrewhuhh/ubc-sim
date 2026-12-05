@@ -6,6 +6,8 @@ const FIXED = { 100: 0, 75: 2, 50: 4 };
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
 const N = 90;
 const BACKGROUND_MS = 50;
+/** The frame time adapt() budgets for before it has learned the display's refresh rate: frames slower than any refresh rate never snap to one. */
+const UNLEARNED_MS = 1000 / 30;
 
 const snapRate = (ms) => RATES.find((r) => Math.abs(1000 / ms - r) / r < 0.05);
 
@@ -108,7 +110,7 @@ export class Quality {
   sample(t) {
     const d = t - this.prev;
     this.prev = t;
-    if (!(d > 0.5 && d < 250)) return;
+    if (!(d > 0.5 && d < 1000)) return;
     this.deltas[this.head] = d;
     this.head = (this.head + 1) % N;
     if (this.count < N) this.count++;
@@ -141,12 +143,12 @@ export class Quality {
   }
 
   adapt() {
-    if (this.since < (this.probe ? 20 : 45) || !this.interval) return;
+    if (this.since < (this.probe ? 20 : 45)) return;
     const s = this.window(Math.min(this.since, N));
     const keep = Math.ceil(s.length * 0.9);
     let sum = 0;
     for (let i = 0; i < keep; i++) sum += s[i];
-    const avg = sum / keep, budget = Math.max(this.interval, this.paceMs), now = performance.now();
+    const avg = sum / keep, budget = Math.max(this.interval || UNLEARNED_MS, this.paceMs), now = performance.now();
     if (avg > budget * 1.12 && this.cpu < budget * 0.75 && this.level < STEPS.length - 1) {
       if (this.probe && now - this.probe.at < 5000) this.wait[this.probe.level] = Math.min(this.wait[this.probe.level] * 2, 120000);
       this.probe = null;
