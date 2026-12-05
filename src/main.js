@@ -115,6 +115,8 @@ import { PAINTBALL_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
+import { Decor } from './activities/residences/decor.js';
+import { decorApp } from './ui/phone/decor.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
@@ -128,7 +130,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS, NO_REALM, NO_POSTERS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_POSTERS } from './activities/absent.js';
 import { Posters } from './activities/posters/posters.js';
 import { postersApp } from './ui/phone/posters.js';
 import { openPosterEditor } from './ui/posters/editor.js';
@@ -546,10 +548,10 @@ function dressShore() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing, decor: decor.editing }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -1260,7 +1262,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, busy: busyWith('fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), busy: busyWith('fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound }) : NO_DECOR;
 units.resume(spawnAt);
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
@@ -1408,6 +1411,7 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
+if (residencesOn) phone.addApp(decorApp({ decor, units, close: () => held.close(), toast, sound }));
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
@@ -1444,6 +1448,7 @@ function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
   if (engaged.realm()) {
+    if (decor.editing) return decor.target();
     const home = units.target(hint, { locker: openLocker }) || [];
     return home.length ? pick(home, P.pos, facing(camera, aim), target?.key) : null;
   }
@@ -1907,6 +1912,7 @@ function frame(now) {
   prof.lap('fishing');
   lobbies.update();
   units.update(dt);
+  decor.update();
   realm.update(dt);
   prof.lap('residences');
   carry.update(dt);

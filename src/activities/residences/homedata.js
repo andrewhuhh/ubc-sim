@@ -1,16 +1,16 @@
 // Residence units: the one unit type each building leases or sells, after UBC Student Housing's room types (handoffs/fidelity/residences.md). Pure data: the
 // economy rules (economy/actions.js), prices (economy/prices.js), the Worker and tools all load it.
 // `office` heads the notice when it isn't UBC Student Housing. `door` is where the lobby kit stands outside the front door, [x, z, yaw] with yaw facing out; `locker` the slots kept outside the backpack; `hooks` the display hooks the
-// trophy wall shows; `deal` is 'rent' (prepaid real weeks) or 'buy' (owned outright).
+// trophy wall shows; `deal` is 'rent' (prepaid real weeks) or 'buy' (owned outright); `share` how many residents share the plan's floor (1 when absent).
 export const UNITS = [
   { id: 'totem', name: 'Totem Park dorm room', building: 'Nootka House', door: [-640.0, 206.2, -1.088], deal: 'rent', locker: 60, hooks: 2 },
   { id: 'hemlesem', name: 'Totem Park connected single', building: 'həm’ləsəm’ House', door: [-456.0, 214.0, 2.056], deal: 'rent', locker: 70, hooks: 2 },
   { id: 'vanier', name: 'Place Vanier single room', building: 'Robson House', door: [-990.0, -386.8, 2.065], deal: 'rent', locker: 60, hooks: 2 },
-  { id: 'vaniershared', name: 'Place Vanier shared room', building: 'Okanagan House', door: [-950.1, -415.1, 2.062], deal: 'rent', locker: 40, hooks: 1 },
+  { id: 'vaniershared', name: 'Place Vanier shared room', building: 'Okanagan House', door: [-950.1, -415.1, 2.062], deal: 'rent', locker: 40, hooks: 1, share: 2 },
   { id: 'orchard', name: 'Orchard Commons connected single', building: 'Bartlett House', door: [-468.2, 48.7, 0.483], deal: 'rent', locker: 75, hooks: 3 },
-  { id: 'orchardshared', name: 'Orchard Commons shared room', building: 'Braeburn House', door: [-501.6, -48.2, 2.063], deal: 'rent', locker: 50, hooks: 2 },
-  { id: 'gage', name: 'Walter Gage six-bedroom suite', building: 'Walter Gage Residence', door: [-395.3, -1018.1, -2.653], deal: 'rent', locker: 80, hooks: 3 },
-  { id: 'fairview', name: 'Fairview Crescent townhouse room', building: 'Fairview Crescent Residence', door: [300.7, -263.2, 0.389], deal: 'rent', locker: 90, hooks: 3 },
+  { id: 'orchardshared', name: 'Orchard Commons shared room', building: 'Braeburn House', door: [-501.6, -48.2, 2.063], deal: 'rent', locker: 50, hooks: 2, share: 2 },
+  { id: 'gage', name: 'Walter Gage six-bedroom suite', building: 'Walter Gage Residence', door: [-395.3, -1018.1, -2.653], deal: 'rent', locker: 80, hooks: 3, share: 6 },
+  { id: 'fairview', name: 'Fairview Crescent townhouse room', building: 'Fairview Crescent Residence', door: [300.7, -263.2, 0.389], deal: 'rent', locker: 90, hooks: 3, share: 3 },
   { id: 'ponderosa', name: 'Ponderosa Commons studio', building: 'Oak House', door: [-819.6, -380.5, 0.494], deal: 'rent', locker: 130, hooks: 4 },
   { id: 'saltwater', name: 'tə šxʷhəleləm̓s tə k̓ʷaƛ̓kʷəʔaʔɬ studio', building: 'Orca House', door: [-403.9, -909.1, -1.072], deal: 'rent', locker: 140, hooks: 4 },
   { id: 'brock', name: 'Brock Commons studio', building: 'Brock Commons - Tallwood House', door: [-503.6, -1005.6, -2.649], deal: 'rent', locker: 150, hooks: 4 },

@@ -2,7 +2,8 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice } from '../src/economy/prices.js';
+import { DECOR_PIECES, DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 
@@ -68,8 +69,14 @@ for (const s of SHOPS) {
 }
 if (!(Number.isInteger(POSTER.cents) && POSTER.cents > 0 && Number.isInteger(POSTER.start) && POSTER.start >= 0 && POSTER.max >= POSTER.start)) bad.push('POSTER has a bad price or stock');
 if (![...SHOPS, ...CARTS].some((s) => s.id === POSTER.shop)) bad.push('POSTER is sold at unknown shop ' + POSTER.shop);
+for (const p of DECOR_PIECES) {
+  const c = decorPrice(p.id);
+  if (!(Number.isInteger(c) && c >= 100 && c <= 12000)) bad.push('decor ' + p.id + ' has no price between $1 and $120 (' + c + ')');
+}
+for (const id of Object.keys(DECOR)) if (!DECOR_PIECE[id]) bad.push('decor price ' + id + ' matches no piece');
+if (new Set(DECOR_PIECES.map((p) => p.id)).size !== DECOR_PIECES.length) bad.push('duplicate decor ids');
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);
 }
-console.log('prices OK: ' + Object.values(REGISTRY).reduce((n, r) => n + r.list.length, 0) + ' sellable types, ' + SHOPS.length + ' shops, ' + CATALOG.length + ' cosmetics');
+console.log('prices OK: ' + Object.values(REGISTRY).reduce((n, r) => n + r.list.length, 0) + ' sellable types, ' + SHOPS.length + ' shops, ' + CATALOG.length + ' cosmetics, ' + DECOR_PIECES.length + ' decor pieces');

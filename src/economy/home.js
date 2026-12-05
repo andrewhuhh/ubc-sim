@@ -25,3 +25,12 @@ export const stow = (us) => act({ t: 'stow', us });
 
 /** Moves locker items back into the backpack. Returns { ok, n } or { ok: false, err }. */
 export const unstow = (us) => act({ t: 'unstow', us });
+
+/** Buys a decor piece (activities/residences/decordata.js) into the home, packed away. Returns { ok, c, i } or { ok: false, err }. */
+export const buyDecor = (id) => act({ t: 'decorbuy', id });
+
+/** Puts decor piece i out at unit-local (s, t), r quarter turns, or moves it there. Returns { ok, at } or { ok: false, err }. */
+export const placeDecor = (i, s, t, r) => act({ t: 'decorplace', i, at: [s, t, r] });
+
+/** Packs decor piece i away. Returns { ok } or { ok: false, err }. */
+export const clearDecor = (i) => act({ t: 'decorclear', i });

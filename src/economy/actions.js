@@ -4,8 +4,11 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice } from './prices.js';
 import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
+import { UNIT_PLANS } from '../activities/residences/unitplan.js';
+import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
+import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
 import { PAINTBALL_OPEN, POSTERS_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -253,6 +256,11 @@ function remove(bag, us) {
  * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
  * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
  * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key.
+ * Decor (activities/residences/decordata.js, decorfit.js, prices.js DECOR), all with a live key: { t: 'decorbuy', id } buys a
+ * piece into home.decor, packed away, at most DECOR_OWN; { t: 'decorplace', i, at: [s, t, r] } puts piece i out (or moves it)
+ * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
+ * (`full`), and new bedding packs the old away; { t: 'decorclear', i } packs piece i away. Moving to another unit or selling
+ * packs every piece away and keeps it.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -270,8 +278,14 @@ function move(home, unit) {
   delete home.until;
   delete home.own;
   delete home.paint;
+  if (home.decor) home.decor = packed(home.decor);
   return null;
 }
+
+/** Every decor piece packed away: owned, not out in the room. */
+const packed = (decor) => decor.map((e) => ({ id: e.id }));
+/** The home's pieces out in the room as decorfit.js fits() reads them, but piece `skip`. */
+const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
 
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
@@ -415,6 +429,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const c = Math.min(homeResale(home.unit), WALLET_MAX - w.cents);
       w.cents += c;
       s.home = freshHome();
+      if (home.decor?.length) s.home.decor = packed(home.decor);
       return { ok: true, c };
     }
     case 'homepaint': {
@@ -427,6 +442,37 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (c) home.paint = c;
       else delete home.paint;
       return { ok: true, c: HOME.paint };
+    }
+    case 'decorbuy': {
+      const home = s.home, c = decorPrice(a.id);
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!DECOR_PIECE[a.id] || c == null) return { ok: false, err: 'bad_item' };
+      if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'full' };
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= c;
+      (home.decor ||= []).push({ id: a.id });
+      return { ok: true, c, i: home.decor.length - 1 };
+    }
+    case 'decorplace': {
+      const home = s.home, i = int(a.i), e = home.decor?.[i], piece = DECOR_PIECE[e?.id];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!piece) return { ok: false, err: 'bad_item' };
+      const at = Array.isArray(a.at) ? seat(piece, UNIT_PLANS[home.unit], Number(a.at[0]), Number(a.at[1]), a.at[2]) : null;
+      if (!at) return { ok: false, err: 'bad_spot' };
+      const out = home.decor.filter((x, j) => j !== i && x.s != null && !(piece.kind === 'bed' && DECOR_PIECE[x.id].kind === 'bed'));
+      if (out.length >= decorCap(home.unit)) return { ok: false, err: 'full' };
+      const why = fits(UNIT_PLANS[home.unit], placed(home, i), piece, at);
+      if (why) return { ok: false, err: why };
+      if (piece.kind === 'bed') home.decor.forEach((x, j) => { if (j !== i && DECOR_PIECE[x.id].kind === 'bed') home.decor[j] = { id: x.id }; });
+      home.decor[i] = { id: e.id, ...at };
+      return { ok: true, at };
+    }
+    case 'decorclear': {
+      const home = s.home, i = int(a.i), e = home.decor?.[i];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!e || e.s == null) return { ok: false, err: 'bad_item' };
+      home.decor[i] = { id: e.id };
+      return { ok: true };
     }
     case 'stow': {
       const home = s.home, us = Array.isArray(a.us) ? a.us : [];
@@ -716,6 +762,16 @@ export function cleanState(src, cap = WALLET_MAX) {
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
     if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;
+  }
+  const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id]).slice(0, DECOR_OWN).map((e) => ({ id: e.id, at: e }));
+  if (decor.length) {
+    s.home.decor = packed(decor);
+    const P = UNIT_PLANS[s.home.unit], cap = decorCap(s.home.unit);
+    decor.forEach(({ id, at }, i) => {
+      const piece = DECOR_PIECE[id], spot = P && at.s != null ? seat(piece, P, Number(at.s), Number(at.t), at.r) : null;
+      if (!spot || placed(s.home).length >= cap || (piece.kind === 'bed' && placed(s.home).some((o) => o.piece.kind === 'bed'))) return;
+      if (!fits(P, placed(s.home), piece, spot)) s.home.decor[i] = { id, ...spot };
+    });
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));
   for (const it of (Array.isArray(h?.items) ? h.items : []).slice(0, LOCKER_MAX)) {

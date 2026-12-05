@@ -1,7 +1,7 @@
 import { economy, confirmed, act, sync, onEconomy } from '../net/ledger.js';
 
 const listeners = new Set();
-const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1, lease: -1, homebuy: -1, homesell: 1, homepaint: -1 };
+const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1, lease: -1, homebuy: -1, homesell: 1, homepaint: -1, decorbuy: -1 };
 let shown = economy().wallet.cents;
 
 onEconomy((s, a, r) => {
