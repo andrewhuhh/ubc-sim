@@ -144,3 +144,31 @@ describe('messages', () => {
     expect(status).toBe(429);
   });
 });
+
+describe('player card', () => {
+  it('shows public records to anyone and the wallet and best flip only to friends', async () => {
+    const { course } = await import('../../src/activities/races/racerules.js');
+    const a = await player('Ann'), b = await player('Bo'), c = await player('Cy');
+    const id = (await env.DB.prepare('SELECT id FROM accounts WHERE code = ?').bind(b.code).first()).id;
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO race_records (route, version, account_id, name, ms, at) VALUES (?, ?, ?, ?, ?, ?)').bind('stairs', course('stairs').version, id, 'Bo', 401234, 1),
+      env.DB.prepare('INSERT INTO race_records (route, version, account_id, name, ms, at) VALUES (?, ?, ?, ?, ?, ?)').bind('stairs', 'old', id, 'Bo', 1000, 1),
+      env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(id, 'duel:x1:w', 4000, 1),
+      env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(id, 'duel:x2:a', -90000, 1),
+    ]);
+    let r = await c.call('GET', '/api/player?code=' + b.code);
+    expect(r.status).toBe(200);
+    expect(r.data.races).toEqual([['stairs', 401234]]);
+    expect(r.data.fish).toEqual([]);
+    expect('wallet' in r.data || 'flip' in r.data).toBe(false);
+    await act(a, 'add', b.code);
+    expect('wallet' in (await a.call('GET', '/api/player?code=' + b.code)).data).toBe(false);
+    await act(b, 'accept', a.code);
+    r = await a.call('GET', '/api/player?code=' + b.code);
+    expect(r.data.wallet).toBeTypeOf('number');
+    expect(r.data.flip).toBe(2000);
+    await act(b, 'block', c.code);
+    expect((await c.call('GET', '/api/player?code=' + b.code)).status).toBe(404);
+    expect((await a.call('GET', '/api/player?code=ZZZZZZZ')).status).toBe(404);
+  });
+});

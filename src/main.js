@@ -108,7 +108,7 @@ import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
-import { PAINTBALL_OPEN, RESIDENCES_OPEN } from './core/flags.js';
+import { PAINTBALL_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, wakeSpot } from './activities/residences/units.js';
 import { UNIT } from './activities/residences/homedata.js';
@@ -122,7 +122,10 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS, NO_POSTERS } from './activities/absent.js';
+import { Posters } from './activities/posters/posters.js';
+import { postersApp } from './ui/phone/posters.js';
+import { openPosterEditor } from './ui/posters/editor.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -136,10 +139,11 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
-import { economy, onEconomy, setRoom, setGear } from './net/ledger.js';
+import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
+import { fitPiece } from './ui/parcels/pieceshot.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
@@ -331,9 +335,10 @@ const engaged = {
   parcel: () => !!parcels?.busy,
   study: () => !!study.active,
   sport: () => !!sports.held,
+  poster: () => posters.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open;
+const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
 let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
@@ -356,6 +361,8 @@ const recovered = takeResume();
 const resumeAt = recovered || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
 const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
 const residencesOn = UBC && (RESIDENCES_OPEN || devQuery.has('residences'));
+const postersOn = UBC && (POSTERS_OPEN || devQuery.has('posters'));
+setPosters(postersOn);
 const spawnAt = transit.arrival() || (residencesOn && !recovered && wakeSpot()) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
@@ -381,6 +388,7 @@ const P = {
   posed: null,
 };
 transit.ctx.player = busStops.ctx.player = P;
+const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => paintball.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study', 'sport')() }) : NO_POSTERS;
 const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const drone = new Drone({ player: P, rig: () => rig });
@@ -1235,11 +1243,7 @@ shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
   scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
-  pieceModel: (p, got) => {
-    const m = pieceModel(p, got);
-    m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
-    return m;
-  },
+  pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
 });
@@ -1370,6 +1374,7 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
+if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
@@ -1389,7 +1394,7 @@ phone.addApp({
   up: () => loadedGuide?.guideUp(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ party: () => !!party.id, cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -1410,6 +1415,7 @@ function resolveTarget() {
   if (fishing.equipped) return { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
   if (sports.held) return sports.target(hint);
+  if (posters.placing) return posters.placeTarget(hint);
   const near = [];
   if (drive.dist < Infinity) {
     const it = drive.cand, k = drive.dist / Math.max(0.01, Math.hypot(it.x - P.pos.x, it.z - P.pos.z));
@@ -1427,6 +1433,8 @@ function resolveTarget() {
   if (shop) near.push(shop);
   const ball = sports.target(hint);
   if (ball) near.push(ball);
+  const poster = posters.target(hint);
+  if (poster) near.push(poster);
   const sign = fishing.signTarget(hint);
   if (sign) near.push(sign);
   const lobby = lobbies.target(hint);
@@ -1875,6 +1883,8 @@ function frame(now) {
   prof.lap('farm');
   shops.update(dt);
   prof.lap('shops');
+  posters.update(dt);
+  prof.lap('posters');
   transit.update();
   busStops.update();
   prof.lap('transit');

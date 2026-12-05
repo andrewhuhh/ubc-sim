@@ -9,4 +9,4 @@ export const RESIDENCES_OPEN = true;
 
 // Posters (server/posters.js, ui/posters/, world/posters.js): player-made posters pinned in the world. Off refuses
 // every poster route on the server and hides the editor, placement and the posters themselves.
-export const POSTERS_OPEN = false;
+export const POSTERS_OPEN = true;
