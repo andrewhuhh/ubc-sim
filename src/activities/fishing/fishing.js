@@ -350,7 +350,7 @@ export class Fishing {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.stowed || !playing()) return;
-      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
+      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active) && (this.equipped || !(K.is(e, 'flashlight') || K.is(e, 'horn')) || this.findZone())) {
         e.stopImmediatePropagation();
         if (!e.repeat) {
           if (this.equipped && this.state === 'snag') this.unsnag('cut');
