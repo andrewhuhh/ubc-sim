@@ -3,6 +3,6 @@
 // state, so turning it back on restores it. Pure, so tools and the Worker can import it.
 export const PAINTBALL_OPEN = false;
 
-// Residences (activities/residences/): the lobby noticeboards and mailboxes stay hidden until the unit interiors land.
-// The economy's acts run either way. `?residences` on localhost shows them.
-export const RESIDENCES_OPEN = false;
+// Residences (activities/residences/): the lobby noticeboards, mailboxes and unit interiors. Off hides them; the
+// economy's acts run either way. `?residences` on localhost shows them while off.
+export const RESIDENCES_OPEN = true;
