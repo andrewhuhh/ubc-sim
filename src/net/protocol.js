@@ -418,6 +418,13 @@ export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn:
 export const PARTY = { max: 6, invite: 60000, grace: 60000, invites: { burst: 7, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
 
 /**
+ * Calls on Cloudflare Realtime SFU (server/sfu.js, net/sfu.js): each tab on a call publishes its call line as `track`
+ * in one session, and the server pulls at most `pulls` other callers into it. Offers and answers are at most `sdpMax`
+ * characters; the server waits `answer` ms for a tab's answer to its offer and re-asks a failed pull after `retry` ms.
+ */
+export const SFU = { track: 'line', pulls: 7, sdpMax: 12000, answer: 10000, retry: 2000 };
+
+/**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
  * `size` metres. An account with a verified email places one by spending a poster from its stock (prices.js POSTER);
  * it keeps at most `live` placed for `life` ms, one per `gap` ms and `perDay` a day, within `reach` metres of where
