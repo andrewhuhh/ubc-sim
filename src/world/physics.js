@@ -10,6 +10,7 @@ const ROOF = 0.3;
 const HEAD_SLACK = 0.02;
 /** segmentBlocked samples every SEGMENT.step metres, at least SEGMENT.min and at most SEGMENT.cap times (NPC fights call it every frame). */
 const SEGMENT = { step: 0.5, min: 14, cap: 64 };
+const NONE = [];
 
 export function pointInRing(r, x, z) {
   let inside = false;
@@ -28,6 +29,7 @@ export class Physics {
     this.list = [];
     this.stamp = 0;
     this.extra = [];
+    this.scoped = false;
     this.colliders = colliders;
     for (const d of data.buildings) {
       let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
@@ -49,11 +51,21 @@ export class Physics {
     }
   }
 
+  /**
+   * Limits every query to one collider group (a residence realm's room) or, with null, back to the whole world: while
+   * scoped, the buildings, the extra layers (interiors, pools, landmarks) and the terrain are out of reach.
+   */
+  scope(group) {
+    this.scoped = group != null;
+    colliders.scope = group ?? null;
+  }
+
   key(ix, iz) {
     return (ix + 1000) * 4000 + (iz + 1000);
   }
 
   query(x0, z0, x1, z1, fn) {
+    if (this.scoped) return;
     const s = ++this.stamp;
     for (let ix = Math.floor(x0 / this.cell); ix <= Math.floor(x1 / this.cell); ix++) {
       for (let iz = Math.floor(z0 / this.cell); iz <= Math.floor(z1 / this.cell); iz++) {
@@ -97,7 +109,7 @@ export class Physics {
     this.query(x, z, x, z, (b) => {
       if ((!b.open || y >= b.top - STEP) && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
     });
-    for (const e of this.extra) h = e.groundAt(x, z, y, h);
+    if (!this.scoped) for (const e of this.extra) h = e.groundAt(x, z, y, h);
     return colliders.top(x, z, y, h);
   }
 
@@ -182,7 +194,7 @@ export class Physics {
     for (let it = 0; it < 3; it++) {
       let moved = false;
       this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => { if (wall(b)) moved = true; });
-      for (const e of this.extra) {
+      for (const e of this.scoped ? NONE : this.extra) {
         const h = e.resolve(pos, r, height);
         if (h) { hit = h; moved = true; }
       }
@@ -214,6 +226,7 @@ export class Physics {
 
   /** The terrain's height at (x, z), lower where an open interior digs a basement into it. */
   terrainAt(x, z) {
+    if (this.scoped) return -Infinity;
     let h = heightAt(x, z);
     for (const e of this.extra) {
       const d = e.dug?.(x, z);
@@ -224,14 +237,14 @@ export class Physics {
 
   solidAt(x, y, z) {
     if (y < this.terrainAt(x, z) + 0.2) return true;
-    const cell = this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    const cell = !this.scoped && this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (cell) {
       for (const bd of cell) {
         if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
         if (this.contains(bd, x, z)) return true;
       }
     }
-    for (const e of this.extra) if (e.blocked(x, y, z)) return true;
+    if (!this.scoped) for (const e of this.extra) if (e.blocked(x, y, z)) return true;
     return false;
   }
 }

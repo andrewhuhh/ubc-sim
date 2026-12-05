@@ -268,7 +268,7 @@ export class Paintball {
   /** Turns paintball mode on or off. Returns false when leaving is refused: knocked out, or inside the exit lock after a hit between players. */
   toggle(on = !this.active) {
     if (on === this.active) return;
-    if (on && (this.ctx.player.driving || (!this.loan && !PAINTBALL_OPEN))) return;
+    if (on && (this.ctx.player.driving || this.ctx.busy?.() || (!this.loan && !PAINTBALL_OPEN))) return;
     if (!on && this.loan) return this.loan.leave();
     if (!on && (this.down || this.locked > 0)) {
       if (!this.down) this.ctx.toast('Leave in ' + Math.ceil(this.locked) + ' s', 1400);

@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { client } from './helpers.js';
 import { apply, fresh, cleanState, keyLive } from '../../src/economy/actions.js';
 import { HOME, rentOf, homePrice, homeResale } from '../../src/economy/prices.js';
-import { UNIT, UNITS, LOCKER_MAX } from '../../src/activities/residences/homedata.js';
+import { UNIT, UNITS, LOCKER_MAX, unitNear, atHome } from '../../src/activities/residences/homedata.js';
+import { cleanRoom, mayJoin, presenceRoom, unitRoom, HOME_ROOM } from '../../src/net/protocol.js';
 import { UNIT_PLANS } from '../../src/activities/residences/unitplan.js';
 import { cleanSave } from '../../src/net/protocol.js';
 
@@ -139,5 +140,27 @@ describe('residences', () => {
     expect(r.data.results[0]).toMatchObject({ ok: false, err: 'funds' });
     const save = await c.call('GET', '/api/save');
     expect(save.data.data.sections.home.keys.home).toEqual({ v: 1, unit: null, items: [] });
+  });
+});
+
+describe('unit realms', () => {
+  it('names the realm room per account and only lets that account in', () => {
+    const id = '0f0e0d0c-0b0a-4000-8000-000000000001';
+    expect(cleanRoom(unitRoom(id))).toBe(unitRoom(id));
+    expect(cleanRoom('realm:unit:../x')).toBe(null);
+    expect(mayJoin(unitRoom(id), id)).toBe(true);
+    expect(mayJoin(unitRoom(id), 'someone-else')).toBe(false);
+    expect(mayJoin(HOME_ROOM, id)).toBe(false);
+    expect(mayJoin('world', id)).toBe(true);
+    expect(presenceRoom(unitRoom(id))).toBe(HOME_ROOM);
+    expect(presenceRoom('world')).toBe('world');
+  });
+
+  it('says which building a friend at home is in, from their kit', () => {
+    const [x, z] = UNIT.totem.door;
+    expect(unitNear(x + 3, z - 4)?.id).toBe('totem');
+    expect(atHome(x, z)).toBe('At home · ' + UNIT.totem.building);
+    expect(unitNear(0, 0)).toBe(null);
+    expect(atHome(0, 0)).toBe('At home');
   });
 });

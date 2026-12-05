@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+
+// A realm: a place of its own, off the map. While the player is in one, the campus is taken out of the scene (every
+// top-level object but the kept ones and the lights), physics sees only the realm's collider group, the world's
+// streaming and simulation pause (main.js skips them while `inside`), and multiplayer moves to the realm's own room.
+// Entering and leaving fade through black. The realm stands high above its door (REALM_Y), clear of the terrain, the
+// water and every building, so the player's step, camera and floor queries work there unchanged.
+
+/** The height (m) a realm stands at, above anything on campus. */
+export const REALM_Y = 500;
+/** Each half of the fade (s): out to black, swap, back in. */
+export const FADE = 0.3;
+/** How often (s) the realm asks whether the player may still be inside. */
+const CHECK = 0.5;
+
+/** The fade's opacity t seconds in, rising over the first FADE and falling over the second. */
+export const veilAt = (t) => Math.max(0, Math.min(1, t < FADE ? t / FADE : 2 - t / FADE));
+
+/** Whether a scene child stays in the scene inside a realm: the kept objects, the lights and the bare anchors (light targets). */
+const stays = (o, keep) => keep.has(o) || o.isLight || (o.constructor === THREE.Object3D && !o.children.length);
+
+export class Realm {
+  /** ctx: { scene, player, cam, physics, net, ready() (play has started), keep() returning the Object3Ds to keep shown, teleport(x, z), spot({ x, z, heading }), toast } */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.inside = null;
+    this.pending = null;
+    this.fading = null;
+    this.stash = new THREE.Group();
+    this.order = null;
+    this.room = null;
+    this.check = 0;
+    this.veil = document.createElement('div');
+    this.veil.className = 'realm-fade';
+    this.veil.hidden = true;
+    document.body.append(this.veil);
+  }
+
+  /**
+   * Enters a realm. spec: { room (multiplayer room key), group (its Object3D), cg (its collider group), at { x, y, z,
+   * heading } (where the player appears), back { x, z, heading } (the return point), live() (false shows the player
+   * out), lapsed (the toast then), close() (after leaving) }. `instant` skips the fade and waits for ctx.ready()
+   * (waking there on load, once play starts).
+   */
+  enter(spec, instant = false) {
+    if (this.inside || this.fading || this.pending) return false;
+    this.ctx.spot(spec.back);
+    if (instant) this.pending = spec;
+    else this.run(() => this.swapIn(spec));
+    return true;
+  }
+
+  /** Leaves the realm for its return point, with an optional toast. */
+  leave(note = null) {
+    if (!this.inside || this.fading) return;
+    this.run(() => this.swapOut(note));
+  }
+
+  run(fn) {
+    this.fading = { t: 0, fn, done: false };
+    this.veil.hidden = false;
+    this.veil.style.opacity = '0';
+  }
+
+  swapIn(spec) {
+    const { scene, physics, net } = this.ctx, keep = new Set(this.ctx.keep());
+    this.inside = spec;
+    this.order = new Map(scene.children.map((o, i) => [o, i]));
+    for (const o of [...scene.children]) if (!stays(o, keep)) this.stash.add(o);
+    scene.add(spec.group);
+    physics.scope(spec.cg);
+    this.room = net.room;
+    net.join(spec.room);
+    this.place(spec.at.x, spec.at.y, spec.at.z, spec.at.heading);
+    this.check = CHECK;
+  }
+
+  swapOut(note) {
+    const { scene, physics, net } = this.ctx, spec = this.inside, order = this.order;
+    this.inside = null;
+    physics.scope(null);
+    spec.group.removeFromParent();
+    for (const o of [...this.stash.children]) scene.add(o);
+    scene.children.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
+    this.order = null;
+    net.join(this.room);
+    this.ctx.teleport(spec.back.x, spec.back.z);
+    this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, spec.back.heading);
+    spec.close();
+    if (note) this.ctx.toast?.(note, 2400);
+  }
+
+  place(x, y, z, heading) {
+    const P = this.ctx.player;
+    P.pos.set(x, y, z);
+    P.vel.set(0, 0, 0);
+    P.heading = heading;
+    this.ctx.cam.yaw = heading + Math.PI;
+  }
+
+  update(dt) {
+    if (this.pending && this.ctx.ready()) {
+      this.swapIn(this.pending);
+      this.pending = null;
+    }
+    const f = this.fading;
+    if (f) {
+      f.t += dt;
+      if (!f.done && f.t >= FADE) {
+        f.done = true;
+        f.fn();
+      }
+      this.veil.style.opacity = veilAt(f.t).toFixed(3);
+      if (f.t >= 2 * FADE) {
+        this.fading = null;
+        this.veil.hidden = true;
+      }
+    }
+    const s = this.inside;
+    if (s && !this.fading && (this.check -= dt) <= 0) {
+      this.check = CHECK;
+      if (!s.live()) this.leave(s.lapsed);
+    }
+  }
+}

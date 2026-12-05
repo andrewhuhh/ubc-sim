@@ -255,6 +255,12 @@ export class Parcels {
     this.shots.want(cv, 'piece:' + key, () => this.pieceShot(p, c));
   }
 
+  /** For warmRoom: every box as the panel shoots it, and a stand-in piece. */
+  warmShots() {
+    const p = Object.values(PIECE)[0];
+    return [...Object.keys(BOX).map((id) => () => ({ object: makeParcel(id).group })), () => ({ object: standInModel(p, {}) })];
+  }
+
   pieceShot(p, c) {
     const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
     return m ? { object: m, view: pieceView(p) } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };

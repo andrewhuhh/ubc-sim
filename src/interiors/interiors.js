@@ -11,8 +11,11 @@ import './index.js';
 
 export const INTERIORS = true;
 
-const OPEN_R = 34;
-const CLOSE_R = 48;
+const OPEN_R = 40;
+const CLOSE_R = 52;
+const NEAR_R = 4;
+const BUILD_MS = 4;
+const KEEP = 3;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
@@ -38,6 +41,27 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
+// Open basements hole the terrain: ground materials discard below the door level inside the footprint of one open
+// interior whose lowest level is below 0 (a polygon of at most DIG_V corners).
+const DIG_V = 48;
+const DIG = {
+  uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
+  uDigN: { value: 0 },
+  uDigY: { value: new THREE.Vector2() },
+};
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN;\nuniform vec2 uDigY;';
+const DIG_FRAG = [
+  'if ( uDigN > 2 && vPaintPos.y > uDigY.x && vPaintPos.y < uDigY.y ) {',
+  '  bool dig = false;',
+  '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
+  '    if ( i >= uDigN ) break;',
+  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN - 1 : i - 1 ];',
+  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) dig = !dig;',
+  '  }',
+  '  if ( dig ) discard;',
+  '}',
+].join('\n');
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function area(p) {
@@ -63,10 +87,25 @@ function indoorMaterial() {
 
 const cut = new WeakSet();
 
+function digMaterial(m) {
+  cut.add(m);
+  const key = m.customProgramCacheKey(), prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    Object.assign(shader.uniforms, DIG);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + DIG_DECL)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + DIG_FRAG);
+  };
+  m.customProgramCacheKey = () => key + '-dig';
+  return m;
+}
+
 /** Let a paint material be holed by open interiors' doors (the shell, storefront glass and frames in front of a door). */
 export function cutMaterial(m) {
   const key = m.customProgramCacheKey();
-  if (cut.has(m) || m.defines?.PAINT_GROUND !== undefined || !key.startsWith('paint')) return m;
+  if (cut.has(m) || !key.startsWith('paint')) return m;
+  if (m.defines?.PAINT_GROUND !== undefined) return digMaterial(m);
   cut.add(m);
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -142,6 +181,8 @@ export class Interiors {
     this.physics = physics;
     this.scene = scene;
     this.open = new Map();
+    this.pending = null;
+    this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
     this.prompt = '';
@@ -149,6 +190,7 @@ export class Interiors {
     this.listeners = { open: [], close: [] };
     this.tick = 0;
     this.materials = [];
+    this.extraCuts = new Map();
     if (!INTERIORS) return;
     const dev = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search) : new URLSearchParams();
     this.fallback = dev.get('interiors') === 'all' ? 'shell' : null;
@@ -290,17 +332,57 @@ export class Interiors {
     return null;
   }
 
-  openEntry(e) {
+  /**
+   * Opens e: lays it out now (colliders, spots, levels), then builds its meshes a few milliseconds a frame (pump) and
+   * shows it once they're done. now builds them at once (the player is at the door); meshes kept from a recent visit
+   * show at once.
+   */
+  openEntry(e, now = false) {
     this.prepare(e);
-    const key = 'interior:' + e.id;
+    const key = 'interior:' + e.id, kept = this.kept.get(e.id);
+    this.kept.delete(e.id);
     const st = own(key, () => {
-      const room = new Room(e, { materials: this.mats, group: key });
+      const room = new Room(e, { materials: this.mats, group: key, draws: !kept });
       e.build(room, e);
       e.levels = room.levels;
       this.frames(room);
-      const group = room.finish();
-      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
+      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
     });
+    if (kept) {
+      st.room.settle();
+      st.group = kept;
+      return this.show(st);
+    }
+    st.build = st.room.building();
+    this.pending = st;
+    this.pump(now ? Infinity : BUILD_MS);
+  }
+
+  /** Builds the pending interior for up to ms, and shows it when it's done. */
+  pump(ms) {
+    const st = this.pending, t0 = performance.now();
+    if (!st) return;
+    for (;;) {
+      const r = st.build.next();
+      if (r.done) {
+        this.pending = null;
+        st.build = null;
+        st.group = r.value;
+        return this.show(st);
+      }
+      if (performance.now() - t0 > ms) return;
+    }
+  }
+
+  /** Drops the pending build (the player left before it finished). */
+  drop() {
+    release(this.pending.key);
+    colliders.remove(this.pending.key);
+    this.pending = null;
+  }
+
+  show(st) {
+    const e = st.e;
     st.panels = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, Math.max(1, st.doors.length * 2));
     st.panels.frustumCulled = false;
     st.group.add(st.panels);
@@ -314,6 +396,16 @@ export class Interiors {
     this.posePanels(st, 0);
     this.updateCuts();
     for (const fn of this.listeners.open) fn(e, st);
+  }
+
+  /** Keeps a closed interior's meshes for the next visit, the latest KEEP of them. */
+  keep(id, group) {
+    this.kept.set(id, group);
+    for (const [k, g] of this.kept) {
+      if (this.kept.size <= KEEP) break;
+      this.kept.delete(k);
+      g.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); });
+    }
   }
 
   /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step. */
@@ -387,7 +479,9 @@ export class Interiors {
     release(st.key);
     colliders.remove(st.key);
     this.scene.remove(st.group);
-    st.group.traverse((o) => { if (o.isMesh && !o.userData.shared && o.geometry !== this.panelGeo) o.geometry.dispose(); });
+    st.group.remove(st.panels);
+    st.panels.dispose();
+    this.keep(st.e.id, st.group);
     st.e.rec.open = false;
     st.e.rec.doors = null;
     st.e.spots = null;
@@ -402,14 +496,19 @@ export class Interiors {
 
   refresh(pos) {
     const want = [];
+    if (this.pending && this.dist(this.pending.e.rec, pos) > CLOSE_R) this.drop();
     this.physics.query(pos.x - OPEN_R, pos.z - OPEN_R, pos.x + OPEN_R, pos.z + OPEN_R, (rec) => {
-      if (this.open.has(rec) || rec.open) return;
+      if (this.open.has(rec) || rec.open || rec === this.pending?.e.rec) return;
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
+    if (this.pending) {
+      if (this.dist(this.pending.e.rec, pos) < NEAR_R) this.pump(Infinity);
+      return;
+    }
     for (const [d, rec] of want) {
       if (this.open.size >= MAX_OPEN) {
         let far = null;
@@ -417,7 +516,8 @@ export class Interiors {
         if (!far || this.dist(far.e.rec, pos) <= d + 4) break;
         this.close(far);
       }
-      this.openEntry(this.entries.get(rec));
+      this.openEntry(this.entries.get(rec), d < NEAR_R);
+      break;
     }
   }
 
@@ -438,9 +538,17 @@ export class Interiors {
       this.tick = REFRESH;
       this.refresh(pos);
     }
+    this.pump(BUILD_MS);
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     for (const st of this.open.values()) this.posePanels(st, dt);
     this.updatePrompt(pos);
+  }
+
+  /** Holes the shell for a door that isn't an interior's own (a residence unit's entrance): c as a room cut, in world space. */
+  cut(key, c) {
+    if (c) this.extraCuts.set(key, c);
+    else this.extraCuts.delete(key);
+    this.updateCuts();
   }
 
   updateCuts() {
@@ -460,7 +568,21 @@ export class Interiors {
         n++;
       }
     }
+    for (const c of this.extraCuts.values()) {
+      if (n >= CUT_N) break;
+      A[n].set(c.x, c.y, c.z, c.ux);
+      B[n].set(c.hs, c.hy, c.ht, c.uz);
+      n++;
+    }
     CUT.uCutN.value = n;
+    const dig = [...this.open.values()].find((st) => st.room.levels[0] < 0 && st.room.ring.length / 2 <= DIG_V);
+    DIG.uDigN.value = 0;
+    if (dig) {
+      const R = dig.room, ring = R.ring;
+      for (let i = 0; i < ring.length / 2; i++) DIG.uDigP.value[i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
+      DIG.uDigN.value = ring.length / 2;
+      DIG.uDigY.value.set(dig.y + R.levels[0] - SLAB - 1, dig.y - 0.05);
+    }
   }
 
   levelOf(st, y) {

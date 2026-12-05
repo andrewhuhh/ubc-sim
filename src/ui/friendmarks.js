@@ -2,6 +2,8 @@
 // region's view come from presence), an edge-of-screen arrow for the friends you track, and their map dots.
 import * as THREE from 'three';
 import { store } from '../core/store.js';
+import { HOME_ROOM } from '../net/protocol.js';
+import { atHome } from '../activities/residences/homedata.js';
 
 const MAX_PINS = 2;
 const NEAR_TAG = 160;
@@ -46,9 +48,10 @@ export class FriendMarks {
       const f = social.friends.get(code);
       if (!f) continue;
       const peer = peers.get(code);
-      if (!peer && o.room !== net.room) continue;
+      const home = !peer && o.room === HOME_ROOM && !net.room.startsWith(HOME_ROOM) ? atHome(o.x, o.z) : null;
+      if (!peer && !home && o.room !== net.room) continue;
       const s = peer?.state;
-      out.push({ code, name: peer?.name || f.name || 'Player', color: colour(peer?.look?.topColor || f.look?.topColor), x: s ? s.x : o.x, y: s ? s.y : ground(o.x, o.z), z: s ? s.z : o.z, peer, away: o.away });
+      out.push({ code, name: peer?.name || f.name || 'Player', color: colour(peer?.look?.topColor || f.look?.topColor), x: s ? s.x : o.x, y: s ? s.y : ground(o.x, o.z), z: s ? s.z : o.z, peer, away: o.away, home });
     }
     return out;
   }
@@ -84,7 +87,7 @@ export class FriendMarks {
           this.tags.set(f.code, tag);
         }
         if (tag.firstChild.textContent !== f.name) tag.firstChild.textContent = f.name;
-        tag.lastChild.textContent = fmtDist(d);
+        tag.lastChild.textContent = f.home || fmtDist(d);
         tag.style.display = 'block';
         tag.style.transform = 'translate(' + ((ndcX + 1) * W / 2).toFixed(1) + 'px,' + ((1 - ndcY) * H / 2).toFixed(1) + 'px) translate(-50%,-100%)';
       } else if (tag) tag.style.display = 'none';
@@ -114,6 +117,6 @@ export class FriendMarks {
     el.style.transform = 'translate(' + (W / 2 + dx * t).toFixed(1) + 'px,' + (H / 2 + dy * t).toFixed(1) + 'px) translate(-50%, -50%)';
     el.firstChild.style.transform = 'rotate(' + Math.atan2(dy, dx).toFixed(3) + 'rad)';
     if (el.children[1].textContent !== f.name) el.children[1].textContent = f.name;
-    el.children[2].textContent = fmtDist(d);
+    el.children[2].textContent = f.home || fmtDist(d);
   }
 }

@@ -369,7 +369,7 @@ for (const { rec, e, landmark } of targets) {
     const shut = slide(rec, null);
     for (const k of ['runs', 'stuck']) totals['closed ' + k] = (totals['closed ' + k] || 0) + shut[k];
     row.closedWhy = shut.why;
-    interiors.openEntry(e);
+    interiors.openEntry(e, true);
     const st = interiors.open.get(rec);
     inner = triangles(st.group, 'interior', srcOf);
     const panes = new Set(['glass']);
