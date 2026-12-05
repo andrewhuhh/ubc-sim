@@ -74,7 +74,7 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     box(0, D + T / 2, 0, W + 2 * T, H, T, back, { solid: true });
     for (const s of [-1, 1]) box(s * (W / 2 - 0.01), D / 2, 2.55, 0.02, 0.12, D, f.look.accent);
     if (u.kiosk) box(0, 0.08, 2.95, W, H - 2.95, 0.12, f.look.fascia);
-    else front(box, u, wall);
+    else for (const [a, d, y, wa, h, dd, color, o] of innerFront(u, wall)) box(a, d, y, wa, h, dd, color, o);
     const [cs, ct] = at(0, D / 2);
     room.solid(cs, ct, -0.4, 0, W + 2 * T, D + T, rot, RIM);
     const [ds, dt] = at(u.doorA, 0);
@@ -112,7 +112,9 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
 // The street front seen from inside: the storefront (buildings/storefronts.js) faces the street only, so the unit draws
 // its own inner face on the same lines: piers either side of the glazing, a kick plate, mullions on the bay lines, the
 // glass, the door's jambs and transom, and the header above.
-function front(box, u, pier) {
+// Boxes as [across, depth from the front, base, width, height, depth, colour, opts], in the unit's frame.
+export function innerFront(u, pier) {
+  const out = [], box = (...b) => out.push(b);
   const { f, W } = u, kick = f.look.t.glaze === 'tall' ? 0.15 : 0.4, top = 2.9, d = 0.06;
   const d0 = u.doorA - u.doorW / 2, d1 = u.doorA + u.doorW / 2, g = f.w / 2;
   for (const s of [-1, 1]) box(s * (g + (W / 2 - g) / 2), d, 0, W / 2 - g, top, 0.12, pier);
@@ -130,7 +132,10 @@ function front(box, u, pier) {
   box(u.doorA, d, 2.25, u.doorW, 0.08, 0.1, HEADER);
   box(u.doorA, d, 2.33, u.doorW, top - 2.33, 0.02, COLORS.glass, { mat: 'glass' });
   box(0, 0.08, top, W, H - top, 0.12, HEADER);
+  return out;
 }
+
+export const SHOP_H = H;
 
 function units(b) {
   const site = SITES.get(b);
