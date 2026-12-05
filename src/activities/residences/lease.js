@@ -3,6 +3,7 @@ import { HOME, rentOf, homePrice, homeResale } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { home, keyOpens, lease, buyHome, sellHome } from '../../economy/home.js';
 import { now, formatDuration } from '../../core/realtime.js';
+import { stat } from '../../core/stats.js';
 import { account } from '../../net/account.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
@@ -57,6 +58,7 @@ export class LeaseSheet {
     this.open = true;
     this.signed = false;
     this.root.hidden = false;
+    if (spot.kind === 'board') stat('home.board');
     this.paper.setAttribute('aria-label', spot.kind === 'board' ? 'Rental notice' : 'Mail');
     pushEsc(this.esc);
     unlockPointer();

@@ -36,6 +36,7 @@ export const ALL_ACTIONS = [
   { id: 'north', label: 'Minimap north-up', layer: 'always', keys: ['KeyY'] },
   { id: 'camera', label: 'Phone camera', layer: 'always', keys: ['KeyO'] },
   { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', layer: 'always', keys: ['KeyQ'] },
+  { id: 'ping', label: 'Ping for your party', layer: 'world', keys: ['MouseMiddle'] },
   { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', layer: 'always', keys: ['Alt'] },
   { id: 'hideUi', label: 'Hide UI', layer: 'always', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', layer: 'always', keys: ['Backquote'] },
@@ -141,9 +142,13 @@ const live = (id) => {
 };
 const GENERIC = { ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', MetaLeft: 'Meta', MetaRight: 'Meta', NumpadEnter: 'Enter' };
 const SIDED = { Shift: 'ShiftLeft', Alt: 'AltLeft', Ctrl: 'ControlLeft', Meta: 'MetaLeft' };
-const NAMES = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', CapsLock: 'Caps', Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn' };
+const NAMES = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', CapsLock: 'Caps', Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn' , MouseMiddle: 'Middle click', MouseBack: 'Mouse 4', MouseForward: 'Mouse 5' };
 
 export const norm = (code) => GENERIC[code] || code;
+
+const MOUSE = { 1: 'MouseMiddle', 3: 'MouseBack', 4: 'MouseForward' };
+/** The binding code for a mouse button that can be bound (middle, back, forward), or null. */
+export const mouseCode = (button) => MOUSE[button] || null;
 
 export function keyName(code) {
   if (!code) return '';
@@ -306,4 +311,20 @@ export function refresh(root = document) {
       el.dataset.h = t;
     }
   }
+}
+
+/**
+ * Lets the bindable mouse buttons (mouseCode) act as keys: a press on one bound to something live becomes a keydown
+ * with that code, and its release a keyup, so every key handler serves them; the button's default (middle-click
+ * autoscroll) is then cancelled.
+ */
+export function mouseKeys(target = window) {
+  const send = (type, e) => {
+    const code = mouseCode(e.button);
+    if (!code || !ACTIONS.some((a) => (map[a.id] || []).includes(code) && (type === 'keyup' || live(a.id)))) return;
+    e.preventDefault();
+    target.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
+  };
+  target.addEventListener('mousedown', (e) => send('keydown', e));
+  target.addEventListener('mouseup', (e) => send('keyup', e));
 }

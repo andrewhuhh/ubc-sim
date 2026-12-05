@@ -25,6 +25,7 @@ const ICONS = {
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
   camera: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
+  ping: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
   kick: svg('<circle cx="12" cy="12" r="8"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9zM12 4v4.5M15.3 10.9l4.3-1.4M14 14.8l2.7 3.6M10 14.8l-2.7 3.6M8.7 10.9l-4.3-1.4"/>'),
 };
 
@@ -51,7 +52,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping for your party'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -151,7 +152,7 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', crouch: 'crouch' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera', ping: 'ping' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
@@ -330,6 +331,7 @@ export class TouchControls {
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.btns.aim.classList.toggle('on', pb.ads);
+    this.btns.ping.hidden = !this.ctx.party?.();
     this.btns.paintball?.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();

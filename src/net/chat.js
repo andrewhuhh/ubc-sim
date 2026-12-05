@@ -101,9 +101,22 @@ export class Chat {
     this.onClose?.();
   }
 
+  /** Sends chat lines that start with /name to fn(rest) instead of the room. */
+  command(name, fn) {
+    (this.commands ||= new Map()).set(name, fn);
+  }
+
   submit() {
     const text = cleanText(this.input.value);
     if (!text) return this.close();
+    const cmd = /^\/(\w+)\s+(.+)$/.exec(text);
+    const fn = cmd && this.commands?.get(cmd[1].toLowerCase());
+    if (fn) {
+      if (hasSlur(cmd[2])) this.system('Message not sent');
+      else if (take(this.mine)) fn(cmd[2]);
+      else return this.system('Slow down a little, one message a second');
+      return this.close();
+    }
     if (hasSlur(text)) {
       this.system('Message not sent');
       return this.close();
