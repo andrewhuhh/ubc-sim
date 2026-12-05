@@ -389,9 +389,19 @@ export class Traverse {
   }
 
   canStand() {
-    _w.copy(this.P.pos);
-    this.ctx.physics.resolve(_w, 0.36, STAND_H);
-    return _w.distanceToSquared(this.P.pos) < 1e-8;
+    const P = this.P, physics = this.ctx.physics;
+    if (physics.ceilingAt(P.pos.x, P.pos.z, P.pos.y + CROUCH_H - 0.02) < P.pos.y + STAND_H) return false;
+    _w.copy(P.pos);
+    physics.resolve(_w, 0.36, STAND_H);
+    return _w.distanceToSquared(P.pos) < 1e-8;
+  }
+
+  /** Stops a rising head at the ceiling it started below (fromY: the feet at the start of the step), so it bonks and falls back. */
+  headroom(fromY) {
+    const P = this.P;
+    if (this.mantle || !this.ctx.physics.headroom(P.pos, fromY, P.riding ? STAND_H : this.height())) return;
+    if (P.vel.y > 0) P.vel.y = 0;
+    this.hang = 0;
   }
 
   height() {
