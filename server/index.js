@@ -1,5 +1,6 @@
 import { handleApi } from './api.js';
 import { retryKicks } from './bans.js';
+import { retryFeedback } from './feedback.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -24,8 +25,9 @@ export default {
     const gone = live?.sha !== pinned[1];
     return new Response(gone ? 'Release replaced' : 'Not found', { status: gone ? 410 : 404, headers: { 'Cache-Control': 'no-store' } });
   },
-  /** Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks). */
+  /** Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks) and feedback Discord didn't take (server/feedback.js). */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
+    ctx.waitUntil(retryFeedback(env).catch((err) => console.error('retry feedback', String(err))));
   },
 };

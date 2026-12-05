@@ -74,6 +74,12 @@ export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000, cap: 4 };
 
 /**
+ * Player feedback (POST /api/feedback, server/feedback.js): the longest message in characters, the kinds a player can
+ * pick, sends allowed per account or IP within `ms`, and the largest request body in bytes.
+ */
+export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+
+/**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff

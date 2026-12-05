@@ -1,7 +1,8 @@
 // Esc goes to the innermost open UI. A UI pushes its close function when it opens and pops it when it
 // closes; Esc runs the newest one, and an entry that returns false passes Esc to the one below. The base
 // (Settings) runs only when nothing else takes it. A focused text field counts as innermost and only loses
-// focus. This module's listener is registered at import, ahead of every other keydown listener.
+// focus, unless it sits inside [data-esc-close] (a dialog that is mostly that field), where Esc goes to the stack.
+// This module's listener is registered at import, ahead of every other keydown listener.
 //
 // Only the Esc keydown drives the stack. The browser keeps a locked player's Esc to release the pointer and
 // may never send the keydown, so a release the game didn't ask for counts as Esc only from bare gameplay
@@ -45,7 +46,7 @@ addEventListener('keydown', (e) => {
   const sameAsRelease = now - releaseAt < SAME_PRESS_MS;
   keyAt = now;
   if (e.repeat) return;
-  if (isField(e.target)) return e.target.blur();
+  if (isField(e.target) && !e.target.closest?.('[data-esc-close]')) return e.target.blur();
   if (sameAsRelease) return;
   for (let i = stack.length - 1; i >= 0; i--) if (stack[i]() !== false) return;
   base?.();
