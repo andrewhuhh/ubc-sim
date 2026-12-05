@@ -204,6 +204,25 @@ describe('bans', () => {
     expect((await admin('POST', 'bans', { action: 'kick', code: c.code, quiet: true })).data.kicked).toBe(true);
   });
 
+  it('lets an admin session use every admin route, records it as the actor, and refuses other sessions', async () => {
+    const boss = await account('Boss'), plain = await account('Plain'), target = await account('Target');
+    await env.DB.prepare("UPDATE accounts SET role = 'admin' WHERE id = ?").bind(boss.id).run();
+    const routes = [['GET', '/api/admin/bans'], ['POST', '/api/admin/bans', { action: 'mute', code: target.code, ms: 60000 }], ['GET', '/api/admin/players?q=Tar'], ['GET', '/api/admin/reports'], ['GET', '/api/admin/posters'], ['GET', '/api/admin/perf']];
+    for (const [m, path, body] of routes) {
+      expect((await plain.call(m, path, { body })).status, path).toBe(403);
+      expect((await client(ORIGIN).call(m, path, { body })).status, path).toBe(404);
+      expect((await boss.call(m, path, { body })).status, path).toBeLessThan(300);
+    }
+    const row = await env.DB.prepare("SELECT actor FROM bans WHERE account_id = ? AND kind = 'mute'").bind(target.id).first();
+    expect(row.actor).toBe(boss.id);
+    expect((await boss.call('POST', '/api/admin/bans', { body: { action: 'ban', code: boss.code } })).status).toBe(400);
+    const s = await plain.call('POST', '/api/session');
+    expect(s.data.staff).toContain(boss.code);
+    expect(s.data.account.role).toBeUndefined();
+    expect((await boss.call('POST', '/api/session')).data.account.role).toBe('admin');
+    await env.DB.prepare('UPDATE accounts SET role = NULL WHERE id = ?').bind(boss.id).run();
+  });
+
   it('lists chat reports with their lines', async () => {
     const a = await account('Reporter'), b = await account('Rude');
     await a.call('POST', '/api/report', { body: { code: b.code, lines: ['you are bad'] } });

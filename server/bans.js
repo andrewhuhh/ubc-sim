@@ -144,10 +144,11 @@ export async function adminBans(request, env, now = Date.now()) {
  * sockets again (and announce it unless quiet) when the ban answered kicked: false.
  */
 export async function adminBan(request, env) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const body = await readJson(request);
   const id = await target(env, body);
-  const actor = 'key';
+  if (id === actor) throw new HttpError(400, 'self');
+  console.log('admin', body.action, id, 'by', actor);
   if (body.action === 'ban') return json({ ban: await banAccount(env, id, { ms: body.ms ?? null, reason: body.reason, quiet: body.quiet === true, actor }) }, 201);
   if (body.action === 'unban') return json({ lifted: await liftBan(env, id) });
   if (body.action === 'mute') return json({ mute: await muteAccount(env, id, { ms: body.ms ?? null, reason: body.reason, actor }) }, 201);
