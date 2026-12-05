@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
+import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
@@ -350,7 +350,7 @@ export class Fishing {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.stowed || !playing()) return;
-      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
+      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active) && (this.equipped || !(K.is(e, 'flashlight') || K.is(e, 'horn')) || this.findZone())) {
         e.stopImmediatePropagation();
         if (!e.repeat) {
           if (this.equipped && this.state === 'snag') this.unsnag('cut');
@@ -1167,7 +1167,7 @@ export class Fishing {
     this.updateRings(dt);
     this.updateRemote(dt);
     this.frenzies?.update(dt);
-    if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
+    if (!this.el.card.hidden && expired(this.el.card)) this.el.card.hidden = true;
     this.board.update();
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;

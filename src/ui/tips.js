@@ -1,9 +1,8 @@
 import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { autoclose } from './ui.js';
+import { autoclose, closeChip } from './ui.js';
 import { enter, exit } from './kit/motion.js';
-import { icon } from './kit/icons.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
 import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
@@ -28,6 +27,7 @@ const nudges = {
   predator: () => 'Salt water only, and it casts half again as far. The live bait swims free on the line. Legendaries take hooked fish far more often.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   emotes: () => 'Move the mouse to pick an emote, then let go of ' + K.hint('emote') + '. A tap waves.',
+  pings: () => (TOUCH ? 'Drag to pick a ping, then lift your finger. A tap pings where you look.' : 'Move the mouse to pick a ping, then let go of ' + K.hint('ping') + '. A tap pings where you look.'),
   rodswap: () => 'Hold ' + K.hint('rod') + ' to swap rods. Move the mouse to pick one, then let go to equip it.',
   snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
   fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',
@@ -59,24 +59,22 @@ export class Tips {
     const el = document.createElement('aside');
     el.className = bare ? 'ui-nudge' : 'ui-guide';
     el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link"><span>Tips guidebook</span>'
-      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>' + (bare ? '' : '<button type="button" class="ui-x" aria-label="Dismiss tip">' + icon('x') + '</button>');
+      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>' + (bare ? '' : closeChip());
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);
       this.hide(id);
     });
-    autoclose(el, READ_MS);
+    autoclose(el, READ_MS, () => this.hide(id));
     host.append(el);
     this.el = el;
     this.active = id;
-    this.timer = setTimeout(() => this.hide(id), READ_MS);
     this.seen[id] = 1;
     store.set('tips', this.seen);
   }
 
   hide(id = this.active) {
     if (!this.active || this.active !== id) return;
-    clearTimeout(this.timer);
     this.el.remove();
     this.el = null;
     this.active = null;
@@ -182,13 +180,12 @@ export class Tips {
       this.drop();
       if (t.topic) this.openGuide(t.topic);
     });
-    autoclose(el, TOAST_MS);
+    autoclose(el, TOAST_MS, () => { if (this.toast?.el === el) this.drop(); });
     host.append(el);
     enter(el, 'slide');
     let frame = 0;
     this.toast = {
       el, tip: t, at: performance.now(), lastAt: this.lastAt,
-      timer: setTimeout(() => this.drop(), TOAST_MS),
       anim: art?.frames.length > 1 ? setInterval(() => { el.querySelector('.tip-art').innerHTML = art.frames[++frame % art.frames.length]; }, art.ms) : 0,
     };
     this.lastAt = this.clock.since;
@@ -198,7 +195,6 @@ export class Tips {
   drop(requeue = false) {
     const s = this.toast;
     if (!s) return;
-    clearTimeout(s.timer);
     clearInterval(s.anim);
     this.toast = null;
     if (requeue) {

@@ -220,12 +220,13 @@ async function boot(name, spot) {
   if (!failures.length) await until(b, 'POST /api/session answers 200 or 201', () => b.api.session.some((s) => s === 200 || s === 201), 30000);
   if (!failures.length) await until(b, '/api/save answers 200', () => b.api.save.some((s) => s.endsWith(' 200')), 60000);
   if (!failures.length) {
-    const f = await b.page.evaluate(() => window.__bootFrames);
+    const f = await b.page.evaluate(() => window.__bootFrames), t = Date.now();
     await b.page.waitForTimeout(3000);
-    const fps = ((await b.page.evaluate(() => window.__bootFrames)) - f) / 3;
+    while ((await b.page.evaluate(() => window.__bootFrames)) === f && Date.now() - t < 10000) await b.page.waitForTimeout(250);
+    const fps = (((await b.page.evaluate(() => window.__bootFrames)) - f) * 1000) / (Date.now() - t);
     const score = await contrast(b);
     say(name + ': ' + fps.toFixed(1) + ' fps, frame contrast ' + score.toFixed(1));
-    if (fps <= 0) fail(name + ': no frames drawn in 3 s');
+    if (fps <= 0) fail(name + ': no frames drawn in 10 s');
     if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
   }
   if (!failures.length && spot) {

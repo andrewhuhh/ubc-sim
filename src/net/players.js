@@ -97,10 +97,11 @@ export class RemotePlayers {
       const el = document.createElement('div');
       el.className = 'label bubble';
       el.style.display = 'none';
+      el.append(document.createElement('span'));
       this.layer.appendChild(el);
       this.said.set(key, (b = { el }));
     }
-    b.el.textContent = text;
+    b.el.firstChild.textContent = text;
     b.until = performance.now() + Math.min(10000, 5000 + text.length * 60);
   }
 

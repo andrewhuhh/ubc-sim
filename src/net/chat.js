@@ -1,6 +1,10 @@
 import { unlockPointer } from '../core/escape.js';
-import { CHAT } from './protocol.js';
-import { hasSlur } from './chatfilter.js';
+import { bindings as K, keyHtml } from '../core/bindings.js';
+import { TOUCH } from '../core/quality.js';
+import { store } from '../core/store.js';
+import { CHAT, safeText } from './protocol.js';
+import { hasSlur, slurEvasion } from './chatfilter.js';
+import { serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -11,10 +15,9 @@ const MUTE = 60000;
 const STRIKES = 3;
 
 const $ = (id) => document.getElementById(id);
-const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 export function cleanText(v) {
-  const s = String(v ?? '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
+  const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
 }
 
@@ -35,6 +38,13 @@ function hue(id) {
   let h = 0;
   for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
   return 'hsl(' + h + ', 75%, 74%)';
+}
+
+/** What a muted player is told when a line is refused: until is the mute's end in server ms, -1 when permanent. */
+function mutedLine(until) {
+  const min = Math.ceil((Number(until) - serverNow()) / 60000);
+  if (!(until > 0) || !(min > 0)) return "You're muted";
+  return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
 export class Chat {
@@ -65,11 +75,28 @@ export class Chat {
     this.input.addEventListener('blur', () => this.close());
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });
     net.on('leave', (peer) => this.peers.delete(peer.id));
+    if (!TOUCH && !store.get('chatcue', 0)) {
+      this.cue = document.createElement('p');
+      this.cue.id = 'chat-cue';
+      this.cue.className = 'ui-hudtext';
+      this.root.append(this.cue);
+      this.drawCue();
+      K.on(() => this.drawCue());
+    }
     this.setEnabled(enabled);
+  }
+
+  /** The first-time hint under the log: the live chat keys, until chat first opens. */
+  drawCue() {
+    if (!this.cue) return;
+    const keys = K.bound('chat').map((c) => '<kbd class="ui-key xs">' + keyHtml(c) + '</kbd>');
+    this.cue.innerHTML = keys.join(' or ') + ' to chat';
+    this.cue.hidden = !keys.length;
   }
 
   setEnabled(on) {
@@ -85,6 +112,11 @@ export class Chat {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
     this.root.classList.add('open');
+    if (this.cue) {
+      this.cue.remove();
+      this.cue = null;
+      store.set('chatcue', 1);
+    }
     unlockPointer();
     this.input.focus();
     this.log.scrollTop = this.log.scrollHeight;
@@ -118,7 +150,8 @@ export class Chat {
       return this.close();
     }
     if (hasSlur(text)) {
-      this.system('Message not sent');
+      if (this.net.kind === 'relay' && slurEvasion(text)) this.net.send('chat', text);
+      else this.system('Message not sent');
       return this.close();
     }
     if (!take(this.mine)) {

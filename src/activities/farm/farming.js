@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
+import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, slopeAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
@@ -365,7 +365,7 @@ export class Farming {
   plantSeed() {
     if (this.ctx.busy?.()) return;
     if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('Six plants at most');
-    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm');
+    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm', undefined, undefined, { name: 'UBC Farm' });
     this.target = this.plantingTarget();
     if (!this.target) return this.ctx.toast('Needs open grass or dirt');
     const id = this.seedToPlant();
@@ -516,7 +516,7 @@ export class Farming {
       this.window = windowId;
       this.initializeWindow();
     }
-    if (this.cardUntil && now > this.cardUntil) { this.card.hidden = true; this.cardUntil = 0; }
+    if (this.cardUntil && expired(this.card)) { this.card.hidden = true; this.cardUntil = 0; }
     const wineWindowId = Math.floor(realNow() / WINE_WINDOW_MS);
     if (this.ctx.weather() === 'rain') for (const plant of this.plants) {
       if (plant.stage >= STAGES[BY_ID[plant.crop].tier] || plant.wineSpawned || Math.hypot(plant.x - this.ctx.player.pos.x, plant.z - this.ctx.player.pos.z) < 50 || plant.wineWindows.includes(wineWindowId)) continue;

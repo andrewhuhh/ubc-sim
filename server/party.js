@@ -4,14 +4,15 @@
 //
 // From a client, ['e', 'party', [op, ...]]: ['invite', code] (leader, or anyone not yet in a party), ['yes', code] or
 // ['no', code] answering code's invite, ['leave'], ['kick', code] (leader), ['say', text], ['call', 1 | 0] and
-// ['sig', tid, signal] (WebRTC between two tabs seated in the party call) and ['ping', x, y, z].
+// ['sig', tid, signal] (WebRTC between two tabs seated in the party call) and ['ping', x, y, z, type].
 //
 // To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]], you } (id null when not in a
 // party; you is the receiving tab's tid), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
-// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent'), { t: 'say', from: [code, name], text } and
-// { t: 'sig', from: tid, s } and { t: 'ping', from: code, p: [x, y, z] }.
-import { PARTY, CHAT, cleanCode } from '../src/net/protocol.js';
+// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent', 'muted'), { t: 'say', from: [code, name], text } and
+// { t: 'sig', from: tid, s } and { t: 'ping', from: code, p: [x, y, z], k: type }.
+import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
+import { chatEvaded } from './offences.js';
 
 const KEY = 'parties';
 const SIG_MAX = 3500;
@@ -175,7 +176,7 @@ export class Parties {
     if (op === 'say') return this.say(c, p, m[1], now);
     if (op === 'call') return this.call(c, p, !!m[1]);
     if (op === 'sig') return this.signal(c, p, m[1], m[2]);
-    if (op === 'ping') return this.ping(c, p, m[1], m[2], m[3], now);
+    if (op === 'ping') return this.ping(c, p, m[1], m[2], m[3], m[4], now);
   }
 
   note(c, why, code) {
@@ -237,9 +238,14 @@ export class Parties {
 
   /** Party chat: the room chat's checks, sent to the other members' tabs and never stored. */
   say(c, p, text, now) {
-    if (typeof text !== 'string' || !text.trim() || [...text].length > CHAT.max) return;
+    if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
-    if (hasSlur(text)) return this.note(c, 'unsent');
+    if (c.mute === -1 || c.mute > now) return this.note(c, 'muted');
+    if (hasSlur(text)) {
+      const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
+      if (logged) this.host.ctx.waitUntil?.(logged);
+      return this.note(c, 'unsent');
+    }
     const out = { t: 'say', from: [c.code, c.name], text };
     for (const m of p.members) this.tell(m.account, out, c);
   }
@@ -264,12 +270,12 @@ export class Parties {
     this.host.text(t, [0, ['e', 'party', { t: 'sig', from: c.tid, s }]]);
   }
 
-  /** A ping on a world point near the sender, for the other members' tabs only. */
-  ping(c, p, x, y, z, now) {
+  /** A ping of a kind (an index into PARTY.pings.types, else the first) on a world point near the sender, for the other members' tabs only. */
+  ping(c, p, x, y, z, k, now) {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND) || !c.pos) return;
     if (Math.hypot(x - c.pos.x, z - c.pos.z) > PARTY.pings.reach) return;
     if (!draw((c.pings ||= { at: now, left: PARTY.pings.burst }), PARTY.pings.burst, PARTY.pings.ms, now)) return;
-    const out = { t: 'ping', from: c.code, p: [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10] };
+    const out = { t: 'ping', from: c.code, p: [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10], k: Number.isInteger(k) && k >= 0 && k < PARTY.pings.types.length ? k : 0 };
     for (const m of p.members) this.tell(m.account, out, c);
   }
 }

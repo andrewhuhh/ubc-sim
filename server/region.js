@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { RT, CHAT, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
@@ -13,6 +13,7 @@ import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
+import { chatEvaded } from './offences.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -110,7 +111,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, mute: Number(request.headers.get('X-Mute')) || 0 };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -132,7 +133,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, mags: {}, pb: 0, lock: 0, down: 0, shield: 0, spawnAt: 0, flags: {},
-      away: 0, listing: false, asks: { at: now, left: RT.census.asks }, chat: { at: now, left: CHAT_BURST } };
+      mute: a.mute || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, chat: { at: now, left: CHAT_BURST } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -163,7 +164,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, mute: c.mute }); } catch {}
   }
 
   /**
@@ -256,7 +257,7 @@ export class Region extends DurableObject {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'unsent')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'unsent' || msg[1] === 'muted')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
@@ -278,17 +279,25 @@ export class Region extends DurableObject {
 
   /**
    * A room chat line: dropped when it is not a string, runs over CHAT.max or the sender's bucket, and dropped with an
-   * 'unsent' notice to the sender alone when it carries a slur. Only the counts are kept, never the text.
+   * 'unsent' notice to the sender alone when it carries a slur, or a 'muted' one (with the mute's end, -1 permanent) while
+   * the account is muted (server/bans.js). Only the counts are kept, never the text.
    */
   chat(c, msg, now) {
-    const text = msg[2];
-    if (typeof text !== 'string' || !text || [...text].length > CHAT.max) return this.countChat(now, false);
+    if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
+    const text = safeText(msg[2]);
+    if (!text) return this.countChat(now, false);
     if (!draw(c.chat, CHAT_BURST, CHAT_MS, now)) {
       this.flag(c, 'chat', { burst: CHAT_BURST });
       return this.countChat(now, false);
     }
+    if (muted(c, now)) {
+      this.text(c, [0, ['e', 'muted', c.mute]]);
+      return this.countChat(now, false);
+    }
     if (hasSlur(text)) {
       this.text(c, [0, ['e', 'unsent']]);
+      const logged = chatEvaded(this.env, c, c.account, 'room', text, now);
+      if (logged) this.ctx.waitUntil?.(logged);
       return this.countChat(now, false);
     }
     this.countChat(now, true);
@@ -820,6 +829,30 @@ export class Region extends DurableObject {
     if (busy || this.ticks % REVIEW_EVERY) this.schedule();
   }
 
+  /**
+   * RPC from the Worker (server/bans.js): closes the banned account's sockets here with BAN.kick and, with a notice
+   * ({ name, n }: the player's name and a line in net/banlines.js), tells everyone in the room as a system line.
+   */
+  ban(account, notice) {
+    for (const c of [...this.conns.values()]) {
+      if (c.account !== account) continue;
+      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      this.drop(c.ws);
+    }
+    if (!notice || !Number.isInteger(notice.n)) return;
+    const out = JSON.stringify([0, ['e', 'feed', [{ k: 'ban', name: cleanName(notice.name) || 'A student', n: notice.n }]]]);
+    for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+  }
+
+  /** RPC from the Worker (server/bans.js): mutes (until ms, -1 permanent) or unmutes (0) the account's room and party chat here. */
+  mute(account, until) {
+    for (const c of this.conns.values()) {
+      if (c.account !== account) continue;
+      c.mute = until;
+      try { c.ws.serializeAttachment({ ...c.ws.deserializeAttachment(), mute: until }); } catch {}
+    }
+  }
+
   drop(ws) {
     const c = this.byWs.get(ws);
     if (!c || this.conns.get(c.tid) !== c) return;
@@ -850,6 +883,9 @@ export class Region extends DurableObject {
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
 const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
+
+/** Whether c's account is muted (server/bans.js) at now. */
+const muted = (c, now) => c.mute === -1 || c.mute > now;
 
 /** Draws one token from a bucket of `burst` refilling one per `ms`. */
 function draw(b, burst, ms, now) {

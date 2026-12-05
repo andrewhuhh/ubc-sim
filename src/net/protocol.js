@@ -94,10 +94,32 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 
-/** @returns {string | null} a trimmed display name, or null when nothing usable is left */
+// Characters that draw nothing or redraw the line: controls, format characters (bidi overrides and isolates,
+// zero-width, word joiners, soft hyphens), private-use and unassigned code points, and blank look-alike letters.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u180e\u2800\u3164\uffa0]/gu;
+// Glyphs drawn far taller or wider than a letter.
+const HUGE = /[\u0bf5\u0bf8\u0e5b\u2e3a\u2e3b\ua9c5\ufdfd\u{12000}-\u{1254f}]/gu;
+/** Most combining marks kept on one character (Zalgo stacks), and most repeats in a row of one character outside ASCII (emoji and symbol walls). */
+export const TEXT_SAFE = { marks: 2, repeat: 10 };
+
+/**
+ * Text as other players may see it, for chat, direct messages, names and poster text: NFC; invisible and
+ * line-redrawing characters gone; at most TEXT_SAFE.marks combining marks per character and TEXT_SAFE.repeat of one
+ * non-ASCII character in a row; huge glyphs dropped; whitespace runs collapsed to one space, or with multiline, line breaks
+ * kept but no more than one blank line in a row. Never longer than what came in.
+ */
+export function safeText(v, multiline = false) {
+  if (typeof v !== 'string') return '';
+  const s = v.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(INVISIBLE, (c) => (c === '\n' ? c : '')).replace(HUGE, '')
+    .replace(new RegExp('(\\p{M}{' + TEXT_SAFE.marks + '})\\p{M}+', 'gu'), '$1')
+    .replace(new RegExp('([^\\0-\\x7f])\\1{' + TEXT_SAFE.repeat + ',}', 'gu'), (run, c) => c.repeat(TEXT_SAFE.repeat));
+  return (multiline ? s.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ')).trim();
+}
+
+/** @returns {string | null} a trimmed display name (safeText, no angle brackets), or null when nothing usable is left */
 export function cleanName(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\p{Cc}\p{Cf}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  const s = [...safeText(v).replace(/[<>]/g, '')].slice(0, NAME_MAX).join('').trim();
   return s || null;
 }
 
@@ -366,6 +388,11 @@ export const SOCIAL = {
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
  * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
+/**
+ * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
+ * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ */
+export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300 };
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
@@ -373,8 +400,9 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
  * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
+ * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
-export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000 } };
+export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
 
 /**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
@@ -397,10 +425,10 @@ export function cleanCode(v) {
   return s.length === SOCIAL.codeLength && [...s].every((c) => SOCIAL.codeAlphabet.includes(c)) ? s : null;
 }
 
-/** @returns {string | null} a message body without control characters, capped at SOCIAL.messageMax, or null when empty */
+/** @returns {string | null} a message body through safeText (multiline), capped at SOCIAL.messageMax, or null when empty */
 export function cleanMessage(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, SOCIAL.messageMax).trim();
+  const s = [...safeText(v, true)].slice(0, SOCIAL.messageMax).join('').trim();
   return s || null;
 }
 

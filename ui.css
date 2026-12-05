@@ -195,6 +195,7 @@ html.touch { --ui-x-size: var(--ui-hit-touch); }
 .ui-toast:has(> .ui-x) { padding-inline: calc(var(--ui-x-chip) - var(--ui-x-in) + var(--ui-gap-sm)); }
 [data-timed]::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% + var(--ui-meter-gap)); height: var(--ui-meter-h); border-radius: var(--ui-r-xs); background: var(--ui-gold); box-shadow: var(--ui-hud-outline); transform-origin: left center; animation: ui-drain var(--ui-drain, 5s) linear forwards; pointer-events: none; }
 [data-live][data-timed]::after { display: none; }
+[data-paused]::after { animation-play-state: paused; }
 @keyframes ui-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .ui-tip { padding: var(--ui-inset-xs) var(--ui-inset-sm); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-medium); white-space: nowrap; pointer-events: none; }
 .ui-guide { position: relative; width: fit-content; max-width: min(340px, calc(100% - 24px)); margin: var(--ui-s2) auto; padding: var(--ui-inset) calc(var(--ui-inset) + var(--ui-s6)) var(--ui-inset) var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ui-text); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); line-height: var(--ui-lh-loose); pointer-events: auto; }
