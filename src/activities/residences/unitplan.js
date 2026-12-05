@@ -63,6 +63,23 @@ const heater = (s, D, w) => [[s, D - 0.06, 0.1, w, 0.22, 0.08, C.heater, false]]
 /** A bike hook on the right wall at t. */
 const bikeHook = (W, t) => [[W - 0.04, t, 1.75, 0.06, 0.16, 0.04, C.steel, false], [W - 0.1, t, 1.88, 0.14, 0.04, 0.04, C.steel, false]];
 
+/** A kitchenette run on the left wall: base cabinets, counter, sink, upper cabinets and a fridge, over t0..t1. */
+const kitchenette = (t0, t1, top) => [
+  [0.31, (t0 + t1) / 2, 0, 0.62, 0.9, t1 - t0, C.white, true], [0.31, (t0 + t1) / 2, 0.9, 0.64, 0.04, t1 - t0 + 0.02, top, false],
+  [0.2, (t0 + t1) / 2, 1.55, 0.4, 0.7, t1 - t0, C.white, false], [0.34, (t0 + t1) / 2 + 0.3, 0.94, 0.4, 0.02, 0.5, C.steel, false],
+  [0.31, t0 + 0.32, 0, 0.62, 1.8, 0.62, C.steel, true],
+];
+/** A partition across the room at t with a doorway centred at s of width w: wall either side, header above, an open door leaf. */
+const partition = (W, H, t, s, w, wall, door) => [
+  [(s - w / 2) / 2, t, 0, s - w / 2, H, 0.1, wall, true], [(s + w / 2 + W) / 2, t, 0, W - s - w / 2, H, 0.1, wall, true],
+  [s, t, 2.1, w, H - 2.1, 0.1, wall, false], [s + w / 2 - 0.03, t + 0.4, 0, 0.04, 2.05, 0.78, door, false],
+];
+/** A small table with two chairs, centred at s, t. */
+const table = (s, t, top) => [
+  [s, t, 0, 0.8, 0.74, 0.8, top, true], [s - 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false], [s + 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false],
+  [s - 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false], [s + 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false],
+];
+
 const V = { floor: '#8a7b66', wall: '#ece5d6', oak: '#9c7148', face: '#87603b' };
 const O = { floor: '#b59a78', birch: '#e0c9a6', face: '#cdb48c', door: '#d8c7a8' };
 
@@ -153,6 +170,58 @@ export const UNIT_PLANS = {
     ],
     bed: [3.48, 2.6], locker: [3.4, 0.33, 0.63], lamp: [3.05, 4.95, 1.15],
     hooks: [[3.98, 4.3, 1.6, -1], [0.02, 4.6, 1.6, 1]],
+  },
+  saltwater: {
+    size: [3.6, 6.4, 2.7], floor: '#a88f6c', wall: C.white, door: [3.0, 0.95],
+    boxes: [
+      ...kitchenette(0.2, 2.6, '#3b3f44'),
+      ...wardrobeRight(3.6, 1.6, 1.1, '#d6c3a2', '#c4ad86'),
+      ...bedAcross(2.55, 5.55, 2.05, 1.4, C.linen), [2.25, 5.55, 0.56, 0.4, 0.04, 1.36, '#3f6f8f', false],
+      ...desk(0.31, 4.3, 1.6), ...chair(0.85, 4.4, 1), ...deskLamp(0.3, 3.75),
+      ...glazing(1.8, 6.38, 2.6, 0.35, 2.1),
+      [1.9, 3.6, 0, 1.6, 0.01, 1.4, '#7d8c84', false],
+    ],
+    bed: [2.6, 4.9], locker: [2.9, 1.6, 1.05], lamp: [0.3, 3.75, 1.15],
+    hooks: [[3.58, 3.1, 1.6, -1], [3.58, 3.9, 1.6, -1], [0.02, 5.3, 1.6, 1], [0.02, 6.0, 1.6, 1]],
+  },
+  gage: {
+    size: [3.4, 6.6, 2.5], floor: '#9b8a70', wall: C.wall, door: [2.6, 0.9],
+    boxes: [
+      ...kitchenette(0.2, 2.2, C.counter), ...table(1.9, 1.9, C.maple),
+      ...partition(3.4, 2.5, 3.0, 2.6, 0.85, C.wall, C.door),
+      ...bedFrame(0.52, 4.6, 1.0, 2.0, '#5b4a7a'),
+      ...desk(3.09, 4.9, 1.2), ...chair(2.6, 5.0, -1), ...deskLamp(2.95, 4.4),
+      ...wardrobeRight(3.4, 3.85, 0.7, C.maple, C.mapleDark),
+      ...glazing(1.6, 6.58, 1.4, 0.85, 1.3), ...heater(1.6, 6.6, 1.2),
+    ],
+    bed: [0.52, 4.3], locker: [2.5, 3.85, 3.5], lamp: [2.95, 4.4, 1.15],
+    hooks: [[0.02, 4.0, 1.6, 1], [0.02, 4.9, 1.6, 1], [0.02, 5.8, 1.6, 1]],
+  },
+  ponderosa: {
+    size: [3.3, 6.2, 2.6], floor: C.carpetGrey, wall: C.white, door: [2.7, 0.9],
+    boxes: [
+      ...kitchenette(0.2, 2.4, C.counter),
+      ...wardrobeRight(3.3, 1.5, 0.9, C.white, C.trim),
+      ...bedFrame(0.52, 4.95, 1.0, 2.0, '#2f4f6e'),
+      ...desk(2.99, 4.6, 1.4), ...chair(2.5, 4.7, -1), ...deskLamp(2.85, 4.05),
+      ...glazing(1.65, 6.18, 2.2, 0.5, 1.9), ...heater(1.65, 6.2, 1.4),
+      [1.7, 3.3, 0, 1.2, 0.01, 1.6, '#c9bfae', false],
+    ],
+    bed: [0.52, 4.6], locker: [2.5, 1.5, 1.05], lamp: [2.85, 4.05, 1.15],
+    hooks: [[0.02, 3.0, 1.6, 1], [0.02, 3.8, 1.6, 1], [3.28, 3.2, 1.6, -1], [3.28, 3.8, 1.6, -1]],
+  },
+  fairview: {
+    size: [3.6, 6.8, 2.5], floor: C.oak, wall: C.wall, door: [2.8, 0.9],
+    boxes: [
+      ...kitchenette(0.2, 2.4, C.counter), ...table(2.0, 2.0, C.oak),
+      ...partition(3.6, 2.5, 3.2, 2.8, 0.85, C.wall, C.door),
+      ...bedFrame(0.52, 4.9, 1.0, 2.0, '#6e5a3c'),
+      ...desk(3.29, 5.2, 1.3), ...chair(2.8, 5.3, -1), ...deskLamp(3.15, 4.7),
+      ...wardrobeRight(3.6, 4.15, 0.7, C.oak, '#a57b4f'),
+      ...glazing(1.7, 6.78, 1.6, 0.85, 1.3), ...heater(1.7, 6.8, 1.4),
+    ],
+    bed: [0.52, 4.6], locker: [2.7, 4.15, 3.8], lamp: [3.15, 4.7, 1.15],
+    hooks: [[0.02, 4.2, 1.6, 1], [0.02, 5.1, 1.6, 1], [0.02, 6.0, 1.6, 1]],
   },
   brock: {
     size: [3.4, 6.6, 2.7], floor: C.carpetGrey, wall: C.white, door: [0.8, 0.95],

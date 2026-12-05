@@ -925,6 +925,9 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .nb-sheet .nb-stamp { width: 84px; height: 84px; font-size: var(--ui-t-ml); cursor: pointer; }
 .nb-owner { margin: 0 0 calc(var(--ui-s2) + var(--ui-s0)); font-size: var(--ui-t-lg); color: #6b6f7c; }
 .nb-owner b { display: block; font-size: var(--ui-t-3xl); color: var(--nb-blue); }
+.nb-worth { margin: calc(-1 * var(--ui-s2)) 0 calc(var(--ui-s2) + var(--ui-s0)); font-size: var(--ui-t-ml); color: var(--nb-pencil); }
+.nb-worth:empty { display: none; }
+.nb-worth b { color: var(--nb-ink); }
 .nb-index { margin: calc(var(--ui-s1) + var(--ui-s0)) 0 0; padding: 0; list-style: none; columns: 2; column-gap: var(--ui-s5); }
 .nb-index li { display: flex; align-items: baseline; gap: calc(var(--ui-s1) + var(--ui-s0)); break-inside: avoid; }
 .nb-index button { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--ui-t-h); line-height: 30px; text-align: left; color: var(--nb-ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

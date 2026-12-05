@@ -74,10 +74,10 @@ override({ id: 426 }, (room, entry) => {
     band: (i, hh, ms, mt) => (mt > 20 ? [0.12, hh - 0.3] : [0.95, Math.min(2.8, hh - 0.4)]),
   });
   const Y0 = LEVELS[0], P = { ...POD, y0: POD.y0 + Y0, y1: POD.y1 + Y0 };
-  // Level 1 keeps a walkway along the west glass from the Agora steps to the north end, so the west doors open onto a floor.
-  const WALK = A3 - 3, STEPS_END = TERRACE[1];
-  room.hole(1, [A0, STEPS_END, A2, A3]);
-  room.hole(1, [STEPS_END, A1, A2, WALK]);
+  // Level 1 keeps a walkway along the west glass over the whole atrium (a balcony over the Agora steps), so the west doors
+  // open onto a floor.
+  const WALK = A3 - 3;
+  room.hole(1, [A0, A1, A2, WALK]);
   for (const i of [2, 3]) room.hole(i, ATRIUM);
   room.hole(LEVELS.length, ATRIUM);
   room.hole(3, [28, 44, -23.6, -8]);
@@ -107,8 +107,7 @@ override({ id: 426 }, (room, entry) => {
     guard(i, A1, A2, A1, i === 1 ? WALK : A3);
     if (i > 1) guard(i, A0, A2, A0, A3);
   }
-  guard(1, STEPS_END, WALK, A1, WALK);
-  guard(1, STEPS_END, WALK, STEPS_END, A3);
+  guard(1, A0, WALK, A1, WALK);
 
   // Round concrete columns through the atrium edge and the concourse, and leaning glulam posts along the glass.
   for (const s of [-30, -18, -6, 6]) room.cyl(s, A2 - 0.7, Y0, 0.55, room.top(3) - Y0, C.concrete, { solid: true, seg: 16 });
