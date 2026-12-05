@@ -71,6 +71,8 @@ export const prof = {
   detail: false,
   sums: new Map(),
   frames: 0,
+  span: null,
+  gap: 0,
   gaps: new Float32Array(RING),
   stamps: new Float64Array(RING),
   head: 0,
@@ -82,6 +84,7 @@ export const prof = {
       this.stamps[this.head] = now;
       this.head = (this.head + 1) % RING;
     }
+    this.gap = gap;
     this.start = this.mark = now;
     this.laps = 0;
     this.shaders = 0;
@@ -111,6 +114,17 @@ export const prof = {
       note('shader', '+' + this.shaders + ' program' + (this.shaders > 1 ? 's' : '') + ' compiled (' + programs + ' total): ' + this.made.join(', '), { frame: Math.round(this.work) });
     }
     this.programs = programs;
+    const w = this.span;
+    if (w) {
+      w.frames++;
+      w.worst = Math.max(w.worst, this.gap);
+      w.work += this.work;
+      for (let i = 0; i < this.laps; i++) w.laps.set(this.names[i], (w.laps.get(this.names[i]) || 0) + this.times[i]);
+      w.shaders += this.made.length;
+      if (w.made.length < 4) w.made.push(...this.made.slice(0, 4 - w.made.length));
+      w.tex += this.tex;
+      w.buf += this.buf;
+    }
     if (!this.detail) return;
     this.frames++;
     for (let i = 0; i < this.laps; i++) this.sums.set(this.names[i], (this.sums.get(this.names[i]) || 0) + this.times[i]);
@@ -133,6 +147,12 @@ export const prof = {
   hitchIn(t0, t1) {
     for (let i = this.recent.length - 1; i >= 0; i--) if (this.recent[i].at >= t0 - 8 && this.recent[i].at <= t1 + 8) return this.recent[i];
     return null;
+  },
+  /** The frames since the last call (count, worst gap, summed work, laps, compiles and uploads), then starts a new span. */
+  takeSpan() {
+    const w = this.span;
+    this.span = { at: performance.now(), frames: 0, worst: 0, work: 0, laps: new Map(), shaders: 0, made: [], tex: 0, buf: 0 };
+    return w;
   },
   takeSums() {
     const n = Math.max(1, this.frames);
