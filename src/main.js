@@ -273,7 +273,7 @@ bootGL(renderer);
 const post = new PaintPost(renderer);
 const resizePost = (scale = quality.scale) => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  post.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)), scale);
+  post.setSize(size.x, size.y, scale);
 };
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
 quality.setCap(settings.fpsCap);

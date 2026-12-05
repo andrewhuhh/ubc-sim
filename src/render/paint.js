@@ -419,6 +419,30 @@ export function setReadableGlow(v) {
 
 const QUAD_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
+/**
+ * The scene and glow targets keep their full size and the resolution scale draws into a corner of them (a viewport),
+ * so a scale step never reallocates a target. vs() and vq() map a screen uv to that corner of the scene and glow
+ * targets, clamped half a texel inside it.
+ */
+const VIEW_GLSL = 'uniform vec2 uView, uViewQ, uTexel, uTexelQ;\n' +
+  'vec2 vs( vec2 p ){ return min( clamp( p, 0.0, 1.0 ) * uView, uView - 0.5 * uTexel ); }\n' +
+  'vec2 vq( vec2 p ){ return min( clamp( p, 0.0, 1.0 ) * uViewQ, uViewQ - 0.5 * uTexelQ ); }\n';
+
+/** Wraps the uv of every texture2D( sampler, uv ) read of the named samplers in its view function. */
+function viewed(src, map) {
+  for (const [sampler, fn] of Object.entries(map)) {
+    const head = 'texture2D( ' + sampler + ', ';
+    for (let i = src.indexOf(head); i >= 0; i = src.indexOf(head, i + 1)) {
+      let j = i + head.length, depth = 1;
+      for (; j < src.length && depth; j++) depth += src[j] === '(' ? 1 : src[j] === ')' ? -1 : 0;
+      const arg = src.slice(i + head.length, j - 1).trim();
+      const rep = head + fn + '( ' + arg + ' ) )';
+      src = src.slice(0, i) + rep + src.slice(j);
+    }
+  }
+  return VIEW_GLSL + src;
+}
+
 export class PaintPost {
   constructor(renderer) {
     this.renderer = renderer;
@@ -431,7 +455,9 @@ export class PaintPost {
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: QUALITY.msaa, depthTexture: new THREE.DepthTexture(1, 1) });
     this.a = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
     this.b = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
-    const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
+    this.view = { uView: { value: new THREE.Vector2(1, 1) }, uViewQ: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1, 1) }, uTexelQ: { value: new THREE.Vector2(1, 1) } };
+    this.full = new THREE.Vector2();
+    const pass = (fragmentShader, uniforms, extra = {}, views = {}) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, ...this.view }, vertexShader: QUAD_VERT, fragmentShader: viewed(fragmentShader, views), depthTest: false, depthWrite: false, ...extra });
     this.down = pass(
       'uniform sampler2D tSrc, tDepth; uniform vec2 uPx; varying vec2 vUv;\n' +
       'void main(){ vec3 s = vec3( 0.0 );\n' +
@@ -439,6 +465,8 @@ export class PaintPost {
       '  float z = texture2D( tDepth, vUv - uPx ).r + texture2D( tDepth, vUv + uPx ).r + texture2D( tDepth, vUv + vec2( uPx.x, -uPx.y ) ).r + texture2D( tDepth, vUv - vec2( uPx.x, -uPx.y ) ).r;\n' +
       '  gl_FragColor = vec4( s / 16.0, z * 0.25 ); }',
       { tSrc: { value: null }, tDepth: { value: null }, uPx: { value: new THREE.Vector2() } },
+      {},
+      { tSrc: 'vs', tDepth: 'vs' },
     );
     this.blur = pass(
       'uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;\n' +
@@ -446,6 +474,8 @@ export class PaintPost {
       '  for ( int i = -7; i <= 7; i++ ) { float k = exp( -float( i * i ) / 18.0 ); s += texture2D( tSrc, vUv + uDir * float( i ) * 2.0 ) * k; w += k; }\n' +
       '  gl_FragColor = s / w; }',
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
+      {},
+      { tSrc: 'vq' },
     );
     this.final = pass(
       'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime, uShaft, uGradeSat; uniform vec3 uLift, uGain, uInk, uSunCol, uGrade; uniform vec2 uSunUv; uniform vec2 uPx; varying vec2 vUv;\n' +
@@ -517,6 +547,7 @@ export class PaintPost {
         uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 },
       },
       { toneMapped: true },
+      { tScene: 'vs', tDepth: 'vs', tGlow: 'vq' },
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -525,12 +556,25 @@ export class PaintPost {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
 
-  setSize(w, h, scale = 1) {
+  /** W by H: the full drawing buffer the targets keep; scale: the share of it the scene draws at (a viewport). */
+  setSize(W, H, scale = 1) {
     this.scale = scale;
-    this.scene.setSize(w, h);
-    const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
-    this.a.setSize(qw, qh);
-    this.b.setSize(qw, qh);
+    const QW = Math.max(1, Math.ceil(W / 4)), QH = Math.max(1, Math.ceil(H / 4));
+    if (this.full.x !== W || this.full.y !== H) {
+      this.full.set(W, H);
+      this.scene.setSize(W, H);
+      this.a.setSize(QW, QH);
+      this.b.setSize(QW, QH);
+    }
+    const w = Math.max(1, Math.min(W, Math.round(W * scale))), h = Math.max(1, Math.min(H, Math.round(H * scale)));
+    const qw = Math.max(1, Math.min(QW, Math.round(w / 4))), qh = Math.max(1, Math.min(QH, Math.round(h / 4)));
+    this.scene.viewport.set(0, 0, w, h);
+    for (const t of [this.a, this.b]) t.viewport.set(0, 0, qw, qh);
+    const V = this.view;
+    V.uView.value.set(w / W, h / H);
+    V.uViewQ.value.set(qw / QW, qh / QH);
+    V.uTexel.value.set(1 / W, 1 / H);
+    V.uTexelQ.value.set(1 / QW, 1 / QH);
     this.down.uniforms.uPx.value.set(1 / w, 1 / h);
     this.final.uniforms.uPx.value.set(1 / w, 1 / h);
     this.final.uniforms.uAspect.value = w / h;
@@ -575,7 +619,7 @@ export class PaintPost {
     this.down.uniforms.tSrc.value = this.scene.texture;
     this.down.uniforms.tDepth.value = this.scene.depthTexture;
     this.run(this.down, this.a);
-    const qw = this.a.width, qh = this.a.height;
+    const qw = this.a.viewport.z, qh = this.a.viewport.w;
     this.blur.uniforms.tSrc.value = this.a.texture;
     this.blur.uniforms.uDir.value.set(this.scale / qw, 0);
     this.run(this.blur, this.b);
