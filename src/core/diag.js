@@ -63,6 +63,7 @@ export const prof = {
   programs: -1,
   shaders: 0,
   hiddenAt: -1e9,
+  recent: [],
   detail: false,
   sums: new Map(),
   frames: 0,
@@ -108,8 +109,15 @@ export const prof = {
     const work = Math.round(this.work);
     const data = { gap: Math.round(gap), work, outside: Math.max(0, Math.round(gap - this.work)), top: top.slice(0, 6) };
     if (this.shaders) data.shaders = this.shaders;
+    this.recent.push({ at: this.start, ...data });
+    if (this.recent.length > 32) this.recent.shift();
     const why = top.length ? top.slice(0, 3).map(([n, ms]) => n + ' ' + ms).join(', ') : 'frame ' + work + ' ms';
     note('hitch', Math.round(gap) + ' ms frame: ' + why + (data.shaders ? ', +' + data.shaders + ' shaders' : '') + (data.outside > work ? ', ' + data.outside + ' ms outside the frame (GPU, GC or browser)' : ''), data);
+  },
+  /** The breakdown of the hitch whose frame started within [t0, t1] (performance.now ms), or null. */
+  hitchIn(t0, t1) {
+    for (let i = this.recent.length - 1; i >= 0; i--) if (this.recent[i].at >= t0 - 8 && this.recent[i].at <= t1 + 8) return this.recent[i];
+    return null;
   },
   takeSums() {
     const n = Math.max(1, this.frames);
