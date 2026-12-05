@@ -40,7 +40,7 @@ export class Voice {
     net.on('join', (peer) => { if (this.talking) net.send('talk', 1, peer.id); });
     net.on('leave', (peer) => this.forget(peer.id));
     addEventListener('pagehide', () => this.stop());
-    addEventListener('blur', () => this.release(true));
+    addEventListener('blur', () => this.release());
   }
 
   /** On a call the proximity key always works as hold, so it can't be left open by accident. */
