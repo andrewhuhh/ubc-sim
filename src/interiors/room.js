@@ -3,7 +3,7 @@ import { colliders, ARCH } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
-import { Clip, insetRing } from './clip.js';
+import { Clip, insetRing, crosses } from './clip.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -15,19 +15,82 @@ const WALL_T = 0.2;
 const CLIP_IN = 0.04;
 const UP = new THREE.Vector3(0, 1, 0);
 
+const TINTS = new Map();
+const tint = (color) => {
+  if (color instanceof THREE.Color) return color;
+  let c = TINTS.get(color);
+  if (!c) TINTS.set(color, (c = new THREE.Color(color)));
+  return c;
+};
+
 function colored(geo, color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   if (g.attributes.uv) g.deleteAttribute('uv');
   if (g.attributes.uv1) g.deleteAttribute('uv1');
   const n = g.attributes.position.count, a = new Float32Array(n * 3);
-  const c = color instanceof THREE.Color ? color : new THREE.Color(color);
+  const c = tint(color);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
 
+const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+const UNIT_P = UNIT.attributes.position.array, UNIT_N = UNIT.attributes.normal.array;
+
+/**
+ * A w x h x d box centred at (s, y, t), turned rot about y, as the triangles new BoxGeometry().toNonIndexed() would
+ * give after colored(), rotateY and translate, written straight into arrays. A bare part: merge() only reads its arrays.
+ */
+function boxPart(w, h, d, color, s, y, t, rot) {
+  const P = new Float32Array(UNIT_P.length), N = new Float32Array(UNIT_P.length), C = new Float32Array(UNIT_P.length);
+  const cs = Math.cos(rot), sn = Math.sin(rot), c = tint(color);
+  for (let i = 0; i < P.length; i += 3) {
+    const x = UNIT_P[i] * w, z = UNIT_P[i + 2] * d, nx = UNIT_N[i], nz = UNIT_N[i + 2];
+    P[i] = x * cs + z * sn + s;
+    P[i + 1] = UNIT_P[i + 1] * h + y;
+    P[i + 2] = z * cs - x * sn + t;
+    N[i] = nx * cs + nz * sn;
+    N[i + 1] = UNIT_N[i + 1];
+    N[i + 2] = nz * cs - nx * sn;
+    C[i] = c.r;
+    C[i + 1] = c.g;
+    C[i + 2] = c.b;
+  }
+  return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
+}
+
+/**
+ * A copy of a position/normal/colour geometry (non-indexed), its colours multiplied by color (when given), turned rot
+ * about y and moved to (s, y, t), as clone().rotateY().translate() would leave it. A bare part like boxPart's.
+ */
+export function placedPart(geo, s, y, t, rot = 0, color = null) {
+  const SP = geo.attributes.position.array, SN = geo.attributes.normal.array, SC = geo.attributes.color.array;
+  const P = new Float32Array(SP.length), N = new Float32Array(SP.length), C = new Float32Array(SC);
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  for (let i = 0; i < P.length; i += 3) {
+    const x = SP[i], z = SP[i + 2], nx = SN[i], nz = SN[i + 2];
+    P[i] = x * cs + z * sn + s;
+    P[i + 1] = SP[i + 1] + y;
+    P[i + 2] = z * cs - x * sn + t;
+    N[i] = nx * cs + nz * sn;
+    N[i + 1] = SN[i + 1];
+    N[i + 2] = nz * cs - nx * sn;
+  }
+  if (color) {
+    const c = tint(color);
+    for (let i = 0; i < C.length; i += 3) {
+      C[i] *= c.r;
+      C[i + 1] *= c.g;
+      C[i + 2] *= c.b;
+    }
+  }
+  return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
+}
+
 function merge(list) {
   if (!list.length) return null;
+  const one = list[0];
+  if (list.length === 1 && one.isBufferGeometry && !one.index && Object.keys(one.attributes).length === 3) return one;
   const out = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) {
     const arr = new Float32Array(list.reduce((s, g) => s + g.attributes[name].array.length, 0));
@@ -36,7 +99,6 @@ function merge(list) {
     out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
   }
   for (const g of list) g.dispose();
-  out.computeBoundingSphere();
   return out;
 }
 
@@ -82,7 +144,9 @@ export class Room {
     }
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
+    this.clipRing = insetRing(this.ring, CLIP_IN);
     this.free = new WeakSet();
+    this.held = new WeakSet();
     const doors = entry.doors.map((d) => this.snap(d)).filter(Boolean), open = doors.filter((d) => !entry.walled?.(d));
     if (!open.length && doors.length) open.push(this.freeDoor(doors[0], entry.walled) || doors[0]);
     this.doors = open;
@@ -137,6 +201,33 @@ export class Room {
     return geo;
   }
 
+  /** A box part (see boxPart); one that lies wholly inside the clip is marked so finish() skips cutting it. */
+  boxGeo(w, h, d, color, s, y, t, rot = 0, mat = 'paint') {
+    const geo = boxPart(w, h, d, color, s, y, t, rot);
+    if (y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot)) this.held.add(geo);
+    this.parts[mat].push(geo);
+    return geo;
+  }
+
+  /** Whether the rect centred at (s, t), half sizes a by b turned rot, lies inside the clip ring: corners in, no ring corner inside it, no edge across. */
+  holdsRect(s, t, a, b, rot) {
+    const r = this.clipRing, cs = Math.cos(rot), sn = Math.sin(rot), q = [];
+    for (const [u, v] of [[-a, -b], [a, -b], [a, b], [-a, b]]) {
+      const qs = s + u * cs + v * sn, qt = t + v * cs - u * sn;
+      if (!inRing(r, qs, qt)) return false;
+      q.push(qs, qt);
+    }
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const ds = r[i] - s, dt = r[i + 1] - t, u = ds * cs - dt * sn, v = ds * sn + dt * cs;
+      if (Math.abs(u) <= a && Math.abs(v) <= b) return false;
+      for (let k = 0; k < 8; k += 2) {
+        const m = (k + 2) % 8;
+        if (crosses(r[j], r[j + 1], r[i], r[i + 1], q[k], q[k + 1], q[m], q[m + 1])) return false;
+      }
+    }
+    return true;
+  }
+
   /** Merge a prebuilt geometry (position, normal and colour attributes, like world/furniture.js bake) at (s, y, t). */
   geometry(geo, s, y, t, rot = 0, mat = 'paint') {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone());
@@ -163,7 +254,7 @@ export class Room {
   }
 
   box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false } = {}) {
-    const geo = this.add(new THREE.BoxGeometry(w, h, d), color, s, y + h / 2, t, rot, mat);
+    const geo = this.boxGeo(w, h, d, color, s, y + h / 2, t, rot, mat);
     if (outside) this.free.add(geo);
     if (solid) this.solid(s, t, y, y + h, w, d, rot, ARCH, outside);
   }
@@ -208,7 +299,7 @@ export class Room {
     const piece = (u0, u1, a, b) => {
       if (u1 - u0 < 0.02 || b - a < 0.02) return;
       const um = (u0 + u1) / 2;
-      this.add(new THREE.BoxGeometry(u1 - u0, b - a, thick), color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
+      this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
     };
     const cuts = gaps.map(([u, w]) => [u - w / 2, u + w / 2]).sort((a, b) => a[0] - b[0]);
     let u = -thick / 2;
@@ -220,7 +311,7 @@ export class Room {
           piece(a, b, 0, w0);
           piece(a, b, w1, hh);
           if (glass) {
-            this.add(new THREE.BoxGeometry(b - a, w1 - w0, 0.04), COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
+            this.boxGeo(b - a, w1 - w0, 0.04, COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
             for (let m = a + 1.6; m < b - 0.4; m += 1.6) piece(m - 0.04, m + 0.04, w0, w1);
           }
         } else piece(a, b, 0, hh);
@@ -264,8 +355,8 @@ export class Room {
     for (let k = 0; k < steps; k++) {
       const f = (k + 0.5) / steps, h = ((k + 1) / steps) * (y1 - y0);
       const u = sign > 0 ? (along ? s0 : t0) + f * L : (along ? s1 : t1) - f * L;
-      if (along) this.add(new THREE.BoxGeometry(L / steps + 0.01, h, W), color, u, y0 + h / 2, (t0 + t1) / 2);
-      else this.add(new THREE.BoxGeometry(W, h, L / steps + 0.01), color, (s0 + s1) / 2, y0 + h / 2, u);
+      if (along) this.boxGeo(L / steps + 0.01, h, W, color, u, y0 + h / 2, (t0 + t1) / 2);
+      else this.boxGeo(W, h, L / steps + 0.01, color, (s0 + s1) / 2, y0 + h / 2, u);
     }
     const tilt = Math.atan2((y1 - y0) * sign, L);
     for (const side of [0, 1]) {
@@ -276,8 +367,8 @@ export class Room {
       const posts = Math.max(2, Math.ceil(L / 1.2) + 1);
       for (let k = 0; k < posts; k++) {
         const f = k / (posts - 1), u = (sign > 0 ? (along ? s0 : t0) : (along ? s1 : t1)) + sign * f * L, y = y0 + f * (y1 - y0) + 0.5;
-        if (along) this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, u, y, e);
-        else this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, e, y, u);
+        if (along) this.boxGeo(0.04, 1, 0.04, rail, u, y, e);
+        else this.boxGeo(0.04, 1, 0.04, rail, e, y, u);
       }
     }
     this.ramps.push({ rect, y0, y1, dir });
@@ -398,9 +489,10 @@ export class Room {
       this.parts.paint.push(g);
     }
     for (const [mat, list] of Object.entries(this.parts)) {
-      const kept = merge(list.filter((g) => !this.free.has(g)));
-      const geo = merge([kept && clip.geometry(kept), ...list.filter((g) => this.free.has(g))].filter(Boolean));
+      const kept = merge(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
+      const geo = merge([kept && clip.geometry(kept), ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
       if (!geo) continue;
+      geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, this.materials[mat]);
       m.receiveShadow = mat === 'paint';
       m.castShadow = false;

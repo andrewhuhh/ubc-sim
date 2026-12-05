@@ -27,6 +27,8 @@ const REACH = 1.6;
 /** Plaque size (m) and how big a hung find may be. */
 const PLAQUE = [0.36, 0.44], FIT = 0.34;
 const FRAME = '#c8a57a';
+/** The entrance frame and canopy on the facade. */
+const FRAME_OUT = '#e8e4da', CANOPY = '#002145';
 /** Indoors gets no sky light from above, so the room carries a little of its own: the ceiling lights, without a real light. */
 const ROOM_GLOW = '#3a3832';
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
@@ -46,6 +48,13 @@ function placeOf(unit, physics) {
 
 /** Unit-local (s, t) to world [x, z]. */
 const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t, pl.G.z + pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t];
+
+/** Whether a world point stands inside the room itself (not the hall, and not outside its walls). */
+function inRoom(pl, p) {
+  const dx = p.x - pl.G.x, dz = p.z - pl.G.z, [W, D, H] = pl.P.size;
+  const s = W / 2 + dx * pl.r.x + dz * pl.r.z, t = -(dx * pl.n.x + dz * pl.n.z);
+  return s > 0 && s < W && t > 0 && t < D && p.y > pl.y - 0.5 && p.y < pl.y + H;
+}
 
 /** The room's boxes: the plan's furniture plus the floor, ceiling, walls (gaps at both doors) and the hooks' plaques. */
 function boxes(P, wall = P.wall) {
@@ -67,7 +76,7 @@ const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price
 const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
 export class Units {
-  /** ctx: { scene, player, physics, toast, model(item) returning an Object3D } */
+  /** ctx: { scene, player, physics, interiors, toast, model(item) returning an Object3D } */
   constructor(ctx) {
     this.ctx = ctx;
     this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
@@ -115,9 +124,20 @@ export class Units {
     const hung = new THREE.Group();
     group.add(hung);
     this.ctx.scene.add(group);
+    const front = new THREE.Group(), [fs, fw] = pl.P.door, ex = fs - pl.P.size[0] / 2, ft = HALL + 0.06;
+    front.position.copy(group.position);
+    front.rotation.y = pl.yaw;
+    const frame = new THREE.Mesh(merge([
+      [new THREE.BoxGeometry(0.14, 2.4, 0.2).translate(ex - fw / 2 - 0.07, 1.2, ft), FRAME_OUT], [new THREE.BoxGeometry(0.14, 2.4, 0.2).translate(ex + fw / 2 + 0.07, 1.2, ft), FRAME_OUT],
+      [new THREE.BoxGeometry(fw + 0.28, 0.16, 0.2).translate(ex, 2.32, ft), FRAME_OUT], [new THREE.BoxGeometry(fw + 0.9, 0.12, 0.9).translate(ex, 2.5, ft + 0.35), CANOPY], [new THREE.BoxGeometry(fw + 0.92, 0.04, 0.04).translate(ex, 2.46, ft + 0.8), '#f2a900'],
+    ]), this.material);
+    const panel = new THREE.Mesh(merge([[new THREE.BoxGeometry(fw, 2.24, 0.04).translate(ex, 1.12, ft - 0.04), '#26313a'], [new THREE.BoxGeometry(0.04, 0.3, 0.05).translate(ex + fw / 2 - 0.12, 1.05, ft), '#9aa0a6']]), this.material);
+    front.add(frame, panel);
+    this.ctx.scene.add(front);
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     const lamp = addEmitter({ x: lx, y: pl.y + ly + 0.15, z: lz, color: '#ffd9a0', power: 0.6, range: 6, floor: pl.y, pool: 2.5, rank: 1.2 });
-    const b = { unit, pl, group, mesh, leaf, hung, cg, lamp, paint, door: null, open: 0 };
+    const b = { unit, pl, group, mesh, leaf, hung, cg, lamp, paint, front, panel, door: null, open: 0, inside: null };
+    this.reveal(b);
     this.built.set(unit.id, b);
     this.dressOne(b);
     return b;
@@ -148,10 +168,14 @@ export class Units {
 
   drop(b) {
     if (b.pl.rec) b.pl.rec.open = false;
+    this.ctx.interiors?.cut(b.cg, null);
     b.lamp.remove();
     colliders.remove(b.cg);
     colliders.remove(b.cg + ':door');
     b.group.removeFromParent();
+    b.front.removeFromParent();
+    for (const m of b.front.children) m.geometry.dispose();
+    this.ctx.interiors?.cut(b.cg, null);
     b.mesh.geometry.dispose();
     b.leaf.geometry.dispose();
     this.clearHung(b);
@@ -210,7 +234,7 @@ export class Units {
   target(hint, actions) {
     const h = this.home, b = h?.unit && this.built.get(h.unit);
     this.atLocker = false;
-    if (!b || !keyLive(h, now())) return null;
+    if (!b || !keyLive(h, now()) || !inRoom(b.pl, this.ctx.player.pos)) return null;
     const P = this.ctx.player.pos, out = [];
     const [ls, lt, lf] = b.pl.P.locker, [lx, lz] = world(b.pl, ls, lf + 0.4);
     const [bs, bt] = b.pl.P.bed, [bx, bz] = world(b.pl, bs, bt);
@@ -238,6 +262,24 @@ export class Units {
     this.ctx.toast?.(id ? 'You\'ll wake up here' : 'You\'ll wake up where you leave off', 2000);
   }
 
+  /**
+   * The room shows only while the player is in it, its hall or just outside its door, so it is never seen through the
+   * building's windows; then the facade opens at the door (a shell cut) in place of the closed glass panel.
+   */
+  reveal(b) {
+    const pl = b.pl, p = this.ctx.player.pos, [W, D] = pl.P.size, dx = p.x - pl.G.x, dz = p.z - pl.G.z;
+    const s = W / 2 + dx * pl.r.x + dz * pl.r.z, t = -(dx * pl.n.x + dz * pl.n.z);
+    const near = s > -1.5 && s < W + 1.5 && t > -HALL - 5 && t < D + 0.5 && p.y < pl.y + 4;
+    if (near === b.inside) return;
+    b.inside = near;
+    b.group.visible = near;
+    b.panel.visible = !near;
+    b.lamp.on = near ? 1 : 0;
+    if (!pl.rec) return;
+    const [ds, dw] = pl.P.door, [cx, cz] = world(pl, ds, -HALL);
+    this.ctx.interiors?.cut(b.cg, near ? { x: cx, y: pl.y + 1.1, z: cz, ux: pl.r.x, uz: pl.r.z, hs: dw / 2 + 0.05, hy: 1.12, ht: 0.8 } : null);
+  }
+
   update(dt) {
     const P = this.ctx.player.pos;
     for (const unit of UNITS) {
@@ -245,6 +287,7 @@ export class Units {
       if (!b && d < NEAR) this.build(unit);
       else if (b && d > LEAVE) this.drop(b);
     }
+    for (const b of this.built.values()) this.reveal(b);
     this.doors(dt);
   }
 }
