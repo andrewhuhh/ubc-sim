@@ -1,4 +1,5 @@
-import { SESSION_COOKIE, BAN } from '../src/net/protocol.js';
+import { SESSION_COOKIE, DEVICE_COOKIE, BAN } from '../src/net/protocol.js';
+import { SAFE_ASNS } from './modconfig.js';
 import { renameAt } from './names.js';
 import { getCookie, randomToken, sha256, HttpError, json } from './http.js';
 
@@ -7,6 +8,27 @@ export const ROTATE_GRACE = 60 * 1000;
 
 export const sessionCookie = (token) =>
   SESSION_COOKIE + '=' + token + '; Path=/api; Max-Age=' + SESSION_TTL / 1000 + '; HttpOnly; Secure; SameSite=Lax';
+
+export const deviceCookie = (id) =>
+  DEVICE_COOKIE + '=' + id + '; Path=/api; Max-Age=' + SESSION_TTL / 1000 + '; HttpOnly; Secure; SameSite=Lax';
+
+const DEVICE_ID = /^[\w-]{16,64}$/;
+
+/** The browser's device ids: its DEVICE_COOKIE and the X-Device header (its localStorage copy), each when well formed. */
+export function deviceIds(request) {
+  const ids = [getCookie(request, DEVICE_COOKIE), request.headers.get('X-Device')].filter((d) => d && DEVICE_ID.test(d));
+  return [...new Set(ids)];
+}
+
+/** An active ban on any of these device ids, or null: every session from that device is refused. */
+export const deviceBan = (env, ids, now = Date.now()) =>
+  ids.length ? env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE device IN (" + ids.map(() => '?').join(', ') + ") AND kind = 'ban' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(...ids, now).first() : null;
+
+/** The request's network (Cloudflare's ASN), or null. */
+export const requestAsn = (request) => Number(request.cf?.asn) || null;
+
+/** Whether a ban may IP-block an address on this network: never a shared one (server/modconfig.js). */
+export const ipBlockable = (asn) => !SAFE_ASNS.has(asn);
 
 /** POST /api/auth/logout: ends this browser's session and clears its cookie. The next POST /api/session starts a new guest. */
 export async function logout(request, env) {
@@ -48,7 +70,7 @@ export const banInfo = (row) => ({ until: row.expires_at ?? null, reason: row.re
 export const activeBan = (env, accountId, now = Date.now()) =>
   env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND kind = 'ban' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(accountId, now).first();
 
-/** An active ban issued within BAN.ipDays from this IP hash, or null: a new guest from it is refused. */
+/** An active ban issued within BAN.ipDays from this IP hash, or null: a new guest from it is refused, nobody else. */
 export const ipBan = (env, hash, now = Date.now()) =>
   hash ? env.DB.prepare("SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND kind = 'ban' AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
 
@@ -58,11 +80,14 @@ export async function ipHash(env, request) {
   return ip && salt ? sha256(salt + '|' + ip) : null;
 }
 
-/** Issues a fresh token for the account from IP hash `ip`, retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value. */
-export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null) {
+/**
+ * Issues a fresh token for the account from IP hash `ip` on network `asn` and device `device`, retires `replaces` (a
+ * token hash) and sweeps dead rows. Returns the Set-Cookie value.
+ */
+export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null, { device = null, asn = null } = {}) {
   const token = randomToken();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash) VALUES (?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip),
+    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash, device, asn) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip, device, asn),
     env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ? AND replaced_at IS NULL').bind(now, replaces),
     env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (expires_at <= ? OR replaced_at < ?)').bind(accountId, now, now - ROTATE_GRACE),
   ]);

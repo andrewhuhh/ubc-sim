@@ -158,7 +158,9 @@ export function connect() {
 async function open() {
   try {
     await consumeLink();
-    const r = await call('POST', '/session');
+    const device = store.get('device', null);
+    const r = await call('POST', '/session', undefined, typeof device === 'string' ? { 'X-Device': device } : {});
+    if (typeof r.data?.device === 'string') store.set('device', r.data.device);
     if (r.status === 403 && r.data?.error === 'banned') {
       account.banned = r.data.ban || {};
       return null;

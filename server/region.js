@@ -273,7 +273,8 @@ export class Region extends DurableObject {
         for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, out);
       } else this.fanout(c, JSON.stringify([c.tid, msg]));
     } else if (kind === 'v') {
-      if (target && c.pos && target.pos && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
+      const now = Date.now();
+      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
     }
   }
 
@@ -844,12 +845,20 @@ export class Region extends DurableObject {
     for (const o of this.conns.values()) if (o.hello) this.send(o, out);
   }
 
-  /** RPC from the Worker (server/bans.js): mutes (until ms, -1 permanent) or unmutes (0) the account's room and party chat here. */
+  /**
+   * RPC from the Worker (server/bans.js): mutes (until ms, -1 permanent) or unmutes (0) the account's room chat, party
+   * chat and voice here. A mute also hangs up its proximity voice ({ x: 1 } to everyone else, who drop the call) and
+   * takes its seat in the party call.
+   */
   mute(account, until) {
     for (const c of this.conns.values()) {
       if (c.account !== account) continue;
       c.mute = until;
       try { c.ws.serializeAttachment({ ...c.ws.deserializeAttachment(), mute: until }); } catch {}
+      if (!until) continue;
+      const bye = JSON.stringify([c.tid, ['v', { x: 1 }]]);
+      for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, bye);
+      this.parties.unseat(c);
     }
   }
 

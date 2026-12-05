@@ -57,9 +57,9 @@ export async function raceSocket(request, env) {
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
 export async function presenceSocket(request, env) {
   const url = upgrade(request);
-  const { accountId } = await requireSession(env, request);
+  const { accountId, mute } = await requireSession(env, request);
   const code = await ensureCode(env, accountId);
-  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code } }));
+  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Mute': String(mute) } }));
 }
 
 /**
