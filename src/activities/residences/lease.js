@@ -115,7 +115,7 @@ export class LeaseSheet {
     }
     const moving = h.unit && !mine ? '<p class="ls-note">' + (h.own ? 'Sell your ' + esc(UNIT[h.unit].name) + ' first' : tight ? 'Your locker won\'t fit here' : 'Ends your ' + esc(UNIT[h.unit].name) + ' lease') + '</p>' : '';
     const sign = this.signed || (mine && keyOpens()) ? hand(account.name || 'Resident', 'sig') : '';
-    return band('UBC Student Housing', u.building) + '<h1>' + esc(u.name) + '</h1><p class="fg-kind">' + (buy ? 'For sale' : 'For rent') + '</p>'
+    return band(u.office || 'UBC Student Housing', u.building) + '<h1>' + esc(u.name) + '</h1><p class="fg-kind">' + (buy ? 'For sale' : 'For rent') + '</p>'
       + '<dl class="fg-form">' + row(buy ? 'Price' : 'Rent', money(buy ? homePrice(u.id) : rentOf(u.id)) + (buy ? '' : ' a week')) + row('Locker', u.locker + ' items') + row('Display', u.hooks + ' hooks')
       + (mine ? row('Status', this.status(u)) : '') + row('Signed', sign) + '</dl>' + moving + '<div class="ls-actions">' + (actions || hand('Paid ' + HOME.ahead + ' weeks ahead', 'pencil')) + '</div>';
   }
