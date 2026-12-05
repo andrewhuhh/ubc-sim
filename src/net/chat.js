@@ -4,6 +4,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { CHAT, safeText } from './protocol.js';
 import { hasSlur, slurEvasion } from './chatfilter.js';
+import { serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -39,6 +40,13 @@ function hue(id) {
   return 'hsl(' + h + ', 75%, 74%)';
 }
 
+/** What a muted player is told when a line is refused: until is the mute's end in server ms, -1 when permanent. */
+function mutedLine(until) {
+  const min = Math.ceil((Number(until) - serverNow()) / 60000);
+  if (!(until > 0) || !(min > 0)) return "You're muted";
+  return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
+}
+
 export class Chat {
   constructor({ net, players, safety, enabled, name, onClose }) {
     this.net = net;
@@ -67,6 +75,7 @@ export class Chat {
     this.input.addEventListener('blur', () => this.close());
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });

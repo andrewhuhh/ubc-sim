@@ -29,6 +29,7 @@ export class PartyHud {
     });
     party.listen('note', (why, code) => {
       if (why === 'unsent') return chat.system('Message not sent');
+      if (why === 'muted') return chat.system("You're muted");
       if (why === 'sent') return ctx.toast('Invite sent', 1400);
       const name = this.names.get(code) || party.peerOf(code)?.name || 'They';
       if (NOTES[why]) ctx.toast(NOTES[why](name), 2000);

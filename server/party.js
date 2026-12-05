@@ -8,7 +8,7 @@
 //
 // To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]], you } (id null when not in a
 // party; you is the receiving tab's tid), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
-// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent'), { t: 'say', from: [code, name], text } and
+// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent', 'muted'), { t: 'say', from: [code, name], text } and
 // { t: 'sig', from: tid, s } and { t: 'ping', from: code, p: [x, y, z], k: type }.
 import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
@@ -240,6 +240,7 @@ export class Parties {
   say(c, p, text, now) {
     if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
+    if (c.mute === -1 || c.mute > now) return this.note(c, 'muted');
     if (hasSlur(text)) {
       const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
       if (logged) this.host.ctx.waitUntil?.(logged);

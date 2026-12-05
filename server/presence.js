@@ -209,11 +209,17 @@ export class Presence extends DurableObject {
    */
   ban(id) {
     const a = this.accts.get(id);
-    const room = a?.room ?? null;
+    const seen = this.where(id);
     for (const ws of [...(a?.conns || [])]) {
       try { ws.close(BAN.kick, 'banned'); } catch {}
       this.drop(ws);
     }
+    return seen;
+  }
+
+  /** RPC from the Worker (server/bans.js): the room the account was last in and every room any player is in now. */
+  where(id) {
+    const room = this.accts.get(id)?.room ?? null;
     const rooms = new Set();
     for (const o of this.accts.values()) if (o.room) rooms.add(o.room);
     return { room, rooms: [...rooms] };
