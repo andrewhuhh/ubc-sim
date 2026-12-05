@@ -2,6 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
+import { liftBan } from '../bans.js';
 import { SESSION_COOKIE, RT, CHAT, regionName } from '../../src/net/protocol.js';
 import { hasSlur, maskProfanity } from '../../src/net/chatfilter.js';
 
@@ -137,6 +138,7 @@ describe('direct messages', () => {
     expect(r.status).toBe(422);
     expect(r.data.error).toBe('not_sent');
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE from_id = ?').bind(a.id).first('n')).toBe(0);
+    await liftBan(env, a.id);
     expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'what the fuck' } })).status).toBe(201);
   });
 });
