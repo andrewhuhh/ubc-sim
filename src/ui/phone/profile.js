@@ -1,6 +1,6 @@
 // A player's profile, the one place every player action lives: opened by E on a player in the world and from a row in
 // Near me or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
-// track and map for friends, their records (a friend also sees their wallet and best coin flip, from GET /api/player),
+// track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player),
 // a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
 // Other systems add buttons to the action row with addAction. Hidden from the home screen.
 import { ICONS } from './icons.js';
@@ -47,6 +47,8 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       '<small class="pf-note">' + esc(note || 'You have ' + money(balance())) + '</small></div>';
     const recs = !card ? [] : [
       friend && Number.isFinite(card.wallet) ? ['Wallet', money(card.wallet)] : null,
+      friend && Number.isFinite(card.worth) ? ['Net worth', money(card.worth)] : null,
+      card.peak > 0 ? ['Highest net worth', money(card.peak)] : null,
       friend && card.flip > 0 ? ['Best coin flip', '+' + money(card.flip)] : null,
       ...(card.races || []).map(([route, ms]) => [COURSES.find((c) => c.id === route)?.name, lapClock(ms)]),
       ...(card.fish || []).map(([zone, kind, item, kg, shiny]) => [(RECORD[kind] || '') + ' · ' + (ZONES[zone]?.name || ''), (shiny ? 'Shiny ' : '') + (FISH[item]?.name || '') + ', ' + fmtKg(kg)]),
