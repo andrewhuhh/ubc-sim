@@ -14,6 +14,7 @@ import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminOffences } from './offences.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -106,6 +107,7 @@ const ROUTES = {
   'POST /api/admin/bans': adminBan,
   'GET /api/admin/players': adminPlayers,
   'GET /api/admin/reports': adminReports,
+  'GET /api/admin/offences': adminOffences,
 };
 
 export async function handleApi(request, env) {
