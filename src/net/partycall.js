@@ -6,6 +6,7 @@
 // play without position at the voice volume, and a member who is also near you is muted on the proximity path so you
 // don't hear them twice.
 import { RT } from './protocol.js';
+import { watchPeer } from './rtcwatch.js';
 
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const LEVEL_EVERY = 100;
@@ -76,6 +77,13 @@ export class PartyCall {
     return false;
   }
 
+  /** A caller's connection, by friend code: 'live', 'lost' (reconnecting), 'new' (connecting) or null when not on the call. */
+  linkState(code) {
+    if (!this.on) return null;
+    for (const l of this.links.values()) if (l.code === code) return l.watch?.state || 'new';
+    return null;
+  }
+
   /** Talking, by friend code: a caller whose audio is above TALK_LEVEL, or you while your mic is open on the call. */
   talking(code) {
     if (!this.on) return false;
@@ -87,7 +95,7 @@ export class PartyCall {
   /** Matches the peer connections to the seats the region lists, and leaves when this tab lost its seat. */
   sync() {
     const { party, voice } = this.ctx;
-    if (this.want && !party.id) this.want = false;
+    if (this.want && !party.id && party.ready) this.want = false;
     if (!this.on) {
       if (this.links.size || this.held) this.teardown();
       return this.ctx.changed();
@@ -108,7 +116,7 @@ export class PartyCall {
   }
 
   async link(tid, code) {
-    const l = { tid, code, pc: null, making: false, ignore: false, play: null, loud: 0 };
+    const l = { tid, code, pc: null, making: false, ignore: false, play: null, loud: 0, watch: null };
     this.links.set(tid, l);
     const servers = await this.servers();
     if (this.links.get(tid) !== l) return;
@@ -125,6 +133,7 @@ export class PartyCall {
       }
     };
     pc.ontrack = ({ track, streams }) => this.hear(l, streams[0] || new MediaStream([track]));
+    l.watch = watchPeer(pc, () => this.ctx.changed(), { beat: true });
     if (voice.line) pc.addTrack(voice.line, voice.lineStream);
     for (const s of l.early ?? []) await this.signal(tid, s);
   }
@@ -182,6 +191,7 @@ export class PartyCall {
     if (!l) return;
     this.links.delete(tid);
     this.unplay(l);
+    l.watch?.stop();
     l.pc?.close();
   }
 

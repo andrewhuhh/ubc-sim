@@ -47,20 +47,37 @@ export const chunkFile = (kind, builder, key) => {
   return f ? chunkPath(f) : null;
 };
 
-/** Fetch and decode one chunk: [{ name, index, attrs, sizes }]. */
+/**
+ * Decode one chunk from Cache Storage: [{ name, index, attrs, sizes }], or null when this device hasn't fetched it yet
+ * (the caller builds it here). Like the trees, chunks never add to the boot downloads: pruneChunks fetches them after
+ * ready for the next visit.
+ */
 export async function loadChunk(file) {
-  const res = await cachedFetch(releaseUrl(file));
-  if (!res.ok) throw new Error(file + ' ' + res.status);
+  const res = await cachedOnly(releaseUrl(file));
+  if (!res?.ok) return null;
   const bytes = await res.arrayBuffer();
   return offThread('chunk', () => decodeChunk(bytes), bytes);
 }
 
-/** Drop cached chunks this release no longer lists (any tier), and fetch this tier's baked trees for the next visit. */
-export function pruneChunks() {
+const FETCHES = 4;
+
+const filesOf = (tier) => {
+  const out = [];
+  for (const kind of Object.values(tier)) if (kind && typeof kind === 'object') for (const b of Object.values(kind)) out.push(...Object.values(b));
+  if (tier.trees) out.push(tier.trees);
+  return out.map((f) => releaseUrl(chunkPath(f)));
+};
+
+/** Drop cached chunks this release no longer lists (any tier), then fetch this tier's chunks and trees for the next visit, the ground first, FETCHES at a time. */
+export async function pruneChunks() {
   if (!all) return;
-  if (index?.trees && !trees) cachedFetch(releaseUrl(chunkPath(index.trees))).catch(() => {});
   const keep = new Set();
-  for (const tier of Object.values(all.tiers || {})) for (const kind of Object.values(tier)) if (kind && typeof kind === 'object') for (const b of Object.values(kind)) for (const f of Object.values(b)) keep.add(new URL(releaseUrl(chunkPath(f)), location.href).pathname);
-  for (const tier of Object.values(all.tiers || {})) if (tier.trees) keep.add(new URL(releaseUrl(chunkPath(tier.trees)), location.href).pathname);
-  prune(keep);
+  for (const tier of Object.values(all.tiers || {})) for (const url of filesOf(tier)) keep.add(new URL(url, location.href).pathname);
+  await prune(keep);
+  if (!index) return;
+  const todo = filesOf({ ground: index.ground, ...index });
+  const lane = async () => {
+    for (let url; (url = todo.shift());) if (!(await cachedOnly(url))) await cachedFetch(url).then((r) => r.arrayBuffer(), () => {});
+  };
+  await Promise.all(Array.from({ length: FETCHES }, lane));
 }

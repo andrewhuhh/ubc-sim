@@ -3,6 +3,7 @@
 // over WebRTC, signalled through the server only between players it says are within range.
 import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
 import { account, onAccount, kicked } from './account.js';
+import { watchPeer } from './rtcwatch.js';
 
 const PING_EVERY = 30000;
 const PING = 'ping', PONG = 'pong';
@@ -23,6 +24,7 @@ export function relayTransport(room, h) {
   }
 
   function hangUp(tid) {
+    calls.get(tid)?.watch.stop();
     calls.get(tid)?.pc.close();
     calls.delete(tid);
   }
@@ -32,7 +34,7 @@ export function relayTransport(room, h) {
     let c = calls.get(tid);
     if (c) return c;
     const pc = new RTCPeerConnection({ iceServers: servers });
-    c = { pc, making: false, ignore: false, senders: new Map() };
+    c = { pc, making: false, ignore: false, senders: new Map(), watch: watchPeer(pc) };
     calls.set(tid, c);
     pc.onicecandidate = ({ candidate }) => { if (candidate) sendText([tid, ['v', { c: candidate.toJSON() }]]); };
     pc.onnegotiationneeded = async () => {
