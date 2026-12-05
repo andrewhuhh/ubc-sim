@@ -25,6 +25,7 @@ const ICONS = {
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
   camera: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
+  voice: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   ping: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
   kick: svg('<circle cx="12" cy="12" r="8"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9zM12 4v4.5M15.3 10.9l4.3-1.4M14 14.8l2.7 3.6M10 14.8l-2.7 3.6M8.7 10.9l-4.3-1.4"/>'),
 };
@@ -53,6 +54,7 @@ export class TouchControls {
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
       '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping'), '</div>',
+      btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -96,7 +98,7 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
+      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
@@ -151,7 +153,7 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping' };
+    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice' };
     const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {

@@ -44,6 +44,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-sling { right: 94px; bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
 .t-sling svg { width: calc(var(--ui-s5) + var(--ui-s0)); height: calc(var(--ui-s5) + var(--ui-s0)); }
 .t-trick { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
+.t-voice { left: calc(var(--sl) + var(--ui-s3)); bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s1) + var(--ui-s0)); }
 .t-crouch { right: 98px; bottom: 76px; width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 #touch.pb .t-pb { display: grid; }
 #touch.pb .t-jump { right: var(--ui-s3); bottom: 104px; width: 58px; height: 58px; }
@@ -101,7 +102,7 @@ body.touch #players { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); }
 body.touch #fps { top: auto; bottom: var(--ui-s1); left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: var(--ui-t-xs); }
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
-body.touch.held-open #touch .t-top, body.touch.phone-up #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
+body.touch.held-open #touch :is(.t-top, .t-voice), body.touch.phone-up #touch :is(.t-top, .t-voice), body.touch.book-open #touch :is(.t-top, .t-voice) { visibility: hidden; }
 body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visibility: hidden; }
 @media (min-width: 601px) {
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + var(--ui-s4)); }
