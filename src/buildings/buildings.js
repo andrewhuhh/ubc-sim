@@ -15,6 +15,8 @@ import { heightAt, baseOf, GROUND, PLINTH as FOOTING } from '../world/terrain.js
 import { planStorefronts } from './storefronts.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
+import { STYLES, drawFacades } from './facadeatlas.js';
+import { bakedFacades } from '../world/chunks.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -33,7 +35,6 @@ const NEAR_COLORS = { gothic: '#b9b5ad', timber: '#b88a57', glass: '#dfe3e4' };
 const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
 const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
 const SHINGLES = ['#7d6b5e', '#6f7478', '#8b6552', '#62707a', '#867f74', '#6a7466', '#93806c'].map((c) => new THREE.Color(c));
-const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
 const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
 const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
 const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
@@ -102,138 +103,6 @@ function osmColor(v) {
   return c;
 }
 
-function facadeTextures(style) {
-  const S = 512, N = 8, c = S / N;
-  const make = () => {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    return [cv, cv.getContext('2d')];
-  };
-  const [baseCv, base] = make();
-  const [litCv, lit] = make();
-  const r = rng(style.length * 977 + 3);
-  const warm = () => ['#ffd58c', '#ffe2a8', '#fff1d0', '#ffc878', '#d6e6ff'][Math.floor(r() * 5)];
-  const light = (x, y, w, h, p = 0.4) => {
-    if (r() >= p) return;
-    lit.fillStyle = warm();
-    lit.globalAlpha = 0.6 + r() * 0.4;
-    lit.fillRect(x, y, w, h);
-    lit.globalAlpha = 1;
-  };
-  const glassFill = (x, y, w, h, top, bottom) => {
-    const g = base.createLinearGradient(x, y, x + w * 0.4, y + h);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bottom);
-    base.fillStyle = g;
-    base.fillRect(x, y, w, h);
-  };
-  base.fillStyle = '#ffffff';
-  base.fillRect(0, 0, S, S);
-  lit.fillStyle = '#000000';
-  lit.fillRect(0, 0, S, S);
-
-  if (style === 'standard' || style === 'house') {
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const x = i * c + 8, y = j * c + 12, w = c - 16, h = c - 26;
-      base.fillStyle = '#eeeeee';
-      base.fillRect(x - 2, y - 2, w + 4, h + 4);
-      glassFill(x, y, w, h, '#6d8294', '#43535f');
-      base.fillStyle = 'rgba(255,255,255,0.18)';
-      base.fillRect(x + w / 2 - 1, y, 2, h);
-      light(x, y, w, h, 0.42);
-    }
-  } else if (style === 'modern') {
-    for (let j = 0; j < N; j++) {
-      const y = j * c + 18, h = 26;
-      glassFill(0, y, S, h, '#687e91', '#3d4c59');
-      for (let k = 0; k < N * 2; k++) {
-        base.fillStyle = '#e4e4e2';
-        base.fillRect(k * (c / 2), y, 3, h);
-        light(k * (c / 2) + 3, y, c / 2 - 3, h, 0.38);
-      }
-      base.fillStyle = 'rgba(0,0,0,0.08)';
-      base.fillRect(0, y + h, S, 3);
-    }
-  } else if (style === 'glass') {
-    for (let i = 0; i < N * 2; i++) for (let j = 0; j < N; j++) {
-      const x = i * (c / 2), y = j * c, w = c / 2, h = c;
-      const t = r() * 0.08;
-      glassFill(x, y, w, h, 'rgb(' + Math.round(104 + t * 200) + ',146,156)', '#34566a');
-      light(x + 2, y + 8, w - 4, h - 10, 0.36);
-    }
-    base.fillStyle = 'rgba(255,255,255,0.12)';
-    for (let k = 0; k < 9; k++) {
-      const x0 = r() * S;
-      base.beginPath();
-      base.moveTo(x0, 0);
-      base.lineTo(x0 + 26, 0);
-      base.lineTo(x0 - 90, S);
-      base.lineTo(x0 - 116, S);
-      base.fill();
-    }
-    base.fillStyle = '#d7dcdf';
-    for (let i = 0; i <= N * 2; i++) base.fillRect(i * (c / 2) - 1.5, 0, 3, S);
-    for (let j = 0; j < N; j++) {
-      base.fillStyle = '#2d3a44';
-      base.fillRect(0, j * c, S, 7);
-      base.fillStyle = '#d7dcdf';
-      base.fillRect(0, j * c + 7, S, 2);
-    }
-  } else if (style === 'gothic') {
-    base.fillStyle = '#a9a69f';
-    base.fillRect(0, 0, S, S);
-    for (let y = 0, row = 0; y < S; y += 8, row++) {
-      for (let x = (row % 2) * 9 - 9; x < S; x += 18) {
-        const v = 166 + Math.floor(r() * 40);
-        base.fillStyle = 'rgb(' + v + ',' + (v - 1) + ',' + (v - 5) + ')';
-        base.fillRect(x + 1, y + 1, 16, 6);
-      }
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const cx = i * c + c / 2, top = j * c + 10, bottom = j * c + 52, w = 16;
-      base.fillStyle = '#b9b2a4';
-      base.fillRect(cx - w / 2 - 3, bottom, w + 6, 3);
-      base.beginPath();
-      base.moveTo(cx - w / 2, bottom);
-      base.lineTo(cx - w / 2, top + 10);
-      base.quadraticCurveTo(cx - w / 2, top, cx, top - 3);
-      base.quadraticCurveTo(cx + w / 2, top, cx + w / 2, top + 10);
-      base.lineTo(cx + w / 2, bottom);
-      base.closePath();
-      base.fillStyle = '#2f363e';
-      base.fill();
-      base.fillStyle = '#cfc8ba';
-      base.fillRect(cx - 1, top + 4, 2, bottom - top - 4);
-      base.fillRect(cx - w / 2, top + 22, w, 2);
-      if (r() < 0.38) {
-        lit.fillStyle = warm();
-        lit.globalAlpha = 0.6 + r() * 0.4;
-        lit.fillRect(cx - w / 2, top + 4, w, bottom - top - 4);
-        lit.globalAlpha = 1;
-      }
-    }
-  } else if (style === 'timber') {
-    base.fillStyle = '#c99c64';
-    base.fillRect(0, 0, S, S);
-    for (let k = 0; k < 260; k++) {
-      base.fillStyle = r() < 0.5 ? 'rgba(120,80,40,0.18)' : 'rgba(255,230,190,0.16)';
-      base.fillRect(r() * S, 0, 1 + r() * 2, S);
-    }
-    for (let j = 0; j <= N; j++) {
-      base.fillStyle = 'rgba(80,55,30,0.35)';
-      base.fillRect(0, j * c, S, 2);
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const x = i * c + c / 2 - 10, y = j * c + 5;
-      base.fillStyle = '#1f2429';
-      base.fillRect(x, y, 20, c - 9);
-      base.fillStyle = '#3a4048';
-      base.fillRect(x + 9, y, 2, c - 9);
-      light(x, y, 20, c - 9, 0.4);
-    }
-  }
-  return { map: baseCv, lit: litCv };
-}
 
 
 const FAR_FACADE_VERT = 'attribute float aStyle;\nflat varying float vFarStyle;\nvarying vec2 vFarUv;';
@@ -243,14 +112,9 @@ const FAR_FACADE_FRAG = 'uniform sampler2DArray uFacade;\nuniform sampler2DArray
  * One material for the whole far shell: every facade style is a layer of a texture array picked by the vertex's
  * `aStyle` (its index in STYLES; the last layer is plain white for roofs), so a tile of the shell is a single draw.
  */
-function farFacadeMaterial(maps, lits, aniso) {
-  const S = maps[0].width, n = maps.length + 1, row = S * 4, glass = STYLES.indexOf('glass') + '.0', roof = maps.length + '.0';
-  const pack = (canvases, blank) => {
-    const data = new Uint8Array(S * S * 4 * n).fill(blank);
-    canvases.forEach((cv, i) => {
-      const px = cv.getContext('2d').getImageData(0, 0, S, S).data;
-      for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
-    });
+function farFacadeMaterial({ S, n, maps, lits }, aniso) {
+  const glass = STYLES.indexOf('glass') + '.0', roof = n - 1 + '.0';
+  const pack = (data) => {
     const t = new THREE.DataArrayTexture(data, S, S, n);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;
@@ -261,7 +125,7 @@ function farFacadeMaterial(maps, lits, aniso) {
     t.needsUpdate = true;
     return t;
   };
-  const uFacade = { value: pack(maps, 255) }, uFacadeLit = { value: pack(lits, 0) };
+  const uFacade = { value: pack(maps) }, uFacadeLit = { value: pack(lits) };
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.82 }), { far: true });
   const paint = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -972,8 +836,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   const cut = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
   const depth = withCut(new THREE.MeshDepthMaterial(), cut, 'far-building-depth');
   const far = [];
-  const faces = STYLES.map((s) => facadeTextures(s));
-  const farMat = withCut(farFacadeMaterial(faces.map((f) => f.map), faces.map((f) => f.lit), aniso), cut, 'paint-far-building');
+  const farMat = withCut(farFacadeMaterial(bakedFacades() || drawFacades(), aniso), cut, 'paint-far-building');
   const roofs = Rf.arrays(), count = (a) => a.position.length / 3;
   const parts = [...STYLES.map((s) => Wf[s].arrays()), { ...roofs, uv: new Float32Array(count(roofs) * 2) }];
   parts.forEach((p, i) => { p.aStyle = new Float32Array(count(p)).fill(i); });
