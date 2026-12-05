@@ -7,7 +7,7 @@ import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
-import { status } from './people.js';
+import { status, requestedBtn, confirmCancel } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
 import { fmtKg } from '../../economy/prices.js';
 import { lapClock } from '../../core/realtime.js';
@@ -34,7 +34,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     const sub = status(p, { doing: true }) || (rel === 'friend' && !online ? 'Offline' : '');
     const since = f?.since ? 'Friends since ' + dateFmt.format(new Date(f.since)) : '';
     const friend = rel === 'friend', ready = social.ready;
-    const relBtn = !ready ? '' : friend ? btn('friends', 'Friends', ' on', ' disabled') : rel === 'outgoing' ? btn('add', 'Requested', '', ' disabled') :
+    const relBtn = !ready ? '' : friend ? btn('friends', 'Friends', ' on', ' disabled') : rel === 'outgoing' ? requestedBtn(code, ' sm') :
       rel === 'blocked' ? '' : btn(rel === 'incoming' ? 'accept' : 'add', rel === 'incoming' ? 'Accept' : 'Add friend', ' primary');
     const ctx = { rel, online, here: !!p?.here };
     const row = relBtn + (ready && rel !== 'blocked' ? btn('message', 'Message') : '') +
@@ -126,6 +126,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         if (act === 'message') return message(code);
         if (act === 'call') return call(code);
         if (act === 'ping') return ping(code);
+        if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         if (act === 'pin') {
           marks.toggle(code);
           return redraw();
