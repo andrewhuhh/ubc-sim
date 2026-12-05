@@ -4,9 +4,9 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale } from './prices.js';
 import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
-import { PAINTBALL_OPEN } from '../core/flags.js';
+import { PAINTBALL_OPEN, POSTERS_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
@@ -90,6 +90,9 @@ const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [], auto: [...AUTO_DEFAULT] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome() });
 
 /** No residence: an empty locker and no unit. */
+/** The blank posters a wallet holds: POSTER.start until it first buys or pins one. */
+export const postersOf = (w) => w?.posters ?? POSTER.start;
+
 export const freshHome = () => ({ v: 1, unit: null, items: [] });
 
 /** Whether the home's key opens its door at `now`: a bought unit always, a rented one until its lease runs out. */
@@ -243,6 +246,7 @@ function remove(bag, us) {
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
+ * Posters: { t: 'posterbuy', shop } buys one blank poster (prices.js POSTER) at the Bookstore into the wallet's `posters`; refused as `closed` unless `posters` (POSTERS_OPEN, or the Worker's POSTERS_OPEN var).
  * Residences (activities/residences/homedata.js, prices.js HOME): { t: 'lease', unit, weeks } rents a unit or extends its lease by
  * whole real weeks, prepaid at most HOME.ahead weeks past now; signing another unit forfeits unused rent and moves the locker,
  * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
@@ -269,7 +273,7 @@ function move(home, unit) {
   return null;
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -368,6 +372,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= c;
       bag.up = (bag.up || 0) + 1;
       return { ok: true, c, cap: bagCap(bag) };
+    }
+    case 'posterbuy': {
+      if (!posters) return { ok: false, err: 'closed' };
+      if (a.shop !== POSTER.shop) return { ok: false, err: 'bad_shop' };
+      if (postersOf(w) >= POSTER.max) return { ok: false, err: 'max' };
+      if (POSTER.cents > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= POSTER.cents;
+      w.posters = postersOf(w) + 1;
+      return { ok: true, c: POSTER.cents, posters: w.posters };
     }
     case 'lease': {
       const unit = UNIT[a.unit], weeks = int(a.weeks), home = s.home;
@@ -686,6 +699,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   s.wallet.cents = Math.max(0, Math.min(cap, Math.round(Number(w?.cents) || 0)));
   s.wallet.owned = Array.isArray(w?.owned) ? [...new Set(w.owned.filter((id) => BOOK[id] || ROD[id]))] : [];
   if (Number.isSafeInteger(w?.pass) && w.pass > 0) s.wallet.pass = w.pass;
+  if (Number.isInteger(w?.posters)) s.wallet.posters = Math.max(0, Math.min(POSTER.max, w.posters));
   const items = Array.isArray(src?.backpack?.items) ? src.backpack.items : [];
   const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
   if (up) s.backpack.up = up;
