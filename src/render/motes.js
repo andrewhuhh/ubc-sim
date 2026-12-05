@@ -93,10 +93,14 @@ export function createMotes() {
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   const size = new THREE.Vector2();
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y;
+    uniforms.uMotePx.value = (h / 2) * camera.projectionMatrix.elements[5];
+  };
   return {
     mesh,
-    /** Day and golden-hour light, the sun, rain or snow (which take over the air), and the renderer for point scale. */
-    update(dt, { day, golden, sunDir, sunCol, precip, renderer, camera }) {
+    /** Day and golden-hour light, the sun, and rain or snow (which take over the air). */
+    update(dt, { day, golden, sunDir, sunCol, precip }) {
       const n = COUNT[QUALITY.ambient || 0] || 0;
       const y = ((FOLIAGE.uFoliageYear.value % 4) + 4) % 4;
       const fall = Math.max(0, 1 - Math.abs(y - 2.5)), clear = 1 - smooth(0.02, 0.2, precip);
@@ -109,7 +113,6 @@ export function createMotes() {
       uniforms.uMoteAmt.value.set(motes, leaves, 0, 0.35 + 0.65 * day);
       uniforms.uMoteSun.value.copy(sunDir);
       uniforms.uMoteSunCol.value.copy(sunCol);
-      uniforms.uMotePx.value = (renderer.getDrawingBufferSize(size).y / 2) * camera.projectionMatrix.elements[5];
     },
   };
 }

@@ -74,7 +74,7 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, PINNED, pixelRatio, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -261,9 +261,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
 bootGL(renderer);
 const post = new PaintPost(renderer);
-const resizePost = () => {
+const resizePost = (scale = quality.scale) => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  post.setSize(size.x, size.y, renderer.getPixelRatio() / pixelRatio());
+  post.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)), scale);
 };
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
 quality.setCap(settings.fpsCap);

@@ -438,7 +438,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
   const drops = new THREE.Points(dropGeo, shaderMat(DROP_VERT, DROP_FRAG));
   drops.renderOrder = 2;
   const screen = new THREE.Vector2();
-  drops.onBeforeRender = (renderer) => { U.uScreen.value = renderer.getDrawingBufferSize(screen).y; };
+  drops.onBeforeRender = (renderer) => { U.uScreen.value = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(screen).y; };
   root.add(drops);
 
   const WU = {
