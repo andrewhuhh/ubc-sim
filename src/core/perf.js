@@ -232,44 +232,150 @@ const STAND = () => {
   return g;
 };
 
+const SLICE_MS = 8, BOOT_SLICE_MS = 40;
+const DRAWN = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
+
+/** Resolves once the driver reports every program of `materials` linked (three's compileAsync poll). */
+function linked(renderer, materials) {
+  return new Promise((done) => {
+    const poll = () => {
+      for (const m of materials) {
+        const program = renderer.properties.get(m).currentProgram;
+        if (!program || program.isReady()) materials.delete(m);
+      }
+      if (!materials.size) return done();
+      setTimeout(poll, 10);
+    };
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) poll();
+    else setTimeout(poll, 10);
+  });
+}
+
 /**
  * Start compiling every program the scene needs in one lighting state without drawing: lights cast shadows when
  * `shadows` is set, and `tint` gives every uncolored InstancedMesh an instance color, the variant it switches to on
  * its first setColorAt. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
  * promise settles when they are linked; without it the compile blocks here instead of at the first draw. `target` is
- * the render target the scene is drawn into, which picks the output color space and tone mapping.
+ * the render target the scene is drawn into, which picks the output color space and tone mapping. The objects are
+ * compiled a slice at a time, about `sliceMs` of work per task, each task setting and restoring the lighting state
+ * itself so the game never draws with it.
  */
-export function precompile(renderer, scene, camera, { shadows, target, tint = false, materials = [] }) {
-  const stand = STAND(), extra = new THREE.Group(), lights = [], swapped = [], uncolored = [];
+export async function precompile(renderer, scene, camera, { shadows, target, tint = false, materials = [], sliceMs = BOOT_SLICE_MS }) {
+  const stand = STAND(), objects = [], lights = [];
   const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
   for (const m of materials) {
     const one = new THREE.InstancedMesh(stand, m, 1);
     if (tint) one.instanceColor = colors;
-    extra.add(one);
-    if (!tint) extra.add(new THREE.Mesh(stand, m));
+    objects.push(one);
+    if (!tint) objects.push(new THREE.Mesh(stand, m));
   }
-  scene.add(extra);
   scene.traverse((o) => {
-    if (o.isDirectionalLight) lights.push([o, o.castShadow]);
-    if (o.isMesh && !o.geometry.attributes.position) {
-      swapped.push([o, o.geometry]);
-      o.geometry = stand;
-    }
-    if (tint && o.isInstancedMesh && !o.instanceColor) uncolored.push(o);
+    if (o.isDirectionalLight) lights.push(o);
+    else if (DRAWN(o)) objects.push(o);
   });
-  const enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  renderer.shadowMap.enabled = shadows;
-  for (const [light] of lights) light.castShadow = shadows;
-  for (const o of uncolored) o.instanceColor = colors;
-  const job = renderer.compileAsync(scene, camera);
-  for (const o of uncolored) o.instanceColor = null;
-  for (const [light, cast] of lights) light.castShadow = cast;
-  for (const [o, g] of swapped) o.geometry = g;
-  renderer.shadowMap.enabled = enabled;
-  renderer.setRenderTarget(was);
-  scene.remove(extra);
-  return job.then(() => stand.dispose());
+  const all = new Set();
+  for (let i = 0; i < objects.length;) {
+    const end = performance.now() + sliceMs, enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
+    const cast = lights.map((l) => l.castShadow);
+    renderer.setRenderTarget(target);
+    renderer.shadowMap.enabled = shadows;
+    for (const l of lights) l.castShadow = shadows;
+    do {
+      const slice = objects.slice(i, (i += 64)), swapped = [], uncolored = [];
+      for (const o of slice) {
+        if (o.isMesh && !o.geometry.attributes.position) {
+          swapped.push([o, o.geometry]);
+          o.geometry = stand;
+        }
+        if (tint && o.isInstancedMesh && !o.instanceColor) {
+          uncolored.push(o);
+          o.instanceColor = colors;
+        }
+      }
+      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(fn), traverseVisible() {} }, camera, scene)) all.add(m);
+      for (const o of uncolored) o.instanceColor = null;
+      for (const [o, g] of swapped) o.geometry = g;
+    } while (i < objects.length && performance.now() < end);
+    lights.forEach((l, k) => { l.castShadow = cast[k]; });
+    renderer.shadowMap.enabled = enabled;
+    renderer.setRenderTarget(was);
+    if (i < objects.length) await nextTask();
+  }
+  await linked(renderer, all);
+  stand.dispose();
+}
+
+/**
+ * Draw everything once, every object visible and unculled, into `sceneTarget` with the preset's shadow state, so the
+ * buffers and textures are uploaded before Play. Slices of up to SLICE_BYTES of geometry or SLICE_OBJECTS are drawn
+ * one at a time (layer 31 picks them), BOOT_SLICE_MS of them a task, each task setting and restoring the whole
+ * warm-up state itself.
+ */
+const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
+async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
+  const stand = STAND(), slices = [[]], bit = 1 << WARM_LAYER;
+  let bytes = 0;
+  scene.traverse((o) => {
+    if (!DRAWN(o) || !o.layers.test(camera.layers)) return;
+    let b = 0;
+    for (const a of Object.values(o.geometry?.attributes ?? {})) b += a.array?.byteLength ?? 0;
+    b += o.geometry?.index?.array.byteLength ?? 0;
+    if (slices.at(-1).length >= SLICE_OBJECTS || (bytes + b > SLICE_BYTES && slices.at(-1).length)) {
+      slices.push([]);
+      bytes = 0;
+    }
+    slices.at(-1).push(o);
+    bytes += b;
+  });
+  const setClip = (v, on) => {
+    if (sceneTarget) {
+      sceneTarget.scissor.copy(v);
+      sceneTarget.scissorTest = on;
+    } else {
+      renderer.setScissor(v);
+      renderer.setScissorTest(on);
+    }
+  };
+  for (let k = 0; k < slices.length;) {
+    const end = performance.now() + BOOT_SLICE_MS, state = [], lights = [], empty = [];
+    scene.traverse((o) => {
+      state.push([o, o.visible, o.frustumCulled, o.layers.mask]);
+      if (o.isDirectionalLight) lights.push([o, o.castShadow]);
+      if (o.isMesh && !o.geometry.attributes.position) {
+        empty.push([o, o.geometry]);
+        o.geometry = stand;
+      }
+      o.visible = true;
+      o.frustumCulled = false;
+      o.layers.mask = DRAWN(o) ? 0 : o.layers.mask | bit;
+    });
+    for (const [light] of lights) light.castShadow = shadows;
+    const mask = camera.layers.mask, prev = renderer.getRenderTarget(), shadowsWere = renderer.shadowMap.enabled;
+    const scissor = sceneTarget ? sceneTarget.scissor.clone() : renderer.getScissor(new THREE.Vector4()), test = sceneTarget ? sceneTarget.scissorTest : renderer.getScissorTest();
+    camera.layers.mask = bit;
+    renderer.shadowMap.enabled = shadows;
+    setClip(new THREE.Vector4(0, 0, 1, 1), true);
+    renderer.setRenderTarget(sceneTarget);
+    do {
+      for (const o of slices[k]) o.layers.mask = bit;
+      renderer.render(scene, camera);
+      for (const o of slices[k]) o.layers.mask = 0;
+    } while (++k < slices.length && performance.now() < end);
+    setClip(scissor, test);
+    renderer.setRenderTarget(prev);
+    renderer.shadowMap.enabled = shadowsWere;
+    camera.layers.mask = mask;
+    for (const [light, cast] of lights) light.castShadow = cast;
+    for (const [o, visible, culled, layers] of state) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+      o.layers.mask = layers;
+    }
+    for (const [o, g] of empty) o.geometry = g;
+    if (k < slices.length) await nextTask();
+  }
+  stand.dispose();
 }
 
 /**
@@ -291,55 +397,18 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], scree
     renderer.toneMapping = tone;
     renderer.setRenderTarget(target);
   }
-  return Promise.all(jobs).then(() => {
-    const stand = STAND(), hidden = [], culled = [], empty = [], lights = [];
-    scene.traverse((o) => {
-      if (o.isDirectionalLight) lights.push([o, o.castShadow]);
-      if (!o.visible) hidden.push(o);
-      if (o.frustumCulled) culled.push(o);
-      if (o.isMesh && !o.geometry.attributes.position) {
-        empty.push([o, o.geometry]);
-        o.geometry = stand;
-      }
-      o.visible = true;
-      o.frustumCulled = false;
-    });
-    for (const [light] of lights) light.castShadow = shadows;
-    const prev = renderer.getRenderTarget(), shadowsWere = renderer.shadowMap.enabled;
-    const scissor = sceneTarget ? sceneTarget.scissor.clone() : renderer.getScissor(new THREE.Vector4()), test = sceneTarget ? sceneTarget.scissorTest : renderer.getScissorTest();
-    const setClip = (v, on) => {
-      if (sceneTarget) {
-        sceneTarget.scissor.copy(v);
-        sceneTarget.scissorTest = on;
-      } else {
-        renderer.setScissor(v);
-        renderer.setScissorTest(on);
-      }
-    };
-    renderer.shadowMap.enabled = shadows;
-    setClip(new THREE.Vector4(0, 0, 1, 1), true);
-    renderer.setRenderTarget(sceneTarget);
-    renderer.render(scene, camera);
-    setClip(scissor, test);
-    renderer.setRenderTarget(prev);
-    renderer.shadowMap.enabled = shadowsWere;
-    for (const [light, cast] of lights) light.castShadow = cast;
-    for (const o of hidden) o.visible = false;
-    for (const o of culled) o.frustumCulled = true;
-    for (const [o, g] of empty) o.geometry = g;
-    stand.dispose();
-  });
+  return Promise.all(jobs).then(() => drawAll(renderer, scene, camera, { shadows, sceneTarget }));
 }
 
 /**
  * After loading, compile what the warm-up skipped (the activity materials, instance tints, and the other shadow state
- * for the Shadows setting) one at a time in the background. Only with KHR_parallel_shader_compile, where it costs the
+ * for the Shadows setting) one at a time in the background, SLICE_MS of work a task. Only with KHR_parallel_shader_compile, where it costs the
  * main thread little; without it the warm-up compiled the materials and the variants compile when first drawn.
  */
 export async function warmRest(renderer, scene, camera, { shadows, target, materials = [] }) {
   if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
-  await precompile(renderer, scene, camera, { shadows, target, materials });
-  await precompile(renderer, scene, camera, { shadows, target, tint: true, materials });
-  await precompile(renderer, scene, camera, { shadows: !shadows, target, materials });
-  await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials });
+  await precompile(renderer, scene, camera, { shadows, target, materials, sliceMs: SLICE_MS });
+  await precompile(renderer, scene, camera, { shadows, target, tint: true, materials, sliceMs: SLICE_MS });
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, materials, sliceMs: SLICE_MS });
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials, sliceMs: SLICE_MS });
 }
