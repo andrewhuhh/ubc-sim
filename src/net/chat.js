@@ -2,8 +2,8 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { CHAT } from './protocol.js';
-import { hasSlur } from './chatfilter.js';
+import { CHAT, safeText } from './protocol.js';
+import { hasSlur, slurEvasion } from './chatfilter.js';
 import { serverNow, account } from './account.js';
 
 const MAX_LEN = CHAT.max;
@@ -15,10 +15,9 @@ const MUTE = 60000;
 const STRIKES = 3;
 
 const $ = (id) => document.getElementById(id);
-const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 export function cleanText(v) {
-  const s = String(v ?? '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
+  const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
 }
 
@@ -164,7 +163,8 @@ export class Chat {
       return this.close();
     }
     if (hasSlur(text)) {
-      this.system('Message not sent');
+      if (this.net.kind === 'relay' && slurEvasion(text)) this.net.send('chat', text);
+      else this.system('Message not sent');
       return this.close();
     }
     if (!take(this.mine)) {
