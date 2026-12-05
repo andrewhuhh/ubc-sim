@@ -1,6 +1,6 @@
 // Residence units: the one unit type each building leases or sells, after UBC Student Housing's room types (handoffs/fidelity/residences.md). Pure data: the
 // economy rules (economy/actions.js), prices (economy/prices.js), the Worker and tools all load it.
-// `door` is where the lobby kit stands outside the front door, [x, z, yaw] with yaw facing out; `locker` the slots kept outside the backpack; `hooks` the display hooks the
+// `office` heads the notice when it isn't UBC Student Housing. `door` is where the lobby kit stands outside the front door, [x, z, yaw] with yaw facing out; `locker` the slots kept outside the backpack; `hooks` the display hooks the
 // trophy wall shows; `deal` is 'rent' (prepaid real weeks) or 'buy' (owned outright).
 export const UNITS = [
   { id: 'totem', name: 'Totem Park dorm room', building: 'Nootka House', door: [-640.0, 206.2, -1.088], deal: 'rent', locker: 60, hooks: 2 },
@@ -10,7 +10,7 @@ export const UNITS = [
   { id: 'orchard', name: 'Orchard Commons connected single', building: 'Bartlett House', door: [-468.2, 48.7, 0.483], deal: 'rent', locker: 75, hooks: 3 },
   { id: 'orchardshared', name: 'Orchard Commons shared room', building: 'Braeburn House', door: [-501.6, -48.2, 2.063], deal: 'rent', locker: 50, hooks: 2 },
   { id: 'brock', name: 'Brock Commons studio', building: 'Brock Commons - Tallwood House', door: [-503.6, -1005.6, -2.649], deal: 'rent', locker: 150, hooks: 4 },
-  { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', door: [713.3, 585.5, -2.633], deal: 'buy', locker: 400, hooks: 8 },
+  { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', office: 'Wesbrook Village', door: [713.3, 585.5, -2.633], deal: 'buy', locker: 400, hooks: 8 },
 ];
 
 /** Wall colours a unit can be painted, index 0 the colour it comes in: white, sage, sand, sky, blush, charcoal. */

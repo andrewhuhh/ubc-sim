@@ -40,11 +40,11 @@ const encodes = (type) => {
 };
 
 /**
- * Opens the full-screen poster editor.
- * @param {{ left: number }} opts how many posters the player has
- * @returns {Promise<Blob | null>} the poster as WebP (JPEG where WebP can't be encoded) on Pin, or null when closed
+ * Opens the full-screen poster editor, blank or on a saved draft ({ paint, texts }).
+ * @returns {Promise<{ image: Blob, paint: Blob, texts: object[] } | null>} on Save: the finished poster as WebP (JPEG
+ * where WebP can't be encoded) under POSTERS.bytes, and the paint layer and text boxes to edit it again; null when closed
  */
-export function openPosterEditor({ left }) {
+export function openPosterEditor({ draft = null } = {}) {
   if (open) return Promise.resolve(null);
   unlockPointer();
   const css = getComputedStyle(document.documentElement);
@@ -54,7 +54,7 @@ export function openPosterEditor({ left }) {
   const root = document.createElement('div');
   root.className = 'pe';
   root.innerHTML = '<div class="pe-card" role="dialog" aria-label="Poster">'
-    + '<div class="pe-head"><span class="pe-left">' + icon('image', 'sm') + '<b></b> left</span>'
+    + '<div class="pe-head">'
     + '<button type="button" class="ui-x in pe-close" aria-label="Close">' + icon('x') + '</button></div>'
     + '<div class="pe-wrap"><div class="pe-stage"><canvas width="' + W + '" height="' + H + '"></canvas><div class="pe-texts"></div></div></div>'
     + '<div class="pe-tools">'
@@ -64,20 +64,17 @@ export function openPosterEditor({ left }) {
     + '<span class="pe-sep"></span>' + button('pe-undo', 'undo-2', 'Undo')
     + '</div>'
     + '<div class="pe-palette">' + PALETTE.map((t, i) => '<button type="button" class="pe-swatch' + (i ? '' : ' on') + '" aria-label="Colour ' + (i + 1) + '" style="background: var(' + t + ')"></button>').join('') + '</div>'
-    + '<div class="pe-foot"><span class="pe-msg" role="status"></span><button type="button" class="ui-btn primary pe-done" disabled>' + icon('check', 'sm') + ' Done</button></div>'
-    + '<div class="pe-foot pe-confirm" hidden><span class="pe-note">Posters can\u2019t be edited once pinned.</span>'
-    + '<button type="button" class="ui-btn pe-back">Back</button><button type="button" class="ui-btn primary pe-pin">Pin</button></div>'
+    + '<div class="pe-foot"><span class="pe-msg" role="status"></span><button type="button" class="ui-btn primary pe-done" disabled>' + icon('check', 'sm') + ' Save</button></div>'
     + '</div>';
   const $ = (s) => root.querySelector(s);
   const $$ = (s) => [...root.querySelectorAll(s)];
-  $('.pe-left b').textContent = String(left);
   const canvas = $('canvas'), stage = $('.pe-stage'), wrap = $('.pe-wrap'), layer = $('.pe-texts');
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.fillStyle = paper;
   g.fillRect(0, 0, W, H);
 
   let tool = 'brush', size = SIZES[1], ink = colour(PALETTE[0]), inkToken = PALETTE[0];
-  let k = 1, inked = false, texts = [], active = null, blob = null, busy = false;
+  let k = 1, inked = false, texts = [], active = null, busy = false;
   const history = new History(UNDO);
   const snapshot = (img = g.getImageData(0, 0, W, H)) => ({ img, inked, texts: texts.map(({ id, x, y, w, fs, token, text }) => ({ id, x, y, w, fs, token, text })) });
   const commit = (img) => {
@@ -320,11 +317,7 @@ export function openPosterEditor({ left }) {
     return encodeWithin((q) => new Promise((res) => out.toBlob(res, type, q)), POSTERS.bytes);
   };
 
-  const confirming = (on) => {
-    $('.pe-foot').hidden = on;
-    $('.pe-confirm').hidden = !on;
-    (on ? $('.pe-pin') : $('.pe-done')).focus();
-  };
+  let save = null;
   $('.pe-done').addEventListener('click', async () => {
     document.activeElement?.blur?.();
     select(null);
@@ -332,14 +325,23 @@ export function openPosterEditor({ left }) {
     busy = true;
     sync();
     say('');
-    blob = await exportBlob();
+    const image = await exportBlob();
+    const paint = image && await new Promise((res) => canvas.toBlob(res, 'image/png'));
     busy = false;
     sync();
-    if (!blob) return say('Too detailed');
-    if (blob.type !== 'image/webp' && blob.type !== 'image/jpeg') return say('Not supported in this browser');
-    confirming(true);
+    if (!image) return say('Too detailed');
+    if (image.type !== 'image/webp' && image.type !== 'image/jpeg') return say('Not supported in this browser');
+    save({ image, paint, texts: texts.filter((t) => t.text.trim()).map(({ x, y, w, fs, token, text }) => ({ x, y, w, fs, token, text })) });
   });
-  $('.pe-back').addEventListener('click', () => confirming(false));
+  const load = async () => {
+    const img = draft.paint && await createImageBitmap(draft.paint).catch(() => null);
+    if (img) {
+      g.drawImage(img, 0, 0, W, H);
+      img.close?.();
+      inked = true;
+    }
+    for (const d of draft.texts || []) makeText({ ...d, id: nextId++ });
+  };
 
   return new Promise((resolve) => {
     const close = async (value) => {
@@ -350,20 +352,23 @@ export function openPosterEditor({ left }) {
       resolve(value);
       await exit(root, 'fade', () => root.remove());
     };
-    const onEsc = () => {
-      if (!$('.pe-confirm').hidden) return confirming(false);
-      close(null);
-    };
+    const onEsc = () => close(null);
     const api = { undo };
+    save = close;
     $('.pe-close').addEventListener('click', () => close(null));
-    $('.pe-pin').addEventListener('click', () => close(blob));
     open = api;
-    history.reset(snapshot());
     pushEsc(onEsc);
     document.body.append(root);
     ro.observe(wrap);
     fit();
+    busy = !!draft;
     sync();
     enter(root, 'fade');
+    (draft ? load() : Promise.resolve()).then(() => {
+      busy = false;
+      fit();
+      history.reset(snapshot());
+      sync();
+    });
   });
 }
