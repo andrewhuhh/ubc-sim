@@ -49,7 +49,7 @@ import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './t
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
-import { bootMark } from '../core/bootperf.js';
+import { bootStep } from '../core/bootperf.js';
 import { TILED, TileLayer } from './tiles.js';
 import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
@@ -328,7 +328,7 @@ function coverMaterial(data, near) {
   return out;
 }
 
-export function buildWorld(data, renderer) {
+export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
 
 
@@ -349,7 +349,7 @@ export function buildWorld(data, renderer) {
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
   group.add(ocean);
-  bootMark('terrain', group);
+  await bootStep('terrain', group);
 
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const W = new Builder();
@@ -431,7 +431,7 @@ export function buildWorld(data, renderer) {
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
-  bootMark('roads/areas', group);
+  await bootStep('roads/areas', group);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
@@ -440,9 +440,9 @@ export function buildWorld(data, renderer) {
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
   const buildings = addBuildings({ data, group, renderer, special, lots });
-  bootMark('buildings', group);
+  await bootStep('buildings', group);
   const yards = addYards({ lots, group });
-  bootMark('lots/yards', group);
+  await bootStep('lots/yards', group);
   const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
   const storefronts = addStorefronts({ data, group });
   const labels = [];
@@ -451,15 +451,15 @@ export function buildWorld(data, renderer) {
     const [x, z] = centroid(b.p);
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
-  bootMark('storefronts', group);
+  await bootStep('storefronts', group);
   const far = new FarCull(), before = group.children.length;
   far.add(buildings.far);
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: (m, o) => paintMaterial(m, { ...o, far: true }) }) : { fountain: null, update() {}, setGlow() {} };
   for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
-  bootMark('landmarks', group);
+  await bootStep('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   if (DISTRICT === 'ubc') addMacInnes({ data, group, paint: paintMaterial });
-  bootMark('sites', group);
+  await bootStep('sites', group);
   if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
@@ -474,34 +474,34 @@ export function buildWorld(data, renderer) {
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
   const backyards = DISTRICT === 'ubc' ? addBackyards({ data, lots, group }) : { update() {} };
-  bootMark('trees', group);
+  await bootStep('trees', group);
   const grass = addGrass(data, group);
-  bootMark('grass', group);
+  await bootStep('grass', group);
   const plants = addVegetation(data, group);
-  bootMark('vegetation', group);
+  await bootStep('vegetation', group);
   const streetLights = DISTRICT === 'ubc' ? addStreetLights({ data, lots, group, paint: paintMaterial }) : { heads: [], update() {}, setGlow() {} };
   const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
   const trafficLights = addTrafficLights({ data, group });
   const roadSigns = addRoadSigns({ data, group });
   const calming = addCalming({ data, group });
-  bootMark('lamps', group);
+  await bootStep('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
-  bootMark('signage', group);
+  await bootStep('signage', group);
   const amenities = DISTRICT === 'ubc' ? addAmenities({ data, group, paint: paintMaterial }) : { update() {} };
-  bootMark('amenities', group);
+  await bootStep('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const utilities = DISTRICT === 'ubc' ? addUtilities({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const kerbs = DISTRICT === 'ubc' ? addKerbs({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const parking = DISTRICT === 'ubc' ? addParking({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { venues: [], update() {} };
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
-  bootMark('props', group);
+  await bootStep('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
-  bootMark('parked cars', group);
+  await bootStep('parked cars', group);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
-  bootMark('crowd', group);
+  await bootStep('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
-  bootMark('pois', group);
+  await bootStep('pois', group);
   const contact = addContact(data);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
