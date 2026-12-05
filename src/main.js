@@ -77,7 +77,7 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
@@ -140,6 +140,9 @@ import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
 import { nameGate } from './ui/phone/namegate.js';
 import { IntroVolume } from './ui/volume.js';
+import { shellName, gate, settle } from './ui/shell.js';
+import { FrameBench } from './core/framebench.js';
+import { graphicsNudge } from './ui/gfxnudge.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { SaveNudge } from './ui/phone/savenudge.js';
@@ -209,6 +212,7 @@ const sound = new Soundscape();
 sound.enabled = settings.sound;
 sound.setVolumes(levels());
 const introVolume = new IntroVolume({ get: () => settings, set: setSound });
+gate(introVolume.el);
 addEventListener('keydown', () => sound.start());
 mouseKeys();
 addEventListener('pointerdown', () => sound.start());
@@ -216,7 +220,7 @@ const savedLook = store.get('look', null);
 const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
-let draft = { ...(savedLook || randomLook()), name: savedLook?.name || '' };
+let draft = { ...(savedLook || randomLook()), name: shellName() || savedLook?.name || '' };
 let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
 const tips = new Tips(openGuide);
@@ -252,7 +256,7 @@ const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
-if (firstRun) phone.onboard();
+if (firstRun) phone.onboard(!!shellName());
 else phone.lockscreen();
 new ControlsPanel($('keybinds'));
 const setStatus = (t) => {
@@ -277,6 +281,7 @@ const resizePost = (scale = quality.scale) => {
   post.setSize(size.x, size.y, scale);
 };
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
+const frameBench = new FrameBench(renderer);
 quality.setCap(settings.fpsCap);
 resizePost();
 setTextures(bakeTextures(renderer));
@@ -421,7 +426,7 @@ const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 
 await breathe();
 if (remote) {
   store.set('look', remote);
-  if (!drafted) draft = remote;
+  if (!drafted) draft = shellName() ? { ...remote, name: shellName() } : remote;
   if (account.signedIn) {
     store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
     if (firstRun) phone.lockscreen();
@@ -1792,6 +1797,19 @@ function setGraphics(g) {
   graphicsPanel?.sync(graphics);
 }
 
+/** Auto's first benchmark, timed on the game's own draws in play: it only stores the tier, for the next load, and nudges when that differs. */
+function benchOnce() {
+  Promise.resolve(world.stream?.done).then(() => frameBench.start());
+  frameBench.result.then((ms) => {
+    const g = graphicsSave();
+    if (ms == null || g.preset !== 'auto' || g.bench) return;
+    const tier = benchTier(ms, QUALITY.tier);
+    saveGraphics((graphics = { ...g, bench: { tier, ms: Math.round(ms * 10) / 10, at: Date.now() } }));
+    graphicsPanel?.sync(graphics);
+    if (tier !== QUALITY.tier) graphicsNudge($('gfx-nudge'), TIERS.indexOf(tier) > QUALITY.level, () => { saveSpot(); reloadAt(here()); });
+  });
+}
+
 async function runBench(abort) {
   benching = true;
   graphicsPanel?.sync(graphics, true);
@@ -2006,7 +2024,7 @@ function frame(now) {
   if (warmed && !realm.inside) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
-    post.render(scene, camera);
+    frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
     prof.lap('render');
     photo.capture();
     prof.lap('photo capture');
@@ -2048,17 +2066,19 @@ bootFrame('first frame');
 await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
 drawn = null;
 bootMark('shaders');
-const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
-phone.setStatus('', true);
-loaded();
+const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
 paintReady();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
-const dress = () => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(dressShore, { timeout: 3000 });
-if (benchFirst) runBench(() => state !== 'intro').then(() => { dress(); intro.ready(QUALITY.level > 0); });
-else { dress(); intro.ready(QUALITY.level > 0); }
-phone.rise();
+const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
+setStatus('Almost ready…');
+setProgress(0.95);
+await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }))]));
+phone.setStatus('', true);
+loaded();
+intro.ready(QUALITY.level > 0);
+if (state === 'intro') phone.rise();
 if (devQuery.has('autostart')) start(true);
-bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
+if (benchFirst) benchOnce();
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });

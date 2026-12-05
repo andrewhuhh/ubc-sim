@@ -130,11 +130,17 @@ async function consumeLink() {
   store.set('profile', { ...store.get('profile', null), dirty: false });
 }
 
+let session = null;
+
 /**
- * Starts or resumes the session. Resolves with the account's look (name included) when the server copy
- * should replace the local one, else null. Never rejects.
+ * Starts or resumes the session, once per page: the shell starts it and main.js shares the result. Resolves with the
+ * account's look (name included) when the server copy should replace the local one, else null. Never rejects.
  */
-export async function connect() {
+export function connect() {
+  return (session ??= open());
+}
+
+async function open() {
   try {
     await consumeLink();
     const r = await call('POST', '/session');
