@@ -11,6 +11,7 @@ import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { Parties } from './party.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -88,6 +89,7 @@ export class Region extends DurableObject {
     this.census = null;
     this.room = '';
     this.chatCount = null;
+    this.parties = new Parties(this);
     ctx.blockConcurrencyWhile(async () => { this.chatCount = (await ctx.storage.get('chatCount')) ?? null; });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -147,6 +149,7 @@ export class Region extends DurableObject {
       this.reviewSoon = true;
       this.schedule();
       this.queueRoster(c, true);
+      this.parties.seen(c);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
     if (claim !== c.name) this.rename(c);
   }
@@ -235,6 +238,10 @@ export class Region extends DurableObject {
       return;
     }
     if (!c.hello) return;
+    if (kind === 'e' && msg[1] === 'party') {
+      if (!to) this.parties.message(c, msg[2]);
+      return;
+    }
     const target = to ? this.conns.get(to) : null;
     if (to && !target?.hello) return;
     if (kind === 'q') {
@@ -735,6 +742,7 @@ export class Region extends DurableObject {
     }
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
     if (c.hello) this.queueRoster(c, false);
+    this.parties.drop(c);
     if (!this.conns.size) this.flushChat();
     this.schedule();
   }
