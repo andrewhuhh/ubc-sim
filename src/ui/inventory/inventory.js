@@ -5,7 +5,7 @@
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
-import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES, REGISTRY } from '../../economy/prices.js';
+import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
@@ -20,8 +20,8 @@ import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
-import { ThumbSheets } from '../../render/thumbsheets.js';
-import { CLOTHES, ITEMS, clothesTile, itemTile } from './tiledata.js';
+import { sheets, placeholder } from '../../render/thumbsheets.js';
+import { CLOTHES, ITEMS, CLOTHES_BIG, ITEMS_BIG, clothesTile, itemTile } from './tiledata.js';
 import { ITEM_VIEW, PHOTO_VIEW } from './itemmodel.js';
 
 const TABS = [
@@ -131,7 +131,7 @@ export class Inventory {
     this.confirm = null;
     this.thumbs = new Thumbs({ size: 128, cap: 600 });
     this.big = new Thumbs({ size: 288, cap: 40 });
-    this.tiles = { clothes: new ThumbSheets(CLOTHES.index, 4), items: new ThumbSheets(ITEMS.index, 4) };
+    this.tiles = { clothes: sheets(CLOTHES.index, 4), items: sheets(ITEMS.index, 4), clothesBig: sheets(CLOTHES_BIG.index), itemsBig: sheets(ITEMS_BIG.index) };
     this.build();
     const refresh = () => { if (this.open) this.fill(); };
     onBag(refresh);
@@ -230,23 +230,24 @@ export class Inventory {
   }
 
   /**
-   * A card's or the detail page's picture: a card's from its baked tile sheet when it has one (waiting for the sheet
-   * while it loads), else a live 3D thumbnail, as the detail page's always is.
+   * A card's or the detail page's picture. A baked kind paints from its tile sheet (the detail page from the 288 px
+   * sheet, showing the card's cell until that loads), or a placeholder when no sheet has it. Photos, baskets and tools
+   * show what's on them, so the dressing room draws those once and caches them.
    */
   thumb(thumbs, cv, g) {
     cv.hidden = !g.shot;
     if (!g.shot || cv.dataset.thumb === g.key) return;
-    const [set, sheet, key] = (thumbs === this.thumbs && g.tile) || [], tiles = set && this.tiles[set];
-    if (tiles && !tiles.settled(sheet)) {
-      cv.dataset.thumb = g.key;
-      cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
-      tiles.load(sheet).then(() => {
-        if (cv.dataset.thumb !== g.key) return;
-        delete cv.dataset.thumb;
-        this.thumb(thumbs, cv, g);
-      });
-    } else if (tiles?.paint(cv, sheet, key)) cv.dataset.thumb = g.key;
-    else thumbs.want(cv, g.key, g.shot);
+    if (!g.tile) return thumbs.want(cv, g.key, g.shot);
+    const [set, sheet, key] = g.tile, small = this.tiles[set], large = thumbs === this.big ? this.tiles[set + 'Big'] : null, mark = g.key;
+    cv.dataset.thumb = mark;
+    const step = () => {
+      if (cv.dataset.thumb !== mark || large?.paint(cv, sheet, key) || small.paint(cv, sheet, key)) return;
+      if (small.settled(sheet) && (!large || large.settled(sheet))) placeholder(cv, set + '/' + sheet + ':' + key);
+      else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+    };
+    step();
+    small.load(sheet).then(step);
+    large?.load(sheet).then(step);
   }
 
   show(on, flat) {
@@ -318,18 +319,22 @@ export class Inventory {
     return [...out.values()];
   }
 
-  /** For warmRoom: the shots drawn live (the tools tab, the worn pieces) and one item of each category, as the detail page draws them. */
+  /** Draws the tools tab's pictures into the card cache in idle time after loading, one per idle slot, so the tab opens drawn. */
+  primeTools() {
+    const list = [...(this.ctx.tools?.() || [])], idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+    const next = () => {
+      const t = list.shift();
+      if (!t) return;
+      this.thumbs.prime('tool:' + t.id, t.shot);
+      idle(next);
+    };
+    idle(next);
+  }
+
+  /** For warmRoom: the shots still drawn live (the tools tab, worn pieces without a baked tile). */
   warmShots() {
-    const items = new Map();
-    for (const [k, r] of Object.entries(REGISTRY)) {
-      if (k === 'photo' || k === 'basket') continue;
-      for (const it of r.list) {
-        const e = { k, id: it.id };
-        if (!items.has(category(e))) items.set(category(e), this.shotFor(e));
-      }
-    }
-    const worn = Object.values(this.ctx.fit?.() || {}).filter(Array.isArray).map((f) => () => this.ctx.pieceShot?.(f[0], f[1] ?? null, f[2], f[3]));
-    return [...(this.ctx.tools?.() || []).map((t) => t.shot), ...worn, ...items.values()];
+    const worn = Object.values(this.ctx.fit?.() || {}).filter((f) => Array.isArray(f) && !clothesTile(f[0], f[1] ?? null, f[2])).map((f) => () => this.ctx.pieceShot?.(f[0], f[1] ?? null, f[2], f[3]));
+    return [...(this.ctx.tools?.() || []).map((t) => t.shot), ...worn];
   }
 
   shotFor(e) {

@@ -36,6 +36,7 @@ import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js'
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
+import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
@@ -76,7 +77,8 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
+import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -259,6 +261,7 @@ await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+hostRoom(renderer);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1296,7 +1299,7 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   sellBatch: (sale) => shops.sellBatch?.(sale),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
-  locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
+  locker: () => (units.inside && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
     { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
     ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
@@ -1744,10 +1747,15 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
+watchLongFrames({
+  dev: TOUCH ? 'touch' : 'desktop',
+  tier: () => resolvedTier(graphics),
+  state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
+});
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),
-  warmRoom([faceShot(avatar.look), ...inventory.warmShots(), ...parcels.warmShots()]).catch(() => {}),
+  warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).catch(() => {}),
 ]);
 let last = performance.now();
 let wetReady = false;

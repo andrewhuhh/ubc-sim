@@ -9,6 +9,8 @@ import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from 
 import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
+import { sheets, paintCell } from '../../render/thumbsheets.js';
+import { CLOTHES, clothesTile } from '../inventory/tiledata.js';
 import { Stage } from '../stage.js';
 import { nameField } from './namefield.js';
 
@@ -110,7 +112,9 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     const tiles = grid.querySelectorAll('.lk-tile');
     next.forEach((x, i) => {
       const cv = tiles[shown + i].querySelector('canvas');
-      put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
+      const tile = clothesTile(x.id, x.c, x.w);
+      if (tile) paintCell(cv, sheets(CLOTHES.index, 4), ...tile);
+      else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
     });
     shown += next.length;
     if (shown < list.length) {

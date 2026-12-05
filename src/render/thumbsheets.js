@@ -1,10 +1,51 @@
 // Baked thumbnail sheets (tools/bake-thumbs.mjs), loaded on demand: a set's index.json once, then each sheet's WebP
 // the first time one of its cells is asked for. paint() copies a cell into a canvas with no GPU draw. A missing index,
-// sheet or cell (an offline load, a stale bake) just reports false, and the caller renders the thumbnail live. Keeps
-// the `keep` latest sheets decoded. Parcels (one sheet per box theme) and the inventory (clothing per theme and wear
-// band, other items per category) each have a set.
+// sheet or cell (an offline load, a stale bake) reports false, and the caller draws placeholder(): screens never render
+// a baked kind live. Keeps the `keep` latest sheets decoded. Parcels (one sheet per box theme) and the inventory
+// (clothing per theme and wear band, other items per category, each also at detail size) each have a set; sheets()
+// shares one loader per set between screens.
 import { fetchRelease } from '../core/loading.js';
 
+const SHARED = new Map(), MISSING = new Set();
+
+/** The shared loader for a set's index. */
+export function sheets(index, keep = 2) {
+  let s = SHARED.get(index);
+  if (!s) SHARED.set(index, (s = new ThumbSheets(index, keep)));
+  s.keep = Math.max(s.keep, keep);
+  return s;
+}
+
+/** A neutral stand-in for a cell no sheet has (logged once per key, so a stale bake shows up). */
+export function placeholder(cv, key) {
+  const g = cv.getContext('2d'), w = cv.width, h = cv.height, r = Math.min(w, h) * 0.22;
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = 'rgba(128, 128, 140, 0.28)';
+  g.beginPath();
+  g.roundRect(w / 2 - r, h / 2 - r, r * 2, r * 2, r * 0.35);
+  g.fill();
+  if (!MISSING.has(key)) {
+    MISSING.add(key);
+    console.warn('thumbs: no baked cell for ' + key + ' (node tools/thumbs-check.mjs)');
+  }
+}
+
+/**
+ * Paints a baked cell into cv once its sheet is in: a placeholder if the sheet lacks it, blank while it loads. Resolves
+ * once it's painted.
+ */
+export function paintCell(cv, set, sheet, key) {
+  const mark = sheet + ':' + key;
+  if (cv.dataset.thumb === mark) return set.load(sheet);
+  cv.dataset.thumb = mark;
+  const step = () => {
+    if (cv.dataset.thumb !== mark || set.paint(cv, sheet, key)) return;
+    if (set.settled(sheet)) placeholder(cv, set.url + ' ' + mark);
+    else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  };
+  step();
+  return set.load(sheet).then(step);
+}
 export class ThumbSheets {
   /** index: the set's index.json path (its sheets sit beside it). */
   constructor(index, keep = 2) {
