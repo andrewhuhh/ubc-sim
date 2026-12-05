@@ -49,6 +49,12 @@ export const FARE = { cents: 250, pass: 2 * HOUR };
  * draws from a card that covers it before the wallet, and a card sells for what is left on it.
  */
 export const COMPASS = { id: 'compass', load: 315 };
+/**
+ * Posters (server/posters.js): every account starts with `start` blank posters and buys more at the Bookstore cart
+ * (`shop`) for `cents` each, holding at most `max`. Pinning one spends it; taking it down gives nothing back.
+ */
+export const POSTER = { cents: 400, start: 2, max: 20, shop: 'bookstore' };
+
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);
 
