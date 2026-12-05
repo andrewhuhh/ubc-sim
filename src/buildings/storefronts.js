@@ -3,9 +3,12 @@ import { paintMaterial } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
+import { colliders } from '../world/colliders.js';
 import { heightAt, baseOf } from '../world/terrain.js';
 import { Acc, box, geometryFrom, TRIM_ATTRS } from './buildkit.js';
 import { classify, TEMPLATES } from './storetypes.js';
+import { INDOOR_SHOPS, DEEP, BUILDINGS, SHOPS } from './indoordata.js';
+import { typeOf } from '../interiors/templates.js';
 
 export const SHOP_COLORS = {
   cafe: '#7a4a2a', food: '#b83a2e', grocery: '#2f7a36', bar: '#55307a', bank: '#1f4e8c',
@@ -15,6 +18,7 @@ const WIDE = { aisles: 9, pharmacy: 8, bank: 6.5, dining: 6, pub: 6, hotpot: 7.5
 const REACH = 25;
 const CELL_W = 512, CELL_H = 96, COLS = 4;
 const SIGN_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
+const PLATES = 6;
 
 function nearestEdges(b, x, z) {
   const p = b.p, n = p.length / 2, out = [];
@@ -28,6 +32,64 @@ function nearestEdges(b, x, z) {
     out.push({ i, ax, az, ux, uz, nx, nz, len, u, d: Math.hypot(ax + ux * u - x, az + uz * u - z) });
   }
   return out.sort((a, b2) => a.d - b2.d);
+}
+
+const HALL_TYPES = new Set(['academic']);
+const sorted = new WeakMap();
+
+// A kiosk hall needs a plain footprint whose walls are the generic shell's: no courtyard holes, no landmark dressing.
+// It also needs a kiosk's height (3.6 m) under the roof above the highest ground in the footprint, where its floor goes.
+const hallable = (b) => !(b.m > 0.5) && !b.h && !b.shell && !b.finned && !b.bare && !b.sits && HALL_TYPES.has(typeOf(b)) && ringArea(b.p) >= 200 && headroom(b) >= 4.2;
+
+function headroom(b) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+  for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+  for (let x = x0 + 1; x < x1; x += 3) for (let z = z0 + 1; z < z1; z += 3) if (pointInRing(b.p, x, z)) top = Math.max(top, heightAt(x, z));
+  return b.H - (top - baseOf(b));
+}
+
+function edgeDist(p, x, z) {
+  let d = Infinity;
+  for (let i = 0, n = p.length / 2; i < n; i++) {
+    const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, L = dx * dx + dz * dz || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+    d = Math.min(d, Math.hypot(ax + dx * u - x, az + dz * u - z));
+  }
+  return d;
+}
+
+function ringArea(p) {
+  let a = 0;
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length;
+    a += p[i] * p[j + 1] - p[j] * p[i + 1];
+  }
+  return Math.abs(a / 2);
+}
+
+/** Split data.shops into the ones with a street storefront and the indoor ones ({ shop, b }), per indoordata.js. */
+export function sortShops(data) {
+  if (sorted.has(data)) return sorted.get(data);
+  const byId = new Map(data.buildings.map((b) => [b.id, b])), street = [], indoor = [];
+  for (const s of data.shops || []) {
+    const o = SHOPS[s.n] || {};
+    let b = o.b != null ? byId.get(o.b) : null;
+    if (!b) {
+      let ba = Infinity;
+      for (const c of data.buildings) {
+        if (c.skip || !pointInRing(c.p, s.x, s.z)) continue;
+        const a = ringArea(c.p);
+        if (a < ba) { ba = a; b = c; }
+      }
+    }
+    let mode = o.mode || (b && BUILDINGS[b.id]);
+    if (!mode && b && hallable(b) && edgeDist(b.p, s.x, s.z) >= DEEP) mode = 'inside';
+    if (INDOOR_SHOPS && mode === 'inside' && b) indoor.push({ shop: s, b, kind: classify(s) });
+    else street.push(s);
+  }
+  const out = { street, indoor };
+  sorted.set(data, out);
+  return out;
 }
 
 export function planStorefronts(data) {
@@ -49,7 +111,7 @@ export function planStorefronts(data) {
     if (x < e.minx - REACH || x > e.maxx + REACH || z < e.minz - REACH || z > e.maxz + REACH) return Infinity;
     return nearestEdges(e.b, x, z)[0]?.d ?? Infinity;
   };
-  for (const s of data.shops || []) {
+  for (const s of sortShops(data).street) {
     let best = null, bd = REACH;
     for (const e of box2) {
       const d = dist(e, s.x, s.z);
@@ -70,7 +132,7 @@ export function planStorefronts(data) {
         if (u < lo || u > hi || taken.some(([a, b2]) => u + w / 2 + 0.4 > a && u - w / 2 - 0.4 < b2)) continue;
         const x = ed.ax + ed.ux * u, z = ed.az + ed.uz * u;
         const ends = [-w / 2, 0, w / 2].map((o) => [x + ed.ux * o + ed.nx * 1.2, z + ed.uz * o + ed.nz * 1.2]);
-        if (ends.some(([px, pz]) => insideAny(px, pz, best.b))) continue;
+        if ([0.4, 1.2].some((out) => [-w / 2, 0, w / 2].some((o) => insideAny(x + ed.ux * o + ed.nx * out, z + ed.uz * o + ed.nz * out, best.b)))) continue;
         const gs = ends.map(([px, pz]) => heightAt(px, pz));
         const g = Math.max(...gs);
         if (best.b.H - (g - best.base) < 4.5 || Math.max(...gs) - Math.min(...gs) > 0.9) continue;
@@ -86,6 +148,49 @@ export function planStorefronts(data) {
     }
   }
   return fronts;
+}
+
+/** Indoor shops ({ shop, b, kind, x, z }), each counter opened by the interior of its building b. */
+export function planIndoor(data) {
+  return sortShops(data).indoor.map((it) => ({ ...it, x: it.shop.x, z: it.shop.z }));
+}
+
+const ENTRANCE_W = { main: 2, yes: 1, secondary: 1, shop: 1, parking: 1, exit: 1 };
+
+/** The door a building's indoor shops are signed at: its best mapped entrance near the shops that the interior can open (nothing
+ * built just outside it, the test Interiors.blockedOutside makes), else the middle of its longest clear wall (deriveDoors). */
+function entranceOf(data, b, list) {
+  const inb = list.filter((it) => pointInRing(b.p, it.x, it.z)), from = inb.length ? inb : [{ x: 0, z: 0 }];
+  let cx = 0, cz = 0;
+  if (inb.length) for (const it of from) { cx += it.x / from.length; cz += it.z / from.length; }
+  else { for (let i = 0; i < b.p.length; i += 2) { cx += b.p[i] / (b.p.length / 2); cz += b.p[i + 1] / (b.p.length / 2); } }
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const clear = (x, z) => {
+    const d = Math.hypot(x - mx, z - mz) || 1, px = x + ((x - mx) / d) * 1.5, pz = z + ((z - mz) / d) * 1.5;
+    return !data.buildings.some((o) => o !== b && pointInRing(o.p, px, pz));
+  };
+  let best = null, bw = -1, bd = Infinity;
+  for (const [kind, flat] of Object.entries(data.entrances || {})) {
+    const w = ENTRANCE_W[kind];
+    if (!w) continue;
+    for (let i = 0; i + 1 < flat.length; i += 2) {
+      const x = flat[i], z = flat[i + 1];
+      if (Math.abs(x - cx) > 200 || Math.abs(z - cz) > 200 || edgeDist(b.p, x, z) > 3) continue;
+      const e = nearestEdges(b, x, z)[0];
+      if (!e || e.len < 5.5 || !clear(e.ax + e.ux * e.u, e.az + e.uz * e.u)) continue;
+      const d = Math.hypot(x - cx, z - cz);
+      if (w > bw || (w === bw && d < bd)) { best = e; bw = w; bd = d; }
+    }
+  }
+  if (!best) {
+    best = nearestEdges(b, cx, cz).filter((e) => e.len >= 6 && !data.buildings.some((o) => o !== b && pointInRing(o.p, e.ax + e.ux * e.len / 2 + e.nx * 2, e.az + e.uz * e.len / 2 + e.nz * 2))).sort((p, q) => q.len - p.len)[0];
+    if (best) best.u = best.len / 2;
+  }
+  if (!best) return null;
+  const u = Math.max(2.75, Math.min(best.len - 2.75, best.u)), x = best.ax + best.ux * u, z = best.az + best.uz * u;
+  return { x, z, ux: best.ux, uz: best.uz, nx: best.nx, nz: best.nz, g: heightAt(x + best.nx * 1.2, z + best.nz * 1.2) };
 }
 
 const VIEWS = ['shelves', 'tables', 'counter', 'case', 'bar', 'desk', 'racks'];
@@ -224,11 +329,11 @@ function signAtlas(fronts) {
 const POSTER = ['#f4efe4', '#ffd24a', '#e8ecef'];
 
 export function addStorefronts({ data, group }) {
-  const fronts = planStorefronts(data);
-  if (!fronts.length) return { fronts, setGlow() {}, near() { return null; } };
-  for (const f of fronts) f.look = frontLook(f);
+  const fronts = planStorefronts(data), indoor = planIndoor(data);
+  if (!fronts.length && !indoor.length) return { fronts, indoor, setGlow() {}, near() { return null; } };
+  for (const f of [...fronts, ...indoor]) f.look = frontLook(f);
   const frame = new Acc(TRIM_ATTRS), glass = new Acc(SIGN_ATTRS), signs = new Acc(SIGN_ATTRS);
-  const { tex, rows } = signAtlas(fronts);
+  const { tex, rows } = signAtlas([...fronts, ...indoor]);
   const white = new THREE.Color('#ffffff'), dark = new THREE.Color('#2f3438'), glassCol = new THREE.Color('#ffffff'), cream = new THREE.Color('#f4efe4');
   const stone = new THREE.Color('#cfc8ba'), steel = new THREE.Color('#5d646b'), frost = new THREE.Color('#e9eef0');
   const textured = (f, p0, p1, p2, p3, n) => {
@@ -311,6 +416,26 @@ export function addStorefronts({ data, group }) {
       textured(f, P(bu + 0.06, bd0, by0), P(bu + 0.06, bd1, by0), P(bu + 0.06, bd1, by1), P(bu + 0.06, bd0, by1), [ux, 0, uz]);
     }
   }
+  const halls = new Map();
+  for (const it of indoor) (halls.get(it.b) || halls.set(it.b, []).get(it.b)).push(it);
+  for (const [b, list] of halls) {
+    const d = entranceOf(data, b, list);
+    if (!d) continue;
+    for (let col = 0; col * PLATES < list.length; col++) {
+      const side = col % 2 ? -1 : 1, um = side * (3.4 + Math.floor(col / 2) * 1.9), out = 1.4, rows = list.slice(col * PLATES, (col + 1) * PLATES);
+      const tx = d.x + d.ux * um + d.nx * out, tz = d.z + d.uz * um + d.nz * out, g0 = heightAt(tx, tz), top = g0 + 0.45 + rows.length * 0.3;
+      box(frame, tx, tz, d.ux, d.uz, g0 - 0.3, top + 0.1, 0.78, 0.06, dark);
+      colliders.obb(tx, tz, d.ux, d.uz, 0.78, 0.08, g0 - 0.3, top + 0.1, undefined, 'storefronts');
+      rows.forEach((it, k) => {
+        const y = top - 0.15 - k * 0.3;
+        for (const f of [1, -1]) {
+          const P = (u, yy) => [tx + d.ux * u * f + d.nx * 0.065 * f, yy, tz + d.uz * u * f + d.nz * 0.065 * f];
+          textured(it, P(-0.65, y - 0.12), P(0.65, y - 0.12), P(0.65, y + 0.12), P(-0.65, y + 0.12), [d.nx * f, 0, d.nz * f]);
+        }
+        it.sign = { x: tx, z: tz };
+      });
+    }
+  }
   const frameMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const [inDay, inLit] = interiorTexture();
   inDay.wrapS = inLit.wrapS = THREE.RepeatWrapping;
@@ -331,6 +456,7 @@ export function addStorefronts({ data, group }) {
   }
   return {
     fronts,
+    indoor,
     meshes,
     setGlow(v) {
       glassMat.emissiveIntensity = v * 0.9;

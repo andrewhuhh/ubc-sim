@@ -23,8 +23,8 @@ import { FlatReel } from './flatreel.js';
 import { MultiReel, bestLast } from './multireel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
 import { pieceView } from './pieceshot.js';
-import { sheetKey } from './sheetdata.js';
-import { ThumbSheets } from './thumbsheets.js';
+import { SHEET, sheetKey } from './sheetdata.js';
+import { ThumbSheets } from '../../render/thumbsheets.js';
 
 const MANY = 10, DECK = 6, PRIME_MS = 8;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
@@ -112,7 +112,7 @@ export class Parcels {
     this.shots = new Thumbs({ size: 144 });
     this.primes = [];
     this.waits = 0;
-    this.sheets = new ThumbSheets();
+    this.sheets = new ThumbSheets(SHEET.index);
     this.models = new Map();
     this.time = 0;
     this.build();
@@ -129,11 +129,6 @@ export class Parcels {
   /** Whether the local player is mid-open. */
   get busy() {
     return !!this.local || !!this.many;
-  }
-
-  /** A box's parcel, for the backpack. */
-  parcelModel(id) {
-    return BOX[id] ? makeParcel(id).group : null;
   }
 
   reel() {
