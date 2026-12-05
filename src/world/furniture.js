@@ -317,6 +317,7 @@ export function addFurniture(data, group, paint, extra = []) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  mesh.perObjectFrustumCulled = mesh.sortObjects = false;
   mesh.name = 'furniture';
   const items = [];
   for (const T of used) {

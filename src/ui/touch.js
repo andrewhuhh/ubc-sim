@@ -52,7 +52,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping for your party'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -151,8 +151,8 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', crouch: 'crouch' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera', ping: 'ping' };
+    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
@@ -195,6 +195,15 @@ export class TouchControls {
       b.addEventListener('pointercancel', up);
       b.addEventListener('lostpointercapture', up);
       if (act === 'fire') b.addEventListener('pointermove', (e) => this.pointerMove(e));
+      if (act === 'ping') {
+        let last = null;
+        b.addEventListener('pointerdown', (e) => { last = [e.clientX, e.clientY]; });
+        b.addEventListener('pointermove', (e) => {
+          if (!last || !b.classList.contains('down')) return;
+          ctx.pingAim?.(e.clientX - last[0], e.clientY - last[1]);
+          last = [e.clientX, e.clientY];
+        });
+      }
     }
     this.ctxEl.addEventListener('pointerdown', (e) => {
       const pill = e.target.closest('button');
@@ -307,7 +316,7 @@ export class TouchControls {
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
-    if ([card, $('race-run')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
+    if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
     return out;
   }
 
@@ -331,7 +340,6 @@ export class TouchControls {
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.btns.aim.classList.toggle('on', pb.ads);
-    this.btns.ping.hidden = !this.ctx.party?.();
     this.btns.paintball?.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();

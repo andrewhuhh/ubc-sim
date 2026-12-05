@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../ui/ui.js';
+import { dismissable, autoclose, expired } from '../ui/ui.js';
 
 const proj = new THREE.Vector3();
 
@@ -39,7 +39,7 @@ export class NpcHud {
       }
     }
     for (let i = used; i < this.pool.length; i++) this.pool[i].el.style.display = 'none';
-    if (!this.card.hidden && (!show || performance.now() > this.cardUntil)) this.card.hidden = true;
+    if (!this.card.hidden && (!show || expired(this.card))) this.card.hidden = true;
   }
 
   showCard(html, ms = 6000) {

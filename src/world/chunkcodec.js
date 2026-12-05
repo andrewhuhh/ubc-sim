@@ -1,7 +1,8 @@
 // Baked world chunks (tools/bake-chunks.mjs, docs/STREAMING.md): the meshes one builder made in one tile, stored
 // losslessly. Each mesh's float32 attributes are interleaved, identical vertices are merged into an index, and both
-// streams go through meshoptimizer's lossless codecs. Layout: 'UBCK', u32 header length, header JSON, padding to 4,
-// then the encoded streams. Free of three.js and the DOM, so the boot worker can decode.
+// streams go through meshoptimizer's lossless codecs; the bake gzips the result (decodeChunk inflates it). Layout:
+// 'UBCK', u32 header length, header JSON, padding to 4, then the encoded streams. Free of three.js and the DOM, so the
+// boot worker can decode.
 import { MeshoptDecoder } from '../core/meshopt_decoder.js';
 
 const MAGIC = 0x4b434255;
@@ -44,10 +45,12 @@ export function encodeChunk(meshes, encoder) {
   return out;
 }
 
-/** Decode chunk bytes into [{ name, index: Uint32Array, attrs: { name: Float32Array }, sizes }]. */
+/** Decode chunk bytes, gzipped or not, into [{ name, index: Uint32Array, attrs: { name: Float32Array }, sizes }]. */
 export async function decodeChunk(bytes) {
   await MeshoptDecoder.ready;
-  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   if (dv.getUint32(0, true) !== MAGIC) throw new Error('not a world chunk');
   const len = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + len))), base = 8 + len;
   if (head.v !== 1) throw new Error('world chunk v' + head.v);

@@ -366,6 +366,11 @@ export const SOCIAL = {
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
  * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
+/**
+ * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
+ * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ */
+export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300 };
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
@@ -373,8 +378,9 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
  * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
+ * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
-export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000 } };
+export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
 
 /**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is

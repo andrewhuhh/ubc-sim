@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
+import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { pointInRing } from '../../world/physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
@@ -336,7 +336,7 @@ export class Fungi {
       this.refresh(true);
       this.save();
     }
-    if (this.cardUntil && now > this.cardUntil) { this.card.hidden = true; this.cardUntil = 0; }
+    if (this.cardUntil && expired(this.card)) { this.card.hidden = true; this.cardUntil = 0; }
     if (now < this.checkAt) return;
     this.checkAt = now + 180;
     let nearest = null, best = 2.2;

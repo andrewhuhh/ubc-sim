@@ -1,0 +1,160 @@
+import { env, runInDurableObject } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import worker from '../index.js';
+import { client } from './helpers.js';
+import { SESSION_COOKIE, RT, PRESENCE, BAN, regionName } from '../../src/net/protocol.js';
+import { BAN_LINES } from '../../src/net/banlines.js';
+import { banAccount } from '../bans.js';
+
+const ORIGIN = 'https://ubcsim.test';
+const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
+const until = async (fn, ms = 2000) => {
+  for (let waited = 0; ; waited += 10) {
+    const v = await fn();
+    if (v) return v;
+    if (waited >= ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
+let ips = 0;
+
+async function account(name, ip = 'fd00::ba:' + (++ips).toString(16)) {
+  const c = client(ORIGIN);
+  c.ip = ip;
+  const raw = c.call;
+  c.call = (method, path, o = {}) => raw(method, path, { ...o, headers: { 'CF-Connecting-IP': ip, ...o.headers } });
+  c.id = (await c.call('POST', '/api/session')).data.account.id;
+  await c.call('PUT', '/api/profile', { body: { name } });
+  c.code = (await c.call('GET', '/api/friends')).data.code;
+  return c;
+}
+
+const socket = (c, room) => worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
+
+async function player(room, name) {
+  const c = await account(name);
+  const ws = (await socket(c, room)).webSocket;
+  const p = { ws, c, text: [], closed: null };
+  ws.accept();
+  ws.addEventListener('message', (e) => { if (typeof e.data === 'string') p.text.push(JSON.parse(e.data)); });
+  ws.addEventListener('close', (e) => { p.closed = e.code; });
+  await until(() => p.text.find((m) => m[0] === 'w'));
+  const pres = (await worker.fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env)).webSocket;
+  pres.accept();
+  pres.addEventListener('close', (e) => { p.presClosed = e.code; });
+  pres.send(JSON.stringify(['p', room, 0, 0, 0]));
+  ws.send(JSON.stringify([0, ['h', 'id-' + name, name, { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
+  p.feed = () => p.text.filter((m) => m[1]?.[1] === 'feed').flatMap((m) => m[1][2]);
+  return p;
+}
+
+const admin = (method, path, body) => client(ORIGIN).call(method, '/api/admin/' + path, { body, headers: ADMIN });
+
+describe('bans', () => {
+  it('needs the admin key', async () => {
+    expect((await client(ORIGIN).call('GET', '/api/admin/bans')).status).toBe(404);
+    expect((await client(ORIGIN).call('GET', '/api/admin/bans', { headers: { Authorization: 'Bearer wrong-key-wrong-key-00' } })).status).toBe(404);
+    expect((await admin('GET', 'bans')).status).toBe(200);
+  });
+
+  it('refuses a banned account everywhere, and an unban restores it', async () => {
+    const bad = await account('Troll'), friend = await account('Pal');
+    await env.DB.prepare("INSERT INTO posters (id, account_id, tx, tz, x, y, z, nx, ny, nz, created_at, expires_at) VALUES ('pb1', ?, 0, 0, 0, 0, 0, 1, 0, 0, ?, ?)").bind(bad.id, Date.now(), Date.now() + 86400000).run();
+    const r = await admin('POST', 'bans', { action: 'ban', code: bad.code, ms: 3 * 86400000, reason: 'Slurs in chat' });
+    expect(r.status).toBe(201);
+    expect(r.data.ban).toMatchObject({ code: bad.code, name: 'Troll', reason: 'Slurs in chat', announced: true });
+
+    const s = await bad.call('POST', '/api/session');
+    expect(s.status).toBe(403);
+    expect(s.data).toMatchObject({ error: 'banned', ban: { reason: 'Slurs in chat' } });
+    expect(s.data.ban.until).toBeGreaterThan(Date.now());
+    expect(s.setCookie).toBeNull();
+    for (const [m, path, body] of [['PUT', '/api/save', { version: 0, data: {} }], ['POST', '/api/messages', { to: friend.code, body: 'hi' }], ['POST', '/api/transfers', { to: friend.code, c: 100 }],
+      ['POST', '/api/posters', {}], ['POST', '/api/econ', { acts: [] }], ['PUT', '/api/profile', { name: 'Fresh' }], ['POST', '/api/report', { code: friend.code }]]) {
+      expect((await bad.call(m, path, { body })).status, path).toBe(403);
+    }
+    expect((await socket(bad, 'world')).status).toBe(403);
+    expect((await env.DB.prepare('SELECT status FROM posters WHERE id = ?').bind('pb1').first()).status).toBe('banned');
+    expect((await friend.call('POST', '/api/session')).status).toBe(200);
+
+    const listed = (await admin('GET', 'bans')).data.bans.find((b) => b.code === bad.code);
+    expect(listed).toMatchObject({ active: true, reason: 'Slurs in chat' });
+    expect((await admin('GET', 'players?q=' + bad.code)).data.players[0]).toMatchObject({ code: bad.code, banned: true });
+
+    expect((await admin('POST', 'bans', { action: 'unban', code: bad.code })).data.lifted).toBe(true);
+    expect((await bad.call('POST', '/api/session')).status).toBe(200);
+    expect((await socket(bad, 'world')).status).toBe(101);
+    expect((await env.DB.prepare('SELECT status FROM posters WHERE id = ?').bind('pb1').first()).status).toBe('live');
+  });
+
+  it('refuses a new guest from a banned IP hash, and only from it', async () => {
+    const bad = await account('Evader');
+    await banAccount(env, bad.id, { reason: 'x', quiet: true });
+    const again = client(ORIGIN);
+    const r = await again.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.ip } });
+    expect(r.status).toBe(403);
+    expect(r.data.ban.until).toBeNull();
+    expect((await client(ORIGIN).call('POST', '/api/session')).status).toBe(201);
+    const row = await env.DB.prepare('SELECT ip_hash, session_hash FROM bans WHERE account_id = ?').bind(bad.id).first();
+    expect(row.ip_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.ip_hash).not.toContain(bad.ip);
+    expect(row.session_hash).toBeTruthy();
+    await env.DB.prepare('UPDATE bans SET issued_at = ? WHERE account_id = ?').bind(Date.now() - (BAN.ipDays + 1) * 86400000, bad.id).run();
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.ip } })).status).toBe(201);
+  });
+
+  it('takes the IP hash from the banned player\'s next session call when the ban had none', async () => {
+    const bad = await account('Old');
+    await env.DB.prepare('UPDATE sessions SET ip_hash = NULL WHERE account_id = ?').bind(bad.id).run();
+    await banAccount(env, bad.id, { quiet: true });
+    expect((await env.DB.prepare('SELECT ip_hash FROM bans WHERE account_id = ?').bind(bad.id).first()).ip_hash).toBeNull();
+    expect((await bad.call('POST', '/api/session')).status).toBe(403);
+    expect((await env.DB.prepare('SELECT ip_hash FROM bans WHERE account_id = ?').bind(bad.id).first()).ip_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect((await client(ORIGIN).call('POST', '/api/session', { headers: { 'CF-Connecting-IP': bad.ip } })).status).toBe(403);
+  });
+
+  it('lets a timed ban run out', async () => {
+    const bad = await account('Brief');
+    await banAccount(env, bad.id, { ms: 50, quiet: true });
+    expect((await bad.call('POST', '/api/session')).status).toBe(403);
+    await new Promise((r) => setTimeout(r, 80));
+    expect((await bad.call('POST', '/api/session')).status).toBe(200);
+  });
+
+  it('kicks the live sockets and tells every room with a system line, never the reason', async () => {
+    const room = 'bans-live';
+    const bad = await player(room, 'Griefer'), other = await player(room, 'Watcher');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    const elsewhere = await player('bans-other', 'Far');
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(bad.c.id)?.room === room && o.accts.get(elsewhere.c.id)?.room === 'bans-other'));
+    await admin('POST', 'bans', { action: 'ban', code: bad.c.code, reason: 'secret reason' });
+    await until(() => bad.closed === BAN.kick && bad.presClosed === BAN.kick);
+    const line = await until(() => other.feed().find((f) => f.k === 'ban'));
+    expect(line.name).toBe('Griefer');
+    expect(BAN_LINES[line.n]).toContain('{name}');
+    expect(JSON.stringify(other.text)).not.toContain('secret reason');
+    await until(() => elsewhere.feed().find((f) => f.k === 'ban'));
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].length === 1));
+    expect((await socket(bad.c, room)).status).toBe(403);
+  });
+
+  it('stays quiet with quiet', async () => {
+    const room = 'bans-quiet';
+    const bad = await player(room, 'Hush'), other = await player(room, 'Ear');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(bad.c.id)?.room === room));
+    await admin('POST', 'bans', { action: 'ban', code: bad.c.code, quiet: true });
+    await until(() => bad.closed === BAN.kick);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(other.feed().find((f) => f.k === 'ban')).toBeUndefined();
+  });
+
+  it('lists chat reports with their lines', async () => {
+    const a = await account('Reporter'), b = await account('Rude');
+    await a.call('POST', '/api/report', { body: { code: b.code, lines: ['you are bad'] } });
+    const rep = (await admin('GET', 'reports')).data.reports.find((r) => r.about.code === b.code);
+    expect(rep).toMatchObject({ by: { code: a.code, name: 'Reporter' }, about: { name: 'Rude' }, lines: ['you are bad'] });
+    expect((await admin('GET', 'players?q=Rud')).data.players.some((p) => p.code === b.code && p.reports === 1)).toBe(true);
+  });
+});

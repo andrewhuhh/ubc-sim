@@ -46,16 +46,28 @@ export class Soundscape {
     this.chainClock = 2;
     this.grainClock = 0;
     this.strokeClock = 0;
+    this.started = false;
   }
 
+  /** Starts the sound on a user gesture: builds the graph if `prepare` hasn't, then resumes the context. */
   start() {
-    if (this.ctx) {
-      if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
-      return;
-    }
+    this.started = true;
+    this.prepare();
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
+  }
+
+  /**
+   * Builds the context and the whole graph, suspended until `start`. Called behind the loading screen: the context,
+   * the noise buffers and the music's reverb cost about 100-150 ms, a freeze on the first key or click of play. The
+   * context is suspended at once, since a browser that allows autoplay starts it running, which would render the whole
+   * graph (the reverb and the noise loops) on the CPU during loading.
+   */
+  prepare() {
+    if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
+    if (!this.started) ctx.suspend();
     this.master = ctx.createGain();
     this.master.gain.value = this.masterGain();
     this.master.connect(ctx.destination);
@@ -71,7 +83,7 @@ export class Soundscape {
     this.music = new Music(ctx, this.musicBus);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) ctx.suspend();
-      else ctx.resume();
+      else if (this.started) ctx.resume();
     });
     const len = ctx.sampleRate * 2;
     const white = ctx.createBuffer(1, len, ctx.sampleRate);

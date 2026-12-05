@@ -23,6 +23,7 @@ const { colliders } = await import('../src/world/colliders.js');
 const { Interiors } = await import('../src/interiors/interiors.js');
 const { useStorefronts } = await import('../src/interiors/types/shops.js');
 const { Room } = await import('../src/interiors/room.js');
+const { drawnColliders } = await import('../src/world/drawn.js');
 
 // Name each interior part by the template line that made it, so a flag points at the code to fix.
 const SRC = new WeakMap();
@@ -84,6 +85,7 @@ const fronts = new THREE.Group();
 world.storefronts = addStorefronts({ data, group: fronts });
 useStorefronts(world.storefronts);
 const physics = new Physics(data);
+for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
 const interiors = new Interiors(data, world, physics, new THREE.Scene());
 console.error('built landmarks (' + (colliders.count - before) + ' colliders)');
 

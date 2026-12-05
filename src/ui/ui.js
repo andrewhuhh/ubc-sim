@@ -25,19 +25,65 @@ export function setMeter(el, v) {
 
 const pops = [];
 let popAt = -1e9;
-const escPops = () => dismiss();
+const escPops = () => dismiss(true);
 const X = '<button type="button" class="ui-x" aria-label="Close" title="Close">' + icon('x') + '</button>';
-const H = () => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + K.text('dismiss') + ' / Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
+const H = () => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + K.text('dismiss') + ')"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
 
-export function autoclose(el, ms) {
+/** The close chip: the live dismiss key on desktop, an X on touch. */
+export const closeChip = () => (TOUCH || !K.bound('dismiss').length ? X : H());
+
+const timers = new WeakMap();
+
+const pause = (e) => {
+  const t = timers.get(e.currentTarget);
+  if (!t || t.left) return;
+  t.left = Math.max(1, t.end - performance.now());
+  clearTimeout(t.id);
+  e.currentTarget.setAttribute('data-paused', '');
+};
+
+const resume = (e) => {
+  const t = timers.get(e.currentTarget);
+  e.currentTarget.removeAttribute('data-paused');
+  if (!t?.left) return;
+  t.end = performance.now() + t.left;
+  if (t.done) t.id = setTimeout(t.done, t.left);
+  t.left = 0;
+};
+
+/**
+ * Starts el's auto-dismiss countdown: the drain bar ([data-timed]) and, with done, a timer that calls it after ms.
+ * Hovering el pauses both; expired(el) tells owners that poll the clock instead.
+ */
+export function autoclose(el, ms, done) {
+  const old = timers.get(el);
+  if (old) clearTimeout(old.id);
   el.removeAttribute('data-timed');
+  el.removeAttribute('data-paused');
   void el.offsetWidth;
   el.style.setProperty('--ui-drain', ms + 'ms');
   el.setAttribute('data-timed', '');
+  const t = { end: performance.now() + ms, left: 0, done, id: 0 };
+  if (done) t.id = setTimeout(done, ms);
+  timers.set(el, t);
+  if (!old) {
+    el.addEventListener('pointerenter', pause);
+    el.addEventListener('pointerleave', resume);
+  }
 }
 
+/** True once el's autoclose countdown has run out (hover time excluded). */
+export function expired(el) {
+  const t = timers.get(el);
+  return !t || (!t.left && performance.now() >= t.end);
+}
+
+/**
+ * Makes el a popup the dismiss key and a click close, with a close chip (closeChip). esc: Esc closes it too;
+ * first: the dismiss key closes only the first-class popups while one is open.
+ */
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
-  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc && !TOUCH ? H() : X);
+  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', closeChip());
   add();
   new MutationObserver((list) => {
     if (list.some((m) => m.type === 'childList')) add();
@@ -56,8 +102,8 @@ function watchEsc(el) {
   else if (!pops.some((p) => p.esc && !p.el.hidden)) popEsc(escPops);
 }
 
-export function dismiss() {
-  let open = pops.filter((p) => p.esc && !p.el.hidden && !p.el.hasAttribute('data-live') && p.el.getClientRects().length);
+export function dismiss(escape = false) {
+  let open = pops.filter((p) => (p.esc || !escape) && !p.el.hidden && !p.el.hasAttribute('data-live') && p.el.getClientRects().length);
   if (open.some((p) => p.first)) open = open.filter((p) => p.first);
   for (const p of open) p.close();
   if (open.length) popAt = performance.now();

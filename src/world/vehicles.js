@@ -787,6 +787,7 @@ export function addVehicles(data, group, paint, parking = {}) {
   });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
   gmesh.frustumCulled = false;
+  gmesh.perObjectFrustumCulled = gmesh.sortObjects = false;
   gmesh.name = 'vehicle-glass';
   gmesh.renderOrder = 2;
   const show = (it, on) => {
@@ -794,15 +795,26 @@ export function addVehicles(data, group, paint, parking = {}) {
     if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on);
     it.on = on;
   };
+  const rows = (bm) => {
+    const t = bm._matricesTexture;
+    let sent = false;
+    t.onUpdate = () => (sent = true);
+    return (id) => sent && t.addUpdateRange(id * 16, 16);
+  };
+  const bodyRow = rows(mesh), glassRow = rows(gmesh);
   const put = (it) => {
     const m = matrix(it);
     it.drawn.copy(m);
     mesh.setMatrixAt(it.id, m);
-    if (it.gid >= 0) gmesh.setMatrixAt(it.gid, m);
+    bodyRow(it.id);
+    if (it.gid < 0) return;
+    gmesh.setMatrixAt(it.gid, m);
+    glassRow(it.gid);
   };
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  mesh.perObjectFrustumCulled = mesh.sortObjects = false;
   mesh.name = 'vehicles';
   for (const g of geos) {
     g.id = mesh.addGeometry(g.geo);
