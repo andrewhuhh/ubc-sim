@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU } from '../src/net/protocol.js';
 import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
@@ -19,6 +19,8 @@ import { chatEvaded } from './offences.js';
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
 const HELLO_MAX = 1500;
+/** A party SFU message (an offer or answer) may pass RT.textMax, up to SFU.sdpMax. */
+const SFU_OP = '[0,["e","party",["sfu",';
 const PENDING_MAX = 4;
 const REVIEW_EVERY = 4;
 const FRESH_MS = 5000;
@@ -231,7 +233,7 @@ export class Region extends DurableObject {
     const c = this.byWs.get(ws);
     if (!c || !this.take(c)) return;
     if (typeof data !== 'string') return this.state(c, data);
-    if (data.length > RT.textMax) return;
+    if (data.length > RT.textMax && (data.length > SFU.sdpMax + 512 || !data.startsWith(SFU_OP))) return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!Array.isArray(m) || !Array.isArray(m[1])) return;
