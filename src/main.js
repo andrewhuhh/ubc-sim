@@ -1711,7 +1711,7 @@ function setGraphics(g) {
   graphicsPanel?.sync(graphics);
 }
 
-async function runBench() {
+async function runBench(abort) {
   benching = true;
   graphicsPanel?.sync(graphics, true);
   const [x, z] = transit.at, y = heightAt(x, z), d = Math.hypot(x, z) || 1;
@@ -1719,8 +1719,9 @@ async function runBench() {
   view.position.set(x, y + 6, z);
   view.lookAt(x - (x / d) * 120, heightAt(x - (x / d) * 120, z - (z / d) * 120) + 2, z - (z / d) * 120);
   world.update(0, performance.now() / 1000, hourSetting(), new THREE.Vector3(x, y, z), weatherKind(), weatherLook());
-  const ms = await benchmark(renderer, () => post.render(scene, view));
+  const ms = await benchmark(renderer, () => post.render(scene, view), 3, abort);
   benching = false;
+  if (ms == null) return graphicsPanel?.sync(graphics);
   setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
 }
 
@@ -1956,13 +1957,11 @@ bootFrame('first frame');
 await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
 drawn = null;
 bootMark('shaders');
-if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
-  setStatus('Tuning graphics…');
-  await runBench();
-}
+const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
-intro.ready(QUALITY.level > 0);
+if (benchFirst) runBench(() => state !== 'intro').then(() => intro.ready(QUALITY.level > 0));
+else intro.ready(QUALITY.level > 0);
 phone.rise();
 if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
