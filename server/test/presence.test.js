@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
-import { SESSION_COOKIE, PRESENCE } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, PRESENCE, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 3000) => {
@@ -58,6 +58,17 @@ describe('presence', () => {
     await until(() => pb.got.find((m) => m[0] === 'x' && m[1] === a.code));
     pb.ws.close(1000);
     pc.ws.close(1000);
+  });
+
+  it('shows a friend in their unit realm as at home, without the room key', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    await befriend(a, b);
+    const pa = await connect(a), pb = await connect(b);
+    pa.send(['p', unitRoom('0f0e0d0c-0b0a-4000-8000-000000000001'), -640, 206, 0]);
+    const f = await until(() => pb.got.find((m) => m[0] === 'f' && m[1].some((e) => e[0] === a.code && e[1] === HOME_ROOM)));
+    expect(f[1].find((e) => e[0] === a.code)).toEqual([a.code, HOME_ROOM, -640, 206, 0]);
+    pa.ws.close(1000);
+    pb.ws.close(1000);
   });
 
   it('tells both sides when a friendship changes and sends the snapshot', async () => {

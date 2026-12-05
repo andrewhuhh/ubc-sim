@@ -1,5 +1,8 @@
 // Where another player is and what they're doing, from what this client knows: players in view (net peers), the
 // room's player list (net/everyone.js) and friends' presence (net/social.js). Near me, Friends and the profile read it.
+import { HOME_ROOM } from '../../net/protocol.js';
+import { atHome } from '../../activities/residences/homedata.js';
+
 export const BUSY = new Set(['ride', 'sit', 'drive']);
 const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
 export const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
@@ -27,7 +30,7 @@ export function people({ net, social, list, me }) {
       const o = net.status === 'off' ? null : social.online.get(code);
       if (!o) return null;
       const here = !!o.room && o.room === net.room;
-      return { code, name: social.name(code), look: social.friends.get(code)?.look, d: here ? dist(o.x, o.z) : Infinity, far: true, away: !!o.away, here, where: here ? '' : o.room?.startsWith('room-') ? 'In a private room' : 'Online elsewhere' };
+      return { code, name: social.name(code), look: social.friends.get(code)?.look, d: here ? dist(o.x, o.z) : Infinity, far: true, away: !!o.away, here, where: here ? '' : o.room === HOME_ROOM ? atHome(o.x, o.z) : o.room?.startsWith('room-') ? 'In a private room' : 'Online elsewhere' };
     },
   };
 }

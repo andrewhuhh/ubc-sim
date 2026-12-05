@@ -24,3 +24,19 @@ export const UNIT = Object.fromEntries(UNITS.map((u) => [u.id, u]));
 
 /** The most a locker of any unit holds: a saved locker is never cut below it, whatever unit it belongs to. */
 export const LOCKER_MAX = Math.max(...UNITS.map((u) => u.locker));
+
+/** The unit whose lobby kit is nearest (x, z), within r metres, or null: where a friend at home (presence) lives. */
+export function unitNear(x, z, r = 20) {
+  let best = null, bd = r;
+  for (const u of UNITS) {
+    const d = Math.hypot(u.door[0] - x, u.door[1] - z);
+    if (d < bd) { bd = d; best = u; }
+  }
+  return best;
+}
+
+/** A friend's status line while they are in their unit's realm. */
+export function atHome(x, z) {
+  const u = unitNear(x, z);
+  return u ? 'At home · ' + u.building : 'At home';
+}

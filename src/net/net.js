@@ -97,7 +97,7 @@ function localTransport(roomId, h) {
 
 export function createNet(opts = {}) {
   const selfId = rid();
-  const room = opts.room || 'world';
+  let room = opts.room || 'world';
   const forced = opts.transport || new URLSearchParams(location.search).get('net') || 'auto';
   const peers = new Map();
   const tracks = new Map();
@@ -392,7 +392,7 @@ export function createNet(opts = {}) {
   const net = {
     selfId,
     peers,
-    room,
+    get room() { return room; },
     stats,
     get status() { return status; },
     get kind() { return transport?.kind || null; },
@@ -432,6 +432,14 @@ export function createNet(opts = {}) {
       profile = { name: cleanName(look?.name), look: cleanLook(look) };
       clearTimeout(profileTimer);
       profileTimer = setTimeout(() => raw(hello()), 400);
+    },
+    /** Moves to another room (a residence realm and back): everyone here sees this player leave, as on a disconnect. */
+    join(next) {
+      if (next === room) return;
+      const on = status !== 'off';
+      if (on) disconnect();
+      room = next;
+      if (on) connect();
     },
     setEnabled(on) {
       if (on && status === 'off') connect();

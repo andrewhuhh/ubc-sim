@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, cleanCode, cleanRoom } from '../src/net/protocol.js';
+import { PRESENCE, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 
 const CONNS_MAX = 5000;
@@ -130,7 +130,7 @@ export class Presence extends DurableObject {
     const a = c.a;
     if (!a.friends) this.load(a);
     if (m[0] === 'p') {
-      const room = m[1] == null ? null : cleanRoom(m[1]);
+      const room = m[1] == null ? null : presenceRoom(cleanRoom(m[1]));
       const x = Number(m[2]), z = Number(m[3]);
       if (room && !(Math.abs(x) < BOUND && Math.abs(z) < BOUND)) return;
       a.room = room;

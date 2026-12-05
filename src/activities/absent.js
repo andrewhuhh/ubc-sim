@@ -6,5 +6,6 @@ export const NO_MEETS = { prep: false, prompt: '', result: null, lobby: null, lo
 export const NO_LINES = { prep: false, prompt: '', result: null, lobby: null, materials: [], act: () => false, toggleReady: () => false, ghost: () => null, checkpoints: () => null, update() {} };
 export const NO_STOPS = { open: false, prompt: '', materials: [], places: [], ctx: {}, act: () => false, snap: () => null, markers: () => [], update() {} };
 export const NO_LOBBIES = { open: false, target: () => null, update() {} };
-export const NO_UNITS = { atLocker: false, target: () => null, update() {} };
+export const NO_UNITS = { atLocker: false, target: () => null, resume() {}, update() {} };
+export const NO_REALM = { inside: null, fading: null, pending: null, leave() {}, update() {} };
 export const NO_POSTERS = { busy: false, placing: null, viewing: null, focus: null, mine: null, target: () => null, refresh: async () => {}, make: async () => null, place() {}, blocked: () => 'offline', update() {} };

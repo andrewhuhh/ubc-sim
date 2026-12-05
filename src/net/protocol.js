@@ -285,7 +285,15 @@ export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];
 
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
-export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);
+export const cleanRoom = (v) => (typeof v === 'string' && (/^[a-z0-9_-]{1,40}$/.test(v) || /^realm:unit(:[a-z0-9-]{1,40})?$/.test(v)) ? v : null);
+
+/** A residence realm: one room per account's own unit (activities/residences/realm.js), joined only by that account. */
+export const HOME_ROOM = 'realm:unit';
+export const unitRoom = (account) => HOME_ROOM + ':' + account;
+/** Whether an account may join a room: a unit's realm only by its own account, every other room by anyone. */
+export const mayJoin = (room, account) => !room.startsWith(HOME_ROOM) || room === unitRoom(account);
+/** The room presence shows friends: a unit's realm without its account. */
+export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM : room);
 
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;

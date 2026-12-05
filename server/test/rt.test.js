@@ -10,7 +10,7 @@ import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
-import { regionName, NEWS } from '../../src/net/protocol.js';
+import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
 
@@ -69,6 +69,19 @@ describe('realtime regions', () => {
     const h = { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token };
     expect((await worker.fetch(new Request(ORIGIN + RT.path + '?room=world', { headers: { ...h, Origin: 'https://evil.test' } }), env)).status).toBe(403);
     expect((await worker.fetch(new Request(ORIGIN + RT.path + '?room=../x', { headers: h }), env)).status).toBe(400);
+  });
+
+  it('lets only its own account into a unit realm room', async () => {
+    const c = client(ORIGIN);
+    const account = (await c.call('POST', '/api/session')).data.account.id;
+    const h = { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token };
+    const open = (room) => worker.fetch(new Request(ORIGIN + RT.path + '?room=' + encodeURIComponent(room), { headers: h }), env);
+    const own = await open(unitRoom(account));
+    expect(own.status).toBe(101);
+    own.webSocket.accept();
+    own.webSocket.close(1000);
+    expect((await open(unitRoom('00000000-0000-4000-8000-000000000000'))).status).toBe(403);
+    expect((await open(HOME_ROOM)).status).toBe(403);
   });
 
   it('round-trips a packed state through the binary codec', () => {
