@@ -23,9 +23,9 @@ export async function realtime(request, env) {
   const { accountId } = await requireSession(env, request);
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
-  const name = (await loadAccount(env, accountId))?.name || '';
+  const acct = await loadAccount(env, accountId);
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0) } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */

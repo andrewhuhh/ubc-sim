@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
 import { SESSION_COOKIE, PRESENCE, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function player(name) {
   const c = client(ORIGIN);
-  await c.call('POST', '/api/session');
+  await established((await c.call('POST', '/api/session')).data.account.id);
   await c.call('PUT', '/api/profile', { body: { name } });
   c.code = (await c.call('GET', '/api/friends')).data.code;
   return c;

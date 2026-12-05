@@ -5,12 +5,14 @@ import { face, paintFaces } from '../face.js';
 import { safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', bad_message: '' };
+const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', bad_message: '',
+  duplicate: 'Already sent.', too_long: 'Too long for now.', no_links: 'Links unlock soon.', new_dm: 'For now, message players nearby or who messaged you.' };
+const NEW_PLAYER = new Set(['too_long', 'no_links', 'new_dm']);
 const timeFmt = new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' });
 const when = (t) => (Date.now() - t < 20 * 3600 * 1000 ? timeFmt.format(t) : dayFmt.format(t));
 
-export function messagesApp({ social, safety, isOpen, toast }) {
+export function messagesApp({ social, safety, isOpen, toast, tips }) {
   let el = null, list = null, view = null, code = null, messages = [], name = '', loading = 0;
   const drawList = () => {
     view.hidden = true;
@@ -85,6 +87,7 @@ export function messagesApp({ social, safety, isOpen, toast }) {
         if (r.error) {
           if (!input.value) input.value = body;
           if (ERRORS[r.error] !== '') toast(ERRORS[r.error] || "Couldn't send. Try again.", 1800);
+          if (NEW_PLAYER.has(r.error)) tips?.show('newchat');
           return;
         }
         if (code !== to) return;

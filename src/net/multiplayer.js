@@ -39,7 +39,7 @@ function phrase(shown, n, verb) {
 const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).join('');
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, tips, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
@@ -55,7 +55,7 @@ export class Multiplayer {
     this.safety.onMute((code, on) => {
       if (on) for (const p of this.net.peers.values()) if (p.code === code) this.players.hush(p.id);
     });
-    this.chat = new Chat({ net: this.net, players: this.players, safety: this.safety, enabled: chat, name: () => this.look.name, onClose: onChatClose });
+    this.chat = new Chat({ net: this.net, players: this.players, safety: this.safety, enabled: chat, name: () => this.look.name, onClose: onChatClose, tips });
     this.count = -1;
     this.announce = announce;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });

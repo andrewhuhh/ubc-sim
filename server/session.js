@@ -1,5 +1,6 @@
 import { SESSION_COOKIE } from '../src/net/protocol.js';
 import { renameAt } from './names.js';
+import { chatOpenAt } from './chatguard.js';
 import { getCookie, randomToken, sha256, HttpError, json } from './http.js';
 
 export const SESSION_TTL = 400 * 24 * 3600 * 1000;
@@ -52,5 +53,5 @@ export async function createGuest(env, now = Date.now()) {
 export async function loadAccount(env, id) {
   const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row) };
+  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row) };
 }
