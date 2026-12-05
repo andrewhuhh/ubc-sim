@@ -237,7 +237,6 @@ export class Avatar {
     const L = this.look;
     this.mesh?.geometry.dispose();
     this.pack?.geometry.dispose();
-    this.mesh?.material.dispose();
     this.body.clear();
     this.rig(L.build === 'slim');
     this.marks ??= new PaintMarks(6);
@@ -245,7 +244,8 @@ export class Avatar {
     this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
-    this.mesh = new THREE.SkinnedMesh(built.geo, avatarMaterial(this.paintUniforms));
+    this.material ??= avatarMaterial(this.paintUniforms);
+    this.mesh = new THREE.SkinnedMesh(built.geo, this.material);
     this.mesh.onBeforeRender = () => {
       tickWear();
       const u = this.paintUniforms;
