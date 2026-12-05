@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, baseOf } from '../world/terrain.js';
+import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, POST, ARCH } from '../world/colliders.js';
 import { tiled } from '../render/far.js';
 import { libraryMaterial } from '../buildings/materials.js';
@@ -42,7 +42,16 @@ export function prepareNest(data) {
   if (!main) return null;
   const y = baseOf(main), top = y + TOP;
   Object.assign(main, { n: 'AMS Student Nest', H: TOP - 0.1, st: 'glass', lh: TOP + BOX + 3 });
-  if (upper) Object.assign(upper, { H: top - baseOf(upper), skip: true });
+  // The overhang's soffit sits a storey above the door floor (the highest ground under the main block, where the
+  // interior's Level 1 goes), so the University Blvd doors under it open.
+  let door = -Infinity;
+  for (let i = 0; i < main.p.length; i += 2) door = Math.max(door, heightAt(main.p[i], main.p[i + 1]));
+  const [mx, mz] = mid(main.p);
+  for (let k = 0; k < 64; k++) {
+    const x = mx + Math.cos(k * 2.4) * Math.sqrt(k) * 4.5, z = mz + Math.sin(k * 2.4) * Math.sqrt(k) * 4.5;
+    if (inside(main.p, x, z)) door = Math.max(door, heightAt(x, z));
+  }
+  if (upper) Object.assign(upper, { H: top - baseOf(upper), m: Math.max(upper.m || 0, door + GROUND + FLOOR + 0.1 - baseOf(upper)), skip: true });
   const gy = garden ? baseOf(garden) : y;
   if (garden) Object.assign(garden, { H: 13, st: 'modern', c: '#64605f', bare: true });
   return { main, upper, garden, y, top, gy: gy + 13 };
