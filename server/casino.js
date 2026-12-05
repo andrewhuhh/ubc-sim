@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CASINO, NEWS } from '../src/net/protocol.js';
+import { CASINO, NEWS, BAN } from '../src/net/protocol.js';
 import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
 import { tableMove, tableUndo } from './econ.js';
@@ -354,6 +354,15 @@ export class Casino extends DurableObject {
 
   webSocketError(ws) {
     return this.dropped(ws);
+  }
+
+  /** RPC from the Worker (server/bans.js): closes a banned account's sockets here with BAN.kick. */
+  async ban(account) {
+    for (const c of this.conns()) {
+      if (c.account !== account) continue;
+      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      await this.dropped(c.ws);
+    }
   }
 
   async dropped(ws) {

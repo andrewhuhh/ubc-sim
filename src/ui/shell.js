@@ -69,13 +69,14 @@ function nameStep() {
 }
 
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
+session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
 nameStep().then((name) => {
   picked = name;
   input.disabled = go.disabled = true;
   input.blur();
   root.dataset.boot = 'load';
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-}).then(() => import('../main.js')).catch((err) => {
+}).then(() => session).then(() => (account.banned ? new Promise(() => {}) : import('../main.js'))).catch((err) => {
   console.error(err);
   window.bootRetry?.();
 });
