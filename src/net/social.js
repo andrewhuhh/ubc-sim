@@ -224,6 +224,8 @@ export class Social {
       this.emit('presence');
     } else if (m[0] === 'r') {
       this.refresh();
+    } else if (m[0] === 't') {
+      this.emit('transfers');
     } else if (m[0] === 'm' && m[1]?.from) {
       const msg = m[1];
       this.thread(msg.from, msg, msg.name).unread++;

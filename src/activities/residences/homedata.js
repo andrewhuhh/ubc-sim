@@ -9,6 +9,10 @@ export const UNITS = [
   { id: 'vaniershared', name: 'Place Vanier shared room', building: 'Okanagan House', door: [-950.1, -415.1, 2.062], deal: 'rent', locker: 40, hooks: 1 },
   { id: 'orchard', name: 'Orchard Commons connected single', building: 'Bartlett House', door: [-468.2, 48.7, 0.483], deal: 'rent', locker: 75, hooks: 3 },
   { id: 'orchardshared', name: 'Orchard Commons shared room', building: 'Braeburn House', door: [-501.6, -48.2, 2.063], deal: 'rent', locker: 50, hooks: 2 },
+  { id: 'gage', name: 'Walter Gage six-bedroom suite', building: 'Walter Gage Residence', door: [-395.3, -1018.1, -2.653], deal: 'rent', locker: 80, hooks: 3 },
+  { id: 'fairview', name: 'Fairview Crescent townhouse room', building: 'Fairview Crescent Residence', door: [300.7, -263.2, 0.389], deal: 'rent', locker: 90, hooks: 3 },
+  { id: 'ponderosa', name: 'Ponderosa Commons studio', building: 'Oak House', door: [-819.6, -380.5, 0.494], deal: 'rent', locker: 130, hooks: 4 },
+  { id: 'saltwater', name: 'tə šxʷhəleləm̓s tə k̓ʷaƛ̓kʷəʔaʔɬ studio', building: 'Orca House', door: [-403.9, -909.1, -1.072], deal: 'rent', locker: 140, hooks: 4 },
   { id: 'brock', name: 'Brock Commons studio', building: 'Brock Commons - Tallwood House', door: [-503.6, -1005.6, -2.649], deal: 'rent', locker: 150, hooks: 4 },
   { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', office: 'Wesbrook Village', door: [713.3, 585.5, -2.633], deal: 'buy', locker: 400, hooks: 8 },
 ];

@@ -7,7 +7,8 @@ import { paintMaterial, readable } from '../render/paint.js';
 import { addEmitter } from '../render/emitters.js';
 import { FLEET, RIDERS } from './trafficdata.js';
 import { QUALITY } from '../core/quality.js';
-import { planTraffic, poseAt, stopsOf, running } from './trafficplan.js';
+import { planTraffic, poseAt, stopsOf, running, adoptTraffic } from './trafficplan.js';
+import { offThread } from '../core/offthread.js';
 import { YIELD, fresh, tick } from './trafficyield.js';
 
 const AT_STOP = 30;
@@ -89,6 +90,12 @@ function signTexture(text) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+
+/** Plan the timetable for data on the boot worker while the world builds; resolves once Traffic can be made without planning it here. */
+export function primeTraffic(data) {
+  const args = { roads: data.roads.map((r) => (r.t === 'road' ? r : 0)), ctl: data.ctl, stops: data.stops };
+  return offThread('traffic', async () => planTraffic(data), args).then((plan) => adoptTraffic(data, plan));
 }
 
 /**
