@@ -15,6 +15,7 @@ import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 
@@ -112,6 +113,8 @@ const ROUTES = {
   'POST /api/admin/bans': adminBan,
   'GET /api/admin/players': adminPlayers,
   'GET /api/admin/reports': adminReports,
+  'GET /api/admin/autoban': adminAutoban,
+  'POST /api/admin/autoban': adminAutobanAct,
   'GET /api/admin/offences': adminOffences,
 };
 
