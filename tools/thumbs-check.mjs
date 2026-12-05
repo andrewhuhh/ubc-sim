@@ -30,6 +30,8 @@ export const SETS = {
   clothes: { spec: tiles.CLOTHES, sheets: tiles.clothesSheets, entries: GARMENT, extra: [PATTERNS, SLOTS], data: (id, keys) => pieces(keys) + tiles.BAND_WEAR[+id.split('.')[1]] },
   items: { spec: tiles.ITEMS, sheets: tiles.itemSheets, entries: ['src/ui/inventory/itemmodel.js', 'src/render/dressroom.js', 'src/activities/fishing/fishmodels.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => itemOf({ k: k.split(':')[0], id: k.split(':')[1].replace('*', '') }))) },
 };
+SETS.clothesBig = { ...SETS.clothes, spec: tiles.CLOTHES_BIG };
+SETS.itemsBig = { ...SETS.items, spec: tiles.ITEMS_BIG };
 
 /** The source files a set's cells depend on (the catalog aside, which is hashed per sheet), sorted. */
 export function sources(set) {

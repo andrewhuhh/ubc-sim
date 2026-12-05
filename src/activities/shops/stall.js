@@ -10,9 +10,9 @@ import { RODS } from '../fishing/roddata.js';
 import { rodGeometry, rodLook } from '../fishing/rodmodel.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
-import { makeParcel } from '../../ui/parcels/parcelmodels.js';
 import { drawIcon } from '../../ui/kit/icons.js';
-import { Thumbs } from '../../render/dressroom.js';
+import { sheets, paintCell } from '../../render/thumbsheets.js';
+import { ITEMS, itemTile } from '../../ui/inventory/tiledata.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
 // pile up, a till that prints a receipt, an A-frame chalkboard with prices and rates, and a fish buyer's specialty
@@ -33,13 +33,19 @@ const drop = (p) => {
   p.obj.removeFromParent();
   p.obj.children[0]?.userData.dispose?.();
 };
-let shared = null, thumbs = null;
+let shared = null;
+const icons = new Map();
 const propMat = () => shared || (shared = propMaterial());
 
-/** A box's icon: its parcel rendered with its label, the same thumbnail the Parcels shelf shows. Cached. */
+/** A box's icon: its baked tile, the same one the inventory and the Parcels shelf show; ready resolves once it's painted. Cached. */
 function icon(b) {
-  thumbs ||= new Thumbs({ size: 128 });
-  return thumbs.cache.get('box:' + b.id) || thumbs.shoot({ key: 'box:' + b.id, make: () => ({ object: makeParcel(b.id).group, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } }) });
+  let cv = icons.get(b.id);
+  if (!cv) {
+    cv = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
+    cv.ready = paintCell(cv, sheets(ITEMS.index), ...(itemTile({ k: 'box', id: b.id }) || ['boxes', 'box:' + b.id]));
+    icons.set(b.id, cv);
+  }
+  return cv;
 }
 
 /** A wrapped parcel as one vertex-coloured geometry, sitting on y = 0. */
@@ -266,7 +272,7 @@ export class Stall {
         if (t.kind !== 'box') continue;
         const img = icon(t.box), paint = () => t.tag.userData.redraw((g, w, h) => tag(g, w, h, { ...boxPrices(t.box), label: tierName(t.box), accent: t.box.string, img }));
         paint();
-        img.pending?.then(paint);
+        img.ready.then(paint);
       }
     }
     if (this.trayTag) {
