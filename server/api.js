@@ -5,7 +5,7 @@ import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
-import { getFriends, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
+import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
@@ -74,6 +74,7 @@ const ROUTES = {
   'GET /api/race/board': raceBoard,
   'GET /api/fish/records': fishRecords,
   'GET /api/friends': getFriends,
+  'GET /api/player': getPlayer,
   'POST /api/friends': postFriends,
   'GET /api/messages': getMessages,
   'POST /api/messages': postMessage,
