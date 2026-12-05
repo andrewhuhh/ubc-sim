@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, regionName } from '../../src/net/protocol.js';
-import { nameVerdict, blockedName } from '../../src/net/namefilter.js';
+import { nameVerdict, blockedName, hiddenName } from '../../src/net/namefilter.js';
 import { hasSlur, slurEvasion, maskProfanity } from '../../src/net/chatfilter.js';
 import { foldWord } from '../../src/net/textfold.js';
 import { EVASION } from '../offences.js';
@@ -73,6 +73,15 @@ describe('display-name rules', () => {
       'Agronomy', 'Ponderosa', 'Walter Gage', 'Cecil Green', 'Spanish Banks', 'Player 1']) expect(rule(n), n).toBe(null);
   });
 
+  it('applies the staff rule only to picking a name, never to showing one', () => {
+    for (const n of ['Andrew', 'Admin', 'System', "Dean's Office"]) {
+      expect(blockedName(n), n).toBe(true);
+      expect(hiddenName(n), n).toBe(false);
+    }
+    for (const n of ['I Hate Hindus', 'n\u0456gger', 'porn star']) expect(hiddenName(n), n).toBe(true);
+    expect(nameVerdict('Adm1n', { staff: false })).toBe(null);
+  });
+
   it('tells a disguised name from a plain one', () => {
     for (const n of ['I Hate Hindus', 'fuck', 'Admin', 'Nazi']) expect(nameVerdict(n).evasion, n).toBe(false);
     for (const n of ['i h4te h1ndus', 'f.u.c.k', 'f u c k', 'n\u0456gger', 'ADMlN', 'm0d', 'Fück', '$hit']) expect(nameVerdict(n).evasion, n).toBe(true);
@@ -125,6 +134,19 @@ describe('name evasion offences', () => {
     await env.DB.prepare("UPDATE anomalies SET at = at - ? WHERE account_id = ? AND kind = 'name_rejected'").bind(EVASION.window, c.id).run();
     await c.rename('crap');
     expect(await offences(c.id, 'name_evasion')).toHaveLength(1);
+  });
+
+  it('lets an admin account pick a staff name, and an account keep the name it has', async () => {
+    await env.DB.prepare('ALTER TABLE accounts ADD COLUMN role TEXT').run().catch(() => {});
+    const admin = await guest('Hal');
+    await env.DB.prepare("UPDATE accounts SET role = 'admin' WHERE id = ?").bind(admin.id).run();
+    expect((await admin.rename('Andrew')).status).toBe(200);
+    expect(await admin.rename('I Hate Hindus').then((r) => r.data.error)).toBe('name_blocked');
+    const old = await guest('Ivy');
+    await env.DB.prepare("UPDATE accounts SET name = 'Andrew' WHERE id = ?").bind(old.id).run();
+    expect((await old.rename('Andrew')).status).toBe(200);
+    expect(await guest().then((c) => c.rename('Andrew')).then((r) => r.data.error)).toBe('name_blocked');
+    expect(await offences(old.id, 'name_rejected')).toEqual([]);
   });
 
   it('never logs a good name or the stand-in Player', async () => {

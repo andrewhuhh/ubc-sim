@@ -27,18 +27,24 @@ export function renameAt(row, now = Date.now()) {
 /**
  * Sets the account's name, the only write to accounts.name, and returns it. Throws 400 bad_name (empty, too long),
  * 400 name_blocked (the filter; the refusal is logged and a disguised one is an offence, server/offences.js) or 429 name_cooldown with retryAt. The same name again is a no-op that never starts
- * the cooldown. With write false it only checks, for the onboarding, whose pick is saved when the player starts.
+ * the cooldown. The staff rule skips an account whose role is 'admin' (accounts.role, AGA-229). With write false it only checks, for the onboarding, whose pick is saved when the player starts.
  */
 export async function setName(env, accountId, raw, write = true, now = Date.now()) {
   const name = displayName(raw);
   if (!name) throw new HttpError(400, 'bad_name');
-  const verdict = nameVerdict(name);
-  if (verdict) await nameRefused(env, accountId, name, verdict, now);
-  if (verdict || placeholderName(name)) throw new HttpError(400, 'name_blocked');
+  if (placeholderName(name)) throw new HttpError(400, 'name_blocked');
   for (let i = 0; i < 3; i++) {
-    const row = await env.DB.prepare('SELECT name, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(accountId).first();
+    const row = await env.DB.prepare('SELECT * FROM accounts WHERE id = ?').bind(accountId).first();
     if (!row) throw new HttpError(401, 'no_session');
     if (row.name === name) return name;
+    if (!i) {
+      // TODO(AGA-229): accounts.role is UBCS-265's; check its admin value here once the column lands.
+      const verdict = nameVerdict(name, { staff: row.role !== 'admin' });
+      if (verdict) {
+        await nameRefused(env, accountId, name, verdict, now);
+        throw new HttpError(400, 'name_blocked');
+      }
+    }
     const at = renameAt(row, now);
     if (at) throw new HttpError(429, 'name_cooldown', { retryAt: at });
     if (!write) return name;

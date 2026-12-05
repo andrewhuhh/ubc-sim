@@ -84,29 +84,36 @@ function readings(name, ell) {
 }
 
 /** The rule the name's readings break, or null. A plain reading is never joined across its words for slurs and hate phrases. */
-function judge({ words, joined, spaced }, plain = false) {
+function judge({ words, joined, spaced }, staff, plain = false) {
   for (const [rule, re] of LISTS) {
     if (words.some((w) => re.whole.test(w) || re.any.test(w.replace(ALLOWED_RE, ' ')))) return rule;
     if (rule !== 'slur') continue;
     if (!plain && re.any.test(joined.replace(ALLOWED_RE, ' '))) return rule;
     if (HATE_PHRASE.test(spaced) || (!plain && HATE_PHRASE.test(joined))) return 'hate';
   }
+  if (!staff) return null;
   if (words.some((w) => STAFF_WORDS.test(w)) || OWNER.test(joined)) return 'staff';
   for (const j of plain ? [joined] : [joined, joined.replace(/l/g, 'i').replace(/rn/g, 'm').replace(/vv/g, 'w')]) if (STAFF_JOINED.test(j.replace(STAFF_ALLOWED, ' '))) return 'staff';
   return null;
 }
 
 /**
- * Why a name would be refused: { rule, evasion } with rule 'slur', 'hate', 'sexual', 'profanity' or 'staff', or null when
+ * Why a name would be refused (staff false leaves the staff rule out): { rule, evasion } with rule 'slur', 'hate', 'sexual', 'profanity' or 'staff', or null when
  * it passes. evasion is true when the name reads as plain lower-case words without breaking the rule, so it broke it
  * only through a disguise (look-alikes, leetspeak, separators).
  */
-export function nameVerdict(name) {
-  const rule = judge(readings(name, 'i')) || judge(readings(name, 'l'));
+export function nameVerdict(name, { staff = true } = {}) {
+  const rule = judge(readings(name, 'i'), staff) || judge(readings(name, 'l'), staff);
   if (!rule) return null;
   const plain = plainWords(name);
-  return { rule, evasion: !judge({ words: plain, joined: plain.join(''), spaced: plain.join(' ') }, true) };
+  return { rule, evasion: !judge({ words: plain, joined: plain.join(''), spaced: plain.join(' ') }, staff, true) };
 }
 
-/** True when a name would be refused. */
+/** True when a name may not be picked: every rule, the staff rule included. */
 export const blockedName = (name) => !!nameVerdict(name);
+
+/**
+ * True when a name may not be shown to other players: every rule but the staff one, which only stops a name being
+ * picked (an account named Andrew before the rule, or an admin's, keeps showing as itself).
+ */
+export const hiddenName = (name) => !!nameVerdict(name, { staff: false });
