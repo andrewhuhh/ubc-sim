@@ -6,7 +6,7 @@
 // ban plus a flag for a moderator to confirm as permanent. Every step is logged to `mod_actions`, where
 // tools/mod-admin.mjs lists, reverses and confirms them. Identity is the account (guests are accounts); each offence
 // also keeps the latest session's IP hash for review, and weighs double when that session came through a VPN.
-import * as bans from './bans.js';
+import { banAccount, liftBan, muteAccount, liftMute } from './bans.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireAdmin } from './posters.js';
 import { presence } from './social.js';
@@ -109,11 +109,8 @@ async function climb(env, accountId, force, now) {
     if (before) action = 'review';
   }
   const why = REASON[action];
-  if (action === 'mute') ref = (await bans.muteAccount(env, accountId, { ms: s.ms, reason: why, by: 'auto' }, now))?.id ?? null;
-  else if (action === 'ban' || action === 'review') {
-    await bans.banAccount(env, accountId, { ms: s.ms, reason: why, quiet: true }, now);
-    ref = await env.DB.prepare('SELECT MAX(id) AS id FROM bans WHERE account_id = ?').bind(accountId).first('id');
-  }
+  if (action === 'mute') ref = (await muteAccount(env, accountId, { ms: s.ms, reason: why, actor: 'auto' }, now)).id;
+  else if (action === 'ban' || action === 'review') ref = (await banAccount(env, accountId, { ms: s.ms, reason: why, quiet: true, actor: 'auto' }, now)).id;
   const row = await env.DB.prepare('INSERT INTO mod_actions (account_id, step, action, ms, score, reason, ref_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
     .bind(accountId, step, action, s.ms ?? null, Math.round((own + reports) * 100) / 100, why, ref, now).first();
   if (action === 'warn') {
@@ -146,8 +143,8 @@ export async function adminAutobanAct(request, env, now = Date.now()) {
   if (m.reversed_at != null) throw new HttpError(409, 'reversed');
   if (body.action === 'reverse') {
     const later = await env.DB.prepare('SELECT 1 FROM mod_actions WHERE account_id = ? AND id > ? AND reversed_at IS NULL AND ref_id IS NOT NULL LIMIT 1').bind(m.account_id, m.id).first();
-    if (!later && m.action === 'mute') await bans.liftMute(env, m.account_id, now);
-    if (!later && (m.action === 'ban' || m.action === 'review')) await bans.liftBan(env, m.account_id, now);
+    if (!later && m.action === 'mute') await liftMute(env, m.account_id, now);
+    if (!later && (m.action === 'ban' || m.action === 'review')) await liftBan(env, m.account_id, now);
     await env.DB.batch([
       env.DB.prepare('UPDATE mod_actions SET reversed_at = ? WHERE account_id = ? AND id >= ? AND reversed_at IS NULL').bind(now, m.account_id, m.id),
       env.DB.prepare('UPDATE offences SET cleared_at = ? WHERE account_id = ? AND at <= ? AND cleared_at IS NULL').bind(now, m.account_id, now),
@@ -156,7 +153,7 @@ export async function adminAutobanAct(request, env, now = Date.now()) {
   }
   if (body.action === 'confirm') {
     if (m.action !== 'review' || m.confirmed_at != null) throw new HttpError(409, 'not_open');
-    const ban = await bans.banAccount(env, m.account_id, { ms: null, reason: 'Permanent ban for chat abuse', quiet: true }, now);
+    const ban = await banAccount(env, m.account_id, { ms: null, reason: 'Permanent ban for chat abuse', quiet: true, actor: 'review' }, now);
     await env.DB.prepare('UPDATE mod_actions SET confirmed_at = ? WHERE id = ?').bind(now, m.id).run();
     return json({ confirmed: m.id, ban });
   }

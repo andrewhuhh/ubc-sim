@@ -5,7 +5,7 @@ import { face, paintFaces } from '../face.js';
 import { safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', bad_message: '',
+const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', muted: "You're muted.", bad_message: '',
   duplicate: 'Already sent.', too_long: 'Too long for now.', no_links: 'Links unlock soon.', new_dm: 'For now, message players nearby or who messaged you.' };
 const NEW_PLAYER = new Set(['too_long', 'no_links', 'new_dm']);
 const timeFmt = new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit' });
