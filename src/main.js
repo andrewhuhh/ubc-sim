@@ -1,4 +1,4 @@
-import { note, prof, sampleEvery, gpuName, heap, countUploads } from './core/diag.js';
+import { note, prof, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
@@ -1763,6 +1763,8 @@ watchLongFrames({
   dev: TOUCH ? 'touch' : 'desktop',
   tier: () => resolvedTier(graphics),
   hitch: (t0, t1) => prof.hitchIn(t0, t1),
+  gpu: gpuFamily(gpuName(renderer.getContext())),
+  par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);

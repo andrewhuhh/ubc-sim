@@ -204,6 +204,18 @@ export function gpuName(gl) {
   }
 }
 
+/**
+ * The GPU as a coarse family for telemetry, with no driver or device ids: the vendor and model words of the renderer
+ * string and the ANGLE backend, e.g. 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0,
+ * D3D11)' -> 'NVIDIA GeForce RTX 3060 D3D11'.
+ */
+export function gpuFamily(name) {
+  const backend = (name.match(/\b(D3D11|D3D9|OpenGL|Vulkan|Metal)\b/i) || [])[1] || '';
+  const body = name.replace(/^ANGLE \([^,]*,\s*/, '').replace(/ANGLE Metal Renderer:\s*/i, '').replace(/,.*$/, '')
+    .replace(/\(0x[0-9a-f]+\)|\((TM|R)\)|\b(vs|ps)_\d_\d\b|\b(Direct3D\d+|D3D\d+|OpenGL( ES)?|Vulkan|Metal)\b|\b\d+(\.\d+)+\b/gi, ' ');
+  return (body.replace(/[^\w .+-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48) + ' ' + backend).trim() || 'unknown';
+}
+
 export function heap() {
   const m = performance.memory;
   return m ? { used: Math.round(m.usedJSHeapSize / 1048576), limit: Math.round(m.jsHeapSizeLimit / 1048576) } : null;

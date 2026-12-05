@@ -37,6 +37,14 @@ describe('long-frame telemetry', () => {
     expect(g.data.rows.map((x) => x.k).sort()).toEqual(['', gl]);
   });
 
+  it('keeps the GPU family and parallel compile per session and sums by them', async () => {
+    const { call } = client();
+    await call('POST', '/api/perf', { body: { sha: 'abad1dea12', gpu: 'NVIDIA GeForce RTX 3060 D3D11', par: false, frames: [frame(), frame()] } });
+    await call('POST', '/api/perf', { body: { sha: 'abad1dea12', gpu: 'Apple M4 Max Metal', par: true, frames: [frame()] } });
+    const g = await call('GET', '/api/admin/perf?days=1&sha=abad1dea12&by=gpu', { headers: ADMIN });
+    expect(g.data.rows.map((x) => [x.k, x.n])).toEqual([['NVIDIA GeForce RTX 3060 D3D11 (no parallel compile)', 2], ['Apple M4 Max Metal (parallel compile)', 1]]);
+  });
+
   it('rejects bad batches and hides the admin view without the key', async () => {
     const { call } = client();
     expect((await call('POST', '/api/perf', { body: { frames: [] } })).status).toBe(400);
