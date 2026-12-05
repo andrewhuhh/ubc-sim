@@ -108,6 +108,20 @@ body.racing:not(.touch) #tip-stack { bottom: calc(var(--ui-edge) + var(--ui-safe
 #cash b { display: inline-flex; align-items: center; gap: var(--ui-s1); padding: var(--ui-inset-xs) var(--ui-inset-sm); border: var(--ui-border); border-radius: var(--ui-r-sm); background: var(--ui-surface-hud); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); color: var(--ui-gold-hi); font: var(--ui-w-heavy) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; text-shadow: none; }
 #cash i { position: absolute; left: 50%; top: 100%; margin-top: var(--ui-s1); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); font-style: normal; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
 #cash i.up { color: var(--ui-up-hi); }
+#party-hud { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); display: flex; flex-direction: column; gap: var(--ui-s0); max-width: var(--ui-minimap); padding: var(--ui-s1) var(--ui-s2); pointer-events: auto; cursor: pointer; font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-tight) var(--ui-font-display); }
+#party-hud[hidden] { display: none; }
+.pt-row { display: flex; align-items: center; gap: var(--ui-s1); margin: 0; min-width: 0; white-space: nowrap; }
+.pt-row span { overflow: hidden; text-overflow: ellipsis; }
+.pt-row .ui-icon { flex: none; color: var(--ui-gold-hi); }
+.pt-dot { flex: none; width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-party); }
+.pt-row.me span { color: var(--ui-gold-hi); }
+.pt-row.off { color: var(--ui-text-3); }
+.pt-row.off .pt-dot { background: var(--ui-text-3); }
+.pt-row.talk .pt-dot { background: var(--ui-friend); animation: voice-pulse var(--ui-dur-4) ease-in-out infinite alternate; }
+#chat-log li.party { border-color: var(--ui-party); }
+.pt-foot { display: flex; justify-content: center; padding: var(--ui-s3) 0; }
+.pt-foot .ui-btn { gap: var(--ui-s1); }
+.ui-row.off .fr-name b { color: var(--ph-ink-2); }
 #cash i.down { color: var(--ui-down-hi); }
 #cash i.pop { animation: cash-delta ease-out forwards; }
 #fare-chip { position: absolute; top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-hud-btn) + var(--ui-s7)); right: calc(var(--ui-edge) + var(--ui-safe-r)); color: var(--ui-text-strong); }
@@ -1296,7 +1310,7 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .pf { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); padding: calc(var(--ui-s4) + var(--ui-s1)) 0 calc(var(--ui-s1) + var(--ui-s0)); text-align: center; }
 .pf-name { font-size: var(--ui-t-h); font-weight: 750; }
 .pf-sub { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
-.pf-btns { display: flex; gap: var(--ui-s2); margin-top: calc(var(--ui-s2) + var(--ui-s0)); }
+.pf-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); margin-top: calc(var(--ui-s2) + var(--ui-s0)); }
 .pf-btns .ui-btn.on { background: var(--ui-green-ink); border-color: var(--ui-green-ink); color: var(--ui-on-green); opacity: 1; }
 .pf-duel { display: flex; flex-direction: column; gap: var(--ui-s2); padding: calc(var(--ui-s2) + var(--ui-s0)); }
 .pf-chips { display: flex; gap: calc(var(--ui-s1) + var(--ui-s0)); }
@@ -1306,6 +1320,12 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .pf-wager span { font-weight: 700; }
 .pf-wager .ui-input { flex: 1; min-width: 0; }
 .pf-note { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
+.pf-more { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s4) 0 var(--ui-s2); }
+.fr-list .ui-row.nm-open { cursor: pointer; }
+.nm-skel .face, .nm-skel i { background: var(--ph-line); animation: nm-skel calc(var(--ui-dur-5) * 2) var(--ui-ease-in-out) infinite alternate; }
+.nm-skel b i, .nm-skel small i { display: block; width: 60%; height: var(--ui-s2); margin: var(--ui-s1) 0; border-radius: var(--ui-r-pill); }
+.nm-skel small i { width: 35%; }
+@keyframes nm-skel { to { opacity: 0.4; } }
 .fl { padding-top: var(--ui-s6); }
 .fl-amt { font-size: var(--ui-t-3xl); font-weight: 800; font-variant-numeric: tabular-nums; }
 .fl.done.won .fl-amt { color: #1f8a3c; }

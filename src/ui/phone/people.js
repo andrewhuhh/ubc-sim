@@ -1,0 +1,40 @@
+// Where another player is and what they're doing, from what this client knows: players in view (net peers), the
+// room's player list (net/everyone.js) and friends' presence (net/social.js). Near me, Friends and the profile read it.
+export const BUSY = new Set(['ride', 'sit', 'drive']);
+const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
+export const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
+
+export function people({ net, social, list, me }) {
+  const dist = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? Math.hypot(x - me().x, z - me().z) : Infinity);
+  const peer = (code) => {
+    for (const p of net.peers.values()) if (p.code === code) return p;
+    return null;
+  };
+  const row = (code) => {
+    for (const r of list.rows.values()) if (r.code === code) return r;
+    return null;
+  };
+  return {
+    peer,
+    dist,
+    /** { code, name, look, d, far, mode, away, busy, here, where } for a player this client knows about, or null when it knows nothing. */
+    find(code) {
+      if (!code) return null;
+      const p = peer(code);
+      if (p) return { code, name: p.name, look: p.look, d: p.state ? dist(p.state.x, p.state.z) : Infinity, mode: p.state?.mode, away: !!p.away, busy: BUSY.has(p.state?.mode), here: true };
+      const r = row(code);
+      if (r) return { code, name: r.name, look: r.look, d: dist(r.x, r.z), far: true, away: r.away, busy: r.busy, here: true };
+      const o = net.status === 'off' ? null : social.online.get(code);
+      if (!o) return null;
+      const here = !!o.room && o.room === net.room;
+      return { code, name: social.name(code), look: social.friends.get(code)?.look, d: here ? dist(o.x, o.z) : Infinity, far: true, away: !!o.away, here, where: here ? '' : o.room?.startsWith('room-') ? 'In a private room' : 'Online elsewhere' };
+    },
+  };
+}
+
+/** One status line: distance, what they're doing, away; or where they are when not in your room. */
+export function status(p, { doing = false } = {}) {
+  if (!p) return '';
+  if (p.where) return p.where;
+  return [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', doing && !p.far ? DOING[p.mode] || '' : p.busy ? 'Busy' : '', p.away ? 'Away' : ''].filter(Boolean).join(' · ');
+}
