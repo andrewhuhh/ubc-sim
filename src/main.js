@@ -37,6 +37,7 @@ import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js'
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
+import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { Soundscape } from './audio/audio.js';
@@ -259,7 +260,8 @@ const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started }
 onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
-const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+const ring = new RingLight();
+const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k) });
 phone.addApp(charLook);
 $('phone').hidden = false;
 if (firstRun) phone.onboard(!!shellName());
@@ -444,6 +446,7 @@ const askName = () => { if (!started && phone.screen === 'lock' && placeholderNa
 askName();
 remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
+ring.attach(avatar);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
   return g === h ? g + surface.at(x, z).y : g;
@@ -1209,6 +1212,7 @@ function step(dt) {
 
   const mode = P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   if (drone.on && mode === 'idle' && photo.pose !== 'idle') P.posed = photo.pose;
+  else if (selfie && mode === 'idle' && charLook.pose !== 'idle') P.posed = charLook.pose;
   else if (meets.prep || lines.prep) P.posed = 'ready';
   else P.posed = emotes.pose(mode);
   const G = P.posed && GAIT[P.posed];
@@ -2022,6 +2026,7 @@ function frame(now) {
   wetReady = true;
   updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+  ring.update(dt);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
