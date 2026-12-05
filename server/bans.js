@@ -35,7 +35,9 @@ export async function banAccount(env, accountId, { ms = null, reason = '', quiet
       .bind(accountId, actor, last?.token_hash ?? null, last?.ip_hash ?? null, why, now, until),
     env.DB.prepare("UPDATE posters SET status = 'banned' WHERE account_id = ? AND status = 'live'").bind(accountId),
   ]);
-  const kicked = await enforce(env, accountId, quiet ? null : notice(acct));
+  const told = quiet ? null : notice(acct);
+  const kicked = await enforce(env, accountId, told);
+  if (!kicked) await env.DB.prepare('UPDATE bans SET kick = ? WHERE id = ?').bind(JSON.stringify(told || {}), row.results[0].id).run();
   return { id: row.results[0].id, account: accountId, code: acct.code, name: acct.name, until, reason: why, announced: !quiet, kicked };
 }
 
@@ -119,6 +121,22 @@ async function enforce(env, accountId, notice) {
   return ok;
 }
 
+/**
+ * The Worker's cron (server/index.js): re-runs the kick, and the announcement it still owes, for each active ban from the
+ * last BAN.kickRetryMs whose kick didn't land, and clears it once every object took it.
+ */
+export async function retryKicks(env, now = Date.now()) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, account_id, kick FROM bans WHERE kick IS NOT NULL AND kind = 'ban' AND lifted_at IS NULL AND issued_at > ? AND (expires_at IS NULL OR expires_at > ?)",
+  ).bind(now - BAN.kickRetryMs, now).all();
+  for (const b of results) {
+    let told = null;
+    try { told = JSON.parse(b.kick); } catch {}
+    if (await enforce(env, b.account_id, told && Number.isInteger(told.n) ? told : null)) await env.DB.prepare('UPDATE bans SET kick = NULL WHERE id = ?').bind(b.id).run();
+  }
+  return results.length;
+}
+
 /** An account by friend code or account id, or a 404. */
 async function target(env, body) {
   const code = cleanCode(body?.code);
@@ -154,8 +172,11 @@ export async function adminBan(request, env) {
   if (body.action === 'mute') return json({ mute: await muteAccount(env, id, { ms: body.ms ?? null, reason: body.reason, actor }) }, 201);
   if (body.action === 'kick') {
     const acct = await env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(id).first();
-    if (!(await activeBan(env, id))) throw new HttpError(409, 'not_banned');
-    return json({ kicked: await enforce(env, id, body.quiet === true ? null : notice(acct)) });
+    const ban = await activeBan(env, id);
+    if (!ban) throw new HttpError(409, 'not_banned');
+    const kicked = await enforce(env, id, body.quiet === true ? null : notice(acct));
+    if (kicked) await env.DB.prepare('UPDATE bans SET kick = NULL WHERE id = ?').bind(ban.id).run();
+    return json({ kicked });
   }
   if (body.action === 'unmute') return json({ lifted: await liftMute(env, id) });
   throw new HttpError(400, 'bad_action');

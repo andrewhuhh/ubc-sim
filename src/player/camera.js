@@ -47,6 +47,18 @@ const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const turn = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+/** The view after `at` in the view cycle; on touch it skips the views marked `noTouch`. */
+export function nextView(views, at, touch) {
+  for (let i = 1; i <= views.length; i++) {
+    const n = (at + i) % views.length;
+    if (!(touch && views[n].noTouch)) return n;
+  }
+  return at;
+}
+
+/** `at`, or on touch the next view when `at` is one touch skips (a view saved on desktop or from before the skip). */
+export const startView = (views, at, touch) => (touch && views[at]?.noTouch ? nextView(views, at, touch) : at);
+
 export class CameraRig {
   constructor(ctx) {
     this.ctx = ctx;
