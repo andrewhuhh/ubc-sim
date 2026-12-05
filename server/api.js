@@ -13,7 +13,10 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminAutoban, adminAutobanAct } from './autoban.js';
+import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 
 /**
@@ -42,8 +45,9 @@ async function session(request, env) {
     accountId = await createGuest(env);
     acct = await loadAccount(env, accountId);
   }
-  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn });
-  const body = { account: acct, save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), device };
+  const vpn = isVpn(request);
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), device };
   const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
   res.headers.append('Set-Cookie', deviceCookie(device));
   return res;
@@ -109,10 +113,14 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'POST /api/rtc': postRtc,
+  'GET /api/admin/rtc': adminRtc,
   'GET /api/admin/bans': adminBans,
   'POST /api/admin/bans': adminBan,
   'GET /api/admin/players': adminPlayers,
   'GET /api/admin/reports': adminReports,
+  'GET /api/admin/autoban': adminAutoban,
+  'POST /api/admin/autoban': adminAutobanAct,
   'GET /api/admin/offences': adminOffences,
 };
 

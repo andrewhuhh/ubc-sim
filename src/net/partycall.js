@@ -5,10 +5,9 @@
 // track separate from proximity, so players nearby hear nothing unless you press the proximity key; members' voices
 // play without position at the voice volume, and a member who is also near you is muted on the proximity path so you
 // don't hear them twice.
-import { RT } from './protocol.js';
 import { watchPeer } from './rtcwatch.js';
+import { iceServers } from './ice.js';
 
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const LEVEL_EVERY = 100;
 const TALK_LEVEL = 0.02;
 const TALK_HOLD = 400;
@@ -21,7 +20,6 @@ export class PartyCall {
     this.muted = false;
     this.held = false;
     this.links = new Map();
-    this.ice = null;
     const { party } = ctx;
     party.listen('change', () => this.sync());
     party.listen('sig', (from, s) => this.signal(from, s));
@@ -39,11 +37,6 @@ export class PartyCall {
 
   get count() {
     return this.ctx.party.call.size;
-  }
-
-  servers() {
-    this.ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
-    return this.ice;
   }
 
   async join() {
@@ -118,7 +111,7 @@ export class PartyCall {
   async link(tid, code) {
     const l = { tid, code, pc: null, making: false, ignore: false, play: null, loud: 0, watch: null };
     this.links.set(tid, l);
-    const servers = await this.servers();
+    const servers = await iceServers();
     if (this.links.get(tid) !== l) return;
     const pc = (l.pc = new RTCPeerConnection({ iceServers: servers }));
     const { party, voice } = this.ctx;
@@ -133,7 +126,7 @@ export class PartyCall {
       }
     };
     pc.ontrack = ({ track, streams }) => this.hear(l, streams[0] || new MediaStream([track]));
-    l.watch = watchPeer(pc, () => this.ctx.changed(), { beat: true });
+    l.watch = watchPeer(pc, () => this.ctx.changed(), { kind: 'party', beat: true });
     if (voice.line) pc.addTrack(voice.line, voice.lineStream);
     for (const s of l.early ?? []) await this.signal(tid, s);
   }

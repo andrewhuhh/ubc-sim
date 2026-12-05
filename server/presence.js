@@ -248,6 +248,19 @@ export class Presence extends DurableObject {
     return { room, rooms: [...rooms] };
   }
 
+  /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */
+  near(a, b, r) {
+    const x = this.accts.get(a), y = this.accts.get(b);
+    if (!x?.conns.size || !y?.conns.size || !x.room || x.room !== y.room || x.room.startsWith('realm:')) return false;
+    return (x.x - y.x) ** 2 + (x.z - y.z) ** 2 <= r * r;
+  }
+
+  /** RPC from the Worker (server/autoban.js): a moderation notice for this account's tabs alone, ['!', notice]. */
+  tell(id, notice) {
+    const a = this.accts.get(id);
+    if (a?.conns.size) this.all(a, ['!', notice]);
+  }
+
   /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
   transfers(ids) {
     for (const id of ids) {

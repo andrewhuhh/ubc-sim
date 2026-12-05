@@ -6,12 +6,11 @@
 // Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
 // for the callee's other tabs once one of them answers, and { t: 'end', id: '*' } to end any call with a player it muted.
-import { RT } from './protocol.js';
 import { watchPeer } from './rtcwatch.js';
+import { iceServers } from './ice.js';
 
 const RING_FOR = 30000;
 const DROP_AFTER = 20000;
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export class Calls {
@@ -19,7 +18,6 @@ export class Calls {
   constructor(ctx) {
     this.ctx = ctx;
     this.call = null;
-    this.ice = null;
     this.tone = null;
     this.queue = Promise.resolve();
     ctx.social.listen('signal', (code, s) => { this.queue = this.queue.then(() => this.signal(code, s)).catch(() => {}); });
@@ -33,11 +31,6 @@ export class Calls {
 
   name(code) {
     return this.ctx.social.name(code) || 'Friend';
-  }
-
-  servers() {
-    this.ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
-    return this.ice;
   }
 
   tell(t, extra = {}) {
@@ -104,7 +97,7 @@ export class Calls {
   }
 
   async link(c) {
-    const pc = new RTCPeerConnection({ iceServers: await this.servers() });
+    const pc = new RTCPeerConnection({ iceServers: await iceServers() });
     if (this.call !== c) return pc.close();
     c.pc = pc;
     const { lineStream, line } = this.ctx.voice;
@@ -133,7 +126,7 @@ export class Calls {
         this.tell('end');
         this.end('Call dropped');
       }, DROP_AFTER);
-    }, { lead: c.dir === 'out', beat: true });
+    }, { kind: 'call', lead: c.dir === 'out', beat: true });
     if (c.dir === 'out') {
       await pc.setLocalDescription();
       this.tell('sdp', { d: pc.localDescription });

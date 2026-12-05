@@ -1,7 +1,8 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
+import { liftBan } from '../bans.js';
 import { SESSION_COOKIE, RT, CHAT, regionName, safeText } from '../../src/net/protocol.js';
 import { hasSlur, maskProfanity, slurEvasion } from '../../src/net/chatfilter.js';
 import { nameVerdict } from '../../src/net/namefilter.js';
@@ -21,6 +22,7 @@ const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)))
 async function account(name) {
   const c = client(ORIGIN);
   c.id = (await c.call('POST', '/api/session')).data.account.id;
+  await established(c.id);
   await c.call('PUT', '/api/profile', { body: { name } });
   c.code = (await c.call('GET', '/api/friends')).data.code;
   return c;
@@ -163,6 +165,7 @@ describe('direct messages', () => {
     expect(r.status).toBe(422);
     expect(r.data.error).toBe('not_sent');
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE from_id = ?').bind(a.id).first('n')).toBe(0);
+    await liftBan(env, a.id);
     expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'what the fuck' } })).status).toBe(201);
   });
 });

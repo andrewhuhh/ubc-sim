@@ -5,6 +5,7 @@ import { logAnomaly } from './save.js';
 import { slurEvasion } from '../src/net/chatfilter.js';
 import { json } from './http.js';
 import { requireAdmin } from './posters.js';
+import { offend } from './autoban.js';
 
 /** retries: distinct refused names within window that make a 'retries' offence (again at each multiple); chatEvery: least ms between chat offences per connection. */
 export const EVASION = { window: 10 * 60 * 1000, retries: 3, chatEvery: 60 * 1000, textMax: 64 };
@@ -13,11 +14,12 @@ const clip = (text) => [...String(text)].slice(0, EVASION.textMax).join('');
 
 /**
  * Records an offence against an account: kind 'name_evasion' or 'chat_evasion', detail
- * { v: 1, why: 'normalised' | 'retries', rule, where: 'name' | 'room' | 'dm' | 'party', text, n?, names? }. Never throws.
+ * { v: 1, why: 'normalised' | 'retries', rule, where: 'name' | 'room' | 'dm' | 'party', text, n?, names? }, then scores it
+ * on the autoban ladder (server/autoban.js offend). Never throws.
  */
 export function recordOffence(env, accountId, { kind, detail }, now = Date.now()) {
   if (!accountId) return Promise.resolve();
-  return logAnomaly(env, accountId, { kind, detail: { v: 1, ...detail } }, now);
+  return logAnomaly(env, accountId, { kind, detail: { v: 1, ...detail } }, now).then(() => offend(env, accountId, kind, { detail }, now));
 }
 
 /**

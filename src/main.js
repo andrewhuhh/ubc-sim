@@ -193,6 +193,7 @@ const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
+settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
 if (!settings.fpsDisplay) {
@@ -525,7 +526,7 @@ onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
 await breathe();
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, tips, onChatClose: lockIfFree });
 const net = mp.net;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
@@ -1360,7 +1361,7 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
-const messages = messagesApp({ social, safety: mp.safety, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
+const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
@@ -1427,6 +1428,7 @@ new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, 
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
+social.listen('notice', (n) => mp.chat.moderation(n));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
@@ -1790,9 +1792,9 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials, ...marks.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...sky.clouds.materials].filter(Boolean);
 const warming = Promise.all([
-  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),
+  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
   warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).catch(() => {}),
 ]);
 let last = performance.now();
@@ -1925,8 +1927,13 @@ function frame(now) {
   });
   const ride = P.driving && cars.get(P.driving.it);
   drone.fly(dt, droneInput());
-  view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
+  view.lend(alpha, () => {
+    if (ride) ride.lend(alpha, () => rig.update(dt));
+    else rig.update(dt);
+    mp.players.drawn.copy(P.pos);
+  });
   const shot = intro.update(dt, now, camera, state === 'intro');
+  camera.updateMatrixWorld();
   const focus = shot?.focus ?? P.pos, hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
@@ -1942,7 +1949,7 @@ function frame(now) {
   drive.attach();
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
-  const lit = sky.update(dt, camera, focus, renderer, { hour, day: shot?.day ?? gameNow().dayOfYear + hour / 24, weather: look, shadows: !!QUALITY.shadows });
+  const lit = sky.update(dt, camera, focus, renderer, { hour, day: shot?.day ?? gameNow().dayOfYear + hour / 24, weather: look, shadows: !!QUALITY.shadows, storm: weatherAt(serverClock.now()).event === 'storm' });
   world.setWindowGlow(lit.glow, lit.day);
   setNight(lit.day);
   traffic.light(lit.day);

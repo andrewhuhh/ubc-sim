@@ -404,6 +404,18 @@ export const BAN = {
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
+ * Chat limits on top of CHAT (server/region.js for room chat, server/chatguard.js for messages; net/chat.js mirrors the
+ * room rules so a line is never shown as sent when it would be dropped). `fresh`: for `ms` after a guest account is
+ * made (signing in lifts it), room chat is one line per `slow` ms, lines and messages are at most `max` characters and
+ * carry no links, and messages go only to friends, players who messaged first and players within RT.view.
+ * Everyone: a room line the same as one of their last `dup.lines` within `dup.ms` is dropped, and a message of at least
+ * `dmDup.min` characters already sent `dmDup.n` times within `dmDup.ms` is refused. A guest whose session comes from a
+ * VPN, hosting or datacenter network (server/vpn.js) keeps the fresh limits for `vpn.ms` instead, and until it signs in
+ * messages only friends and players who messaged it first.
+ */
+export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn: { ms: 15 * 60e3 }, dup: { lines: 2, ms: 30e3 }, dmDup: { n: 2, ms: 10 * 60e3, min: 8 } };
+
+/**
  * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
  * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
  * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come

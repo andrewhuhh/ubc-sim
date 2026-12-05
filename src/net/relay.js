@@ -4,24 +4,19 @@
 import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
 import { account, onAccount, kicked } from './account.js';
 import { watchPeer } from './rtcwatch.js';
+import { iceServers } from './ice.js';
 
 const PING_EVERY = 30000;
 const PING = 'ping', PONG = 'pong';
 const BACKOFF_MAX = 15000;
 const BUFFER_MAX = 256 * 1024;
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 
 export function relayTransport(room, h) {
-  let ws = null, self = 0, up = false, population = 0, stopped = false, backoff = 1000, retry = 0, ping = 0, ice = null;
+  let ws = null, self = 0, up = false, population = 0, stopped = false, backoff = 1000, retry = 0, ping = 0;
   const known = new Set();
   const calls = new Map();
 
   const sendText = (m) => { if (up && ws.readyState === 1) ws.send(JSON.stringify(m)); };
-
-  function iceServers() {
-    ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
-    return ice;
-  }
 
   function hangUp(tid) {
     calls.get(tid)?.watch.stop();

@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
-import { client } from './helpers.js';
+import { client, established } from './helpers.js';
 import { SOCIAL, cleanCode, cleanMessage } from '../../src/net/protocol.js';
 
 async function player(name) {
   const c = client();
-  await c.call('POST', '/api/session');
+  await established((await c.call('POST', '/api/session')).data.account.id);
   if (name) await c.call('PUT', '/api/profile', { body: { name } });
   const r = await c.call('GET', '/api/friends');
   c.code = r.data.code;
@@ -66,6 +66,15 @@ describe('friends', () => {
     expect(names((await act(a, 'cancel', c.code)).data.outgoing)).toEqual([]);
     expect((await c.call('GET', '/api/friends')).data.incoming).toEqual([]);
     expect((await act(b, 'accept', a.code)).status).toBe(404);
+  });
+
+  it('lets only the sender cancel a request', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    await act(a, 'add', b.code);
+    expect(names((await act(b, 'cancel', a.code)).data.incoming)).toEqual(['Ann']);
+    expect(names((await act(a, 'cancel', b.code)).data.outgoing)).toEqual([]);
+    expect((await b.call('GET', '/api/friends')).data.incoming).toEqual([]);
+    expect((await act(a, 'cancel', b.code)).status).toBe(200);
   });
 
   it('refuses bad actions, unknown codes and yourself', async () => {

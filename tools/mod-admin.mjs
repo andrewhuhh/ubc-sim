@@ -11,6 +11,9 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs kick <who> [--quiet]     re-run a ban's kick and announcement
 //   ADMIN_KEY=... node tools/mod-admin.mjs list
 //   ADMIN_KEY=... node tools/mod-admin.mjs reports [--days 7]
+//   ADMIN_KEY=... node tools/mod-admin.mjs auto [--open]        automatic actions (server/autoban.js); --open: reviews awaiting a decision
+//   ADMIN_KEY=... node tools/mod-admin.mjs reverse <action id>  lifts an automatic mute or ban and clears the offences behind it
+//   ADMIN_KEY=... node tools/mod-admin.mjs confirm <action id>  makes a review a permanent ban
 //   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
 // Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a timeout or mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
@@ -22,6 +25,9 @@ const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <c
   kick <who> [--quiet]                          re-run a ban's kick and announcement
   list                                          bans and mutes
   reports [--days 7]                            chat reports with their lines
+  auto [--open]                                 automatic actions (autoban); --open: reviews waiting
+  reverse <action id>                           undo an automatic mute or ban, clear its offences
+  confirm <action id>                           make a review a permanent ban
   offences [--days 7]                           filter evasion: disguised names and chat, retried names
 <who> is a friend code, an account id or an exact display name.`;
 process.on('uncaughtException', (err) => {
@@ -35,14 +41,14 @@ const opt = (name, flag = false) => {
   return flag ? args.splice(at, 1) && true : args.splice(at, 2)[1];
 };
 const base = (opt('--url') || 'https://ubcsim.ca').replace(/\/+$/, '');
-const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), quiet = opt('--quiet', true);
+const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), quiet = opt('--quiet', true), open = opt('--open', true);
 const [cmd, ...rest] = args;
 const arg = rest.join(' ').trim();
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
-const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick'];
-if (!key || ![...NEEDS, 'list', 'reports', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
+const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm'];
+if (!key || ![...NEEDS, 'list', 'reports', 'auto', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
 }
@@ -82,6 +88,16 @@ if (cmd === 'find') {
   const { bans } = await call('bans');
   if (!bans.length) console.log('No bans or mutes.');
   for (const b of bans) console.log([(b.kind || 'ban').toUpperCase(), b.active ? 'active' : b.lifted_at ? 'lifted ' + when(b.lifted_at) : 'expired', b.code || b.account_id, JSON.stringify(b.name || ''), 'issued ' + when(b.issued_at), until(b.expires_at), b.reason ? 'reason: ' + b.reason : ''].join('  '));
+} else if (cmd === 'auto') {
+  const { actions } = await call('autoban' + (open ? '?open=1' : ''));
+  if (!actions.length) console.log(open ? 'No reviews waiting.' : 'No automatic actions.');
+  for (const a of actions) {
+    const state = a.reversed_at ? 'reversed ' + when(a.reversed_at) : a.confirmed_at ? 'confirmed ' + when(a.confirmed_at) : a.action === 'review' ? 'AWAITING REVIEW' : '';
+    console.log(['#' + a.id, when(a.at), a.action + (a.ms ? ' ' + Math.round(a.ms / 60e3) + ' min' : ''), a.code || a.account_id, JSON.stringify(a.name || ''), 'score ' + a.score, state].join('  '));
+  }
+} else if (cmd === 'reverse' || cmd === 'confirm') {
+  const out = await call('autoban', { method: 'POST', body: JSON.stringify({ action: cmd, id: Number(arg) }) });
+  console.log(cmd === 'reverse' ? 'Reversed #' + out.reversed + ' and cleared its offences' : 'Confirmed #' + out.confirmed + ': permanent ban');
 } else if (cmd === 'reports') {
   const { reports } = await call('reports' + (days ? '?days=' + Number(days) : ''));
   if (!reports.length) console.log('No chat reports.');

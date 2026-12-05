@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:test';
 import worker from '../index.js';
-import { SESSION_COOKIE } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, CHAT_GUARD } from '../../src/net/protocol.js';
+
+/** Moves an account's sign-up past the new-player chat limits (CHAT_GUARD.fresh), for tests of an established player's chat. */
+export const established = (id) => env.DB.prepare('UPDATE accounts SET created_at = created_at - ? WHERE id = ?').bind(CHAT_GUARD.fresh.ms, id).run();
 
 /**
  * A cookie-jar client that calls the Worker directly, from its own CF-Connecting-IP unless a call sets one, so guest

@@ -1,4 +1,4 @@
-// Bakes world geometry into per-tile chunks for ?baked=1 (docs/STREAMING.md): for each quality tier (the terrain mesh
+// Bakes world geometry into per-tile chunks, used unless ?baked=0 (docs/STREAMING.md): for each quality tier (the terrain mesh
 // and so every draped mesh depends on it) runs the real boot chain and buildWorld in Node (tools/browserish.mjs), then
 // writes each paint builder's tile mesh and the campus ground (world/bakedground.js) losslessly (src/world/chunkcodec.js)
 // to data/world/<district>/c/<tier>/ and an index, data/world/<district>/chunks.json, which also names the tier's campus

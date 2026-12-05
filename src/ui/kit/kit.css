@@ -6,6 +6,7 @@
   Nesting: a surface sets --ui-r-outer and --ui-pad; anything inside its padding uses --ui-r-inner.
 
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
+               .ui-btn.undo: a state that offers its undo on hover, focus or .armed (three spans: state, undo, ask; ui/kit/undo.js)
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
@@ -37,6 +38,16 @@
 .ui-btn.icon.lg { width: var(--ui-hit-touch); height: var(--ui-hit-touch); padding: 0; }
 .ui-btn.danger { border-color: var(--ui-red); color: var(--ui-red); }
 .ui-btn.danger:hover { background: var(--ui-red-fill); color: var(--ui-white); }
+.ui-btn.undo { display: inline-grid; place-items: center; }
+.ui-btn.undo > span { grid-area: 1 / 1; }
+.ui-btn.undo > span + span, .ui-btn.undo.armed > span:first-child { visibility: hidden; }
+.ui-btn.undo.armed > span:last-child { visibility: visible; }
+.ui-btn.undo.armed { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
+@media (hover: hover) {
+  .ui-btn.undo:is(:hover, :focus-visible):not(.armed) > span:first-child { visibility: hidden; }
+  .ui-btn.undo:is(:hover, :focus-visible):not(.armed) > span:nth-child(2) { visibility: visible; }
+  .ui-btn.undo:is(:hover, :focus-visible) { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
+}
 
 .ui-key.sm, .ui-legend kbd, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.xs, .tr-chip kbd { min-width: 16px; height: 16px; padding: 0 3px; border-width: var(--ui-bw-hair); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }

@@ -7,7 +7,7 @@ import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName
 import { nameVerdict } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, role: null, staff: new Set() };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, role: null, staff: new Set(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -124,7 +124,7 @@ export async function logout() {
   profileTimer = 0;
   profileBody = null;
   for (const k of ['look', 'profile', 'friendPins']) store.del(k);
-  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false });
+  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, chatOpenAt: 0 });
   return true;
 }
 
@@ -167,7 +167,7 @@ async function open() {
     }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
-    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []) });
+    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), chatOpenAt: acc.chatOpenAt || 0 });
     changed();
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
