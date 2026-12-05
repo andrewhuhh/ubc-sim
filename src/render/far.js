@@ -10,6 +10,7 @@ import { PAINT } from './paint.js';
 export const TILE = 2048;
 const FADE = 0.2;
 const HIDDEN = 31;
+const SPAN = 2 ** 26;
 
 /**
  * Split a geometry into one mesh per `size` square (by triangle centre), all sharing one sorted buffer and each with
@@ -23,29 +24,40 @@ export function tiled(group, geo, mat, size = TILE) {
     let x = 0, z = 0;
     for (let k = 0; k < 3; k++) { x += pos[vert(t, k) * 3]; z += pos[vert(t, k) * 3 + 2]; }
     keys[t] = Math.floor(x / 3 / size) * 65536 + Math.floor(z / 3 / size);
-    order[t] = t;
   }
-  order.sort((a, b) => keys[a] - keys[b]);
+  const ranked = new Float64Array(n);
+  for (let t = 0; t < n; t++) ranked[t] = keys[t] * SPAN + t;
+  ranked.sort();
+  for (let i = 0; i < n; i++) order[i] = ranked[i] - Math.floor(ranked[i] / SPAN) * SPAN;
   const shared = new THREE.BufferGeometry();
+  const gather = (src, w) => {
+    const out = new (src.constructor)(src.length);
+    for (let i = 0; i < n; i++) for (let s = order[i] * w, d = i * w, e = s + w; s < e;) out[d++] = src[s++];
+    return out;
+  };
   if (idx) {
-    const out = new (idx.constructor)(idx.length);
-    order.forEach((t, i) => out.set(idx.subarray(t * 3, t * 3 + 3), i * 3));
-    shared.setIndex(new THREE.BufferAttribute(out, 1));
+    shared.setIndex(new THREE.BufferAttribute(gather(idx, 3), 1));
     for (const [k, a] of Object.entries(geo.attributes)) shared.setAttribute(k, a);
   } else {
-    for (const [k, a] of Object.entries(geo.attributes)) {
-      const w = a.itemSize * 3, out = new (a.array.constructor)(a.array.length);
-      order.forEach((t, i) => out.set(a.array.subarray(t * w, t * w + w), i * w));
-      shared.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
-    }
+    for (const [k, a] of Object.entries(geo.attributes)) shared.setAttribute(k, new THREE.BufferAttribute(gather(a.array, a.itemSize * 3), a.itemSize, a.normalized));
   }
-  const sp = shared.attributes.position.array, si = shared.index && shared.index.array, box = new THREE.Box3(), v = new THREE.Vector3();
+  const sp = shared.attributes.position.array, si = shared.index && shared.index.array, box = new THREE.Box3();
   const meshes = [];
   for (let i = 0; i < n;) {
     let j = i;
     while (j < n && keys[order[j]] === keys[order[i]]) j++;
-    box.makeEmpty();
-    for (let k = i * 3; k < j * 3; k++) { const p = (si ? si[k] : k) * 3; box.expandByPoint(v.set(sp[p], sp[p + 1], sp[p + 2])); }
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let k = i * 3; k < j * 3; k++) {
+      const p = (si ? si[k] : k) * 3, x = sp[p], y = sp[p + 1], z = sp[p + 2];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    box.min.set(x0, y0, z0);
+    box.max.set(x1, y1, z1);
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(shared.attributes)) g.setAttribute(k, a);
     if (si) g.setIndex(shared.index);
