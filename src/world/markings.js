@@ -3,8 +3,9 @@ import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
 import { paintLanes } from './lanepaint.js';
+import { TILED } from './tiles.js';
 
-const TILE = 400;
+const TILE = 400, PREFETCH = 160;
 const Y = 0.125;
 const MIN_ROAD = 7;
 const WHITE = new THREE.Color('#ecebe4');
@@ -138,7 +139,7 @@ export function addMarkings(data, group, drape) {
     let t = tiles.get(k);
     if (!t) {
       t = { p: [], n: [], c: [], x: (Math.floor(x / TILE) + 0.5) * TILE, z: (Math.floor(z / TILE) + 0.5) * TILE };
-      t.d = drape(t);
+      t.d = TILED ? { ops: [], poly(pts, normal, col) { this.ops.push(pts, normal, col); } } : drape(t);
       tiles.set(k, t);
     }
     return t.d;
@@ -252,8 +253,13 @@ export function addMarkings(data, group, drape) {
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const meshes = [];
-  for (const t of tiles.values()) {
-    if (!t.p.length) continue;
+  const make = (t) => {
+    if (t.d.ops) {
+      const d = drape(t), ops = t.d.ops;
+      for (let i = 0; i < ops.length; i += 3) d.poly(ops[i], ops[i + 1], ops[i + 2]);
+      t.d = d;
+    }
+    if (!t.p.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(t.n, 3));
@@ -264,8 +270,13 @@ export function addMarkings(data, group, drape) {
     m.visible = false;
     m.name = 'markings';
     group.add(m);
-    meshes.push({ m, x: t.x, z: t.z });
+    return m;
+  };
+  for (const t of tiles.values()) {
+    const m = TILED ? null : make(t);
+    if (m || TILED) meshes.push({ m, t, x: t.x, z: t.z });
   }
+  if (TILED) group.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
 
   let fx = Infinity, fz = Infinity;
   let rev = -1;
@@ -278,7 +289,13 @@ export function addMarkings(data, group, drape) {
       fz = focus.z;
       rev = QUALITY.rev;
       const reach = QUALITY.markRange + TILE / 2;
-      for (const t of meshes) t.m.visible = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
+      for (const t of meshes) {
+        const show = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
+        if (show && t.t) { t.m = make(t.t); t.t = null; }
+        if (t.m) t.m.visible = show;
+      }
+      const soon = TILED && meshes.find((t) => t.t && Math.abs(t.x - fx) < reach + PREFETCH && Math.abs(t.z - fz) < reach + PREFETCH);
+      if (soon) { soon.m = make(soon.t); soon.t = null; }
     },
   };
 }
