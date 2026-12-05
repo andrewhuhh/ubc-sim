@@ -333,8 +333,23 @@ function lane(G, leg, vlen) {
   return { x, z, limit, M, ds, len, at, deg: leg.nodes.map((i) => G.nodes[i].adj.length), raw: pts, cyclic: leg.cyclic, rev, mouth, park: leg.parkIn || null };
 }
 
+const BOXES = new WeakMap();
+const boxOf = (L) => {
+  let b = BOXES.get(L.x);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let j = 0; j <= L.M; j++) {
+      b[0] = Math.min(b[0], L.x[j]); b[1] = Math.min(b[1], L.z[j]);
+      b[2] = Math.max(b[2], L.x[j]); b[3] = Math.max(b[3], L.z[j]);
+    }
+    BOXES.set(L.x, b);
+  }
+  return b;
+};
+
 const nearestS = (L, px, pz, reach) => {
-  const out = [];
+  const out = [], b = boxOf(L);
+  if (px < b[0] - reach || px > b[2] + reach || pz < b[1] - reach || pz > b[3] + reach) return out;
   let best = -1, bd = reach * reach;
   for (let j = 0; j <= L.M; j++) {
     const d = (L.x[j] - px) ** 2 + (L.z[j] - pz) ** 2;
