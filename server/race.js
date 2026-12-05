@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RACE } from '../src/net/protocol.js';
+import { RACE, BAN } from '../src/net/protocol.js';
 import { lobbyEnd, course, crossing } from '../src/activities/races/racerules.js';
 import { announce } from './news.js';
 import { recordRace } from './raceboard.js';
@@ -244,6 +244,16 @@ export class Race extends DurableObject {
     }
     if (m[0] === 'p' && s.phase === 'race') return this.move(c, m);
     if (m[0] === 'quit') return this.leave(c, true);
+  }
+
+  /** RPC from the Worker (server/bans.js): takes a banned account out of the lobby or race and closes it with BAN.kick. */
+  async ban(account) {
+    for (const c of this.conns()) {
+      if (c.account !== account) continue;
+      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      this.byWs.delete(c.ws);
+      await this.leave(c);
+    }
   }
 
   async webSocketClose(ws, code) {

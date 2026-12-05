@@ -1058,7 +1058,7 @@ export class Farm {
     stat('farm.baskets');
     this.basket = [];
     this.ctx.hold?.(packed);
-    this.ctx.toast('Packed. Sell it at Farm Gate Produce or fill an order', 3000);
+    this.ctx.toast('Packed. Sell it at Farm Gate Produce or fill an order', 3000, undefined, { name: 'Farm Gate Produce' });
   }
 
   /** The basket in the player's hands, filling with what they pick. */

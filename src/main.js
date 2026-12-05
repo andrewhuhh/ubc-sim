@@ -6,6 +6,7 @@ import { keepClear } from './world/clear.js';
 import { stormKeep } from './activities/rec/stormrules.js';
 import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
+import { drawnColliders, pumpDrawn } from './world/drawn.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
@@ -69,6 +70,7 @@ import { Meets } from './activities/races/meets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
 import { RaceHud } from './ui/racehud.js';
+import { QuestTracker } from './ui/tracker.js';
 import { nearLine, raceKeep } from './activities/races/racerules.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
@@ -78,6 +80,7 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
+import { autoTier, DEFAULT_PRESET } from './core/device.js';
 import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
@@ -111,6 +114,7 @@ import { Killcam } from './combat/killcam.js';
 import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
+import { TrackOffer } from './ui/marks/track.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -122,7 +126,7 @@ import { decorApp } from './ui/phone/decor.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
-import { paintReady, paintSettled } from './world/painttiles.js';
+import { paintSettled } from './world/painttiles.js';
 import { loadChunkIndex, pruneChunks } from './world/chunks.js';
 import { Traffic, primeTraffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
@@ -200,7 +204,7 @@ if (!store.get('graphics', null)) {
   const over = {};
   if (settings.resolution && settings.resolution !== 'auto') over.scale = String(settings.resolution);
   if (settings.shadows === false && QUALITY.shadows) over.shadows = 'off';
-  saveGraphics({ preset: 'auto', over, bench: null });
+  saveGraphics({ preset: DEFAULT_PRESET, over, bench: null });
   applyGraphics();
 }
 let graphics = graphicsSave();
@@ -315,6 +319,8 @@ const world = await buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
 await bootStep('physics');
+for (const run = drawnColliders(world.drawn, physics); pumpDrawn(run, 12); ) await breathe();
+await bootStep('drawn colliders');
 if (world.fountain) physics.extra.push(world.fountain);
 physics.extra.push(world.pools);
 const surface = new Surface(data);
@@ -483,9 +489,10 @@ const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
-function toast(text, ms = 2600, intent) {
+function toast(text, ms = 2600, intent, track) {
   const el = $('toast');
   fillToast(el, text, intent);
+  if (track) trackOffer.attach(el, track, () => { el.hidden = true; });
   el.hidden = false;
   autoclose(el, ms, () => { el.hidden = true; });
 }
@@ -534,7 +541,8 @@ await breathe();
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const raceHud = new RaceHud();
+const tracker = new QuestTracker();
+const raceHud = new RaceHud({ tracker });
 const clubs = UBC ? new Clubs({ raceHud, scene, camera, player: P, physics, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') }) : NO_SHOPS;
@@ -1406,7 +1414,11 @@ const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: ()
 const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
 phone.addApp(partyScreen);
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), doors: allDoors(data.entrances) });
-const marks = new Marks({ scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => paintball.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => paintball.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !paintball.active, resolve: (t) => {
+  const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
+  return p ? { name: t.name, x: p.x, z: p.z } : null;
+} });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
@@ -1805,7 +1817,7 @@ function benchOnce() {
   frameBench.result.then((r) => {
     const g = graphicsSave();
     if (!r || g.preset !== 'auto' || g.bench) return;
-    const { ms, tier } = r;
+    const { ms } = r, tier = autoTier(r.tier);
     saveGraphics((graphics = { ...g, bench: { tier, ms: Math.round(ms * 10) / 10, at: Date.now() } }));
     graphicsPanel?.sync(graphics);
     if (tier !== QUALITY.tier) graphicsNudge($('gfx-nudge'), TIERS.indexOf(tier) > QUALITY.level, () => { saveSpot(); reloadAt(here()); });
@@ -1823,7 +1835,7 @@ async function runBench(abort) {
   const ms = await benchmark(renderer, () => post.render(scene, view), 3, abort);
   benching = false;
   if (ms == null) return graphicsPanel?.sync(graphics);
-  setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
+  setGraphics({ ...graphics, bench: { tier: autoTier(benchTier(ms, QUALITY.tier)), ms: Math.round(ms * 10) / 10, at: Date.now() } });
 }
 
 const clock = new FixedStep();
@@ -2070,7 +2082,6 @@ await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTi
 drawn = null;
 bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
-paintReady();
 sound.prepare();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));

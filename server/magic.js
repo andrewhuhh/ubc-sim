@@ -1,6 +1,6 @@
 import { cleanEmail, SIGNIN_PARAM } from '../src/net/protocol.js';
 import { HttpError, json, readJson, randomToken, sha256 } from './http.js';
-import { requireSession, findSession, issueSession, loadAccount } from './session.js';
+import { requireSession, findSession, issueSession, loadAccount, activeBan, banInfo, ipHash } from './session.js';
 import { saveVersion } from './save.js';
 
 export const LINK_TTL = 15 * 60 * 1000;
@@ -62,8 +62,10 @@ export async function consumeLink(request, env, now = Date.now()) {
   if (!target || !(await loadAccount(env, target))) throw new HttpError(410, 'link_expired');
   await env.DB.prepare('UPDATE magic_links SET used_at = ? WHERE email = ? AND used_at IS NULL').bind(now, row.email).run();
 
+  const banned = await activeBan(env, target, now);
+  if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
   const current = await findSession(env, request);
-  const cookie = await issueSession(env, target, current?.hash ?? null);
+  const cookie = await issueSession(env, target, current?.hash ?? null, Date.now(), await ipHash(env, request));
   const body = { account: await loadAccount(env, target), save: { version: await saveVersion(env, target) }, switched: current?.accountId !== target };
   return json(body, 200, { 'Set-Cookie': cookie });
 }

@@ -3,11 +3,11 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
+import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
 import { blockedName } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -34,7 +34,15 @@ export async function call(method, path, body, headers = {}) {
   if (stamp > 0) serverClock.sample(sent, stamp, Date.now());
   else if (date) serverClock.sample(sent, date + 500, Date.now(), 500);
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
+  if (res.status === 403 && data?.error === 'banned' && account.online) location.reload();
   return { status: res.status, ok: res.ok && !!data, data };
+}
+
+/** A socket closed with BAN.kick: the account was banned, so the page reloads into the ban letter (ui/shell.js). */
+export function kicked(code) {
+  if (code !== BAN.kick) return false;
+  location.reload();
+  return true;
 }
 
 let profileTimer = 0, profileBody = null;
@@ -144,6 +152,10 @@ async function open() {
   try {
     await consumeLink();
     const r = await call('POST', '/session');
+    if (r.status === 403 && r.data?.error === 'banned') {
+      account.banned = r.data.ban || {};
+      return null;
+    }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
     Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0 });

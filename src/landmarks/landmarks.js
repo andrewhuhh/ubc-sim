@@ -3,6 +3,7 @@ import { heightAt, baseOf } from '../world/terrain.js';
 import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
+import { soft } from '../world/drawn.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
@@ -441,7 +442,7 @@ export function addLandmarks({ data, group, paint }) {
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
     wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
-    hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
+    hedge: soft(M('#466f37', { roughness: 0.95, flatShading: true })),
     soil: M('#5b4636', { roughness: 1 }),
     paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
@@ -749,12 +750,12 @@ export function addLandmarks({ data, group, paint }) {
     arch.add(new THREE.ConeGeometry(0.06, 0.45, 6), F.clone().multiply(T(0, top + 1.75, 0)));
     for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; colliders.cyl(...at(o, Math.cos(a) * GR, Math.sin(a) * GR), 0.12, o.y + ay, o.y + top, POST); }
     const colors = ['#c2253d', '#e0577a', '#f2a0b5', '#f6efe6', '#e8743b', '#a8122c', '#f7c948'].map((c) => new THREE.Color(c));
-    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), M('#3f5f32', { flatShading: true, roughness: 0.95 }), bushes.length);
+    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), soft(M('#3f5f32', { flatShading: true, roughness: 0.95 })), bushes.length);
     bushes.forEach((p, i) => bm.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3(1, 0.85, 1))));
     bm.computeBoundingSphere();
     bm.castShadow = bm.receiveShadow = true;
     group.add(bm);
-    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), M('#ffffff', { flatShading: true }), roses.length);
+    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), soft(M('#ffffff', { flatShading: true })), roses.length);
     const m4 = new THREE.Matrix4();
     roses.forEach((p, i) => {
       rm.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
@@ -768,7 +769,7 @@ export function addLandmarks({ data, group, paint }) {
   const flagFor = (p) => (p.n === 'Canada' ? 'canada' : p.n === 'British Columbia' ? 'bc' : FLAG_AT.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1.5)?.[2] || 'ubc');
   const flagMats = new Map();
   const flagMat = (kind) => {
-    if (!flagMats.has(kind)) flagMats.set(kind, flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide })));
+    if (!flagMats.has(kind)) flagMats.set(kind, soft(flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide }))));
     return flagMats.get(kind);
   };
   const flagDepth = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));

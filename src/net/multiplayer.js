@@ -6,6 +6,7 @@ import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
+import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS, fmtKg } from '../activities/fishing/fishloot.js';
@@ -44,6 +45,7 @@ export class Multiplayer {
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
     this.look = look;
+    this.toast = toast;
     let named = account.name;
     onAccount((a) => {
       if (a.name === named) return;
@@ -72,7 +74,7 @@ export class Multiplayer {
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'ban') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -115,12 +117,21 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win; a Fabled telegraph is a full system line and shows even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
       const parts = fabledNotice(it.st, this.who(it.name, it.code), it.id, ZONES[it.zone]?.name);
       if (parts) this.chat.notice(parts, 'system fabled');
+      return;
+    }
+    if (it.k === 'ban') {
+      const line = BAN_LINES[it.n];
+      if (!line) return;
+      const name = cleanText(it.name).slice(0, 18) || 'A student';
+      const [pre, post = ''] = line.split('{name}');
+      this.chat.notice([pre, { text: name, color: 'var(--ui-red)' }, post], 'system');
+      this.toast?.(pre + name + post, 6000);
       return;
     }
     if (it.k === 'frenzy') {

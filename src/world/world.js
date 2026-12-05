@@ -9,6 +9,7 @@ import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { loadBakedTrees } from './chunks.js';
+import { prefetchGround, groundGeometry } from './bakedground.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
 import { addSignage } from './signage.js';
@@ -332,6 +333,7 @@ function coverMaterial(data, near) {
 export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
   loadBakedTrees();
+  prefetchGround();
 
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
@@ -429,7 +431,7 @@ export async function buildWorld(data, renderer) {
         return { objects: meshes, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
       },
     });
-  } else tiled(group, drawGround(new Builder(), flat, data.roads).geometry(), groundMat, 320);
+  } else tiled(group, await groundGeometry(() => drawGround(new Builder(), flat, data.roads).geometry()), groundMat, 320);
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
@@ -446,7 +448,9 @@ export async function buildWorld(data, renderer) {
   const yards = addYards({ lots, group });
   await bootStep('lots/yards', group);
   const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
+  const shops0 = group.children.length;
   const storefronts = addStorefronts({ data, group });
+  const drawn = group.children.slice(shops0);
   const labels = [];
   for (const b of data.buildings) {
     if (!b.n) continue;
@@ -458,6 +462,7 @@ export async function buildWorld(data, renderer) {
   far.add(buildings.far);
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: (m, o) => paintMaterial(m, { ...o, far: true }) }) : { fountain: null, update() {}, setGlow() {} };
   for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
+  drawn.push(...group.children.slice(before));
   await bootStep('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   if (DISTRICT === 'ubc') addMacInnes({ data, group, paint: paintMaterial });
@@ -535,6 +540,7 @@ export async function buildWorld(data, renderer) {
     trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
     supports,
     storefronts,
+    drawn,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
