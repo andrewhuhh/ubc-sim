@@ -27,7 +27,7 @@ export function insetRing(r, d) {
   return out;
 }
 
-function crosses(ax, ay, bx, by, cx, cy, dx, dy) {
+export function crosses(ax, ay, bx, by, cx, cy, dx, dy) {
   const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
   const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
   return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
@@ -60,19 +60,76 @@ export class Clip {
     return true;
   }
 
+  /**
+   * A coarse grid over the ring: 2 for cells wholly inside it, 1 where an edge passes (or might), 0 outside. A triangle
+   * whose cells are all 2 lies inside, the same answer holds() gives, without walking the ring.
+   */
+  grid() {
+    if (this.cells) return this.cells;
+    const r = this.r;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < r.length; i += 2) {
+      x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]);
+      y0 = Math.min(y0, r[i + 1]); y1 = Math.max(y1, r[i + 1]);
+    }
+    const size = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 128), nx = Math.ceil((x1 - x0) / size) + 1, ny = Math.ceil((y1 - y0) / size) + 1;
+    const c = new Uint8Array(nx * ny);
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const a0 = Math.max(0, Math.floor((Math.min(r[i], r[j]) - x0) / size) - 1), a1 = Math.min(nx - 1, Math.floor((Math.max(r[i], r[j]) - x0) / size) + 1);
+      const b0 = Math.max(0, Math.floor((Math.min(r[i + 1], r[j + 1]) - y0) / size) - 1), b1 = Math.min(ny - 1, Math.floor((Math.max(r[i + 1], r[j + 1]) - y0) / size) + 1);
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) c[b * nx + a] = 1;
+    }
+    for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) if (!c[b * nx + a] && inRing(r, x0 + (a + 0.5) * size, y0 + (b + 0.5) * size)) c[b * nx + a] = 2;
+    return (this.cells = { c, x0, y0, size, nx, ny });
+  }
+
+  /** Whether triangle i of P (positions, 9 floats a triangle) is under the top and over cells wholly inside the ring. */
+  inside(P, i) {
+    if (P[i + 1] > this.top || P[i + 4] > this.top || P[i + 7] > this.top) return false;
+    const { c, x0, y0, size, nx, ny } = this.grid();
+    const a0 = Math.floor((Math.min(P[i], P[i + 3], P[i + 6]) - x0) / size), a1 = Math.floor((Math.max(P[i], P[i + 3], P[i + 6]) - x0) / size);
+    const b0 = Math.floor((Math.min(P[i + 2], P[i + 5], P[i + 8]) - y0) / size), b1 = Math.floor((Math.max(P[i + 2], P[i + 5], P[i + 8]) - y0) / size);
+    if (a0 < 0 || b0 < 0 || a1 >= nx || b1 >= ny || (a1 - a0 + 1) * (b1 - b0 + 1) > 64) return false;
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) if (c[b * nx + a] !== 2) return false;
+    return true;
+  }
+
   geometry(geo) {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
-    const out = [], v = new Float32Array(27);
-    let cut = 0;
+    const v = new Float32Array(27);
+    let pos = new Float32Array(P.length), nor = new Float32Array(P.length), col = new Float32Array(P.length), o = 0, cut = 0;
+    const room = (n) => {
+      if (o + n <= pos.length) return;
+      const size = Math.max(pos.length * 2, o + n);
+      for (const [k, a] of [['pos', pos], ['nor', nor], ['col', col]]) {
+        const b = new Float32Array(size);
+        b.set(a.subarray(0, o));
+        if (k === 'pos') pos = b;
+        else if (k === 'nor') nor = b;
+        else col = b;
+      }
+    };
     for (let i = 0; i < P.length; i += 9) {
-      for (let k = 0; k < 3; k++) {
-        for (let j = 0; j < 3; j++) {
-          v[k * 9 + j] = P[i + k * 3 + j];
-          v[k * 9 + 3 + j] = N[i + k * 3 + j];
-          v[k * 9 + 6 + j] = C[i + k * 3 + j];
+      const fast = this.inside(P, i);
+      if (!fast) {
+        for (let k = 0; k < 3; k++) {
+          for (let j = 0; j < 3; j++) {
+            v[k * 9 + j] = P[i + k * 3 + j];
+            v[k * 9 + 3 + j] = N[i + k * 3 + j];
+            v[k * 9 + 6 + j] = C[i + k * 3 + j];
+          }
         }
       }
-      if (this.holds(v)) { for (let k = 0; k < 27; k++) out.push(v[k]); continue; }
+      if (fast || this.holds(v)) {
+        room(9);
+        for (let k = 0; k < 9; k++) {
+          pos[o + k] = P[i + k];
+          nor[o + k] = N[i + k];
+          col[o + k] = C[i + k];
+        }
+        o += 9;
+        continue;
+      }
       cut++;
       const minx = Math.min(v[0], v[9], v[18]), maxx = Math.max(v[0], v[9], v[18]), miny = Math.min(v[2], v[11], v[20]), maxy = Math.max(v[2], v[11], v[20]);
       for (const T of this.tris) {
@@ -93,16 +150,24 @@ export class Clip {
           }
           poly = next;
         }
-        for (let k = 1; k + 1 < poly.length; k++) for (const q of [poly[0], poly[k], poly[k + 1]]) for (let j = 0; j < 9; j++) out.push(q[j]);
+        for (let k = 1; k + 1 < poly.length; k++) {
+          room(9);
+          for (const q of [poly[0], poly[k], poly[k + 1]]) {
+            for (let j = 0; j < 3; j++) {
+              pos[o + j] = q[j];
+              nor[o + j] = q[3 + j];
+              col[o + j] = q[6 + j];
+            }
+            o += 3;
+          }
+        }
       }
     }
     if (!cut) return geo;
-    const n = out.length / 9, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { pos[i * 3 + j] = out[i * 9 + j]; nor[i * 3 + j] = out[i * 9 + 3 + j]; col[i * 3 + j] = out[i * 9 + 6 + j]; }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, o), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, o), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, o), 3));
     geo.dispose();
     return g;
   }
