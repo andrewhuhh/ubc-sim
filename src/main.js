@@ -1249,7 +1249,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, interiors, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell, toast });
