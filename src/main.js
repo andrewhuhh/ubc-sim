@@ -1767,6 +1767,7 @@ watchLongFrames({
   dev: TOUCH ? 'touch' : 'desktop',
   tier: () => resolvedTier(graphics),
   hitch: (t0, t1) => prof.hitchIn(t0, t1),
+  span: () => { const w = prof.takeSpan(); return quality.paceMs >= 50 ? null : w; },
   gpu: gpuFamily(gpuName(renderer.getContext())),
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
