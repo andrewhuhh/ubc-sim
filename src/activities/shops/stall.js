@@ -3,8 +3,8 @@ import { BOXES, INTRO, TIERS } from '../../player/cosmeticdata.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { buyBox, buyBoxes, buyBag, nextBag, boxCost, boxesCost, boxesFit, boxIntroLeft } from '../../economy/inventory.js';
-import { BAG } from '../../economy/prices.js';
+import { buyBox, buyBoxes, buyBag, nextBag, boxCost, boxesCost, boxesFit, boxIntroLeft, buyPoster, postersLeft, postersOpen } from '../../economy/inventory.js';
+import { BAG, POSTER } from '../../economy/prices.js';
 import { money, owns, buyRod } from '../../economy/wallet.js';
 import { RODS } from '../fishing/roddata.js';
 import { rodGeometry, rodLook } from '../fishing/rodmodel.js';
@@ -108,6 +108,7 @@ export class Stall {
     this.boxes = BOXES.filter((b) => b.shop === o.id);
     this.rods = RODS.filter((r) => r.shop === o.id);
     this.bag = o.id === BAG.shop;
+    this.poster = o.id === POSTER.shop && postersOpen();
     this.root = new THREE.Group();
     o.parent.add(this.root);
     this.targets = [];
@@ -176,6 +177,22 @@ export class Stall {
       this.root.add(mesh, t);
       this.targets.push({ kind: 'bag', bag: true, mesh, tag: t, at: new THREE.Vector3(bx, T + 0.15, bz), y: T, ty: T + 0.07, lift: 0 });
     }
+    if (this.poster) {
+      const px = W / 2 - 0.66, pz = 1.04;
+      const mesh = new THREE.Mesh(merge([
+        [box(0.2, 0.03, 0.27, 0, 0, 0), '#efe6d2'], [box(0.19, 0.008, 0.26, 0.01, 0.03, 0.005), '#f7f1e3'],
+        [box(0.12, 0.004, 0.05, 0.02, 0.038, -0.06), '#b5482f'], [box(0.08, 0.004, 0.03, 0, 0.038, 0.04), '#2f6bb3'],
+      ]), propMat());
+      mesh.castShadow = true;
+      mesh.position.set(px, T, pz);
+      mesh.rotation.y = 0.18;
+      const t = this.paper(TAG_W, TAG_H, 256, 160, () => {});
+      t.position.set(px, T + 0.07, 1.31);
+      t.rotation.x = -0.35;
+      parts.push([box(0.008, 0.03, 0.008, px, T, 1.3), '#3a2b1f']);
+      this.root.add(mesh, t);
+      this.targets.push({ kind: 'poster', poster: true, mesh, tag: t, at: new THREE.Vector3(px, T + 0.05, pz), y: T, ty: T + 0.07, lift: 0 });
+    }
     if (this.o.tray) {
       const tx = W / 2 - 0.36, tz = 1.08;
       parts.push([box(0.44, 0.02, 0.28, tx, T, tz), '#6e4b2e']);
@@ -223,7 +240,7 @@ export class Stall {
       frame.updateMatrix();
       this.face.updateMatrix();
       if (this.o.tray) this.targets.push({ kind: 'board', at: new THREE.Vector3(0, 0, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix), lift: 0 });
-      else [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod })), ...(this.bag ? [{ bag: true }] : [])].forEach((it, i) => {
+      else [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod })), ...(this.bag ? [{ bag: true }] : []), ...(this.poster ? [{ poster: true }] : [])].forEach((it, i) => {
         const at = new THREE.Vector3(0, (0.5 - LINE_Y(i) / 720) * BH, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix);
         this.targets.push({ kind: 'line', ...it, i, at, lift: 0 });
       });
@@ -241,6 +258,7 @@ export class Stall {
     if (key === this.info) return;
     this.info = key;
     for (const t of this.targets) if (t.kind === 'bag') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: bag == null ? 'Max' : short(bag), label: '+' + BAG.step + ' slots', accent: '#1f4f7a' }));
+    for (const t of this.targets) if (t.kind === 'poster') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: short(POSTER.cents), label: 'Poster', accent: '#b5482f' }));
     for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
     if (costs + '' !== this.iconed) {
       this.iconed = costs + '';
@@ -281,7 +299,14 @@ export class Stall {
         chalk(g, 'Backpack +' + BAG.step, 102, y, 38, '#f4f1e8', 'left', w - 280);
         chalk(g, bag == null ? 'Max' : short(bag), w - 40, y, 44, '#ffd77a', 'right');
       }
-      let y = sells ? 250 : 420;
+      if (this.poster && !sells) {
+        const i = this.boxes.length + this.rods.length + (this.bag ? 1 : 0), y = LINE_Y(i);
+        if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        g.strokeStyle = '#f4f1e8'; g.lineWidth = 5; g.strokeRect(42, y - 28, 38, 54);
+        chalk(g, 'Poster', 102, y, 38, '#f4f1e8', 'left', w - 280);
+        chalk(g, short(POSTER.cents), w - 40, y, 44, '#ffd77a', 'right');
+      }
+      let y = sells ? 250 : Math.max(420, LINE_Y(this.boxes.length + this.rods.length + (this.bag ? 1 : 0) + (this.poster ? 1 : 0)) - 30);
       if (info.buys) {
         chalk(g, 'We buy', 40, y, 34, '#ffd77a');
         g.font = '700 30px system-ui, sans-serif';
@@ -333,6 +358,7 @@ export class Stall {
   get prompt() {
     const t = this.focus;
     if (t?.rod) return owns(t.rod.id) ? t.rod.name + ' · Owned' : K.hint('interact') + ' Buy ' + t.rod.name + ' · ' + short(t.rod.price);
+    if (t?.poster) return postersLeft() >= POSTER.max ? POSTER.max + ' posters is the most you can hold' : K.hint('interact') + ' Buy poster · ' + short(POSTER.cents);
     if (t?.bag) return nextBag() == null ? 'Backpack at full size' : K.hint('interact') + ' Buy backpack +' + BAG.step + ' slots · ' + short(nextBag());
     if (!t?.box) return '';
     const left = boxIntroLeft(t.box);
@@ -360,6 +386,7 @@ export class Stall {
   buy() {
     if (this.focus?.rod) return this.buyRod(this.focus.rod);
     if (this.focus?.bag) return this.buyBag();
+    if (this.focus?.poster) return this.buyPoster();
     const b = this.focus?.box;
     if (!b) return false;
     const r = buyBox(this.id, b.id), env = this.o.env();
@@ -405,6 +432,20 @@ export class Stall {
     stat('shop.bags');
     this.ring(-r.c, 'Backpack +' + BAG.step);
     this.o.say?.('Room for ' + r.cap + ' now.');
+    this.o.env().sound?.chime?.([784, 988, 1175]);
+    return true;
+  }
+
+  /** Buys one blank poster. */
+  buyPoster() {
+    const r = buyPoster();
+    if (!r.ok) {
+      this.o.say?.(r.err === 'max' ? 'That is as many as you can carry.' : 'A poster is ' + short(POSTER.cents) + '. Not enough on your meal plan.');
+      return true;
+    }
+    stat('shop.posters');
+    this.ring(-r.c, 'Poster');
+    this.o.say?.(r.posters === 1 ? 'One poster. Pin it somewhere good.' : r.posters + ' posters now.');
     this.o.env().sound?.chime?.([784, 988, 1175]);
     return true;
   }
