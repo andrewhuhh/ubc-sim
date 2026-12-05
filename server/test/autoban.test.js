@@ -40,6 +40,14 @@ describe('autoban score', () => {
     expect((await score(env, a.id, t0 + LADDER.lookback + 1)).own).toBe(0);
   });
 
+  it('weighs offences double on a VPN session', async () => {
+    const a = await account('Ann');
+    await env.DB.prepare('UPDATE sessions SET vpn = 1 WHERE account_id = ?').bind(a.id).run();
+    const t = Date.now();
+    await offend(env, a.id, 'flood', {}, t);
+    expect((await score(env, a.id, t)).own).toBeCloseTo(LADDER.vpnWeight * LADDER.points.flood);
+  });
+
   it('counts flooding at most once a minute', async () => {
     const a = await account('Ann');
     const t = Date.now();

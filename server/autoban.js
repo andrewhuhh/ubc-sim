@@ -5,7 +5,7 @@
 // muteAccount), a 24 h ban (banAccount) or, for an account already auto-banned within LADDER.reviewWithin, the same
 // ban plus a flag for a moderator to confirm as permanent. Every step is logged to `mod_actions`, where
 // tools/mod-admin.mjs lists, reverses and confirms them. Identity is the account (guests are accounts); each offence
-// also keeps the session's IP hash for review.
+// also keeps the latest session's IP hash for review, and weighs double when that session came through a VPN.
 import * as bans from './bans.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireAdmin } from './posters.js';
@@ -29,6 +29,8 @@ export const LADDER = {
     { at: 10, action: 'mute', ms: HOUR },
     { at: 16, action: 'ban', ms: DAY },
   ],
+  /** Offences on a session from a VPN, hosting or datacenter network (sessions.vpn, server/vpn.js) weigh this many times more. */
+  vpnWeight: 2,
   /** A step is not taken again while one at least as high was taken within this. */
   repeat: DAY,
   /** A ban step for an account auto-banned within this becomes a review: the same ban, flagged to confirm as permanent. */
@@ -69,9 +71,11 @@ async function record(env, accountId, kind, { detail = {}, by = null } = {}, now
     const dup = await env.DB.prepare('SELECT 1 FROM offences WHERE account_id = ? AND kind = ? AND by_id = ? AND at > ? LIMIT 1').bind(accountId, kind, by, now - LADDER.reports.window).first();
     if (dup) return null;
   }
-  const ip = await env.DB.prepare('SELECT ip_hash FROM sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').bind(accountId).first('ip_hash').catch(() => null);
+  const s = await env.DB.prepare('SELECT ip_hash, vpn FROM sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').bind(accountId).first();
+  const ip = s?.ip_hash ?? null;
+  if (s?.vpn) points *= LADDER.vpnWeight;
   const ok = await env.DB.prepare('INSERT INTO offences (account_id, kind, points, by_id, ip_hash, detail, at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)')
-    .bind(accountId, kind, points, by, ip ?? null, JSON.stringify(detail ?? {}).slice(0, 2000), now, accountId).run();
+    .bind(accountId, kind, points, by, ip, JSON.stringify({ ...(detail ?? {}), ...(s?.vpn ? { vpn: 1 } : {}) }).slice(0, 2000), now, accountId).run();
   if (!ok.meta.changes) return null;
   return climb(env, accountId, force, now);
 }

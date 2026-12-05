@@ -4,6 +4,7 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { guardMessage } from './chatguard.js';
 import { offend } from './autoban.js';
+import { isVpn } from './vpn.js';
 import { walletOf } from './econ.js';
 import { worthOf } from './save.js';
 import { course } from '../src/activities/races/racerules.js';
@@ -177,7 +178,7 @@ export async function getMessages(request, env) {
 
 /** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
 export async function postMessage(request, env) {
-  const { accountId: me } = await requireSession(env, request);
+  const { accountId: me, vpn } = await requireSession(env, request);
   const body = await readJson(request);
   const text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
@@ -195,7 +196,7 @@ export async function postMessage(request, env) {
     throw new HttpError(429, 'rate_limited');
   }
   const friends = !!(await areFriends(env, me, them.id));
-  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r) }, now).catch(async (err) => {
+  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now).catch(async (err) => {
     if (err.message === 'duplicate') await offend(env, me, 'dup', { detail: { where: 'dm' } }, now);
     throw err;
   });

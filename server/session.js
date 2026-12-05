@@ -25,12 +25,12 @@ export async function findSession(env, request, now = Date.now()) {
   if (!token || token.length > 64) return null;
   const hash = await sha256(token);
   const row = await env.DB.prepare(
-    'SELECT s.token_hash, s.account_id, s.replaced_at, b.id AS ban_id, b.reason AS ban_reason, b.expires_at AS ban_until FROM sessions s ' +
+    'SELECT s.token_hash, s.account_id, s.replaced_at, s.vpn, b.id AS ban_id, b.reason AS ban_reason, b.expires_at AS ban_until FROM sessions s ' +
       'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1) ' +
       'WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(now, hash, now).first();
   if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id };
+  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id, vpn: !!row.vpn };
 }
 
 /** A session that may act: signed in and not banned. Every write and socket goes through it. */
@@ -58,11 +58,11 @@ export async function ipHash(env, request) {
   return ip && salt ? sha256(salt + '|' + ip) : null;
 }
 
-/** Issues a fresh token for the account from IP hash `ip`, retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value. */
-export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null) {
+/** Issues a fresh token for the account from IP hash `ip`, tagged `vpn` (server/vpn.js), retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value. */
+export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null, vpn = false) {
   const token = randomToken();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash) VALUES (?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip),
+    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash, vpn) VALUES (?, ?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip, vpn ? 1 : 0),
     env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ? AND replaced_at IS NULL').bind(now, replaces),
     env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (expires_at <= ? OR replaced_at < ?)').bind(accountId, now, now - ROTATE_GRACE),
   ]);
@@ -76,8 +76,9 @@ export async function createGuest(env, now = Date.now()) {
 }
 
 /** @returns {Promise<import('../src/net/protocol.js').Account | null>} */
-export async function loadAccount(env, id) {
+/** The account as its owner sees it; `vpn` (the session's network, server/vpn.js) sets when its chat limits end. */
+export async function loadAccount(env, id, vpn = false) {
   const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row) };
+  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn) };
 }
