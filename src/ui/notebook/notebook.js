@@ -12,6 +12,8 @@ import { VENUES_OPEN } from '../../activities/venues/venuedata.js';
 import { districtOpen } from '../../core/district.js';
 import { PAINTBALL_OPEN } from '../../core/flags.js';
 import { saves } from '../../net/saves.js';
+import { netWorth } from '../../net/worth.js';
+import { money } from '../../economy/format.js';
 import { store } from '../../core/store.js';
 import { hand as kitHand, dressHand } from '../kit/hand.js';
 
@@ -237,8 +239,13 @@ export class Notebook {
 
   contents(list) {
     const f = this.data.found, n = list.filter((a) => f[a.id]).length;
-    return '<p class="nb-owner">Property of<b>' + esc(this.name?.() || 'a UBC student') + '</b></p><h1>Things to do</h1><p class="nb-where">' + (n ? 'Plenty more out there.' : 'Nothing written down yet. Go explore.') + '</p><ol class="nb-index">'
+    return '<p class="nb-owner">Property of<b>' + esc(this.name?.() || 'a UBC student') + '</b></p><p class="nb-worth">' + this.worthLine() + '</p><h1>Things to do</h1><p class="nb-where">' + (n ? 'Plenty more out there.' : 'Nothing written down yet. Go explore.') + '</p><ol class="nb-index">'
       + list.map((a) => '<li class="' + (f[a.id] ? 'on' : '') + '"><button type="button" data-go="a:' + a.id + '" title="' + esc(f[a.id] ? a.name : a.rumour) + '">' + (f[a.id] ? esc(a.name) : '???') + '</button>' + (f[a.id] ? '<em>' + a.stamps.filter((s) => this.data.stamps[s.id]).map(() => icon('star', 'sm')).join('') + '</em>' : '') + '</li>').join('') + '</ol>';
+  }
+
+  worthLine() {
+    const w = this.worth;
+    return w ? 'Net worth <b>' + money(w.worth) + '</b> · Highest <b>' + money(w.peak) + '</b>' : '';
   }
 
   stamp(s, a) {
@@ -445,5 +452,10 @@ export class Notebook {
     this.cueSync();
     this.render();
     if (this.wet.size) setTimeout(() => this.sound?.stamp?.(), 350);
+    netWorth().then((w) => {
+      if (!w) return;
+      this.worth = w;
+      for (const el of this.root.querySelectorAll('.nb-worth')) el.innerHTML = this.worthLine();
+    });
   }
 }

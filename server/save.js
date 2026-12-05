@@ -1,6 +1,7 @@
 import { cleanSave, OWNED, SECTIONS, SECTION_OF, ownedKeys } from '../src/net/protocol.js';
 import { cleanState, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
+import { netWorth } from '../src/economy/worth.js';
 import { WEAR, wearBand } from '../src/player/cosmeticdata.js';
 import { HttpError, json, readJson } from './http.js';
 
@@ -75,22 +76,65 @@ export async function closetFit(env, accountId, fit) {
   return fitFromCloset(fit, row ? economyOf(stored(row)).closet : null);
 }
 
+/** Whether a D1 error is the saves table missing the net worth columns (migration 0014 not applied yet). */
+const noWorth = (e) => /worth/i.test(String(e?.message)) && /column/i.test(String(e?.message));
+
 /**
  * Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores.
  * Statements in `also` run in the same transaction right after the write, where changes() is 1 only if the write took.
+ * The same write stores the economy's net worth (economy/worth.js) in `worth` and raises `worth_peak` to it; until
+ * migration 0014 adds those columns the save is written without them.
  */
 export async function writeSave(env, accountId, expected, data, now, also = []) {
-  const text = JSON.stringify(data);
-  const write = expected === 0
-    ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now)
-    : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected);
-  const res = also.length ? (await env.DB.batch([write, ...also]))[0] : await write.run();
+  const text = JSON.stringify(data), worth = netWorth(economyOf(data));
+  const statement = (withWorth) => expected === 0
+    ? withWorth
+      ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at, worth, worth_peak) VALUES (?, 1, ?, ?, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now, worth, worth)
+      : env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now)
+    : withWorth
+      ? env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ?, worth = ?, worth_peak = MAX(COALESCE(worth_peak, 0), ?) WHERE account_id = ? AND version = ?').bind(text, now, worth, worth, accountId, expected)
+      : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected);
+  const run = (write) => (also.length ? env.DB.batch([write, ...also]).then((r) => r[0]) : write.run());
+  let res;
+  try {
+    res = await run(statement(true));
+  } catch (e) {
+    if (!noWorth(e)) throw e;
+    res = await run(statement(false));
+  }
   const retired = res.meta.changes && RETIRED.get(data);
   if (retired) {
     RETIRED.delete(data);
     await logAnomaly(env, accountId, { kind: 'cloth_retired', detail: retired }, now);
   }
   return !!res.meta.changes;
+}
+
+/**
+ * The account's net worth and the highest it has been, in cents, as { worth, peak }, from the columns writeSave keeps
+ * (0 for both without a save). A save last written before they existed is valued once here and stored. null until
+ * migration 0014 adds the columns.
+ */
+export async function worthOf(env, accountId) {
+  let row;
+  try {
+    row = await env.DB.prepare('SELECT worth, worth_peak FROM saves WHERE account_id = ?').bind(accountId).first();
+  } catch (e) {
+    if (noWorth(e)) return null;
+    throw e;
+  }
+  if (!row) return { worth: 0, peak: 0 };
+  if (row.worth != null) return { worth: row.worth, peak: Math.max(row.worth, row.worth_peak ?? 0) };
+  const full = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+  if (!full) return { worth: 0, peak: 0 };
+  const worth = netWorth(economyOf(stored(full)));
+  await env.DB.prepare('UPDATE saves SET worth = ?, worth_peak = MAX(COALESCE(worth_peak, 0), ?) WHERE account_id = ? AND version = ? AND worth IS NULL').bind(worth, worth, accountId, full.version).run();
+  return { worth, peak: Math.max(worth, row.worth_peak ?? 0) };
+}
+
+/** GET /api/worth: the signed-in account's { worth, peak } in cents, or {} until migration 0014. */
+export async function getWorth(env, accountId) {
+  return json((await worthOf(env, accountId)) || {}, 200, { 'Cache-Control': 'no-store' });
 }
 
 /** GET /api/save */

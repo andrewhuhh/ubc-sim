@@ -178,9 +178,9 @@ const MOVES_KEPT = 128;
  * twice however late it comes; a key in the save's list of its last moves (econ.moves) counts as applied too. Until
  * migration 0008 has made table_moves, that list alone keeps moves from applying twice, as before. Payouts of BIG_WIN
  * or more are logged to anomalies. Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay or a voided
- * move, or { ok: false, err }.
+ * move, or { ok: false, err }. With `whole`, a payment the wallet cap would clip is refused with err 'cap' instead.
  */
-export async function tableMove(env, accountId, key, c, game, now = Date.now()) {
+export async function tableMove(env, accountId, key, c, game, now = Date.now(), whole = false) {
   if (!accountId || !Number.isSafeInteger(c) || !c) return { ok: false, err: 'bad_amount' };
   for (let i = 0; i < TRIES; i++) {
     const r = await receipt(env, accountId, key);
@@ -192,6 +192,7 @@ export async function tableMove(env, accountId, key, c, game, now = Date.now()) 
     if (done.includes(key)) return { ok: true, c: 0, dup: true };
     const s = economyOf(data);
     if (-c > s.wallet.cents) return { ok: false, err: 'funds' };
+    if (whole && c > 0 && s.wallet.cents + c > WALLET_MAX) return { ok: false, err: 'cap' };
     const got = c < 0 ? c : Math.min(c, WALLET_MAX - s.wallet.cents);
     s.wallet.cents += got;
     done.push(key);

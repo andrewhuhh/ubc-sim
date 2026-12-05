@@ -17,6 +17,7 @@ const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
+const HEADROOM = 2.0;
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
@@ -37,6 +38,27 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
+// Open basements hole the terrain: ground materials discard below the door level inside the footprint of one open
+// interior whose lowest level is below 0 (a polygon of at most DIG_V corners).
+const DIG_V = 48;
+const DIG = {
+  uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
+  uDigN: { value: 0 },
+  uDigY: { value: new THREE.Vector2() },
+};
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN;\nuniform vec2 uDigY;';
+const DIG_FRAG = [
+  'if ( uDigN > 2 && vPaintPos.y > uDigY.x && vPaintPos.y < uDigY.y ) {',
+  '  bool dig = false;',
+  '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
+  '    if ( i >= uDigN ) break;',
+  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN - 1 : i - 1 ];',
+  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) dig = !dig;',
+  '  }',
+  '  if ( dig ) discard;',
+  '}',
+].join('\n');
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function area(p) {
@@ -62,10 +84,25 @@ function indoorMaterial() {
 
 const cut = new WeakSet();
 
+function digMaterial(m) {
+  cut.add(m);
+  const key = m.customProgramCacheKey(), prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    Object.assign(shader.uniforms, DIG);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + DIG_DECL)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + DIG_FRAG);
+  };
+  m.customProgramCacheKey = () => key + '-dig';
+  return m;
+}
+
 /** Let a paint material be holed by open interiors' doors (the shell, storefront glass and frames in front of a door). */
 export function cutMaterial(m) {
   const key = m.customProgramCacheKey();
-  if (cut.has(m) || m.defines?.PAINT_GROUND !== undefined || !key.startsWith('paint')) return m;
+  if (cut.has(m) || !key.startsWith('paint')) return m;
+  if (m.defines?.PAINT_GROUND !== undefined) return digMaterial(m);
   cut.add(m);
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -231,7 +268,7 @@ export class Interiors {
   blockedOutside(rec, x, z) {
     const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2, d = Math.hypot(x - cx, z - cz) || 1;
     const px = x + ((x - cx) / d) * 1.5, pz = z + ((z - cz) / d) * 1.5, other = this.physics.buildingAt(px, pz), y = heightAt(px, pz) + GROUND;
-    if (other && other !== rec) return true;
+    if (other && other !== rec && other.m - y < HEADROOM) return true;
     return this.walled(rec, { x, z, nx: (x - cx) / d, nz: (z - cz) / d, y });
   }
 
@@ -424,7 +461,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
     }
     return null;
   }
@@ -461,6 +498,14 @@ export class Interiors {
       }
     }
     CUT.uCutN.value = n;
+    const dig = [...this.open.values()].find((st) => st.room.levels[0] < 0 && st.room.ring.length / 2 <= DIG_V);
+    DIG.uDigN.value = 0;
+    if (dig) {
+      const R = dig.room, ring = R.ring;
+      for (let i = 0; i < ring.length / 2; i++) DIG.uDigP.value[i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
+      DIG.uDigN.value = ring.length / 2;
+      DIG.uDigY.value.set(dig.y + R.levels[0] - SLAB - 1, dig.y - 0.05);
+    }
   }
 
   levelOf(st, y) {
@@ -480,10 +525,22 @@ export class Interiors {
   }
 
   // Physics hooks (physics.extra): slabs and ramps are the floors, walls are ordinary colliders.
+  /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
+  dug(x, z) {
+    for (const st of this.open.values()) {
+      const R = st.room;
+      if (R.levels[0] >= 0) continue;
+      const [s, t] = R.local(x, z);
+      if (R.inside(s, t)) return st.y + R.levels[0] - SLAB;
+    }
+    return null;
+  }
+
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
+        if (R.levels[0] < 0 && h < st.y + 0.5) h = Math.min(h, st.y + R.levels[0] - SLAB);
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;

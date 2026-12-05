@@ -2,11 +2,12 @@ import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount, logout } from './session.js';
 import { setName } from './names.js';
-import { saveVersion, getSave, putSave, closetFit } from './save.js';
+import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
 import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
+import { getTransfers, postTransfers } from './etransfer.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
@@ -64,6 +65,7 @@ const ROUTES = {
   'GET /api/save': async (request, env) => getSave(env, (await requireSession(env, request)).accountId),
   'PUT /api/save': async (request, env) => putSave(env, (await requireSession(env, request)).accountId, request),
   'POST /api/econ': econ,
+  'GET /api/worth': async (request, env) => getWorth(env, (await requireSession(env, request)).accountId),
   'GET /api/study': getStudy,
   'POST /api/study': postStudy,
   'GET /api/rt': realtime,
@@ -80,6 +82,8 @@ const ROUTES = {
   'POST /api/messages': postMessage,
   'POST /api/messages/read': readMessages,
   'POST /api/report': postReport,
+  'GET /api/transfers': getTransfers,
+  'POST /api/transfers': postTransfers,
   'GET /api/posters': listPosters,
   'POST /api/posters': placePoster,
   'GET /api/admin/posters': adminList,

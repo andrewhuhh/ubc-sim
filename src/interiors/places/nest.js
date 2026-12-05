@@ -6,10 +6,10 @@ import { indoorShops } from '../types/shops.js';
 // The AMS Student Nest (2015, DIALOG with B+H), from Wikimedia Commons photos of the Agora and the 2022 AMS building
 // directory: a skylit atrium along the west glass wall facing the Knoll, with terraced wooden seating rising from the
 // concourse, a floating wood-fin pod with a lounge on its roof, round concrete columns, timber trusses under the
-// skylights and glass balconies. The game's ground floor is the Lower Level (the food court and the Pit); the roof
-// level is left out. Local frame: s runs along the building (south-west to north-east), t = +24 is the west glass.
+// skylights and glass balconies. The Lower Level (the food court and the Pit) is a basement under the Level 1 entrances,
+// reached by the Agora steps, the stair by the pod and two lifts; the roof level is left out. Local frame: s runs along the building (south-west to north-east), t = +24 is the west glass.
 
-const LEVELS = [0, 4.0, 7.6, 11.0];
+const LEVELS = [-4.0, 0, 3.6, 7.0];
 const ATRIUM = [-36, 11, 6.5, 22.8];
 const TERRACE = [-36, -20, 7, 22.5];
 const POD = { s: -8, t: 15, a: 8, b: 6, y0: 6.4, y1: 11.0 };
@@ -73,20 +73,25 @@ override({ id: 426 }, (room, entry) => {
     wall: C.wall, floor: C.floor, ceiling: C.soffit,
     band: (i, hh, ms, mt) => (mt > 20 ? [0.12, hh - 0.3] : [0.95, Math.min(2.8, hh - 0.4)]),
   });
-  for (const i of [1, 2, 3]) room.hole(i, ATRIUM);
+  const Y0 = LEVELS[0], P = { ...POD, y0: POD.y0 + Y0, y1: POD.y1 + Y0 };
+  // Level 1 keeps a walkway along the west glass over the whole atrium (a balcony over the Agora steps), so the west doors
+  // open onto a floor.
+  const WALK = A3 - 3;
+  room.hole(1, [A0, A1, A2, WALK]);
+  for (const i of [2, 3]) room.hole(i, ATRIUM);
   room.hole(LEVELS.length, ATRIUM);
   room.hole(3, [28, 44, -23.6, -8]);
   room.cut([-45, 13.2, 23.3, 25.2], 0.1, entry.H + 0.5);
 
   // Terraced wooden seating from the concourse up to Level 1 along the glass (walkable as one slope).
-  const steps = 10, rise = LEVELS[1] / steps, run = (TERRACE[1] - TERRACE[0]) / steps;
+  const steps = 10, rise = (LEVELS[1] - Y0) / steps, run = (TERRACE[1] - TERRACE[0]) / steps;
   for (let k = 0; k < steps; k++) {
-    const sa = TERRACE[1] - (k + 1) * run, h = (k + 1) * rise, w = TERRACE[3] - TERRACE[2];
-    room.box(sa + run / 2, (TERRACE[2] + TERRACE[3]) / 2, 0, run, h - 0.06, w, C.riser);
+    const sa = TERRACE[1] - (k + 1) * run, h = Y0 + (k + 1) * rise, w = TERRACE[3] - TERRACE[2];
+    room.box(sa + run / 2, (TERRACE[2] + TERRACE[3]) / 2, Y0, run, h - Y0 - 0.06, w, C.riser);
     room.box(sa + run / 2, (TERRACE[2] + TERRACE[3]) / 2, h - 0.06, run, 0.06, w, C.wood);
     room.box(sa + run - 0.05, (TERRACE[2] + TERRACE[3]) / 2, h - 0.1, 0.06, 0.04, w, '#ffe7b0', { mat: 'glow' });
   }
-  room.ramps.push({ rect: TERRACE, y0: 0, y1: LEVELS[1], dir: '-s' });
+  room.ramps.push({ rect: TERRACE, y0: Y0, y1: LEVELS[1], dir: '-s' });
   room.label(0, TERRACE, 'Agora steps');
 
   // Balconies round the atrium: glass guards with a wooden cap and a wooden slab edge.
@@ -99,15 +104,16 @@ override({ id: 426 }, (room, entry) => {
   };
   for (const i of [1, 2, 3]) {
     guard(i, A0, A2, A1, A2);
-    guard(i, A1, A2, A1, A3);
+    guard(i, A1, A2, A1, i === 1 ? WALK : A3);
     if (i > 1) guard(i, A0, A2, A0, A3);
   }
+  guard(1, A0, WALK, A1, WALK);
 
   // Round concrete columns through the atrium edge and the concourse, and leaning glulam posts along the glass.
-  for (const s of [-30, -18, -6, 6]) room.cyl(s, A2 - 0.7, 0, 0.55, room.top(3), C.concrete, { solid: true, seg: 16 });
-  for (const s of [-30, -15, 0, 15, 30]) room.cyl(s, -6, 0, 0.45, room.top(3), C.concrete, { solid: true, seg: 14 });
+  for (const s of [-30, -18, -6, 6]) room.cyl(s, A2 - 0.7, Y0, 0.55, room.top(3) - Y0, C.concrete, { solid: true, seg: 16 });
+  for (const s of [-30, -15, 0, 15, 30]) room.cyl(s, -6, Y0, 0.45, room.top(3) - Y0, C.concrete, { solid: true, seg: 14 });
   for (let s = -42; s <= 10; s += 6) {
-    for (const [y0, y1, lean] of [[0, 7, 0.5], [7, room.top(3), -0.5]]) {
+    for (const [y0, y1, lean] of [[Y0, Y0 + 7, 0.5], [Y0 + 7, room.top(3), -0.5]]) {
       const h = y1 - y0, g = new THREE.BoxGeometry(0.32, h, 0.5).rotateX(Math.atan2(lean, h));
       room.add(g, C.woodDark, s, y0 + h / 2, 22.9 - Math.abs(lean) / 2, 0);
     }
@@ -127,7 +133,7 @@ override({ id: 426 }, (room, entry) => {
   room.box((A0 + A1) / 2, (A2 + A3) / 2, ry + 0.02, A1 - A0, 0.04, A3 - A2, '#dff1ff', { mat: 'glass' });
 
   // The pod: a wood-fin ellipse hung over the concourse with a bowl soffit and a lounge on its roof.
-  const P = POD, fins = 96;
+  const fins = 96;
   const drum = new THREE.CylinderGeometry(1, 1, P.y1 - P.y0, 32).scale(P.a - 0.35, 1, P.b - 0.35);
   room.add(drum, '#a8743f', P.s, (P.y0 + P.y1) / 2, P.t, 0);
   for (let k = 0; k < fins; k++) {
@@ -153,13 +159,13 @@ override({ id: 426 }, (room, entry) => {
   for (const ds of [-3.5, -1.2, 1.2, 3.5]) room.prop('nestBooth', P.s + ds, P.t + 2.6, 3, { color: C.red, rot: Math.PI });
   for (const ds of [-2.4, 2.4]) room.prop('nestBooth', P.s + ds, P.t - 1.2, 3, { color: '#e2672f' });
   room.label(3, [P.s - P.a, P.s + P.a, P.t - P.b, P.t + P.b], 'Lev Bukhman Lounge');
-  for (const ds of [-3, 3]) room.cyl(P.s + ds, P.t, 0, 0.16, P.y0 - 1.2, C.dark, { solid: true, seg: 8 });
+  for (const ds of [-3, 3]) room.cyl(P.s + ds, P.t, Y0, 0.16, P.y0 - 1.2 - Y0, C.dark, { solid: true, seg: 8 });
   room.light(P.s, P.t, 0, { power: 0.5, range: 12, w: 0.1, d: 0.1 });
 
   // Stairs: an escalator-like flight from the concourse, then flights up the east side.
   room.stairs(0, [0, 9, 3.0, 5.2], '+s', { color: '#d9d4c9', rail: C.yellow });
-  room.box(4.5, 2.9, 0, 9, 1.0, 0.1, C.yellow);
-  room.box(4.5, 5.3, 0, 9, 1.0, 0.1, C.yellow);
+  room.box(4.5, 2.9, Y0, 9, 1.0, 0.1, C.yellow);
+  room.box(4.5, 5.3, Y0, 9, 1.0, 0.1, C.yellow);
   room.stairs(1, [-30, -21, 2.0, 4.2], '-s', { color: C.wood });
   room.stairs(2, [0, 9, 3.0, 5.2], '+s', { color: C.wood });
   room.lift(6, -4.6, { rot: 0 });
@@ -188,9 +194,9 @@ override({ id: 426 }, (room, entry) => {
   // The Pit at the south end of the Lower Level: a dark pub behind a wall with one wide door.
   room.wall(0, -37, -23.6, -37, 6.4, { color: C.pit, gaps: [[22, 3]] });
   room.wall(0, -44.6, 6.4, -37, 6.4, { color: C.pit });
-  room.slab(0, [-44.6, -37, -23.6, 6.4], { color: '#3a3533', under: C.pit, y: 0.01 });
-  room.box(-43.6, -8, 0, 1.2, 1.1, 14, '#5a3a2a', { solid: true });
-  room.box(-44.4, -8, 1.0, 0.1, 2.2, 10, '#3b8fd1', { mat: 'glow' });
+  room.slab(0, [-44.6, -37, -23.6, 6.4], { color: '#3a3533', under: C.pit, y: Y0 + 0.01 });
+  room.box(-43.6, -8, Y0, 1.2, 1.1, 14, '#5a3a2a', { solid: true });
+  room.box(-44.4, -8, Y0 + 1.0, 0.1, 2.2, 10, '#3b8fd1', { mat: 'glow' });
   for (let k = 0; k < 3; k++) room.light(-41, -18 + k * 9, 0, { power: 0.25, color: '#ff9a5a', range: 7, w: 0.4, d: 0.4 });
   room.label(0, [-45, -37, -24, 7], 'The Pit');
   room.label(0, [-36, 12, -19, 6.5], 'The Commons');

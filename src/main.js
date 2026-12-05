@@ -113,7 +113,7 @@ import { Units, wakeSpot } from './activities/residences/units.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
-import { Traffic } from './world/traffic.js';
+import { Traffic, primeTraffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
@@ -164,6 +164,8 @@ import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
 import { flipApp } from './ui/phone/flip.js';
+import { bankApp } from './ui/phone/bank.js';
+import { Transfers } from './net/transfers.js';
 import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
@@ -277,6 +279,7 @@ setStatus('Loading campus…');
 setProgress(0.03);
 const [[data, lots], , mapIndex] = await Promise.all([loadWorldData(district, 0.03, 0.7), loadTerrain(district.terrain), loadMapIndex(district.map)]);
 data.lots = lots;
+const trafficPlanned = DISTRICT === 'ubc' ? primeTraffic(data) : null;
 bootMark('fetch+parse');
 setStatus('Building campus…');
 setProgress(0.75);
@@ -526,6 +529,7 @@ const shoreDressing = new THREE.Group();
 scene.add(shoreDressing);
 let beaches = null, southShore = null;
 function dressShore() {
+  if (beaches) return;
   beaches = addBeaches(data, shoreDressing, shoreKeep);
   southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
@@ -549,6 +553,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
+await trafficPlanned;
 const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() || lines.ghost() }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
@@ -595,6 +600,7 @@ function openPhone(app, direct = false) {
 function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   started = true;
+  dressShore();
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
@@ -1378,6 +1384,12 @@ new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, 
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
+const transfers = new Transfers({ social });
+const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
+phone.addApp(bank);
+profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
+transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
+transfers.listen('note', (n) => phone.notify({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] }));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
