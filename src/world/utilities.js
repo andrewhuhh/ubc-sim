@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
-import { bake } from './furniture.js';
+import { paintTiles, drapeLater } from './painttiles.js';
 import { TOUCH } from '../core/quality.js';
 import { KINDS, addAnchor } from './anchors.js';
 
@@ -85,7 +85,7 @@ export function addUtilities({ data, group, paint, drape }) {
     const k = Math.floor(x / TILE) + '_' + Math.floor(z / TILE);
     if (!tiles.has(k)) {
       const t = { p: [], n: [], c: [], parts: [], at: [] };
-      t.d = drape(t);
+      t.d = drapeLater(t, drape);
       tiles.set(k, t);
     }
     return tiles.get(k);
@@ -183,26 +183,7 @@ export function addUtilities({ data, group, paint, drape }) {
   });
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const meshes = [];
-  for (const t of tiles.values()) {
-    const props = t.parts.length ? bake(t.parts) : null;
-    if (!t.p.length && !props) continue;
-    const join = (arr, name) => (props ? [...arr, ...props.attributes[name].array] : arr);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(join(t.p, 'position'), 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(join(t.n, 'normal'), 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(join(t.c, 'color'), 3));
-    g.computeBoundingSphere();
-    props?.dispose();
-    const m = new THREE.Mesh(g, mat);
-    m.name = 'utilities';
-    m.receiveShadow = true;
-    m.visible = false;
-    m.userData.at = t.at;
-    group.add(m);
-    own.objects.push(m);
-    meshes.push(m);
-  }
+  const show = paintTiles(tiles, { mat, name: 'utilities', group, own, drape });
   let fx = Infinity, fz = Infinity;
   return {
     ...own,
@@ -210,7 +191,7 @@ export function addUtilities({ data, group, paint, drape }) {
       if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10) return;
       fx = focus.x;
       fz = focus.z;
-      for (const m of meshes) m.visible = m.userData.at.some(([x, z, r]) => Math.hypot(x - fx, z - fz) < r);
+      show((at, pad) => at.some(([x, z, r]) => Math.hypot(x - fx, z - fz) < r + pad));
     },
   };
 }

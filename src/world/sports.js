@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST, ARCH } from './colliders.js';
 import { pointInRing } from './physics.js';
-import { bake } from './furniture.js';
+import { paintTiles, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
 
 const TILE = 512;
@@ -409,7 +409,7 @@ export function addSports({ data, group, paint, drape }) {
     const key = Math.floor(o.x / TILE) + '_' + Math.floor(o.z / TILE);
     if (!tiles.has(key)) {
       const t = { p: [], n: [], c: [], parts: [], at: [] };
-      t.d = drape(t);
+      t.d = drapeLater(t, drape);
       tiles.set(key, t);
     }
     const turf = a.s === 'artificial_turf' && !ball;
@@ -442,26 +442,7 @@ export function addSports({ data, group, paint, drape }) {
   }
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const meshes = [];
-  for (const t of tiles.values()) {
-    const props = t.parts.length ? bake(t.parts) : null;
-    const join = (arr, name) => (props ? [...arr, ...props.attributes[name].array] : arr);
-    if (!t.p.length && !props) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(join(t.p, 'position'), 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(join(t.n, 'normal'), 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(join(t.c, 'color'), 3));
-    g.computeBoundingSphere();
-    props?.dispose();
-    const m = new THREE.Mesh(g, mat);
-    m.name = 'sports';
-    m.receiveShadow = true;
-    m.visible = false;
-    m.userData.at = t.at;
-    group.add(m);
-    own.objects.push(m);
-    meshes.push(m);
-  }
+  const show = paintTiles(tiles, { mat, name: 'sports', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;
   return {
@@ -473,7 +454,7 @@ export function addSports({ data, group, paint, drape }) {
       fz = focus.z;
       rev = QUALITY.rev;
       const reach = QUALITY.markRange * 1.5;
-      for (const m of meshes) m.visible = m.userData.at.some(([x, z, r]) => Math.hypot(x - fx, z - fz) < reach + r);
+      show((at, pad) => at.some(([x, z, r]) => Math.hypot(x - fx, z - fz) < reach + r + pad));
     },
   };
 }
