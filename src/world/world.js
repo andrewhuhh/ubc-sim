@@ -51,6 +51,7 @@ import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
 import { bootMark } from '../core/bootperf.js';
 import { TILED, TileLayer } from './tiles.js';
+import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
 import { TILE, tilesTouched } from './tiledata.js';
 import { tiled, FarCull } from '../render/far.js';
@@ -559,6 +560,7 @@ export function buildWorld(data, renderer) {
       kerbs.update(focus);
       parking.update(focus);
       sports.update(focus);
+      pumpPaint();
       vehicles.update(focus);
       kerbside.update(time, focus);
       buildings.update(focus);

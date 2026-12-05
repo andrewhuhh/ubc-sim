@@ -7,7 +7,8 @@
 // hashRelease then bundles src/ into one minified module and copies three.js and every data file to h/<name>.<hash>,
 // named by content and served immutable, so a deploy only re-downloads what changed. index.html loads the bundle,
 // preloads it with three.js and the campus data, and carries the data names for fetchRelease (src/core/loading.js).
-// Each module worker in WORKERS is bundled on its own to h/ and listed by source path for releaseUrl.
+// Each module worker in WORKERS is bundled on its own to h/ and listed by source path for releaseUrl. Baked world chunks
+// (data/world/<district>/c/, tools/bake-chunks.mjs) are not listed: their chunks.json is rewritten to name the hashed files.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -58,10 +59,16 @@ export async function hashRelease(root) {
     workers[entry] = hashed(root, path.basename(entry), Buffer.from(w.outputFiles[0].contents));
   }
   const three = hashed(root, 'three.module.min.js', fs.readFileSync(path.join(root, 'vendor/three.module.min.js')));
-  const files = {};
-  for (const f of walk(path.join(root, 'data'))) {
-    const rel = path.relative(root, f).split(path.sep).join('/');
-    files[rel] = hashed(root, rel, fs.readFileSync(f));
+  const files = {}, chunks = {}, CHUNK = /^data\/world\/[^/]+\/c\//;
+  const all = walk(path.join(root, 'data')).map((f) => path.relative(root, f).split(path.sep).join('/'));
+  for (const rel of all.filter((r) => CHUNK.test(r))) chunks[rel] = hashed(root, rel, fs.readFileSync(path.join(root, rel)));
+  for (const rel of all.filter((r) => !CHUNK.test(r))) {
+    let buf = fs.readFileSync(path.join(root, rel));
+    if (/^data\/world\/[^/]+\/chunks\.json$/.test(rel)) {
+      const dir = rel.slice(0, -'chunks.json'.length);
+      buf = Buffer.from(JSON.stringify(JSON.parse(buf), (k, v) => (typeof v === 'string' && chunks[dir + v] ? chunks[dir + v] : v)));
+    }
+    files[rel] = hashed(root, rel, buf);
   }
   const tags = [
     '<script type="application/json" id="release-files">' + JSON.stringify(files) + '</script>',

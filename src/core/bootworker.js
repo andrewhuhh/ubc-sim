@@ -2,16 +2,25 @@
 // tools/pin-release.mjs bundles it on its own (it must stay free of three.js and the DOM).
 import { laceData, rippleData } from '../render/seatex.js';
 import { planTraffic } from '../world/trafficplan.js';
+import { decodeChunk } from '../world/chunkcodec.js';
 
 const JOBS = {
   sea: () => ({ lace: laceData(), ripple: rippleData() }),
   traffic: (data) => planTraffic(data),
+  chunk: (bytes) => decodeChunk(bytes),
 };
 
-self.onmessage = ({ data: { id, job, args } }) => {
+/** Every typed array's buffer in a result, once, so postMessage moves them instead of copying. */
+function buffers(v, out = new Set(), depth = 0) {
+  if (ArrayBuffer.isView(v)) out.add(v.buffer);
+  else if (v && typeof v === 'object' && depth < 4) for (const x of Object.values(v)) buffers(x, out, depth + 1);
+  return out;
+}
+
+self.onmessage = async ({ data: { id, job, args } }) => {
   try {
-    const result = JOBS[job](args);
-    postMessage({ id, result }, Object.values(result).map((v) => v.buffer).filter(Boolean));
+    const result = await JOBS[job](args);
+    postMessage({ id, result }, [...buffers(result)]);
   } catch (e) {
     postMessage({ id, error: String(e) });
   }
