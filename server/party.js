@@ -3,16 +3,18 @@
 // counts), the roster is stored so it survives the object sleeping, and nothing a party says is ever stored. Every message to a client is a region event [0, ['e', 'party', m]].
 //
 // From a client, ['e', 'party', [op, ...]]: ['invite', code] (leader, or anyone not yet in a party), ['yes', code] or
-// ['no', code] answering code's invite, ['leave'], ['kick', code] (leader), ['say', text], ['call', 1 | 0] and
-// ['sig', tid, signal] (WebRTC between two tabs seated in the party call) and ['ping', x, y, z, type].
+// ['no', code] answering code's invite, ['leave'], ['kick', code] (leader), ['say', text], ['call', 1 | 0, sfu] and
+// ['sig', tid, signal] (WebRTC between two tabs seated in the party call), ['sfu', ...] (server/sfu.js, for a seat taken
+// with sfu while the calls' SFU is on) and ['ping', x, y, z, type].
 //
 // To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]], you } (id null when not in a
-// party; you is the receiving tab's tid), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
+// party; you is the receiving tab's tid; a seat on the SFU is [code, tid, 1]), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
 // ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent', 'muted'), { t: 'say', from: [code, name], text } and
-// { t: 'sig', from: tid, s } and { t: 'ping', from: code, p: [x, y, z], k: type }.
+// { t: 'sig', from: tid, s }, { t: 'sfu', ... } (server/sfu.js) and { t: 'ping', from: code, p: [x, y, z], k: type }.
 import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { chatEvaded } from './offences.js';
+import { SfuLinks, sfuMode } from './sfu.js';
 
 const KEY = 'parties';
 const SIG_MAX = 3500;
@@ -38,6 +40,7 @@ export class Parties {
     this.of = new Map();
     this.invites = new Map();
     this.grace = Number(host.env.PARTY_GRACE_MS) || PARTY.grace;
+    this.sfu = sfuMode(host.env) ? new SfuLinks(host.env, { send: (ep, m) => this.post(ep.owner, m), group: (ep) => this.seated(ep.owner), tag: (ep) => ep.owner.code }) : null;
     host.ctx.blockConcurrencyWhile(async () => {
       const now = Date.now();
       for (const p of (await host.ctx.storage.get(KEY)) ?? []) {
@@ -48,6 +51,7 @@ export class Parties {
         }
         this.list.set(p.id, p);
       }
+      this.woke();
     });
   }
 
@@ -79,11 +83,46 @@ export class Parties {
   view(p) {
     if (!p) return { t: 'state', id: null };
     const code = (account) => p.members.find((m) => m.account === account)?.code;
-    return { t: 'state', id: p.id, lead: code(p.lead), max: PARTY.max, members: p.members.map((m) => [m.code, m.name, m.off ? 0 : 1]), call: [...p.call].map(([a, tid]) => [code(a), tid]) };
+    return { t: 'state', id: p.id, lead: code(p.lead), max: PARTY.max, members: p.members.map((m) => [m.code, m.name, m.off ? 0 : 1]), call: [...p.call].map(([a, tid]) => (this.host.conns.get(tid)?.sfu ? [code(a), tid, 1] : [code(a), tid])) };
+  }
+
+  /** The SFU endpoints of the seats in c's party call, when c holds one of them. */
+  seated(c) {
+    const p = this.of.get(c.account);
+    if (!p || p.call.get(c.account) !== c.tid) return [];
+    const out = [];
+    for (const tid of p.call.values()) {
+      const ep = this.host.conns.get(tid)?.sfu;
+      if (ep) out.push(ep);
+    }
+    return out;
+  }
+
+  /** Closes the SFU endpoint of every tab that lost its seat, and brings every seat's pulls up to date. */
+  voice() {
+    if (!this.sfu) return;
+    for (const c of this.host.conns.values()) {
+      if (!c.sfu) continue;
+      if (this.of.get(c.account)?.call.get(c.account) === c.tid) this.sfu.touch(c.sfu);
+      else {
+        this.sfu.close(c.sfu);
+        c.sfu = null;
+      }
+    }
+  }
+
+  /** The region woke from hibernation without its SFU endpoints: seated tabs start over (they ask for an SFU seat again). */
+  woke() {
+    if (!this.sfu) return;
+    for (const p of this.list.values()) for (const tid of p.call.values()) {
+      const c = this.host.conns.get(tid);
+      if (c) this.post(c, { t: 'sfu', reset: 1 });
+    }
   }
 
   /** Sends the party's roster to every member, and to `also` (an account that just left) the empty one. */
   share(p, also) {
+    this.voice();
     if (p) {
       const v = this.view(p);
       for (const m of p.members) this.tell(m.account, v);
@@ -113,6 +152,10 @@ export class Parties {
 
   /** A tab closed: its call seat goes, and a member with no tab left is offline until PARTY.grace runs out. */
   drop(c) {
+    if (c.sfu) {
+      this.sfu.close(c.sfu);
+      c.sfu = null;
+    }
     const p = this.of.get(c.account);
     if (!p) return;
     let changed = false;
@@ -174,7 +217,8 @@ export class Parties {
     if (op === 'leave') return this.remove(p, c.account, null);
     if (op === 'kick') return this.kick(c, p, cleanCode(m[1]));
     if (op === 'say') return this.say(c, p, m[1], now);
-    if (op === 'call') return this.call(c, p, !!m[1]);
+    if (op === 'call') return this.call(c, p, !!m[1], m[2] === 1);
+    if (op === 'sfu') return c.sfu && this.sfu.message(c.sfu, m.slice(1));
     if (op === 'sig') return this.signal(c, p, m[1], m[2]);
     if (op === 'ping') return this.ping(c, p, m[1], m[2], m[3], m[4], now);
   }
@@ -250,10 +294,11 @@ export class Parties {
     for (const m of p.members) this.tell(m.account, out, c);
   }
 
-  /** Takes a seat in the party call for this tab (one tab per account), or gives it up. */
-  call(c, p, on) {
+  /** Takes a seat in the party call for this tab (one tab per account), on the SFU when asked and on, or gives it up. */
+  call(c, p, on, sfu) {
     const had = p.call.get(c.account);
-    if (on && had === c.tid) return;
+    if (on && sfu && this.sfu && !c.sfu) c.sfu = this.sfu.open(c);
+    else if (on && had === c.tid) return;
     if (!on && had !== c.tid) return;
     if (on) p.call.set(c.account, c.tid);
     else p.call.delete(c.account);
