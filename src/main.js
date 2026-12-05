@@ -525,7 +525,7 @@ const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -1377,7 +1377,7 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
-if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close() }));
+if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
@@ -1471,8 +1471,9 @@ function updatePrompt() {
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
   el.classList.toggle('hold', !!target?.hold);
-  el.style.setProperty('--hold', press.step(target, performance.now()).toFixed(3));
-  el.classList.toggle('intent', press.intent);
+  const held = target?.press || press;
+  el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
+  el.classList.toggle('intent', held.intent);
 }
 
 function hourSetting() {

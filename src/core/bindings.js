@@ -23,6 +23,7 @@ export const LAYERS = [
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
   { id: 'study', label: 'Studying', on: 'study', solo: true },
   { id: 'wheel', label: 'Emote wheel', on: 'wheel', solo: true, keeps: ['emote', 'voice'] },
+  { id: 'poster', label: 'Placing a poster', on: 'poster', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps'] },
   { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
