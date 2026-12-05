@@ -193,6 +193,7 @@ const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
+settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
 if (!settings.fpsDisplay) {
@@ -1427,6 +1428,7 @@ new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, 
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
+social.listen('notice', (n) => mp.chat.moderation(n));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
@@ -1925,8 +1927,13 @@ function frame(now) {
   });
   const ride = P.driving && cars.get(P.driving.it);
   drone.fly(dt, droneInput());
-  view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
+  view.lend(alpha, () => {
+    if (ride) ride.lend(alpha, () => rig.update(dt));
+    else rig.update(dt);
+    mp.players.drawn.copy(P.pos);
+  });
   const shot = intro.update(dt, now, camera, state === 'intro');
+  camera.updateMatrixWorld();
   const focus = shot?.focus ?? P.pos, hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
