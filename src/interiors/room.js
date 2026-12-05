@@ -13,6 +13,7 @@ export const SLAB = 0.3;
 export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
 const CLIP_IN = 0.04;
+const MERGE_STEP = 1 << 17;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const TINTS = new Map();
@@ -87,19 +88,47 @@ export function placedPart(geo, s, y, t, rot = 0, color = null) {
   return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
 }
 
-function merge(list) {
+/** The parts in list as one geometry, yielding every MERGE_STEP floats copied. */
+function* merging(list) {
   if (!list.length) return null;
   const one = list[0];
   if (list.length === 1 && one.isBufferGeometry && !one.index && Object.keys(one.attributes).length === 3) return one;
   const out = new THREE.BufferGeometry();
+  let copied = 0;
   for (const name of ['position', 'normal', 'color']) {
     const arr = new Float32Array(list.reduce((s, g) => s + g.attributes[name].array.length, 0));
+    yield;
     let o = 0;
-    for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    for (const g of list) {
+      const a = g.attributes[name].array;
+      arr.set(a, o);
+      o += a.length;
+      if ((copied += a.length) >= MERGE_STEP) { copied = 0; yield; }
+    }
     out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
   }
   for (const g of list) g.dispose();
   return out;
+}
+
+/** geo.computeBoundingSphere() in steps (the same sphere: the box centre and the farthest vertex), yielding every MERGE_STEP floats. */
+function* bounding(geo) {
+  const P = geo.attributes.position.array, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      if (P[i + k] < lo[k]) lo[k] = P[i + k];
+      if (P[i + k] > hi[k]) hi[k] = P[i + k];
+    }
+    if (i && i % MERGE_STEP === 0) yield;
+  }
+  const c = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  let r2 = 0;
+  for (let i = 0; i < P.length; i += 3) {
+    const dx = P[i] - c.x, dy = P[i + 1] - c.y, dz = P[i + 2] - c.z;
+    r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
+    if (i && i % MERGE_STEP === 0) yield;
+  }
+  geo.boundingSphere = new THREE.Sphere(c, P.length ? Math.sqrt(r2) : -1);
 }
 
 function ringArea(r) {
@@ -195,13 +224,16 @@ export class Room {
     return [this.c * cs + this.n * sn, this.n * cs - this.c * sn];
   }
 
+  /** A part from geo (or a function that makes it, when the meshes are built), coloured, turned rot and moved to (s, y, t). */
   add(geo, color, s, y, t, rot = 0, mat = 'paint') {
-    if (!this.draws) return geo;
-    geo = colored(geo, color);
-    if (rot) geo.rotateY(rot);
-    geo.translate(s, y, t);
-    this.parts[mat].push(geo);
-    return geo;
+    if (!this.draws) return null;
+    const make = () => {
+      const g = colored(typeof geo === 'function' ? geo() : geo, color);
+      if (rot) g.rotateY(rot);
+      return g.translate(s, y, t);
+    };
+    this.parts[mat].push(make);
+    return make;
   }
 
   /**
@@ -238,14 +270,16 @@ export class Room {
     return true;
   }
 
-  /** Merge a prebuilt geometry (position, normal and colour attributes, like world/furniture.js bake) at (s, y, t). */
+  /**
+   * Merge a prebuilt geometry (position, normal and colour attributes, like world/furniture.js bake) at (s, y, t), placed
+   * when the meshes are built: geo, or a function that returns it (or null for none). geo must not change afterwards.
+   */
   geometry(geo, s, y, t, rot = 0, mat = 'paint') {
     if (!this.draws) return;
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone());
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
-    if (rot) g.rotateY(rot);
-    g.translate(s, y, t);
-    this.parts[mat].push(g);
+    this.parts[mat].push(() => {
+      const g = typeof geo === 'function' ? geo() : geo;
+      return g && placedPart(g.index ? g.toNonIndexed() : g, s, y, t, rot);
+    });
   }
 
   /** A box collider, trimmed to the footprint along its long axis unless it belongs outside (stoops). */
@@ -272,7 +306,7 @@ export class Room {
 
   /** A vertical cylinder (columns, posts) with its base at y; solid adds a round collider. */
   cyl(s, t, y, r, h, color, { solid = false, seg = 12, mat = 'paint' } = {}) {
-    this.add(new THREE.CylinderGeometry(r, r, h, seg), color, s, y + h / 2, t, 0, mat);
+    this.add(() => new THREE.CylinderGeometry(r, r, h, seg), color, s, y + h / 2, t, 0, mat);
     if (solid && this.inside(s, t)) {
       const [x, z] = this.at(s, t);
       colliders.cyl(x, z, r, this.y + y, this.y + y + h, ARCH, this.cg);
@@ -446,16 +480,16 @@ export class Room {
   /** The clear spot on the footprint nearest a door that something outside blocks. */
   freeDoor(d0, walled) {
     const r = this.ring, n = r.length / 2;
-    let best = null;
+    const spots = [];
     for (let k = 0; k < n; k++) {
       const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
       for (let u = d0.w / 2 + 0.4; u <= len - d0.w / 2 - 0.4; u += 2) {
         const d = this.snap({ s: r[a] + (ds / len) * u, t: r[a + 1] + (dt / len) * u, w: d0.w, h: d0.h, panels: d0.panels, frame: d0.frame });
-        const d2 = d && (d.x - d0.x) ** 2 + (d.z - d0.z) ** 2;
-        if (d && (!best || d2 < best.d2) && !walled(d)) best = { d, d2 };
+        if (d) spots.push({ d, d2: (d.x - d0.x) ** 2 + (d.z - d0.z) ** 2 });
       }
     }
-    return best?.d;
+    spots.sort((p, q) => p.d2 - q.d2);
+    return spots.find((p) => !walled(p.d))?.d;
   }
 
   snap(d) {
@@ -493,16 +527,16 @@ export class Room {
   /** finish() in steps: yields between pieces of work, so a caller can spread the build over frames. Returns the group. */
   *building() {
     this.settle();
-    let made = 0;
     for (const list of Object.values(this.parts)) {
       for (let i = 0; i < list.length; i++) {
         const make = list[i];
         if (typeof make !== 'function') continue;
         list[i] = make();
         if (this.free.has(make)) this.free.add(list[i]);
-        if (++made % 256 === 0) yield;
+        yield;
       }
     }
+    for (const [mat, list] of Object.entries(this.parts)) this.parts[mat] = list.filter(Boolean);
     const roof = this.roof - this.y, clip = new Clip(insetRing(this.ring, CLIP_IN), roof - 0.03);
     const group = new THREE.Group();
     group.position.set(this.o.x, this.y, this.o.z);
@@ -526,13 +560,13 @@ export class Room {
       yield;
     }
     for (const [mat, list] of Object.entries(this.parts)) {
-      const kept = merge(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
+      const kept = yield* merging(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
       yield;
       const cut = kept && (yield* clip.cutting(kept));
-      const geo = merge([cut, ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
+      const geo = yield* merging([cut, ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
       yield;
       if (!geo) continue;
-      geo.computeBoundingSphere();
+      yield* bounding(geo);
       const m = new THREE.Mesh(geo, this.materials[mat]);
       m.receiveShadow = mat === 'paint';
       m.castShadow = false;
@@ -551,6 +585,7 @@ export class Room {
       im.receiveShadow = true;
       im.computeBoundingSphere();
       group.add(im);
+      yield;
     }
     return group;
   }

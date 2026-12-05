@@ -113,10 +113,10 @@ template('parkade', (room, entry) => {
         const back = row.face > 0 ? row.t0 : row.t1;
         room.box(sc, back + row.face * 0.45, y, 1.5, 0.12, 0.18, C.curb);
         if (r() < fill * (n > 1 ? 1.5 - i / (n - 1) : 1)) {
-          const T = pickCar(r), paint = T.paints[Math.floor(r() * T.paints.length)], g = car(T, paint);
+          const T = pickCar(r), paint = T.paints[Math.floor(r() * T.paints.length)];
           const rot = (row.face > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06, tc = back + row.face * ((T.m?.L ?? 4.6) / 2 + 0.55 + r() * 0.3);
-          room.geometry(g.geo, sc + (r() - 0.5) * 0.3, y, tc, rot);
-          if (g.glass) room.geometry(g.glass, sc, y, tc, rot, 'glass');
+          room.geometry(() => car(T, paint).geo, sc + (r() - 0.5) * 0.3, y, tc, rot);
+          room.geometry(() => car(T, paint).glass, sc, y, tc, rot, 'glass');
         }
       }
     }

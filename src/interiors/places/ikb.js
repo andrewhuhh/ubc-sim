@@ -118,7 +118,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   bake(room, 'directory', 0, W * 0.3, 0);
   room.light(0, 0, 0, { color: '#fff4e0', power: 0.5, range: 12 });
 
-  const col = (s, t, f, h) => room.add(new THREE.CylinderGeometry(0.42, 0.42, h, 10), '#e8e4da', s, room.ly(f) + h / 2, t);
+  const col = (s, t, f, h) => room.add(() => new THREE.CylinderGeometry(0.42, 0.42, h, 10), '#e8e4da', s, room.ly(f) + h / 2, t);
   const wing = (side) => {
     const a = side * (hs + 0.5), b = side * L;
     const s0 = Math.min(a, b), s1 = Math.max(a, b), sm = (s0 + s1) / 2, span = s1 - s0;
