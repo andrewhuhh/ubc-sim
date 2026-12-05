@@ -25,6 +25,22 @@ export function bootMark(name, group) {
   last = at;
 }
 
+/** Lets the browser paint and handle input between boot steps: the step after this runs as a new task. */
+export function breathe() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+  return new Promise((r) => {
+    const c = new MessageChannel();
+    c.port1.onmessage = () => { c.port1.close(); r(); };
+    c.port2.postMessage(0);
+  });
+}
+
+/** bootMark, then breathe. */
+export function bootStep(name, group) {
+  bootMark(name, group);
+  return breathe();
+}
+
 export function bootFrame(name) {
   if (BOOT_PERF) requestAnimationFrame(() => marks.push({ name, at: performance.now(), event: true }));
 }

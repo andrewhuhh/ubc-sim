@@ -52,7 +52,7 @@ plantRealTrees(data, nearLine);
 prepareArchery(data);
 prepareFarm(data);
 keepClear([...stormKeep(), ...raceKeep()]);
-buildWorld(data, renderer);
+await buildWorld(data, renderer);
 
 const dir = path.join(ROOT, d.world);
 const index = { paint: {} };
