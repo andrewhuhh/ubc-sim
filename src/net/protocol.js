@@ -391,8 +391,9 @@ export const SOCIAL = {
 /**
  * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
  * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ * A kick that didn't land (a Durable Object on old code after a deploy) is retried by the cron for `kickRetryMs`.
  */
-export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300 };
+export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300, kickRetryMs: 3600000 };
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
