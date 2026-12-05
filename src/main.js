@@ -103,7 +103,6 @@ import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
-import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
@@ -143,7 +142,8 @@ import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.j
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
-import { fitPiece } from './ui/parcels/pieceshot.js';
+import { fitPiece, pieceView } from './ui/parcels/pieceshot.js';
+import { bagItemModel } from './ui/inventory/itemmodel.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
@@ -1232,7 +1232,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   else phone.openApp(app);
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
-const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+const itemModel = (e) => bagItemModel(e, fishing.models);
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
@@ -1258,7 +1258,7 @@ const inventory = new Inventory({
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
-    return m && { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: PIECE[id].slot === 'bag' } };
+    return m && { object: m, view: pieceView(PIECE[id]) };
   },
   close: () => held.close(),
   fit: () => avatar.look.fit || {},

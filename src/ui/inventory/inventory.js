@@ -20,6 +20,9 @@ import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
+import { ThumbSheets } from '../../render/thumbsheets.js';
+import { CLOTHES, ITEMS, clothesTile, itemTile } from './tiledata.js';
+import { ITEM_VIEW, PHOTO_VIEW } from './itemmodel.js';
 
 const TABS = [
   ['all', 'All'],
@@ -128,6 +131,7 @@ export class Inventory {
     this.confirm = null;
     this.thumbs = new Thumbs({ size: 128, cap: 600 });
     this.big = new Thumbs({ size: 288, cap: 40 });
+    this.tiles = { clothes: new ThumbSheets(CLOTHES.index, 4), items: new ThumbSheets(ITEMS.index, 4) };
     this.build();
     const refresh = () => { if (this.open) this.fill(); };
     onBag(refresh);
@@ -225,10 +229,24 @@ export class Inventory {
     return NARROW.matches;
   }
 
-  /** A card's or the detail page's picture: a 3D thumbnail. */
+  /**
+   * A card's or the detail page's picture: a card's from its baked tile sheet when it has one (waiting for the sheet
+   * while it loads), else a live 3D thumbnail, as the detail page's always is.
+   */
   thumb(thumbs, cv, g) {
     cv.hidden = !g.shot;
-    if (g.shot && cv.dataset.thumb !== g.key) thumbs.want(cv, g.key, g.shot);
+    if (!g.shot || cv.dataset.thumb === g.key) return;
+    const [set, sheet, key] = (thumbs === this.thumbs && g.tile) || [], tiles = set && this.tiles[set];
+    if (tiles && !tiles.settled(sheet)) {
+      cv.dataset.thumb = g.key;
+      cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+      tiles.load(sheet).then(() => {
+        if (cv.dataset.thumb !== g.key) return;
+        delete cv.dataset.thumb;
+        this.thumb(thumbs, cv, g);
+      });
+    } else if (tiles?.paint(cv, sheet, key)) cv.dataset.thumb = g.key;
+    else thumbs.want(cv, g.key, g.shot);
   }
 
   show(on, flat) {
@@ -274,7 +292,7 @@ export class Inventory {
       if (!g) {
         const cat = category(e);
         const rar = rarityOf(e);
-        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e), tile: this.tileOf('items', itemTile(e)) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -293,6 +311,7 @@ export class Inventory {
         key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, rar: pieceRarity(p), band: BANDS[p.band].color,
         each: piecePrice(p, best.w, best.c), total: copies.reduce((s, x) => s + piecePrice(p, x.w, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
         worn: copies.some((x) => this.worn(fit, x)), locked: copies.filter((x) => x.lk).length, shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
+        tile: this.tileOf('clothes', clothesTile(p.id, best.c, best.w)),
       });
     }
     for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, shot: t.shot, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
@@ -302,8 +321,13 @@ export class Inventory {
   shotFor(e) {
     return () => {
       const object = this.ctx.model?.(e);
-      return object && { object, view: e.k === 'photo' ? { yaw: 0, elev: 0.05, pad: 1.05 } : { yaw: 0.6, elev: 0.5, pad: 1.05 } };
+      return object && { object, view: e.k === 'photo' ? PHOTO_VIEW : ITEM_VIEW };
     };
+  }
+
+  /** A group's baked tile: [set, sheet, key], or null. */
+  tileOf(set, t) {
+    return t ? [set, ...t] : null;
   }
 
   worn(fit, x) {
