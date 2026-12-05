@@ -350,7 +350,7 @@ export class Notebook {
 
   render() {
     this.layout();
-    this.page = this.snap(this.page);
+    this.page = this.pageAt(this.page);
     const one = single(), L = this.pages[this.page], R = one ? null : this.pages[this.page + 1];
     this.left.innerHTML = L?.html || '';
     this.right.innerHTML = R?.html || '';
@@ -366,7 +366,7 @@ export class Notebook {
   }
 
   /** The first page shown for page i: the left page of its spread, or on one page the nearest written page. */
-  snap(i) {
+  pageAt(i) {
     i = Math.max(0, Math.min(this.pages.length - 1, i));
     if (!single()) return i - (i % 2);
     while (i > 0 && this.pages[i]?.key === 'blank') i--;
@@ -382,7 +382,7 @@ export class Notebook {
 
   goPage(i) {
     if (i < 0) return;
-    const to = this.snap(i);
+    const to = this.pageAt(i);
     if (to === this.page) return;
     this.turn(to > this.page ? 1 : -1, to);
   }
@@ -439,7 +439,7 @@ export class Notebook {
     this.wet = new Set(this.data.unread);
     this.layout();
     const i = this.data.unread.length ? this.pages.findIndex((p) => p.ids?.some((id) => this.wet.has(id))) : -1;
-    if (i >= 0) this.page = this.snap(i);
+    if (i >= 0) this.page = this.pageAt(i);
     this.data.unread = [];
     this.save();
     this.cueSync();
