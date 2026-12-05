@@ -1,0 +1,37 @@
+// The poster routes (server/posters.js) for the browser: lists per tile, images, placing, taking down and reporting.
+import { API, POSTERS } from './protocol.js';
+import { call } from './account.js';
+
+/** The live posters of list tiles [[tx, tz], ...], with the caller's stock, live count and `verified` as `me`. */
+export async function listPosters(tiles) {
+  const r = await call('GET', POSTERS.path + '?me=1&tiles=' + tiles.map((t) => t.join(':')).join(','));
+  return r.ok ? r.data : null;
+}
+
+/** A poster's image as an ImageBitmap, or null. */
+export async function posterImage(id) {
+  try {
+    const res = await fetch(API + POSTERS.path + '/' + id, { credentials: 'same-origin' });
+    return res.ok ? await createImageBitmap(await res.blob()) : null;
+  } catch {
+    return null;
+  }
+}
+
+const base64 = async (blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+/** Pins a poster: { room, x, y, z, n, spin } and its image blob. Resolves with the server's answer ({ status, ok, data }). */
+export async function placePoster(spot, blob) {
+  return call('POST', POSTERS.path, { ...spot, image: await base64(blob) }).catch(() => ({ status: 0, ok: false, data: null }));
+}
+
+/** Takes one of your posters down for good. */
+export const takeDown = (id) => call('DELETE', POSTERS.path + '/' + id).catch(() => ({ ok: false }));
+
+/** Reports someone else's poster. */
+export const reportPoster = (id) => call('POST', POSTERS.path + '/' + id + '/report').catch(() => ({ ok: false }));
