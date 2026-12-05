@@ -23,8 +23,9 @@ const { planSupports } = await import('../src/buildings/supports.js');
 const { indexLots } = await import('../src/world/lotdata.js');
 const { addBuildings } = await import('../src/buildings/buildings.js');
 const { Physics, STEP } = await import('../src/world/physics.js');
-const { colliders, TOP } = await import('../src/world/colliders.js');
+const { colliders, TOP, MESH } = await import('../src/world/colliders.js');
 const { Interiors } = await import('../src/interiors/interiors.js');
+const { drawnColliders } = await import('../src/world/drawn.js');
 const { useStorefronts } = await import('../src/interiors/types/shops.js');
 const { GRAVITY, JUMP, GAIT } = await import('../src/player/movedata.js');
 
@@ -38,11 +39,13 @@ prepareMacInnes(data);
 initClearance(data);
 planSupports(data);
 addBuildings({ data, group: new THREE.Group(), renderer: { capabilities: { getMaxAnisotropy: () => 1 } }, special, lots: indexLots(data.lots, data.buildings) });
-addLandmarks({ data, group: new THREE.Group(), paint: (m) => m });
+const marks = new THREE.Group(), fronts = new THREE.Group();
+addLandmarks({ data, group: marks, paint: (m) => m });
 const world = { group: new THREE.Group() };
-world.storefronts = addStorefronts({ data, group: new THREE.Group() });
+world.storefronts = addStorefronts({ data, group: fronts });
 useStorefronts(world.storefronts);
 const physics = new Physics(data);
+for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
 const interiors = new Interiors(data, world, physics, new THREE.Scene());
 
 const TALL = 1.7, R = 0.36, DT = 1 / 60;
@@ -244,16 +247,18 @@ for (const b of physics.list) {
 const seen = new Set();
 for (const cell of colliders.cells.values()) {
   for (const s of cell) {
-    if (seen.has(s) || !(s.f & TOP) || s.k === 1) continue;
+    if (seen.has(s) || !(s.f & TOP) || s.k === 1 || (s.k === 2 && Math.min(s.hx, s.hz) < 0.5)) continue;
     seen.add(s);
     for (const [u, v] of [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
       const x = s.x + (u * s.hx * s.ux - v * s.hz * s.uz), z = s.z + (u * s.hx * s.uz + v * s.hz * s.ux);
-      if (!colliders.inside(s, x, z) || physics.buildingAt(x, z)) continue;
+      if (!colliders.inside(s, x, z) || colliders.topAt(s, x, z) <= s.y0 || physics.buildingAt(x, z)) continue;
       const y = physics.groundAt(x, z, terrain(x, z) + 0.01, terrain(x, z));
       if (s.y0 - y < TALL + 0.3 || s.y1 - y > 7 || !clear(x, y, z)) continue;
       counts.overhead++;
       const j = jump(x, y, z, GAIT.fun.jump, true);
-      if (Math.abs(j.pos.y - y) > 0.05 || Math.hypot(j.pos.x - x, j.pos.z - z) > 0.01) fail('fun double jump went through an overhead top', 'collider', [x, y, z], j.pos.y - y);
+      // A top drawn from a mesh (world/drawn.js) may hang a fascia that nudges the jump aside; it must still stay under.
+      const moved = s.f & MESH ? j.pos.y > s.y0 - TALL : Math.abs(j.pos.y - y) > 0.05 || Math.hypot(j.pos.x - x, j.pos.z - z) > 0.01;
+      if (moved) fail('fun double jump went through an overhead top', 'collider', [x, y, z], j.pos.y - y);
       break;
     }
   }

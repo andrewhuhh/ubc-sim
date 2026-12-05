@@ -446,7 +446,9 @@ export async function buildWorld(data, renderer) {
   const yards = addYards({ lots, group });
   await bootStep('lots/yards', group);
   const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
+  const shops0 = group.children.length;
   const storefronts = addStorefronts({ data, group });
+  const drawn = group.children.slice(shops0);
   const labels = [];
   for (const b of data.buildings) {
     if (!b.n) continue;
@@ -458,6 +460,7 @@ export async function buildWorld(data, renderer) {
   far.add(buildings.far);
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: (m, o) => paintMaterial(m, { ...o, far: true }) }) : { fountain: null, update() {}, setGlow() {} };
   for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
+  drawn.push(...group.children.slice(before));
   await bootStep('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   if (DISTRICT === 'ubc') addMacInnes({ data, group, paint: paintMaterial });
@@ -535,6 +538,7 @@ export async function buildWorld(data, renderer) {
     trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
     supports,
     storefronts,
+    drawn,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
