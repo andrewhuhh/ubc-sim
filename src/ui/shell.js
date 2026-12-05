@@ -70,13 +70,15 @@ function nameStep() {
 }
 
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
+session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
 nameStep().then((name) => {
   picked = name;
   input.disabled = go.disabled = true;
   input.blur();
   root.dataset.boot = 'load';
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-}).then(() => {
+}).then(() => session).then(() => {
+  if (account.banned) return new Promise(() => {});
   const g = graphicsSave();
   if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probeGpu(document.getElementById('scene'), TOUCH)?.tier);
   return import('../main.js');

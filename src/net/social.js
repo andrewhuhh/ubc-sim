@@ -2,7 +2,7 @@
 // to the Presence Durable Object (server/presence.js), which says where online friends are in any region and
 // delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
 import { PRESENCE } from './protocol.js';
-import { account, onAccount, call } from './account.js';
+import { account, onAccount, call, kicked } from './account.js';
 import { note } from '../core/diag.js';
 
 const PING_EVERY = 30000;
@@ -196,8 +196,9 @@ export class Social {
       this.loadThreads();
     };
     ws.onmessage = (e) => { if (e.data !== PONG) this.receive(e.data); };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       clearInterval(ping);
+      if (kicked(e.code)) return;
       if (this.up) note('warn', 'presence: disconnected');
       this.up = false;
       this.online.clear();
