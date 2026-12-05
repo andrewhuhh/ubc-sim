@@ -120,11 +120,13 @@ function inRing(r, s, t) {
 /**
  * What a template builds an interior with. Local coordinates (s, t) follow the footprint's oriented box (entry.frame),
  * heights are relative to the ground floor (entry.y). Geometry is merged per material at finish(); colliders go in the
- * interior's own group and emitters into its ownership scope, so closing the interior releases everything.
+ * interior's own group and emitters into its ownership scope, so closing the interior releases everything. With
+ * draws: false it lays out colliders, spots and levels only, for an interior whose meshes were kept from before.
  */
 export class Room {
-  constructor(entry, { materials, group: colliderGroup }) {
+  constructor(entry, { materials, group: colliderGroup, draws = true }) {
     this.entry = entry;
+    this.draws = draws;
     this.o = entry.frame;
     this.c = Math.cos(this.o.a);
     this.n = Math.sin(this.o.a);
@@ -194,6 +196,7 @@ export class Room {
   }
 
   add(geo, color, s, y, t, rot = 0, mat = 'paint') {
+    if (!this.draws) return geo;
     geo = colored(geo, color);
     if (rot) geo.rotateY(rot);
     geo.translate(s, y, t);
@@ -201,12 +204,19 @@ export class Room {
     return geo;
   }
 
-  /** A box part (see boxPart); one that lies wholly inside the clip is marked so finish() skips cutting it. */
+  /**
+   * A box part (see boxPart), made when the meshes are built: a part list holds the function that makes it. One that
+   * lies wholly inside the clip is marked so building skips cutting it.
+   */
   boxGeo(w, h, d, color, s, y, t, rot = 0, mat = 'paint') {
-    const geo = boxPart(w, h, d, color, s, y, t, rot);
-    if (y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot)) this.held.add(geo);
-    this.parts[mat].push(geo);
-    return geo;
+    if (!this.draws) return null;
+    const make = () => {
+      const geo = boxPart(w, h, d, color, s, y, t, rot);
+      if (y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot)) this.held.add(geo);
+      return geo;
+    };
+    this.parts[mat].push(make);
+    return make;
   }
 
   /** Whether the rect centred at (s, t), half sizes a by b turned rot, lies inside the clip ring: corners in, no ring corner inside it, no edge across. */
@@ -230,6 +240,7 @@ export class Room {
 
   /** Merge a prebuilt geometry (position, normal and colour attributes, like world/furniture.js bake) at (s, y, t). */
   geometry(geo, s, y, t, rot = 0, mat = 'paint') {
+    if (!this.draws) return;
     const g = (geo.index ? geo.toNonIndexed() : geo.clone());
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
     if (rot) g.rotateY(rot);
@@ -255,7 +266,7 @@ export class Room {
 
   box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false } = {}) {
     const geo = this.boxGeo(w, h, d, color, s, y + h / 2, t, rot, mat);
-    if (outside) this.free.add(geo);
+    if (outside && geo) this.free.add(geo);
     if (solid) this.solid(s, t, y, y + h, w, d, rot, ARCH, outside);
   }
 
@@ -378,6 +389,8 @@ export class Room {
   /** A walkable ramp over rect from height y0 to y1 (relative to the ground floor), rising toward dir. */
   ramp(rect, y0, y1, dir = '+s', { color = COLORS.concrete, thick = 0.3 } = {}) {
     const [s0, s1, t0, t1] = rect, along = dir[1] === 's', sign = dir[0] === '+' ? 1 : -1;
+    this.ramps.push({ rect, y0, y1, dir, thick });
+    if (!this.draws) return;
     const geo = colored(new THREE.BoxGeometry(s1 - s0, thick, t1 - t0), color);
     const pos = geo.attributes.position;
     for (let v = 0; v < pos.count; v++) {
@@ -388,7 +401,6 @@ export class Room {
     }
     geo.computeVertexNormals();
     this.parts.paint.push(geo);
-    this.ramps.push({ rect, y0, y1, dir, thick });
   }
 
   /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */
@@ -463,11 +475,35 @@ export class Room {
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */
   finish() {
+    const it = this.building();
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /** Drops the levels, lifts and slabs above the roof. Once, before building (or instead of it, without draws). */
+  settle() {
     const roof = this.roof - this.y, keep = this.levels.filter((y, i) => i === 0 || y < roof - 2.2).length;
     this.levels.length = keep;
     this.lifts = this.lifts.map((l) => ({ ...l, levels: l.levels.filter((i) => i < keep) })).filter((l) => l.levels.length > 1);
     this.slabs = this.slabs.filter((sl) => sl.y <= roof - 0.05);
-    const clip = new Clip(insetRing(this.ring, CLIP_IN), roof - 0.03);
+  }
+
+  /** finish() in steps: yields between pieces of work, so a caller can spread the build over frames. Returns the group. */
+  *building() {
+    this.settle();
+    let made = 0;
+    for (const list of Object.values(this.parts)) {
+      for (let i = 0; i < list.length; i++) {
+        const make = list[i];
+        if (typeof make !== 'function') continue;
+        list[i] = make();
+        if (this.free.has(make)) this.free.add(list[i]);
+        if (++made % 256 === 0) yield;
+      }
+    }
+    const roof = this.roof - this.y, clip = new Clip(insetRing(this.ring, CLIP_IN), roof - 0.03);
     const group = new THREE.Group();
     group.position.set(this.o.x, this.y, this.o.z);
     group.rotation.y = -this.o.a;
@@ -487,10 +523,14 @@ export class Room {
       for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
       g.translate(0, sl.y, 0);
       this.parts.paint.push(g);
+      yield;
     }
     for (const [mat, list] of Object.entries(this.parts)) {
       const kept = merge(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
-      const geo = merge([kept && clip.geometry(kept), ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
+      yield;
+      const cut = kept && (yield* clip.cutting(kept));
+      const geo = merge([cut, ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
+      yield;
       if (!geo) continue;
       geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, this.materials[mat]);

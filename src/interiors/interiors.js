@@ -11,8 +11,11 @@ import './index.js';
 
 export const INTERIORS = true;
 
-const OPEN_R = 34;
-const CLOSE_R = 48;
+const OPEN_R = 40;
+const CLOSE_R = 52;
+const NEAR_R = 4;
+const BUILD_MS = 4;
+const KEEP = 3;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
@@ -178,6 +181,8 @@ export class Interiors {
     this.physics = physics;
     this.scene = scene;
     this.open = new Map();
+    this.pending = null;
+    this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
     this.prompt = '';
@@ -327,17 +332,57 @@ export class Interiors {
     return null;
   }
 
-  openEntry(e) {
+  /**
+   * Opens e: lays it out now (colliders, spots, levels), then builds its meshes a few milliseconds a frame (pump) and
+   * shows it once they're done. now builds them at once (the player is at the door); meshes kept from a recent visit
+   * show at once.
+   */
+  openEntry(e, now = false) {
     this.prepare(e);
-    const key = 'interior:' + e.id;
+    const key = 'interior:' + e.id, kept = this.kept.get(e.id);
+    this.kept.delete(e.id);
     const st = own(key, () => {
-      const room = new Room(e, { materials: this.mats, group: key });
+      const room = new Room(e, { materials: this.mats, group: key, draws: !kept });
       e.build(room, e);
       e.levels = room.levels;
       this.frames(room);
-      const group = room.finish();
-      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
+      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
     });
+    if (kept) {
+      st.room.settle();
+      st.group = kept;
+      return this.show(st);
+    }
+    st.build = st.room.building();
+    this.pending = st;
+    this.pump(now ? Infinity : BUILD_MS);
+  }
+
+  /** Builds the pending interior for up to ms, and shows it when it's done. */
+  pump(ms) {
+    const st = this.pending, t0 = performance.now();
+    if (!st) return;
+    for (;;) {
+      const r = st.build.next();
+      if (r.done) {
+        this.pending = null;
+        st.build = null;
+        st.group = r.value;
+        return this.show(st);
+      }
+      if (performance.now() - t0 > ms) return;
+    }
+  }
+
+  /** Drops the pending build (the player left before it finished). */
+  drop() {
+    release(this.pending.key);
+    colliders.remove(this.pending.key);
+    this.pending = null;
+  }
+
+  show(st) {
+    const e = st.e;
     st.panels = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, Math.max(1, st.doors.length * 2));
     st.panels.frustumCulled = false;
     st.group.add(st.panels);
@@ -351,6 +396,16 @@ export class Interiors {
     this.posePanels(st, 0);
     this.updateCuts();
     for (const fn of this.listeners.open) fn(e, st);
+  }
+
+  /** Keeps a closed interior's meshes for the next visit, the latest KEEP of them. */
+  keep(id, group) {
+    this.kept.set(id, group);
+    for (const [k, g] of this.kept) {
+      if (this.kept.size <= KEEP) break;
+      this.kept.delete(k);
+      g.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); });
+    }
   }
 
   /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step. */
@@ -424,7 +479,9 @@ export class Interiors {
     release(st.key);
     colliders.remove(st.key);
     this.scene.remove(st.group);
-    st.group.traverse((o) => { if (o.isMesh && !o.userData.shared && o.geometry !== this.panelGeo) o.geometry.dispose(); });
+    st.group.remove(st.panels);
+    st.panels.dispose();
+    this.keep(st.e.id, st.group);
     st.e.rec.open = false;
     st.e.rec.doors = null;
     st.e.spots = null;
@@ -439,14 +496,19 @@ export class Interiors {
 
   refresh(pos) {
     const want = [];
+    if (this.pending && this.dist(this.pending.e.rec, pos) > CLOSE_R) this.drop();
     this.physics.query(pos.x - OPEN_R, pos.z - OPEN_R, pos.x + OPEN_R, pos.z + OPEN_R, (rec) => {
-      if (this.open.has(rec) || rec.open) return;
+      if (this.open.has(rec) || rec.open || rec === this.pending?.e.rec) return;
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
+    if (this.pending) {
+      if (this.dist(this.pending.e.rec, pos) < NEAR_R) this.pump(Infinity);
+      return;
+    }
     for (const [d, rec] of want) {
       if (this.open.size >= MAX_OPEN) {
         let far = null;
@@ -454,7 +516,7 @@ export class Interiors {
         if (!far || this.dist(far.e.rec, pos) <= d + 4) break;
         this.close(far);
       }
-      this.openEntry(this.entries.get(rec));
+      this.openEntry(this.entries.get(rec), d < NEAR_R);
       break;
     }
   }
@@ -476,6 +538,7 @@ export class Interiors {
       this.tick = REFRESH;
       this.refresh(pos);
     }
+    this.pump(BUILD_MS);
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     for (const st of this.open.values()) this.posePanels(st, dt);
     this.updatePrompt(pos);
