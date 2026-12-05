@@ -1,0 +1,44 @@
+// Long-frame telemetry: a sampled share of sessions reports frames of 200 ms or more to /api/perf (server/perf.js),
+// with the script the browser blames (long-animation-frame where supported, else only the frame time), what the player
+// was doing, the build and the quality tier. Batched, at most a few posts a session, and never from localhost.
+import { build } from './version.js';
+
+const SAMPLE = 0.25, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
+
+/** state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop' or 'touch'. */
+export function watchLongFrames({ state, tier, dev, sample = SAMPLE }) {
+  if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
+  const queue = [], t0 = performance.now();
+  let posts = 0, hiddenAt = -Infinity;
+  document.addEventListener('visibilitychange', () => { hiddenAt = performance.now(); });
+  const add = (ms, block, s, start) => {
+    if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
+    queue.push({ ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
+    if (queue.length >= BATCH) flush();
+  };
+  const flush = () => {
+    if (!queue.length || posts >= MAX_POSTS) return;
+    posts++;
+    const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), dev, frames: queue.splice(0, BATCH) });
+    if (!navigator.sendBeacon?.('/api/perf', new Blob([body], { type: 'application/json' }))) fetch('/api/perf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  };
+  if (PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.duration < MIN_MS) continue;
+        const top = [...e.scripts].sort((a, b) => b.duration - a.duration)[0];
+        add(e.duration, e.blockingDuration, top, e.startTime);
+      }
+    }).observe({ type: 'long-animation-frame' });
+  } else {
+    let last = 0;
+    const tick = (now) => {
+      if (last && now - last >= MIN_MS) add(now - last, 0, null, last);
+      last = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  setInterval(flush, FLUSH_MS);
+  addEventListener('pagehide', flush);
+}
