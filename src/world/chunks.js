@@ -1,5 +1,5 @@
 // ?baked=1: world geometry baked at deploy (tools/bake-chunks.mjs) and streamed per tile instead of built at boot.
-// data/world/<district>/chunks.json maps tier → kind → builder → tile key → chunk file, used only when the booted
+// data/world/<district>/chunks.json maps tier, kind, builder and tile key to a chunk file, used only when the booted
 // terrain detail and decor match the tier's preset; files load through Cache Storage
 // (core/chunkcache.js) and decode on the boot worker (world/chunkcodec.js).
 import { fetchRelease, releaseUrl } from '../core/loading.js';

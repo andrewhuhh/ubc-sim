@@ -159,4 +159,4 @@ SOFTWARE.
 
 ## meshoptimizer
 
-Baked world chunks (`src/world/chunkcodec.js`) are compressed with [meshoptimizer](https://github.com/zeux/meshoptimizer)'s lossless vertex and index codecs by Arseny Kapoulkine. `vendor/meshopt_decoder.mjs` is its decoder, unmodified, under the MIT License in `vendor/MESHOPT-LICENSE`; the deploy build encodes with the `meshoptimizer` npm package.
+Baked world chunks (`src/world/chunkcodec.js`) are compressed with [meshoptimizer](https://github.com/zeux/meshoptimizer)'s lossless vertex and index codecs by Arseny Kapoulkine. `src/core/meshopt_decoder.js` is its decoder, unmodified, under the MIT License in `vendor/MESHOPT-LICENSE`; the deploy build encodes with the `meshoptimizer` npm package.

@@ -2,7 +2,7 @@
 // losslessly. Each mesh's float32 attributes are interleaved, identical vertices are merged into an index, and both
 // streams go through meshoptimizer's lossless codecs. Layout: 'UBCK', u32 header length, header JSON, padding to 4,
 // then the encoded streams. Free of three.js and the DOM, so the boot worker can decode.
-import { MeshoptDecoder } from '../../vendor/meshopt_decoder.mjs';
+import { MeshoptDecoder } from '../core/meshopt_decoder.js';
 
 const MAGIC = 0x4b434255;
 
