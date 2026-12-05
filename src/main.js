@@ -119,7 +119,7 @@ import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
-import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
+import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS } from './activities/absent.js';
@@ -127,6 +127,7 @@ import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
+import { nameGate } from './ui/phone/namegate.js';
 import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
@@ -219,6 +220,9 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
+const shownName = () => (account.online && account.name) || myLook().name;
+const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
+onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
@@ -389,9 +393,9 @@ if (remote) {
     if (firstRun) phone.lockscreen();
   }
 }
-const askName = () => { if (!started && phone.screen === 'lock' && placeholderName((account.online && account.name) || myLook().name)) phone.askName(); };
+const askName = () => { if (!started && phone.screen === 'lock' && placeholderName(shownName())) phone.askName(); };
 askName();
-remoteLook.then(askName);
+remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
@@ -577,6 +581,7 @@ function start(onboarded = false) {
   sound.enterWorld();
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
+  askNameInPlay();
 }
 
 function openGuide(topic = tips.active) {
