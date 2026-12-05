@@ -8,7 +8,7 @@ export const GROUND = { geo: null };
 
 let load = Promise.resolve(null);
 
-/** Starts fetching this tier's baked ground, if it has one, so it downloads while the steps before it build. */
+/** Starts reading this tier's baked ground from Cache Storage, if this device has it, while the steps before it build. */
 export function prefetchGround() {
   const f = chunkFile('ground', 'campus', 'all');
   load = f ? loadChunk(f).catch(() => null) : Promise.resolve(null);
