@@ -1,5 +1,5 @@
-// The Party app: your party (leader, who's offline, kick for the leader, Leave), invites waiting for you, and the
-// players in view you can invite. Parties live on the server (net/party.js); party chat is /p in the chat box.
+// The Party app: your party (leader, who's offline or in the call, kick for the leader), the party call (join, mute,
+// leave), Leave, invites waiting for you, and the players in view you can invite. Parties live on the server (net/party.js); party chat is /p in the chat box.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
@@ -10,7 +10,7 @@ const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) 
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
 const NEARBY = 8;
 
-export function partyApp({ party, net, social, player, me, look }) {
+export function partyApp({ party, call, net, social, player, me, look }) {
   let el = null, timer = 0, html = '';
   const sent = new Map();
   const dist = (p) => (p?.state ? Math.hypot(p.state.x - player.pos.x, p.state.z - player.pos.z) : Infinity);
@@ -20,7 +20,7 @@ export function partyApp({ party, net, social, player, me, look }) {
     const rows = [];
     if (party.id) {
       const acts = (m) => (party.leading && m.code !== mine ? btn('kick', m.code, icon('x', 'sm'), ' aria-label="Remove" title="Remove"', 'icon sm') : '');
-      const info = (m) => [m.code === party.lead ? 'Leader' : '', !m.on ? 'Offline' : m.code === mine ? 'You' : (() => { const d = dist(party.peerOf(m.code)); return d < Infinity ? fmtDist(d) : ''; })()].filter(Boolean).join(' · ');
+      const info = (m) => [m.code === party.lead ? 'Leader' : '', party.call.has(m.code) ? 'In call' : '', !m.on ? 'Offline' : m.code === mine ? 'You' : (() => { const d = dist(party.peerOf(m.code)); return d < Infinity ? fmtDist(d) : ''; })()].filter(Boolean).join(' · ');
       rows.push('<h3 class="ui-h">Party · ' + party.size + '/' + PARTY.max + '</h3><ul class="ui-group fr-list">' + party.members.map((m) =>
         '<li class="ui-row' + (m.on ? '' : ' off') + '">' + face(look(m.code), m.name) + '<span class="fr-name"><b>' + esc(m.name) + '</b><small>' + info(m) + '</small></span><span class="fr-acts">' + acts(m) + '</span></li>').join('') + '</ul>');
     }
@@ -38,7 +38,11 @@ export function partyApp({ party, net, social, player, me, look }) {
         }).join('') + '</ul>');
       }
     }
-    if (party.id) rows.push('<div class="pt-foot">' + btn('leave', '', icon('log-out', 'sm') + 'Leave') + '</div>');
+    if (party.id) {
+      const voice = !call.on ? btn('join', '', icon('phone', 'sm') + (party.call.size ? 'Join call' : 'Start call'), '', 'sm primary')
+        : btn('mute', '', icon(call.muted ? 'mic-off' : 'mic', 'sm') + (call.muted ? 'Unmute' : 'Mute')) + btn('hang', '', icon('phone', 'sm') + 'Leave call', '', 'sm danger');
+      rows.push('<div class="pt-foot">' + voice + btn('leave', '', icon('log-out', 'sm') + 'Leave party') + '</div>');
+    }
     if (!rows.length) rows.push('<p class="ui-empty">' + (!party.ready ? 'Parties need you online.' : 'No one nearby to invite.') + '</p>');
     const next = rows.join('');
     if (next === html) return;
@@ -64,6 +68,9 @@ export function partyApp({ party, net, social, player, me, look }) {
         else if (act === 'no') party.decline(code);
         else if (act === 'kick') party.kick(code);
         else if (act === 'leave') party.leave();
+        else if (act === 'join') call.join();
+        else if (act === 'mute') call.mute();
+        else if (act === 'hang') call.leave();
         html = '';
         draw();
       });
