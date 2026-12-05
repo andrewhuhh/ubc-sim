@@ -89,13 +89,19 @@ export class Quality {
     this.level = level;
     this.changedAt = performance.now();
     this.since = 0;
-    if (this.apply()) this.onResize();
+    if (this.apply()) this.onResize(this.scale);
   }
 
+  /**
+   * Keeps the canvas at the display's pixel ratio and reports whether it or the scale changed. The scale sizes only the
+   * scene target (onResize), which the screen pass stretches over the canvas: resizing the canvas itself stalls a frame
+   * for 50-70 ms, and the adaptive scale steps every few seconds.
+   */
   apply() {
-    const ratio = pixelRatio() * STEPS[this.level];
-    if (Math.abs(this.renderer.getPixelRatio() - ratio) < 1e-3) return false;
-    this.renderer.setPixelRatio(ratio);
+    const ratio = pixelRatio();
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) >= 1e-3) this.renderer.setPixelRatio(ratio);
+    else if (this.applied === this.scale) return false;
+    this.applied = this.scale;
     return true;
   }
 

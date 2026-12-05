@@ -5,7 +5,7 @@
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
-import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES } from '../../economy/prices.js';
+import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES, REGISTRY } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
@@ -316,6 +316,20 @@ export class Inventory {
     }
     for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, shot: t.shot, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
     return [...out.values()];
+  }
+
+  /** For warmRoom: the shots drawn live (the tools tab, the worn pieces) and one item of each category, as the detail page draws them. */
+  warmShots() {
+    const items = new Map();
+    for (const [k, r] of Object.entries(REGISTRY)) {
+      if (k === 'photo' || k === 'basket') continue;
+      for (const it of r.list) {
+        const e = { k, id: it.id };
+        if (!items.has(category(e))) items.set(category(e), this.shotFor(e));
+      }
+    }
+    const worn = Object.values(this.ctx.fit?.() || {}).filter(Array.isArray).map((f) => () => this.ctx.pieceShot?.(f[0], f[1] ?? null, f[2], f[3]));
+    return [...(this.ctx.tools?.() || []).map((t) => t.shot), ...worn, ...items.values()];
   }
 
   shotFor(e) {

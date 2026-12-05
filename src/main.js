@@ -35,6 +35,8 @@ import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
+import { warmRoom } from './render/roomwarm.js';
+import { faceShot } from './ui/face.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { Paintball } from './combat/paintball.js';
@@ -74,7 +76,7 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, PINNED, pixelRatio, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -262,9 +264,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
 bootGL(renderer);
 const post = new PaintPost(renderer);
-const resizePost = () => {
+const resizePost = (scale = quality.scale) => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  post.setSize(size.x, size.y, renderer.getPixelRatio() / pixelRatio());
+  post.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)), scale);
 };
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
 quality.setCap(settings.fpsCap);
@@ -1741,7 +1743,10 @@ const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fis
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
-const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
+const warming = Promise.all([
+  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),
+  warmRoom([faceShot(avatar.look), ...inventory.warmShots(), ...parcels.warmShots()]).catch(() => {}),
+]);
 let last = performance.now();
 let wetReady = false;
 let warmed = false, drawn = null;
