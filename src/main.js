@@ -2051,6 +2051,7 @@ function frame(now) {
   devPanel.update(now);
   prof.lap('devpanel');
   prof.end(renderer.info.programs);
+  frameBench.end();
   requestAnimationFrame(frame);
 }
 
