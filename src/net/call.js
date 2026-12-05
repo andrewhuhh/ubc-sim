@@ -7,8 +7,10 @@
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
 // for the callee's other tabs once one of them answers.
 import { RT } from './protocol.js';
+import { watchPeer } from './rtcwatch.js';
 
 const RING_FOR = 30000;
+const DROP_AFTER = 20000;
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -45,7 +47,7 @@ export class Calls {
   set(phase) {
     if (!this.call) return;
     this.call.phase = phase;
-    if (phase === 'live') this.call.since = Date.now();
+    if (phase === 'live' && !this.call.since) this.call.since = Date.now();
     this.ring(phase === 'ringing' ? this.call.dir : null);
     this.ctx.changed();
   }
@@ -110,14 +112,28 @@ export class Calls {
     this.ctx.voice.hold(!c.muted, 'Call');
     pc.onicecandidate = ({ candidate }) => { if (candidate) this.tell('ice', { c: candidate.toJSON() }); };
     pc.ontrack = ({ track, streams }) => this.hear(streams[0] || new MediaStream([track]));
-    pc.onconnectionstatechange = () => {
-      if (this.call !== c) return;
-      if (pc.connectionState === 'connected' && c.phase !== 'live') this.set('live');
-      else if (pc.connectionState === 'failed') {
-        this.tell('end');
-        this.end('Call failed');
-      }
+    pc.onnegotiationneeded = async () => {
+      if (this.call !== c || c.phase !== 'reconnecting' || c.dir !== 'out') return;
+      try {
+        await pc.setLocalDescription();
+        this.tell('sdp', { d: pc.localDescription });
+      } catch {}
     };
+    c.watch = watchPeer(pc, (s) => {
+      if (this.call !== c) return;
+      clearTimeout(c.drop);
+      if (s === 'live') return this.set('live');
+      if (!c.since) {
+        this.tell('end');
+        return this.end('Call failed');
+      }
+      this.set('reconnecting');
+      c.drop = setTimeout(() => {
+        if (this.call !== c) return;
+        this.tell('end');
+        this.end('Call dropped');
+      }, DROP_AFTER);
+    }, { lead: c.dir === 'out', beat: true });
     if (c.dir === 'out') {
       await pc.setLocalDescription();
       this.tell('sdp', { d: pc.localDescription });
@@ -189,7 +205,9 @@ export class Calls {
     if (!c) return;
     this.call = null;
     clearTimeout(c.timer);
+    clearTimeout(c.drop);
     this.ring(null);
+    c.watch?.stop();
     c.pc?.close();
     if (c.play) {
       c.play.src?.disconnect();
