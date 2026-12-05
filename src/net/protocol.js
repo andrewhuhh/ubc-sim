@@ -366,6 +366,11 @@ export const SOCIAL = {
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
  * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
+/**
+ * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
+ * { ban: { until, reason } } (until null = permanent). A new guest from a banned IP hash is refused for `ipDays` after the ban.
+ */
+export const BAN = { kick: 4003, ipDays: 30, reasonMax: 300 };
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**

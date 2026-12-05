@@ -316,7 +316,7 @@ export class TouchControls {
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
-    if ([card, $('race-run')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
+    if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
     return out;
   }
 

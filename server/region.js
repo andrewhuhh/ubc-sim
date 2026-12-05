@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
 import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
@@ -849,6 +849,21 @@ export class Region extends DurableObject {
       }
     }
     if (busy || this.ticks % REVIEW_EVERY) this.schedule();
+  }
+
+  /**
+   * RPC from the Worker (server/bans.js): closes the banned account's sockets here with BAN.kick and, with a notice
+   * ({ name, n }: the player's name and a line in net/banlines.js), tells everyone in the room as a system line.
+   */
+  ban(account, notice) {
+    for (const c of [...this.conns.values()]) {
+      if (c.account !== account) continue;
+      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      this.drop(c.ws);
+    }
+    if (!notice || !Number.isInteger(notice.n)) return;
+    const out = JSON.stringify([0, ['e', 'feed', [{ k: 'ban', name: cleanName(notice.name) || 'A student', n: notice.n }]]]);
+    for (const o of this.conns.values()) if (o.hello) this.send(o, out);
   }
 
   drop(ws) {

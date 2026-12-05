@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
+import { PRESENCE, BAN, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 
 const CONNS_MAX = 5000;
@@ -201,6 +201,22 @@ export class Presence extends DurableObject {
   deliver(id, message) {
     const a = this.accts.get(id);
     if (a?.conns.size) this.all(a, ['m', message]);
+  }
+
+  /**
+   * RPC from the Worker (server/bans.js): closes a banned account's tabs with BAN.kick and answers the room it was last
+   * in and every room any player is in now, so the ban can reach them all.
+   */
+  ban(id) {
+    const a = this.accts.get(id);
+    const room = a?.room ?? null;
+    for (const ws of [...(a?.conns || [])]) {
+      try { ws.close(BAN.kick, 'banned'); } catch {}
+      this.drop(ws);
+    }
+    const rooms = new Set();
+    for (const o of this.accts.values()) if (o.room) rooms.add(o.room);
+    return { room, rooms: [...rooms] };
   }
 
   /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */
