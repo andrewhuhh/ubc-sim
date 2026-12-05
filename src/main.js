@@ -1294,7 +1294,7 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   sellBatch: (sale) => shops.sellBatch?.(sale),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
-  locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
+  locker: () => (units.inside && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
     { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
     ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
