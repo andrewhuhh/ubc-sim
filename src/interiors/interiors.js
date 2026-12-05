@@ -333,9 +333,9 @@ export class Interiors {
   }
 
   /**
-   * Opens e: lays it out now (colliders, spots, levels), then builds its meshes a few milliseconds a frame (pump) and
-   * shows it once they're done. now builds them at once (the player is at the door); meshes kept from a recent visit
-   * show at once.
+   * Opens e: lays it out now (colliders, spots, levels), then builds its meshes a few milliseconds a frame from the next
+   * frame on (pump) and shows it once they're done. now builds them at once (the player is at the door); meshes kept
+   * from a recent visit show at once.
    */
   openEntry(e, now = false) {
     this.prepare(e);
@@ -355,7 +355,7 @@ export class Interiors {
     }
     st.build = st.room.building();
     this.pending = st;
-    this.pump(now ? Infinity : BUILD_MS);
+    if (now) this.pump(Infinity);
   }
 
   /** Builds the pending interior for up to ms, and shows it when it's done. */
@@ -517,8 +517,9 @@ export class Interiors {
         this.close(far);
       }
       this.openEntry(this.entries.get(rec), d < NEAR_R);
-      break;
+      return true;
     }
+    return false;
   }
 
   stateAt(x, y, z) {
@@ -534,11 +535,12 @@ export class Interiors {
     this.player = pos;
     INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
     this.tick -= dt;
+    let opened = false;
     if (this.tick <= 0) {
       this.tick = REFRESH;
-      this.refresh(pos);
+      opened = this.refresh(pos);
     }
-    this.pump(BUILD_MS);
+    if (!opened) this.pump(BUILD_MS);
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     for (const st of this.open.values()) this.posePanels(st, dt);
     this.updatePrompt(pos);

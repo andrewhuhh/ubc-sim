@@ -38,10 +38,16 @@ for (const fn of ['add', 'geometry']) {
   Room.prototype[fn] = function (...a) {
     const n = Object.values(this.parts).map((l) => l.length);
     const r = orig.apply(this, a), id = tag(caller());
+    const paint = (g) => {
+      const c = g?.attributes.color;
+      if (c) for (let v = 0; v < c.array.length; v += 3) c.array.set([(id & 255) / 255, (id >> 8) / 255, 0.123], v);
+      return g;
+    };
     Object.values(this.parts).forEach((l, i) => {
       for (let k = n[i]; k < l.length; k++) {
-        const c = l[k].attributes.color;
-        for (let v = 0; v < c.count; v++) c.setXYZ(v, (id & 255) / 255, (id >> 8) / 255, 0.123);
+        const part = l[k];
+        if (typeof part === 'function') l[k] = () => paint(part());
+        else paint(part);
       }
     });
     return r;
