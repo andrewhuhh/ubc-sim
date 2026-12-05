@@ -1,7 +1,7 @@
 import { override, typeOf } from '../templates.js';
 import { RIM } from '../../world/colliders.js';
 import { GROUND } from '../../world/terrain.js';
-import { shopUnits } from '../shopunits.js';
+import { shopUnits, kioskUnits } from '../shopunits.js';
 import { fitShop, wallsOf } from '../shopfit.js';
 
 // Walk-in shops: every building with a storefront opens as the floor behind each front, fitted out by its template
@@ -16,14 +16,31 @@ const H = 3.6, T = 0.14, CEIL = '#f4f2ee', HEADER = '#2f3438';
 /** Hand the storefronts to the shop layout (main.js, once the world is built). */
 export function useStorefronts(storefronts) {
   for (const f of storefronts.fronts) (SITES.get(f.b) || SITES.set(f.b, { fronts: [], units: null }).get(f.b)).fronts.push(f);
+  for (const it of storefronts.indoor || []) (INSIDE.get(it.b) || INSIDE.set(it.b, []).get(it.b)).push(it);
 }
 
-override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && !!units(b).length }, (room, entry) => {
-  const list = units(entry.b);
-  room.doors = [];
-  room.y = Math.max(...list.map((u) => u.y)) + GROUND;
-  const gaps = [];
-  for (const u of list) {
+/** The indoor shops ({ shop, kind, look, x, z }) whose counters belong inside building b, for a place layout to seat. */
+export function indoorShops(b) {
+  return INSIDE.get(b) || [];
+}
+
+const INSIDE = new Map();
+
+// A building with indoor shops and no layout of its own opens as a hall: its own doors, perimeter walls and floor, a
+// kiosk per shop, and any street units on its walls with their fronts left open to the street.
+override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSIDE.has(b) || (SITES.has(b) && !!units(b).length)) }, (room, entry) => {
+  const hall = INSIDE.has(entry.b) && room.roof - room.y >= H + 0.3, list = SITES.has(entry.b) ? units(entry.b) : [];
+  if (!hall && !list.length) {
+    room.doors = [];
+    return;
+  }
+  if (!hall) {
+    room.doors = [];
+    room.y = Math.max(...list.map((u) => u.y)) + GROUND;
+  }
+  const kiosks = hall ? kioskUnits(INSIDE.get(entry.b), entry.b.p, room.doors, list) : [];
+  const gaps = [], open = [];
+  for (const u of [...list, ...kiosks]) {
     const { f } = u, [ls, lt] = room.local(f.x + f.ux, f.z + f.uz), [os, ot] = room.local(f.x, f.z);
     const rot = Math.atan2(-(lt - ot), ls - os);
     const at = (a, d) => room.local(f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d);
@@ -55,16 +72,27 @@ override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n
     box(W / 2 + T / 2, D / 2, 0, T, H, D, wall, { solid: true });
     box(0, D + T / 2, 0, W + 2 * T, H, T, back, { solid: true });
     for (const s of [-1, 1]) box(s * (W / 2 - 0.01), D / 2, 2.55, 0.02, 0.12, D, f.look.accent);
-    box(0, 0.08, 2.95, W, H - 2.95, 0.12, HEADER);
+    box(0, 0.08, 2.95, W, H - 2.95, 0.12, u.kiosk ? f.look.fascia : HEADER);
     const [cs, ct] = at(0, D / 2);
     room.solid(cs, ct, -0.4, 0, W + 2 * T, D + T, rot, RIM);
     const [ds, dt] = at(u.doorA, 0);
-    const door = room.door(ds, dt, { w: u.doorW, h: 2.25, frame: false });
-    if (door) gaps.push(door);
+    if (!u.kiosk) {
+      const door = room.door(ds, dt, { w: u.doorW, h: 2.25, frame: false });
+      if (door) gaps.push(door);
+      const span = room.snap({ x: f.x, z: f.z, w: W });
+      if (span) open.push({ edge: span.edge, u: span.u, w: W });
+    }
     const xs = [], ts = [];
     for (const [a, d] of [[-W / 2, 0], [W / 2, 0], [W / 2, D], [-W / 2, D]]) { const [s, t] = at(a, d); xs.push(s); ts.push(t); }
     room.label(0, [Math.min(...xs), Math.max(...xs), Math.min(...ts), Math.max(...ts)], f.shop.n);
     fitShop(put, unit);
+  }
+  if (hall) {
+    room.levels.length = Math.min(room.levels.length, 2);
+    room.shell({ levels: [0], gaps: open });
+    if (room.levels.length > 1) room.slab(1);
+    for (let s = -room.o.L / 2 + 3; s < room.o.L / 2 - 2; s += 6) for (let t = -room.o.W / 2 + 3; t < room.o.W / 2 - 2; t += 6) if (room.inside(s, t)) room.light(s, t, 0, { power: (Math.round(s / 6) + Math.round(t / 6)) % 2 ? 0 : 0.5 });
+    return;
   }
   const r = room.ring, n = r.length / 2;
   for (let k = 0; k < n; k++) {
