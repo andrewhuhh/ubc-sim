@@ -61,11 +61,12 @@ export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.m
 /**
  * Residences (activities/residences/homedata.js): a rented unit's rent per real week in cents, prepaid at most
  * `ahead` weeks past now; a bought unit's price, and the share of it the leasing office pays to buy it back; repainting a unit's walls.
- * First-year rooms follow UBC's room-only Winter Session rates, scaled so a Totem Park single ($7,935) is $45 a week.
+ * Rooms follow UBC's room-only rates per month (Winter Session over 8 months, year-round over 12), scaled so a Totem Park
+ * single ($7,935 a Winter Session) is $45 a week; Brock stays the premium studio.
  */
 export const HOME = {
   week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, paint: 2000,
-  rent: { totem: 4500, hemlesem: 5100, vanier: 4500, vaniershared: 3600, orchard: 5500, orchardshared: 4700, brock: 14000 },
+  rent: { totem: 4500, hemlesem: 5100, vanier: 4500, vaniershared: 3600, orchard: 5500, orchardshared: 4700, gage: 5000, fairview: 4600, ponderosa: 6500, saltwater: 7100, brock: 14000 },
   buy: { wesbrook: 650000 },
 };
 /** Rent for `weeks` of a rented unit, in cents (null for a unit that isn't rented). */
