@@ -1096,6 +1096,8 @@ export class Avatar {
       p.hipX += T.pitch;
       p.hipRoll += T.roll;
     }
+    if (this.rag) this.ragdoll(dt, p);
+    this.guard(dt);
     this.pose();
     if (item) {
       item.position.copy(this.body.worldToLocal(this.hand.getWorldPosition(_v)));
@@ -1106,6 +1108,71 @@ export class Avatar {
     if (cw > 0.001 && this.prop) this.place(cw);
     const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
     this.act = code + (code === 1 || code === 2 ? this.style * 8 : 0);
+  }
+
+  /** Knocked out: the body goes limp and falls along `dir` (a world direction; null falls backwards) until unflop. */
+  flop(dir = null) {
+    const r = Math.random, goal = {};
+    const a = dir && Math.hypot(dir.x, dir.z) > 1e-3 ? Math.atan2(dir.x, dir.z) - this.root.rotation.y : Math.PI + (r() - 0.5) * 0.8;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      Object.assign(goal, { ['shZ' + i]: sx * (1.0 + r() * 0.7), ['shX' + i]: (r() - 0.5) * 1.4, ['elX' + i]: -(0.2 + r() * 0.9), ['haX' + i]: (r() - 0.5) * 0.6 });
+      Object.assign(goal, { ['thZ' + i]: sx * (0.12 + r() * 0.3), ['thX' + i]: (r() - 0.6) * 0.6, ['kn' + i]: 0.15 + r() * 0.6, ['ft' + i]: 0.2 + r() * 0.3 });
+    }
+    Object.assign(goal, { hdX: (r() - 0.5) * 0.7, hdY: (r() - 0.5) * 0.9, hdZ: (r() - 0.5) * 0.8, spX: (r() - 0.5) * 0.3, spZ: (r() - 0.5) * 0.3, chX: 0, chY: 0, hipYaw: 0, hipRoll: 0, hipX: 0, hipY: 0, hipZ: 0 });
+    this.rag = { t: 0, th: 0.02, w: 1.4 + r() * 0.9, hit: 0, axis: new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), goal };
+  }
+
+  unflop() {
+    if (!this.rag) return;
+    this.rag = null;
+    this.body.rotation.set(0, 0, 0);
+    this.body.position.y = 0;
+  }
+
+  /** Spawn protection: a pulsing shell around the body for `s` seconds that everyone sees. */
+  shield(s) {
+    this.guardT = s;
+    if (this.guardMesh) return;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12), new THREE.MeshBasicMaterial({ color: '#5ff3ff', transparent: true, opacity: 0, depthWrite: false }));
+    m.scale.set(1, 1.55, 1);
+    m.position.y = 0.95;
+    m.renderOrder = 5;
+    m.visible = false;
+    this.root.add((this.guardMesh = m));
+  }
+
+  guard(dt) {
+    const m = this.guardMesh;
+    if (!m) return;
+    this.guardT = Math.max(0, (this.guardT || 0) - dt);
+    m.visible = this.guardT > 0;
+    if (m.visible) m.material.opacity = (0.16 + 0.08 * Math.sin(this.t * 10)) * Math.min(1, this.guardT / 0.4);
+  }
+
+  /** The fall: a pendulum pivoting at the feet that bounces once on the ground, with the limbs easing to a limp sprawl that jolts on landing. */
+  ragdoll(dt, p) {
+    const R = this.rag, FLAT = Math.PI / 2;
+    R.t += dt;
+    R.w += (9.8 / 1.05) * Math.sin(R.th) * dt;
+    R.th += R.w * dt;
+    if (R.th > FLAT) {
+      R.th = FLAT;
+      if (R.w > 0.6) {
+        R.hit = Math.min(1, R.w / 5);
+        R.w *= -0.24;
+      } else R.w = 0;
+    }
+    R.hit *= Math.exp(-5 * dt);
+    const k = smooth(0, 0.45, R.t), jolt = R.hit * Math.sin(R.t * 26);
+    for (const key in R.goal) p[key] += (R.goal[key] - p[key]) * k;
+    for (let i = 0; i < 2; i++) {
+      p['shZ' + i] += jolt * 0.35 * (i ? 1 : -1);
+      p['kn' + i] += 0.8 * smooth(0, 0.2, R.t) * (1 - R.th / FLAT) + jolt * 0.2;
+    }
+    p.hdX += jolt * 0.3;
+    this.body.quaternion.setFromAxisAngle(R.axis, R.th);
+    this.body.position.y = 0.1 * Math.sin(R.th);
   }
 
   /** Away: head bowed with slow breathing in any pose; on foot or on a bench or the floor the back slumps and the arms hang too. */

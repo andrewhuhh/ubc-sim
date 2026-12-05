@@ -239,6 +239,10 @@ export class StormWall {
     ];
   }
 
+  get competitive() {
+    return !!this.racing.lobby || (!!this.run && !this.run.over);
+  }
+
   get dist() {
     const P = this.ctx.player.pos;
     return Math.min(...this.anchors.map(([x, z]) => Math.hypot(P.x - x, P.z - z)));

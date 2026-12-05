@@ -61,8 +61,13 @@ export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.m
 /**
  * Residences (activities/residences/homedata.js): a rented unit's rent per real week in cents, prepaid at most
  * `ahead` weeks past now; a bought unit's price, and the share of it the leasing office pays to buy it back; repainting a unit's walls.
+ * First-year rooms follow UBC's room-only Winter Session rates, scaled so a Totem Park single ($7,935) is $45 a week.
  */
-export const HOME = { week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, paint: 2000, rent: { totem: 4500, brock: 14000 }, buy: { wesbrook: 650000 } };
+export const HOME = {
+  week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, paint: 2000,
+  rent: { totem: 4500, hemlesem: 5100, vanier: 4500, vaniershared: 3600, orchard: 5500, orchardshared: 4700, brock: 14000 },
+  buy: { wesbrook: 650000 },
+};
 /** Rent for `weeks` of a rented unit, in cents (null for a unit that isn't rented). */
 export const rentOf = (unit, weeks = 1) => (UNIT[unit]?.deal === 'rent' && HOME.rent[unit] ? HOME.rent[unit] * weeks : null);
 /** What a bought unit costs, in cents (null for a unit that isn't sold). */
@@ -98,7 +103,7 @@ export const photoRarity = (id) => (id in PHOTO_RATE && HI > LO ? (HI - Math.log
 const lerp = ([a, b], t) => a + (b - a) * t;
 const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
 const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
-const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
+export const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
 const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 
 export const REGISTRY = {
