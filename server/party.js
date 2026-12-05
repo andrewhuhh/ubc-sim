@@ -240,7 +240,7 @@ export class Parties {
   say(c, p, text, now) {
     if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
-    if (c.mute === -1 || c.mute > now) return this.note(c, 'muted');
+    if (muted(c, now)) return this.note(c, 'muted');
     if (hasSlur(text)) {
       const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
       if (logged) this.host.ctx.waitUntil?.(logged);
@@ -251,8 +251,9 @@ export class Parties {
     for (const m of p.members) this.tell(m.account, out, c);
   }
 
-  /** Takes a seat in the party call for this tab (one tab per account), or gives it up. */
+  /** Takes a seat in the party call for this tab (one tab per account), or gives it up. A muted account can't take one. */
   call(c, p, on) {
+    if (on && muted(c)) return this.note(c, 'muted');
     const had = p.call.get(c.account);
     if (on && had === c.tid) return;
     if (!on && had !== c.tid) return;
@@ -262,9 +263,15 @@ export class Parties {
     this.share(p);
   }
 
+  /** Takes this tab's seat in the party call away (the account was muted), so the other callers drop it. */
+  unseat(c) {
+    const p = this.of.get(c.account);
+    if (p?.call.get(c.account) === c.tid) this.call(c, p, false);
+  }
+
   /** WebRTC signalling between two tabs that both hold a seat in the same party call, and nothing else. */
   signal(c, p, tid, s) {
-    if (p.call.get(c.account) !== c.tid || !Number.isInteger(tid) || !s || typeof s !== 'object') return;
+    if (muted(c) || p.call.get(c.account) !== c.tid || !Number.isInteger(tid) || !s || typeof s !== 'object') return;
     if (![...p.call.values()].includes(tid) || tid === c.tid) return;
     const t = this.host.conns.get(tid);
     if (!t || JSON.stringify(s).length > SIG_MAX) return;
@@ -280,3 +287,6 @@ export class Parties {
     for (const m of p.members) this.tell(m.account, out, c);
   }
 }
+
+/** Whether c's account is muted (server/bans.js) at now. */
+const muted = (c, now = Date.now()) => c.mute === -1 || c.mute > now;

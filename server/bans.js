@@ -1,16 +1,19 @@
-// Bans and mutes. A mute (kind 'mute') only stops room chat, party chat and DMs, live and on reconnect, with no
-// announcement. A ban names an account (guest or signed in), the session it came from and that session's salted IP hash
-// (server/session.js ipHash). requireSession refuses a banned account everywhere (every write, every socket), POST
-// /api/session answers 403 banned with { ban } so the client shows the notice, and a new guest from the ban's IP hash
-// is refused for BAN.ipDays. banAccount is the one write path (admin route here; autoban calls it from server code):
-// it closes the account's live sockets with BAN.kick, hides its live posters (status 'banned', restored on unban) and,
-// unless quiet, posts a system line from net/banlines.js to every room the Presence object knows of.
+// Bans and mutes. A mute (kind 'mute') stops room chat, party chat, DMs and voice (proximity, the party call and friend
+// calls: their signalling stops and the other side hangs up), live and on reconnect, with no announcement. A ban names
+// an account (guest or signed in), the session it came from, that session's device id and, off the shared networks in
+// server/modconfig.js, its salted IP hash (server/session.js ipHash). requireSession refuses a banned account
+// everywhere (every write, every socket), POST /api/session answers 403 banned with { ban } so the client shows the
+// notice, to the account and to every session from the device, and a new guest from the ban's IP hash is refused for
+// at most BAN.ipDays. A timeout is a quiet ban for a time. banAccount is the one write path (admin route here; autoban
+// calls it from server code): it closes the account's live sockets with BAN.kick, hides its live posters (status
+// 'banned', restored on unban) and, unless quiet, posts a system line from net/banlines.js to every room the
+// Presence object knows of.
 import { BAN, HOME_ROOM, unitRoom, regionName, raceName, cleanCode } from '../src/net/protocol.js';
 import { BAN_LINES } from '../src/net/banlines.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireAdmin } from './posters.js';
-import { activeBan } from './session.js';
+import { activeBan, ipBlockable } from './session.js';
 import { presence } from './social.js';
 
 const DAY = 86400000;
@@ -27,12 +30,13 @@ export async function banAccount(env, accountId, { ms = null, reason = '', quiet
   if (!acct) throw new HttpError(404, 'not_found');
   if (ms != null && !(Number.isSafeInteger(ms) && ms > 0)) throw new HttpError(400, 'bad_duration');
   const why = String(reason ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, BAN.reasonMax);
-  const last = await env.DB.prepare('SELECT token_hash, ip_hash FROM sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').bind(accountId).first();
+  const last = await env.DB.prepare('SELECT token_hash, ip_hash, device, asn FROM sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').bind(accountId).first();
   const until = ms == null ? null : now + ms;
+  const ip = last && ipBlockable(last.asn) ? last.ip_hash : null;
   const [, row] = await env.DB.batch([
     env.DB.prepare("UPDATE bans SET lifted_at = ? WHERE account_id = ? AND kind = 'ban' AND lifted_at IS NULL").bind(now, accountId),
-    env.DB.prepare("INSERT INTO bans (account_id, kind, actor, session_hash, ip_hash, reason, issued_at, expires_at) VALUES (?, 'ban', ?, ?, ?, ?, ?, ?) RETURNING id")
-      .bind(accountId, actor, last?.token_hash ?? null, last?.ip_hash ?? null, why, now, until),
+    env.DB.prepare("INSERT INTO bans (account_id, kind, actor, session_hash, ip_hash, device, reason, issued_at, expires_at) VALUES (?, 'ban', ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(accountId, actor, last?.token_hash ?? null, ip ?? null, last?.device ?? null, why, now, until),
     env.DB.prepare("UPDATE posters SET status = 'banned' WHERE account_id = ? AND status = 'live'").bind(accountId),
   ]);
   const told = quiet ? null : notice(acct);
@@ -54,7 +58,7 @@ export async function liftBan(env, accountId, now = Date.now()) {
 const notice = (acct) => ({ name: acct.name || 'A student', n: crypto.getRandomValues(new Uint32Array(1))[0] % BAN_LINES.length });
 
 /**
- * Mutes an account's room chat, party chat and DMs for ms (null = permanent), replacing an active mute. Nobody is told
+ * Mutes an account's room chat, party chat, DMs and voice for ms (null = permanent), replacing an active mute. Nobody is told
  * but the player, whose lines answer 'muted' with the end. { actor } as for banAccount. Returns the row id and fields.
  */
 export async function muteAccount(env, accountId, { ms = null, reason = '', actor = null } = {}, now = Date.now()) {
@@ -78,11 +82,17 @@ export async function liftMute(env, accountId, now = Date.now()) {
   return r.meta.changes > 0;
 }
 
-/** Sets the mute on the account's live Region sockets: the base rooms, its unit and every room Presence knows. Never throws. */
+/**
+ * Sets the mute on the account's live sockets: Presence (friend calls) and the Regions of the base rooms, its unit and
+ * every room Presence knows (chat, proximity voice, the party call). Never throws.
+ */
 async function muteLive(env, accountId, until) {
   let seen = { room: null, rooms: [] };
   try {
-    seen = await presence(env).where(accountId);
+    seen = await presence(env).mute(accountId, until).catch((err) => {
+      console.error('mute presence', String(err));
+      return presence(env).where(accountId);
+    });
   } catch (err) {
     console.error('mute presence', String(err));
   }
@@ -157,8 +167,8 @@ export async function adminBans(request, env, now = Date.now()) {
 }
 
 /**
- * POST /api/admin/bans: { action: 'ban', code | id, ms?, reason?, quiet? }, { action: 'mute', code | id, ms?, reason? },
- * { action: 'unban' | 'unmute', code | id }, or { action: 'kick', code | id, quiet? } to close a banned account's
+ * POST /api/admin/bans: { action: 'ban', code | id, ms?, reason?, quiet? }, { action: 'timeout', code | id, ms, reason? }
+ * (a quiet ban for ms), { action: 'mute', code | id, ms?, reason? }, { action: 'unban' | 'unmute', code | id }, or { action: 'kick', code | id, quiet? } to close a banned account's
  * sockets again (and announce it unless quiet) when the ban answered kicked: false.
  */
 export async function adminBan(request, env) {
@@ -166,8 +176,13 @@ export async function adminBan(request, env) {
   const body = await readJson(request);
   const id = await target(env, body);
   if (id === actor) throw new HttpError(400, 'self');
+  if (['ban', 'timeout', 'mute'].includes(body.action) && (await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(id).first())?.role === 'admin') throw new HttpError(400, 'staff');
   console.log('admin', body.action, id, 'by', actor);
   if (body.action === 'ban') return json({ ban: await banAccount(env, id, { ms: body.ms ?? null, reason: body.reason, quiet: body.quiet === true, actor }) }, 201);
+  if (body.action === 'timeout') {
+    if (!Number.isSafeInteger(body.ms) || body.ms <= 0) throw new HttpError(400, 'bad_duration');
+    return json({ ban: await banAccount(env, id, { ms: body.ms, reason: body.reason, quiet: true, actor }) }, 201);
+  }
   if (body.action === 'unban') return json({ lifted: await liftBan(env, id) });
   if (body.action === 'mute') return json({ mute: await muteAccount(env, id, { ms: body.ms ?? null, reason: body.reason, actor }) }, 201);
   if (body.action === 'kick') {
