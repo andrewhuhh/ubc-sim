@@ -7,6 +7,7 @@ import { nameVerdict, blockedName, hiddenName } from '../../src/net/namefilter.j
 import { hasSlur, slurEvasion, maskProfanity } from '../../src/net/chatfilter.js';
 import { foldWord } from '../../src/net/textfold.js';
 import { EVASION } from '../offences.js';
+import { liftBan } from '../bans.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
@@ -30,6 +31,13 @@ async function guest(name) {
 }
 
 const rule = (name) => nameVerdict(name)?.rule ?? null;
+
+/** Evading the slur or hate filter bans for a day (server/autoban.js); lifts that ban so a test can go on, and says whether there was one. */
+const liftAutoBan = async (id) => {
+  const banned = !!(await env.DB.prepare("SELECT 1 FROM mod_actions WHERE account_id = ? AND action = 'ban'").bind(id).first());
+  await liftBan(env, id);
+  return banned;
+};
 
 describe('text folding', () => {
   it('reads look-alikes, leetspeak, compatibility forms and accents as plain letters and drops zero-width characters', () => {
@@ -107,6 +115,7 @@ describe('name evasion offences', () => {
   it('records a disguised name as name_evasion and a plain one only as a refusal, on rename and dry check alike', async () => {
     const c = await guest('Ann');
     expect(await c.rename('i h4te h1ndus').then((r) => [r.status, r.data.error])).toEqual([400, 'name_blocked']);
+    expect(await liftAutoBan(c.id)).toBe(true);
     expect(await c.rename('fuck', true).then((r) => [r.status, r.data.error])).toEqual([400, 'name_blocked']);
     expect(await offences(c.id, 'name_rejected')).toEqual([{ rule: 'hate', text: 'i h4te h1ndus' }, { rule: 'profanity', text: 'fuck' }]);
     expect(await offences(c.id, 'name_evasion')).toEqual([{ v: 1, why: 'normalised', rule: 'hate', where: 'name', text: 'i h4te h1ndus' }]);
@@ -187,6 +196,7 @@ describe('chat evasion offences', () => {
     const a = await guest('Eve'), b = await guest('Fay');
     const code = (await b.call('GET', '/api/friends')).data.code;
     expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'k1ke' } })).status).toBe(422);
+    expect(await liftAutoBan(a.id)).toBe(true);
     expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'kike' } })).status).toBe(422);
     expect(await offences(a.id, 'chat_evasion')).toEqual([{ v: 1, why: 'normalised', rule: 'slur', where: 'dm', text: 'k1ke', n: 1 }]);
   });

@@ -116,20 +116,25 @@ describe('autoban ladder', () => {
 });
 
 describe('chat offences', () => {
-  it('scores a slur in room chat and in a direct message', async () => {
-    const a = await account('Ann'), b = await account('Bo');
+  it('scores a plain slur in room chat and a direct message, and bans a disguised one for a day', async () => {
+    const a = await account('Ann'), b = await account('Bo'), e = await account('Eve');
     const room = 'ab-' + crypto.randomUUID().slice(0, 8);
     const ws = (await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + a.jar.token } }), env)).webSocket;
     const got = [];
     ws.accept();
-    ws.addEventListener('message', (e) => typeof e.data === 'string' && got.push(JSON.parse(e.data)));
+    ws.addEventListener('message', (m) => typeof m.data === 'string' && got.push(JSON.parse(m.data)));
     await until(() => got.find((m) => m[0] === 'w'));
     ws.send(JSON.stringify([0, ['h', 'id-ann', 'Ann', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
-    ws.send(JSON.stringify([0, ['e', 'chat', 'you n1gg3r']]));
+    ws.send(JSON.stringify([0, ['e', 'chat', 'you nigger']]));
     await until(() => env.DB.prepare("SELECT 1 FROM offences WHERE account_id = ? AND kind = 'slur'").bind(a.id).first());
-    expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'k1ke' } })).status).toBe(422);
+    expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'kike' } })).status).toBe(422);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM offences WHERE account_id = ? AND kind = 'slur'").bind(a.id).first('n')).toBe(2);
+    expect((await actions(a.id)).map((m) => m.action)).toEqual(['warn', 'mute']);
     ws.close(1000);
+
+    expect((await e.call('POST', '/api/messages', { body: { to: b.code, body: 'k1ke' } })).status).toBe(422);
+    expect((await actions(e.id)).map((m) => [m.action, m.ms])).toEqual([['ban', DAY]]);
+    expect((await e.call('GET', '/api/friends')).status).toBe(403);
   });
 });
 
