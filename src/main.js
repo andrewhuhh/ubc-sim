@@ -1254,7 +1254,7 @@ held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
-const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
+const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,

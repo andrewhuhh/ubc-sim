@@ -60,6 +60,12 @@ await context.addInitScript((seed) => {
     console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
   });
 }, SEED);
+// One caught fish and one mushroom, so the notebook's Specimens pages draw caught entries (a fresh save has none).
+await context.addInitScript(() => {
+  if (localStorage.getItem('ubcsim.fishbook')) return;
+  localStorage.setItem('ubcsim.fishbook', JSON.stringify({ v: 1, total: 1, species: { herring: { n: 1, s: 0, kg: 0.4, first: Date.now(), at: 'Wreck Beach' } } }));
+  localStorage.setItem('ubcsim.fungi', JSON.stringify({ count: 1, best: { shaggy: 0.2 } }));
+});
 const page = await context.newPage();
 
 const api = { session: [], save: [] };
@@ -177,6 +183,40 @@ try {
     say('back ' + back.far.toFixed(2) + ' m');
     if (back.far < MIN_MOVE) fail('holding S after walking forward moved the player ' + back.far.toFixed(2) + ' m: stuck in a collider?');
     summary.walk = { start: fwd.start, forward: fwd.end, back: back.end, forwardM: fwd.far, backM: back.far };
+  }
+  if (!failures.length) {
+    const press = (code) => page.evaluate((code) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true })); }, code);
+    const pagesText = () => page.evaluate(() => {
+      const nb = document.getElementById('notebook');
+      if (!nb || nb.hidden) return null;
+      return [...nb.querySelectorAll(':scope .nb-book > .nb-page')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.textContent.trim().length);
+    });
+    await press('KeyJ');
+    if (await until('the notebook opens (J)', async () => (await pagesText()) !== null, 30000)) {
+      for (const sec of await page.evaluate(() => [...document.querySelectorAll('#notebook [data-sec]')].map((b) => b.dataset.sec))) {
+        await page.evaluate((sec) => document.querySelector('#notebook [data-sec="' + sec + '"]').click(), sec);
+        await page.waitForTimeout(1500);
+        const lens = await pagesText();
+        say('notebook ' + sec + ' page text ' + JSON.stringify(lens));
+        if (!lens?.length || lens.some((n) => n === 0)) fail('the notebook\'s ' + sec + ' pages are blank: ' + JSON.stringify(lens));
+      }
+      await press('KeyJ');
+    }
+  }
+  if (!failures.length) {
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyI', key: 'i', bubbles: true })); });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelector('.inv-tabs [data-tab="tools"]')?.click());
+    const inked = () => page.evaluate(() => {
+      const cv = document.querySelector('canvas[data-thumb="tool:notebook"]');
+      if (!cv) return 0;
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+      return n;
+    });
+    if (await until('the inventory\'s Notebook tile draws the book', async () => (await inked()) > 0, 60000)) say('notebook tile ' + (await inked()) + ' px');
   }
   if (rt.closed && !failures.length) note('[boot-test] realtime socket closed ' + rt.closed + ' time(s) during the run');
 } catch (e) {
