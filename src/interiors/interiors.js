@@ -13,7 +13,6 @@ export const INTERIORS = true;
 
 const OPEN_R = 40;
 const CLOSE_R = 52;
-const NEAR_R = 4;
 const BUILD_MS = 4;
 const KEEP = 3;
 const MAX_OPEN = 2;
@@ -506,7 +505,7 @@ export class Interiors {
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
     if (this.pending) {
-      if (this.dist(this.pending.e.rec, pos) < NEAR_R) this.pump(Infinity);
+      if (this.dist(this.pending.e.rec, pos) === 0) this.pump(Infinity);
       return;
     }
     for (const [d, rec] of want) {
@@ -516,7 +515,7 @@ export class Interiors {
         if (!far || this.dist(far.e.rec, pos) <= d + 4) break;
         this.close(far);
       }
-      this.openEntry(this.entries.get(rec), d < NEAR_R);
+      this.openEntry(this.entries.get(rec), d === 0);
       return true;
     }
     return false;
