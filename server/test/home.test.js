@@ -24,6 +24,10 @@ describe('residences', () => {
     expect(WEEK).toBe(7 * 24 * 3600 * 1000);
   });
 
+  it('rents the upper-year rooms on the same scale, with Brock the premium studio', () => {
+    expect(['gage', 'fairview', 'ponderosa', 'saltwater', 'brock'].map((u) => rentOf(u))).toEqual([5000, 4600, 6500, 7100, 14000]);
+  });
+
   it('rents every UBC room type, each with a plan and a door', () => {
     expect(['hemlesem', 'vanier', 'vaniershared', 'orchard', 'orchardshared'].map((u) => rentOf(u))).toEqual([5100, 4500, 3600, 5500, 4700]);
     for (const u of UNITS) expect([u.id, !!UNIT_PLANS[u.id], u.door.length, u.locker <= LOCKER_MAX]).toEqual([u.id, true, 3, true]);
