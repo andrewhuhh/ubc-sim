@@ -190,15 +190,20 @@ import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 'auto', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
-settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
+settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 'auto';
 if (!settings.fpsDisplay) {
   if (settings.fpsCap === 60) settings.fpsCap = 0;
   settings.fpsDisplay = true;
+  if (store.get('settings', null)) store.set('settings', settings);
+}
+if (!settings.fpsAuto) {
+  if (settings.fpsCap === 0) settings.fpsCap = 'auto';
+  settings.fpsAuto = true;
   if (store.get('settings', null)) store.set('settings', settings);
 }
 const versionReady = loadVersion();
@@ -1676,7 +1681,7 @@ $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked
 $('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', Number(e.target.value)));
-$('opt-fpscap').addEventListener('change', (e) => setOption('fpsCap', Number(e.target.value)));
+$('opt-fpscap').addEventListener('change', (e) => setOption('fpsCap', e.target.value === 'auto' ? 'auto' : Number(e.target.value)));
 $('btn-export-log').addEventListener('click', () => devPanel.exportLog());
 $('btn-reset-tips').addEventListener('click', () => { tips.reset(); toast('Tips reset', 1400); });
 $('btn-copy-summary').addEventListener('click', () => devPanel.copySummary());

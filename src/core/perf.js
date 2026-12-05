@@ -6,6 +6,8 @@ const FIXED = { 100: 0, 75: 2, 50: 4 };
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
 const N = 90;
 const BACKGROUND_MS = 50;
+/** The Auto frame rate: 60 a second on displays that refresh faster than AUTO_ABOVE, else every refresh. */
+const AUTO_FPS = 60, AUTO_ABOVE = 65;
 /** The frame time adapt() budgets for before it has learned the display's refresh rate: frames slower than any refresh rate never snap to one. */
 const UNLEARNED_MS = 1000 / 30;
 
@@ -43,6 +45,7 @@ export class Quality {
     const relearn = () => {
       this.interval = 0;
       this.count = 0;
+      if (this.auto) this.capMs = 0;
     };
     screen.addEventListener?.('change', relearn);
     const watchDpr = () => matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', () => { relearn(); watchDpr(); }, { once: true });
@@ -66,8 +69,12 @@ export class Quality {
     this.setLevel(this.mode === 'auto' ? cap : FIXED[this.mode]);
   }
 
-  /** Holds the frame loop to `fps` frames a second (0: every display refresh); the adaptive scale budgets for that rate. */
+  /**
+   * Holds the frame loop to `fps` frames a second (0: every display refresh; 'auto': AUTO_FPS once the display is known
+   * to refresh faster than AUTO_ABOVE, else every refresh); the adaptive scale budgets for that rate.
+   */
   setCap(fps) {
+    this.auto = fps === 'auto';
     this.capMs = fps > 0 ? 1000 / fps : 0;
   }
 
@@ -76,6 +83,7 @@ export class Quality {
    * window is unfocused or the world is covered). Skipped refreshes cost nothing.
    */
   due(now, background = false) {
+    if (this.auto && !this.capMs && this.interval && this.interval < 1000 / AUTO_ABOVE) this.capMs = 1000 / AUTO_FPS;
     const ms = background ? Math.max(this.capMs, BACKGROUND_MS) : this.capMs;
     if (ms !== this.paceMs) {
       this.paceMs = ms;
