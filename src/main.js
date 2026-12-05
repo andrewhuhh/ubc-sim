@@ -35,7 +35,7 @@ import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
-import { warmRoom } from './render/dressroom.js';
+import { warmRoom } from './render/roomwarm.js';
 import { faceShot } from './ui/face.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
