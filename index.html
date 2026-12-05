@@ -72,14 +72,14 @@
     <kbd id="map-key" class="ui-key xs ink hud-key" data-act="map">M</kbd>
     <div id="cash" class="ui-hudtext" role="status" aria-label="Wallet"></div>
     <div id="party-hud" class="ui-card" role="button" aria-label="Party" hidden></div>
+    <div id="tracker" class="ui-hudtext" role="status" hidden>
+      <span id="tk-name"></span>
+      <span class="tk-row"><i id="tk-dir" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 20 20 12 15.5 4 20z"/></svg></i><b id="tk-value"></b></span>
+      <ol id="tk-list"></ol>
+      <div id="tk-foot" class="race-quit"></div>
+    </div>
     <div id="corner">
       <div id="tip-stack" aria-live="polite"></div>
-      <div id="race-run" class="ui-hudtext" hidden>
-        <span id="rr-name"></span>
-        <b id="rr-time"></b>
-        <ol id="rr-list"></ol>
-        <div id="rr-quit" class="race-quit"></div>
-      </div>
       <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
     </div>
     <div id="fps" class="ui-hudtext" hidden></div>
