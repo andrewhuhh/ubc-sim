@@ -222,7 +222,8 @@ export class Traverse {
     this.lipEl = document.createElement('div');
     this.lipEl.id = 'ledge-hint';
     this.lipEl.hidden = true;
-    hud.append(dismissable(this.toastEl, undefined, false), this.statEl, this.lipEl);
+    hud.append(dismissable(this.toastEl, undefined, false), this.lipEl);
+    $('speedo').before(this.statEl);
     addEventListener('pagehide', () => this.saveBests());
   }
 
@@ -1151,9 +1152,7 @@ export class Traverse {
     el.classList.remove('pop');
     void el.offsetWidth;
     el.classList.add('pop');
-    autoclose(el, ms);
-    clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => { el.hidden = true; }, ms);
+    autoclose(el, ms, () => { el.hidden = true; });
   }
 
   pick(camera) {

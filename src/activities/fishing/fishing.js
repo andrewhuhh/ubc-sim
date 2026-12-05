@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
+import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
@@ -1167,7 +1167,7 @@ export class Fishing {
     this.updateRings(dt);
     this.updateRemote(dt);
     this.frenzies?.update(dt);
-    if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
+    if (!this.el.card.hidden && expired(this.el.card)) this.el.card.hidden = true;
     this.board.update();
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;

@@ -80,21 +80,21 @@ body.touch #credits { right: var(--sr); bottom: var(--ui-s1); }
 body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: 52vw; }
 body.touch #location b { font-size: var(--ui-t-ml); }
 body.touch #location span { font-size: var(--ui-t-xs); }
-body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); left: var(--sl); bottom: auto; width: min(340px, 54vw); flex-direction: column-reverse; }
+body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, 54vw); flex-direction: column-reverse; }
 body.touch #chat-log { max-height: 22vh; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: calc(var(--sr) + var(--ui-s7) + var(--ui-s2)); left: auto; width: 104px; height: 104px; border-width: 3px; }
 body.touch #cash { top: calc(var(--st) + 162px); right: calc(var(--sr) + var(--ui-s7) + var(--ui-s2)); left: auto; width: 104px; }
 body.touch #cash b { font-size: var(--ui-t-md); }
 body.touch #party-hud { top: calc(var(--st) + var(--ui-minimap) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-s7) + var(--ui-s2)); left: auto; max-width: calc(var(--ui-s7) * 2 + var(--ui-s2)); }
-body.touch #speedo { top: calc(var(--st) + 186px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #funstat { top: calc(var(--st) + 238px); right: calc(var(--sr) + 58px); bottom: auto; }
+body.touch #corner { top: calc(var(--st) + 186px); right: calc(var(--sr) + 58px); bottom: auto; flex-direction: column-reverse; }
+body.touch #tip-stack { max-width: 60vw; }
 body.touch #pb-loadout { top: calc(var(--st) + 186px); right: calc(var(--sr) + var(--ui-s7) + var(--ui-s2)); bottom: auto; }
 body.touch #call-chip { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: auto; left: 50%; transform: translateX(-50%); }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
-body.touch #race-run { left: var(--sl); top: 42%; }
+body.touch #race-run { position: fixed; left: var(--sl); top: 42%; }
 body.touch .race-quit { display: none; }
 body.touch #club-hud { top: var(--st); width: min(260px, 60vw); }
 body.touch #players { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); }
@@ -117,8 +117,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }
   body.touch #cash { top: calc(var(--st) + 148px); right: var(--sr); width: 88px; }
   body.touch #party-hud { top: calc(var(--st) + var(--ui-s7) * 5 + var(--ui-s4)); right: var(--sr); }
-  body.touch #speedo { top: calc(var(--st) + 170px); right: var(--sr); }
-  body.touch #funstat { top: calc(var(--st) + 222px); right: var(--sr); }
+  body.touch #corner { top: calc(var(--st) + 170px); right: var(--sr); }
   body.touch #pb-loadout { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
   body.touch #toast { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); max-width: min(46vw, 420px); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
