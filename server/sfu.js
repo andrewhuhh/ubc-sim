@@ -82,15 +82,26 @@ export class SfuLinks {
   /**
    * send(ep, msg) reaches the tab behind ep; group(ep) lists the endpoints on ep's call (ep included), and tag(ep) the
    * caller's id its peers see. The owner calls close(ep) when a tab leaves its call, then touch() for every endpoint
-   * left on a call whose members changed.
+   * left on a call whose members changed. keep(ep) is called whenever ep's session or pulls change, so the owner can
+   * store snap(ep) and reopen it with open(owner, snap) after the object wakes from hibernation.
    */
-  constructor(env, { send, group, tag, api = new SfuApi(env), pulls = SFU.pulls, answerMs = SFU.answer, retryMs = SFU.retry }) {
-    Object.assign(this, { send, group, tag, api, pulls, answerMs, retryMs });
-    this.q = 0;
+  constructor(env, { send, group, tag, keep = () => {}, api = new SfuApi(env), pulls = SFU.pulls, answerMs = SFU.answer, retryMs = SFU.retry }) {
+    Object.assign(this, { send, group, tag, keep, api, pulls, answerMs, retryMs });
+    this.q = Date.now() % 1e6;
   }
 
-  open(owner) {
-    return { owner, n: -1, sid: '', up: false, pulls: new Map(), waits: new Map(), busy: null, dirty: false, closed: false, pubAt: 0, tries: 0, timer: 0 };
+  open(owner, snap = null) {
+    const ep = { owner, n: -1, sid: '', up: false, pulls: new Map(), waits: new Map(), busy: null, dirty: false, closed: false, pubAt: 0, tries: 0, timer: 0 };
+    if (snap && typeof snap.sid === 'string') {
+      Object.assign(ep, { n: snap.n | 0, sid: snap.sid, up: !!snap.up });
+      for (const [from, mid, tag] of snap.pulls || []) ep.pulls.set(from, { mid, tag });
+    }
+    return ep;
+  }
+
+  /** What keep() stores: the attempt, session, whether it connected and its pulls. */
+  snap(ep) {
+    return { n: ep.n, sid: ep.sid, up: ep.up, pulls: [...ep.pulls].map(([from, p]) => [from, p.mid, p.tag]) };
   }
 
   /** A tab's message, ['sfu', ...] without the 'sfu'. */
@@ -100,6 +111,7 @@ export class SfuLinks {
     if (op === 'pub' && Number.isInteger(a) && sdpOk(b) && typeof c === 'string' && c.length <= 8) return this.publish(ep, a, b, c);
     if (op === 'up' && a === ep.n && ep.sid && !ep.up) {
       ep.up = true;
+      this.keep(ep);
       for (const o of this.group(ep)) this.touch(o);
       return;
     }
@@ -120,6 +132,7 @@ export class SfuLinks {
       const answer = await this.api.publish(sid, sdp, mid, SFU.track);
       if (ep.closed || ep.n !== n) return;
       ep.sid = sid;
+      this.keep(ep);
       this.send(ep, { t: 'sfu', n, a: answer });
     } catch (err) {
       console.error('sfu publish', err.code || err);
@@ -135,6 +148,7 @@ export class SfuLinks {
     clearTimeout(ep.timer);
     for (const w of ep.waits.values()) w(null);
     ep.waits.clear();
+    if (!ep.closed) this.keep(ep);
   }
 
   /** The tab left its call: nothing more is done for it (the tab closes its session). Its owner touches the peers. */
@@ -187,6 +201,7 @@ export class SfuLinks {
       if (gone.length) {
         const mids = gone.map(([, p]) => p.mid);
         for (const [from] of gone) ep.pulls.delete(from);
+        this.keep(ep);
         this.send(ep, { t: 'sfu', x: mids });
         await this.api.close(sid, mids);
         if (!same()) return;
@@ -209,6 +224,7 @@ export class SfuLinks {
         if (!same()) return;
       }
       for (const t of ok) ep.pulls.set(t.sessionId, { mid: t.mid, tag: want.get(t.sessionId) });
+      if (ok.length) this.keep(ep);
       if (ok.length < add.length) this.later(ep);
       else ep.tries = 0;
     } catch (err) {

@@ -162,7 +162,7 @@ describe('parties', () => {
     for (const p of [a, a2, c, d]) p.ws.close(1000);
   }, 20000);
 
-  it('runs an SFU seat through the region: pulls only between seated SFU tabs, closes them when a seat goes', async () => {
+  it('runs an SFU seat through the region: pulls only between seated SFU tabs, keeps them through hibernation, closes them when a seat goes', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);
     const sfu = fakeSfu();
     const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di');
@@ -198,6 +198,12 @@ describe('parties', () => {
     expect(sfu.pulled(sa)).toEqual([sb]);
     expect(sfu.pulled(sb)).toEqual([sa]);
 
+    const back = await runInDurableObject(env.REGION.get(env.REGION.idFromName(regionName(room))), async (r) => {
+      for (const o of r.conns.values()) o.sfu = null;
+      await r.parties.woke();
+      return [...r.conns.values()].filter((o) => o.sfu).map((o) => [o.tid, o.sfu.sid, o.sfu.up, [...o.sfu.pulls.keys()]]);
+    });
+    expect(back.sort()).toEqual([[a.tid, sa, true, [sb]], [b.tid, sb, true, [sa]]].sort());
     c.party('sfu', 'pub', 0, offer, '0');
     d.party('sfu', 'pub', 0, offer, '0');
     await wait(150);

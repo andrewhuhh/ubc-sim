@@ -17,6 +17,7 @@ import { chatEvaded } from './offences.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 
 const KEY = 'parties';
+const SFU_KEY = 'sfu:';
 const SIG_MAX = 3500;
 const BOUND = 1e5;
 const CHAT_BURST = CHAT.burst + 1;
@@ -40,7 +41,7 @@ export class Parties {
     this.of = new Map();
     this.invites = new Map();
     this.grace = Number(host.env.PARTY_GRACE_MS) || PARTY.grace;
-    this.sfu = sfuMode(host.env) ? new SfuLinks(host.env, { send: (ep, m) => this.post(ep.owner, m), group: (ep) => this.seated(ep.owner), tag: (ep) => ep.owner.code }) : null;
+    this.sfu = sfuMode(host.env) ? new SfuLinks(host.env, { send: (ep, m) => this.post(ep.owner, m), group: (ep) => this.seated(ep.owner), tag: (ep) => ep.owner.code, keep: (ep) => this.keep(ep) }) : null;
     host.ctx.blockConcurrencyWhile(async () => {
       const now = Date.now();
       for (const p of (await host.ctx.storage.get(KEY)) ?? []) {
@@ -51,7 +52,7 @@ export class Parties {
         }
         this.list.set(p.id, p);
       }
-      this.woke();
+      await this.woke();
     });
   }
 
@@ -107,16 +108,37 @@ export class Parties {
       else {
         this.sfu.close(c.sfu);
         c.sfu = null;
+        this.unkeep(c);
       }
     }
   }
 
-  /** The region woke from hibernation without its SFU endpoints: seated tabs start over (they ask for an SFU seat again). */
-  woke() {
+  /** Stores a tab's SFU endpoint (its connection's `at` tells it from a later tab given the same tid). */
+  keep(ep) {
+    const c = ep.owner;
+    if (c.sfu !== ep) return;
+    this.host.ctx.storage.put(SFU_KEY + c.tid, { at: c.at, ...this.sfu.snap(ep) }).catch((err) => console.error('parties sfu', err));
+  }
+
+  unkeep(c) {
+    this.host.ctx.storage.delete(SFU_KEY + c.tid).catch(() => {});
+  }
+
+  /**
+   * The region woke from hibernation: each tab's stored SFU endpoint comes back, stale ones are deleted, and a seated tab
+   * without one starts over (it asks for an SFU seat again; a mesh seat ignores it).
+   */
+  async woke() {
+    const kept = await this.host.ctx.storage.list({ prefix: SFU_KEY });
+    for (const [key, snap] of kept) {
+      const c = this.host.conns.get(Number(key.slice(SFU_KEY.length)));
+      if (this.sfu && c && c.at === snap.at && !c.sfu) c.sfu = this.sfu.open(c, snap);
+      else this.host.ctx.storage.delete(key).catch(() => {});
+    }
     if (!this.sfu) return;
     for (const p of this.list.values()) for (const tid of p.call.values()) {
       const c = this.host.conns.get(tid);
-      if (c) this.post(c, { t: 'sfu', reset: 1 });
+      if (c && !c.sfu) this.post(c, { t: 'sfu', reset: 1 });
     }
   }
 
@@ -155,6 +177,7 @@ export class Parties {
     if (c.sfu) {
       this.sfu.close(c.sfu);
       c.sfu = null;
+      this.unkeep(c);
     }
     const p = this.of.get(c.account);
     if (!p) return;
