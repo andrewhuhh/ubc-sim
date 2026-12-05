@@ -21,8 +21,8 @@ export const perkOf = (id) => ({ ...NO_PERK, ...outfitById(id).perk });
 /** The fastest top speed any outfit allows, for the Region's movement checks. */
 export const PERK_TOP = Math.max(...OUTFITS.map((o) => perkOf(o.id).top));
 const pct = (k) => '+' + Math.round((k - 1) * 100) + '%';
-/** The perk's line on its outfit card, or ''. */
-export const perkLabel = (id) => {
+/** The perk's lines on its outfit card, one per boost. */
+export const perkLines = (id) => {
   const p = perkOf(id);
-  return [p.top > 1 && pct(p.top) + ' top speed', p.air > 1 && pct(p.air) + ' air accel'].filter(Boolean).join(' · ');
+  return [p.top > 1 && pct(p.top) + ' top speed', p.air > 1 && pct(p.air) + ' air accel'].filter(Boolean);
 };
