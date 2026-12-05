@@ -137,7 +137,6 @@ describe('name evasion offences', () => {
   });
 
   it('lets an admin account pick a staff name, and an account keep the name it has', async () => {
-    await env.DB.prepare('ALTER TABLE accounts ADD COLUMN role TEXT').run().catch(() => {});
     const admin = await guest('Hal');
     await env.DB.prepare("UPDATE accounts SET role = 'admin' WHERE id = ?").bind(admin.id).run();
     expect((await admin.rename('Andrew')).status).toBe(200);
