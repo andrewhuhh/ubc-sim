@@ -34,6 +34,7 @@
                --ui-ease-out, -in, -in-out, -spring; all durations drop to 0 under reduced motion
                (prefers-reduced-motion, or .ui-reduce-motion on <html>)
                --ui-dur-scene (a full-screen fade: the title backdrop), --ui-dur-drift (the title still's slow dolly)
+               --ui-dur-skyline, --ui-dur-bus (the loader's looping skyline and bus, compositor-only)
   Night        .ui-night on <html> (set from the sky's daylight) lifts HUD surfaces and edges off a dark sky
   Breakpoints  phone <= 600px wide, compact <= 900px wide, short <= 500px tall (media queries can't read
                variables, so use these literal values)
@@ -246,6 +247,8 @@
   --ui-dur-5: 400ms;
   --ui-dur-scene: 900ms;
   --ui-dur-drift: 48s;
+  --ui-dur-skyline: 40s;
+  --ui-dur-bus: 9s;
   --ui-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ui-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ui-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);

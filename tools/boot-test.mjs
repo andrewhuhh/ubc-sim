@@ -208,7 +208,13 @@ async function boot(name, spot) {
   const began = Date.now(), url = BASE + '/?autostart&quality=low&time=12&weather=clear';
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/main."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
+  if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
+  if (await until(b, 'the shell shows the name step', () => b.page.evaluate(() => !!document.querySelector('#shell input:not([disabled])') && document.documentElement.dataset.boot === 'name'), 60000)) {
+    if (await b.page.evaluate(() => window.__bootGL.length)) fail(name + ': the page made a WebGL context before the name step was done');
+    await b.page.fill('#shell input', 'Boot ' + name);
+    await b.page.evaluate(() => document.getElementById('shell').requestSubmit());
+    say(name + ': name step done after ' + ((Date.now() - began) / 1000).toFixed(0) + ' s');
+  }
   if (await until(b, 'reach play (body leaves .intro)', () => b.page.evaluate(() => !document.body.classList.contains('intro')), BOOT_MS)) say(name + ': in play after ' + ((Date.now() - began) / 1000).toFixed(0) + ' s');
   if (!failures.length) await until(b, 'a position packet on the realtime socket', () => b.rt.opened && b.rt.states.length > 0, 60000);
   if (!failures.length) await until(b, 'POST /api/session answers 200 or 201', () => b.api.session.some((s) => s === 200 || s === 201), 30000);

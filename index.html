@@ -19,8 +19,8 @@
   <link rel="stylesheet" href="touch.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
 </head>
-<body class="intro">
-  <div id="backdrop" aria-hidden="true"><div class="bd-pan"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><div class="bd-load" role="status"><small class="bd-stage">Loading…</small><i class="bd-bar"><i></i></i></div></div></div>
+<body class="intro booting">
+  <div id="backdrop"><div class="bd-pan" aria-hidden="true"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><form id="shell" class="bd-name" autocomplete="off" onsubmit="return false"><div class="bd-field"><input class="ui-input" name="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name"><button class="ui-btn primary" type="submit">Continue</button></div><small class="bd-hint" aria-live="polite"></small></form><div class="bd-load" role="status"><small class="bd-stage">Loading…</small><div class="bd-scene" aria-hidden="true"><div class="bd-layer far"><div><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg></div></div><div class="bd-layer near"><div><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg></div></div><div class="bd-lane"><div class="bd-bus"><svg viewBox="0 0 36 12" aria-hidden="true"><rect x="0.5" y="0.5" width="35" height="8.5" rx="2"/><path class="bd-bus-win" d="M3 2.5h7v3H3zm9 0h7v3h-7zm9 0h7v3h-7zm9 0h4v3h-4z"/><circle cx="7" cy="10" r="1.8"/><circle cx="27" cy="10" r="1.8"/></svg></div></div><i class="bd-bar"><i></i></i></div></div></div></div>
   <script>
     (() => {
       const shots = [['clock', 'Ladner Clock Tower'], ['chan', 'Chan Centre']];
@@ -33,6 +33,10 @@
       const [id, name] = shots[Math.max(0, i)];
       const el = document.getElementById('backdrop'), img = el.querySelector('img'), src = 'assets/backdrop/' + id;
       document.documentElement.dataset.shot = id;
+      try {
+        const n = (JSON.parse(localStorage.getItem('ubcsim.look')) || {}).name, v = typeof n === 'string' ? n.trim().toLowerCase() : '';
+        document.documentElement.dataset.boot = v && v !== 'player' ? 'load' : 'name';
+      } catch { document.documentElement.dataset.boot = 'name'; }
       el.querySelector('.bd-title > span').textContent = name;
       img.onload = () => img.classList.add('in');
       img.fetchPriority = 'high';
@@ -77,6 +81,7 @@
     <div id="party-hud" class="ui-card" role="button" aria-label="Party" hidden></div>
     <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
     <div id="fps" class="ui-hudtext" hidden></div>
+    <div id="gfx-nudge" class="ui-card" role="status" hidden><span class="gn-icon ui-int-icon info"></span><span class="gn-text"></span><button class="gn-reload ui-btn sm primary" type="button">Reload</button><button class="ui-x" type="button" title="Dismiss" aria-label="Dismiss"></button></div>
     <div id="update" class="ui-card" role="status" hidden><span><b>A new version is out.</b> Reload to update.<small id="update-note" hidden>Players on the new version may see you glitch until you do.</small></span><button id="update-reload" class="ui-btn sm primary" type="button">Reload</button><button id="update-later" class="ui-x" type="button" title="Not now" aria-label="Not now"><i data-icon="x"></i></button></div>
   </div>
 
@@ -255,6 +260,6 @@
       } catch {}
     }
   </script>
-  <script type="module" src="src/main.js" onerror="bootRetry()"></script>
+  <script type="module" src="src/ui/shell.js" onerror="bootRetry()"></script>
 </body>
 </html>
