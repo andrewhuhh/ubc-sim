@@ -5,7 +5,8 @@
 import { store } from '../core/store.js';
 import { placeholderName } from '../net/protocol.js';
 import { connect, rename, account } from '../net/account.js';
-import { TOUCH } from '../core/quality.js';
+import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
+import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
 
@@ -75,7 +76,11 @@ nameStep().then((name) => {
   input.blur();
   root.dataset.boot = 'load';
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-}).then(() => import('../main.js')).catch((err) => {
+}).then(() => {
+  const g = graphicsSave();
+  if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probeGpu(document.getElementById('scene'), TOUCH)?.tier);
+  return import('../main.js');
+}).catch((err) => {
   console.error(err);
   window.bootRetry?.();
 });

@@ -14,7 +14,9 @@ const GAP = 16;
 /** List rows as HTML, shared with the race card. */
 export const rows = (list) => (list || []).map((r) => '<li' + (r.cls ? ' class="' + r.cls + '"' : '') + '><span>' + (r.html ?? esc(r.text)) + '</span>' + (r.value != null ? '<b>' + esc(r.value) + '</b>' : '') + '</li>').join('');
 const set = (el, key, v) => {
-  if (el[key] !== v) el[key] = v;
+  if (el['_' + key] === v) return;
+  el['_' + key] = v;
+  el[key] = v;
 };
 
 export class QuestTracker {
