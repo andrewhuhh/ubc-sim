@@ -28,6 +28,55 @@ function overlaps(p, q) {
   return true;
 }
 
+/**
+ * Kiosk units for a building's indoor shops: a unit like a front's with its open side towards the nearest door, set
+ * at the shop's mapped spot, moved towards that door (or to the nearest free floor) until it clears the walls, the doors
+ * and the units in taken.
+ */
+export function kioskUnits(items, ring, doors, taken = []) {
+  const out = [], all = [...taken];
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
+  const grid = [];
+  for (let x = x0 + 2; x < x1 - 1; x += 2) for (let z = z0 + 2; z < z1 - 1; z += 2) if (pointInRing(ring, x, z)) grid.push([x, z]);
+  for (const it of items) {
+    const room = TEMPLATES[it.kind.template].room, W = Math.max(4.2, Math.min(6.4, it.shop.n.length * 0.3 + 2.4)), max = Math.min(MAX_D[room] || 10, 7);
+    const toward = (x, z) => {
+      const door = doors.reduce((a, d) => (!a || Math.hypot(d.x - x, d.z - z) < Math.hypot(a.x - x, a.z - z) ? d : a), null);
+      const dx = door ? door.x - x : 1, dz = door ? door.z - z : 0, len = Math.hypot(dx, dz) || 1;
+      return [dx / len, dz / len];
+    };
+    const [nx0, nz0] = toward(it.x, it.z);
+    const starts = [];
+    for (let k = 0; k <= 14; k++) starts.push([it.x + nx0 * k, it.z + nz0 * k]);
+    starts.push(...grid.slice().sort((a, b) => Math.hypot(a[0] - it.x, a[1] - it.z) - Math.hypot(b[0] - it.x, b[1] - it.z)).slice(0, 300));
+    let placed = null;
+    for (const [x, z] of starts) {
+      const [nx, nz] = toward(x, z);
+      for (let D = max; D >= MIN_D && !placed; D -= 1) {
+        const f = { ...it, x, z, ux: -nz, uz: nx, nx, nz, w: W - 0.6, bays: 1, door: 0 };
+        const u = { f, W, D, room };
+        const edge = [];
+        for (let a = -W / 2 - 0.8; a <= W / 2 + 0.81; a += (W + 1.6) / 4) for (let d = -0.8; d <= D + 0.81; d += (D + 1.6) / 4) edge.push([f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d]);
+        if (!edge.every(([px, pz]) => pointInRing(ring, px, pz))) continue;
+        const c = corners(u);
+        if (doors.some((dd) => c.some(([px, pz]) => Math.hypot(px - dd.x, pz - dd.z) < 3) || Math.hypot(f.x - dd.x, f.z - dd.z) < 3)) continue;
+        if (all.some((o) => overlaps(corners(o), c))) continue;
+        placed = u;
+      }
+      if (placed) break;
+    }
+    if (!placed) continue;
+    placed.y = -Infinity;
+    placed.doorA = 0;
+    placed.doorW = placed.W - 0.6;
+    placed.kiosk = true;
+    all.push(placed);
+    out.push(placed);
+  }
+  return out;
+}
+
 /** Units for the storefronts on one building, in storefront order. */
 export function shopUnits(fronts) {
   const out = [];

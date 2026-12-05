@@ -7,6 +7,8 @@ import { PAYOUTS } from '../../src/economy/actions.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
 import { WEAPONS } from '../../src/combat/weapondata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
+import { GAIT } from '../../src/player/movedata.js';
+import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
 import { regionName, NEWS } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
@@ -350,6 +352,32 @@ describe('realtime regions', () => {
       x = Math.round(x + (top * (Date.now() - at)) / 1000);
       at = Date.now();
       b.move(x, 0, 0, drive);
+    }
+    await until(() => seen().includes(x));
+    const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
+    expect(r.results).toEqual([]);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('relays a fun-mode sprint in the fastest outfit without flagging it', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 10, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    const seen = () => a.bin.flatMap((buf) => {
+      const dv = new DataView(buf), out = [];
+      for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
+      return out;
+    });
+    const top = GAIT.fun.sprint * PERK_TOP;
+    b.move(10, 0);
+    await until(() => seen().includes(10));
+    let x = 10, at = Date.now();
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      x = Math.round(x + (top * (Date.now() - at)) / 1000);
+      at = Date.now();
+      b.move(x, 0);
     }
     await until(() => seen().includes(x));
     const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();

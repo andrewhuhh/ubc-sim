@@ -9,6 +9,9 @@ import { account, serverNow } from '../../net/account.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { PosterBar } from '../../ui/posters/posterview.js';
+import { listDrafts, saveDraft, deleteDraft, DRAFTS_MAX } from '../../ui/posters/drafts.js';
+import { PressHold } from '../../core/interact.js';
+import { TOUCH } from '../../core/quality.js';
 import { POSTER_WORLD as PW } from './posterdata.js';
 import { bakeWear, wearOf, sheetTint } from './posterwear.js';
 
@@ -17,7 +20,17 @@ const CAP = 300;
 const BLEND = 0.5;
 const kept = (x, z) => POSTERS.keep.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r);
 
+/** Why a spot can't take the poster, as the prompt says it. */
+const AIM = {
+  surface: 'Aim at a wall, stump or the ground',
+  far: 'Move closer',
+  keep_out: 'Too close to the fountain',
+  crowded: 'Too close to another poster',
+  flush: 'Needs a flat spot',
+};
+
 const WHY = {
+  offline: 'Posters need a connection',
   email_required: 'Add an email in Settings to pin posters',
   no_posters: 'No posters left. The Bookstore sells more.',
   max_live: POSTERS.live + ' posters up already. Take one down first.',
@@ -53,7 +66,7 @@ function posterMatrix(p, out) {
 
 export class Posters {
   /**
-   * o: { scene, camera, player (P), trace(a, b) (combat/ballistics.js WorldTrace.trace), room(), editor({ left }),
+   * o: { scene, camera, player (P), trace(a, b) (combat/ballistics.js WorldTrace.trace), room(), editor({ draft }),
    * toast(text, ms), tips, sound, busy() } where busy() is true while the player can't place or look at one.
    */
   constructor(o) {
@@ -84,6 +97,24 @@ export class Posters {
     this.snaps = new Map();
     this.caster = new THREE.Raycaster();
     this.escPlace = () => this.cancel();
+    this.press = new PressHold();
+    this.pressing = { key: 'poster', hold: { act: () => this.pin() } };
+    const locked = () => !!document.pointerLockElement;
+    addEventListener('mousedown', (e) => {
+      if (!this.placing || e.button !== 0 || !locked()) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      this.hold();
+    }, true);
+    addEventListener('mouseup', (e) => {
+      if (!this.placing || e.button !== 0) return;
+      this.press.cancel();
+      if (locked()) e.stopImmediatePropagation();
+    }, true);
+    addEventListener('click', (e) => {
+      if (this.placing && e.button === 0 && locked()) e.stopImmediatePropagation();
+    }, true);
+    addEventListener('blur', () => this.press.cancel());
     this.escView = () => this.close();
   }
 
@@ -163,6 +194,10 @@ export class Posters {
 
   update(dt) {
     if (account.online) this.refresh();
+    if (this.placing) {
+      if (!this.placing.valid || this.placing.sending) this.press.cancel();
+      this.bar.progress(this.press.step(this.pressing, performance.now()));
+    }
     const P = this.o.player.pos, now = serverNow();
     for (const p of this.list.values()) if (p.exp <= now) this.drop(p.id);
     const close = [...this.list.values()].map((p) => [p, Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z)]).filter(([, d]) => d < PW.near).sort((a, b) => a[1] - b[1]).slice(0, PW.textures);
@@ -202,19 +237,38 @@ export class Posters {
     return best && { key: 'poster:' + best.id, x: best.x, z: best.z, r: 0.4, prompt: hint + ' Look at poster', act: () => this.view(best) };
   }
 
-  /** Starts a new poster: the editor, then placing. Refuses with a toast when the account can't pin one now. */
-  async begin() {
+  /** Opens the editor on a new poster or a saved draft and saves the result as a draft. Needs no email or stock. */
+  async make(draft = null) {
+    const { toast } = this.o;
+    if (this.busy) return null;
+    const owner = account.id || 'guest';
+    if (!draft && (await listDrafts(owner).catch(() => [])).length >= DRAFTS_MAX) return toast(DRAFTS_MAX + ' drafts saved. Delete one first.', 3200), null;
+    const out = await this.o.editor({ draft });
+    if (!out) return null;
+    const saved = await saveDraft(owner, { ...out, id: draft?.id }).catch(() => null);
+    if (!saved) return toast("Couldn't save the poster", 3200), null;
+    toast('Saved', 1400);
+    return saved;
+  }
+
+  /** Why this account can't place a poster now (a WHY key), or null. */
+  blocked() {
+    const me = this.me;
+    if (!account.online || !me) return 'offline';
+    if (!me.verified) return 'email_required';
+    if (me.left <= 0) return 'no_posters';
+    if (me.live >= POSTERS.live) return 'max_live';
+    return null;
+  }
+
+  /** Starts place mode with a draft's image: a ghost follows the aim; hold the left mouse button (or Place on touch) to pin it. */
+  async place(draft) {
     const { toast } = this.o;
     if (this.busy) return;
-    if (!account.online) return toast('Posters need a connection');
     await this.refresh(true);
-    const me = this.me;
-    if (!me?.verified) return toast(WHY.email_required, 3200);
-    if (me.left <= 0) return toast(WHY.no_posters, 3200);
-    if (me.live >= POSTERS.live) return toast(WHY.max_live, 3200);
-    const blob = await this.o.editor({ left: me.left });
-    if (!blob) return;
-    const img = await createImageBitmap(blob).catch(() => null);
+    const why = this.blocked();
+    if (why) return toast(WHY[why], 3200);
+    const img = await createImageBitmap(draft.image).catch(() => null);
     if (!img) return toast("Couldn't read the poster");
     const canvas = bakeWear(document.createElement('canvas'), img, 0, 'ghost');
     img.close?.();
@@ -222,15 +276,23 @@ export class Posters {
     this.ghostMat.map = new THREE.CanvasTexture(canvas);
     this.ghostMat.map.colorSpace = THREE.SRGBColorSpace;
     this.ghostMat.needsUpdate = true;
-    this.placing = { blob, spot: null, valid: false, sending: false };
-    this.bar.show('place', { cancel: () => this.cancel() });
+    this.placing = { draft, blob: draft.image, spot: null, valid: false, why: 'surface', sending: false };
+    this.press.cancel();
+    this.bar.show('place', { cancel: () => this.cancel(), down: () => this.hold(true), up: () => this.press.cancel() });
     pushEsc(this.escPlace);
     this.o.tips?.show('poster');
+  }
+
+  /** Starts the hold that places the poster, when the spot is good. */
+  hold(touch = false) {
+    if (this.placing?.valid && !this.placing.sending) this.press.down(this.pressing, performance.now(), touch);
   }
 
   cancel() {
     if (!this.placing) return;
     this.placing = null;
+    this.press.cancel();
+    this.bar.progress(0);
     this.ghost.visible = false;
     this.bar.hide();
     popEsc(this.escPlace);
@@ -246,6 +308,7 @@ export class Posters {
     const hit = this.o.trace(_a, _b);
     pl.spot = null;
     pl.valid = false;
+    pl.why = 'surface';
     if (!hit || hit.kind === 'water') {
       this.ghost.visible = false;
       return;
@@ -257,8 +320,9 @@ export class Posters {
     const spin = floor ? Math.atan2(pt.x - P.x, pt.z - P.z) : 0;
     const spot = { x: pt.x, y: pt.y, z: pt.z, n: [n.x, n.y, n.z], spin };
     pl.spot = spot;
-    let ok = (wall || floor) && Math.hypot(pt.x - P.x, pt.z - P.z) <= PW.reach && !kept(pt.x, pt.z);
-    for (const p of this.list.values()) if (ok && Math.hypot(p.x - pt.x, p.y - pt.y, p.z - pt.z) < PW.gap) ok = false;
+    let why = !(wall || floor) ? 'surface' : Math.hypot(pt.x - P.x, pt.z - P.z) > PW.reach ? 'far' : kept(pt.x, pt.z) ? 'keep_out' : null;
+    for (const p of this.list.values()) if (!why && Math.hypot(p.x - pt.x, p.y - pt.y, p.z - pt.z) < PW.gap) why = 'crowded';
+    let ok = !why;
     if (ok) {
       axes(n, spin, _r, _u);
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -266,10 +330,11 @@ export class Posters {
         _a.copy(_p).addScaledVector(n, 0.25);
         _b.copy(_p).addScaledVector(n, -(PW.flush + 0.25));
         const h = this.o.trace(_a, _b);
-        if (!h || h.kind === 'water' || Math.abs(_p.copy(h.point).sub(base).dot(n)) > PW.flush) { ok = false; break; }
+        if (!h || h.kind === 'water' || Math.abs(_p.copy(h.point).sub(base).dot(n)) > PW.flush) { ok = false; why = 'flush'; break; }
       }
     }
     pl.valid = ok;
+    pl.why = why;
     posterMatrix(spot, this.ghost.matrix);
     this.ghost.matrix.decompose(this.ghost.position, this.ghost.quaternion, this.ghost.scale);
     this.ghostMat.color.set(ok ? '#ffffff' : '#ff7a70');
@@ -309,11 +374,15 @@ export class Posters {
     return m === this.sheets || [...this.near.values()].some((t) => t.mesh === m);
   }
 
-  /** The prompt and act while placing, ahead of every other target. */
-  placeTarget(hint) {
+  /**
+   * The prompt while placing, ahead of every other target. It has no act (E does nothing): the left mouse button or the
+   * Place button starts this.press, and the prompt's ring shows it filling.
+   */
+  placeTarget() {
     const pl = this.placing;
     if (pl.sending) return { prompt: 'Pinning' };
-    return pl.valid ? { prompt: hint + ' Pin poster', act: () => this.pin() } : { prompt: 'Aim at a wall, stump or the ground' };
+    if (!pl.valid) return { prompt: AIM[pl.why] };
+    return { ...this.pressing, press: this.press, prompt: TOUCH ? 'Hold Place to pin' : '<kbd>LMB</kbd> Hold to pin' };
   }
 
   async pin() {
@@ -336,6 +405,7 @@ export class Posters {
     if (this.me) this.me = { ...this.me, left: r.data.left, live: this.me.live + 1 };
     this.dirty = true;
     this.cancel();
+    deleteDraft(pl.draft.id).catch(() => {});
     this.o.sound?.chime?.([660, 880]);
     this.o.toast('Pinned', 1600);
   }

@@ -103,7 +103,6 @@ import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
-import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
@@ -139,11 +138,13 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
+import { wornOutfit } from './player/outfitdata.js';
 import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
-import { fitPiece } from './ui/parcels/pieceshot.js';
+import { fitPiece, pieceView } from './ui/parcels/pieceshot.js';
+import { bagItemModel } from './ui/inventory/itemmodel.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
@@ -519,16 +520,23 @@ const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTile
 const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'paintball', 'table', 'held', 'parcel', 'study', 'sport')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
-const beaches = addBeaches(data, scene, [
+const shoreKeep = [
   ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36], ...DERBY_KEEP,
   [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
-]);
-const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
+], southKeep = shops.list.map((s) => [s.x, s.z, 9]);
+const shoreDressing = new THREE.Group();
+scene.add(shoreDressing);
+let beaches = null, southShore = null;
+function dressShore() {
+  beaches = addBeaches(data, shoreDressing, shoreKeep);
+  southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
+}
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -1028,11 +1036,13 @@ function step(dt) {
   const radius = P.riding ? 0.5 : 0.36, sub = Math.min(8, Math.ceil((Math.hypot(P.vel.x, P.vel.z) * dt) / MAX_MOVE) || 1);
   let hit = null;
   for (let i = 0; i < sub; i++) {
+    const fromY = P.pos.y;
     P.pos.x += (P.vel.x * dt) / sub;
     P.pos.z += (P.vel.z * dt) / sub;
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
+    trav.headroom(fromY);
     if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
   }
   const brushed = props.brush(P.riding ? 'bike' : 'foot', P.pos.x, P.pos.y, P.pos.z, radius, Math.hypot(P.vel.x, P.vel.z), dt);
@@ -1207,7 +1217,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), statFree: () => !!paintball.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
@@ -1234,7 +1244,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   else phone.openApp(app);
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
-const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+const itemModel = (e) => bagItemModel(e, fishing.models);
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
@@ -1253,14 +1263,14 @@ held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
-const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
+const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
-    return m && { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: PIECE[id].slot === 'bag' } };
+    return m && { object: m, view: pieceView(PIECE[id]) };
   },
   close: () => held.close(),
   fit: () => avatar.look.fit || {},
@@ -1382,7 +1392,7 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
-if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close() }));
+if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
@@ -1476,8 +1486,9 @@ function updatePrompt() {
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
   el.classList.toggle('hold', !!target?.hold);
-  el.style.setProperty('--hold', press.step(target, performance.now()).toFixed(3));
-  el.classList.toggle('intent', press.intent);
+  const held = target?.press || press;
+  el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
+  el.classList.toggle('intent', held.intent);
 }
 
 function hourSetting() {
@@ -1906,7 +1917,7 @@ function frame(now) {
   prof.lap('seascape');
   world.update(dt, now / 1000, hour, focus, kind, look);
   props.update(dt, focus);
-  beaches.update(focus);
+  beaches?.update(focus);
   shore.update(focus, camera);
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
   prof.lap('world');
@@ -1990,8 +2001,9 @@ bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
-if (benchFirst) runBench(() => state !== 'intro').then(() => intro.ready(QUALITY.level > 0));
-else intro.ready(QUALITY.level > 0);
+const dress = () => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(dressShore, { timeout: 3000 });
+if (benchFirst) runBench(() => state !== 'intro').then(() => { dress(); intro.ready(QUALITY.level > 0); });
+else { dress(); intro.ready(QUALITY.level > 0); }
 phone.rise();
 if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));

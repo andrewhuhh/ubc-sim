@@ -29,6 +29,8 @@ const { STEP } = await src('core/fixedstep.js');
 const { Driving } = await src('player/driving.js');
 const { DRIVE, SCOOT } = await src('world/vehicledata.js');
 const { BIKE } = await src('player/movedata.js');
+const { Physics } = await src('world/physics.js');
+const { colliders, ARCH } = await src('world/colliders.js');
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log('ok  ' + name); };
@@ -141,6 +143,22 @@ check('a scooter outruns the bike on pavement and kicks, but the bike wins on gr
   const cool = twice.kickCool;
   twice.step(STEP, 1, 0, false, true);
   assert.ok(twice.kickCool < cool, 'a second kick waits out the rest');
+});
+
+check('a scooter hop and double jump under a canopy bonk and land back on the ground', () => {
+  const real = new Physics({ buildings: [] }), canopy = 'drive-check canopy';
+  colliders.box(0, 0, 4, 4, 2.6, 2.9, ARCH, canopy);
+  const d = car('scooter', flat);
+  d.ctx.physics = { groundAt: (x, z, y) => real.groundAt(x, z, y, 0), headroom: (...a) => real.headroom(...a) };
+  d.ctx.fun = () => true;
+  let peak = 0;
+  for (let i = 0; i < Math.round(3 / STEP); i++) {
+    d.step(STEP, 0, 0, false, false, i === 0 || (i > 2 && d.vy <= 0 && d.jumps > 0));
+    peak = Math.max(peak, d.it.y);
+  }
+  colliders.remove(canopy);
+  assert.ok(peak <= 2.6 - 1.85 + 1e-6, 'the rider\'s head stays under the canopy, scooter peaked at ' + peak.toFixed(2));
+  assert.ok(Math.abs(d.it.y) < 1e-6 && !d.air, 'the scooter lands back on the ground, at ' + d.it.y.toFixed(2));
 });
 
 console.log(checks + ' drive checks passed');
