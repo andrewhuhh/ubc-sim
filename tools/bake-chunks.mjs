@@ -1,8 +1,10 @@
 // Bakes world geometry into per-tile chunks for ?baked=1 (docs/STREAMING.md): for each quality tier (the terrain mesh
 // and so every draped mesh depends on it) runs the real boot chain and buildWorld in Node (tools/browserish.mjs), then
 // writes each paint builder's tile mesh losslessly (src/world/chunkcodec.js) to data/world/<district>/c/<tier>/ and an
-// index, data/world/<district>/chunks.json. Run before tools/pin-release.mjs.
-// node tools/bake-chunks.mjs [--check]: --check also decodes every chunk and compares it with the build, bit for bit.
+// index, data/world/<district>/chunks.json, which also names the tier's campus trees as planted by plantCampus
+// (world/trees.js), c/<tier>/trees.json. Run before tools/pin-release.mjs.
+// node tools/bake-chunks.mjs [--check]: --check also decodes every chunk and compares it with the build, bit for bit, and
+// fails if a baked tree stands off clear ground (world/clear.js) where clearNear would find a clear spot within 3 m.
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
@@ -85,5 +87,16 @@ for (const { name, key, e } of PAINTED) {
     }
   }
 }
+const trees = 'c/' + TIER + '/trees.json';
+fs.writeFileSync(path.join(dir, trees), JSON.stringify(data.trees));
+index.trees = trees;
+let blocked = 0;
+if (CHECK) {
+  const { isClear, clearNear } = await import('../src/world/clear.js');
+  const stuck = data.trees.filter((t) => !isClear(t[0], t[1], 0.4));
+  blocked = stuck.length;
+  const movable = stuck.filter((t) => clearNear(t[0], t[1], 0.4, 3));
+  if (movable.length) throw new Error('trees: ' + movable.length + ' off clear ground with a clear spot within 3 m, e.g. ' + JSON.stringify(movable[0]));
+}
 fs.writeFileSync(path.join(dir, 'chunks-' + TIER + '.json'), JSON.stringify(index));
-console.log('chunks ubc ' + TIER + ': ' + files + ' paint tiles, ' + Math.round(raw / 1024) + ' KB raw to ' + Math.round(bytes / 1024) + ' KB' + (CHECK ? ', all decode bit-exact' : '') + ' in ' + (Date.now() - t0) + ' ms');
+console.log('chunks ubc ' + TIER + ': ' + files + ' paint tiles, ' + data.trees.length + ' trees, ' + Math.round(raw / 1024) + ' KB raw to ' + Math.round(bytes / 1024) + ' KB' + (CHECK ? ', all decode bit-exact, ' + blocked + ' trees on ground plantCampus could not clear' : '') + ' in ' + (Date.now() - t0) + ' ms');
