@@ -233,6 +233,28 @@ const STAND = () => {
 };
 
 /**
+ * renderer.compileAsync, but polls the programs in order and stops at the first one still compiling, within 4 ms a
+ * poll. Asking about a program blocks until the GPU process has caught up, so on drivers that compile on one thread
+ * three's poll, which asks about every pending program, stalls the page for the whole compile in one task.
+ */
+export function compileGently(renderer, scene, camera, targetScene = null) {
+  const pending = [...renderer.compile(scene, camera, targetScene)];
+  return new Promise((resolve) => {
+    const poll = () => {
+      const end = performance.now() + 4;
+      while (pending.length) {
+        const program = renderer.properties.get(pending[0]).currentProgram;
+        if (program && !program.isReady()) return void setTimeout(poll, 16);
+        pending.shift();
+        if (performance.now() > end) return void setTimeout(poll, 0);
+      }
+      resolve(scene);
+    };
+    poll();
+  });
+}
+
+/**
  * Start compiling every program the scene needs in one lighting state without drawing: lights cast shadows when
  * `shadows` is set, and `tint` gives every uncolored InstancedMesh an instance color, the variant it switches to on
  * its first setColorAt. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
@@ -262,7 +284,7 @@ export function precompile(renderer, scene, camera, { shadows, target, tint = fa
   renderer.shadowMap.enabled = shadows;
   for (const [light] of lights) light.castShadow = shadows;
   for (const o of uncolored) o.instanceColor = colors;
-  const job = renderer.compileAsync(scene, camera);
+  const job = compileGently(renderer, scene, camera);
   for (const o of uncolored) o.instanceColor = null;
   for (const [light, cast] of lights) light.castShadow = cast;
   for (const [o, g] of swapped) o.geometry = g;
@@ -286,7 +308,7 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], scree
     renderer.setRenderTarget(null);
     for (const t of screen.toneMappings) {
       renderer.toneMapping = t;
-      jobs.push(renderer.compileAsync(screen.scene, screen.camera));
+      jobs.push(compileGently(renderer, screen.scene, screen.camera));
     }
     renderer.toneMapping = tone;
     renderer.setRenderTarget(target);

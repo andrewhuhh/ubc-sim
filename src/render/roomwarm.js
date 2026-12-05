@@ -5,6 +5,7 @@
 // its last material.
 import * as THREE from 'three';
 import { stage, draw, LightRig, LIGHTS } from './dressroom.js';
+import { compileGently } from '../core/perf.js';
 
 /** makes: functions returning a Thumbs job's { object }. Resolves once their programs are linked. */
 export async function warmRoom(makes) {
@@ -18,7 +19,7 @@ export async function warmRoom(makes) {
   }
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
-  const done = renderer.compileAsync(scene, new THREE.PerspectiveCamera(24, 1, 0.01, 50));
+  const done = compileGently(renderer, scene, new THREE.PerspectiveCamera(24, 1, 0.01, 50));
   renderer.setRenderTarget(was);
   draw(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }), new THREE.Scene(), new THREE.PerspectiveCamera(), LIGHTS.studio);
   await done;
