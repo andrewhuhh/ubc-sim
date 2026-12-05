@@ -621,6 +621,7 @@ function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   started = true;
   dressShore();
+  world.stream.start({ scene, camera });
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
@@ -2029,6 +2030,10 @@ function frame(now) {
     if (mapOpen()) fullMap.draw();
   }
   prof.lap('hud');
+  if (world.stream.running) {
+    world.stream.tick();
+    prof.lap('stream');
+  }
   quality.end();
   devPanel.update(now);
   prof.lap('devpanel');

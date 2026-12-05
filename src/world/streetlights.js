@@ -85,20 +85,24 @@ export function residentialRoads(data, lots) {
  * lamp-light fill, the ground light that follows the terrain (a flat emitter pool would clip into sloping road); no
  * lights of their own. Instanced per 512 m tile, colliders grouped per tile, breakable as lamps.
  */
-export function addStreetLights({ data, lots, group, paint }) {
+export function* streetLightSteps({ data, lots, group, paint }) {
   const busy = new Map(), cell = 16, keyOf = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
   const mark = (x, z, v) => (busy.get(keyOf(x, z)) || busy.set(keyOf(x, z), []).get(keyOf(x, z))).push(v);
   const around = (x, z, r, test) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const v of busy.get(Math.floor(x / cell) + i + ',' + (Math.floor(z / cell) + j)) || []) if (test(v, r)) return true;
     return false;
   };
-  for (const t of data.trees) mark(t[0], t[1], { tree: true, x: t[0], z: t[1] });
+  for (const [n, t] of data.trees.entries()) {
+    if (!(n & 1023)) yield;
+    mark(t[0], t[1], { tree: true, x: t[0], z: t[1] });
+  }
   const real = data.furniture?.lamp || [];
   for (let i = 0; i + 3 < real.length; i += 4) mark(real[i], real[i + 1], { real: true, x: real[i], z: real[i + 1] });
   for (const lot of lots.list) if (lot.drive) mark(lot.drive.kerb[0], lot.drive.kerb[1], { drive: lot.drive });
   const streets = data.roads.filter((r) => r.t === 'road' && r.w >= 5);
   const spots = [];
   for (const road of residentialRoads(data, lots)) {
+    yield;
     const style = HERITAGE.has(road.n) ? 'heritage' : 'cobra', p = road.p;
     let carry = GAP / 2 + (Math.abs(p[0] * 7.3 + p[1] * 3.1) % GAP) / 2, side = (Math.floor(Math.abs(p[0] + p[1])) % 2) * 2 - 1;
     for (let i = 2; i < p.length; i += 2) {
@@ -158,7 +162,8 @@ export function addStreetLights({ data, lots, group, paint }) {
         group.add(m);
         return m;
       });
-      mine.forEach((s, i) => {
+      for (const [i, s] of mine.entries()) {
+        yield;
         const y = heightAt(s.x, s.z), S = STYLES[name];
         s.m = new THREE.Matrix4().makeRotationY(Math.atan2(-s.dz, s.dx)).setPosition(s.x, y, s.z);
         for (const m of T.meshes[name]) m.setMatrixAt(i, s.m);
@@ -179,7 +184,7 @@ export function addStreetLights({ data, lots, group, paint }) {
           make: () => new THREE.Group().add(...geos[name].map((g, k) => new THREE.Mesh(g, k ? lensMat : metal))),
           hide: () => set(false), show: () => set(true),
         });
-      });
+      }
       for (const m of T.meshes[name]) m.computeBoundingSphere();
     }
   }

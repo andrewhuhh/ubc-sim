@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { pointInRing } from './physics.js';
-import { paintTiles, drapeLater } from './painttiles.js';
+import { paintTileSteps, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
 
 const TILE = 512;
@@ -37,7 +37,7 @@ function painter(T) {
  * (data.stalls, the same slots parked cars use), signed portals over parking entrances (furniture.parkade, clearance in
  * cm) and coloured car-share bays (furniture.carshare). One merged mesh per 512 m tile, shown near the player.
  */
-export function addParking({ data, group, paint, drape }) {
+export function* parkingSteps({ data, group, paint, drape }) {
   const own = { objects: [], colliders: GROUP };
   const tiles = new Map();
   const tileAt = (x, z) => {
@@ -52,6 +52,7 @@ export function addParking({ data, group, paint, drape }) {
   const bays = [];
   const s = data.stalls || [];
   for (let i = 0; i + 5 < s.length; i += 6) {
+    if (!(i % 192)) yield;
     const [x0, z0, along, n, back, kind] = s.slice(i, i + 6);
     const [ux, uz] = unit(along), [bx, bz] = unit(back);
     const T = tileAt(x0 + (ux * BAY * n) / 2, z0 + (uz * BAY * n) / 2), { quad, part } = painter(T);
@@ -93,9 +94,15 @@ export function addParking({ data, group, paint, drape }) {
   };
 
   const f = data.furniture || {};
-  const each = (kind, fn) => { const a = f[kind] || []; for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1], a[i + 3]); };
+  function* each(kind, fn) {
+    const a = f[kind] || [];
+    for (let i = 0; i + 3 < a.length; i += 4) {
+      yield;
+      fn(a[i], a[i + 1], a[i + 3]);
+    }
+  }
   const portals = [];
-  each('parkade', (x0, z0, cm) => {
+  yield* each('parkade', (x0, z0, cm) => {
     const r = nearestRoad(x0, z0, 14);
     if (!r) return;
     let x = r.px, z = r.pz;
@@ -129,7 +136,7 @@ export function addParking({ data, group, paint, drape }) {
     }
   });
 
-  each('carshare', (x, z, op) => {
+  yield* each('carshare', (x, z, op) => {
     let best = null;
     for (const b of bays) {
       const d = Math.hypot(b.x - x, b.z - z);
@@ -152,7 +159,8 @@ export function addParking({ data, group, paint, drape }) {
   });
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const show = paintTiles(tiles, { mat, name: 'parking', group, own, drape });
+  yield;
+  const show = yield* paintTileSteps(tiles, { mat, name: 'parking', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;
   return {

@@ -8,6 +8,7 @@ import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 import { PUSH } from './vegetation.js';
 import { TILED } from './tiles.js';
 import { NearCover } from './nearcover.js';
+import { drain } from './stream.js';
 import { TILE as MAP_TILE, tilesTouched } from './tiledata.js';
 
 const TILE = 96;
@@ -21,7 +22,7 @@ const HN = 64;
 const HSTEP = (TILE + 12) / (HN - 1);
 const COVER = { farm: [200, 230], grass: [255, 150], park: [255, 140], garden: [235, 165], scrub: [255, 255], wood: [90, 210], pitch: [170, 60] };
 
-function paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, buildings }) {
+function* paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, buildings }) {
   const fill = (poly, [d, h]) => {
     g.fillStyle = 'rgb(' + d + ',' + h + ',0)';
     polyPath(g, poly, tx, tz);
@@ -30,10 +31,14 @@ function paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, b
   g.fillStyle = '#000000';
   g.fillRect(x0, z0, w, h);
   fill(land, [175, 170]);
-  for (const a of areas) fill(a, COVER[a.t] || [0, 0]);
+  for (const [n, a] of areas.entries()) {
+    if (!(n & 63)) yield;
+    fill(a, COVER[a.t] || [0, 0]);
+  }
   g.strokeStyle = '#000000';
   g.lineCap = g.lineJoin = 'round';
-  for (const r of roads) {
+  for (const [n, r] of roads.entries()) {
+    if (!(n & 127)) yield;
     g.lineWidth = r.w * SCALE + 2;
     g.beginPath();
     g.moveTo(tx(r.p[0]), tz(r.p[1]));
@@ -47,7 +52,8 @@ function paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, b
     g.fill();
   }
   g.lineWidth = 1.5;
-  for (const b of buildings) {
+  for (const [n, b] of buildings.entries()) {
+    if (!(n & 127)) yield;
     g.fillStyle = '#000000';
     polyPath(g, b, tx, tz);
     g.fill('evenodd');
@@ -75,17 +81,17 @@ function nearMask(data) {
   for (const r of all.roads) for (const k of tilesTouched(r.p, r.w + 4)) at(k).roads.push(r);
   for (const p of all.fountains) for (const k of tilesTouched([p.x, p.z], fountainR(p) + 2)) at(k).fountains.push(p);
   for (const b of all.buildings) for (const k of tilesTouched(b.p, 2)) at(k).buildings.push(b);
-  near.draw = (g, tx, tz, scale, i, j) => paintMask(g, tx, tz, [tx(i * MAP_TILE), tz(j * MAP_TILE), near.px, near.px], at(i + '_' + j));
+  near.draw = (g, tx, tz, scale, i, j) => drain(paintMask(g, tx, tz, [tx(i * MAP_TILE), tz(j * MAP_TILE), near.px, near.px], at(i + '_' + j)));
   return near;
 }
 
-function grassMask(data) {
+function* grassMask(data) {
   const [minx, minz, maxx, maxz] = data.bounds;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil((maxx - minx) * SCALE);
   cv.height = Math.ceil((maxz - minz) * SCALE);
   const g = cv.getContext('2d');
-  paintMask(g, (x) => (x - minx) * SCALE, (z) => (z - minz) * SCALE, [0, 0, cv.width, cv.height], maskLists(data));
+  yield* paintMask(g, (x) => (x - minx) * SCALE, (z) => (z - minz) * SCALE, [0, 0, cv.width, cv.height], maskLists(data));
   const tex = new THREE.CanvasTexture(cv);
   tex.flipY = false;
   tex.generateMipmaps = false;
@@ -162,9 +168,11 @@ const LAYERS = [
   { tile: NEAR_TILE, step: STEP / 2, blades: QUALITY.grassNearBlades, blocks: 2 },
 ];
 
-export function addGrass(data, group) {
+export function* grassSteps(data, group) {
   const near = TILED ? nearMask(data) : null;
-  const { tex, bounds } = near ? { tex: null, bounds: new THREE.Vector4() } : grassMask(data);
+  yield;
+  const { tex, bounds } = near ? { tex: null, bounds: new THREE.Vector4() } : yield* grassMask(data);
+  yield;
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;

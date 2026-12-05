@@ -6,19 +6,19 @@ import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
 import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
-import { addGrass } from './grass.js';
+import { grassSteps } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
-import { addVegetation, pruneRealTrees } from './vegetation.js';
-import { addLamps } from './lamps.js';
-import { addSignage } from './signage.js';
-import { addAmenities } from './amenities.js';
+import { vegetationSteps, pruneRealTrees } from './vegetation.js';
+import { lampSteps } from './lamps.js';
+import { signageSteps } from './signage.js';
+import { amenitySteps } from './amenities.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
-import { addFurniture, addTreeColliders } from './furniture.js';
-import { addMarkings } from './markings.js';
-import { addUtilities } from './utilities.js';
-import { addKerbs } from './kerbs.js';
-import { addParking } from './parking.js';
+import { furnitureSteps, addTreeColliders } from './furniture.js';
+import { markingSteps } from './markings.js';
+import { utilitySteps } from './utilities.js';
+import { kerbSteps } from './kerbs.js';
+import { parkingSteps } from './parking.js';
 import { addSports } from './sports.js';
 import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
@@ -36,7 +36,7 @@ import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
 import { addBackyards } from './backyards.js';
-import { addStreetLights, residentialRoads } from './streetlights.js';
+import { streetLightSteps, residentialRoads } from './streetlights.js';
 import { addTrafficLights } from './trafficlights.js';
 import { addRoadSigns } from './roadsigns.js';
 import { addCalming } from './calming.js';
@@ -55,6 +55,7 @@ import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
 import { TILE, tilesTouched } from './tiledata.js';
 import { tiled, FarCull } from '../render/far.js';
+import { STARTER, Stream } from './stream.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -328,7 +329,8 @@ function coverMaterial(data, near) {
   return out;
 }
 
-export async function buildWorld(data, renderer) {
+/** starter: { x, z }, the spot Play starts at under ?starter=1. */
+export async function buildWorld(data, renderer, { starter = null } = {}) {
   const group = new THREE.Group();
 
 
@@ -475,33 +477,58 @@ export async function buildWorld(data, renderer) {
   addTreeColliders(data.trees, forest);
   const backyards = DISTRICT === 'ubc' ? addBackyards({ data, lots, group }) : { update() {} };
   await bootStep('trees', group);
-  const grass = addGrass(data, group);
-  await bootStep('grass', group);
-  const plants = addVegetation(data, group);
-  await bootStep('vegetation', group);
-  const streetLights = DISTRICT === 'ubc' ? addStreetLights({ data, lots, group, paint: paintMaterial }) : { heads: [], update() {}, setGlow() {} };
-  const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
-  const trafficLights = addTrafficLights({ data, group });
-  const roadSigns = addRoadSigns({ data, group });
-  const calming = addCalming({ data, group });
-  await bootStep('lamps', group);
-  const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
-  await bootStep('signage', group);
-  const amenities = DISTRICT === 'ubc' ? addAmenities({ data, group, paint: paintMaterial }) : { update() {} };
-  await bootStep('amenities', group);
-  const markings = addMarkings(data, group, terrain.drape);
-  const utilities = DISTRICT === 'ubc' ? addUtilities({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
-  const kerbs = DISTRICT === 'ubc' ? addKerbs({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
-  const parking = DISTRICT === 'ubc' ? addParking({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
-  const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { venues: [], update() {} };
-  const furniture = addFurniture(data, group, paintMaterial, markings.props);
-  await bootStep('props', group);
-  const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
-  await bootStep('parked cars', group);
-  const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
-  await bootStep('crowd', group);
-  poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
-  await bootStep('pois', group);
+  const IDLE = { update() {}, setGlow() {}, heads: [], materials: [], props: [] };
+  let grass = IDLE, plants = IDLE, streetLights = IDLE, lamps = IDLE, trafficLights = IDLE, roadSigns = IDLE, calming = IDLE;
+  let signage = IDLE, amenities = IDLE, markings = IDLE, utilities = IDLE, kerbs = IDLE, parking = IDLE, furniture = IDLE;
+  const step = (name, group) => (STARTER ? null : bootStep(name, group));
+  function* dressing(group) {
+    grass = yield* grassSteps(data, group);
+    yield step('grass', group);
+    plants = yield* vegetationSteps(data, group);
+    yield step('vegetation', group);
+    streetLights = DISTRICT === 'ubc' ? (yield* streetLightSteps({ data, lots, group, paint: paintMaterial })) : { heads: [], update() {}, setGlow() {} };
+    yield null;
+    lamps = yield* lampSteps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
+    yield null;
+    trafficLights = addTrafficLights({ data, group });
+    yield null;
+    roadSigns = addRoadSigns({ data, group });
+    yield null;
+    calming = addCalming({ data, group });
+    yield step('lamps', group);
+    signage = DISTRICT === 'ubc' ? (yield* signageSteps({ data, group, paint: paintMaterial, lamps })) : { update() {} };
+    yield step('signage', group);
+    amenities = DISTRICT === 'ubc' ? (yield* amenitySteps({ data, group, paint: paintMaterial })) : { update() {} };
+    yield step('amenities', group);
+    markings = yield* markingSteps(data, group, terrain.drape);
+    yield null;
+    utilities = DISTRICT === 'ubc' ? (yield* utilitySteps({ data, group, paint: paintMaterial, drape: terrain.drape })) : { update() {} };
+    yield null;
+    kerbs = DISTRICT === 'ubc' ? (yield* kerbSteps({ data, group, paint: paintMaterial, drape: terrain.drape })) : { update() {} };
+    yield null;
+    parking = DISTRICT === 'ubc' ? (yield* parkingSteps({ data, group, paint: paintMaterial, drape: terrain.drape })) : { update() {} };
+    if (!STARTER) sports = addVenues(group);
+    yield null;
+    furniture = yield* furnitureSteps(data, group, paintMaterial, markings.props);
+    yield step('props', group);
+    if (!STARTER) vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
+    yield step('parked cars', group);
+    if (!STARTER) crowd = addPeople(group);
+    yield step('crowd', group);
+    poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
+    yield step('pois', group);
+  }
+  const addVenues = (group) => (DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { venues: [], update() {} });
+  const addPeople = (group) => (DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd());
+  let sports, vehicles, crowd;
+  const stream = new Stream(renderer, group, starter);
+  if (STARTER) {
+    sports = addVenues(group);
+    vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
+    crowd = addPeople(group);
+    await bootStep('starter', group);
+    stream.add('dressing', dressing);
+  } else for (const wait of dressing(group)) if (wait) await wait;
   const contact = addContact(data);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
@@ -519,9 +546,12 @@ export async function buildWorld(data, renderer) {
   const tide = { at: -Infinity, v: 0 };
   return {
     group,
+    stream,
     drape: terrain.drape,
     crowd,
-    furniture,
+    get furniture() {
+      return furniture;
+    },
     vehicles,
     buildings,
     far,
@@ -529,7 +559,9 @@ export async function buildWorld(data, renderer) {
     fountain: landmarks.fountain,
     pools: pools.physics,
     poolMaterials: pools.materials,
-    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
+    get trafficLightMaterials() {
+      return [...trafficLights.materials, ...roadSigns.materials, ...calming.materials];
+    },
     supports,
     storefronts,
     labels: kept,

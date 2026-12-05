@@ -9,6 +9,7 @@ import { colliders, BRUSH } from './colliders.js';
 import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
+import { drain } from './stream.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
 
 // Bushes, hedges and forest-floor ferns as instanced card clusters: alpha-cut leaf cards around a solid core up close,
@@ -305,14 +306,26 @@ function plantMaterial() {
 
 /** Builds the plant meshes and the data's shrubs and hedges; returns the per-frame updater. */
 export function addVegetation(data, group) {
+  return drain(vegetationSteps(data, group));
+}
+
+/** addVegetation as a generator that yields between units of work (world/stream.js). */
+export function* vegetationSteps(data, group) {
   forestIndex(data);
+  yield;
   const veg = data.veg || {};
   const bare = areaTest(data, BARE);
-  if (veg.shrubs) decode(veg.shrubs, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
-    const h = v / 10;
+  const shrubs = [];
+  if (veg.shrubs) decode(veg.shrubs, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => shrubs.push(x, z, v / 10));
+  for (let i = 0; i < shrubs.length; i += 3) {
+    if (!(i % 384)) yield;
+    const x = shrubs[i], z = shrubs[i + 1], h = shrubs[i + 2];
     if (hash(x, z, 11) <= QUALITY.decor + 0.1 && isClear(x, z, 0.6) && !bare(x, z)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
-  });
-  for (const hd of veg.hedges || []) addHedge(hd.p, { height: hd.h });
+  }
+  for (const [n, hd] of (veg.hedges || []).entries()) {
+    if (!(n & 15)) yield;
+    addHedge(hd.p, { height: hd.h });
+  }
 
   const mat = plantMaterial();
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });

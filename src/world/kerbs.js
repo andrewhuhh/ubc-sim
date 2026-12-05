@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, RIM } from './colliders.js';
-import { paintTiles, drapeLater } from './painttiles.js';
+import { paintTileSteps, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
 
 const TILE = 512;
@@ -18,11 +18,12 @@ const UP = [0, 1, 0];
  * ramp apron, tactile ones a yellow truncated-dome pad at the edge, raised ones a kerb stone. Draped paint and stones
  * merge into one mesh per 512 m tile, shown within marking range.
  */
-export function addKerbs({ data, group, paint, drape }) {
+export function* kerbSteps({ data, group, paint, drape }) {
   const own = { objects: [], colliders: GROUP };
   const roads = data.roads.filter((r) => r.t === 'road');
   const segs = new Map();
-  for (const r of roads) for (let i = 0; i + 3 < r.p.length; i += 2) {
+  for (const [n, r] of roads.entries()) for (let i = 0; i + 3 < r.p.length; i += 2) {
+    if (!i && !(n & 63)) yield;
     const s = { ax: r.p[i], az: r.p[i + 1], bx: r.p[i + 2], bz: r.p[i + 3], hw: r.w / 2 };
     for (let ix = Math.floor((Math.min(s.ax, s.bx) - 10) / 32); ix <= Math.floor((Math.max(s.ax, s.bx) + 10) / 32); ix++) {
       for (let iz = Math.floor((Math.min(s.az, s.bz) - 10) / 32); iz <= Math.floor((Math.max(s.az, s.bz) + 10) / 32); iz++) {
@@ -44,10 +45,12 @@ export function addKerbs({ data, group, paint, drape }) {
     return best;
   };
 
+  yield;
   const tiles = new Map();
   const placed = [];
   const a = data.furniture?.kerb || [];
   for (let i = 0; i + 3 < a.length; i += 4) {
+    if (!(i & 255)) yield;
     const x = a[i], z = a[i + 1], kind = a[i + 3] % 10, tactile = a[i + 3] >= 10;
     const r = nearest(x, z);
     if (!r || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.2)) continue;
@@ -80,7 +83,8 @@ export function addKerbs({ data, group, paint, drape }) {
   }
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const show = paintTiles(tiles, { mat, name: 'kerbs', group, own, drape });
+  yield;
+  const show = yield* paintTileSteps(tiles, { mat, name: 'kerbs', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;
   return {

@@ -88,10 +88,11 @@ function bannerGeometry() {
   return g;
 }
 
-function addBanners(data, group, paint, lamps, own) {
+function* addBanners(data, group, paint, lamps, own) {
   const roads = data.roads.filter((r) => r.n && BANNER_ZONES.some((z) => z.test(r.n)));
   const items = [];
-  lamps.spots.forEach(([x, z], i) => {
+  for (const [i, [x, z]] of lamps.spots.entries()) {
+    if (!(i & 15)) yield;
     let best = null, bd = Infinity;
     for (const r of roads) {
       for (let k = 0; k + 3 < r.p.length; k += 2) {
@@ -99,10 +100,10 @@ function addBanners(data, group, paint, lamps, own) {
         if (d < bd) { bd = d; best = [r, k]; }
       }
     }
-    if (!best || bd > 2) return;
+    if (!best || bd > 2) continue;
     const [r, k] = best, dx = r.p[k + 2] - r.p[k], dz = r.p[k + 3] - r.p[k + 1];
     items.push({ i, x, z, a: Math.atan2(dx, dz), v: BANNER_ZONES.findIndex((z) => z.test(r.n)) });
-  });
+  }
   if (!items.length) return { count: 0, update() {} };
 
   const map = new THREE.CanvasTexture(bannerArt());
@@ -173,7 +174,7 @@ function addBanners(data, group, paint, lamps, own) {
   };
 }
 
-function pylonSpots(data) {
+function* pylonSpots(data) {
   const ways = data.roads.filter((r) => r.n && inCore(r.p[0], r.p[1]));
   const spines = ways.filter((r) => SPINES.test(r.n));
   const trees = data.trees;
@@ -186,6 +187,7 @@ function pylonSpots(data) {
     return true;
   };
   for (const s of spines) {
+    yield;
     for (let i = 0; i + 3 < s.p.length; i += 2) {
       const ax = s.p[i], az = s.p[i + 1], bx = s.p[i + 2], bz = s.p[i + 3], sl = Math.hypot(bx - ax, bz - az);
       if (sl < 0.5) continue;
@@ -216,6 +218,7 @@ function pylonSpots(data) {
     return { a, x: x / (a.p.length / 2), z: z / (a.p.length / 2), area: Math.abs(area) / 2 };
   }).filter((p) => p.area > 1200 && inCore(p.x, p.z)).sort((p, q) => q.area - p.area);
   for (const p of plazas) {
+    yield;
     for (let k = 0; k < 12; k++) {
       const ang = k * 2.399, r = 6 + k * 2, x = p.x + Math.cos(ang) * r, z = p.z + Math.sin(ang) * r;
       if (!pointInRing(p.a.p, x, z)) continue;
@@ -402,7 +405,7 @@ function pylonArt(data, spots, ids) {
 }
 
 /** A building-name plate in front of the main entrance of each named building in the core. */
-function idSpots(data, avoid) {
+function* idSpots(data, avoid) {
   const doors = [];
   for (const kind of ['main', 'yes']) {
     const a = data.entrances?.[kind] || [];
@@ -410,7 +413,8 @@ function idSpots(data, avoid) {
   }
   const trees = data.trees;
   const out = [], named = new Set();
-  for (const b of data.buildings) {
+  for (const [n, b] of data.buildings.entries()) {
+    if (!(n & 63)) yield;
     if (!b.n || named.has(b.n) || b.skip) continue;
     const p = b.p;
     if (!inCore(p[0], p[1])) continue;
@@ -443,14 +447,18 @@ function idSpots(data, avoid) {
 
 const tileKey = (x, z) => Math.floor(x / TILE) + '_' + Math.floor(z / TILE);
 
-function addPylons(data, group, paint, own) {
-  const spots = pylonSpots(data);
-  const ids = idSpots(data, spots);
+function* addPylons(data, group, paint, own) {
+  const spots = yield* pylonSpots(data);
+  const ids = yield* idSpots(data, spots);
+  yield;
   const tiles = new Map();
   const bucket = (k) => tiles.get(k) || tiles.set(k, { spots: [], ids: [] }).get(k);
   for (const s of spots) bucket(tileKey(s.x, s.z)).spots.push(s);
   for (const s of ids) bucket(tileKey(s.x, s.z)).ids.push(s);
-  for (const t of tiles.values()) pylonTile(data, group, paint, t.spots, t.ids, own);
+  for (const t of tiles.values()) {
+    pylonTile(data, group, paint, t.spots, t.ids, own);
+    yield;
+  }
   return spots.length + ids.length;
 }
 
@@ -553,10 +561,10 @@ function pylonTile(data, group, paint, spots, ids, own) {
 }
 
 /** Campus pole banners on the lamps of the main malls and streets, wayfinding pylons at spine crossings and big plazas, and name plates at building entrances. */
-export function addSignage({ data, group, paint, lamps }) {
+export function* signageSteps({ data, group, paint, lamps }) {
   const own = { objects: [], reserves: [], colliders: GROUP, pylons: [] };
-  const count = addPylons(data, group, paint, own);
-  const banners = addBanners(data, group, paint, lamps, own);
+  const count = yield* addPylons(data, group, paint, own);
+  const banners = yield* addBanners(data, group, paint, lamps, own);
   let fx = Infinity, fz = Infinity;
   return {
     objects: own.objects, reserves: own.reserves, colliders: GROUP, count, banners: banners.count,

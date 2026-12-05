@@ -3,7 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
 import { paintLanes } from './lanepaint.js';
-import { drapeLater, paintTiles } from './painttiles.js';
+import { drapeLater, paintTileSteps } from './painttiles.js';
 
 const TILE = 400;
 const Y = 0.125;
@@ -70,17 +70,19 @@ function junctions(roads) {
  * pedestrian mall meets a road (handed to furniture as extra items). Drawn as draped, merged meshes
  * in large tiles that show only near the player.
  */
-export function addMarkings(data, group, drape) {
+export function* markingSteps(data, group, drape) {
   const roads = data.roads.filter((r) => r.t === 'road');
   const wide = roads.filter((r) => r.w >= MIN_ROAD);
   const segs = grid(40);
-  for (const r of wide) {
+  for (const [n, r] of wide.entries()) {
+    if (!(n & 63)) yield;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const s = { r, ax: r.p[i], az: r.p[i + 1], bx: r.p[i + 2], bz: r.p[i + 3] };
       segs.add(Math.min(s.ax, s.bx), Math.min(s.az, s.bz), Math.max(s.ax, s.bx), Math.max(s.az, s.bz), s);
     }
   }
 
+  yield;
   const osm = grid(20), W = data.ctl?.walk || [];
   for (let i = 0; i + 5 < W.length; i += 6) {
     const c = { x: W[i], z: W[i + 1], ux: W[i + 2], uz: W[i + 3], w: W[i + 4], m: W[i + 5] };
@@ -96,7 +98,9 @@ export function addMarkings(data, group, drape) {
   };
   const walks = [];
   const props = [];
-  for (const p of data.roads) {
+  yield;
+  for (const [n, p] of data.roads.entries()) {
+    if (!(n & 127)) yield;
     if ((p.t !== 'path' && p.t !== 'steps') || p.w < 2.6) continue;
     for (let i = 0; i + 3 < p.p.length; i += 2) {
       const ax = p.p[i], az = p.p[i + 1], bx = p.p[i + 2], bz = p.p[i + 3];
@@ -203,6 +207,7 @@ export function addMarkings(data, group, drape) {
       B(cx, cz).poly([[cx - rx * 0.3, Y, cz - rz * 0.3], [cx + rx * 0.3, Y, cz + rz * 0.3], [cx - hx * 0.6, Y, cz - hz * 0.6]], up, WHITE);
     }
   };
+  yield;
   const S = data.ctl?.stop || [], G = data.ctl?.give || [];
   for (let i = 0; i + 4 < S.length; i += 5) {
     const r = roadAt(S[i], S[i + 1]);
@@ -220,6 +225,7 @@ export function addMarkings(data, group, drape) {
       line(ax + ux * along, az + uz * along, -ux, -uz, w, one, false);
     }
   }
+  yield;
   const quiet = grid(30);
   for (const h of holds) quiet.add(h[0] - h[2], h[1] - h[2], h[0] + h[2], h[1] + h[2], h);
   for (const w of walks) quiet.add(w.x - 4, w.z - 4, w.x + 4, w.z + 4, [w.x, w.z, w.depth / 2 + 1.5]);
@@ -229,7 +235,9 @@ export function addMarkings(data, group, drape) {
     return !hit;
   };
 
-  for (const r of wide) {
+  yield;
+  for (const [n, r] of wide.entries()) {
+    if (!(n & 15)) yield;
     const double = r.w >= 11;
     let s = 0;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
@@ -248,12 +256,14 @@ export function addMarkings(data, group, drape) {
     }
   }
 
-  paintLanes(roads, { quad, tri: (pts) => B(pts[0][0], pts[0][1]).poly(pts.map(([x, z]) => [x, Y, z]), up, WHITE), calm, white: WHITE });
+  yield;
+  yield* paintLanes(roads, { quad, tri: (pts) => B(pts[0][0], pts[0][1]).poly(pts.map(([x, z]) => [x, Y, z]), up, WHITE), calm, white: WHITE });
 
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   for (const t of tiles.values()) t.at = [[t.x, t.z]];
-  const show = paintTiles(tiles, { mat, name: 'markings', group, drape });
+  yield;
+  const show = yield* paintTileSteps(tiles, { mat, name: 'markings', group, drape });
 
   let fx = Infinity, fz = Infinity;
   let rev = -1;

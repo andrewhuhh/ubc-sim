@@ -174,7 +174,7 @@ function playground(parts, x, z, size, inside) {
  * lighting and communication masts, and play equipment on playgrounds. One merged mesh per 512 m tile, drawn while
  * one of its pieces is in range.
  */
-export function addAmenities({ data, group, paint }) {
+export function* amenitySteps({ data, group, paint }) {
   const f = data.furniture || {};
   const own = { objects: [], reserves: [], colliders: GROUP, anchors: [] };
   const tiles = new Map();
@@ -183,10 +183,13 @@ export function addAmenities({ data, group, paint }) {
     if (!tiles.has(k)) tiles.set(k, { parts: [], at: [] });
     return tiles.get(k);
   };
-  const each = (kind, fn) => {
+  function* each(kind, fn) {
     const a = f[kind] || [];
-    for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1], a[i + 2], a[i + 3]);
-  };
+    for (let i = 0; i + 3 < a.length; i += 4) {
+      yield;
+      fn(a[i], a[i + 1], a[i + 2], a[i + 3]);
+    }
+  }
   const facing = (x, z, deg) => {
     if (deg >= 0) return Math.PI - (deg * Math.PI) / 180;
     const p = nearestPath(x, z, 30);
@@ -206,7 +209,7 @@ export function addAmenities({ data, group, paint }) {
   });
   const inBuilding = (x, z) => boxes.some((b) => x > b.minx && x < b.maxx && z > b.minz && z < b.maxz && pointInRing(b.p, x, z));
 
-  each('hydrant', (x0, z0, deg) => {
+  yield* each('hydrant', (x0, z0, deg) => {
     const s = clearNear(x0, z0, 0.35, 4);
     if (!s) return;
     const [x, z] = s, t = tileAt(x, z);
@@ -214,7 +217,7 @@ export function addAmenities({ data, group, paint }) {
     t.at.push([x, z, NEAR * 0.6]);
     keep(x, z, 0.6);
   });
-  each('mobi', (x0, z0, deg, cap) => {
+  yield* each('mobi', (x0, z0, deg, cap) => {
     const s = clearNear(x0, z0, 2.2, 8);
     if (!s) return;
     const [x, z] = s, t = tileAt(x, z);
@@ -223,7 +226,7 @@ export function addAmenities({ data, group, paint }) {
     keep(x, z, Math.max(3, (Math.min(14, cap || 10) * 0.8) / 2 + 1.5));
   });
   const placed = [];
-  each('toilets', (x0, z0, deg) => {
+  yield* each('toilets', (x0, z0, deg) => {
     if (placed.some(([px, pz]) => Math.hypot(px - x0, pz - z0) < 12)) return;
     placed.push([x0, z0]);
     const s = clearNear(x0, z0, 1.9, 8);
@@ -233,7 +236,7 @@ export function addAmenities({ data, group, paint }) {
     t.at.push([x, z, NEAR]);
     keep(x, z, 2.2);
   });
-  each('mast', (x, z, deg, height) => {
+  yield* each('mast', (x, z, deg, height) => {
     if (inBuilding(x, z)) return;
     const t = tileAt(x, z);
     mast(t.parts, x, z, height || KINDS.mast.h);
@@ -241,7 +244,7 @@ export function addAmenities({ data, group, paint }) {
     t.at.push([x, z, FAR]);
     keep(x, z, height > 30 ? 3 : 1);
   });
-  each('playground', (x, z, deg, size) => {
+  yield* each('playground', (x, z, deg, size) => {
     const t = tileAt(x, z);
     for (const [px, pz, r] of playground(t.parts, x, z, size, (px, pz) => !inBuilding(px, pz))) {
       t.at.push([px, pz, NEAR]);
@@ -253,6 +256,7 @@ export function addAmenities({ data, group, paint }) {
   const meshes = [];
   for (const t of tiles.values()) {
     if (!t.parts.length) continue;
+    yield;
     const m = new THREE.Mesh(bake(t.parts), mat);
     m.name = 'amenities';
     m.receiveShadow = true;

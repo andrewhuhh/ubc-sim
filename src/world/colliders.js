@@ -20,6 +20,8 @@ export class Colliders {
     this.hit = { shape: null, nx: 0, ny: 0, nz: 0, t: 1 };
     /** While set, every query sees only this group's shapes (a residence realm's room). */
     this.scope = null;
+    /** While set to a list, new shapes go on it instead of into the grid, until release(s) (world/stream.js). */
+    this.hold = null;
   }
 
   box(x, z, hx, hz, y0, y1, f = ARCH, group = null) {
@@ -84,14 +86,10 @@ export class Colliders {
       owned(o, 'colliders', () => this.remove(group), group);
     }
     s.g = group;
-    for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
-      for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
-        const k = key(ix, iz);
-        let cell = this.cells.get(k);
-        if (!cell) this.cells.set(k, (cell = []));
-        cell.push(s);
-      }
-    }
+    if (this.hold) {
+      s.held = true;
+      this.hold.push(s);
+    } else this.cellsOf(s, true);
     if (group != null) {
       let g = this.groups.get(group);
       if (!g) this.groups.set(group, (g = []));
@@ -101,8 +99,14 @@ export class Colliders {
     return s;
   }
 
+  release(s) {
+    if (!s.held) return;
+    s.held = false;
+    if (!s.gone) this.cellsOf(s, true);
+  }
+
   move(s, x, z, ux, uz, y0, y1) {
-    this.cellsOf(s, false);
+    if (!s.held) this.cellsOf(s, false);
     const ex = Math.abs(ux) * s.hx + Math.abs(uz) * s.hz, ez = Math.abs(uz) * s.hx + Math.abs(ux) * s.hz;
     s.x = x;
     s.z = z;
@@ -114,7 +118,7 @@ export class Colliders {
     s.maxx = x + ex;
     s.minz = z - ez;
     s.maxz = z + ez;
-    this.cellsOf(s, true);
+    if (!s.held) this.cellsOf(s, true);
   }
 
   cellsOf(s, add) {
@@ -148,6 +152,7 @@ export class Colliders {
     if (!list) return;
     this.groups.delete(group);
     for (const s of list) {
+      s.gone = true;
       for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
         for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
           const k = key(ix, iz), cell = this.cells.get(k);

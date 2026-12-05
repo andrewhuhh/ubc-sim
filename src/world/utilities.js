@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
-import { paintTiles, drapeLater } from './painttiles.js';
+import { paintTileSteps, drapeLater } from './painttiles.js';
 import { TOUCH } from '../core/quality.js';
 import { KINDS, addAnchor } from './anchors.js';
 
@@ -77,7 +77,7 @@ function wire(parts, A, B) {
  * sagging wires per span, fenced gravel substations, and pad-mounted transformers, street cabinets and manhole covers
  * from furniture. One merged mesh per 512 m tile, drawn while its supports are in range.
  */
-export function addUtilities({ data, group, paint, drape }) {
+export function* utilitySteps({ data, group, paint, drape }) {
   const own = { objects: [], colliders: GROUP, anchors: [] };
   const power = data.power || {};
   const tiles = new Map();
@@ -91,13 +91,20 @@ export function addUtilities({ data, group, paint, drape }) {
     return tiles.get(k);
   };
   const f = data.furniture || {};
-  const each = (kind, fn) => { const a = f[kind] || []; for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1]); };
+  function* each(kind, fn) {
+    const a = f[kind] || [];
+    for (let i = 0; i + 3 < a.length; i += 4) {
+      if (!(i & 63)) yield;
+      fn(a[i], a[i + 1]);
+    }
+  }
   const trafos = [], towers = [];
-  each('transformer', (x, z) => trafos.push([x, z]));
-  each('tower', (x, z) => towers.push([x, z]));
+  yield* each('transformer', (x, z) => trafos.push([x, z]));
+  yield* each('tower', (x, z) => towers.push([x, z]));
   const supports = [];
 
   for (const line of power.l || []) {
+    yield;
     const p = line.p, n = p.length / 2, tops = [], reach = [];
     for (let i = 0; i < n; i++) {
       const x = p[i * 2], z = p[i * 2 + 1];
@@ -121,7 +128,7 @@ export function addUtilities({ data, group, paint, drape }) {
       T.at.push([(p[i * 2] + p[i * 2 + 2]) / 2, (p[i * 2 + 1] + p[i * 2 + 3]) / 2, Math.max(reach[i], reach[i + 1])]);
     }
   }
-  each('pole', (x, z) => {
+  yield* each('pole', (x, z) => {
     if (supports.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 2)) return;
     const T = tileAt(x, z), a = hash(x, z, 1) * Math.PI;
     own.anchors.push(pole(T.parts, x, z, Math.cos(a), Math.sin(a), false)[1]);
@@ -134,6 +141,7 @@ export function addUtilities({ data, group, paint, drape }) {
     return out;
   })()];
   for (const ring of subs) {
+    yield;
     let cx = 0, cz = 0;
     const m = ring.length / 2;
     for (let i = 0; i < ring.length; i += 2) { cx += ring[i]; cz += ring[i + 1]; }
@@ -157,21 +165,22 @@ export function addUtilities({ data, group, paint, drape }) {
     put(T.parts, new THREE.BoxGeometry(2.4, 0.3, 1.8), cx, y + 2.15, cz, hash(cx, cz, 2) * Math.PI, C.steel);
   }
 
-  for (const [x, z] of trafos) {
+  for (const [n, [x, z]] of trafos.entries()) {
+    if (!(n & 15)) yield;
     const T = tileAt(x, z), y = heightAt(x, z), yaw = hash(x, z, 3) * Math.PI;
     put(T.parts, new THREE.BoxGeometry(1.5, 1.1, 1.3), x, y + 0.55, z, yaw, C.box);
     put(T.parts, new THREE.BoxGeometry(1.7, 0.1, 1.5), x, y + 0.03, z, yaw, C.gravel);
     colliders.obb(x, z, Math.cos(yaw), -Math.sin(yaw), 0.75, 0.65, y - 0.1, y + 1.1, POST, GROUP);
     T.at.push([x, z, NEAR * 0.6]);
   }
-  each('cabinet', (x, z) => {
+  yield* each('cabinet', (x, z) => {
     const T = tileAt(x, z), y = heightAt(x, z), yaw = hash(x, z, 4) * Math.PI;
     put(T.parts, new THREE.BoxGeometry(0.9, 1.25, 0.45), x, y + 0.62, z, yaw, C.cabinet);
     put(T.parts, new THREE.BoxGeometry(0.96, 0.05, 0.5), x, y + 1.27, z, yaw, C.box);
     colliders.obb(x, z, Math.cos(yaw), -Math.sin(yaw), 0.45, 0.23, y - 0.1, y + 1.3, POST, GROUP);
     T.at.push([x, z, NEAR * 0.5]);
   });
-  each('manhole', (x, z) => {
+  yield* each('manhole', (x, z) => {
     const T = tileAt(x, z), ring = (r, y, col) => {
       const pts = [];
       for (let i = 0; i < 12; i++) pts.push([x + Math.cos((i / 12) * Math.PI * 2) * r, y, z + Math.sin((i / 12) * Math.PI * 2) * r]);
@@ -183,7 +192,8 @@ export function addUtilities({ data, group, paint, drape }) {
   });
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const show = paintTiles(tiles, { mat, name: 'utilities', group, own, drape });
+  yield;
+  const show = yield* paintTileSteps(tiles, { mat, name: 'utilities', group, own, drape });
   let fx = Infinity, fz = Infinity;
   return {
     ...own,

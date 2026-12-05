@@ -7,6 +7,7 @@ import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
 import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
+import { drain } from './stream.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -31,10 +32,16 @@ export const REAL_GAP = 15;
  * Path lamps: real OSM street lamps (furniture.lamp) first, then one every 30 m along roads at least 7 m wide, skipping
  * any within REAL_GAP of a real one. Instanced near and mid tiers, a halo, an emitter each and the baked lamp fill.
  */
-export function addLamps(data, group, paint, skip = null, extra = []) {
+export function addLamps(...args) {
+  return drain(lampSteps(...args));
+}
+
+/** addLamps as a generator that yields between units of work (world/stream.js). */
+export function* lampSteps(data, group, paint, skip = null, extra = []) {
   const CELL = 40;
   const grid = new Map();
   for (const b of data.buildings) {
+    yield;
     let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
     for (let i = 0; i < b.p.length; i += 2) {
       minx = Math.min(minx, b.p[i]); maxx = Math.max(maxx, b.p[i]);
@@ -59,6 +66,7 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const osm = spots.length;
   const nearReal = (x, z) => spots.some((s, i) => i < osm && Math.abs(s[0] - x) < REAL_GAP && Math.abs(s[1] - z) < REAL_GAP && Math.hypot(s[0] - x, s[1] - z) < REAL_GAP);
   for (const road of data.roads) {
+    yield;
     if (road.w < 7 || skip?.has(road)) continue;
     const p = road.p;
     let carry = 12, side = 1;
@@ -124,7 +132,9 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   const cells = new Map(), down = new Set();
   const make = () => new THREE.Group().add(...near.map((m) => new THREE.Mesh(m.geometry, m.material)));
-  const placed = spots.map(([x, z], i) => {
+  const placed = [];
+  for (const [i, [x, z]] of spots.entries()) {
+    yield;
     const y = heightAt(x, z), m = new THREE.Matrix4();
     const hide = () => { down.add(i); glow[i].on = 0; halo.setMatrixAt(i, m4.makeScale(0, 0, 0)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
     const show = () => { down.delete(i); glow[i].on = 1; halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
@@ -134,8 +144,8 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
     const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(i);
-    return m.compose(pos.set(x, heads[i] - 4.42, z), q, one);
-  });
+    placed.push(m.compose(pos.set(x, heads[i] - 4.42, z), q, one));
+  }
   halo.computeBoundingSphere();
   let cx = Infinity, cz = Infinity, rev = -1;
   const T = 2, R = 11;
@@ -144,7 +154,8 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const nx = Math.ceil((Math.max(...fill.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...fill.map((s) => s[1])) + R + T - z0) / T);
   const y0 = Math.min(...fill.map((s) => s[2])) - 1, span = Math.max(...fill.map((s) => s[2])) + 1 - y0;
   const sum = new Float32Array(nx * nz), sx = new Float32Array(nx * nz), sz = new Float32Array(nx * nz), sy = new Float32Array(nx * nz);
-  fill.forEach(([x, z, hy]) => {
+  for (const [x, z, hy] of fill) {
+    yield;
     for (let j = Math.floor((z - R - z0) / T); j <= Math.ceil((z + R - z0) / T); j++) {
       for (let i = Math.floor((x - R - x0) / T); i <= Math.ceil((x + R - x0) / T); i++) {
         const px = x0 + (i + 0.5) * T - x, pz = z0 + (j + 0.5) * T - z, r2 = px * px + pz * pz;
@@ -156,9 +167,10 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
         sy[k] += hy * f;
       }
     }
-  });
+  }
   const texels = new Uint8Array(nx * nz * 4).fill(128);
   for (let k = 0; k < sum.length; k++) {
+    if (!(k & 4095)) yield;
     const w = sum[k];
     if (w < 1e-3) {
       texels[k * 4] = 0;

@@ -36,7 +36,7 @@ function fromEnd(r, ahead, d) {
  * lane; bus lanes (roads[].bl) as a red lane with BUS every BUS_TEXT m; and one turn arrow per lane (roads[].tf, tb) near
  * the end it leads to. Symbols face the traffic on their side.
  */
-export function paintLanes(roads, { quad, tri, calm, white }) {
+export function* paintLanes(roads, { quad, tri, calm, white }) {
   const seg = (x, z, fx, fz, ax, ay, bx, by, stretch, hw = 0.045) => {
     const rx = -fz, rz = fx, px = x + rx * ax + fx * ay * stretch, pz = z + rz * ax + fz * ay * stretch;
     const qx = x + rx * bx + fx * by * stretch, qz = z + rz * bx + fz * by * stretch, l = Math.hypot(qx - px, qz - pz);
@@ -56,7 +56,8 @@ export function paintLanes(roads, { quad, tri, calm, white }) {
     for (const s of FRAME) seg(x, z, fx, fz, ...s, st);
     if (shared) for (const s of CHEVRONS) seg(x, z, fx, fz, ...s, st);
   };
-  for (const r of roads) {
+  for (const [ri, r] of roads.entries()) {
+    if (!(ri & 15)) yield;
     if (!r.c) continue;
     const sides = [[-1, r.c[0]], [1, r.c[1]]].filter(([, k]) => k);
     let s = 0;
@@ -83,7 +84,8 @@ export function paintLanes(roads, { quad, tri, calm, white }) {
     }
   }
 
-  for (const r of roads) {
+  for (const [ri, r] of roads.entries()) {
+    if (!(ri & 15)) yield;
     if (!r.bl) continue;
     const [n, ...lanes] = r.bl, lw = Math.min(LANE, r.w / n);
     let s = 0;
@@ -111,7 +113,8 @@ export function paintLanes(roads, { quad, tri, calm, white }) {
     }
   }
 
-  for (const r of roads) {
+  for (const [ri, r] of roads.entries()) {
+    if (!(ri & 15)) yield;
     for (const [lanes, ahead] of [[r.tf, 1], [r.tb, -1]]) {
       if (!lanes) continue;
       const n = lanes.length, lw = Math.min(LANE, (r.o ? r.w : r.w / 2) / n);

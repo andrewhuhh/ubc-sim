@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bake } from './furniture.js';
 import { chunked, chunkFile, loadChunk } from './chunks.js';
+import { drain } from './stream.js';
 
 const PREFETCH = 240, UPLOAD_MS = 2;
 
@@ -19,7 +20,12 @@ let booting = true, loading = 0;
  * With baked chunks (?baked=1) a tile's mesh is fetched once the player comes within PREFETCH m of its range and
  * added by pumpPaint, at most UPLOAD_MS a frame after the game is ready; the builder only places colliders and props.
  */
-export function paintTiles(tiles, { mat, name, group, own, drape }) {
+export function paintTiles(tiles, opts) {
+  return drain(paintTileSteps(tiles, opts));
+}
+
+/** paintTiles as a generator that yields after each tile it builds (world/stream.js). */
+export function* paintTileSteps(tiles, { mat, name, group, own, drape }) {
   const add = (e, g) => {
     const m = new THREE.Mesh(g, mat);
     m.name = name;
@@ -61,7 +67,10 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
   const list = [];
   for (const [key, t] of tiles) {
     const e = { t, m: null, at: t.at, show: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, asked: false, land };
-    if (!e.file) local(e);
+    if (!e.file) {
+      local(e);
+      yield;
+    }
     if (e.m || e.file) list.push(e);
     PAINTED.push({ name, key: String(key), e });
   }

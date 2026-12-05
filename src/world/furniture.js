@@ -5,6 +5,7 @@ import { isClear, clearNear, nearestPath } from './clear.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
+import { drain } from './stream.js';
 import { tag } from './props.js';
 
 const RANGE = 150;
@@ -241,12 +242,18 @@ function handPlaced(data, ctx, list) {
   for (const [k, n] of want) for (let j = 0; j < n && i < cands.length; j++, i++) list.push({ k, x: cands[i].x, z: cands[i].z, h: Math.atan2(nx - cands[i].x, nz - cands[i].z), n: k === 'rack' ? 10 : 0, hand: 'nest' });
 }
 
-export function addFurniture(data, group, paint, extra = []) {
+export function addFurniture(...args) {
+  return drain(furnitureSteps(...args));
+}
+
+/** addFurniture as a generator that yields between units of work (world/stream.js). */
+export function* furnitureSteps(data, group, paint, extra = []) {
   const ctx = context(data);
   const list = [];
   for (const [k, arr] of Object.entries(data.furniture || {})) {
     if (!MODELS[k]) continue;
     for (let i = 0; i + 3 < arr.length; i += 4) {
+      if (!(i & 63)) yield;
       let x = arr[i], z = arr[i + 1];
       const r = CLEAR[k] ?? 0.5, c = nearestPath(x, z);
       if (c && c.d < c.hw + r && c.d > 1e-3) {
@@ -261,7 +268,9 @@ export function addFurniture(data, group, paint, extra = []) {
       list.push({ k, x, z, h, n: arr[i + 3] });
     }
   }
+  yield;
   handPlaced(data, ctx, list);
+  yield;
   for (const it of extra) if (!ctx.inside(it.x, it.z, 0.3)) list.push(it);
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12 }));
@@ -276,6 +285,7 @@ export function addFurniture(data, group, paint, extra = []) {
   };
   let total = 0;
   for (const it of list) {
+    yield;
     const T = types[it.k], y = heightAt(it.x, it.z), c = Math.cos(it.h), s = Math.sin(it.h);
     const W = (ox, oz) => [it.x + ox * c + oz * s, it.z - ox * s + oz * c];
     const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
