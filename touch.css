@@ -94,7 +94,7 @@ body.touch #call-chip { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); righ
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
-body.touch #race-run { position: fixed; left: var(--sl); top: 42%; }
+body.touch #tracker { left: var(--sl); top: 42%; }
 body.touch .race-quit { display: none; }
 body.touch #club-hud { top: var(--st); width: min(260px, 60vw); }
 body.touch #players { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); }
