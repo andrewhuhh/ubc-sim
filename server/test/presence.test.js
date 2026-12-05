@@ -85,6 +85,19 @@ describe('presence', () => {
     pb.ws.close(1000);
   });
 
+  it('tells the recipient live when a request is cancelled', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    await a.call('POST', '/api/friends', { body: { action: 'add', code: b.code } });
+    const pb = await connect(b);
+    pb.send(['p', 'world', 1, 2, 1]);
+    await sleep(50);
+    pb.got.length = 0;
+    await a.call('POST', '/api/friends', { body: { action: 'cancel', code: b.code } });
+    await until(() => pb.got.find((m) => m[0] === 'r'));
+    expect((await b.call('GET', '/api/friends')).data.incoming).toEqual([]);
+    pb.ws.close(1000);
+  });
+
   it('delivers messages live', async () => {
     const a = await player('Ann'), b = await player('Bo');
     const pb = await connect(b);
