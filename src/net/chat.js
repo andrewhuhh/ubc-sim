@@ -1,4 +1,7 @@
 import { unlockPointer } from '../core/escape.js';
+import { bindings as K, keyHtml } from '../core/bindings.js';
+import { TOUCH } from '../core/quality.js';
+import { store } from '../core/store.js';
 import { CHAT } from './protocol.js';
 import { hasSlur } from './chatfilter.js';
 
@@ -69,7 +72,23 @@ export class Chat {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });
     net.on('leave', (peer) => this.peers.delete(peer.id));
+    if (!TOUCH && !store.get('chatcue', 0)) {
+      this.cue = document.createElement('p');
+      this.cue.id = 'chat-cue';
+      this.cue.className = 'ui-hudtext';
+      this.root.append(this.cue);
+      this.drawCue();
+      K.on(() => this.drawCue());
+    }
     this.setEnabled(enabled);
+  }
+
+  /** The first-time hint under the log: the live chat keys, until chat first opens. */
+  drawCue() {
+    if (!this.cue) return;
+    const keys = K.bound('chat').map((c) => '<kbd class="ui-key xs">' + keyHtml(c) + '</kbd>');
+    this.cue.innerHTML = keys.join(' or ') + ' to chat';
+    this.cue.hidden = !keys.length;
   }
 
   setEnabled(on) {
@@ -85,6 +104,11 @@ export class Chat {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
     this.root.classList.add('open');
+    if (this.cue) {
+      this.cue.remove();
+      this.cue = null;
+      store.set('chatcue', 1);
+    }
     unlockPointer();
     this.input.focus();
     this.log.scrollTop = this.log.scrollHeight;

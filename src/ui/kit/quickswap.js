@@ -12,10 +12,11 @@ const AIM_MAX = 120;
  * the pick, a click confirms at once, letting go of the key confirms the pick and Esc or the right button cancels.
  * A tap shorter than HOLD_MS stays a tap. The strip lays the choices in a row, moves the pick sideways and takes
  * number keys; the ring lays them clockwise from the top, picks by the pointer's direction and reads no letter or
- * number key, so it works with a modifier held.
+ * number key, so it works with a modifier held. With a `title`, a ring can open with nothing picked (`at` -1): the title
+ * shows in the middle and letting go before pointing somewhere picks nothing.
  */
 export class QuickSwap {
-  constructor({ hud, id, verb, ring = false }) {
+  constructor({ hud, id, verb, ring = false, title = '' }) {
     const el = (this.el = document.createElement('div'));
     el.id = id;
     el.className = 'quickswap' + (ring ? ' ring' : '');
@@ -23,6 +24,7 @@ export class QuickSwap {
     el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="ui-legend"><span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
     hud.append(el);
     this.ring = ring;
+    this.title = title;
     this.name = el.querySelector('.qs-name');
     this.row = el.querySelector('.qs-row');
     this.list = null;
@@ -132,13 +134,13 @@ export class QuickSwap {
   }
 
   move(d) {
-    if (d) this.select((this.i + d + this.list.length) % this.list.length);
+    if (d) this.select((Math.max(0, this.i) + d + this.list.length) % this.list.length);
   }
 
   select(i) {
     this.i = i;
     this.row.querySelectorAll('.qs-slot').forEach((s, j) => s.classList.toggle('on', j === i));
-    this.name.textContent = this.list[i].name;
+    this.name.textContent = i < 0 ? this.title : this.list[i].name;
   }
 
   close(confirm, i = this.i) {
@@ -147,6 +149,6 @@ export class QuickSwap {
     this.list = this.pick = null;
     this.el.hidden = true;
     popEsc(this.esc);
-    if (confirm) pick(list[i].id);
+    if (confirm && i >= 0) pick(list[i].id);
   }
 }

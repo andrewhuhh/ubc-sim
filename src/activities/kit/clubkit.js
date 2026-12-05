@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
+import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { colliders, ARCH } from '../../world/colliders.js';
 import { saves } from '../../net/saves.js';
@@ -215,7 +215,7 @@ export class ClubUI {
   update(dt, camera) {
     const now = performance.now();
     if (!this.count.hidden && now > this.countUntil) this.count.hidden = true;
-    if (!this.card.hidden && now > this.cardUntil) this.card.hidden = true;
+    if (!this.card.hidden && expired(this.card)) this.card.hidden = true;
     if (!this.pops.length) return;
     const W = innerWidth, H = innerHeight;
     this.pops = this.pops.filter((p) => {
