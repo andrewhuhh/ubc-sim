@@ -131,6 +131,53 @@ function* bounding(geo) {
   geo.boundingSphere = new THREE.Sphere(c, P.length ? Math.sqrt(r2) : -1);
 }
 
+/** Outlines of the union of rects [s0, s1, t0, t1], so overlapping or touching holes cut a slab as one opening (a
+ *  triangulated shape fails on overlapping holes). Each outline is [[s, t], ...]; enclosed islands are dropped. */
+export function rectUnion(rects) {
+  if (rects.length < 2) return rects.map(([a, b, c, d]) => [[a, c], [a, d], [b, d], [b, c]]);
+  const xs = [...new Set(rects.flatMap((r) => [r[0], r[1]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rects.flatMap((r) => [r[2], r[3]]))].sort((a, b) => a - b);
+  const nx = xs.length - 1, ny = ys.length - 1, full = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && cell[i * ny + j];
+  const cell = new Uint8Array(nx * ny);
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
+      cell[i * ny + j] = rects.some((r) => x > r[0] && x < r[1] && y > r[2] && y < r[3]) ? 1 : 0;
+    }
+  }
+  const next = new Map(), key = (i, j) => i * (ny + 1) + j;
+  const edge = (a, b) => (next.get(key(...a)) || next.set(key(...a), []).get(key(...a))).push(b);
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      if (!full(i, j)) continue;
+      if (!full(i, j - 1)) edge([i, j], [i + 1, j]);
+      if (!full(i + 1, j)) edge([i + 1, j], [i + 1, j + 1]);
+      if (!full(i, j + 1)) edge([i + 1, j + 1], [i, j + 1]);
+      if (!full(i - 1, j)) edge([i, j + 1], [i, j]);
+    }
+  }
+  const out = [];
+  for (const [k0, list] of next) {
+    while (list.length) {
+      const loop = [];
+      let k = k0;
+      do {
+        const at = next.get(k), [i, j] = at.pop();
+        loop.push([Math.floor(k / (ny + 1)), k % (ny + 1)]);
+        k = key(i, j);
+      } while (k !== k0 && next.get(k)?.length);
+      const pts = loop.filter((q, n) => {
+        const p0 = loop[(n + loop.length - 1) % loop.length], p1 = loop[(n + 1) % loop.length];
+        return (q[0] - p0[0]) * (p1[1] - q[1]) - (q[1] - p0[1]) * (p1[0] - q[0]) !== 0;
+      }).map(([i, j]) => [xs[i], ys[j]]);
+      let a = 0;
+      for (let n = 0; n < pts.length; n++) a += pts[n][0] * pts[(n + 1) % pts.length][1] - pts[(n + 1) % pts.length][0] * pts[n][1];
+      if (pts.length > 2 && a > 0) out.push(pts);
+    }
+  }
+  return out;
+}
+
 function ringArea(r) {
   let a = 0;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
@@ -167,7 +214,8 @@ export class Room {
     this.colors = COLORS;
     this.rand = rng(entry.seed);
     this.ring = [];
-    for (let i = 0; i < entry.b.p.length; i += 2) this.ring.push(...this.local(entry.b.p[i], entry.b.p[i + 1]));
+    const p = entry.p ?? entry.b.p;
+    for (let i = 0; i < p.length; i += 2) this.ring.push(...this.local(p[i], p[i + 1]));
     if (ringArea(this.ring) < 0) {
       const r = [];
       for (let i = this.ring.length - 2; i >= 0; i -= 2) r.push(this.ring[i], this.ring[i + 1]);
@@ -552,10 +600,9 @@ export class Room {
       const shape = new THREE.Shape();
       const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
       for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);
-      for (const h of this.holes) {
-        if (h.level !== sl.level) continue;
-        const [a, b, c, d] = h.rect, p = new THREE.Path();
-        p.moveTo(a, c); p.lineTo(a, d); p.lineTo(b, d); p.lineTo(b, c);
+      for (const loop of rectUnion(this.holes.filter((h) => h.level === sl.level).map((h) => h.rect))) {
+        const p = new THREE.Path();
+        loop.forEach(([a, c], i) => (i ? p.lineTo(a, c) : p.moveTo(a, c)));
         shape.holes.push(p);
       }
       const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(Math.PI / 2);
