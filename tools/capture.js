@@ -715,11 +715,13 @@ async function interior(spec) {
  * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
- * metres, yaw 0 facing into the room. stats: the room's average render ms over 30 frames, draw calls and triangles.
+ * metres, yaw 0 facing into the room. The room's materials are drawn once first, as the game's warm-up does, and the
+ * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
+ * ms, its average render ms over 30 frames, draw calls and triangles.
  */
 async function unit(spec) {
   const [id, view = 'door'] = spec.split('@');
-  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
+  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom, roomMaterials }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
   const P = UNIT_PLANS[id];
   if (!P) throw new Error('units: ' + Object.keys(UNIT_PLANS).join(', '));
   const [W] = P.size, K = ROOM_SCALE, w = SIZE, h = Math.round((SIZE * 10) / 16);
@@ -731,24 +733,32 @@ async function unit(spec) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
   renderer.setSize(w, h, false);
-  const scene = new THREE.Scene(), group = new THREE.Group(), look = fineRoom(P, P.wall);
+  const scene = new THREE.Scene(), group = new THREE.Group();
   scene.background = new THREE.Color('#1c1f24');
-  group.scale.setScalar(K);
-  group.add(look.group);
   const sun = new THREE.DirectionalLight('#fff4e2', 2.4);
   sun.position.set(30, 60, 20);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(2048);
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 200 });
   scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1), sun, sun.target, group);
-  look.update?.(sun.intensity);
   const [kind, arg = ''] = view.split(':'), [s = P.door[0], t = 0.45, yaw = 0, pitch = -6] = kind === 'eye' ? arg.split(',').map(Number) : [];
   const cam = new THREE.PerspectiveCamera(65, w / h, 0.05, 100);
   cam.position.set((s - W / 2) * K, 1.65, -t * K);
   cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
   const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const warm = roomMaterials().list.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
+  scene.add(...warm);
+  renderer.render(scene, cam);
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(P, P.wall), built = performance.now() - b0;
+  group.scale.setScalar(K);
+  group.add(look.group);
+  look.update(sun.intensity);
   renderer.render(scene, cam);
   sync();
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
   const t0 = performance.now();
   for (let i = 0; i < 30; i++) {
     renderer.render(scene, cam);
@@ -758,7 +768,7 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
-import { QUALITY } from '../../core/quality.js';
 
 // How a residence room looks in its realm (units.js; tools/capture.js ?unit= draws it alone). The realm is the whole
 // frame while the player is in it, so the room spends what the outdoors can't: the plan's boxes (unitplan.js) bevelled
 // and segmented, furniture given its parts (drawer fronts, wardrobe and cabinet doors, handles, heater fins, desk legs,
-// skirting), textured wood, floor, walls and fabric, a baked contact shade where surfaces meet the walls, floor and
-// ceiling, and a warm ceiling light plus the window's daylight casting soft shadows. Built on entering, every geometry,
-// material, texture, light and shadow map disposed on leaving. Room-local metres: x = s - W/2, y up, z = -t.
+// skirting), textured wood, floor, walls and fabric, a contact shade where surfaces meet the walls, floor and ceiling,
+// and a warm ceiling light and the window's daylight baked per vertex with soft shadows. No real lights and no new
+// programs on entering: the materials and textures are made once and warmed behind the loader (units.js `materials`),
+// and only the room's geometry is built on entering and disposed on leaving. Room-local metres: x = s - W/2, y up, z = -t.
 
 /** The outer walls' thickness (m), the plaques the display hooks hang on (across, high). */
 export const WALL = 0.12;
@@ -20,16 +20,15 @@ const TILE = { wood: 1.2, planks: 2.4, carpet: 0.6, wall: 2, fabric: 0.3, plain:
 /** The contact shade: the light left where a surface meets a wall, the floor or the ceiling, fading out over `span` m. */
 const SHADE = { floor: 0.5, span: 0.45 };
 /**
- * The warm ceiling light (candela, colour), hung `drop` m under the ceiling from a `shade` m fitting. The window's daylight
- * at full sun shines from `inset` m inside the pane, a quarter up it, towards the floor `reach` m in; `sun` is the sky's
- * full sun intensity.
+ * The baked lights, scaled per room by the materials: the warm ceiling light (strength, colour), `drop` m under the
+ * ceiling in a `shade` m fitting, and the window's daylight at full sun, where `sun` is the sky's full sun intensity.
  */
-const CEILING_LIGHT = { power: 9, color: '#ffd6a6', drop: 0.2, shade: 0.42 };
-const DAYLIGHT = { power: 45, color: '#e6eeff', inset: 0.6, reach: 2.4, sun: 2.4 };
+const CEILING_LIGHT = { power: 7, color: '#ffd6a6', drop: 0.2, shade: 0.42 };
+const DAYLIGHT = { power: 5, color: '#e6eeff', sun: 2.4 };
+/** The bake: shell cell size (m), the fitting's sample radius (m), and the falloff's softening (m²) near a source. */
+const BAKE = { cell: 0.2, disc: 0.3, soft: 0.6 };
 /** What the room gives off on its own, so corners the lights miss aren't black (units.js's flat look used #3a3832). */
 const GLOW = '#24221e';
-/** Shadow-map sizes for the room's lights: the cone the window throws and each face of the ceiling light's cube. */
-const SHADOW = { spot: 2048, point: 1024, radius: 5 };
 
 /** A plan box with the unit's paint, [s, t, y, w, h, d, colour, solid, part]; part names what it is (unitplan.js). */
 export function roomBoxes(P, wall = P.wall) {
@@ -137,7 +136,7 @@ function skirting(P) {
 }
 
 /** Appends geometry g (translated into place) to a bucket with colour hex and planar UVs in metres over `tile`. */
-function add(bucket, g, hex, tile, grainAlongLong) {
+function add(bucket, g, hex, tile, grainAlongLong, light = null) {
   const pos = g.attributes.position, nor = g.attributes.normal, base = bucket.pos.length / 3;
   _c.set(hex || '#ffffff');
   g.computeBoundingBox();
@@ -147,6 +146,7 @@ function add(bucket, g, hex, tile, grainAlongLong) {
     bucket.pos.push(x, y, z);
     bucket.nor.push(nor.getX(i), nor.getY(i), nor.getZ(i));
     bucket.col.push(_c.r, _c.g, _c.b);
+    bucket.bake.push(...(light ? light(x, y, z, nor.getX(i), nor.getY(i), nor.getZ(i)) : [0, 0]));
     let a, b, la, lb;
     if (nx >= ny && nx >= nz) [a, b, la, lb] = [z, y, size.z, size.y];
     else if (ny >= nz) [a, b, la, lb] = [x, z, size.x, size.z];
@@ -165,6 +165,7 @@ function geometryOf(bucket) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
+  g.setAttribute('bake', new THREE.Float32BufferAttribute(bucket.bake, 2));
   g.setIndex(bucket.idx);
   g.computeBoundingSphere();
   return g;
@@ -217,6 +218,7 @@ function textureOf(kind) {
 
 /** The contact shade, added to a paint material: indirect light (and a little direct) falls off near the room's bounds. No cloud shadows indoors. */
 const SHADE_GLSL = `{
+  reflectedLight.directDiffuse += diffuseColor.rgb * ( uWarm * vBake.x + uDay * vBake.y );
   vec3 rn = abs(normalize(vRoomN));
   float rd = 1e3;
   if (rn.x < 0.7) rd = min(rd, min(vRoomP.x + uRoom.x * 0.5, uRoom.x * 0.5 - vRoomP.x));
@@ -227,13 +229,15 @@ const SHADE_GLSL = `{
   reflectedLight.indirectSpecular *= roomShade;
   reflectedLight.directDiffuse *= mix(1.0, roomShade, 0.35);
 }`;
-function shaded(material, room) {
+/** The uniforms every room material shares: the room's size and shade span, and the baked lights' colours times strength. */
+const ROOM = { uRoom: { value: new THREE.Vector4(1, 1, 1, SHADE.span) }, uWarm: { value: new THREE.Color() }, uDay: { value: new THREE.Color() } };
+function shaded(material) {
   const base = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
-    shader.uniforms.uRoom = room;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoomP = position;\nvRoomN = normal;');
-    shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;\nuniform vec4 uRoom;').replace('#include <aomap_fragment>', SHADE_GLSL + '\n#include <aomap_fragment>');
+    Object.assign(shader.uniforms, ROOM);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bake;\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake = bake;\nvRoomP = position;\nvRoomN = normal;');
+    shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;\nuniform vec4 uRoom;\nuniform vec3 uWarm, uDay;').replace('#include <aomap_fragment>', SHADE_GLSL + '\n#include <aomap_fragment>');
   };
   material.customProgramCacheKey = () => key + '-room';
   return material;
@@ -267,103 +271,142 @@ function windowOf(P, all) {
   return best;
 }
 
+/** The boxes that shade the baked light: everything with a body but the room's own shell, glass and rugs. */
+const occluders = (all, W) => all.filter(([, , y, w, h, d, col, , part]) => col && col !== GLASS && part !== 'shell' && part !== 'floor' && part !== 'ceiling' && Math.min(w, h, d) > 0.03 && h > 0.05)
+  .map(([s, t, y, w, h, d]) => [s - W / 2 - w / 2, s - W / 2 + w / 2, y, y + h, -t - d / 2, -t + d / 2]);
+
+/** Whether the segment from (px, py, pz) to (qx, qy, qz) passes through box o ([x0, x1, y0, y1, z0, z1]). */
+function blocks(o, px, py, pz, qx, qy, qz) {
+  let lo = 0, hi = 1;
+  const p = [px, py, pz], d = [qx - px, qy - py, qz - pz];
+  for (let a = 0; a < 3; a++) {
+    const b0 = o[a * 2], b1 = o[a * 2 + 1];
+    if (Math.abs(d[a]) < 1e-9) {
+      if (p[a] < b0 || p[a] > b1) return false;
+      continue;
+    }
+    let t0 = (b0 - p[a]) / d[a], t1 = (b1 - p[a]) / d[a];
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    lo = Math.max(lo, t0);
+    hi = Math.min(hi, t1);
+    if (lo > hi) return false;
+  }
+  return true;
+}
+
+/**
+ * The room's baked light: per vertex, how much the ceiling light and the window reach it (falloff and facing; on the
+ * floor, walls and ceiling, also how much of each the furniture hides, sampled over the fitting and the pane, so the
+ * shadows come out soft). The materials scale it by uWarm and uDay, so nothing here is a real light.
+ */
+function baker(P, all, W, H, D) {
+  const [bs, bt] = P.bed, [ls, lt] = P.lamp, cx = (bs + ls + W / 2) / 3 - W / 2, cz = -(bt + lt + D / 2) / 3, cy = H - CEILING_LIGHT.drop;
+  const warm = [[cx, cy, cz], ...[0, 1, 2, 3].map((i) => [cx + Math.cos(i * 1.571) * BAKE.disc, cy, cz + Math.sin(i * 1.571) * BAKE.disc])];
+  const win = windowOf(P, all), day = [];
+  let inward = null;
+  if (win) {
+    inward = win.axis === 's' ? [win.sign, 0, 0] : [0, 0, -win.sign];
+    for (const u of [-0.25, 0.25]) for (const v of [-0.25, 0.25]) {
+      const across = u * win.across, up = win.y + v * win.h;
+      day.push(win.axis === 's' ? [win.s - W / 2 + win.sign * 0.1, up, -(win.t + across)] : [win.s - W / 2 + across, up, -(win.t + win.sign * 0.1)]);
+    }
+  }
+  const occ = occluders(all, W);
+  const reach = (x, y, z, nx, ny, nz, pts, shade, dir) => {
+    let sum = 0;
+    const ox = x + nx * 0.02, oy = y + ny * 0.02, oz = z + nz * 0.02;
+    for (const [qx, qy, qz] of pts) {
+      const dx = qx - x, dy = qy - y, dz = qz - z, d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
+      const facing = (nx * dx + ny * dy + nz * dz) / d;
+      if (facing <= 0) continue;
+      const cone = dir ? Math.max(0, -(dir[0] * dx + dir[1] * dy + dir[2] * dz) / d) : 1;
+      if (!cone) continue;
+      if (shade && occ.some((o) => blocks(o, ox, oy, oz, qx, qy, qz))) continue;
+      sum += (facing * cone) / (d2 + BAKE.soft);
+    }
+    return sum / pts.length;
+  };
+  return {
+    fixture: [cx, cz],
+    at: (x, y, z, nx, ny, nz, shade) => [reach(x, y, z, nx, ny, nz, warm, shade, null), day.length ? reach(x, y, z, nx, ny, nz, day, shade, inward) : 0],
+  };
+}
+
+/** The shell's faces cut into cells of about BAKE.cell m, so the baked light has vertices to vary over. */
+const cells = (v) => Math.max(1, Math.min(64, Math.ceil(v / BAKE.cell)));
+
+/** The room's materials, made once (units.js lists them for the loader's warm-up) and shared by every room. */
+let MATERIALS = null;
+export function roomMaterials() {
+  if (MATERIALS) return MATERIALS;
+  const kinds = {};
+  for (const [kind, [tex, o]] of Object.entries(LOOKS)) {
+    const map = tex ? textureOf(tex) : null;
+    kinds[kind] = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }));
+  }
+  const pane = new THREE.MeshStandardMaterial({ color: '#d6e6f2', roughness: 0.08, transparent: true, opacity: 0.55, emissive: DAYLIGHT.color, emissiveIntensity: 0, depthWrite: false });
+  const fixture = new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: CEILING_LIGHT.color, emissiveIntensity: 1.4 });
+  return (MATERIALS = { kinds, pane, fixture, list: [...Object.values(kinds), pane, fixture] });
+}
+
 /**
  * The fine room for plan P in wall colour `paint`: { group (room-local, under the realm's scaled group), update(sun)
- * (the sky's sun intensity: the window's daylight follows it), dispose() }.
+ * (the sky's sun intensity: the window's daylight follows it), dispose() }. Only geometry is made here: the materials
+ * are roomMaterials()'s and the light is baked, so entering compiles nothing.
  */
 export function fineRoom(P, paint) {
-  const [W, D, H] = P.size, group = new THREE.Group(), all = [...roomBoxes(P, paint), ...skirting(P)], buckets = {}, glass = [];
+  const [W, D, H] = P.size, group = new THREE.Group(), all = [...roomBoxes(P, paint), ...skirting(P)], buckets = {}, glass = [], mats = roomMaterials();
   group.name = 'room-fine';
-  const room = { value: new THREE.Vector4(W, H, D, SHADE.span) }, floorKind = boards(P.floor) ? 'planks' : 'carpet';
-  const bucketOf = (kind, cast) => (buckets[kind + (cast ? '' : ':still')] ??= { kind, cast, pos: [], nor: [], uv: [], col: [], idx: [] });
+  const floorKind = boards(P.floor) ? 'planks' : 'carpet', bake = baker(P, all, W, H, D);
+  const bucketOf = (kind) => (buckets[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });
   const draw = (b) => {
     const [s, t, y, w, h, d, col, , part] = b;
     if (!col) return;
     let kind = finishOf(b);
     if (kind === 'glass') return glass.push(b);
-    const shell = part === 'floor' || part === 'ceiling' || part === 'shell';
+    const shell = part === 'floor' || part === 'ceiling' || part === 'shell' || part === 'wall';
     if (kind === 'floor') kind = floorKind;
     if (part === 'ceiling') kind = 'ceiling';
-    const g = shell || part === 'wall' ? new THREE.BoxGeometry(w, h, d) : rounded(w, h, d, part === 'pillow' || part === 'mattress' || part === 'duvet' ? Math.min(0.08, h / 2) : BEVEL[kind] ?? 0.01);
+    const g = shell ? new THREE.BoxGeometry(w, h, d, cells(w), cells(h), cells(d)) : rounded(w, h, d, part === 'pillow' || part === 'mattress' || part === 'duvet' ? Math.min(0.08, h / 2) : BEVEL[kind] ?? 0.01);
     g.translate(s - W / 2, y + h / 2, -t);
-    add(bucketOf(kind, !shell), g, col, TILE[kind] ?? 1, kind === 'wood');
+    add(bucketOf(kind), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => bake.at(x, yy, z, nx, ny, nz, shell));
   };
   for (const b of all) {
     const more = b[8] && detail(P, b);
     if (!more?.replace) draw(b);
     for (const x of more?.add ?? []) draw(x);
   }
-  const textures = [], materials = [], meshes = [];
+  const meshes = [];
   for (const bucket of Object.values(buckets)) {
-    const [tex, o] = LOOKS[bucket.kind], map = tex && textureOf(tex);
-    if (map) textures.push(map);
-    const m = (materials.find((x) => x.userData.kind === bucket.kind) ?? shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }), room));
-    if (!materials.includes(m)) {
-      m.userData.kind = bucket.kind;
-      materials.push(m);
-    } else if (map) map.dispose();
-    const mesh = new THREE.Mesh(geometryOf(bucket), m);
-    mesh.castShadow = true;
-    mesh.receiveShadow = bucket.kind !== 'ceiling';
+    const mesh = new THREE.Mesh(geometryOf(bucket), mats.kinds[bucket.kind]);
+    mesh.castShadow = mesh.receiveShadow = true;
     meshes.push(mesh);
     group.add(mesh);
   }
-  const pane = new THREE.MeshStandardMaterial({ color: '#d6e6f2', roughness: 0.08, transparent: true, opacity: 0.55, emissive: DAYLIGHT.color, emissiveIntensity: 0, depthWrite: false });
-  materials.push(pane);
   if (glass.length) {
-    const bucket = { pos: [], nor: [], uv: [], col: [], idx: [] };
+    const bucket = { pos: [], nor: [], uv: [], col: [], bake: [], idx: [] };
     for (const [s, t, y, w, h, d] of glass) add(bucket, new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), '#ffffff', 1);
-    const mesh = new THREE.Mesh(geometryOf(bucket), pane);
+    const mesh = new THREE.Mesh(geometryOf(bucket), mats.pane);
     meshes.push(mesh);
     group.add(mesh);
   }
-
-  const shadows = !!QUALITY.shadows, lights = [];
-  const [bs, bt] = P.bed, [ls, lt] = P.lamp, cs = (bs + ls + W / 2) / 3, ct = (bt + lt + D / 2) / 3;
-  const warm = new THREE.PointLight(CEILING_LIGHT.color, CEILING_LIGHT.power, 0, 2);
-  warm.position.set(cs - W / 2, H - CEILING_LIGHT.drop, -ct);
-  lights.push(warm);
-  const fixture = new THREE.Mesh(new THREE.CylinderGeometry(CEILING_LIGHT.shade / 2, CEILING_LIGHT.shade / 2.4, 0.08, 32), new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: CEILING_LIGHT.color, emissiveIntensity: 1.4 }));
-  fixture.position.set(warm.position.x, H - 0.04, warm.position.z);
+  const [fx, fz] = bake.fixture, fixture = new THREE.Mesh(new THREE.CylinderGeometry(CEILING_LIGHT.shade / 2, CEILING_LIGHT.shade / 2.4, 0.08, 32).translate(fx, H - 0.04, fz), mats.fixture);
   meshes.push(fixture);
-  materials.push(fixture.material);
   group.add(fixture);
-  const win = windowOf(P, all);
-  let day = null;
-  if (win) {
-    day = new THREE.SpotLight(DAYLIGHT.color, 0, 0, 0.75, 0.85, 2);
-    const ax = win.axis === 's' ? [win.sign, 0] : [0, win.sign], top = win.y + win.h / 4, [i, r] = [DAYLIGHT.inset, DAYLIGHT.reach];
-    day.position.set(win.s - W / 2 + ax[0] * i, top, -(win.t + ax[1] * i));
-    day.target.position.set(win.s - W / 2 + ax[0] * r, 0, -(win.t + ax[1] * r));
-    group.add(day.target);
-    lights.push(day);
-  }
-  for (const l of lights) {
-    l.castShadow = shadows;
-    if (shadows) {
-      l.shadow.mapSize.setScalar(l.isSpotLight ? SHADOW.spot : SHADOW.point);
-      l.shadow.radius = SHADOW.radius;
-      l.shadow.bias = -0.0005;
-      l.shadow.normalBias = 0.02;
-      l.shadow.camera.near = 0.1;
-      l.shadow.camera.far = 25;
-    }
-    group.add(l);
-  }
 
   return {
     group,
+    /** Points the shared uniforms at this room (one room is drawn at a time) and lets the window follow the sun. */
     update(sun) {
       const k = Math.max(0, Math.min(1, sun / DAYLIGHT.sun));
-      if (day) day.intensity = DAYLIGHT.power * k;
-      pane.emissiveIntensity = 0.25 * k;
+      ROOM.uRoom.value.set(W, H, D, SHADE.span);
+      ROOM.uWarm.value.set(CEILING_LIGHT.color).multiplyScalar(CEILING_LIGHT.power);
+      ROOM.uDay.value.set(DAYLIGHT.color).multiplyScalar(DAYLIGHT.power * k);
+      mats.pane.emissiveIntensity = 0.25 * k;
     },
     dispose() {
       group.removeFromParent();
       for (const m of meshes) m.geometry.dispose();
-      for (const m of materials) m.dispose();
-      for (const t of textures) t.dispose();
-      for (const l of lights) l.dispose();
     },
   };
 }

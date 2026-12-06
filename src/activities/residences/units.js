@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
-import { roomBoxes, fineRoom, WALL, PLAQUE } from './roomlook.js';
+import { roomBoxes, fineRoom, roomMaterials, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { REALM_Y } from './realm.js';
@@ -85,6 +85,8 @@ export class Units {
   constructor(ctx) {
     this.ctx = ctx;
     this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
+    /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor material and the room's, textures drawn here. */
+    this.materials = [this.material, ...roomMaterials().list];
     this.fronts = new Map();
     this.room = null;
     this.held = -1;
@@ -93,7 +95,7 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      if (this.room && this.room.paint !== this.paintOf(this.room.unit)) this.paintRoom(this.room);
+      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) this.paintRoom(this.room);
       if (this.room) this.dress(this.room);
     });
     this.update(0);
@@ -144,6 +146,7 @@ export class Units {
       cg: b.cg,
       at: { x: ex, y: pl.y, z: ez, heading: pl.yaw + Math.PI },
       back: kitOf(unit),
+      build: () => this.paintRoom(b),
       live: () => this.home?.unit === unit.id && keyLive(this.home, now()),
       lapsed: 'Your lease has ended',
       close: () => this.close(),
@@ -156,7 +159,7 @@ export class Units {
     return true;
   }
 
-  /** Builds the room in its realm: its look, its colliders, the lamp and the hung finds. */
+  /** Sets the room up for its realm: the group, the lamp and the hung finds; its look and colliders come with paintRoom once the screen is black (Realm's build). */
   build(unit) {
     const pl = roomOf(unit), group = new THREE.Group(), cg = 'realm:unit:' + unit.id;
     group.name = 'realm-unit';
@@ -168,7 +171,6 @@ export class Units {
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     const lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
     const b = { unit, pl, group, hung, cg, lamp, look: null, paint: null, decor: null, glows: [] };
-    this.paintRoom(b);
     this.room = b;
     this.dress(b);
     return b;
@@ -178,7 +180,7 @@ export class Units {
   paintRoom(b) {
     const pl = b.pl, k = pl.k;
     if (b.look) {
-      b.look.dispose();
+      b.look?.dispose();
       colliders.remove(b.cg);
     }
     b.paint = this.paintOf(b.unit);
@@ -203,7 +205,7 @@ export class Units {
     b.lamp.remove();
     colliders.remove(b.cg);
     b.group.removeFromParent();
-    b.look.dispose();
+    b.look?.dispose();
     this.clearHung(b);
     this.clearDecor(b);
     this.held = -1;
@@ -331,7 +333,7 @@ export class Units {
   }
 
   update() {
-    if (this.room) return this.room.look.update(sunOf(this.ctx.scene));
+    if (this.room) return this.room.look?.update(sunOf(this.ctx.scene));
     const P = this.ctx.player.pos;
     for (const unit of UNITS) {
       const [x, z] = unit.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(unit.id);
