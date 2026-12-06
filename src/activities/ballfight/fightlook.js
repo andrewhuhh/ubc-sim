@@ -7,31 +7,31 @@ import { SKINS, skinWeights } from './fightdata.js';
 // bundle of maple leaves, packed snow, a puff of petals. FightFx bursts the season's spray where a ball lands.
 
 /** Shared by every fight ball material; update() sets the weights each frame. */
-export const LOOK = { uSkin: { value: new THREE.Vector4(0, 1, 0, 0) } };
+export const LOOK = { uFightSkin: { value: new THREE.Vector4(0, 1, 0, 0) } };
 
 const SKIN_GLSL = `
-uniform vec4 uSkin;
-varying vec3 vSkinP;
-float skHash( vec3 p ) { return fract( sin( dot( p, vec3( 12.9898, 78.233, 45.164 ) ) ) * 43758.5453 ); }
-float skNoise( vec3 p ) {
+uniform vec4 uFightSkin;
+varying vec3 vFightSkinP;
+float fsHash( vec3 p ) { return fract( sin( dot( p, vec3( 12.9898, 78.233, 45.164 ) ) ) * 43758.5453 ); }
+float fsNoise( vec3 p ) {
   vec3 i = floor( p ), f = fract( p );
   f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( mix( skHash( i ), skHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( skHash( i + vec3( 0, 1, 0 ) ), skHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-              mix( mix( skHash( i + vec3( 0, 0, 1 ) ), skHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( skHash( i + vec3( 0, 1, 1 ) ), skHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+  return mix( mix( mix( fsHash( i ), fsHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( fsHash( i + vec3( 0, 1, 0 ) ), fsHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+              mix( mix( fsHash( i + vec3( 0, 0, 1 ) ), fsHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( fsHash( i + vec3( 0, 1, 1 ) ), fsHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
 }
-vec4 skinLook( vec3 p ) {
+vec4 fightSkinLook( vec3 p ) {
   vec3 n = normalize( p );
   float a = atan( n.z, n.x ), lat = n.y;
   vec3 petal = mix( vec3( 0.96, 0.62, 0.76 ), vec3( 1.0, 0.86, 0.92 ), smoothstep( 0.3, 0.9, abs( sin( a * 5.0 + lat * 4.0 ) ) ) );
   petal = mix( petal, vec3( 0.98, 0.84, 0.3 ), smoothstep( 0.8, 0.95, lat ) );
   vec3 balloon = mix( vec3( 0.13, 0.55, 0.95 ), vec3( 0.06, 0.32, 0.7 ), smoothstep( 0.75, 0.97, lat ) );
   float vein = smoothstep( 0.04, 0.0, abs( fract( a * 1.6 + lat * 2.0 ) - 0.5 ) );
-  vec3 leaf = mix( vec3( 0.78, 0.36, 0.12 ), vec3( 0.86, 0.62, 0.16 ), skNoise( p * 22.0 ) );
-  leaf = mix( leaf, vec3( 0.5, 0.18, 0.08 ), smoothstep( 0.55, 0.75, skNoise( p * 9.0 + 3.0 ) ) );
+  vec3 leaf = mix( vec3( 0.78, 0.36, 0.12 ), vec3( 0.86, 0.62, 0.16 ), fsNoise( p * 22.0 ) );
+  leaf = mix( leaf, vec3( 0.5, 0.18, 0.08 ), smoothstep( 0.55, 0.75, fsNoise( p * 9.0 + 3.0 ) ) );
   leaf = mix( leaf, leaf * 0.7, vein );
-  vec3 snow = vec3( 0.93, 0.96, 1.0 ) * ( 0.9 + 0.1 * skNoise( p * 40.0 ) );
-  vec3 col = petal * uSkin.x + balloon * uSkin.y + leaf * uSkin.z + snow * uSkin.w;
-  float rough = 0.7 * uSkin.x + 0.12 * uSkin.y + 0.75 * uSkin.z + 0.95 * uSkin.w;
+  vec3 snow = vec3( 0.93, 0.96, 1.0 ) * ( 0.9 + 0.1 * fsNoise( p * 40.0 ) );
+  vec3 col = petal * uFightSkin.x + balloon * uFightSkin.y + leaf * uFightSkin.z + snow * uFightSkin.w;
+  float rough = 0.7 * uFightSkin.x + 0.12 * uFightSkin.y + 0.75 * uFightSkin.z + 0.95 * uFightSkin.w;
   return vec4( col, rough );
 }
 `;
@@ -43,12 +43,12 @@ export function skinMaterial(mat) {
     base?.(shader, renderer);
     Object.assign(shader.uniforms, LOOK);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSkinP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkinP = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFightSkinP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFightSkinP = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SKIN_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 skin = skinLook( vSkinP );\ndiffuseColor.rgb *= skin.rgb;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = skin.a;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 fightSkin = fightSkinLook( vFightSkinP );\ndiffuseColor.rgb *= fightSkin.rgb;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fightSkin.a;');
   };
   const key = mat.customProgramCacheKey.call(mat);
   mat.customProgramCacheKey = () => key + '-fightskin';
@@ -125,6 +125,6 @@ export class FightFx {
 /** Weights and the dominant skin at year position y, for the frame. */
 export function lookAt(y) {
   const w = skinWeights(y);
-  LOOK.uSkin.value.set(w[0], w[1], w[2], w[3]);
+  LOOK.uFightSkin.value.set(w[0], w[1], w[2], w[3]);
   return { weights: w, skin: SKINS[w.indexOf(Math.max(...w))] };
 }
