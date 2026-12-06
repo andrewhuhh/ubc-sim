@@ -66,10 +66,11 @@ const D = {
   berton: { park: [864.9, 491.9, 871.7, 506.8], dwell: 180 },
 };
 
-/** The 99 B-Line stand at the west end of University Boulevard: buses turn at the end of the road and load on the way out. */
+/** The 99 B-Line stand at the west end of University Boulevard: buses turn at the end of the road and load on the way out, and the route board's UBC Exchange stop (world/busstops.js) stands beside it at `stand`. */
 export const HUB = {
   stop: 'UBC Exchange',
   hold: [-305, -598],
+  stand: [-300, -585],
   route: [{ at: [-342.5, -596.3], r: 0, back: true }],
 };
 

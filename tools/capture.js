@@ -130,6 +130,27 @@ const UI = {
   },
   /** A course's starting grid (arg: course id, grandloop by default) from data alone: top-down, world x right and z down, for 1, 2, 6 and 12 entrants; the start line in white, the heading to the first checkpoint in gold, each slot as its racer's footprint. */
   /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
+  /** The bus route board at UBC Exchange with the 99 at the stand and three found stops; arg 'veil' shows the ride veil to one of them instead. */
+  async busboard(arg) {
+    localStorage.clear();
+    const { BusStops } = await import('../src/world/busstops.js');
+    const at = (name, x, z) => ({ name, ref: '', x, z, arrive: { x, z, heading: 0 } });
+    const b = Object.assign(Object.create(BusStops.prototype), {
+      list: [at('UBC Exchange', -300, -585), at('Lower Mall at University Blvd', -841.5, -294.7), at('Agronomy Rd at West Mall', -611.2, 0.3), at('East Mall at Eagles Dr', 6, 271.5)],
+      ctx: { next: (x) => (x === -300 ? { line: '99 B-Line', wait: 0 } : null), sound: {}, arrive() {}, resume() {} },
+      esc: () => {},
+    });
+    b.found = new Set(b.list.map((s) => s.name));
+    b.near = b.list[0];
+    b.buildUi();
+    b.veil = Object.assign(document.createElement('div'), { id: 'bus-veil', hidden: true });
+    document.body.append(b.veil);
+    if (arg === 'veil') {
+      b.ride(b.list[1], '99 B-Line');
+      await new Promise((r) => setTimeout(r, 700));
+    } else b.show();
+    await frames(4);
+  },
   async charge() {
     const { ChargeRing } = await import('../src/activities/sports/chargering.js');
     stage.style.cssText = 'display:flex;flex-wrap:wrap;width:720px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';

@@ -5,7 +5,7 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { haidaPole } from './haida.js';
 import { libraryMaterial } from '../buildings/materials.js';
 
-export const ART_TYPES = new Set(['sculpture', 'statue', 'installation', 'artwork', 'totem_pole', 'attraction', 'monument', 'plaque', 'stone', 'bust']);
+const ART_TYPES = new Set(['sculpture', 'statue', 'installation', 'artwork', 'totem_pole', 'attraction', 'monument', 'plaque', 'stone', 'bust']);
 const BOAT = [-930, -950.5];
 const LIFT = 0.12, INLAY = 0.125;
 const CEDAR = '#8a5a3c', GREY_CEDAR = '#8d877c', BLACK = '#1d1e20', RED = '#a8322a', WHITE = '#ece6d8', TEAL = '#2f7a74', YELLOW = '#d9a62b';

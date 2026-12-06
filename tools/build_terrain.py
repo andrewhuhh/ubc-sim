@@ -22,7 +22,7 @@ from scipy import ndimage
 from shapely import contains_xy, distance, points
 from shapely.geometry import Polygon, box
 
-from build_campus_data import DISTRICT, DISTRICTS, KX, KZ, LAT0, LON0
+from build_campus_data import KX, KZ, LAT0, LON0
 
 ROOT = Path(__file__).resolve().parent.parent
 DTM = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-2m/2_3-mosaic-2m-dtm.tif"
@@ -102,8 +102,8 @@ def encode(values):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dtm", default=DTM, help="path or URL of the DTM GeoTIFF")
-    ap.add_argument("--campus", default=str(ROOT / "data" / DISTRICTS[DISTRICT]["data"]))
-    ap.add_argument("--output", default=str(ROOT / "data" / ("terrain.bin" if DISTRICT == "ubc" else DISTRICT + "-terrain.bin")))
+    ap.add_argument("--campus", default=str(ROOT / "data" / "campus.json"))
+    ap.add_argument("--output", default=str(ROOT / "data" / "terrain.bin"))
     args = ap.parse_args()
 
     campus = json.loads(Path(args.campus).read_text())

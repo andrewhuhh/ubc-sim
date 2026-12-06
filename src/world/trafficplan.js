@@ -18,7 +18,7 @@ function hash(...v) {
 }
 
 /** The drivable road graph: nodes where OSM ways meet, OSM one-ways (else rings anticlockwise and divided carriageways), lanes and limits. */
-export function roadGraph(roads) {
+function roadGraph(roads) {
   const nodes = [], index = new Map(), segs = [];
   const node = (x, z) => {
     const k = Math.round(x * 10) + ',' + Math.round(z * 10);

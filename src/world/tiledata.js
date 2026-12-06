@@ -1,7 +1,7 @@
 export const TILE = 512;
 
-/** Each district's source data, which tools/bake-world.mjs cuts into data/world/<district>/: the only form the client loads. */
-export const SOURCES = { ubc: { campus: 'data/campus.json', lots: 'data/lots.json' }, downtown: { campus: 'data/downtown.json' } };
+/** The source data tools/bake-world.mjs cuts into data/world/ubc/: the only form the client loads. */
+export const SOURCES = { ubc: { campus: 'data/campus.json', lots: 'data/lots.json' } };
 
 const TILED = {
   campus: ['buildings', 'areas', 'roads', 'trees', 'pois', 'shops', 'veg.hedges'],

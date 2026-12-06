@@ -1,6 +1,6 @@
 // Isolated captures (docs/DEVELOPMENT.md, Testing): renders one UI component or model through tools/capture.html in
 // headless Chromium under software GL and writes a PNG, in seconds. Fails when the page requests the world build,
-// campus or district data, terrain or baked world tiles, so a capture can never turn into a full-map load.
+// campus data, terrain or baked world tiles, so a capture can never turn into a full-map load.
 // node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--dpr 1] [--size 512] [--examples]
 //   target: ui=<name>[&arg=...] or model=<kind>:<id>, e.g. ui=inventory, model=piece:tidewater.hoodie.solid.kelp,
 //   model=item:catch:coho, model=prop:ubcsign. --examples captures the documented examples. Needs: npx playwright install chromium
@@ -12,8 +12,8 @@ import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const EXAMPLES = ['ui=inventory', 'model=piece:tidewater.hoodie.solid.kelp', 'model=item:catch:coho', 'model=prop:ubcsign'];
-/** What a capture must never load: the world build and the entry point, campus/district data, terrain, baked world tiles. */
-export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|downtown|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
+/** What a capture must never load: the world build and the entry point, campus data, terrain, baked world tiles. */
+export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 
 const args = process.argv.slice(2);

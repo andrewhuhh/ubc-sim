@@ -10,13 +10,17 @@ on:
 jobs:
   boot:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'd3d11')
-    name: boot (d3d11, ${{ matrix.build }})
+    name: boot (d3d11, ${{ matrix.build }}, graphite ${{ matrix.graphite }})
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         build: [base, head]
+        graphite: [default]
+        include:
+          - build: head
+            graphite: 'off'
     env:
       WRANGLER_SEND_METRICS: 'false'
     defaults:
@@ -49,11 +53,11 @@ jobs:
           PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
           cp ../head/tools/boot-test.mjs tools/boot-test-head.mjs
-          node tools/boot-test-head.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality high --timeout 900
+          node tools/boot-test-head.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality high --timeout 900 ${{ matrix.graphite == 'off' && '--flags --disable-features=SkiaGraphite' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: boot-d3d11-${{ matrix.build }}
+          name: boot-d3d11-${{ matrix.build }}-${{ matrix.graphite }}
           path: |
             app/boot-test/
             app/wrangler.log

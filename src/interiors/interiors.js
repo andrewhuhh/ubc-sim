@@ -10,7 +10,7 @@ import { Room, SLAB, DOOR, COLORS } from './room.js';
 import { inRing } from './clip.js';
 import './index.js';
 
-export const INTERIORS = true;
+const INTERIORS = true;
 
 const OPEN_R = 40;
 const CLOSE_R = 52;
@@ -113,7 +113,7 @@ function digMaterial(m) {
 }
 
 /** Let a paint material be holed by open interiors' doors (the shell, storefront glass and frames in front of a door). */
-export function cutMaterial(m) {
+function cutMaterial(m) {
   const key = m.customProgramCacheKey();
   if (cut.has(m) || !key.startsWith('paint')) return m;
   if (m.defines?.PAINT_GROUND !== undefined) return digMaterial(m);

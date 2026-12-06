@@ -9,7 +9,6 @@ import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
 import { VENUES_OPEN } from '../../activities/venues/venuedata.js';
-import { districtOpen } from '../../core/district.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { saves } from '../../net/saves.js';
 import { netWorth } from '../../net/worth.js';
@@ -32,7 +31,7 @@ const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'num
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
 const hand = (cls) => kitHand('nb-hand ' + cls);
-const acts = (S) => ACTIVITIES.filter((a) => (!a.interiors || VENUES_OPEN) && (!a.downtown || districtOpen('downtown')) && (!a.ballfight || BALLFIGHT_OPEN) && (!a.shown || (S && a.shown(S))));
+const acts = (S) => ACTIVITIES.filter((a) => (!a.interiors || VENUES_OPEN) && (!a.ballfight || BALLFIGHT_OPEN) && (!a.shown || (S && a.shown(S))));
 
 function load() {
   const v = saves.get('handbook', null), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
@@ -53,14 +52,13 @@ function load() {
 }
 
 export class Notebook {
-  constructor({ player, bike, sound, close, name, look, ubc, photo }) {
+  constructor({ player, bike, sound, close, name, look, photo }) {
     this.P = player;
     this.look = look;
     this.bike = bike;
     this.sound = sound;
     this.close = close;
     this.name = name;
-    this.ubc = ubc;
     this.photo = photo;
     this.develop = [];
     this.data = load();
@@ -146,7 +144,7 @@ export class Notebook {
     else if (P.swimming) stat('swim.m', step);
     if (!P.grounded && !P.swimming && !D) best('air.top', P.air || 0);
     this.scanAt -= dt;
-    if (this.scanAt <= 0 && this.ubc) {
+    if (this.scanAt <= 0) {
       this.scanAt = 0.5;
       for (const a of acts(this.S)) {
         if (!a.at || this.data.found[a.id]) continue;

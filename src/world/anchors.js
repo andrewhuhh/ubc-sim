@@ -6,7 +6,7 @@
 
 import { currentOwner, owned } from './owner.js';
 
-export const MIN_TOP = 6;
+const MIN_TOP = 6;
 const LIFT = 0.15;
 
 export const KINDS = {

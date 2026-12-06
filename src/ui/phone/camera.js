@@ -185,7 +185,7 @@ export class PhoneCamera {
     const big = scaled(src, Math.min(MAX_W, src.width));
     const thumb = scaled(big, THUMB_W).toDataURL('image/jpeg', 0.8);
     const where = this.ctx.where(), site = this.ctx.site();
-    big.toBlob((blob) => blob && this.save({ blob, thumb, w: big.width, h: big.height, at: Date.now(), where: where.name, x: Math.round(where.x), z: Math.round(where.z), district: where.district }, site), 'image/jpeg', 0.88);
+    big.toBlob((blob) => blob && this.save({ blob, thumb, w: big.width, h: big.height, at: Date.now(), where: where.name, x: Math.round(where.x), z: Math.round(where.z) }, site), 'image/jpeg', 0.88);
   }
 
   async save(rec, site) {

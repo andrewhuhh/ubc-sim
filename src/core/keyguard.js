@@ -8,7 +8,7 @@ const LOCKED = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => 'Key' + c).concat([.
 const typing = (e) => !!e.target?.closest?.('input, textarea, select, [contenteditable="true"]');
 const browser = (e) => e.code === 'KeyR' || e.code === 'F5' || (e.shiftKey && ['KeyI', 'KeyJ', 'KeyC'].includes(e.code));
 
-/** Lets the next navigation through without the leave-site prompt: a reload for an update, a trip to another district. */
+/** Lets the next navigation through without the leave-site prompt: a reload for an update, a graphics change or a sign-out. */
 export function allowLeave() {
   leaving = true;
 }

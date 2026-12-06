@@ -239,15 +239,6 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'bus', name: 'The 99 B-Line', sketch: 'bus', downtown: true, where: 'UBC Exchange to Granville Station and back.',
-    rumour: 'The 99 goes downtown from the bus loop.', did: (S) => n(S, 'bus.ride') > 0,
-    bests: () => [],
-    stamps: [
-      { id: 'bus1', label: 'Ride the 99', got: (S) => n(S, 'bus.ride') >= 1 },
-      { id: 'bus10', label: '10 rides', got: (S) => n(S, 'bus.ride') >= 10 },
-    ],
-  },
-  {
     id: 'swim', name: 'Swimming', sketch: 'swim', where: 'English Bay, Spanish Banks, Wreck Beach. It is cold.',
     rumour: 'The ocean is right there. It is probably freezing.', did: (S) => n(S, 'swim.m') > 10,
     bests: (S) => [n(S, 'swim.m') >= 100 && ['Swum', km(n(S, 'swim.m'))]],

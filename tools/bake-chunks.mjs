@@ -16,8 +16,8 @@ import { gzipSync } from 'node:zlib';
 const CHECK = process.argv.includes('--check'), TIER = process.env.BAKE_TIER;
 if (!TIER) {
   const { TIERS, PRESETS } = await import('../src/core/quality.js');
-  const { DISTRICTS } = await import('../src/core/district.js');
-  const dir = path.join(ROOT, DISTRICTS.ubc.world), t0 = Date.now();
+  const { district } = await import('../src/core/district.js');
+  const dir = path.join(ROOT, district.world), t0 = Date.now();
   fs.rmSync(path.join(dir, 'c'), { recursive: true, force: true });
   const index = { v: 1, tiers: {} };
   for (const tier of TIERS) {
@@ -42,14 +42,14 @@ const { buildWorld } = await import('../src/world/world.js');
 const { PAINTED } = await import('../src/world/painttiles.js');
 const { GROUND } = await import('../src/world/bakedground.js');
 const { encodeChunk, decodeChunk } = await import('../src/world/chunkcodec.js');
-const { DISTRICTS } = await import('../src/core/district.js');
+const { district: d } = await import('../src/core/district.js');
 const { SOURCES } = await import('../src/world/tiledata.js');
 await MeshoptEncoder.ready;
 
 const caps = { maxTextureSize: 4096, isWebGL2: true, getMaxAnisotropy: () => 4, getMaxPrecision: () => 'highp', maxSamples: 4 };
 const renderer = new Proxy({ capabilities: caps, extensions: { has: () => false, get: () => null }, info: { programs: [] }, getRenderTarget: () => null, getClearColor: (c) => c, getClearAlpha: () => 1, getPixelRatio: () => 1, getSize: (v) => v.set(1280, 720) }, { get: (t, k) => (k in t ? t[k] : () => {}) });
 
-const t0 = Date.now(), d = DISTRICTS.ubc;
+const t0 = Date.now();
 await loadTerrain(d.terrain);
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.campus), 'utf8'));
 data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.lots), 'utf8'));
