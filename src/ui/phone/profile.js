@@ -1,6 +1,7 @@
 // A player's profile, the one place every player action lives: opened by E on a player in the world and from a row in
 // Nearby or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
-// track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player),
+// track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player)
+// and Stats (ui/phone/profilestats.js, from the same answer),
 // a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
 // Other systems add buttons to the action row with addAction. Your own profile (show({ self: true })) uses the same
 // layout: your portrait, name, friend code, your records and links to the apps that change them, and its pencil edits
@@ -25,6 +26,7 @@ import { CARD, TINTS, TINT, tintOpen, cleanBio, rareCatch, showcaseFrom, pickOf 
 import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, ITEMS, clothesTile, itemTile } from '../inventory/tiledata.js';
+import { statsSection } from './profilestats.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const CHIPS = [100, 500, 2000, 10000];
@@ -148,7 +150,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       c?.flip > 0 ? ['Best coin flip', '+' + money(c.flip)] : null,
       ...played(c),
     ].filter((r) => r && r[0]);
-    return head(self) + recList(recs);
+    return head(self) + recList(recs) + statsSection(c?.stats);
   };
   const draw = () => {
     if (!who) return;
@@ -185,7 +187,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       friend && card.flip > 0 ? ['Best coin flip', '+' + money(card.flip)] : null,
       ...played(card),
     ].filter((r) => r && r[0]);
-    const records = recList(recs);
+    const records = recList(recs) + statsSection(card?.stats);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
       (friend ? btn('remove', 'Remove', ' ghost') : '') + (mod.can(code) ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true }) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
     const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
