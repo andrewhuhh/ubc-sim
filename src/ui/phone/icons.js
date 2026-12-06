@@ -15,4 +15,5 @@ export const ICONS = {
   look: icon('shirt'),
   party: icon('party-popper'),
   bank: icon('wallet'),
+  me: icon('circle-user'),
 };

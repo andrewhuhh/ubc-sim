@@ -1,10 +1,10 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
-// track (an arrow on screen) and find on the map. A name opens the player's profile.
+// track (an arrow on screen) and find on the map. A name opens the player's profile; your own row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
-import { requestedBtn, confirmCancel } from './people.js';
+import { requestedBtn, confirmCancel, selfRow } from './people.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
@@ -27,8 +27,10 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
   };
   const draw = () => {
     if (!social.ready) {
-      const next = '<p class="ui-empty">Friends need a connection.</p>';
-      if (next !== html) el.innerHTML = html = next;
+      const next = selfRow(me()) + '<p class="ui-empty">Friends need a connection.</p>';
+      if (next === html) return;
+      el.innerHTML = html = next;
+      paintFaces(el);
       return;
     }
     const person = (f, acts, sub, cls = '') => '<li class="ui-row' + cls + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + sub + '</small></span><span class="fr-acts">' + acts + '</span></li>';
@@ -38,7 +40,7 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
       const acts = (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
       return '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
-    const next =
+    const next = selfRow(me()) +
       (social.incoming.length ? '<h3 class="ui-h">Requests</h3><ul class="ui-group fr-list">' + social.incoming.map((f) => person(f, btn('accept', f.code, 'Accept') + btn('decline', f.code, 'Decline', ' ghost'), 'wants to be friends')).join('') + '</ul>' : '') +
       '<h3 class="ui-h">Friends · ' + friends.filter((f) => social.online.has(f.code)).length + ' online</h3>' +
       (friends.length ? '<ul class="ui-group fr-list">' + friends.map(friendRow).join('') + '</ul>' : '<p class="ui-empty">Add players from Near me, or by their code.</p>') +
