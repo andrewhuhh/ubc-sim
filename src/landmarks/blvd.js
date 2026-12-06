@@ -139,7 +139,9 @@ function lifeBuilding(b, solid, glass, y, conc) {
   const G = 4.2, E = 8.0, T = 9.4;
   const band = ring(b, 0), eave = ring(b, 2.8), top = ring(b, 1.7), roof = ring(b, 0.9);
   skirt(conc, ring(b, 0.9), band, foot, y + G, CONC, 0.9, CONC_R);
-  prism(conc, ring(b, 0.35), y + G - 0.3, y + G + 0.3, CONC_D);
+  const lip = ring(b, 0.35);
+  skirt(conc, lip, lip, y + G - 0.3, y + G + 0.3, CONC_D);
+  ledge(conc, band, lip, y + G + 0.3, CONC_D);
   skirt(glass, band, band, y + G + 0.3, y + E, BRONZE);
   fins(solid, band, y + G + 0.3, y + E, 2.6, 0.12, 0.14, MULL);
   ledge(solid, band, eave, y + E, SOFFIT, DOWN);
