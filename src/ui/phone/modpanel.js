@@ -1,8 +1,8 @@
 // The Mod app, on the home screen only for staff (account.role): the report queue (open chat reports grouped by player,
-// with their lines and the moderation buttons the role allows, then Resolve or Dismiss), active bans, mutes and
+// with the reasons given, the reporters' notes, their lines and the moderation buttons the role allows, then Resolve or Dismiss), active bans, mutes and
 // timeouts with Lift, recent autoban actions with Reverse and Confirm, and the audit log. Each tab shows only for a
 // role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js).
-import { STAFF, staffCan } from '../../net/protocol.js';
+import { STAFF, REPORT, staffCan } from '../../net/protocol.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
@@ -53,6 +53,8 @@ export function modPanelApp({ toast }) {
     '<div class="mp-top"><span class="mp-who">' + who(p.name, p.code, p.role) + '</span><small>' + ago(p.last) + '</small></div>' +
     '<small>' + p.reports + (p.reports === 1 ? ' report' : ' reports') + ' · ' + p.reporters + (p.reporters === 1 ? ' reporter' : ' reporters') +
     (p.banned ? ' · banned, ' + left(p.banned) : '') + (p.muted ? ' · muted, ' + left(p.muted) : '') + '</small>' +
+    (p.reasons?.length ? '<small class="mp-why">' + p.reasons.map(([r, n]) => esc(REPORT.reasons[r] || r) + (n > 1 ? ' ×' + n : '')).join(', ') + '</small>' : '') +
+    (p.notes?.length ? '<ul class="mp-lines mp-notes">' + p.notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
     (p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
     '<div class="mp-acts">' + (mod.can(p.code) ? mod.buttons(p.code, btn) : '') +
     (staffCan(account.role, 'resolve') ? btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') : '') + '</div></li>';

@@ -75,7 +75,7 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
         if (!b || !code) return;
         const act = b.dataset.act;
         b.disabled = true;
-        await safetyAct(act, code, { safety, social, toast });
+        await safetyAct(act, code, { safety, social, toast, name });
         b.disabled = false;
         if (act === 'block' && social.relation(code) === 'blocked') back();
       });

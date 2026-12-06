@@ -36,6 +36,29 @@ const UI = {
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
+  /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
+  async report(arg) {
+    const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    let root = document;
+    if (arg === 'menu') {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="src/ui/chatmenu.css">');
+      root = document.createElement('div');
+      root.className = 'ui-pop chat-menu';
+      root.style.left = root.style.top = '24px';
+      root.dataset.side = 'bottom';
+      root.style.setProperty('--x', '40px');
+      root.innerHTML = '<b class="cm-name">Report Koerner Ghost</b>' + reportForm() + '<div class="cm-row"><button type="button" class="ui-btn sm ghost">Cancel</button><button type="button" class="ui-btn sm primary">Send</button></div>';
+      document.body.append(root);
+    } else reportDialog('Koerner Ghost');
+    pickReason(root, root.querySelector('[data-reason="harassment"]'));
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
   /** The phone open on Nearby (no arg, a busy room), your profile (me), its editor (edit), a stranger's (other) or a friend's (friend), Friends (friends) or the home screen (home), with stand-in players. A profile arg ending .stats scrolls to its Stats. */
   async phone(arg) {
     localStorage.clear();

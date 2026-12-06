@@ -308,7 +308,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         }
         b.disabled = true;
         if (mod.can(code) && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent, b.dataset.role))) return redraw();
-        if (!(await safetyAct(act, code, { safety, social, toast }))) {
+        if (!(await safetyAct(act, code, { safety, social, toast, name: el.querySelector('.pf-name')?.textContent }))) {
           const err = await social.act(act, code);
           if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
         }
