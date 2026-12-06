@@ -343,6 +343,10 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   for (const m of materials) {
     const only = m.userData.instanced;
     if (!drawable(m)) continue;
+    if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial) {
+      extra.add(m.isSpriteMaterial ? new THREE.Sprite(m) : m.isPointsMaterial ? new THREE.Points(stand, m) : new THREE.LineSegments(stand, m));
+      continue;
+    }
     for (const tint of [false, true]) {
       if (only === 'color' && !tint) continue;
       const one = new THREE.InstancedMesh(stand, m, 1);
@@ -401,7 +405,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     try {
       renderer.render(scene, camera);
     } catch (e) {
-      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + [...new Set(slice.objects.filter((o) => o.parent === extra).map((o) => o.material.type + ':' + Object.entries(renderer.properties.get(o.material).uniforms ?? { compiled: 0 }).filter(([, x]) => x?.value === undefined).map(([k]) => k).join('+')))].slice(0, 8).join(', '));
+      console.warn('[warm] a warm-up draw failed (' + slice.kind + '): ' + e.message);
     }
     for (const [o, material, count, color] of kept) {
       o.layers.mask = 0;
