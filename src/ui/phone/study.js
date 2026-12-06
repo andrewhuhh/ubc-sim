@@ -13,7 +13,7 @@ export function studyApp({ study, close }) {
       '<p class="ph-study-msg"' + (msg ? '' : ' hidden') + '>' + msg + '</p></div>';
   };
   return {
-    id: 'study', name: 'Study', icon: ICONS.study, color: '#2f7d5b',
+    id: 'study', name: 'Study', icon: ICONS.study,
     render(root) {
       el = root;
       render();

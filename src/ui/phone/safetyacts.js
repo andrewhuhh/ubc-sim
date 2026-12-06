@@ -1,4 +1,4 @@
-// Mute, Report and Block for another player, shared by Near me, Friends and Messages. Mute lasts the session and
+// Mute, Report and Block for another player, shared by Nearby, Friends and Messages. Mute lasts the session and
 // hides their room chat, bubbles and emotes; Report sends their last room lines and your messages with them; Block
 // also mutes.
 const REPORT_ERRORS = { rate_limited: 'Too many reports. Try later.', not_found: "Couldn't find that player." };
