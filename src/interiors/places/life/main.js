@@ -155,7 +155,8 @@ export function mainLevel(room, shops) {
   // West passage: the sunken conversation pit (two steps down, oak benches on concrete risers, the glitch carpet, coloured
   // dome pendants) facing the west door, with the "how's your day going?" string wall along its raised south walkway.
   room.label(M, WEST, 'West passage');
-  room.hole(M, PIT);
+  room.hole(M, [PIT[0] + 0.6, PIT[1] - 0.6, PIT[2] + 0.6, PIT[3]]);
+  room.hole(M, [PIT[1] - 0.6, PIT[1], PIT[3] - 2.2, PIT[3]]);
   room.slab('pit', PIT, { color: '#3e6fa8', under: C.waffle, y: y - 0.38 });
   room.label(M, PIT, 'Conversation Pit');
   for (const [s0, s1, t0, t1] of [[PIT[0], PIT[1], PIT[2], PIT[2] + 0.6], [PIT[0], PIT[0] + 0.6, PIT[2], PIT[3]], [PIT[1] - 0.6, PIT[1], PIT[2], PIT[3] - 2.2]]) {
@@ -165,7 +166,7 @@ export function mainLevel(room, shops) {
   for (let k = 0; k < 2; k++) room.box(PIT[1] - 1.1, PIT[3] - 1.1, y - 0.38 + k * 0.19, 1.4, 0.19 * (2 - k), 2.2, C.rawConcrete);
   room.ramps.push({ rect: [PIT[1] - 1.8, PIT[1] - 0.4, PIT[3] - 2.2, PIT[3]], y0: y - 0.38, y1: y, dir: '+s' });
   for (let k = 0; k < 10; k++) bake(room, 'pouf', -28.6 + (k % 5) * 1.6, 3.2 + Math.floor(k / 5) * 3.6, M, { y: -0.38, color: [C.teal, C.lime][k % 2] });
-  room.cyl(-25.5, 5.0, y - 0.38, 0.6, 0.4, '#8d949b', { seg: 16 });
+  room.cyl(-25.5, 5.0, y - 0.38, 0.6, 0.4, '#8d949b', { seg: 16, solid: true });
   for (let k = 0; k < 9; k++) {
     const s = -27.5 + (k % 3) * 1.2, t = 4.0 + Math.floor(k / 3) * 1.2;
     room.cyl(s, t, y + h - 0.9, 0.22, 0.18, k % 3 === 2 ? C.lime : '#f2d23a');
