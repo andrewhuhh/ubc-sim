@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAINTBALL_OPEN } from '../../src/core/flags.js';
 import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
@@ -149,21 +148,10 @@ describe('POST /api/econ', () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE kind = 'econ' AND account_id = ?").bind(accountId).first('n')).toBeGreaterThan(0);
   });
 
-  it.skipIf(!PAINTBALL_OPEN)('refuses a forged paintball bounty: player knockouts are server-only and student ones are capped', async () => {
+  it('refuses the retired paintball bounties: ball fights pay nothing', async () => {
     const c = await signedIn();
-    const r = await send(c, [{ t: 'earn', src: 'pvp', c: PAYOUTS.pvp.max }, { t: 'earn', src: 'paintball', c: 5000 }]);
-    expect(r.data.results[0]).toMatchObject({ ok: false, err: 'server_only' });
-    expect(r.data.results[1]).toMatchObject({ ok: true, c: PAYOUTS.paintball.max, clipped: true });
-    expect(await wallet(c)).toEqual({ cents: PAYOUTS.paintball.max, owned: [] });
-    const odd = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'econ' AND detail LIKE '%server_only%'").all();
-    expect(odd.results.length).toBeGreaterThan(0);
-  });
-
-  it.skipIf(PAINTBALL_OPEN)('refuses every paintball payout while paintball is switched off', async () => {
-    const c = await signedIn();
-    const r = await send(c, [{ t: 'earn', src: 'pvp', c: PAYOUTS.pvp.max }, { t: 'earn', src: 'paintball', c: PAYOUTS.paintball.max }]);
-    expect(r.data.results[0]).toMatchObject({ ok: false, err: 'bad_source' });
-    expect(r.data.results[1]).toMatchObject({ ok: false, err: 'bad_source' });
+    const r = await send(c, [{ t: 'earn', src: 'pvp', c: 800 }, { t: 'earn', src: 'paintball', c: 300 }]);
+    expect(r.data.results.map((x) => x.err)).toEqual(['bad_source', 'bad_source']);
     expect(await wallet(c)).toEqual({ cents: 0, owned: [] });
     expect(apply(fresh(), { t: 'earn', src: 'pvp', c: 100 }, { now: 0, trusted: true })).toMatchObject({ ok: false, err: 'bad_source' });
   });
@@ -571,19 +559,10 @@ describe('payout caps at an honest pace', () => {
   };
 
   it('pays every run in full at the fastest honest pace for each activity', () => {
-    for (const [src, every] of [['cairn', 75], ['stormwall', 45], ['trail6', 42], ['pong', 42], ...(PAINTBALL_OPEN ? [['paintball', 10]] : [])]) {
+    for (const [src, every] of [['cairn', 75], ['stormwall', 45], ['trail6', 42], ['pong', 42]]) {
       const paid = run(30, every, () => ({ t: 'earn', src, c: PAYOUTS[src].max }));
       expect(paid.every((r) => r.ok && !r.clipped), src).toBe(true);
     }
-    if (!PAINTBALL_OPEN) return;
-    const pvp = run(30, 30, () => ({ t: 'earn', src: 'pvp', c: PAYOUTS.pvp.max }), { trusted: true });
-    expect(pvp.every((r) => r.ok && !r.clipped)).toBe(true);
-  });
-
-  it.skipIf(!PAINTBALL_OPEN)('still clips a forged student-knockout pace to the bucket', () => {
-    const paid = run(10, 2, () => ({ t: 'earn', src: 'paintball', c: PAYOUTS.paintball.max }));
-    expect(paid.some((r) => r.clipped)).toBe(true);
-    expect(paid.reduce((a, r) => a + r.c, 0)).toBeLessThanOrEqual(PAYOUTS.paintball.burst + PAYOUTS.paintball.perMin * 10);
   });
 
   it('accepts a lucky foraging run, every species in turn every 30 s, and the largest find there is', () => {

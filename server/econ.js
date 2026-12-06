@@ -36,7 +36,7 @@ const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagge
 const BIG_WIN = 1_000_000;
 
 /**
- * Credits a server-only payout (PAYOUTS with `server`, such as a paintball knockout the Region confirmed) to an
+ * Credits a server-only payout (PAYOUTS with `server`) to an
  * account, through the same rules and meters as POST /api/econ. Returns the cents paid (0 when the meter or
  * the wallet cap took it all).
  */

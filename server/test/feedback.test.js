@@ -74,6 +74,29 @@ describe('POST /api/feedback', () => {
     expect((await row(r.data.id)).text).toBe(text);
   });
 
+  it('stores kudos with no text and posts one short line, under the same rate limit', async () => {
+    const sent = hooked();
+    const c = await player('Kudos Kai');
+    const r = await send(c, { kind: 'kudos', ctx: CTX });
+    expect(r.status).toBe(201);
+    expect(r.data).toMatchObject({ ok: true, sent: true });
+    expect(await row(r.data.id)).toMatchObject({ account_id: c.id, kind: 'kudos', text: '', tries: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].allowed_mentions).toEqual({ parse: [] });
+    expect(sent[0].embeds).toBeUndefined();
+    expect(sent[0].content).toMatch(/^👍 Kudos from Kudos Kai \([A-Z0-9]+\)$/);
+    const noted = await send(c, { kind: 'kudos', text: 'Love the @everyone bus' });
+    expect(noted.status).toBe(201);
+    expect(sent[1].content).toMatch(/^👍 Kudos from Kudos Kai \([A-Z0-9]+\)\nLove the @\u200beveryone bus$/);
+    expect((await row(noted.data.id)).text).toBe('Love the @everyone bus');
+    expect((await send(c, { text: '' })).data.error).toBe('empty');
+    expect((await send(c, { kind: 'kudos' })).status).toBe(201);
+    const over = await send(c, { kind: 'kudos' });
+    expect(over.status).toBe(429);
+    expect(over.data.error).toBe('rate_limited');
+    expect(sent).toHaveLength(3);
+  });
+
   it('escapes every markdown character Discord reads', () => {
     expect(escapeDiscord('a_b*c~d`e|f>g#h-i\\j')).toBe('a\\_b\\*c\\~d\\`e\\|f\\>g\\#h\\-i\\\\j');
     expect(escapeDiscord('<@1>')).toBe('<\u200b@\u200b1\\>');
