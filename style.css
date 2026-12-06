@@ -1113,9 +1113,10 @@ body.touch .nb-hint { display: none; }
 .sb-list button:hover, .sb-list button:focus-visible { background: #e8f1f9; outline: none; }
 .sb-list b { flex: 1; min-width: 0; overflow: hidden; font-size: var(--ui-t-md); text-overflow: ellipsis; white-space: nowrap; }
 .sb-list em { color: var(--ui-text-3); font-size: var(--ui-t-sm); font-style: normal; font-variant-numeric: tabular-nums; }
-.sb-line { flex: none; padding: var(--ui-s0) calc(var(--ui-s1) + var(--ui-s0)); border-radius: var(--ui-r-sm); background: #c4500f; color: var(--ui-white); font-size: var(--ui-t-xs); font-style: normal; font-weight: 800; }
 .sb-empty { padding: calc(var(--ui-s3) + var(--ui-s0)); color: var(--ui-text-3); font-size: var(--ui-t-sm); }
 .sb-foot { padding: var(--ui-s2) calc(var(--ui-s3) + var(--ui-s0)); border-top: 1px solid var(--ui-line-soft); color: var(--ui-text-3); font-size: var(--ui-t-xs); font-weight: 700; }
+#bus-veil { position: fixed; inset: 0; z-index: var(--ui-z-top); display: flex; align-items: center; justify-content: center; background: #0b6bb5; color: var(--ui-white); font: 700 var(--ui-t-h) var(--ui-font); opacity: 0; transition: opacity var(--ui-dur-5) var(--ui-ease-in-out); }
+#bus-veil[hidden] { display: none; }
 #fish-guide .nb-book { width: var(--ui-guide-w); height: var(--ui-guide-h); background: var(--ui-wood-2); }
 #fish-guide .nb-page { padding: 0 var(--ui-s5) var(--ui-s5); background: var(--nb-paper); font: 400 var(--ui-t-md)/1.35 var(--ui-font-print); color: var(--nb-ink); }
 #fish-guide .nb-page.l::before { display: none; }

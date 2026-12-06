@@ -174,14 +174,12 @@ function bootReport({ renderer, scene, world }) {
   };
 }
 
-const VANTAGES = {
-  ubc: [
-    { name: 'Main Mall (street)', at: [-602, -470], eye: [-602, 1.7, -462], look: [-868, 1.7, -976] },
-    { name: 'Aerial over campus', at: [-560, -300], eye: [-420, 320, 420], look: [-700, 0, -900] },
-    { name: 'Pacific Spirit (forest)', at: [865, 7], eye: [865, 1.7, 7], look: [1400, 1.7, 7] },
-    { name: 'Wesbrook (residential)', at: [846, 648], eye: [846, 1.7, 648], look: [500, 1.7, 648] },
-  ],
-};
+const VANTAGES = [
+  { name: 'Main Mall (street)', at: [-602, -470], eye: [-602, 1.7, -462], look: [-868, 1.7, -976] },
+  { name: 'Aerial over campus', at: [-560, -300], eye: [-420, 320, 420], look: [-700, 0, -900] },
+  { name: 'Pacific Spirit (forest)', at: [865, 7], eye: [865, 1.7, 7], look: [1400, 1.7, 7] },
+  { name: 'Wesbrook (residential)', at: [846, 648], eye: [846, 1.7, 648], look: [500, 1.7, 648] },
+];
 
 const quantile = (list, q) => {
   if (!list.length) return null;
@@ -322,7 +320,7 @@ export async function bootFinish(ctx) {
   if (window.ubcPerf) window.ubcPerf.boot = report;
   show(summarize(report));
   console.info('[perf] boot', JSON.stringify(report));
-  const list = MODE === 'bench' && VANTAGES[ctx.district];
+  const list = MODE === 'bench' && VANTAGES;
   if (!list) {
     dispatchEvent(new CustomEvent('ubc-perf', { detail: report }));
     return report;

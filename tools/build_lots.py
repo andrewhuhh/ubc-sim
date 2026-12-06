@@ -39,7 +39,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import unary_union, voronoi_diagram
 from shapely.strtree import STRtree
 
-from build_campus_data import DISTRICTS, DISTRICT, ROOT, flat, overpass, polygons, project
+from build_campus_data import ROOT, flat, overpass, polygons, project
 
 DETACHED = {None, "house", "detached", "bungalow"}
 ATTACHED = {"terrace", "semidetached_house"}
@@ -87,7 +87,7 @@ def main():
     if args.fetch:
         overpass("lots.overpassql", src, args.endpoint)
     elements = json.loads(src.read_text())["elements"]
-    data = json.loads((ROOT / "data" / DISTRICTS[DISTRICT]["data"]).read_text())
+    data = json.loads((ROOT / "data" / "campus.json").read_text())
 
     zones = unary_union([p for el in elements if el.get("tags", {}).get("landuse") == "residential" for p in polygons(el)])
     near_zone = zones.buffer(10)
@@ -272,7 +272,7 @@ def main():
 
     zone_list = [flat(list(z.exterior.coords)[:-1]) for z in getattr(zones, "geoms", [zones]) if isinstance(z, Polygon)]
     result = {"zones": zone_list, "lots": out, "barriers": out_barriers, "gateNodes": gate_nodes}
-    path = ROOT / "data" / ("lots.json" if DISTRICT == "ubc" else f"lots-{DISTRICT}.json")
+    path = ROOT / "data" / "lots.json"
     path.write_text(json.dumps(result, separators=(",", ":")))
     zs = {z: sum(1 for l in out if l["zone"] == z) for z in REACH}
     print(f"{len(out)} lots {zs}, {sum(1 for l in out if l['drive'])} drives ({sum(1 for l in out if l['drive'] and not l['drive']['synth'])} OSM), "

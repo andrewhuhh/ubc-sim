@@ -151,7 +151,6 @@ What breaks with a fixed origin today, by distance from the UBC origin:
 | ±20 km | Float32 vertex jitter becomes visible (about 2 mm at 20 km, 8 mm at 100 km) | Per-tile origins (above) |
 | -40 / +120 km | The physics grid key (`(ix+1000)*4000+…`) stops being unique | Same as colliders |
 | 100 km | The server drops states past `BOUND = 1e5` (`server/region.js`, `presence.js`) | Raise it with the map; regions bound positions anyway |
-| Downtown | Downtown has its own origin and terrain | Re-project it into the UBC frame (about 8 km east) in the bake; convert `ubcsim.spot.downtown` once by the origin offset |
 
 Multiplayer positions are absolute float32 in the protocol (`net/protocol.js`): about 0.5 mm resolution at 4 km and 8 mm at 100 km, which is fine. Saved spots (`ubcsim.spot`, the resume key) stay absolute `{x, z, heading}`. Server movement and teleport checks are distance-based, so they don't care where the origin is.
 
@@ -229,7 +228,7 @@ New builders and new detail in existing builders follow this, so streaming doesn
 
 ## Multiplayer sharding
 
-Today every player in a district is in one Durable Object region named `regionName(room, 0)`; the `cell` slot in `net/protocol.js` was reserved for exactly this.
+Today every player in the world is in one Durable Object region named `regionName(room, 0)`; the `cell` slot in `net/protocol.js` was reserved for exactly this.
 
 - A **region is a 4×4 block of tiles (2 × 2 km)**, `cell = (floor(i/4), floor(j/4))`. UBC stays one or two regions, so nothing changes for it at first.
 - The client joins the region it stands in and **subscribes read-only to the neighbouring regions within 200 m** of a border, so players across a border still see each other. Crossing a border with 50 m of hysteresis hands the session over: join the new region, then leave the old one.
@@ -249,7 +248,7 @@ Small PRs; every step before 8 keeps today's behaviour as the default.
 6. **Tile manager** behind the flag: build only near tiles, keep the rest as data, dispose by radius. Then move parsing and the pure builders into a worker.
 7. **Far LOD bake** and the skyline ring.
 8. **Turn it on by default**, delete the monolithic path and `campus.json` loading.
-9. **Regions and downtown**: region sharding by cell, and downtown re-projected into the UBC frame as more tiles. `DOWNTOWN_OPEN` and the district reload go away.
+9. **Regions**: region sharding by cell.
 
 ## Estimate for UBC alone
 

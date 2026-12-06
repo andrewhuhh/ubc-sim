@@ -152,7 +152,7 @@ export function planStorefronts(data) {
 }
 
 /** Indoor shops ({ shop, b, kind, x, z }), each counter opened by the interior of its building b. */
-export function planIndoor(data) {
+function planIndoor(data) {
   return sortShops(data).indoor.map((it) => ({ ...it, x: it.shop.x, z: it.shop.z }));
 }
 

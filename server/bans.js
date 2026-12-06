@@ -18,7 +18,7 @@ import { activeBan, ipBlockable } from './session.js';
 import { presence } from './social.js';
 
 const DAY = 86400000;
-const BASE_ROOMS = ['world', 'world-downtown'];
+const BASE_ROOMS = ['world'];
 
 /**
  * Bans an account: { ms } (null or absent = permanent), { reason } (shown only to the banned player), { quiet } (no

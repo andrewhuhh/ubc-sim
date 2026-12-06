@@ -1,7 +1,7 @@
 // Terrain mesh error pass, shared by the game (world/terrain.js) and the deploy bake (tools/bake-terrain.mjs), which
 // stores which RTIN midpoints split at each preset's terrainError so a phone skips this pass at boot.
 
-export const MAX_LEG = 16;
+const MAX_LEG = 16;
 
 /** terrain.bin, ungzipped: a JSON header behind its uint32 length, then each level's int16 centimetre deltas by row. */
 export function decodeTerrain(buf, base) {

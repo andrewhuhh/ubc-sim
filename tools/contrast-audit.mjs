@@ -20,7 +20,7 @@ export const TARGETS = ['inventory', 'inventory&arg=key', 'tips', 'tips&arg=phon
   'feedback&arg=bug', 'report', 'report&arg=menu', 'halo', 'charge'];
 const VIEWS = [['desktop', 1280, 800, ''], ['phone', 390, 844, '&touch=1']];
 /** The same guard as tools/capture.mjs: a capture never loads the world. */
-const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|downtown|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
+const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 
 /** In the page: the visible text elements, each with its colour, size, weight and line boxes. */
