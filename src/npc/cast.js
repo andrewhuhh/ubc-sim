@@ -9,11 +9,22 @@ import { ambient, REST } from './chatter.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#7a2f1d'];
-const TALK = 2.4, BARK = 5;
+const TALK = 2.4, BARK = 5, LIE = 0.15;
+/** Turns a standing body onto its back, feet at its position and head behind it. */
+const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
 export function castLook(seed, shirt, pants) {
   const pick = (a, k) => a[Math.abs(Math.floor(Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453)) % a.length];
   return { shirt: new THREE.Color(shirt), pants: new THREE.Color(pants), skin: new THREE.Color(pick(SKIN, 1)), hair: new THREE.Color(pick(HAIR, 2)), flags: seed % 3 ? 3 : 2 };
+}
+
+/** A beachgoer's look: swimwear or underwear with bare arms, legs and feet. `top` colours the chest band (a bikini top or bra; omit it for bare-chested), `bottom` the trunks, bikini bottoms or briefs. */
+export function beachLook(seed, top, bottom) {
+  const look = castLook(seed, '#000000', bottom);
+  look.shirt = top ? new THREE.Color(top) : look.skin.clone();
+  look.flags = 1;
+  look.swim = true;
+  return look;
 }
 
 export class Cast {
@@ -102,20 +113,22 @@ export class Cast {
         n.phase += dt * 15;
         sit = 0.86;
         arm = 0.5;
-      } else if (n.act === 'paint') wave = 0.55 + 0.35 * Math.sin(t * 5 + n.phase);
+      } else if (n.act === 'sit') sit = 0.86;
+      else if (n.act === 'paint') wave = 0.55 + 0.35 * Math.sin(t * 5 + n.phase);
       else if (n.act === 'cheer') wave = 0.5 + 0.5 * Math.sin(t * 3 + n.phase);
       else if (n.act === 'stretch') {
         amp = 0.3 * (0.5 + 0.5 * Math.sin(t * 0.7 + n.phase));
         wave = 0.5 + 0.5 * Math.sin(t * 0.7 + n.phase + 1.5);
       }
       else if (n.act === 'aim') wave = 0.9;
-      if (n.act !== 'walk' && d < 8) {
+      if (n.act !== 'walk' && n.act !== 'lie' && d < 8) {
         const a = Math.atan2(dx, dz) - n.heading;
         look = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.1, 1.1);
       } else if (n.act === 'stand') look = Math.sin(t * 0.4 + n.phase) * 0.5;
       pose[0] = n.phase; pose[1] = amp; pose[2] = arm; pose[3] = sit; pose[4] = wave; pose[5] = look;
-      this.p.set(n.x, n.y + (sit ? n.seat - 0.86 * n.scale : Math.abs(Math.sin(n.phase)) * amp * 0.06), n.z);
+      this.p.set(n.x, n.y + (n.act === 'lie' ? LIE * n.scale : sit ? n.seat - 0.86 * n.scale : Math.abs(Math.sin(n.phase)) * amp * 0.06), n.z);
       this.q.setFromAxisAngle(this.up, n.heading);
+      if (n.act === 'lie') this.q.multiply(FLAT);
       this.m4.compose(this.p, this.q, this.s.setScalar(n.scale));
       this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint);
     }
@@ -129,7 +142,7 @@ export class Cast {
     for (const n of this.list) {
       if (!n.shown) continue;
       const d = Math.hypot(n.x - P.x, n.z - P.z);
-      const y = n.y + (n.act === 'type' ? 1.45 : 2.05) * n.scale;
+      const y = n.y + (n.act === 'type' ? 1.45 : n.act === 'sit' ? 1.2 : n.act === 'lie' ? 0.6 : 2.05) * n.scale + (n.act === 'sit' ? n.seat : 0);
       if (n.bubble && now < n.until && d < 30) items.push({ x: n.x, y: y + 0.32, z: n.z, html: n.bubble, kind: 'say' });
       if (d < 12) items.push({ x: n.x, y, z: n.z, html: n.name, kind: 'name', opacity: Math.max(0.35, 1 - d / 12) });
     }
