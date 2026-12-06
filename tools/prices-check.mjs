@@ -2,10 +2,11 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
 import { DECOR_PIECES, DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
+import { VENUES } from '../src/activities/venues/venuedata.js';
 
 const bad = [];
 const ok = (e) => {
@@ -80,6 +81,14 @@ for (const k of BOUND) for (const it of REGISTRY[k]?.list || []) {
   if (price(e) !== 0 || sellable(e)) bad.push(k + ':' + it.id + ' is bound but has a price');
   if (SHOPS.some((s) => s.buys[category(e)])) bad.push(k + ':' + it.id + ' is bound but a shop buys ' + category(e));
 }
+for (const V of VENUES.filter((v) => v.kind === 'shift')) {
+  const ids = V.menu.map((m) => m.id);
+  for (const id of ids) if (!(Number.isInteger(MENU[V.id]?.[id]) && MENU[V.id][id] > 0)) bad.push(V.id + ' menu item ' + id + ' has no price in MENU');
+  for (const id of Object.keys(MENU[V.id] || {})) if (!ids.includes(id)) bad.push('MENU.' + V.id + '.' + id + ' matches no menu item');
+}
+for (const id of Object.keys(MENU)) if (!VENUES.some((v) => v.id === id && v.kind === 'shift')) bad.push('MENU.' + id + ' matches no counter shift');
+if (!(Number.isInteger(WAGE) && WAGE > 0)) bad.push('WAGE is not a positive whole number of cents');
+for (const [id, c] of Object.entries(MERCH)) if (!(Number.isInteger(c) && c > 0)) bad.push('merch ' + id + ' has no price');
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);

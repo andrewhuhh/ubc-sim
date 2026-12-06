@@ -61,6 +61,14 @@ export const POSTER = { cents: 400, start: 2, max: 20, shop: 'bookstore' };
  * in the wallet's `owned`.
  */
 export const MERCH = { cap: 1200, toque: 1000, scarf: 1400, hoodie: 3000 };
+/**
+ * Counter shifts (activities/venues/shift.js): what each menu item costs the customer, in cents by venue and item id
+ * (the tip is a share of the order), and the wage paid per order served.
+ */
+export const MENU = {
+  bluechip: { chip: 275, donut: 300, latte: 525 },
+};
+export const WAGE = 50;
 
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);

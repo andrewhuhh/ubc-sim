@@ -5,7 +5,9 @@
  * Coordinates are the unit's own: `a` runs along the shop front (-W/2 to W/2, same direction as
  * the storefront's ux/uz), `d` runs into the building (0 at the glass, D at the back wall), `y`
  * is height above the shop floor. `put` draws: box(a, d, y, wa, h, dd, color, { mat, solid }),
- * light(a, d, y, { color }), spot(kind, a, d, { heading }). mat: paint (default), glow, glass.
+ * light(a, d, y, { color }), spot(kind, a, d, { heading, role, y }). mat: paint (default), glow, glass. A unit with a
+ * `venue` (a counter shift runs there) also marks its role spots: the till the worker stands at, the customer's order
+ * point, the way in and the menu board (y: its centre's height); its seating leaves an aisle from the door to the line.
  * Pure: no imports, no three.js, so a preview page or a check can run it.
  */
 
@@ -125,7 +127,7 @@ function seatingZone(put, W, D, door, a0, a1, d0, d1, opts) {
   const cols = Math.max(1, Math.floor((a1 - a0) / 1.9)), rows = Math.max(1, Math.floor((d1 - d0) / 2.0));
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const a = a0 + (a1 - a0) * (i + 0.5) / cols, d = d0 + (d1 - d0) * (j + 0.5) / rows;
-    if (Math.abs(a - door) < 1.1 && d < 2.8) continue;
+    if (Math.abs(a - door) < 1.1 && (opts.aisle || d < 2.8)) continue;
     tableSet(put, a, d, opts);
   }
 }
@@ -148,8 +150,13 @@ const ROOMS = {
     put.box(-W / 2 + 1.6, back - 0.15, 0, 2.2, 0.9, 0.5, look.counter, { solid: true });
     menuBoards(put, -W / 2 + 0.8, W / 2 - 1.6, back + 0.25, 2.1, Math.max(2, Math.round(W / 2)), look.board, look.ink);
     staff(put, 0, back - 0.6);
-    put.spot('queue', W / 2 - 2.0, back - 2.2, { heading: Math.PI });
-    seatingZone(put, c.W, D, c.door, -W / 2 + 0.6, W / 2 - 0.4, 0.9, back - 2.6, { round: true, top: look.table, chair: look.chair });
+    put.spot('queue', W / 2 - 2.0, back - 2.2, { heading: Math.PI, role: 'queue' });
+    if (c.venue) {
+      put.spot('till', W / 2 - 2.0, back - 0.6, { role: 'till' });
+      put.spot('door', c.door, -1.0, { heading: Math.PI, role: 'door' });
+      put.spot('sign', W / 2 - 2.0, back + 0.2, { role: 'sign', y: Math.min(3.25, c.H - 0.5) });
+    }
+    seatingZone(put, c.W, D, c.door, -W / 2 + 0.6, W / 2 - 0.4, 0.9, back - (c.venue ? 3.0 : 2.6), { round: true, top: look.table, chair: look.chair, aisle: !!c.venue });
     put.box(c.door > 0 ? -W / 2 + 0.3 : W / 2 - 0.3, 0.6, 0, 0.5, 0.95, 0.5, '#4d7a3a');
     for (let k = 0; k < Math.max(2, Math.round(W / 2.5)); k++) put.light(-W / 2 + (k + 0.5) * W / Math.max(2, Math.round(W / 2.5)), D * 0.45, 2.7, { color: '#ffd59a' });
   },
