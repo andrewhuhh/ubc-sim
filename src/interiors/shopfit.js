@@ -68,6 +68,13 @@ function staff(put, a, d) {
   put.spot('counter', a, d, { heading: 0 });
 }
 
+/** A counter shift's role spots: the till at (a, d), the way in at the door and the menu board on the wall at d = wall. */
+function venueSpots(put, c, a, d, wall) {
+  put.spot('till', a, d, { role: 'till' });
+  put.spot('door', c.door, -1.0, { heading: Math.PI, role: 'door' });
+  put.spot('sign', a, wall, { role: 'sign', y: Math.min(3.25, c.H - 0.5) });
+}
+
 function shelfRow(put, a, d0, d1, w, colors, r, fill = true) {
   const len = d1 - d0, h = 1.6;
   put.box(a, (d0 + d1) / 2, 0, w, 0.12, len, CHARCOAL, { solid: true });
@@ -151,11 +158,7 @@ const ROOMS = {
     menuBoards(put, -W / 2 + 0.8, W / 2 - 1.6, back + 0.25, 2.1, Math.max(2, Math.round(W / 2)), look.board, look.ink);
     staff(put, 0, back - 0.6);
     put.spot('queue', W / 2 - 2.0, back - 2.2, { heading: Math.PI, role: 'queue' });
-    if (c.venue) {
-      put.spot('till', W / 2 - 2.0, back - 0.6, { role: 'till' });
-      put.spot('door', c.door, -1.0, { heading: Math.PI, role: 'door' });
-      put.spot('sign', W / 2 - 2.0, back + 0.2, { role: 'sign', y: Math.min(3.25, c.H - 0.5) });
-    }
+    if (c.venue) venueSpots(put, c, W / 2 - 2.0, back - 0.6, back + 0.2);
     seatingZone(put, c.W, D, c.door, -W / 2 + 0.6, W / 2 - 0.4, 0.9, back - (c.venue ? 3.0 : 2.6), { round: true, top: look.table, chair: look.chair, aisle: !!c.venue });
     put.box(c.door > 0 ? -W / 2 + 0.3 : W / 2 - 0.3, 0.6, 0, 0.5, 0.95, 0.5, '#4d7a3a');
     for (let k = 0; k < Math.max(2, Math.round(W / 2.5)); k++) put.light(-W / 2 + (k + 0.5) * W / Math.max(2, Math.round(W / 2.5)), D * 0.45, 2.7, { color: '#ffd59a' });
@@ -205,15 +208,18 @@ const ROOMS = {
   },
   bakery(put, c) {
     const { W, D, look, r } = c, cd = Math.min(D - 1.8, 2.6);
+    let end = 0;
     for (let a = -W / 2 + 0.9; a < W / 2 - 0.8; a += 1.5) {
+      end = a;
       put.box(a, cd, 0, 1.4, 0.9, 0.8, look.counter, { solid: true });
       put.box(a, cd, 0.9, 1.4, 0.45, 0.8, '#fff6e6', { mat: 'glass' });
       for (let k = 0; k < 4; k++) put.box(a - 0.5 + k * 0.33, cd, 0.95, 0.24, 0.08, 0.5, PRODUCE[(k + Math.floor(a * 3)) % PRODUCE.length]);
     }
-    till(put, W / 2 - 0.9, cd);
+    till(put, end, cd);
     wallShelves(put, -W / 2 + 0.3, W / 2 - 0.3, D - 0.25, ['#c08a4a', '#a8743a', '#e0b070', '#8a5a2a'], r);
     staff(put, 0, cd + 1.0);
-    put.spot('queue', 0, cd - 1.2, { heading: Math.PI });
+    put.spot('queue', c.venue ? end : 0, cd - 1.2, { heading: Math.PI, role: 'queue' });
+    if (c.venue) venueSpots(put, c, end, cd + 0.6, D - 0.35);
     put.light(0, cd, 2.7, { color: '#ffe2b0' });
   },
   hotpot(put, c) {

@@ -25,6 +25,9 @@ const SKY = { clear: 'sun', cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-l
 const PAYS = {
   bluechip: ['coffee', 'Shift pay'],
   dance: ['zap', 'Dance pay'],
+  dabao: ['coffee', 'Shift pay'],
+  spin: ['zap', 'Instructor pay'],
+  choir: ['zap', 'Honorarium'],
   cairn: ['trophy', 'Cairn prize'],
   hack: ['keyboard', 'Hackathon prize'],
   stormwall: ['trophy', 'Storm the Wall'],

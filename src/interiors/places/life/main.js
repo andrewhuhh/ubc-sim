@@ -1,5 +1,6 @@
 import { bake } from '../../kits/place.js';
 import { M, C, EDGE, col, row, plate, enclose, shopBay, listed } from './plan.js';
+import { face } from '../../kits/shopbay.js';
 
 // Main Level (rooms 1xxx). Zones from UBC Recreation's ARC access map (2026): the AMS Norm Theatre filling the north-west,
 // the concourse on the H-G bay between the powered north and south doors, the wood-clad core with the lifts and
@@ -137,11 +138,22 @@ export function mainLevel(room, shops) {
   room.label(M, SPIN, 'ARC Spin Studio');
   room.box((SPIN[0] + SPIN[1]) / 2, (SPIN[2] + SPIN[3]) / 2, y + 0.012, SPIN[1] - SPIN[0] - 0.4, 0.01, SPIN[3] - SPIN[2] - 0.4, '#c49a62');
   for (let s = SPIN[0] + 0.6; s < SPIN[1] - 0.4; s += 1.1) bake(room, 'mirror', s, SPIN[2] + 0.15, M);
+  // The class faces the mirror wall and the instructor's bike on its riser in front of it; ARC Spin
+  // (activities/venues/venuedata.js SPIN) marks that bike, the instructor beside it and some of the class.
+  const v = (role, s, t, ds, dt, o = {}) => room.spot('venue', s, t, M, { heading: face(room, ds, dt), y: o.y ?? 0, tag: { venue: 'spin', role, ...o } });
+  const lead = [(SPIN[0] + SPIN[1]) / 2, SPIN[2] + 1.35];
+  room.box(lead[0], lead[1], y, 2.0, 0.18, 1.5, '#2a2c30');
+  bake(room, 'spinBike', lead[0], lead[1], M, { y: 0.18, rot: Math.PI, solid: false });
+  v('bike', lead[0], lead[1], 0, 1, { y: 0.18 });
+  v('coach', lead[0] + 1.5, lead[1] + 0.2, -0.4, 1);
   for (let r = 0; r < 5; r++) for (let c = 0; c < 9; c++) {
     const s = SPIN[0] + 1.6 + c * 1.4, t = SPIN[2] + 3.0 + r * 2.2;
-    bake(room, 'spinBike', s, t, M, { rot: Math.PI });
+    bake(room, 'spinBike', s, t, M);
     if ((r + c) % 3 === 0) room.spot('stand', s, t + 0.8, M);
+    else if ((r * 9 + c) % 4 === 1) v('rider', s, t + 0.15, 0, -1);
   }
+  v('sign', lead[0], SPIN[2] + 0.12, 0, 1, { y: 2.55 });
+  v('area', lead[0], lead[1], 0, 1, { rect: SPIN });
   room.light((SPIN[0] + SPIN[1]) / 2, -11.0, M, { color: '#d6e4ff', power: 0.4, range: 10, w: 0.8, d: 0.8 });
 
   // North band: offices off the corridor from the north doors to the east (tenants by room not sourced).

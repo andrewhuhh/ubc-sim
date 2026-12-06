@@ -178,7 +178,7 @@ const UI = {
     await frames(4);
   },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
-   * a two-item order made, or 'dance', the cha-cha lanes mid-routine. No interior stands behind it; shoot it with a small
+   * a two-item order made (or 'dabao'), or a rhythm venue ('dance', 'spin', 'choir') with its lanes mid-routine. No interior stands behind it; shoot it with a small
    * viewport (--viewport 420x300). */
   async venue(arg = 'bluechip') {
     localStorage.clear();
@@ -193,8 +193,8 @@ const UI = {
       v.queue = [{ state: 'order', name: 'Maya', order: [V.menu[0].id, V.menu[2].id], patience: 9, max: 14 }, { state: 'wait' }, { state: 'wait' }];
     } else {
       const t = v.groove.now(), g = Math.floor(t / v.bar) - 2, notes = [];
-      for (let b = g; b < g + V.bars; b++) notes.push(...v.noteTimes(b).map((n) => ({ ...n, hit: n.t < t - 0.2 ? 'great' : null })));
-      v.run = { g, notes, score: 4150, combo: 11, maxCombo: 11, counts: { perfect: 6, great: 5, ok: 0, miss: 0 }, move: 'L', at: t, lat: 0, last: 'Great' };
+      for (let b = g; b < g + V.bars; b++) notes.push(...v.noteTimes(b, V.loop).map((n) => ({ ...n, hit: n.t < t - 0.2 ? 'great' : null })));
+      v.run = { g, loop: V.loop, notes, score: 4150, combo: 11, maxCombo: 11, counts: { perfect: 6, great: 5, ok: 0, miss: 0 }, move: 'L', at: t, lat: 0, last: 'Great' };
     }
     ui.setHud(v.hud());
     await frames(4);
@@ -810,6 +810,13 @@ const PLACES = {
     ],
   },
   /** Underground (data.under): its entry comes from the plan's record, as interiors.js prepares it. */
+  life: {
+    file: 'places/life-building', name: 'Life Building', id: 6722, H: 11.75, y: 86.84, roof: 95.838,
+    frame: { x: -404.5913, z: -767.0895, a: 5.7881015, L: 92.6065, W: 71.5765 },
+    p: [-346.9, -757.7, -380.7, -820.3, -427.3, -795.5, -441.7, -786.1, -461.7, -775.4, -428.6, -714.2, -394.5, -732, -388.9, -735.3, -387.4, -735.7],
+    doors: [[-448.6, -782.4], [-387.8, -735.6]],
+    shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
+  },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
 };
 

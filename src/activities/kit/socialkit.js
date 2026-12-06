@@ -141,11 +141,12 @@ export const propMaterial = () => paintMaterial(new THREE.MeshStandardMaterial({
 export const signMaterial = (w, h, draw) => readable(paintMaterial(new THREE.MeshStandardMaterial({ map: canvasTex(w, h, draw), roughness: 0.8 })));
 
 export class Cast {
-  constructor(site, people) {
+  /** spare: room for people added later (a café's customers, a class stood on its marks when the interior opens). */
+  constructor(site, people, spare = 12) {
     this.site = site;
     this.people = [];
     people.forEach((p, i) => this.add({ ...p, look: p.look || npcLook(i * 31 + (p.seed || 0)), s0: p.s, t0: p.t }));
-    this.bodies = makeBodies(paintMaterial, Math.max(1, people.length + 12));
+    this.bodies = makeBodies(paintMaterial, Math.max(1, people.length + spare));
     site.group.add(this.bodies.people);
     this.materials = [this.bodies.people.material];
     this.layer = Cast.layer();
@@ -271,8 +272,10 @@ export class Cast {
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 
 export class Groove {
-  constructor(sound, bpm) {
+  /** drums: false plays the chords alone, held on every beat (a choir), with no kit. */
+  constructor(sound, bpm, { drums = true } = {}) {
     this.s = sound;
+    this.drums = drums;
     this.beat = 60 / bpm;
     this.origin = performance.now() / 1000;
     this.until = 0;
@@ -319,6 +322,11 @@ export class Groove {
 
   note(i, at, chords, out) {
     const step = i % 8, beat = step >> 1, bar = Math.floor(i / 8), ch = chords[bar % chords.length];
+    if (!this.drums) {
+      if (step === 0) this.voice('sine', midi(ch[0] - 12), midi(ch[0] - 12), at, this.beat * 3.8, 0.12, out);
+      if (step % 2 === 0) for (const n of ch) this.voice('sine', midi(n), midi(n), at, this.beat * 0.95, 0.05, out);
+      return;
+    }
     if (step === 0 || step === 4) this.voice('sine', 130, 48, at, 0.28, 0.5, out);
     if (step % 2 === 0) {
       this.voice('square', 560, 560, at, 0.07, 0.035, out);

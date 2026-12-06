@@ -67,6 +67,7 @@ export const MERCH = { cap: 1200, toque: 1000, scarf: 1400, hoodie: 3000 };
  */
 export const MENU = {
   bluechip: { chip: 275, donut: 300, latte: 525 },
+  dabao: { hargow: 725, bao: 425, boba: 650 },
 };
 export const WAGE = 50;
 
