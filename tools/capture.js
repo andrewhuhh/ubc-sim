@@ -294,8 +294,23 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
+  async onboard(arg = 'clock') {
+    localStorage.clear();
+    document.documentElement.dataset.shot = arg;
+    const { Phone } = await import('../src/ui/phone/phone.js');
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.onboard(true);
+    await Promise.all([...document.querySelectorAll('.ph-screen')].flatMap((el) => [...getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)])
+      .map(([, src]) => new Promise((done) => Object.assign(new Image(), { onload: done, onerror: done, src }))));
+    await frames(4);
+  },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
-  async apps(arg = 'home') {
+  async apps(arg) {
+    arg ||= 'home';
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -325,6 +340,42 @@ const UI = {
     if (arg === 'home') phone.home();
     else phone.openApp(arg);
     await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
+  async tips(arg) {
+    localStorage.clear();
+    const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
+    const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag } });
+    const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const tips = new Tips(() => {});
+    if (!arg || arg === 'paper') {
+      const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
+      const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
+      document.body.append(inv.root);
+      inv.root.hidden = false;
+      inv.show(true);
+      await frames(2);
+      if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
+    } else if (arg === 'phone') {
+      const { Phone } = await import('../src/ui/phone/phone.js');
+      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+      document.body.append(root);
+      const noop = () => {};
+      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+      phone.home();
+      tips.show('locks', root.querySelector('.ph-screen'));
+    } else {
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      tips.show('cast');
+    }
+    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
   },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */

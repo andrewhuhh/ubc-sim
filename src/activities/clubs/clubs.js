@@ -64,8 +64,8 @@ export class Clubs {
     return this.festival.focus;
   }
 
-  get company() {
-    return this.festival.company;
+  get playing() {
+    return this.festival.playing;
   }
 
   get busy() {

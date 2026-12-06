@@ -571,7 +571,7 @@ const farming = new Farming({ renderer, scene, camera, player: P, interiors, phy
 const seats = new Seats({ player: P, avatar, physics, interiors, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const tracker = new QuestTracker();
 const raceHud = new RaceHud({ tracker });
-const clubs = UBC ? new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
+const clubs = UBC ? new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, seats, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') }) : NO_SHOPS;
 const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
@@ -1962,7 +1962,7 @@ function frame(now) {
   prof.lap('traverse');
   const veil = focusView && !killcam.active;
   veilPaint(dt, veil);
-  mp.players.veil = veil ? clubs.company : null;
+  mp.players.veil = veil || (clubs.playing && !killcam.active);
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack(), flashlight.shining(P));
   prof.lap('multiplayer');
   voice.update(camera, P.pos);

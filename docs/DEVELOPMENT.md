@@ -88,6 +88,7 @@ Don't load the full map to test or show a change (docs/CONSTITUTION.md, Testing 
 npx playwright install chromium          # once
 node tools/capture.mjs --examples        # the examples below, into captures/ (gitignored)
 node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --out /tmp/shots --viewport 390x844
+node tools/capture.mjs ui=onboard --viewport 1280x900 --dpr 2   # at devicePixelRatio 2
 ```
 
 `tools/capture.html` mounts one target on a blank page with the kit tokens and the game's stylesheets, importing only what that target needs; `tools/capture.mjs` serves the repo, loads it in headless Chromium under software GL and writes a PNG per target in a few seconds. A capture fails when the page requests the world build, `main.js`, campus, district or lot data, terrain or baked world tiles (`FORBIDDEN`), or throws while mounting. The page also opens from the Static server at `/tools/capture.html?ui=inventory`.
@@ -97,12 +98,14 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | `ui=inventory[&arg=key\|expired]` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles; `key` or `expired` adds a Brock Commons lease whose key the save cleaner backfills, open on its detail page |
 | `ui=display[&arg=<tier>\|advanced]` | Settings, Display with the preset switched from the boot tier (High) to Medium or `<tier>`, showing the Applies on reload row; `advanced` also opens Advanced with its On reload tags |
 | `ui=controls[&arg=<sens>][&touch=1]` | Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity on touch, and Invert Y) over the key bindings; `<sens>` sets the sensitivity and turns Invert Y on |
+| `ui=onboard[&arg=clock\|chan\|fountain]` | The loader phone's first onboarding step over that title shot's wallpaper; pair with `--dpr 2` to check it at retina density |
 | `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
 | `ui=phone[&arg=me\|edit\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=halo` | The ball fight's arcs around the charge ring: calm, under fire, rested (dim), a KO with its callout, and the gold ticks of a basket made |
 | `ui=charge` | The charge ring around the crosshair at a few fills (with a mark, on the mark, full, the gold flash) and the ball fight's out-of-zone countdown |
+| `ui=tips[&arg=paper\|phone\|hud][&touch=1]` | A first-time guided tip on each host surface: the inventory's paper (the real locks tip, with the locked fish's page open on a narrow screen), the phone screen, or the bare nudge and a toast over a sky |
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
@@ -111,6 +114,8 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack); `backflip`, `tumble`, `roll`, `jump` step a scripted move through the whole `CameraRig.update` and draw a strip of frames, and the run logs the camera's angular velocity and eye speed (max, p95) |
 
 Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL`, `PROPS` or `PLACES` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.
+
+`node tools/contrast-audit.mjs [target ...] [--all] [--md file]` mounts every `ui=` target but `racegrid` on desktop (1280 × 800) and phone (390 × 844, `touch=1`) and lists each text element under WCAG AA: 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold). It shoots the page twice, once with every glyph transparent, and measures each text colour against the pixels under its glyphs, so gradients, glows, halos and text shadows count; text over an image or canvas, disabled controls and covered text are skipped. It takes about 70 s and needs Chromium, so it is a manual check, not part of verify: run it after changing colours or a surface's tokens.
 
 ## Deploying
 

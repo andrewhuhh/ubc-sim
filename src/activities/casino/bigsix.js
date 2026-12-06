@@ -202,10 +202,6 @@ export class BigSix {
     return this.round.spendable;
   }
 
-  company() {
-    return this.round.who;
-  }
-
   opened() {
     this.msg = this.note = '';
   }
