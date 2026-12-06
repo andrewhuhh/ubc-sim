@@ -175,8 +175,8 @@ export class Avatar {
     this.setLook(look);
   }
 
-  paint(rest, color, size = 1) {
-    this.marks.add(rest, color, size);
+  paint(rest, color, size = 1, life) {
+    this.marks.add(rest, color, size, life);
   }
 
   ray(a, b) {

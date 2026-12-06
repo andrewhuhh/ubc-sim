@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TriBVH } from './raymesh.js';
 
+/** A body mark holds PAINT_HOLD s, fades out by PAINT_LIFE s and looks wet for PAINT_DRY s; a mark given its own life scales all three. */
 export const PAINT_HOLD = 7, PAINT_LIFE = 16, PAINT_DRY = 9;
 export const PAINT_SHOW = { value: 1 };
 export const BODY_PAINT_FRAG = [
@@ -54,7 +55,7 @@ export class PaintMarks {
     this.list = [];
   }
 
-  add(rest, color, size = 1) {
+  add(rest, color, size = 1, life = PAINT_LIFE) {
     if (this.list.length >= this.cap) this.list.shift();
     const n = new THREE.Vector3(rest.nx, rest.ny, rest.nz).normalize();
     const d = new THREE.Vector3(rest.ax, rest.ay, rest.az).normalize();
@@ -64,7 +65,7 @@ export class PaintMarks {
     if (al.lengthSq() < 1e-4) al.set(0, 1, 0).addScaledVector(n, -n.y);
     al.normalize().multiplyScalar(1 + (1 - cos) * 0.9);
     col.set(color);
-    this.list.push({ c: [rest.x, rest.y, rest.z], n: n.toArray(), al: al.toArray(), r: 0.12 * Math.sqrt(size), seed: Math.random(), rgb: [col.r, col.g, col.b], g: rest.group, t0: now() });
+    this.list.push({ c: [rest.x, rest.y, rest.z], n: n.toArray(), al: al.toArray(), r: 0.12 * Math.sqrt(size), seed: Math.random(), rgb: [col.r, col.g, col.b], g: rest.group, t0: now(), life });
   }
 
   clear() {
@@ -73,7 +74,7 @@ export class PaintMarks {
 
   get live() {
     const t = now();
-    while (this.list.length && t - this.list[0].t0 > PAINT_LIFE) this.list.shift();
+    this.list = this.list.filter((s) => t - s.t0 <= s.life);
     return this.list.length;
   }
 
@@ -82,13 +83,13 @@ export class PaintMarks {
     let o = offset;
     for (let i = 0; i < slots; i++) {
       const s = this.list[i];
-      if (!s || t - s.t0 > PAINT_LIFE) {
+      if (!s || t - s.t0 > s.life) {
         out.fill(0, o, o + 16);
         o += 16;
         continue;
       }
-      const age = t - s.t0, x = Math.min(1, Math.max(0, (age - PAINT_HOLD) / (PAINT_LIFE - PAINT_HOLD)));
-      const alpha = 1 - x * x * (3 - 2 * x), wet = Math.max(0, 1 - age / PAINT_DRY);
+      const k = s.life / PAINT_LIFE, age = t - s.t0, x = Math.min(1, Math.max(0, (age - PAINT_HOLD * k) / ((PAINT_LIFE - PAINT_HOLD) * k)));
+      const alpha = 1 - x * x * (3 - 2 * x), wet = Math.max(0, 1 - age / (PAINT_DRY * k));
       out.set(s.c, o); out[o + 3] = s.r;
       out.set(s.n, o + 4); out[o + 7] = s.seed;
       out.set(s.al, o + 8); out[o + 11] = alpha;
