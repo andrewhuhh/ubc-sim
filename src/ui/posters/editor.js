@@ -142,37 +142,40 @@ export function openPosterEditor({ draft = null } = {}) {
     select(null);
     canvas.setPointerCapture(e.pointerId);
     const p = toPoster(e);
-    stroke = { id: e.pointerId, prev: p, mid: p, alpha: tool === 'eraser' ? 1 : alpha };
+    stroke = { id: e.pointerId, pts: [p], alpha: tool === 'eraser' ? 1 : alpha };
     showPicker(false);
     inkLayer.style.opacity = String(stroke.alpha);
-    sg.clearRect(0, 0, W, H);
     sg.fillStyle = sg.strokeStyle = tool === 'eraser' ? paper : ink;
     sg.lineWidth = size;
     sg.lineCap = sg.lineJoin = 'round';
-    sg.beginPath();
-    sg.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
-    sg.fill();
+    drawStroke();
   });
+  const drawStroke = () => {
+    const pts = stroke.pts, n = pts.length;
+    sg.clearRect(0, 0, W, H);
+    sg.beginPath();
+    if (n === 1) {
+      sg.arc(pts[0].x, pts[0].y, size / 2, 0, Math.PI * 2);
+      sg.fill();
+      return;
+    }
+    sg.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < n - 1; i++) sg.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    sg.lineTo(pts[n - 1].x, pts[n - 1].y);
+    sg.stroke();
+  };
   canvas.addEventListener('pointermove', (e) => {
     if (!stroke || e.pointerId !== stroke.id) return;
     const evs = e.getCoalescedEvents?.();
     for (const ev of evs?.length ? evs : [e]) {
-      const p = toPoster(ev);
-      const mid = { x: (stroke.prev.x + p.x) / 2, y: (stroke.prev.y + p.y) / 2 };
-      sg.beginPath();
-      sg.moveTo(stroke.mid.x, stroke.mid.y);
-      sg.quadraticCurveTo(stroke.prev.x, stroke.prev.y, mid.x, mid.y);
-      sg.stroke();
-      stroke.prev = p;
-      stroke.mid = mid;
+      const p = toPoster(ev), last = stroke.pts[stroke.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) >= 0.5) stroke.pts.push(p);
     }
+    drawStroke();
   });
   const endStroke = (e) => {
     if (!stroke || e.pointerId !== stroke.id) return;
-    sg.beginPath();
-    sg.moveTo(stroke.mid.x, stroke.mid.y);
-    sg.lineTo(stroke.prev.x, stroke.prev.y);
-    sg.stroke();
+    drawStroke();
     g.globalAlpha = stroke.alpha;
     g.drawImage(inkLayer, 0, 0);
     g.globalAlpha = 1;

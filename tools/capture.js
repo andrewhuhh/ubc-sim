@@ -303,7 +303,7 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** The poster editor: a self-overlapping stroke at 30% opacity and one at full, with the colour wheel open (wheel) or shut. */
+  /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
   async editor(arg) {
     const { openPosterEditor } = await import('../src/ui/posters/editor.js');
     openPosterEditor();
@@ -321,16 +321,17 @@ const UI = {
       for (const p of pts.slice(1)) canvas.dispatchEvent(new PointerEvent('pointermove', at(p)));
       canvas.dispatchEvent(new PointerEvent('pointerup', at(pts[pts.length - 1])));
     };
-    const zigzag = (y0) => Array.from({ length: 40 }, (_, i) => [40 + i * 7.5, y0 + (i % 2 ? 50 : 0) + Math.sin(i / 3) * 20]);
+    const path = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+    const loop = path(240, (t) => [192 + 140 * Math.sin(t * 2 * Math.PI), 110 + 55 * Math.sin(t * 4 * Math.PI)]);
+    const wave = path(160, (t) => [40 + 304 * t, 280 + 45 * Math.sin(t * 3 * Math.PI)]);
     set($('.pe-hex'), '#2f6fd6');
     set($('.pe-size'), '28');
     set($('.pe-alpha'), '30');
-    stroke(zigzag(60));
-    stroke([[60, 120], [320, 40], [330, 160], [60, 60]]);
+    stroke(loop);
     set($('.pe-hex'), 'b83b2b');
     set($('.pe-size'), '12');
     set($('.pe-alpha'), '100');
-    stroke(zigzag(190));
+    stroke(wave);
     set($('.pe-hex'), 'e0a');
     if (arg === 'wheel') $('.pe-wheel').click();
     await frames(4);
