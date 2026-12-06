@@ -32,6 +32,7 @@ export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { prepareIkb, addIkb } from './ikb.js';
+import { prepareChan, addChan } from './chan.js';
 import { addNestPlaza } from './nestplaza.js';
 import { prepareUbcSign, addUbcSign } from './ubcsign.js';
 import { prepareSopron, addSopron } from './sopron.js';
@@ -45,7 +46,6 @@ export const CLOCK = [-666.5, -757.4];
 const CLOCK_H = KINDS.clock.h;
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
-const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
 const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BOX_H = 14.5, ROOF_D = 4, ROOF_Y = 18.2;
 
@@ -151,13 +151,7 @@ addLandmarks.prepare = (data) => {
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
 
-  const chan = byName('Chan Centre for the Performing Arts');
-  if (chan) {
-    Object.assign(chan, { H: 9, st: 'modern', lh: CHAN_HALL.h + 2 });
-    const y = baseOf(chan);
-    add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true, y });
-    plan.chan = { ...CHAN_HALL, y, lobby: chan.p };
-  }
+  plan.chan = prepareChan(data, add);
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
@@ -561,42 +555,7 @@ export function addLandmarks({ data, group, paint }) {
   addTimeMachine({ data, M, merge, box, T });
   addLookout({ data, M, merge, box, T });
 
-  if (plan.chan) {
-    const { x, z, r, h, y } = plan.chan;
-    const shingles = canvasTex(256, 256, (g, w, hh) => {
-      g.fillStyle = '#c6cdd1';
-      g.fillRect(0, 0, w, hh);
-      const n = 8, c = w / n;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const v = 190 + ((i * 7 + j * 13 + i * j * 5) % 11) * 3;
-        g.fillStyle = 'rgb(' + v + ',' + (v + 6) + ',' + (v + 10) + ')';
-        g.beginPath();
-        g.moveTo(i * c + c / 2, j * c + 1);
-        g.lineTo(i * c + c - 1, j * c + c / 2);
-        g.lineTo(i * c + c / 2, j * c + c - 1);
-        g.lineTo(i * c + 1, j * c + c / 2);
-        g.fill();
-      }
-    }, [10, 3]);
-    const zinc = paint(new THREE.MeshStandardMaterial({ color: '#ffffff', map: shingles, roughness: 0.45, metalness: 0.15 }));
-    mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), zinc, T(x, y + h / 2, z));
-    mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 1.3, 64, 1, true), mats.glass, T(x, y + h + 0.65, z), { cast: false });
-    for (let i = 0; i < 32; i++) {
-      const a = ((i + 0.5) / 32) * Math.PI * 2;
-      colliders.obb(x + Math.cos(a) * (r + 0.3), z + Math.sin(a) * (r + 0.3), -Math.sin(a), Math.cos(a), (r + 0.3) * Math.sin(Math.PI / 32) + 0.05, 0.08, y + h, y + h + 1.3);
-    }
-    mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
-    const [lx, lz] = mean(plan.chan.lobby), da = Math.atan2(lz - z, lx - x), dr = r * 0.62;
-    const drum = [x + Math.cos(da) * r * 0.5, z + Math.sin(da) * r * 0.5];
-    merge(mats.concrete).add(new THREE.CylinderGeometry(dr, dr, 11, 40), T(drum[0], y + 5.5, drum[1]));
-    merge(mats.concrete).add(new THREE.CylinderGeometry(dr + 0.25, dr + 0.25, 0.6, 40), T(drum[0], y + 11.1, drum[1]));
-    colliders.cyl(drum[0], drum[1], dr + 0.25, y, y + 11.4, ARCH);
-    const fins = merge(mats.darkMetal);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      fins.add(box(0.25, 1.7, 1.2), T(x + Math.cos(a) * (r + 0.6), y + h + 0.6, z + Math.sin(a) * (r + 0.6), -a));
-    }
-  }
+  if (plan.chan) addChan(plan.chan, { M, mats, merge, mesh, paint, canvasTex });
 
   if (plan.moa) {
     const { o, s0, t0 } = plan.moa, F = frameM(o);

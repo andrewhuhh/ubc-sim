@@ -446,6 +446,29 @@ const PROPS = {
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: Math.atan2(UBC_SIGN.face[0], UBC_SIGN.face[1]) + 0.35, elev: 0.12, pad: 1.1 } };
   },
+  /** The Chan Centre's exterior (landmarks/chan.js) on flat ground: the base, the Rotunda, the Telus block and the hall drum. */
+  async chan() {
+    const { addChan } = await import('../src/landmarks/chan.js'), group = new THREE.Group(), merges = new Map();
+    // No world data: the footprint from PLACES and flat ground 3.6 m under the door level (the grove side's fall).
+    const P = { p: PLACES.chan.p, door: 3.0 };
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    const mats = { concrete: M('#dcd8cf', { roughness: 0.9 }), glass: M('#7fb4b8', { roughness: 0.15, transparent: true, opacity: 0.82 }), hedge: M('#466f37', { roughness: 0.95, flatShading: true }), darkMetal: M('#4b5257') };
+    const { Merge } = await import('../src/landmarks/shapes.js');
+    const canvasTex = (w, h, draw, repeat) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      draw(cv.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+      return t;
+    };
+    const mesh = (geo, mat, m) => { const me = new THREE.Mesh(geo, mat); if (m) me.applyMatrix4(m); group.add(me); return me; };
+    addChan(P, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), mesh, paint: (m) => m, canvasTex });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
+  },
   /** Night-market beachgoers (activities/venues/festival.js): swimwear and underwear looks lying, sitting and standing on towels, one clothed patron for comparison. */
   async beach() {
     const { Cast, castLook, beachLook } = await import('../src/npc/cast.js');
@@ -660,6 +683,12 @@ const PLACES = {
     p: [-650.2, -825.7, -624.4, -780, -633.1, -775.1, -616.2, -745.2, -605.6, -751.1, -604.7, -749.4, -603.4, -750.1, -601.2, -746.2, -606.1, -743.5, -605, -741.5, -606, -740.9, -596.8, -724.4, -595.1, -725.3, -588.8, -714.1, -551.8, -734.7, -553.4, -737.5, -546.1, -741.6, -607.2, -849.9, -621.5, -842, -626.1, -850.3, -643, -840.9, -638.2, -832.4],
     doors: [[-588.8, -714.1], [-554.7, -733.1]],
     shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
+  },
+  chan: {
+    file: 'places/chan', name: 'Chan Centre for the Performing Arts', id: 7955, H: 7.8, y: 84.369, roof: 88.583,
+    frame: { x: -778.4344, z: -1028.2993, a: 5.7052834, L: 95.2982, W: 64.394 },
+    p: [-801, -996.1, -805, -992.2, -806.1, -989.7, -806.4, -987.3, -806.1, -984.4, -804.8, -981.5, -802.9, -979.8, -800, -978.7, -796.7, -978.8, -793.4, -980.1, -790.8, -982.2, -789.2, -986.1, -788.6, -985.8, -783.9, -997.3, -780.7, -996.4, -778.3, -996.3, -769.6, -997.7, -760, -1003.4, -750.5, -1012, -746.5, -1020.9, -745.6, -1026.4, -746.2, -1032.5, -742.3, -1034.1, -731.3, -1020.6, -723, -1026.8, -734.2, -1047.7, -739.6, -1044.5, -760.8, -1063.8, -769.1, -1062.2, -769.6, -1063.8, -790.3, -1059, -790.2, -1057.4, -787.9, -1058.2, -787.1, -1056.7, -791, -1053.6, -792.2, -1047.2, -790, -1041.3, -790.4, -1036.6, -791.9, -1030.9, -794.6, -1024.4, -797.3, -1015.3, -797.9, -1007.1, -795.8, -999.9],
+    doors: [[-806.4, -987.3], [-787.4, -988.7]],
   },
   nest: {
     file: 'places/nest', name: 'AMS Student Nest', id: 426, H: 21.9, y: 86.934, roof: 105.908,
