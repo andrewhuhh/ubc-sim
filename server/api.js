@@ -21,11 +21,13 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
+import { arrivalOf, recordVisit, postFunnel, adminFunnel } from './funnel.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
  * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
- * issued without an IP hash (the account's sessions had none) takes this request's.
+ * issued without an IP hash (the account's sessions had none) takes this request's. The body may carry the page's
+ * arrival (net/arrival.js), which a new account keeps (server/funnel.js); every call marks the account's day as seen.
  */
 async function session(request, env) {
   let s = await findSession(env, request);
@@ -50,6 +52,9 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
+  const visit = recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device });
+  if (env.defer) env.defer(visit);
+  else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };
   const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
   res.headers.append('Set-Cookie', deviceCookie(device));
@@ -134,6 +139,8 @@ const ROUTES = {
   'POST /api/admin/role': adminRole,
   'POST /api/feedback': postFeedback,
   'GET /api/admin/feedback': adminFeedback,
+  'POST /api/funnel': postFunnel,
+  'GET /api/admin/funnel': adminFunnel,
 };
 
 /**
