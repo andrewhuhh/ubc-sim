@@ -1,7 +1,9 @@
-// The menu a player's name in room chat opens (net/chat.js onName): the same actions as Near me and their profile,
+// The menu a player's name in room chat opens (net/chat.js onName): the same actions as Nearby and their profile,
 // through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get
 // the moderation buttons their role allows instead, for players ranked below them (phone/modacts.js). Chat stays open and focused while it is up; Esc closes the menu
-// first, then chat.
+// first, then chat. A press inside it never moves focus (Safari and Firefox don't focus a clicked button, so chat would
+// close and the game relock the pointer under the click), and Profile and Message open the phone before chat closes, so
+// closing chat doesn't relock the pointer and shut the phone again.
 import { pushEsc, popEsc } from '../core/escape.js';
 import { safetyButtons, safetyAct } from './phone/safetyacts.js';
 import { modActs } from './phone/modacts.js';
@@ -63,22 +65,25 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   };
 
   chat.onName = open;
-  chat.keepOpen = (to) => !!to && el.contains(to);
+  chat.keepOpen = (to) => (!!to && el.contains(to)) || (!el.hidden && performance.now() - pressed < 500);
   chat.beforeClose = close;
   el.addEventListener('focusout', (e) => { if (!el.hidden && e.target.isConnected && performance.now() - pressed > 500 && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
   addEventListener('pointerdown', (e) => { if (!el.hidden && !el.contains(e.target) && !e.target.closest?.('.who')) close(); }, true);
-  el.addEventListener('pointerdown', (e) => {
+  const press = (e) => {
     pressed = performance.now();
     if (e.target.closest('button')) e.preventDefault();
-  });
+  };
+  el.addEventListener('pointerdown', press);
+  el.addEventListener('mousedown', press);
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b || !who) return;
     const { act, code } = b.dataset;
     if (act === 'profile' || act === 'message') {
       close();
-      chat.close();
-      return act === 'profile' ? profile(code) : message(code);
+      if (act === 'profile') profile(code);
+      else message(code);
+      return chat.close();
     }
     const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
     if (done === 'done') return close();

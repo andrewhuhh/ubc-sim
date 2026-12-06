@@ -71,7 +71,6 @@ export function photosApp() {
     id: 'photos',
     name: 'Photos',
     icon: ICONS.photos,
-    color: '#ff9f0a',
     render(root) {
       el = root;
       el.addEventListener('click', (e) => {

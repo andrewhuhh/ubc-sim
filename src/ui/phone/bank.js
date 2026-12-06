@@ -126,7 +126,6 @@ export function bankApp({ transfers, social, mask, open }) {
     id: 'bank',
     name: 'Bank',
     icon: ICONS.bank,
-    color: '#1f8a3c',
     draw,
     /** Opens the form on friend \`code\` the next time the app opens. */
     compose: (code, kind = 'send') => start(kind, code),

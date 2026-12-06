@@ -1,4 +1,4 @@
-// The name field in the Look app and in Settings (Online tab): edits commit on blur, Enter or Save (never per keystroke)
+// The name field in the Closet app and in Settings (Online tab): edits commit on blur, Enter or Save (never per keystroke)
 // through ctx.rename, which the server can refuse (filter) or hold back (cooldown). Both show inline under the field.
 import { account, serverNow } from '../../net/account.js';
 import { formatDuration } from '../../core/realtime.js';
