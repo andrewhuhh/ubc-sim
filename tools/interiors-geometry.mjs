@@ -552,7 +552,7 @@ function audit(st) {
           tot++;
           const p = [s, y, t], dir = [f.n[0], 0, f.n[1]];
           let seen = false;
-          for (const tri of upright(s, t)) if (crossesSeg(tri, p, dir, 0.15) != null) { seen = true; break; }
+          for (const tri of new Set([s - 0.15, s + 0.15].flatMap((a) => [t - 0.15, t + 0.15].flatMap((b) => upright(a, b))))) if (crossesSeg(tri, p, dir, 0.15) != null) { seen = true; break; }
           if (!seen) miss++;
         }
       }

@@ -266,11 +266,24 @@ export class Room {
     }
     // A building joined from parts (entry.blocks: the main footprint and its wings, each standing from lo to hi above the
     // door level) keeps a footprint per floor: an overhang's part only from its floor up, a lower wing's below its roof.
-    this.blocks = (entry.blocks || []).map(({ p, lo, hi }) => {
+    const localRing = (p) => {
       const ring = [];
       for (let i = 0; i < p.length; i += 2) ring.push(...this.local(p[i], p[i + 1]));
-      return { ring, lo, hi };
-    });
+      return ring;
+    };
+    this.blocks = (entry.blocks || []).map(({ p, lo, hi, shaft = false }) => ({ ring: localRing(p), lo, hi, shaft }));
+    // An underground interior (entry.under) digs each part only up to its own roof, so the ground above it stays (the
+    // Rose Garden on the parkade's lid), plus aprons outside the footprint dug down to a forecourt at its doors. Parts
+    // with one roof dig as one ring; each shaft on its own.
+    if (entry.under) {
+      const roofs = new Map();
+      for (const k of this.blocks) {
+        const key = k.shaft ? k : k.hi;
+        (roofs.get(key) || roofs.set(key, []).get(key)).push(k.ring);
+      }
+      this.digs = [...roofs].map(([key, rings]) => ({ ring: rings.length > 1 ? joinRings(...rings) : rings[0], lo: this.levels[0] - SLAB, hi: key.hi ?? key }));
+      for (const { p, lo, hi } of entry.aprons || []) this.digs.push({ ring: localRing(p), lo, hi });
+    } else this.digs = null;
     this.prints = new Map();
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
@@ -308,9 +321,10 @@ export class Room {
   }
 
   /** The footprint of a floor at height y: the parts that stand there with at least clear above it (the whole ring
-   *  when every part does, or the building has no parts). */
+   *  when every part does, or the building has no parts). A shaft counts only where no other part stands. */
   printAt(y, clear = 2.2) {
-    const use = this.blocks.filter((k) => k.lo <= y + 0.5 && k.hi >= y + clear);
+    const all = this.blocks.filter((k) => k.lo <= y + 0.5 && k.hi >= y + clear), main = all.filter((k) => !k.shaft);
+    const use = main.length ? main : all;
     if (use.length === this.blocks.length) return this.ring;
     const key = use.map((k) => this.blocks.indexOf(k)).join();
     if (!this.prints.has(key)) {
@@ -332,9 +346,9 @@ export class Room {
     return this.printAt(this.levels[0]);
   }
 
-  /** The underside of an overhanging part over (s, t), relative to the door level, or null. */
+  /** The underside of an overhanging part over (s, t), relative to the door level, or null (a shaft rises from inside its parent). */
   soffitAt(s, t) {
-    const k = this.blocks.find((b) => b.lo > 0.5 && inRing(b.ring, s, t));
+    const k = this.blocks.find((b) => b.lo > 0.5 && !b.shaft && inRing(b.ring, s, t));
     return k ? k.lo : null;
   }
 

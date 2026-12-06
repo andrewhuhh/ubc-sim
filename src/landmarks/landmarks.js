@@ -38,6 +38,8 @@ import { prepareSopron, addSopron } from './sopron.js';
 import { prepareTimeMachine, addTimeMachine } from './timemachine.js';
 import { prepareLookout, addLookout } from './lookout.js';
 import { addPoolCoping } from './poolcoping.js';
+import { prepareRoseGarden, addRoseGarden } from './rosegarden.js';
+import { deckAt } from '../interiors/places/rosegarden/plan.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -85,6 +87,7 @@ addLandmarks.prepare = (data) => {
   prepareSopron(data);
   prepareTimeMachine(data);
   prepareLookout(data);
+  prepareRoseGarden(data);
 
   const towers = data.buildings.filter((b) => {
     const [x, z] = mean(b.p);
@@ -190,6 +193,7 @@ addLandmarks.prepare = (data) => {
   if (rose) {
     plan.rose = obb(rose.p);
     plan.rose.y = heightAt(plan.rose.x, plan.rose.z);
+    plan.rose.p = rose.p;
   }
 
   prepareNitobe(data);
@@ -560,6 +564,7 @@ export function addLandmarks({ data, group, paint }) {
   addSopron({ data, M, merge, box, T });
   addTimeMachine({ data, M, merge, box, T });
   addLookout({ data, M, merge, box, T });
+  addRoseGarden({ M, mats, merge, box, group, paint });
 
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
@@ -629,10 +634,28 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.rose) {
     const o = plan.rose, F = frameM(o);
     const { L, W } = o;
-    const rel = (s, t) => heightAt(...at(o, s, t)) - o.y;
+    // On the Rose Garden Parkade's lookout deck the garden stands on the deck, not on the terrain smoothed under it.
+    const rel = (s, t) => Math.max(heightAt(...at(o, s, t)), deckAt(...at(o, s, t))) - o.y;
     const span = (pts) => { const h = pts.map(([s, t]) => rel(s, t)); return [Math.min(...h), Math.max(...h)]; };
     const pave = new THREE.PlaneGeometry(L - 2, W - 2, Math.ceil((L - 2) / 1.5), Math.ceil((W - 2) / 1.5)).rotateX(-Math.PI / 2);
     const pp = pave.attributes.position;
+    // The paving ends at the garden's outline, not its oriented box, so it stays off the plaza over the parkade.
+    const c = Math.cos(o.a), n = Math.sin(o.a), outline = o.p, near = (x, z) => {
+      let best = null;
+      for (let i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
+        const ax = outline[j], az = outline[j + 1], dx = outline[i] - ax, dz = outline[i + 1] - az, f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        const px = ax + dx * f, pz = az + dz * f, d = (px - x) ** 2 + (pz - z) ** 2;
+        if (!best || d < best[2]) best = [px, pz, d];
+      }
+      return best;
+    };
+    for (let i = 0; i < pp.count; i++) {
+      const [x, z] = at(o, pp.getX(i), pp.getZ(i));
+      if (inside(outline, x, z)) continue;
+      const [px, pz] = near(x, z), dx = px - o.x, dz = pz - o.z;
+      pp.setX(i, c * dx + n * dz);
+      pp.setZ(i, -n * dx + c * dz);
+    }
     for (let i = 0; i < pp.count; i++) pp.setY(i, rel(pp.getX(i), pp.getZ(i)) + 0.095);
     pave.computeVertexNormals();
     mesh(pave, mats.paving, F, { cast: false });

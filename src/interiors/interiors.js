@@ -43,28 +43,33 @@ const CUT_FRAG = [
 ].join('\n');
 // Open interiors hole the terrain: ground materials discard inside the footprints of the open interiors, from under a
 // basement (or from just above the door-level floor) up to the roof, so neither a basement nor a footprint cut into a
-// slope shows ground over its floors (MAX_OPEN rings of at most DIG_V corners in all; ring k ends at uDigN[k] and digs
-// between uDigY[k].x and uDigY[k].y). Two open neighbours (the Nest and the Life Building) both dig.
-const DIG_V = 48;
+// slope shows ground over its floors. An underground interior digs each of its parts only up to that part's roof (the
+// ground over it stays), plus its aprons. Up to DIG_R rings of DIG_V corners in all: ring k is uDigP[uDigR[k].x] to
+// uDigP[uDigR[k].y - 1], digs between uDigR[k].z and uDigR[k].w, and is skipped outside its bounds uDigB[k]. Two open
+// neighbours (the Nest and the Life Building) both dig.
+const DIG_V = 96;
+const DIG_R = 8;
 const DIG = {
   uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
-  uDigN: { value: [0, 0] },
-  uDigY: { value: [new THREE.Vector2(), new THREE.Vector2()] },
+  uDigR: { value: Array.from({ length: DIG_R }, () => new THREE.Vector4()) },
+  uDigB: { value: Array.from({ length: DIG_R }, () => new THREE.Vector4()) },
+  uDigK: { value: 0 },
 };
-const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN[ 2 ];\nuniform vec2 uDigY[ 2 ];';
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform vec4 uDigR[ ' + DIG_R + ' ];\nuniform vec4 uDigB[ ' + DIG_R + ' ];\nuniform int uDigK;';
 const DIG_FRAG = [
-  'if ( uDigN[ 0 ] > 2 ) {',
-  '  bool dig0 = false, dig1 = false;',
+  'for ( int k = 0; k < ' + DIG_R + '; k++ ) {',
+  '  if ( k >= uDigK ) break;',
+  '  vec4 r = uDigR[ k ], bb = uDigB[ k ];',
+  '  if ( vPaintPos.y <= r.z || vPaintPos.y >= r.w || vPaintPos.x < bb.x || vPaintPos.x > bb.z || vPaintPos.z < bb.y || vPaintPos.z > bb.w ) continue;',
+  '  int a = int( r.x ), n = int( r.y );',
+  '  bool dig = false;',
   '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
-  '    if ( i >= uDigN[ 1 ] ) break;',
-  '    bool first = i < uDigN[ 0 ];',
-  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN[ 0 ] - 1 : i == uDigN[ 0 ] ? uDigN[ 1 ] - 1 : i - 1 ];',
-  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) {',
-  '      if ( first ) dig0 = !dig0; else dig1 = !dig1;',
-  '    }',
+  '    int j = a + i;',
+  '    if ( j >= n ) break;',
+  '    vec2 p = uDigP[ j ], q = uDigP[ j == a ? n - 1 : j - 1 ];',
+  '    if ( ( p.y > vPaintPos.z ) != ( q.y > vPaintPos.z ) && vPaintPos.x < ( q.x - p.x ) * ( vPaintPos.z - p.y ) / ( q.y - p.y ) + p.x ) dig = !dig;',
   '  }',
-  '  if ( dig0 && vPaintPos.y > uDigY[ 0 ].x && vPaintPos.y < uDigY[ 0 ].y ) discard;',
-  '  if ( dig1 && vPaintPos.y > uDigY[ 1 ].x && vPaintPos.y < uDigY[ 1 ].y ) discard;',
+  '  if ( dig ) discard;',
   '}',
 ].join('\n');
 
@@ -201,6 +206,7 @@ export class Interiors {
     const dev = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search) : new URLSearchParams();
     this.fallback = dev.get('interiors') === 'all' ? 'shell' : null;
     this.byRec = new Map(physics.list.map((rec, i) => [rec, i]));
+    this.under = physics.list.filter((rec) => rec.under);
     this.data = data;
     this.ents = [];
     for (const [kind, flat] of Object.entries(data.entrances || {})) {
@@ -228,7 +234,7 @@ export class Interiors {
 
   entry(rec) {
     if (this.entries.has(rec)) return this.entries.get(rec);
-    const i = this.byRec.get(rec), b = this.data.buildings[i];
+    const i = this.byRec.get(rec), b = rec.under ? rec.src : this.data.buildings[i];
     let e = null;
     const ok = b && !b.skip && !b.wingOf && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
     if (ok) {
@@ -244,8 +250,13 @@ export class Interiors {
   /** Lay out an entry's frame, levels and doors the first time it opens. */
   prepare(e) {
     if (e.frame) return e;
-    const { b, rec } = e, o = frameOf(b.p);
+    const { b, rec } = e, o = b.frame || frameOf(b.p);
     e.frame = o;
+    if (b.under) {
+      // Underground (data.under): the record carries its door level, levels and parts; its layout places every door.
+      Object.assign(e, { under: true, y: b.door, H: rec.H - b.door, levels: b.levels.slice(), doors: [], blocks: b.blocks, aprons: b.aprons, walled: () => false });
+      return e;
+    }
     if (b.wings) {
       e.p = b.ip;
       e.wings = b.wings.map((w) => this.physics.list.find((r) => r.src === w)).filter(Boolean);
@@ -564,6 +575,11 @@ export class Interiors {
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
+    for (const rec of this.under) {
+      if (this.open.has(rec) || rec === this.pending?.e.rec || rec.maxx < pos.x - OPEN_R || rec.minx > pos.x + OPEN_R || rec.maxz < pos.z - OPEN_R || rec.minz > pos.z + OPEN_R) continue;
+      const d = this.dist(rec, pos);
+      if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
+    }
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
@@ -639,20 +655,32 @@ export class Interiors {
       n++;
     }
     CUT.uCutN.value = n;
-    const N = DIG.uDigN.value;
-    N[0] = N[1] = 0;
-    let k = 0;
+    let k = 0, v = 0;
     for (const st of this.open.values()) {
-      const R = st.room, ring = R.dig, n = ring.length / 2;
-      st.dug = false;
-      if (k > 1 || N[1] + n > DIG_V) continue;
-      st.dug = true;
-      for (let i = 0; i < n; i++) DIG.uDigP.value[N[1] + i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
-      DIG.uDigY.value[k].set(R.levels[0] < 0 ? st.y + R.levels[0] - SLAB - 1 : st.y + 0.01, R.roof);
-      N[1] += n;
-      if (k === 0) N[0] = N[1];
-      k++;
+      const R = st.room, digs = this.digsOf(st), n = digs.reduce((a, d) => a + d.ring.length / 2, 0);
+      st.dug = k + digs.length <= DIG_R && v + n <= DIG_V;
+      if (!st.dug) continue;
+      for (const d of digs) {
+        const r = d.ring, m = r.length / 2, b = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < m; i++) {
+          const [x, z] = R.at(r[2 * i], r[2 * i + 1]);
+          DIG.uDigP.value[v + i].set(x, z);
+          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
+        }
+        DIG.uDigR.value[k].set(v, v + m, d.y0, d.y1);
+        DIG.uDigB.value[k].set(...b);
+        v += m;
+        k++;
+      }
     }
+    DIG.uDigK.value = k;
+  }
+
+  /** The rings an open interior digs, each with the world heights it digs between: an underground one's parts and aprons, else its footprint. */
+  digsOf(st) {
+    const R = st.room;
+    if (R.digs) return R.digs.map((d) => ({ ring: d.ring, y0: st.y + d.lo - 1, y1: st.y + d.hi }));
+    return [{ ring: R.dig, y0: R.levels[0] < 0 ? st.y + R.levels[0] - SLAB - 1 : st.y + 0.01, y1: R.roof }];
   }
 
   levelOf(st, y) {
@@ -672,13 +700,33 @@ export class Interiors {
   }
 
   // Physics hooks (physics.extra): slabs and ramps are the floors, walls are ordinary colliders.
-  /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
-  dug(x, z) {
+  /**
+   * The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. Under an
+   * underground interior's roof the ground is dug only for a body below that roof (y; without one, as if below it).
+   */
+  dug(x, z, y) {
     for (const st of this.open.values()) {
-      const [s, t] = st.room.local(x, z);
-      if (inRing(st.room.dig, s, t)) return this.floorUnder(st);
+      const R = st.room, [s, t] = R.local(x, z);
+      if (!R.digs) {
+        if (inRing(R.dig, s, t)) return this.floorUnder(st);
+        continue;
+      }
+      for (const d of R.digs) if ((y == null || y < st.y + d.hi) && inRing(d.ring, s, t)) return st.y + d.lo;
     }
     return null;
+  }
+
+  /** Whether (x, y, z) is in the space an open interior encloses (the camera keeps out of it from outside). */
+  holds(x, y, z) {
+    for (const [rec, st] of this.open) {
+      if (!rec.under) {
+        if (y < rec.H + 0.3 && y > rec.m - 0.3 && this.physics.contains(rec, x, z)) return true;
+        continue;
+      }
+      const [s, t] = st.room.local(x, z);
+      if (st.room.within(s, t, y - st.y)) return true;
+    }
+    return false;
   }
 
   /**
@@ -693,8 +741,11 @@ export class Interiors {
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
+      if (R.digs) {
+        for (const d of R.digs) if (y < st.y + d.hi && inRing(d.ring, s, t)) { h = Math.min(h, st.y + d.lo); break; }
+      }
       if (R.inside(s, t)) {
-        if (h < R.roof && inRing(R.dig, s, t)) h = Math.min(h, this.floorUnder(st));
+        if (!R.digs && h < R.roof && inRing(R.dig, s, t)) h = Math.min(h, this.floorUnder(st));
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;

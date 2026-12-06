@@ -143,8 +143,7 @@ export class CameraRig {
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
     if (physics.solidAt(x, y, z)) return true;
     if (interiors.inside) return false;
-    for (const rec of interiors.open.keys()) if (y < rec.H + 0.3 && y > rec.m - 0.3 && physics.contains(rec, x, z)) return true;
-    return false;
+    return !!interiors.holds?.(x, y, z);
   }
 
   blocked(a, b) {
@@ -440,7 +439,7 @@ export class CameraRig {
       else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
       if (mode === 'char') fov = Math.min(Math.max(baseFov, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
-      desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
+      desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z, desired.y) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
       if (mode === 'char') this.aimBeside(fov);
     }
