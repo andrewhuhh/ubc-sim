@@ -3,8 +3,8 @@
 // Clothing: one sheet per box theme and wear band, every piece in every variant drawn at the band's middle wear
 // (pattern seed 0). Other items: one sheet per category, keyed by kind and id (a shiny catch has its own cell).
 // Photos and baskets show what's on them, and tools depend on the player, so those stay live. Pure data, so the bake
-// and tools/thumbs-check.mjs load it in Node.
-import { PIECE, THEMES, WEAR, wearBand } from '../../player/cosmeticdata.js';
+// and tools/thumbsets.mjs load it in Node.
+import { CATALOG, PIECE, THEMES, WEAR, wearBand } from '../../player/cosmeticdata.js';
 import { REGISTRY, category, itemOf } from '../../economy/prices.js';
 import { sheetKey, sheetKeys } from '../parcels/sheetdata.js';
 
@@ -12,6 +12,17 @@ export const CLOTHES = { size: 128, cols: 16, index: 'data/thumbs/clothes/index.
 export const ITEMS = { size: 128, cols: 16, index: 'data/thumbs/items/index.json' };
 export const CLOTHES_BIG = { size: 288, cols: 16, index: 'data/thumbs/clothes-288/index.json' };
 export const ITEMS_BIG = { size: 288, cols: 16, index: 'data/thumbs/items-288/index.json' };
+export const LOOK_FIRST = { size: 128, cols: 16, index: 'data/thumbs/look-first/index.json' };
+
+/** The Look closet's page size and default order: rarest first, then by name. */
+export const LOOK_PAGE = 48;
+export const byRarity = (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name);
+
+/**
+ * A new player's first Look closet page (nothing owned, default filters and order) as clothing cell keys at the first
+ * wear band. It spans every theme's sheet, so it gets one small sheet of its own (sheet id `first`).
+ */
+export const lookFirstKeys = () => CATALOG.map((p) => ({ id: p.id })).sort(byRarity).slice(0, LOOK_PAGE).map((x) => sheetKey(x.id, PIECE[x.id].chroma ? 0 : undefined));
 const LIVE = new Set(['photo', 'basket']);
 
 /** The wear each band's tiles are drawn at: the middle of the band. */

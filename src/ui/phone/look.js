@@ -10,7 +10,7 @@ import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
-import { CLOTHES, clothesTile } from '../inventory/tiledata.js';
+import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
 import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
 
@@ -23,7 +23,10 @@ const OPTIONS = {
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
 const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
-const PAGE = 48;
+const PAGE = LOOK_PAGE;
+let firstKeys = null;
+/** A closet cell's sheet: the new-player first page's own sheet when it has the cell (first wear band), else its theme's. */
+const cellOf = ([sheet, key]) => ((firstKeys ??= new Set(lookFirstKeys())).has(key) && sheet.endsWith('.0') ? [sheets(LOOK_FIRST.index), 'first', key] : [sheets(CLOTHES.index, 4), sheet, key]);
 /** The part of the body each picker's thumbnail frames: y range in metres and whether it looks from behind. */
 const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.4, 1.98, false], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -93,7 +96,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       return (f.slot === 'all' || p.slot === f.slot) && (f.band === 'all' || p.band === Number(f.band)) && (f.box === 'all' || p.box === f.box);
     });
     const by = {
-      band: (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name),
+      band: byRarity,
       name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
       wear: (a, b) => !!a.ghost - !!b.ghost || a.w - b.w,
       new: (a, b) => !!a.ghost - !!b.ghost || (b.at ?? 0) - (a.at ?? 0),
@@ -130,7 +133,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     next.forEach((x, i) => {
       const cv = tiles[shown + i].querySelector('canvas');
       const tile = clothesTile(x.id, x.c, x.w);
-      if (tile) paintCell(cv, sheets(CLOTHES.index, 4), ...tile);
+      if (tile) paintCell(cv, ...cellOf(tile));
       else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
     });
     shown += next.length;
@@ -305,8 +308,9 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     get pose() {
       return open && !onboard ? ctl.pose : 'idle';
     },
-    /** Builds the app and draws its avatar thumbnails now, behind the loader, so the first visit builds and draws none of them. */
-    warm() {
+    /** Builds the app, draws its avatar thumbnails and decodes a new player's first closet page now, behind the loader, so the first visit builds, draws and decodes none of them. */
+    async warm() {
+      await sheets(LOOK_FIRST.index).load('first');
       if (!thumbs) mount();
       const L = look();
       big.prime('look:' + JSON.stringify({ ...L, name: '' }), () => avatarShot(L, 'outfit'));

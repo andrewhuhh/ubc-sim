@@ -1,10 +1,10 @@
 // Bakes the thumbnail sheets the game paints from instead of drawing thumbnails live (render/thumbsheets.js), one set
-// per user (tools/thumbs-check.mjs SETS): Parcels (one WebP per box theme, every piece in every variant), the
+// per user (tools/thumbsets.mjs SETS): Parcels (one WebP per box theme, every piece in every variant), the
 // inventory's clothing (per theme and wear band) and its other items (per category), both again at 288 px for the
-// detail page (clothesBig, itemsBig). Each cell is drawn in headless
+// detail page (clothesBig, itemsBig), and a new player's first Look closet page (lookFirst). Each cell is drawn in headless
 // Chromium by the game's own thumbnailer (render/dressroom.js Thumbs) from the same model and view as the live
 // thumbnail, so baked and live match. The sheets are committed under data/thumbs/: Workers Builds has no browser to
-// draw them, and thumbs-check fails once the catalog or the drawing code moves on. pin-release hashes them under h/
+// draw them. A sheet is stale once the catalog or the drawing code moves on (tools/thumbsets.mjs). pin-release hashes them under h/
 // with the rest of data/.
 // node tools/bake-thumbs.mjs [set ...] [--all] [--quality 0.82] [--pages 3]
 //   redraws the stale sheets of every set (or of the sets named); --all redraws them all. Needs: npx playwright install chromium
@@ -13,7 +13,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { SETS, fingerprint, indexFile, readIndex, stale } from './thumbs-check.mjs';
+import { SETS, fingerprint, indexFile, readIndex, stale } from './thumbsets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -47,6 +47,7 @@ const SHOT = {
 };
 SHOT.clothesBig = SHOT.clothes;
 SHOT.itemsBig = SHOT.items;
+SHOT.lookFirst = (key) => SHOT.clothes(key, 'first.0');
 window.bake = async (set, sheet, keys, size, cols, quality) => {
   const thumbs = new Thumbs({ size, cap: 1 });
   const cv = Object.assign(document.createElement('canvas'), { width: cols * size, height: Math.ceil(keys.length / cols) * size });
