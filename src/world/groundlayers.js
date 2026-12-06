@@ -6,9 +6,9 @@
 
 /** Road ribbons: the type's base and the step per surface colour (SURFACE_ORDER). */
 export const ROAD_LIFT = { road: 0.1, path: 0.107, steps: 0.117 };
-export const SURFACE_STEP = { road: 0.001, path: 0.0015, steps: 0.001 };
+const SURFACE_STEP = { road: 0.001, path: 0.0015, steps: 0.001 };
 /** Surface colours (sRGB hex) in lift order; the type's own colour, absent here, takes the base. */
-export const SURFACE_ORDER = ['#a99a80', '#ab987e', '#d4cec3', '#c3bfb6', '#a77a50', '#b8b1a1'];
+const SURFACE_ORDER = ['#a99a80', '#ab987e', '#d4cec3', '#c3bfb6', '#a77a50', '#b8b1a1'];
 
 /** Decals, each above every road ribbon (the highest is steps + 6 steps = 0.123). */
 export const DECAL_LIFT = {

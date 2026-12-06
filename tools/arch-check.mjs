@@ -224,7 +224,7 @@ out(orphans.length ? orphans.map((o) => `- ${o}`).join('\n') : 'None: every modu
 out();
 out('## Saved state (localStorage)');
 out();
-out('Every literal key the game reads or writes, with the modules that name it. A key named by more than one module is shared state, so a change to its shape has to land in every module listed. Keys built at runtime are not listed: the resume spot `ubcsim.spot` / `ubcsim.spot.downtown` (written by main.js from `district.spot` in `core/district.js`) and the keys under the `ubcsim.net.` prefix in `net/net.js`. `ubcsim.arrive` lives in sessionStorage.');
+out('Every literal key the game reads or writes, with the modules that name it. A key named by more than one module is shared state, so a change to its shape has to land in every module listed. Keys built at runtime are not listed: the resume spot `ubcsim.spot` (written by main.js from `district.spot` in `core/district.js`) and the keys under the `ubcsim.net.` prefix in `net/net.js`.');
 out();
 out('| Key | Modules |');
 out('| --- | --- |');

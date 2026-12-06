@@ -13,7 +13,7 @@ export const KNOLL = { s0: -14, s1: 14, cs: 0, ct: -80, rb: 84, rt: 96.2, tiers:
 const VSTAIR = [-26, -16, -6.2, 8.4], SESTAIR = [16.5, 20.5, -2.6, 10.2];
 /** The glass staircase: [rect, from level], each flight rising toward -s along the void's east edge. */
 const CASCADE = [[[4, 13.5, -5.0, -2.6], L1], [[-14, -7, -5.0, -2.6], L2], [[-22, -15, -5.0, -2.6], L3]];
-export const VOIDS = [
+const VOIDS = [
   [L1, [-17, 15, -2.4, 15.2]], [L1, [-17, 13.5, -4.5, -2.4]], [L1, VSTAIR], [L1, SESTAIR],
   [L2, [-22, 15, -2.6, 21]], [L3, [-22, 12, -2.6, 21]], [L4, [-22, 6, -2.6, 23.9]],
   ...CASCADE.map(([[s0, s1], lv]) => [lv + 1, [s0, s1, -5.1, -2.6]]),
@@ -21,7 +21,7 @@ export const VOIDS = [
 /** The sawtooth over the atrium and the north-west wing (the landmark's teeth), seen through the roof. */
 export const SKY = [-36.5, 13.5, -2.6, 24.6];
 /** The pod: centre, half-lengths along s and t, squareness, the soffit, theatre floor, lounge deck and fin top heights. */
-export const POD = { s: -10.5, t: 5.5, a: 9.0, b: 6.4, n: 2.6, soffit: 3.9, floor: 6.1, deck: 11.4, top: 13.1, door: -4.2 };
+const POD = { s: -10.5, t: 5.5, a: 9.0, b: 6.4, n: 2.6, soffit: 3.9, floor: 6.1, deck: 11.4, top: 13.1, door: -4.2 };
 
 const knollT = (R, s) => KNOLL.ct + Math.sqrt(R * R - s * s);
 /** The pod's outline t on its near (east) side at s, and its half-width along s at t offset dt. */

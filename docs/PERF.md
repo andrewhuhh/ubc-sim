@@ -107,7 +107,7 @@ The phone build saves only 18% of GPU memory, because most of it doesn't scale w
 | parked cars | 4.1 | 40k | 4.1 |
 | storefronts, lots, lamps, sites, pois, vegetation, crowd | 4.7 | 55k | 4.6 |
 
-On a phone, Chrome and Safari start evicting a tab at roughly 1–1.5 GB combined, so 640 MB of heap plus 460 MB of GPU memory is already close. Adding a district of the same density would double both.
+On a phone, Chrome and Safari start evicting a tab at roughly 1–1.5 GB combined, so 640 MB of heap plus 460 MB of GPU memory is already close. Doubling the world at the same density would double both.
 
 ## Steady state
 

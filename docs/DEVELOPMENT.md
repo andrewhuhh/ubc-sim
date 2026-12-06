@@ -20,7 +20,6 @@ A plain static server (`python3 -m http.server 8000`) runs the game without the 
 | --- | --- |
 | `?room=<code>` | Play in a private room. Settings → Online → Copy invite link adds `near=<player id>`, which sets a waypoint on the inviter |
 | `?net=local` / `?net=p2p` | Use the BroadcastChannel transport (tabs in one browser) or the peer-to-peer Trystero transport instead of the server relay |
-| `?district=downtown` | Open downtown (only while `DOWNTOWN_OPEN` is on) |
 | `?touch=1` / `?touch=0` | Force touch controls on or off |
 | `?quality=<tier>` | Pin a graphics preset with no overrides; with `?perf=boot` or `?perf=bench` for profiling ([PERF.md](PERF.md)) |
 | `?tiles=1` | Load the baked world tiles in `data/world/` ([STREAMING.md](STREAMING.md)) |
@@ -60,10 +59,6 @@ A browser signs in as a guest on first load (`src/net/account.js`). The account 
 
 Every HUD and menu surface uses the kit: tokens in `src/ui/kit/tokens.css`, components in `src/ui/kit/kit.css`. [UI-SYSTEM.md](UI-SYSTEM.md) has the scales, roles and components, and `ui-kit.html` renders them. New settings go in the matching tab of the phone's Settings as a `.ui-row` in that section's `.ui-group`; sliders are `<label class="ui-row stack">` rows, and volume sliders go in the Audio group (`#opt-audio`).
 
-## Downtown
-
-Downtown Vancouver is a second district behind the 99 B-Line stop at UBC Exchange, switched off by `DOWNTOWN_OPEN` in `src/core/district.js`. While it's off, the stop says the service is suspended and `?district=downtown` opens UBC. Each district is its own world (`data/campus.json` and `data/terrain.bin`, or `data/downtown.json` and `data/downtown-terrain.bin`) loaded on a fresh page, with its own multiplayer room and none of the UBC-only content. Rebuild it with `DISTRICT=downtown` in front of the commands below.
-
 ## Rebuilding the map data
 
 From the repository root:
@@ -91,7 +86,7 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 node tools/capture.mjs ui=onboard --viewport 1280x900 --dpr 2   # at devicePixelRatio 2
 ```
 
-`tools/capture.html` mounts one target on a blank page with the kit tokens and the game's stylesheets, importing only what that target needs; `tools/capture.mjs` serves the repo, loads it in headless Chromium under software GL and writes a PNG per target in a few seconds. A capture fails when the page requests the world build, `main.js`, campus, district or lot data, terrain or baked world tiles (`FORBIDDEN`), or throws while mounting. The page also opens from the Static server at `/tools/capture.html?ui=inventory`.
+`tools/capture.html` mounts one target on a blank page with the kit tokens and the game's stylesheets, importing only what that target needs; `tools/capture.mjs` serves the repo, loads it in headless Chromium under software GL and writes a PNG per target in a few seconds. A capture fails when the page requests the world build, `main.js`, campus or lot data, terrain or baked world tiles (`FORBIDDEN`), or throws while mounting. The page also opens from the Static server at `/tools/capture.html?ui=inventory`.
 
 | Target | Renders |
 | --- | --- |
@@ -123,7 +118,7 @@ Models render through the dressing room's studio lights and framing (`render/dre
 Every push to `main` deploys through Cloudflare Workers Builds, and every PR branch gets a preview (removed by `.github/workflows/preview-cleanup.yml`). `wrangler.jsonc` serves the repo root as static assets (`.assetsignore` leaves out tools, server code, `node_modules` and the README) and runs the Worker only for `/api/*`, so the game still loads when the API is down. Its build command runs, in order:
 
 1. `tools/stamp-version.mjs` writes `version.json`, which clients poll to notice a new build.
-2. `tools/bake-world.mjs` splits each district into 512 m tiles under `data/world/`.
+2. `tools/bake-world.mjs` splits the campus data into 512 m tiles under `data/world/`.
 3. `tools/bake-terrain.mjs` stores which terrain mesh triangles split at each preset's `terrainError` under `data/world/split/`, so boot skips that pass (the game computes it when a file is missing or stale).
 4. `tools/bake-map.mjs` bakes the map tile pyramid.
 5. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. Module workers (`src/core/bootworker.js`) are bundled on their own the same way. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.

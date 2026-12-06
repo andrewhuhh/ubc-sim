@@ -577,5 +577,3 @@ export function addCrowd(data, group, paint, ground) {
   hitTargets.add(crowd);
   return crowd;
 }
-
-export const emptyCrowd = () => ({ count: 0, visitors: { count: 0, dogs: 0, targets: () => [] }, update() {}, each() {}, knock() {}, shove() {}, targets: () => [], talkTargets: () => [], attach() {}, hud() {} });

@@ -384,7 +384,7 @@ export function wallsOf(unit) {
 }
 
 /** The look inside: counter front, table, chairs and signs take the brand's colours when there is one. */
-export function insideLook(look, room, brand) {
+function insideLook(look, room, brand) {
   return {
     counter: brand?.inside?.counter || (look.tier3 ? '#5a6168' : look.fascia), board: look.tier3 ? '#5a6168' : look.fascia, ink: look.ink, accent: look.accent,
     table: room === 'pub' || room === 'dining' ? DARK_WOOD : room === 'counter' || room === 'line' ? '#d8d2c6' : WOOD,

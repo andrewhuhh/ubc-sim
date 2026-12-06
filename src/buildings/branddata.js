@@ -7,7 +7,7 @@
  */
 
 /** chain: a national or regional chain. local: a UBC or Vancouver local legend. */
-export const BRANDS = [
+const BRANDS = [
   { id: 'timhortons', match: /^tim hortons/, kind: 'chain', template: 'cafe', fascia: '#c8102e', ink: '#ffffff', accent: '#5b2a17', awning: null, font: 'script', custom: true, inside: { back: '#5b3a24', floor: '#8a6a50', counter: '#6b3a26' } },
   { id: 'starbucks', match: /^starbucks/, kind: 'chain', template: 'cafe', fascia: '#1e3932', ink: '#ffffff', accent: '#00704a', awning: '#1e3932', font: 'sans', custom: true, inside: { back: '#2b2622', floor: '#7a5a40', counter: '#3a2e26' } },
   { id: 'subway', match: /^subway/, kind: 'chain', template: 'sandwich', fascia: '#008938', ink: '#ffc20d', accent: '#ffffff', font: 'heavy', caps: true, custom: true, inside: { back: '#f2c230', counter: '#008938' } },

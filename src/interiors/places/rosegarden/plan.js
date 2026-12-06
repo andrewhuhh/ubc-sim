@@ -28,7 +28,6 @@ export const FRAME = { x: -858.575, z: -952.408, a: 1.07526, L: 110.55, W: 63.12
 
 /** World height of the Level 3 floor (the Marine Drive portal, the interior's door level); heights below are relative to it. */
 export const Y0 = 77.25;
-export const F2F = 2.75;
 export const LEVELS = [-5.5, -2.75, 0, 2.75, 5.5, 8.5];
 export const NAMES = ['Level 1', 'Level 2', 'Level 3', 'Level 4', 'Level 5', 'Flagpole Plaza'];
 export const L = { L1: 0, L2: 1, L3: 2, L4: 3, L5: 4, PLAZA: 5 };

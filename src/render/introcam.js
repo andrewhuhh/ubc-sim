@@ -41,8 +41,8 @@ function goldenHour(day, e) {
  * evening with a clear sky, so the live shot matches its still whatever the game's date and weather.
  */
 export class IntroCam {
-  constructor({ allowed, reveal }) {
-    this.shot = allowed && mode !== 'still' ? SHOTS[document.documentElement.dataset.shot] || null : null;
+  constructor({ reveal }) {
+    this.shot = mode !== 'still' ? SHOTS[document.documentElement.dataset.shot] || null : null;
     this.reveal = reveal;
     this.t = 0;
     this.trial = null;

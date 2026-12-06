@@ -31,7 +31,7 @@ const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
  * The server save, one section per game system. Each section lists the localStorage keys (without the
  * `ubcsim.` prefix) it carries and the version of its shape; bump `v` when a section's shape changes so the
  * server and clients can migrate it. Settings, key bindings, tips, the look, photos and per-device state
- * (spawn spot, district, fungi spawn window) stay local.
+ * (spawn spot, fungi spawn window) stay local.
  */
 export const SECTIONS = {
   wallet: { v: 1, keys: ['wallet'] },

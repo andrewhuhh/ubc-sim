@@ -138,7 +138,7 @@ function* bounding(geo) {
  * inside a cut become regions of their own, so a triangulated shape never sees overlapping or out-of-bounds holes.
  * Returns [{ outer, holes }], each outline a counter-clockwise [[s, t], ...] (holes clockwise).
  */
-export function rectRegion(keep, cut = []) {
+function rectRegion(keep, cut = []) {
   const all = [...keep, ...cut];
   if (!keep.length) return [];
   const xs = [...new Set(all.flatMap((r) => [r[0], r[1]]))].sort((a, b) => a - b);
@@ -203,7 +203,7 @@ function inLoop(loop, s, t) {
 }
 
 /** The rects [s0, s1, t0, t1] that cover rect minus every rect of cut (row by row, merged along s). */
-export function rectMinus(rect, cut) {
+function rectMinus(rect, cut) {
   const hit = cut.filter((r) => r[0] < rect[1] && r[1] > rect[0] && r[2] < rect[3] && r[3] > rect[2]);
   if (!hit.length) return [rect];
   const xs = [...new Set([rect[0], rect[1], ...hit.flatMap((r) => [r[0], r[1]])])].filter((x) => x >= rect[0] && x <= rect[1]).sort((a, b) => a - b);

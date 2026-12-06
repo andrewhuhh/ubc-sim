@@ -19,7 +19,7 @@ const HEAD = 0.93, TORSO = 0.8;
 const _p = new THREE.Vector3(), _r = new THREE.Quaternion(), _t = new THREE.Euler();
 
 /** The matrix a vehicle is drawn with, from its position, heading, pitch and roll. */
-export const carMatrix = (it, out) => out.compose(_p.set(it.x, it.y - 0.04, it.z), _r.setFromEuler(_t.set(it.pitch, it.a, it.roll, 'YXZ')), _s);
+const carMatrix = (it, out) => out.compose(_p.set(it.x, it.y - 0.04, it.z), _r.setFromEuler(_t.set(it.pitch, it.a, it.roll, 'YXZ')), _s);
 
 /** Puts a seated avatar's root in `seat` of a vehicle drawn with matrix `m`: rigidly, position and orientation both, turned `turn` rad about the vertical (a rod cast from the seat). */
 export function seatOn(m, seat, root, turn = 0) {

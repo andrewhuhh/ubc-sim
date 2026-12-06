@@ -1,4 +1,3 @@
-import { district } from '../core/district.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
@@ -41,7 +40,7 @@ const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).j
 export class Multiplayer {
   constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, joined = toast, tips, onChatClose, build }) {
     this.code = roomFromUrl();
-    this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
+    this.net = createNet({ room: this.code ? 'room-' + this.code : 'world', look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
     this.look = look;
     this.toast = toast;
