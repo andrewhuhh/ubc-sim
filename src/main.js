@@ -2023,6 +2023,7 @@ function frame(now) {
   transit.update();
   busStops.update();
   prof.lap('transit');
+  raceMode.indoors(interiors.inside);
   meets.update(dt);
   lines.update(dt);
   raceHud.update(state === 'play' && K.held(keys, 'abandon'));
