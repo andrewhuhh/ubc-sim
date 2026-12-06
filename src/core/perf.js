@@ -336,8 +336,10 @@ const DREW = new WeakSet(), TINTED = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+  const drawable = (m) => Object.values(renderer.properties.get(m).uniforms ?? {}).every((u) => u?.value !== undefined);
   for (const m of materials) {
     const only = m.userData.instanced;
+    if (!drawable(m)) continue;
     for (const tint of [false, true]) {
       if (only === 'color' && !tint) continue;
       const one = new THREE.InstancedMesh(stand, m, 1);
@@ -374,7 +376,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   });
   fill(plain, 'plain');
   fill(tinted, 'tint');
-  for (const pair of typeof pairs === 'function' ? pairs() : pairs) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
+  for (const pair of typeof pairs === 'function' ? pairs() : pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
     if (sceneTarget) {
       sceneTarget.scissor.copy(v);
