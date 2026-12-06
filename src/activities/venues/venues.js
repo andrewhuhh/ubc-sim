@@ -2,9 +2,10 @@ import { Shift } from './shift.js';
 import { DanceFloor } from './dance.js';
 import { SpinClass } from './spin.js';
 import { Choir } from './choir.js';
+import { MerchShop } from './merch.js';
 import { VENUES } from './venuedata.js';
 
-const KINDS = { shift: Shift, dance: DanceFloor, spin: SpinClass, choir: Choir };
+const KINDS = { shift: Shift, dance: DanceFloor, spin: SpinClass, choir: Choir, merch: MerchShop };
 
 /** The venues in the rebuilt interiors, each on the spots its room's layout tags with its id. */
 export function venues(ctx, ui) {

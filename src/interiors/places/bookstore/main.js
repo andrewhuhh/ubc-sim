@@ -95,6 +95,7 @@ export function mainLevel(room, shops, seed) {
   room.spot('venue', scarf[0] - 0.95, scarf[1], MAIN, { heading: face(room, 1, 0), tag: tag('merch', 'scarf') });
   room.spot('venue', hoodie[0], hoodie[1] + 0.85, MAIN, { heading: face(room, 0, -1), tag: tag('merch', 'hoodie') });
   room.spot('venue', cap[0], PART[2] - 1.2, MAIN, { heading: face(room, 0, 1), tag: tag('browse', 'apparel') });
+  room.spot('venue', dm, dt0, MAIN, { tag: { ...tag('area'), rect: P.lobby.slice() } });
 
   // The lobby's light: the fir deck's linear LED slots, a few downlights.
   slots(room, [12.6, P.east, P.north + 0.2, P.wide[3]], deck);
