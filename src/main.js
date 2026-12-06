@@ -120,6 +120,7 @@ import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
 import { TrackOffer } from './ui/marks/track.js';
+import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -270,11 +271,12 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
+const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', open: (app, topic) => openPhone(app, false, topic) });
 const shownName = () => (account.online && account.name) || myLook().name;
 const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
 onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
-const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { notices.post({ icon: 'shirt', label: 'Outfit unlocked', text: o.name, line: ['Outfit unlocked: ', { text: o.name, intent: 'prize' }], open: ['look'], acts: [{ label: 'Closet', open: ['look'] }] }); charLook.sync(); } });
 const ring = new RingLight();
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k) });
 phone.addApp(charLook);
@@ -553,7 +555,7 @@ onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
 await breathe();
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, tips, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, joined: (t) => notices.show({ line: t, open: ['near'], acts: [{ label: 'Nearby', open: ['near'] }] }), tips, onChatClose: lockIfFree });
 const net = mp.net;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
@@ -648,12 +650,12 @@ function lockIfFree() {
   if (state === 'play' && !busStops.open && !held?.active && !engaged.table()) lockPointer();
 }
 
-function openPhone(app, direct = false) {
+function openPhone(app, direct = false, topic) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
   else if (!app && party.invites.size && !party.id) app = 'party';
-  if (app) phone.openApp(app, undefined, direct);
+  if (app) phone.openApp(app, topic, direct);
   else if (!phone.follow()) phone.home();
   if (held.open('phone')) phone.seen();
 }
@@ -1371,7 +1373,7 @@ phone.addApp(settingsApp({ sync: syncMenu }));
 const saveNudge = new SaveNudge({
   playing: () => state === 'play',
   free: () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')(),
-  send: (note) => { phone.notify(note); toast(note.from + ': ' + note.text + (TOUCH ? '' : ' · ' + K.text('phone')), 6000); },
+  send: (note) => notices.post(openNote(note, 'Add email')),
 });
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
@@ -1389,7 +1391,7 @@ const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
 };
-const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged, engaged: () => partyCall.on });
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => notices.post(callNote(calls, t)), changed: callChanged, engaged: () => partyCall.on });
 const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 if (UBC) fareChip($('hud'));
@@ -1421,7 +1423,7 @@ const coinFlip = new CoinFlip({
   name: (code) => social.name(code) || peerBy(code)?.name,
   changed: () => flipScreen.draw(),
   show: () => { if (held.active === 'phone') phone.openApp('flip'); },
-  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + (TOUCH ? '' : ' · ' + K.text('phone')), 3000); },
+  notify: (t) => notices.post(flipNote(coinFlip, t)),
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
@@ -1449,9 +1451,9 @@ const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !club
   return p ? { name: t.name, x: p.x, z: p.z } : null;
 } });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
-new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
-social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
+social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 const transfers = new Transfers({ social });
@@ -1459,10 +1461,10 @@ const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: 
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
 transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
-transfers.listen('note', (n) => phone.notify({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] }));
+transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
-  for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
+  for (const f of fresh) notices.post(friendNote(social, f));
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
@@ -1506,7 +1508,7 @@ function resolveTarget() {
   if (engaged.realm()) {
     if (decor.editing) return decor.target();
     const home = units.target(hint, { locker: openLocker }) || [];
-    return home.length ? pick(home, P.pos, facing(camera, aim), target?.key) : null;
+    return home.length ? pick(home, P.pos, facing(camera, aim), target?.key) : notices.target();
   }
   if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
@@ -1543,7 +1545,8 @@ function resolveTarget() {
   const got = near.length ? pick(near, P.pos, facing(camera, aim), target?.key) : null;
   if (got && !got.yields) return got;
   const place = placeTarget();
-  return place?.act || !got ? place : got;
+  const best = place?.act || !got ? place : got;
+  return best?.act || best?.prompt ? best : notices.target();
 }
 
 function placeTarget() {
@@ -1571,6 +1574,7 @@ function updatePrompt() {
   const held = target?.press || press;
   el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
   el.classList.toggle('intent', held.intent);
+  notices.arm(!!target?.notice);
 }
 
 function hourSetting() {

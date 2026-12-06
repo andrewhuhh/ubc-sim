@@ -1,0 +1,137 @@
+// Actionable notifications: a note about something the player can answer carries acts, its one-tap answers (Accept,
+// Join, Reply, Answer, Open). The phone draws them on its banner and tray rows (ui/phone/phone.js), and while the phone
+// is away the HUD toast carries them. The newest note on screen takes the interact key whenever no world target has an
+// E action (resolveTarget in main.js), and its first act shows that key while it holds it. Every answer re-checks its
+// note first (stale) and says why it can't run instead of acting on a withdrawn request, an expired invite or an
+// ended call. The builders below turn each source's event into a note.
+import { bindings as K } from '../core/bindings.js';
+import { TOUCH } from '../core/quality.js';
+
+const SHOW_MS = 6000;
+const SAY_MS = 2200;
+const FRIEND_ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
+
+/** The note's one HUD line: `line` when given (text or toast parts), else "from: text" or its label. */
+const lineOf = (n) => n.line ?? (n.from ? n.from + ': ' + n.text : n.label);
+
+export class Notices {
+  /** ctx: { phone, el: the HUD toast, toast(text, ms), out: () => bool (the phone is held out), open(app, topic) } */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.top = null;
+    Object.assign(ctx.phone.ctx, { answer: (n, i) => this.answer(n, i), attach: (el, n, close) => this.attach(el, n, close) });
+    ctx.el.addEventListener('click', (e) => {
+      const t = this.live;
+      if (t?.el === ctx.el && t.note.open && !e.target.closest('.note-acts')) this.go(t.note.open);
+    }, true);
+  }
+
+  /** Adds note to the phone's tray (with a buzz) and shows it: on the phone's banner while it is out, else on the HUD toast. */
+  post(note) {
+    this.ctx.phone.notify(note);
+    if (!this.ctx.out()) this.show(note);
+  }
+
+  /** Shows note on the HUD toast only, for news the tray doesn't keep. */
+  show(note) {
+    this.ctx.toast(lineOf(note), note.acts ? SHOW_MS : undefined);
+    if (note.acts) this.attach(this.ctx.el, note, () => { this.ctx.el.hidden = true; });
+  }
+
+  /** Puts note's acts on el (the HUD toast or the phone banner) and makes it the newest note on screen. */
+  attach(el, note, close) {
+    const box = document.createElement('span');
+    box.className = 'note-acts';
+    box.innerHTML = note.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i ? 'ghost' : 'primary') + '" data-i="' + i + '">' + (!i && !TOUCH && K.bound('interact').length ? K.hint('interact') : '') + '<span></span></button>').join('');
+    note.acts.forEach((a, i) => { box.children[i].lastChild.textContent = a.label; });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-i]');
+      e.stopPropagation();
+      if (b) this.answer(note, +b.dataset.i);
+    });
+    el.append(box);
+    this.top = { note, el, box, close };
+  }
+
+  /** The newest note still on screen and answerable, or null; one on the phone's banner only while the phone is out. */
+  get live() {
+    const t = this.top;
+    return t && t.box.isConnected && !t.el.hidden && !t.note.done && (t.el === this.ctx.el || this.ctx.out()) ? t : null;
+  }
+
+  /** The interact target for resolveTarget when nothing in the world shows a prompt: E answers the newest note, or null. */
+  target() {
+    const t = this.live;
+    return t ? { key: 'notice', notice: true, act: () => this.answer(t.note, 0) } : null;
+  }
+
+  /** Shows the interact key on the newest note's first act while it holds E. */
+  arm(on) {
+    this.top?.box.toggleAttribute('data-armed', on && !!this.live);
+  }
+
+  go(open) {
+    if (open) this.ctx.open(...open);
+  }
+
+  /** Runs note's act i (or its open with none), after checking the note still stands; a failure is said in a toast. */
+  async answer(note, i) {
+    const a = note.acts?.[i];
+    if (!a || note.done) return;
+    if (this.top?.note === note) this.top.close?.();
+    const why = note.stale?.();
+    note.done = true;
+    this.ctx.phone.renderNotes();
+    if (why) return this.ctx.toast(why, SAY_MS);
+    const err = a.run ? await a.run() : null;
+    if (err) {
+      note.done = !!note.stale?.();
+      this.ctx.phone.renderNotes();
+      return this.ctx.toast(err, SAY_MS);
+    }
+    this.go(a.open);
+  }
+}
+
+/** A friend request from f ({ code, name }): Accept or Decline; stale once withdrawn or answered elsewhere. */
+export const friendNote = (social, f) => {
+  const name = f.name || 'Player', reply = (act) => () => social.act(act, f.code).then((e) => (e ? FRIEND_ERRORS[e] || "Couldn't do that. Try again." : null));
+  return {
+    icon: 'user', from: name, text: 'Friend request', line: name + ' sent a friend request', open: ['friends'],
+    stale: () => (social.relation(f.code) === 'incoming' ? null : social.isFriend(f.code) ? 'Already friends' : 'Request withdrawn'),
+    acts: [{ label: 'Accept', run: reply('accept') }, { label: 'Decline', run: reply('decline') }],
+  };
+};
+
+/** A party invite: Join or Decline, or Open (the Party app) while you're already in a party; stale once it expires. */
+export const partyNote = (party, code, name) => ({
+  icon: 'party-popper', from: name, text: 'Party invite', line: name + ' invited you to a party', open: ['party'],
+  stale: () => (party.invites.has(code) ? null : 'That invite has expired'),
+  acts: party.id ? [{ label: 'Open', open: ['party'] }]
+    : [{ label: 'Join', run: () => (party.accept(code) ? null : "Can't reach the server") }, { label: 'Decline', run: () => { party.decline(code); } }],
+});
+
+/** A direct message from the player with code from: Reply opens the thread. */
+export const messageNote = (from, name, text) => ({
+  icon: 'message-square', from: name || 'Player', text, open: ['messages', from], acts: [{ label: 'Reply', open: ['messages', from] }],
+});
+
+/** The ringing incoming call (calls.call): Answer (and the call screen) or Decline; stale once it stops ringing. */
+export const callNote = (calls, text) => {
+  const c = calls.call;
+  return {
+    icon: 'phone', label: text, open: ['call'],
+    stale: () => (calls.call === c && c?.phase === 'ringing' ? null : 'Call ended'),
+    acts: [{ label: 'Answer', run: () => { calls.accept(); }, open: ['call'] }, { label: 'Decline', run: () => { calls.decline(); } }],
+  };
+};
+
+/** A friend's coin-flip challenge: Open shows the flip screen, where the stake is accepted; stale once it is answered or runs out. */
+export const flipNote = (flip, text) => ({
+  icon: 'coins', label: text, open: ['flip'],
+  stale: () => (flip.cur?.dir === 'in' && flip.cur.phase === 'ask' ? null : 'That flip has expired'),
+  acts: [{ label: 'Open', open: ['flip'] }],
+});
+
+/** Any note with somewhere to go: one act that opens it (Open unless label says otherwise). */
+export const openNote = (note, label = 'Open') => ({ ...note, acts: [{ label, open: note.open }] });
