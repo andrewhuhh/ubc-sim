@@ -96,9 +96,11 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | --- | --- |
 | `ui=inventory` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles |
 | `ui=phone[&arg=me\|edit\|other\|friends\|home]` | The real phone open on Near me with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), Friends or the home screen |
+| `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
+| `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack) |
 
 Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL` or `PROPS` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.
 

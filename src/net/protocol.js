@@ -77,9 +77,9 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 
 /**
  * Player feedback (POST /api/feedback, server/feedback.js): the longest message in characters, the kinds a player can
- * pick, sends allowed per account or IP within `ms`, and the largest request body in bytes.
+ * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
  */
-export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
@@ -262,17 +262,14 @@ export function cleanSave(blob) {
 // Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
 // and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello, answered with a '+'), ['v', signal] for voice or ['t', x, z] to
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
-// The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
-// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player. It keeps the magazines
-// ('reload' { w } refills one after the weapon's reload time), knocks a player out itself when its count of their health reaches zero
-// (the 'out' also goes to them, from tid 0), starts the spawn shield on 'spawn' (relayed as 'spawn' { from, ms }) and answers
-// 'pb' { on } (paintball mode) with [0, ['e', 'pb', { on, lock }]]: leaving is refused while lock ms of the exit lock are left.
+// The region runs the seasonal ball fight (server/fight.js): 'bf' joins and leaves, 'shot', 'hit' and 'spawn' from fighters; it relays
+// only what it vouches for, marked v: 1, and knocks players out itself ('out'). The ball fight pays nothing.
 // Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
-// { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
 // or that fight ended ('won' or 'lost'; a 'lost' has no id when its loser never caught one and it never breached); see server/news.js fabledEvent.
@@ -298,8 +295,8 @@ export const RT = {
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
-  /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
-  combat: ['shot', 'hit', 'out', 'paid', 'reload', 'spawn', 'pb'],
+  /** Events the region checks and rewrites before relaying (server/fight.js); the retired paintball ones ('paid', 'reload', 'pb') are dropped. */
+  combat: ['bf', 'shot', 'hit', 'out', 'spawn', 'paid', 'reload', 'pb'],
   /**
    * The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`
    * (a client asks again after `retry` ms without one and drops the list `linger` ms after its last watcher); a summary every `sumEvery` ms between looks,
