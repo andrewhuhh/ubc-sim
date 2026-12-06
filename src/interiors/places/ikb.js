@@ -297,10 +297,10 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   cls(L1, [27.4, 41.2, -6, 3.2], 'Moresby Classroom 185', { face: '+t', rows: 4, doors: { s1: [[-1.5, 1.6]] } });
   label(L1, [41.2, 47, -15, 10], '1st Floor Learning Concourse');
   for (let t = -12; t < 8; t += 3.2) { bake(room, 'highTable', 44, t, L1); room.spot('stand', 44.8, t, L1); }
-  // The Learning Theatre (182): a fan of curved maple tiers with red tablet chairs, entered from the concourse.
+  // The Victoria Learning Theatre (182): a fan of curved maple tiers with red tablet chairs, entered from the concourse.
   const thr = [47, 68.2, -15, 10];
   W.rect(L1, thr, { color: C.maple, doors: { s0: [[-12.5, 1.6], [7.5, 1.6]] } });
-  label(L1, thr, 'Learning Theatre 182');
+  label(L1, thr, 'Victoria Learning Theatre 182');
   fin(L1, thr, '#7d847c');
   room.box(48.2, -2.5, ly(L1), 1.6, 0.25, 12, C.maple, { solid: true });
   bake(room, 'lectern', 49.2, -2.5, L1, { rot: -Math.PI / 2 });
