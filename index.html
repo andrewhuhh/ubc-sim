@@ -102,6 +102,14 @@
       </nav>
       <button id="btn-feedback" class="ui-btn sm ph-feedback" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 15h.01"/><path d="M12 7v4"/></svg><span>Send feedback</span><kbd class="ui-key xs ink" data-act="feedback">F8</kbd></button>
       <section data-pane="controls">
+        <div class="look-prefs">
+          <h3 class="ui-h">Camera</h3>
+          <div class="ui-group">
+            <label class="ui-row stack"><span class="ui-row-top"><span>Look sensitivity</span><b id="opt-look-sens-val">1.0×</b></span><input type="range" class="ui-slider" id="opt-look-sens"></label>
+            <label class="ui-row stack"><span class="ui-row-top"><span>Touch sensitivity</span><b id="opt-touch-sens-val">1.0×</b></span><input type="range" class="ui-slider" id="opt-touch-sens"></label>
+            <label class="ui-row"><span>Invert Y</span><input type="checkbox" class="ui-switch" id="opt-invert-y"></label>
+          </div>
+        </div>
         <div id="keybinds"></div>
       </section>
       <section data-pane="display" hidden>

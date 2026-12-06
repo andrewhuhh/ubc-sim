@@ -105,6 +105,8 @@ import { opensChat } from './core/chatkey.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
 import { ControlsPanel } from './ui/controls.js';
+import { lookSettings } from './ui/looksettings.js';
+import { lookDelta, sensitivity } from './player/lookinput.js';
 import { Wildlife } from './world/wildlife.js';
 import { Seascape } from './world/seascape.js';
 import { onWallet, owns } from './economy/wallet.js';
@@ -194,10 +196,14 @@ import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
+settings.lookSens = sensitivity(settings.lookSens);
+settings.touchSens = sensitivity(settings.touchSens);
+settings.invertY = settings.invertY === true;
+const syncLook = lookSettings(document, { settings, set: setOption, touch: TOUCH });
 settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
@@ -725,7 +731,7 @@ addEventListener('mousemove', (e) => {
     dx = e.clientX - dragLook.x; dy = e.clientY - dragLook.y;
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
-  turnCamera(dx, dy);
+  turnCamera(dx, dy, 0.0024, settings.lookSens);
 });
 
 function droneInput() {
@@ -733,12 +739,13 @@ function droneInput() {
   return { fwd: unit(on('forward') - on('back') + s.y), side: unit(on('right') - on('left') + s.x), up: on('jump') - on('crouch'), fast: !!(on('sprint') || s.sprint), roll: on('rollLeft') - on('rollRight'), zoom: on('zoomIn') - on('zoomOut') };
 }
 
-function turnCamera(dx, dy, k = 0.0024) {
-  if (drone.on) return drone.turn(dx, dy, k);
+function turnCamera(dx, dy, k, sens) {
+  const { yaw, pitch } = lookDelta(dx, dy, k, sens, settings.invertY);
+  if (drone.on) return drone.turn(yaw, pitch, 1);
   const mag = rig.firstPerson ? Math.max(1, Math.tan((settings.fov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360)) : 1;
-  k /= 1 + 0.8 * (mag - 1);
-  cam.yaw -= dx * k;
-  cam.pitch = Math.max(clubGear.active || fight.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * k));
+  const zoom = 1 / (1 + 0.8 * (mag - 1));
+  cam.yaw -= yaw * zoom;
+  cam.pitch = Math.max(clubGear.active || fight.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + pitch * zoom));
   cam.lastMouse = performance.now();
 }
 
@@ -1480,7 +1487,7 @@ phone.addApp({
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatty: () => mp.chat.enabled && (mp.players.entries.size > 0 || !!party.id) }) : null;
+const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatty: () => mp.chat.enabled && (mp.players.entries.size > 0 || !!party.id) }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
@@ -1689,6 +1696,7 @@ function syncMenu() {
   $('opt-voice-val').textContent = settings.voice + '%';
   $('opt-voice-mute').checked = settings.voiceMute;
   $('opt-voice-mode').value = settings.voiceMode;
+  syncLook();
 }
 $('opt-fun').addEventListener('change', (e) => raceMode.set(e.target.checked));
 $('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));

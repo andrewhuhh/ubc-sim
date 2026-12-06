@@ -83,7 +83,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 
 .t-guide .ui-group { margin-bottom: var(--ui-s2); }
 .t-guide .ui-row > span:last-child { color: var(--ui-text-2); font-weight: 500; text-align: right; }
-body.touch [data-pane='controls'] > :not(.t-guide) { display: none; }
+body.touch [data-pane='controls'] > :not(.t-guide, .look-prefs) { display: none; }
 .t-rotate { display: none; }
 @media (orientation: portrait) { html.touch .t-rotate { display: block; color: var(--ui-gold-ink); font-weight: 650; } }
 
