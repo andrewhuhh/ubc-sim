@@ -571,7 +571,7 @@ const farming = new Farming({ renderer, scene, camera, player: P, interiors, phy
 const seats = new Seats({ player: P, avatar, physics, interiors, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const tracker = new QuestTracker();
 const raceHud = new RaceHud({ tracker });
-const clubs = UBC ? new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
+const clubs = UBC ? new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, seats, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') }) : NO_SHOPS;
 const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
@@ -1278,7 +1278,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
@@ -1819,7 +1819,7 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...sky.clouds.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
   warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {}),
@@ -1962,7 +1962,7 @@ function frame(now) {
   prof.lap('traverse');
   const veil = focusView && !killcam.active;
   veilPaint(dt, veil);
-  mp.players.veil = veil ? clubs.company : null;
+  mp.players.veil = veil || (clubs.playing && !killcam.active);
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack(), flashlight.shining(P));
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
@@ -2070,7 +2070,7 @@ function frame(now) {
   if (warmed && !realm.inside) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
-    frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
+    if (state !== 'intro' || !intro.idle) frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
     prof.lap('render');
     photo.capture();
     prof.lap('photo capture');
@@ -2120,6 +2120,7 @@ setStatus('Almost ready…');
 setProgress(0.95);
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) })]));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();

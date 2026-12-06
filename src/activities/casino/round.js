@@ -1,8 +1,8 @@
 // A place at a shared-round table (roulette, dice) dealt by the room's casino (net/casino.js, server/casino.js):
 // the server's clock opens bets for each round, closes them and draws for everyone at once. This keeps the
-// player's bets for the round (confirmed, in flight and not yet sent), everyone's chips on the felt, who is at the
-// table, and holds the drawn result (the Last spins entry) and the shown wallet in a reveal gate from "no more bets"
-// until the game says its animation landed, or reveal ms after the draw at most.
+// player's bets for the round (confirmed, in flight and not yet sent) and everyone's chips on the felt, and holds the
+// drawn result (the Last spins entry) and the shown wallet in a reveal gate from "no more bets" until the game says
+// its animation landed, or reveal ms after the draw at most.
 import { join, now, clock, online } from '../../net/casino.js';
 import { balance } from '../../economy/wallet.js';
 import { Reveal } from '../../economy/reveal.js';
@@ -30,7 +30,6 @@ export class SharedRound {
     this.queued = {};
     this.sent = new Map();
     this.felt = [];
-    this.who = new Set();
     this.hist = [];
     this.last = {};
     this.out = null;
@@ -93,7 +92,6 @@ export class SharedRound {
     else if (!watch && this.table) {
       this.table.leave();
       this.table = null;
-      this.who.clear();
     }
     this.table?.at(at);
     const r = this.round;
@@ -175,14 +173,11 @@ export class SharedRound {
     if (kind === 't') {
       const s = m[2], live = s.r === this.r;
       this.hist = s.hist;
-      this.who = new Set(s.who);
       if (live) this.felt = s.felt;
       if (live && s.out && this.out && !this.next) this.hist = [s.out, ...s.hist].slice(0, 12);
       else if (live && s.out) this.hold(s.out, this.until(s.r), false);
     } else if (kind === 'felt') {
       if (m[2] === this.r) this.felt = m[3];
-    } else if (kind === 'who') {
-      this.who = new Set(m[2]);
     } else if (kind === 'ok') {
       this.sent.delete(m[2]);
       this.mine = m[3];

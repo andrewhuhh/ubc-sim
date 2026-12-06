@@ -23,7 +23,9 @@
 // (core/perf.js precompile and material.userData.instanced).
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--quality low] [--hour 12] [--timeout 300]
-// --quality and --hour replace the boot's ?quality=low and noon (?time=12).
+// --quality and --hour replace the boot's ?quality=low and noon (?time=12). --angle picks Chrome's ANGLE backend
+// (swiftshader; d3d11 on Windows, where a runner without a GPU uses WARP). Frames in play over 250 ms outside script are
+// reported; --max-out MS fails the boot when one is longer (only meaningful on a real GPU).
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
 // and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -42,7 +44,7 @@ const PHONE = args.includes('--phone');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
+const ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
 const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
 /** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
@@ -96,7 +98,7 @@ const browser = await chromium.launch({
   executablePath: process.env.BOOT_CHROMIUM || undefined,
   channel: process.env.BOOT_CHROMIUM ? undefined : 'chromium',
   args: [
-    '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--use-gl=angle', '--use-angle=' + ANGLE, ...(ANGLE === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []), '--ignore-gpu-blocklist',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     '--autoplay-policy=no-user-gesture-required',
   ],
@@ -166,6 +168,16 @@ async function open(name, spot) {
         return useProgram.call(this, prog);
       };
     }
+    window.__bootOut = [];
+    try {
+      new PerformanceObserver((l) => {
+        if (document.body?.classList.contains('intro') !== false) return;
+        for (const e of l.getEntries()) {
+          const js = e.scripts.reduce((t, s) => t + s.duration, 0);
+          if (e.duration - js > 250) window.__bootOut.push([Math.round(e.duration), Math.round(js)]);
+        }
+      }).observe({ type: 'long-animation-frame' });
+    } catch {}
     window.__bootFrames = 0;
     window.__bootGame = 0;
     let last = 0;
@@ -457,6 +469,14 @@ async function apps(b) {
 }
 
 /** Fails on any WebGL program linked after play began: the warm-up behind the loader must have built every one. */
+/** Reports frames in play that spent over 250 ms outside script (the GPU process, raster, decode); --max-out fails on the worst. */
+async function outStalls(b) {
+  const out = await b.page.evaluate(() => window.__bootOut).catch(() => []);
+  const worst = out.reduce((m, [d, js]) => Math.max(m, d - js), 0);
+  say(b.name + ': ' + out.length + ' frames in play over 250 ms outside script' + (out.length ? ', worst ' + worst + ' ms' : ''));
+  if (MAX_OUT && worst > MAX_OUT) fail(b.name + ': a frame in play spent ' + worst + ' ms outside script (--max-out ' + MAX_OUT + ')');
+}
+
 async function compiledInPlay(b) {
   const late = await b.page.evaluate(() => window.__bootShaders.late);
   say(b.name + ': ' + late.length + ' WebGL programs linked in play');
@@ -478,6 +498,7 @@ try {
   if (!failures.length) await contexts(b);
   if (!failures.length) await apps(b);
   if (b) await compiledInPlay(b);
+  if (b) await outStalls(b);
 } catch (e) {
   fail('harness error: ' + (e.stack || e.message));
 } finally {

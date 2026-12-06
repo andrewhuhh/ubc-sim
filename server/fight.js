@@ -11,8 +11,8 @@
 // 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room: [tid, ['e', 'bf', { from,
 // on, zone, v: 1 }]] as fighters come and go, and on a first hello [0, ['e', 'bf', { list: [[id, zone, pips], ...], v: 1 }]].
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
-// 'out' { from, by, name } to everyone who sees either side (the knocked-out player also gets at: [x, y, z], their
-// respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
+// 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
+// knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
 import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn, throwSpeed } from '../src/activities/ballfight/fightdata.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that); swings at most one per SWING ms. */
@@ -166,17 +166,19 @@ export class Fights {
     hp.left -= 1;
     hp.at = now;
     hp.base = hp.left;
-    const out = JSON.stringify([c.tid, ['e', 'hit', { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), pips: Math.max(0, hp.left), ...(s.swing ? { swing: 1 } : {}), v: 1 }]]);
-    this.both(c, t, out);
+    const out = ['e', 'hit', { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), pips: Math.max(0, hp.left), ...(s.swing ? { swing: 1 } : {}), v: 1 }];
+    this.both(c, t, c, out);
     if (hp.left <= 0) this.knock(t, c, now);
   }
 
-  /** Sends to everyone who sees either side, and to both. */
-  both(a, b, out) {
-    const to = new Set([...a.seenBy, ...b.seenBy, a.tid, b.tid]);
-    for (const tid of to) {
+  /** Sends msg from `from` to everyone who sees a or b, and to both but `skip`; `from` gets it as from the region (tid 0), since a client drops messages under its own tid. */
+  both(a, b, from, msg, skip = null) {
+    const out = JSON.stringify([from.tid, msg]);
+    for (const tid of new Set([...a.seenBy, ...b.seenBy, a.tid, b.tid])) {
       const o = this.host.conns.get(tid);
-      if (o) this.host.send(o, out);
+      if (!o || o === skip) continue;
+      if (o === from) this.host.text(o, [0, msg]);
+      else this.host.send(o, out);
     }
   }
 
@@ -190,7 +192,7 @@ export class Fights {
     g.timer = null;
     g.outAt = 0;
     const ev = { from: t.id, by: s.id, name: t.name, v: 1 };
-    this.both(s, t, JSON.stringify([t.tid, ['e', 'out', ev]]));
+    this.both(s, t, t, ['e', 'out', ev], t);
     this.host.text(t, [0, ['e', 'out', { ...ev, at: g.spawn }]]);
   }
 

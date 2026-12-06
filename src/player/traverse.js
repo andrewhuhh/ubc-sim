@@ -11,7 +11,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
-import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN, JUMP } from './movedata.js';
+import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN, JUMP, INDOOR } from './movedata.js';
 import { NO_PERK, perkOf } from './outfitdata.js';
 
 const FLIP_SPEED = 2.5;
@@ -126,11 +126,11 @@ export class Traverse {
     return id ? perkOf(id) : NO_PERK;
   }
 
-  /** The gait for the mode, its walk and sprint speeds times the perk's `top`. */
+  /** The gait for the mode, its walk and sprint speeds times the perk's `top`; in your room (ctx.home), INDOOR's stroll with no sprint. */
   get gait() {
-    const G = GAIT[this.on ? 'fun' : 'normal'], k = this.perk.top;
+    const G = GAIT[this.on ? 'fun' : 'normal'], home = !!this.ctx.home?.(), k = this.perk.top * (home ? INDOOR.pace : 1);
     if (k === 1) return G;
-    if (this.topGait?.G !== G || this.topGait.k !== k) this.topGait = { G, k, gait: { ...G, walk: G.walk * k, sprint: G.sprint * k } };
+    if (this.topGait?.G !== G || this.topGait.k !== k || this.topGait.home !== home) this.topGait = { G, k, home, gait: { ...G, walk: G.walk * k, sprint: (home ? G.walk : G.sprint) * k } };
     return this.topGait.gait;
   }
 

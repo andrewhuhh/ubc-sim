@@ -353,7 +353,7 @@ export class Seats {
     this.cand = null;
     this.checkedAt = 0;
     addEventListener('keydown', (e) => {
-      if (!K.is(e, 'interact') || e.repeat || this.ctx.state() !== 'play' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+      if (!K.is(e, 'interact') || e.repeat || this.ctx.state() !== 'play' || this.ctx.clubs?.table || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       if (this.seat) this.stand();
       else if (this.find()) this.sit();
       else return;
@@ -393,9 +393,10 @@ export class Seats {
     return best && (this.ctx.vehicleDist?.() ?? Infinity) >= bd ? best : null;
   }
 
-  sit() {
+  /** Sits on the nearest seat, or on a given spot: a festival table's stool, which carries `table` and the `rise` point to stand up to. */
+  sit(spot = this.spot) {
     const { player: P, sound } = this.ctx;
-    this.seat = { ...this.spot };
+    this.seat = { ...spot };
     P.seat = this.seat;
     P.vel.set(0, 0, 0);
     P.heading = this.seat.h;
@@ -407,7 +408,8 @@ export class Seats {
     const { player: P, physics } = this.ctx;
     const st = this.seat;
     this.seat = P.seat = null;
-    P.pos.set(st.x + Math.sin(st.h) * 0.62, st.ground, st.z + Math.cos(st.h) * 0.62);
+    if (st.rise) P.pos.set(st.rise.x, st.ground, st.rise.z);
+    else P.pos.set(st.x + Math.sin(st.h) * 0.62, st.ground, st.z + Math.cos(st.h) * 0.62);
     physics.resolve(P.pos, 0.36, 1.7);
     P.grounded = true;
     this.cand = null;

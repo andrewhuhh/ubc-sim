@@ -1,7 +1,7 @@
 // Isolated captures (docs/DEVELOPMENT.md, Testing): renders one UI component or model through tools/capture.html in
 // headless Chromium under software GL and writes a PNG, in seconds. Fails when the page requests the world build,
 // campus or district data, terrain or baked world tiles, so a capture can never turn into a full-map load.
-// node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--size 512] [--examples]
+// node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--dpr 1] [--size 512] [--examples]
 //   target: ui=<name>[&arg=...] or model=<kind>:<id>, e.g. ui=inventory, model=piece:tidewater.hoodie.solid.kelp,
 //   model=item:catch:coho, model=prop:ubcsign. --examples captures the documented examples. Needs: npx playwright install chromium
 import fs from 'node:fs';
@@ -19,10 +19,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const OUT = path.resolve(opt('out', path.join(ROOT, 'captures'))), SIZE = +opt('size', 512);
-const [VW, VH] = opt('viewport', '1280x800').split('x').map(Number);
-const targets = [...args.filter((a, i) => !a.startsWith('--') && !['--out', '--size', '--viewport'].includes(args[i - 1])), ...(args.includes('--examples') ? EXAMPLES : [])];
+const [VW, VH] = opt('viewport', '1280x800').split('x').map(Number), DPR = +opt('dpr', 1);
+const targets = [...args.filter((a, i) => !a.startsWith('--') && !['--out', '--size', '--viewport', '--dpr'].includes(args[i - 1])), ...(args.includes('--examples') ? EXAMPLES : [])];
 if (!targets.length) {
-  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look]> [...] [--out dir] [--viewport WxH] [--size px] [--examples]');
+  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look] | interior=place[@view] | unit=id[@view]> [...] [--out dir] [--viewport WxH] [--dpr n] [--size px] [--examples]');
   process.exit(2);
 }
 
@@ -38,8 +38,8 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
-    const ctx = await browser.newContext({ viewport: { width: VW, height: VH } }), page = await ctx.newPage();
+    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
     page.on('pageerror', (e) => errors.push(e.message));
@@ -52,7 +52,7 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (result.stats ? ' ' + JSON.stringify(result.stats) : '') + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
     } catch (e) {

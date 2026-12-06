@@ -42,7 +42,6 @@ export class Poker {
     this.rules = 'Blinds ' + money(SB) + '/' + money(BB) + ' · buy in from ' + money(BUY_MIN);
     this.table = null;
     this.d = null;
-    this.who = new Set();
     this.buy = 1000;
     this.raiseTo = 0;
     this.pending = 0;
@@ -97,8 +96,8 @@ export class Poker {
     return this.mine ? 'Open your seat at the poker table' : "Join the Texas Hold'em table · blinds " + money(SB) + '/' + money(BB);
   }
 
-  company() {
-    return this.who;
+  get seat() {
+    return this.mine?.i ?? -1;
   }
 
   opened() {
@@ -108,7 +107,6 @@ export class Poker {
   on(m) {
     const [kind] = m;
     if (kind === 't') this.state(m[2]);
-    else if (kind === 'who') this.who = new Set(m[2]);
     else if (kind === 'ok' && m[2] === this.pending) {
       this.pending = 0;
       this.msg = '';
@@ -335,7 +333,6 @@ export class Poker {
       this.table.leave();
       this.table = null;
       this.d = null;
-      this.who.clear();
       this.landed();
       this.sync();
     }

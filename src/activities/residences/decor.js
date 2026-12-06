@@ -221,7 +221,7 @@ export class Decor {
     const why = fits(P, out, piece, spot);
     if (why || piece.kind !== 'floor') return why;
     b.group.worldToLocal(_p.copy(this.ctx.player.pos));
-    const [s0, s1, t0, t1] = extent(piece, P, spot), ps = _p.x + P.size[0] / 2, pt = -_p.z, R = WALK.R * 0.8;
+    const [s0, s1, t0, t1] = extent(piece, P, spot), ps = _p.x + P.size[0] / 2, pt = -_p.z, R = (WALK.R * 0.8) / b.pl.k;
     return ps > s0 - R && ps < s1 + R && pt > t0 - R && pt < t1 + R ? 'you' : null;
   }
 

@@ -294,8 +294,23 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
+  async onboard(arg = 'clock') {
+    localStorage.clear();
+    document.documentElement.dataset.shot = arg;
+    const { Phone } = await import('../src/ui/phone/phone.js');
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.onboard(true);
+    await Promise.all([...document.querySelectorAll('.ph-screen')].flatMap((el) => [...getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)])
+      .map(([, src]) => new Promise((done) => Object.assign(new Image(), { onload: done, onerror: done, src }))));
+    await frames(4);
+  },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
-  async apps(arg = 'home') {
+  async apps(arg) {
+    arg ||= 'home';
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -325,6 +340,42 @@ const UI = {
     if (arg === 'home') phone.home();
     else phone.openApp(arg);
     await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
+  async tips(arg) {
+    localStorage.clear();
+    const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
+    const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag } });
+    const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const tips = new Tips(() => {});
+    if (!arg || arg === 'paper') {
+      const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
+      const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
+      document.body.append(inv.root);
+      inv.root.hidden = false;
+      inv.show(true);
+      await frames(2);
+      if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
+    } else if (arg === 'phone') {
+      const { Phone } = await import('../src/ui/phone/phone.js');
+      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+      document.body.append(root);
+      const noop = () => {};
+      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+      phone.home();
+      tips.show('locks', root.querySelector('.ph-screen'));
+    } else {
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      tips.show('cast');
+    }
+    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
   },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
@@ -394,6 +445,29 @@ const PROPS = {
     const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: Math.atan2(UBC_SIGN.face[0], UBC_SIGN.face[1]) + 0.35, elev: 0.12, pad: 1.1 } };
+  },
+  /** The Chan Centre's exterior (landmarks/chan.js) on flat ground: the base, the Rotunda, the Telus block and the hall drum. */
+  async chan() {
+    const { addChan } = await import('../src/landmarks/chan.js'), group = new THREE.Group(), merges = new Map();
+    // No world data: the footprint from PLACES and flat ground 3.6 m under the door level (the grove side's fall).
+    const P = { p: PLACES.chan.p, door: 3.0 };
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    const mats = { concrete: M('#dcd8cf', { roughness: 0.9 }), glass: M('#7fb4b8', { roughness: 0.15, transparent: true, opacity: 0.82 }), hedge: M('#466f37', { roughness: 0.95, flatShading: true }), darkMetal: M('#4b5257') };
+    const { Merge } = await import('../src/landmarks/shapes.js');
+    const canvasTex = (w, h, draw, repeat) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      draw(cv.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+      return t;
+    };
+    const mesh = (geo, mat, m) => { const me = new THREE.Mesh(geo, mat); if (m) me.applyMatrix4(m); group.add(me); return me; };
+    addChan(P, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), mesh, paint: (m) => m, canvasTex });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
   },
   /** Night-market beachgoers (activities/venues/festival.js): swimwear and underwear looks lying, sitting and standing on towels, one clothed patron for comparison. */
   async beach() {
@@ -610,6 +684,12 @@ const PLACES = {
     doors: [[-588.8, -714.1], [-554.7, -733.1]],
     shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
   },
+  chan: {
+    file: 'places/chan', name: 'Chan Centre for the Performing Arts', id: 7955, H: 7.8, y: 84.369, roof: 88.583,
+    frame: { x: -778.4344, z: -1028.2993, a: 5.7052834, L: 95.2982, W: 64.394 },
+    p: [-801, -996.1, -805, -992.2, -806.1, -989.7, -806.4, -987.3, -806.1, -984.4, -804.8, -981.5, -802.9, -979.8, -800, -978.7, -796.7, -978.8, -793.4, -980.1, -790.8, -982.2, -789.2, -986.1, -788.6, -985.8, -783.9, -997.3, -780.7, -996.4, -778.3, -996.3, -769.6, -997.7, -760, -1003.4, -750.5, -1012, -746.5, -1020.9, -745.6, -1026.4, -746.2, -1032.5, -742.3, -1034.1, -731.3, -1020.6, -723, -1026.8, -734.2, -1047.7, -739.6, -1044.5, -760.8, -1063.8, -769.1, -1062.2, -769.6, -1063.8, -790.3, -1059, -790.2, -1057.4, -787.9, -1058.2, -787.1, -1056.7, -791, -1053.6, -792.2, -1047.2, -790, -1041.3, -790.4, -1036.6, -791.9, -1030.9, -794.6, -1024.4, -797.3, -1015.3, -797.9, -1007.1, -795.8, -999.9],
+    doors: [[-806.4, -987.3], [-787.4, -988.7]],
+  },
   nest: {
     file: 'places/nest', name: 'AMS Student Nest', id: 426, H: 21.9, y: 86.934, roof: 105.908,
     frame: { x: -391.9263, z: -676.0459, a: 1.0799102, L: 90.026, W: 48.181 },
@@ -714,6 +794,66 @@ async function interior(spec) {
   stage.append(out);
 }
 
+/**
+ * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
+ * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
+ * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
+ * metres, yaw 0 facing into the room. The room's materials are drawn once first, as the game's warm-up does, and the
+ * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
+ * ms, its average render ms over 30 frames, draw calls and triangles.
+ */
+async function unit(spec) {
+  const [id, view = 'door'] = spec.split('@');
+  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom, roomMaterials }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
+  const P = UNIT_PLANS[id];
+  if (!P) throw new Error('units: ' + Object.keys(UNIT_PLANS).join(', '));
+  const [W] = P.size, K = ROOM_SCALE, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), group = new THREE.Group();
+  scene.background = new THREE.Color('#1c1f24');
+  const sun = new THREE.DirectionalLight('#fff4e2', 2.4);
+  sun.position.set(30, 60, 20);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(2048);
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 200 });
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1), sun, sun.target, group);
+  const [kind, arg = ''] = view.split(':'), [s = P.door[0], t = 0.45, yaw = 0, pitch = -6] = kind === 'eye' ? arg.split(',').map(Number) : [];
+  const cam = new THREE.PerspectiveCamera(65, w / h, 0.05, 100);
+  cam.position.set((s - W / 2) * K, 1.65, -t * K);
+  cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
+  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const warm = roomMaterials().list.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
+  scene.add(...warm);
+  renderer.render(scene, cam);
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(P, P.wall), built = performance.now() - b0;
+  group.scale.setScalar(K);
+  group.add(look.group);
+  look.update(sun.intensity);
+  renderer.render(scene, cam);
+  sync();
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
+  const t0 = performance.now();
+  for (let i = 0; i < 30; i++) {
+    renderer.render(scene, cam);
+    sync();
+  }
+  const ms = (performance.now() - t0) / 30;
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { scale: K, compiled, buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 async function model(spec) {
@@ -741,7 +881,8 @@ try {
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) await interior(q.get('interior'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> or ?interior=<' + Object.keys(PLACES).join('|') + '>[@view]');
+  else if (q.has('unit')) stats = await unit(q.get('unit'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');

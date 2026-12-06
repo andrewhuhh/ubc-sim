@@ -12,6 +12,12 @@ export const GAIT = {
   normal: { walk: 3, sprint: 6.5, build: 0.8, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
 };
 /**
+ * Inside your residence room (a realm), on foot: walking at `pace` of the mode's walk, a relaxed indoor stroll, with
+ * sprint held to that same pace. Fewer than 1 only slows the player, so the server's movement checks (which allow the
+ * outdoor speeds) are unaffected.
+ */
+export const INDOOR = { pace: 0.55 };
+/**
  * Running on the ground. Sprinting reaches walking pace as quickly as walking does, then closes the rest of the gap to
  * sprint speed like a car pulling away: fast at first, tapering toward the top, with time constant `build` s (GAIT).
  * Speed above what the input asks for bleeds off at `coast` m/s² while still pushing, scaled by the surface grip over
