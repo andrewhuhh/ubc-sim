@@ -94,7 +94,7 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 
 | Target | Renders |
 | --- | --- |
-| `ui=inventory` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles |
+| `ui=inventory[&arg=key\|expired]` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles; `key` or `expired` adds a Brock Commons lease whose key the save cleaner backfills, open on its detail page |
 | `ui=display[&arg=<tier>\|advanced]` | Settings, Display with the preset switched from the boot tier (High) to Medium or `<tier>`, showing the Applies on reload row; `advanced` also opens Advanced with its On reload tags |
 | `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
 | `ui=phone[&arg=me\|edit\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
