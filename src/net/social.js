@@ -1,7 +1,8 @@
 // Friends, messages and presence for the client. Talks to /api/friends and /api/messages, and holds one WebSocket
 // to the Presence Durable Object (server/presence.js), which says where online friends are in any region and
-// delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
-import { PRESENCE } from './protocol.js';
+// delivers messages, call signals and coin flip duels, and takes the web-sling distance for the profile's Stats. Every failure is quiet: without the API the social apps show their empty state.
+import { PRESENCE, SLING } from './protocol.js';
+import { takeSling } from './slingtally.js';
 import { account, onAccount, call, kicked } from './account.js';
 import { note } from '../core/diag.js';
 
@@ -196,6 +197,7 @@ export class Social {
       this.up = true;
       this.backoff = 1000;
       this.sent = null;
+      this.slungAt = performance.now();
       this.report();
       ping = setInterval(() => { if (ws.readyState === 1) ws.send(PING); }, PING_EVERY);
       this.refresh();
@@ -251,9 +253,15 @@ export class Social {
 
   report() {
     if (!this.up || this.ws.readyState !== 1) return;
+    const now = performance.now();
+    if (now - this.slungAt >= SLING.every) {
+      this.slungAt = now;
+      const m = takeSling();
+      if (m) this.ws.send(JSON.stringify(['l', m]));
+    }
     const w = this.where();
     if (!w) return;
-    const now = performance.now(), s = this.sent;
+    const s = this.sent;
     const changed = !s || s.room !== w.room || s.away !== w.away || Math.hypot(w.x - s.x, w.z - s.z) > MOVED;
     if (!changed && now - this.sentAt < KEEP_EVERY) return;
     this.sent = { ...w };

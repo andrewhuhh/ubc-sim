@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, BAN, SFU, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
+import { PRESENCE, BAN, SFU, SLING, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { SfuLinks, sfuMode } from './sfu.js';
+import { bump } from './stats.js';
 
 const CONNS_MAX = 5000;
 const TABS_MAX = 6;
@@ -65,7 +66,7 @@ export class Presence extends DurableObject {
   attach(ws, att) {
     let a = this.accts.get(att.account);
     if (!a) {
-      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [], mute: att.mute || 0 };
+      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [], mute: att.mute || 0, slung: Date.now() };
       this.accts.set(a.id, a);
     }
     a.conns.add(ws);
@@ -156,6 +157,12 @@ export class Presence extends DurableObject {
       a.z = room ? z : 0;
       a.away = m[4] ? 1 : 0;
       this.touch(a);
+    } else if (m[0] === 'l') {
+      const asked = Number(m[1]), allow = (SLING.rate * Math.min(SLING.window, now - a.slung)) / 1000;
+      if (!(asked > 0)) return;
+      a.slung = now;
+      const got = Math.floor(Math.min(asked, allow));
+      if (got > 0) this.ctx.waitUntil?.(bump(this.env, a.id, { sling: got }));
     } else if (m[0] === 'c') {
       const code = cleanCode(m[1]);
       const signal = m[2];

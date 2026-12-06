@@ -6,8 +6,8 @@ import { requireSession } from './session.js';
 import { guardMessage } from './chatguard.js';
 import { offend } from './autoban.js';
 import { isVpn } from './vpn.js';
-import { walletOf } from './econ.js';
-import { worthOf } from './save.js';
+import { worthOf, stored, economyOf } from './save.js';
+import { statsOf } from './stats.js';
 import { course } from '../src/activities/races/racerules.js';
 import { chatEvaded } from './offences.js';
 
@@ -251,7 +251,8 @@ export async function postReport(request, env) {
  * [route, ms] and spot records held as [zone, kind, item, kg, shiny], and their highest net worth (`peak`, cents). An
  * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
  * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
- * migration 0014. A block either way answers not_found.
+ * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing, web-sling distance and races for
+ * anyone, the casino games too for a friend. A block either way answers not_found.
  */
 export async function getPlayer(request, env) {
   const { accountId: me } = await requireSession(env, request);
@@ -264,14 +265,17 @@ export async function getPlayer(request, env) {
     env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id),
   ]);
   const worth = await worthOf(env, them.id);
+  const save = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(them.id).first();
+  const econ = save ? economyOf(stored(save)) : null;
   const out = {
     code: them.code,
     races: races.results.filter((r) => course(r.route)?.version === r.version).map((r) => [r.route, r.ms]),
     fish: fish.results.map((r) => [r.zone, r.kind, r.item, r.kg, !!r.shiny]),
     ...(worth ? { peak: worth.peak } : {}),
+    stats: await statsOf(env, them.id, econ?.fishbook, friend),
   };
   if (friend) {
-    out.wallet = await walletOf(env, them.id);
+    out.wallet = econ?.wallet.cents ?? 0;
     if (worth) out.worth = worth.worth;
     out.flip = Math.floor((flip.results[0]?.c || 0) / 2);
   }

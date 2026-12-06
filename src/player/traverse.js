@@ -10,6 +10,7 @@ import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
+import { addSling } from '../net/slingtally.js';
 import { Tumble } from './tumble.js';
 import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN, JUMP } from './movedata.js';
 import { NO_PERK, perkOf } from './outfitdata.js';
@@ -589,6 +590,7 @@ export class Traverse {
         P.vel.z -= uz * out;
       }
     }
+    if (!P.grounded) addSling(P.vel.length() * dt);
   }
 
   wallJump() {

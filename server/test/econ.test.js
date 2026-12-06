@@ -319,6 +319,19 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(Object.keys(sections.fishing.keys.fishbook.species)).toEqual([got.line.id]);
   });
 
+  it('counts each landed fish for its spot and rod on the profile stats', async () => {
+    const c = await signedIn();
+    const id = (await c.call('POST', '/api/session')).data.account.id;
+    let fish = 0;
+    for (let i = 0; i < 4; i++) {
+      const [line, , land] = await catchAt(c, T0 + i * 600000);
+      expect(land.ok).toBe(true);
+      if (FISH[line.id].kind !== 'junk' && FISH[line.id].kind !== 'treasure') fish++;
+    }
+    const n = async (k) => (await env.DB.prepare('SELECT n FROM player_stats WHERE account_id = ? AND stat = ?').bind(id, k).first('n')) ?? 0;
+    expect([await n('zone:tower'), await n('rod:starter')]).toEqual([fish, fish]);
+  });
+
   it('refuses a land with no cast, a replayed land and casts faster than a line can be thrown', async () => {
     const c = await signedIn();
     expect((await send(c, [{ t: 'land', won: true, line: { id: 'perch', kg: 0.2, zone: 'acadia', tags: [] } }])).data.results[0].err).toBe('no_line');
