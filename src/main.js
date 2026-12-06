@@ -292,7 +292,7 @@ const setStatus = (t) => {
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 hostRoom(renderer);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
