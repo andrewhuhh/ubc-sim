@@ -25,7 +25,8 @@
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--quality low] [--hour 12] [--timeout 300]
 // --quality and --hour replace the boot's ?quality=low and noon (?time=12). --angle picks Chrome's ANGLE backend
 // (swiftshader; d3d11 on Windows, where a runner without a GPU uses WARP). Frames in play over 250 ms outside script are
-// reported; --max-out MS fails the boot when one is longer (only meaningful on a real GPU).
+// reported; --max-out MS fails the boot when one is longer (only meaningful on a real GPU). --flags '...' adds Chrome
+// switches (such as --disable-features=SkiaGraphite).
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
 // and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -44,7 +45,7 @@ const PHONE = args.includes('--phone');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
+const FLAGS = opt('flags', '').split(' ').filter(Boolean), ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
 const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
 /** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
@@ -100,7 +101,7 @@ const browser = await chromium.launch({
   args: [
     '--use-gl=angle', '--use-angle=' + ANGLE, ...(ANGLE === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []), '--ignore-gpu-blocklist',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-    '--autoplay-policy=no-user-gesture-required',
+    '--autoplay-policy=no-user-gesture-required', ...FLAGS,
   ],
 });
 

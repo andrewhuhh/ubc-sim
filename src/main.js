@@ -1822,6 +1822,8 @@ watchLongFrames({
   tier: () => resolvedTier(graphics),
   hitch: (t0, t1) => prof.hitchIn(t0, t1),
   gpuMs: (t0, t1) => gpuTime.max(t0, t1),
+  canvas,
+  lastFrame: () => prof.start,
   span: () => { const w = prof.takeSpan(); return quality.paceMs >= 50 ? null : w; },
   gpu: gpuFamily(gpuName(renderer.getContext())),
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
