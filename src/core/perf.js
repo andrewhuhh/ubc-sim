@@ -327,6 +327,8 @@ export async function precompile(renderer, scene, camera, { shadows, target, tin
  * D3D11 builds those at the first draw, in the GPU process, after the link: an undrawn program stalls play there).
  * Draws: every scene object not drawn by an earlier call, each uncolored InstancedMesh again with an instance color,
  * each of `materials` on stand-ins as precompile places them, and each [object, material] of `pairs` on that object.
+ * A pool that starts empty (an InstancedMesh with count 0, a draw range of 0) draws one instance or its whole buffer:
+ * a draw of nothing builds nothing, and its first shot, splash or mark would pay for it in play.
  * Slices of up to SLICE_BYTES of geometry or SLICE_OBJECTS are drawn one at a time (layer 31 picks them) through a
  * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
  * task setting and restoring the whole warm-up state itself.
@@ -394,26 +396,25 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     }
   };
   const draw = (slice) => {
-    const kept = slice.objects.map((o) => [o, o.material, o.count, o.instanceColor]);
+    const kept = slice.objects.map((o) => [o, o.material, o.count, o.instanceColor, o.geometry?.drawRange.count]);
     for (const o of slice.objects) {
       o.layers.mask = bit;
-      if (slice.kind === 'tint') {
-        o.count = Math.min(o.count, 1);
-        o.instanceColor = colors;
-      } else if (slice.kind === 'pair') o.material = slice.material;
+      if (o.isInstancedMesh) o.count = slice.kind === 'tint' ? 1 : Math.max(o.count, 1);
+      if (o.geometry?.drawRange.count === 0) o.geometry.drawRange.count = Infinity;
+      if (slice.kind === 'tint') o.instanceColor = colors;
+      else if (slice.kind === 'pair') o.material = slice.material;
     }
     try {
       renderer.render(scene, camera);
     } catch (e) {
       console.warn('[warm] a warm-up draw failed (' + slice.kind + '): ' + e.message);
     }
-    for (const [o, material, count, color] of kept) {
+    for (const [o, material, count, color, range] of kept) {
       o.layers.mask = 0;
       o.material = material;
-      if (slice.kind === 'tint') {
-        o.count = count;
-        o.instanceColor = color;
-      }
+      if (o.isInstancedMesh) o.count = count;
+      if (range !== undefined) o.geometry.drawRange.count = range;
+      if (slice.kind === 'tint') o.instanceColor = color;
     }
   };
   for (let k = 0; k < slices.length;) {

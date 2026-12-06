@@ -1,0 +1,60 @@
+# The boot test on Windows through ANGLE's D3D11 backend (WARP, since the runner has no GPU): the path Windows players
+# take, to see D3D11-only costs (draw-time shader variants, out-of-script stalls) that SwiftShader and Metal don't pay.
+# Runs on a pull request labelled d3d11 (the base and the head build, with the head's boot test), or by hand. Not a
+# gate: it reports, and uploads the console log.
+name: d3d11
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+jobs:
+  boot:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'd3d11')
+    name: boot (d3d11, ${{ matrix.build }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [base, head]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          ref: ${{ matrix.build == 'base' && github.event.pull_request.base.sha || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: app
+      - name: Install Chromium
+        run: npx playwright install chromium
+        working-directory: app
+      - name: Local D1
+        run: npx wrangler d1 migrations apply ubc-sim --local
+        working-directory: app
+      - name: Boot the release build on wrangler dev and play (the head's boot test against either build)
+        working-directory: app
+        run: |
+          PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          cp ../head/tools/boot-test.mjs tools/boot-test-head.mjs
+          node tools/boot-test-head.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality high --timeout 900
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-d3d11-${{ matrix.build }}
+          path: |
+            app/boot-test/
+            app/wrangler.log
+          if-no-files-found: ignore
