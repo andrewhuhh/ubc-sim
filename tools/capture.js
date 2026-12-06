@@ -714,6 +714,8 @@ const PLACES = {
       { n: 'Grocery Checkout', t: 'grocery', k: 'supermarket', x: -353.1, z: -649, lv: 0 },
     ],
   },
+  /** Underground (data.under): its entry comes from the plan's record, as interiors.js prepares it. */
+  rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
 };
 
 async function interior(spec) {
@@ -722,7 +724,8 @@ async function interior(spec) {
   const [{ Room }, { layoutFor }] = await Promise.all([import('../src/interiors/room.js'), import('../src/interiors/templates.js')]);
   await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
   const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
-  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
+  const rec = P.plan && (await import('../src/interiors/' + P.plan + '.js')).record();
+  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
   if (P.shops) {
     const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
     const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));

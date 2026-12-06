@@ -32,14 +32,8 @@ export class Physics {
     this.scoped = false;
     this.colliders = colliders;
     for (const d of data.buildings) {
-      let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
-      for (let i = 0; i < d.p.length; i += 2) {
-        minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
-        minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
-      }
-      const y = baseOf(d);
-      const b = { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
-      if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, y + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + y : v))));
+      const b = this.record(d), { minx, minz, maxx, maxz } = b;
+      if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, baseOf(d) + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + baseOf(d) : v))));
       this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
         for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
@@ -49,6 +43,19 @@ export class Physics {
         }
       }
     }
+    // Underground structures (data.under, the Rose Garden Parkade): no shell above ground, so they stay out of the grid
+    // (no wall, roof or solid for anything on the surface); only their interior (Interiors) opens them.
+    for (const d of data.under || []) this.list.push({ ...this.record(d), top: baseOf(d), m: baseOf(d), under: true });
+  }
+
+  record(d) {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (let i = 0; i < d.p.length; i += 2) {
+      minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
+      minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
+    }
+    const y = baseOf(d);
+    return { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
   }
 
   /**
@@ -236,19 +243,19 @@ export class Physics {
     return near;
   }
 
-  /** The terrain's height at (x, z), lower where an open interior digs a basement into it. */
-  terrainAt(x, z) {
+  /** The terrain's height at (x, z), lower where an open interior digs a basement into it (for a body at y, under a lid: an underground interior's roof). */
+  terrainAt(x, z, y) {
     if (this.scoped) return -Infinity;
     let h = heightAt(x, z);
     for (const e of this.extra) {
-      const d = e.dug?.(x, z);
+      const d = e.dug?.(x, z, y);
       if (d != null && d < h) h = d;
     }
     return h;
   }
 
   solidAt(x, y, z) {
-    if (y < this.terrainAt(x, z) + 0.2) return true;
+    if (y < this.terrainAt(x, z, y) + 0.2) return true;
     const cell = !this.scoped && this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (cell) {
       for (const bd of cell) {

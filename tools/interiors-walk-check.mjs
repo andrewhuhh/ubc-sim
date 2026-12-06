@@ -227,7 +227,7 @@ for (const rec of physics.list) {
     }
   }
   // Outer walls hold from inside: on every level, a walker 1.2 m in from every 2 m of wall walks straight into it at 3
-  // and 6.5 m/s for a second. It must end inside unless it crossed by a door, and no step may move it more than 1 m (a
+  // and 6.5 m/s for a second (in a building of parts, only where a part stands at that level). It must end inside unless it crossed by a door, and no step may move it more than 1 m (a
   // wall or a neighbouring footprint throwing it elsewhere).
   for (const ring of rec.rings.slice(0, 1)) {
     for (let k = 0; k < ring.length; k += 2) {
@@ -238,7 +238,9 @@ for (const rec of physics.list) {
         if (!physics.contains(rec, px + nx * 0.5, pz + nz * 0.5)) { nx = -nx; nz = -nz; }
         if (physics.doorway(rec, px, pz, st.y + 1)) continue;
         const sx = px + nx * 1.2, sz = pz + nz * 1.2;
+        const [ls, lt] = Rm.local(sx, sz);
         for (const lv of Rm.levels) {
+          if (!Rm.within(ls, lt, lv + 1)) continue;
           const y = physics.groundAt(sx, sz, st.y + lv + 0.3, terrain(sx, sz));
           if (Math.abs(y - st.y - lv) > 0.1 || !clear(sx, y, sz)) continue;
           for (const v of [3, 6.5]) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
-import { bake } from './furniture.js';
+import { bake } from './bake.js';
 import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
