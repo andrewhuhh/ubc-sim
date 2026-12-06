@@ -104,7 +104,8 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
       social.listen('threads', () => { if (!el.hidden && !code) drawList(); });
     },
     viewing: (c) => isOpen() && code === c,
-    onOpen() {
+    onOpen(topic) {
+      if (topic) return openThread(topic);
       if (code) {
         social.markRead(code);
         return openThread(code);

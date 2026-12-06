@@ -84,8 +84,9 @@ export class Party {
     if (this.canInvite && code && !this.has(code)) this.op('invite', code);
   }
 
+  /** Joins code's party; false when the relay isn't up. */
   accept(code) {
-    this.op('yes', code);
+    return this.op('yes', code);
   }
 
   decline(code) {
