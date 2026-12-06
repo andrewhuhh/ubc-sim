@@ -1529,7 +1529,7 @@ function resolveTarget() {
   const lobby = lobbies.target(hint);
   if (lobby) near.push(lobby);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
-  for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
+  if (!club?.counter) for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
   const got = near.length ? pick(near, P.pos, facing(camera, aim), target?.key) : null;
   if (got && !got.yields) return got;
   const place = placeTarget();

@@ -208,6 +208,27 @@ const PROPS = {
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: Math.atan2(UBC_SIGN.face[0], UBC_SIGN.face[1]) + 0.35, elev: 0.12, pad: 1.1 } };
   },
+  /** Night-market beachgoers (activities/venues/festival.js): swimwear and underwear looks lying, sitting and standing on towels, one clothed patron for comparison. */
+  async beach() {
+    const { Cast, castLook, beachLook } = await import('../src/npc/cast.js');
+    const group = new THREE.Group();
+    const cast = new Cast({ scene: group, player: { pos: new THREE.Vector3(0, 0, 99) } }, 8);
+    const people = [
+      [-2.4, 'lie', beachLook(71, '#1f8a8a', '#1f8a8a'), '#e86a33'],
+      [-1.2, 'sit', beachLook(72, null, '#c8102e'), '#f2a900'],
+      [0, 'sit', beachLook(79, '#2b2b30', '#2b2b30'), '#c8102e'],
+      [1.2, 'lie', beachLook(78, null, '#f1ece2'), '#9fb8d6'],
+      [2.4, 'stand', castLook(47, '#e86a33', '#1d2430'), null],
+    ];
+    for (const [x, act, look, towel] of people) {
+      cast.add({ x, z: 0, heading: 0, act, look, seat: 0.12 });
+      if (towel) group.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 1.9).translate(x, 0, act === 'lie' ? -0.85 : 0.15), new THREE.MeshStandardMaterial({ color: towel, roughness: 0.9 })));
+    }
+    cast.update(1 / 60, true);
+    cast.bodies.people.frustumCulled = false;
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(6, 1.8, 2), new THREE.MeshBasicMaterial({ visible: false })).translateY(0.9));
+    return { object: group, view: { yaw: 0.5, elev: 0.35, pad: 1.05 } };
+  },
 };
 
 /**
