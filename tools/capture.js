@@ -40,6 +40,29 @@ const UI = {
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
+  /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
+  async report(arg) {
+    const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    let root = document;
+    if (arg === 'menu') {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="src/ui/chatmenu.css">');
+      root = document.createElement('div');
+      root.className = 'ui-pop chat-menu';
+      root.style.left = root.style.top = '24px';
+      root.dataset.side = 'bottom';
+      root.style.setProperty('--x', '40px');
+      root.innerHTML = '<b class="cm-name">Report Koerner Ghost</b>' + reportForm() + '<div class="cm-row"><button type="button" class="ui-btn sm ghost">Cancel</button><button type="button" class="ui-btn sm primary">Send</button></div>';
+      document.body.append(root);
+    } else reportDialog('Koerner Ghost');
+    pickReason(root, root.querySelector('[data-reason="harassment"]'));
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
   /** The phone open on Nearby (no arg, a busy room), your profile (me), its editor (edit), a stranger's (other) or a friend's (friend), Friends (friends) or the home screen (home), with stand-in players. A profile arg ending .stats scrolls to its Stats. */
   async phone(arg) {
     localStorage.clear();
@@ -221,6 +244,33 @@ const UI = {
     g.fillText('5 m', 16 + 5 * k, H - 9);
   },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  /** Settings, Display with the preset switched from the boot tier (High) to arg (Medium by default; `arg=advanced` opens Advanced too). */
+  async display(arg) {
+    localStorage.clear();
+    const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    const [{ Phone }, { settingsApp }, { GraphicsPanel }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/settings.js'), import('../src/ui/graphics.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.append(doc.querySelector('#phone > [data-app="settings"]'));
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(settingsApp({ sync: noop }));
+    phone.openApp('settings');
+    root.querySelector('[data-tab="display"]').click();
+    root.querySelector('#opt-fpscap').value = '0';
+    const $ = (id) => root.querySelector('#' + id), advanced = arg === 'advanced';
+    const panel = new GraphicsPanel({
+      preset: $('opt-graphics'), bench: { button: $('btn-bench'), value: $('opt-bench-val') }, advanced: $('opt-advanced'), toggle: $('opt-advanced-on'),
+      reload: { row: $('opt-reload-row'), button: $('btn-gfx-reload') }, change: (g) => panel.sync(g), run: noop, restart: noop,
+    });
+    panel.sync({ preset: advanced || !arg ? 'medium' : arg, over: {}, bench: null });
+    if (advanced) {
+      $('opt-advanced-on').checked = true;
+      $('opt-advanced').hidden = false;
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
   async apps(arg = 'home') {
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
@@ -396,6 +446,23 @@ const PLACES = {
     doors: [[-588.8, -714.1], [-554.7, -733.1]],
     shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
   },
+  nest: {
+    file: 'places/nest', name: 'AMS Student Nest', id: 426, H: 21.9, y: 86.934, roof: 105.908,
+    frame: { x: -391.9263, z: -676.0459, a: 1.0799102, L: 90.026, W: 48.181 },
+    p: [-432.1, -700.1, -406.8, -652.9, -385.1, -664.8, -374.2, -644.3, -379.3, -641.4, -375.1, -634, -349.7, -647.6, -391.9, -727.1, -431, -706.2, -432.1, -703.6, -432.4, -702],
+    ip: [-375.1, -634, -349.7, -647.6, -391.9, -727.1, -431, -706.2, -432.1, -703.6, -432.4, -702, -432.1, -700.1, -409.6, -657.9, -412, -656.7, -394.5, -623.4],
+    doors: [[-370.4, -686.7], [-370.6, -636.4], [-423.6, -684.3]],
+    shops: [
+      { n: 'The Pit', t: 'bar', k: 'pub', x: -411.9, z: -671.9 }, { n: 'Honour Roll', t: 'food', k: 'restaurant', x: -408.8, z: -711.3, c: 'sushi' },
+      { n: 'Freshslice Pizza', t: 'food', k: 'fast_food', x: -397.6, z: -700.3, c: 'pizza' }, { n: 'Grand Noodle Emporium', t: 'food', k: 'restaurant', x: -397.2, z: -712, c: 'asian' },
+      { n: 'El Cartel', t: 'food', k: 'restaurant', x: -396.8, z: -698.8, c: 'mexican' }, { n: 'Teadot', t: 'cafe', k: 'cafe', x: -396.1, z: -672.3, c: 'tea' },
+      { n: 'Blue Chip Cafe', t: 'cafe', k: 'cafe', x: -391.7, z: -644.9, c: 'bagel' }, { n: 'Kyros Kitchen', t: 'food', k: 'restaurant', x: -391.3, z: -683.4, c: 'middle eastern' },
+      { n: 'WirelessWave', t: 'shop', k: 'mobile_phone', x: -390.6, z: -721.1 }, { n: 'Campus Vision', t: 'service', k: 'optician', x: -386.3, z: -684.4 },
+      { n: 'International News Market', t: 'grocery', k: 'supermarket', x: -382.3, z: -677.1 }, { n: 'Merit Travel', t: 'shop', k: 'travel_agency', x: -372.9, z: -681.9 },
+      { n: 'RBC', t: 'bank', k: 'bank', x: -372.3, z: -671.6 }, { n: 'Seoul Hotdog UBC', t: 'food', k: 'restaurant', x: -359.7, z: -657.9, c: 'korean' },
+      { n: 'Grocery Checkout', t: 'grocery', k: 'supermarket', x: -353.1, z: -649, lv: 0 },
+    ],
+  },
 };
 
 async function interior(spec) {
@@ -404,7 +471,7 @@ async function interior(spec) {
   const [{ Room }, { layoutFor }] = await Promise.all([import('../src/interiors/room.js'), import('../src/interiors/templates.js')]);
   await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
   const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
-  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
+  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
   if (P.shops) {
     const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
     const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));

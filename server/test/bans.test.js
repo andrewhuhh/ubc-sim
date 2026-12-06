@@ -348,9 +348,9 @@ describe('bans', () => {
 
   it('lists chat reports with their lines', async () => {
     const a = await account('Reporter'), b = await account('Rude');
-    await a.call('POST', '/api/report', { body: { code: b.code, lines: ['you are bad'] } });
+    await a.call('POST', '/api/report', { body: { code: b.code, reason: 'harassment', note: 'keeps following me', lines: ['you are bad'] } });
     const rep = (await admin('GET', 'reports')).data.reports.find((r) => r.about.code === b.code);
-    expect(rep).toMatchObject({ by: { code: a.code, name: 'Reporter' }, about: { name: 'Rude' }, lines: ['you are bad'] });
+    expect(rep).toMatchObject({ by: { code: a.code, name: 'Reporter' }, about: { name: 'Rude' }, reason: 'harassment', note: 'keeps following me', lines: ['you are bad'] });
     expect((await admin('GET', 'players?q=Rud')).data.players.some((p) => p.code === b.code && p.reports === 1)).toBe(true);
   });
 });

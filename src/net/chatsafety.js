@@ -43,9 +43,9 @@ export class ChatSafety {
     this.heard.set(code, lines);
   }
 
-  /** Reports a player. Resolves with null, or an error code. */
-  async report(code) {
-    const r = await call('POST', '/report', { code, lines: this.heard.get(code) || [] }).catch(() => null);
+  /** Reports a player for `reason` (REPORT.reasons) with an optional note. Resolves with null, or an error code. */
+  async report(code, { reason, note = '' }) {
+    const r = await call('POST', '/report', { code, reason, note, lines: this.heard.get(code) || [] }).catch(() => null);
     if (!r?.ok) return r?.data?.error || 'failed';
     this.reported.add(code);
     return null;

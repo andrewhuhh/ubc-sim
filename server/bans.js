@@ -258,7 +258,7 @@ export async function adminReports(request, env, now = Date.now()) {
     reports: results.map((r) => {
       let d = {};
       try { d = JSON.parse(r.detail); } catch {}
-      return { id: r.id, at: r.at, by: { name: r.by_name, code: r.by_code }, about: { name: d.name, code: d.code }, lines: d.lines || [], dms: d.dms || [] };
+      return { id: r.id, at: r.at, by: { name: r.by_name, code: r.by_code }, about: { name: d.name, code: d.code }, reason: d.reason ?? null, note: d.note || '', lines: d.lines || [], dms: d.dms || [] };
     }),
   });
 }

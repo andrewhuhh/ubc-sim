@@ -95,16 +95,18 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | Target | Renders |
 | --- | --- |
 | `ui=inventory[&arg=key\|expired]` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles; `key` or `expired` adds a Brock Commons lease whose key the save cleaner backfills, open on its detail page |
+| `ui=display[&arg=<tier>\|advanced]` | Settings, Display with the preset switched from the boot tier (High) to Medium or `<tier>`, showing the Applies on reload row; `advanced` also opens Advanced with its On reload tags |
 | `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
 | `ui=phone[&arg=me\|edit\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
+| `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=halo` | The ball fight's arcs around the charge ring: calm, under fire, rested (dim), a KO with its callout, and the gold ticks of a basket made |
 | `ui=charge` | The charge ring around the crosshair at a few fills (with a mark, on the mark, full, the gold flash) and the ball fight's out-of-zone countdown |
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
-| `interior=<place>@plan:<level>\|iso:<level>\|eye:<s>,<t>,<level>,<yaw>[,<pitch>]` | A place layout (`PLACES` in `tools/capture.js`: `ikb`) built against a stand-in entry copied from campus data, with its indoor shops: a plan cut under the next floor with room labels, the same cut at an angle, or a camera 1.6 m over a floor |
+| `interior=<place>@plan:<level>\|iso:<level>\|eye:<s>,<t>,<level>,<yaw>[,<pitch>]` | A place layout (`PLACES` in `tools/capture.js`: `ikb`, `nest`) built against a stand-in entry copied from campus data, with its indoor shops: a plan cut under the next floor with room labels, the same cut at an angle, or a camera 1.6 m over a floor |
 | `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack) |
 
 Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL`, `PROPS` or `PLACES` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.

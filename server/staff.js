@@ -79,8 +79,9 @@ const parse = (s) => {
 
 /**
  * GET /api/admin/queue?page=: open chat reports grouped by the reported player, most recent first, STAFF.page players a
- * page: the player (name, code, role, active mute and ban), how many reports and distinct reporters, and their reported
- * lines (newest last, at most 10). `more` when another page follows.
+ * page: the player (name, code, role, active mute and ban), how many reports and distinct reporters, the reasons given
+ * as [reason, count] (most first), the notes of the newest 5 and their reported lines (newest last, at most 10).
+ * `more` when another page follows.
  */
 export async function adminQueue(request, env, now = Date.now()) {
   await requireRole(request, env, 'reports');
@@ -91,17 +92,19 @@ export async function adminQueue(request, env, now = Date.now()) {
   ).bind(STAFF.page + 1, n * STAFF.page).all();
   const rows = results.slice(0, STAFF.page);
   const players = await Promise.all(rows.map(async (r) => {
-    const [acct, reps, mute, ban] = await Promise.all([
+    const [acct, reps, why, mute, ban] = await Promise.all([
       env.DB.prepare('SELECT id, name, code, role FROM accounts WHERE id = ?').bind(r.about).first(),
       env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'chat_report' AND closed_at IS NULL AND json_extract(detail, '$.about') = ? ORDER BY id DESC LIMIT 5").bind(r.about).all(),
+      env.DB.prepare("SELECT json_extract(detail, '$.reason') AS reason, COUNT(*) AS n FROM anomalies WHERE kind = 'chat_report' AND closed_at IS NULL AND json_extract(detail, '$.about') = ? AND json_extract(detail, '$.reason') IS NOT NULL GROUP BY reason ORDER BY n DESC").bind(r.about).all(),
       env.DB.prepare("SELECT expires_at FROM bans WHERE account_id = ? AND kind = 'mute' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(r.about, now).first(),
       env.DB.prepare("SELECT expires_at FROM bans WHERE account_id = ? AND kind = 'ban' AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1").bind(r.about, now).first(),
     ]);
     const lines = [...new Set(reps.results.reverse().flatMap((x) => parse(x.detail).lines || []))].slice(-10);
+    const notes = reps.results.map((x) => parse(x.detail).note).filter(Boolean).reverse();
     const d = parse(reps.results[0]?.detail);
     return {
       id: r.about, name: acct?.name ?? d.name ?? null, code: acct?.code ?? d.code ?? null, role: acct?.role ?? null,
-      reports: r.reports, reporters: r.reporters, first: r.first, last: r.last, lines,
+      reports: r.reports, reporters: r.reporters, first: r.first, last: r.last, lines, reasons: why.results.map((x) => [x.reason, x.n]), notes,
       muted: mute ? mute.expires_at ?? -1 : 0, banned: ban ? ban.expires_at ?? -1 : 0,
     };
   }));
