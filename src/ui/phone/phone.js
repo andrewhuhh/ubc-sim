@@ -7,6 +7,7 @@ import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { placeholderName } from '../../net/protocol.js';
 import { icon } from '../kit/icons.js';
+import { autoclose } from '../ui.js';
 import { hand, dressHand } from '../kit/hand.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -14,6 +15,8 @@ const STEPS = 5;
 const FUN_STEP = 3;
 const NOTES = 4;
 const FOLLOW_MS = 120000;
+const BANNER_MS = 2600;
+const BANNER_ACT_MS = 6000;
 const TREND = 12;
 const COLS = 4;
 const MIN_SCALE = 0.85;
@@ -123,9 +126,17 @@ export class Phone {
       this.openApp('near');
     });
     this.el.notes.addEventListener('click', (e) => {
-      const n = this.notes[e.target.closest('[data-note]')?.dataset.note];
+      const n = this.notes[e.target.closest('[data-note]')?.dataset.note], act = e.target.closest('[data-i]');
       if (!n || this.drag.moved) return;
       this.pending = null;
+      if (act) this.ctx.answer?.(n, +act.dataset.i);
+      else if (n.open) this.openApp(...n.open);
+    });
+    this.el.banner.addEventListener('click', (e) => {
+      const n = this.bannerNote;
+      if (!n?.open || this.drag.moved || e.target.closest('.note-acts')) return;
+      this.pending = null;
+      this.el.banner.hidden = true;
       this.openApp(...n.open);
     });
     q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
@@ -507,13 +518,15 @@ export class Phone {
   }
 
   /**
-   * Adds a line to the notification tray and buzzes (or bounces a banner while the phone is away). note is text or
+   * Adds a line to the notification tray and buzzes (or bounces a banner while the phone is out). note is text or
    * { icon, label, gain }, or { icon, from, text, open: [app, topic] } for a message the player can tap to open that
-   * app; one that arrives while the phone is away also opens on the next plain phone open within FOLLOW_MS.
+   * app; one that arrives while the phone is away also opens on the next plain phone open within FOLLOW_MS. A note
+   * with acts (ui/notices.js) shows them as buttons on its tray row and banner until it is answered or stale.
    */
   notify(note, buzz = true) {
     const n = typeof note === 'string' ? { icon: 'bell', label: note } : note;
-    this.notes.unshift({ ...n, at: Date.now() });
+    n.at = Date.now();
+    this.notes.unshift(n);
     if (n.open && !this.ctx.isOut()) this.pending = { open: n.open, until: Date.now() + FOLLOW_MS };
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
@@ -531,14 +544,17 @@ export class Phone {
   }
 
   flash(n) {
-    const b = this.el.banner;
+    const b = this.el.banner, hide = () => { b.hidden = true; };
     b.innerHTML = icon(n.icon, 'sm') + '<span>' + esc(n.label ?? n.from + ': ' + n.text) + '</span>' + (n.gain ? '<b>+' + money(n.gain) + '</b>' : '');
+    const acts = !!n.acts && !!this.ctx.attach;
+    if (acts) this.ctx.attach(b, n, hide);
+    this.bannerNote = n;
     b.hidden = false;
     b.classList.remove('in');
+    b.classList.toggle('act', acts);
     void b.offsetWidth;
     b.classList.add('in');
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = setTimeout(() => { b.hidden = true; }, 2600);
+    autoclose(b, acts ? BANNER_ACT_MS : BANNER_MS, hide);
   }
 
   seen() {
@@ -550,7 +566,8 @@ export class Phone {
     const now = Date.now();
     this.el.empty.hidden = this.notes.length > 0;
     this.el.notes.hidden = !this.notes.length;
-    this.el.notes.innerHTML = this.notes.map((n, i) => '<li class="ui-row"' + (n.open ? ' data-note="' + i + '"' : '') + '><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label ?? n.from) + '</b>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') + '<small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + '</li>').join('');
+    const acts = (n) => (!n.acts || n.done || n.stale?.() ? '' : '<span class="note-acts">' + n.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i ? 'ghost' : 'primary') + '" data-i="' + i + '">' + esc(a.label) + '</button>').join('') + '</span>');
+    this.el.notes.innerHTML = this.notes.map((n, i) => '<li class="ui-row"' + (n.open || n.acts ? ' data-note="' + i + '"' : '') + '><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label ?? n.from) + '</b>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') + '<small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + acts(n) + '</li>').join('');
   }
 
   /** Opens a pending tappable notification (notify) if one is still fresh; true when it did. */

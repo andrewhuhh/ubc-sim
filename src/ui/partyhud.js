@@ -15,7 +15,7 @@ const NOTES = {
 };
 
 export class PartyHud {
-  /** ctx: { party, call, chat, safety, toast, notify, tips, root, me: () => code, talking: (code) => bool, open: () => void } */
+  /** ctx: { party, call, chat, safety, toast, invite: (code, name) (a fresh invite to answer), tips, root, me: () => code, talking: (code) => bool, open: () => void } */
   constructor(ctx) {
     this.ctx = ctx;
     this.html = '';
@@ -24,10 +24,7 @@ export class PartyHud {
     const { party, chat, root } = ctx;
     root.addEventListener('click', () => ctx.open());
     party.listen('change', (was) => this.changed(was));
-    party.listen('invite', (code, name) => {
-      ctx.notify({ icon: 'party-popper', from: name, text: 'Party invite', open: ['party'] });
-      ctx.toast(name + ' invited you to a party', 2400);
-    });
+    party.listen('invite', (code, name) => ctx.invite(code, name));
     party.listen('note', (why, code) => {
       if (why === 'muted') return chat.system("You're muted");
       if (why === 'sent') return ctx.toast('Invite sent', 1400);

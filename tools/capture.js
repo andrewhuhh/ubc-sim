@@ -343,6 +343,58 @@ const UI = {
     await frames(4);
   },
   /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
+  /**
+   * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
+   * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
+   * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request.
+   */
+  async notes(arg = 'hud') {
+    localStorage.clear();
+    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
+      import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const hud = arg === 'hud' || arg === 'stale';
+    if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    const el = document.getElementById('toast');
+    const toast = (text, ms = 2600, intent) => {
+      fillToast(el, text, intent);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    };
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.hidden = hud;
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => !hud, putAway: noop, buzz: noop, play: noop });
+    phone.home();
+    const notices = new Notices({ phone, el, toast, out: () => !hud, open: noop });
+    const incoming = new Set(['CODE001']);
+    const social = { relation: (c) => (incoming.has(c) ? 'incoming' : null), isFriend: () => false, act: async () => null };
+    const party = { id: null, invites: new Map([['CODE002', {}]]), accept: () => true, decline: noop };
+    const calls = { call: { code: 'CODE003', dir: 'in', phase: 'ringing' }, accept: noop, decline: noop };
+    const flip = { cur: { dir: 'in', phase: 'ask' } };
+    if (arg === 'tray') phone.openTray(true);
+    if (arg === 'tray') {
+      notices.post(openNote({ icon: 'cloud', from: 'UBC IT', text: 'Your progress only lives in this browser. Add an email to keep it.', open: ['settings', 'account'] }, 'Add email'));
+      notices.post(flipNote(flip, 'Koerner Ghost wants to flip for $5.00'));
+      notices.post(messageNote('CODE004', 'Jordan', 'you at the nest?'));
+      notices.post(callNote(calls, 'Priya is calling'));
+      calls.call = null;
+      notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      notices.post(partyNote(party, 'CODE002', 'maya.k'));
+    } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'stale') {
+      notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      incoming.clear();
+      await notices.answer(notices.top.note, 0);
+    } else notices.post(partyNote(party, 'CODE002', 'maya.k'));
+    notices.arm(true);
+    await frames(6);
+  },
   async tips(arg) {
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));

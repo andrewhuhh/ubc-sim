@@ -39,7 +39,7 @@ function phrase(shown, n, verb) {
 const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).join('');
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, tips, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, joined = toast, tips, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
@@ -65,7 +65,7 @@ export class Multiplayer {
       if (id || !news) return;
       const joined = this.people(news.join);
       const friends = joined.filter((p) => p.friend);
-      if (friends.length) toast(names(friends.map((p) => p.name), friends.length, 'joined'));
+      if (friends.length) joined(names(friends.map((p) => p.name), friends.length, 'joined'));
       if (!this.announce) return;
       this.roster(joined, news.join?.n, 'joined');
       this.roster(this.people(news.leave), news.leave?.n, 'left');
