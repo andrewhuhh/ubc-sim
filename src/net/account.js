@@ -104,6 +104,17 @@ export async function rename(raw, dry = false) {
   return { ok: true, name: r.data.account.name };
 }
 
+/**
+ * Saves profile header extras ({ bio?, tint?, showcase? }, player/carddata.js). Resolves { ok, card } with the card as
+ * others now see it, or { ok: false, error }: bad_bio, bio_blocked, bio_cooldown, bad_tint, locked, bad_showcase,
+ * not_owned or failed.
+ */
+export async function saveCard(body) {
+  if (!account.online) return { ok: false, error: 'failed' };
+  const r = await call('PUT', '/profile', body).catch(() => null);
+  return r?.ok ? { ok: true, card: r.data.card } : { ok: false, error: r?.data?.error || 'failed' };
+}
+
 addEventListener('pagehide', () => { if (profileTimer) pushProfile(); });
 
 /** Mails a sign-in link for the email. Resolves with 'sent', 'bad_email', 'rate_limited' or 'failed'. */

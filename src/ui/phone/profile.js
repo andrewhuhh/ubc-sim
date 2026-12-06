@@ -3,7 +3,8 @@
 // track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player),
 // a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
 // Other systems add buttons to the action row with addAction. Your own profile (show({ self: true })) uses the same
-// layout: your portrait, name, friend code, your records and links to the apps that change them. Hidden from the home screen.
+// layout: your portrait, name, friend code, your records and links to the apps that change them, and its pencil edits
+// the header extras others see (player/carddata.js): bio line, header tint and showcase tile. Hidden from the home screen.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { DUEL } from '../../net/protocol.js';
@@ -16,7 +17,14 @@ import { fmtKg } from '../../economy/prices.js';
 import { lapClock } from '../../core/realtime.js';
 import { COURSES } from '../../activities/races/coursedata.js';
 import { ZONES } from '../../activities/fishing/fishzones.js';
-import { BY_ID as FISH } from '../../activities/fishing/fishloot.js';
+import { BY_ID as FISH, TIERS as FISH_TIERS } from '../../activities/fishing/fishloot.js';
+import { icon } from '../kit/icons.js';
+import { economy } from '../../net/ledger.js';
+import { saveCard } from '../../net/account.js';
+import { CARD, TINTS, TINT, tintOpen, cleanBio, rareCatch, showcaseFrom, pickOf } from '../../player/carddata.js';
+import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
+import { sheets, paintCell } from '../../render/thumbsheets.js';
+import { CLOTHES, ITEMS, clothesTile, itemTile } from '../inventory/tiledata.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const CHIPS = [100, 500, 2000, 10000];
@@ -24,25 +32,113 @@ const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric
 const ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
 const RECORD = { big: 'Largest', small: 'Smallest', rare: 'Rarest' };
 const RECORDS_MAX = 6;
+const PICK_PIECES = 16, PICK_CATCHES = 8;
+const CARD_ERRORS = { bad_bio: 'Too long.', bio_blocked: "That bio isn't allowed.", bio_cooldown: 'Too many bio changes. Try later.', locked: "You don't own that anymore.", not_owned: "You don't own that anymore." };
+const pickKey = (s) => (s ? JSON.stringify(pickOf(s)) : '');
+/** A showcase as shown: title, detail and its baked cell ([set, sheet, key]) or icon. */
+function showInfo(s) {
+  if (s.k === 'race') return { name: COURSES.find((r) => r.id === s.id)?.name || '', sub: lapClock(s.ms), icon: 'timer' };
+  if (s.k === 'piece') {
+    const p = PIECE[s.id], t = clothesTile(s.id, s.c, s.w);
+    return { name: pieceName(p, s.c), sub: BANDS[p.band].name, cell: t && [CLOTHES.index, ...t] };
+  }
+  const id = s.k === 'spot' ? s.item : s.id, f = FISH[id], t = itemTile({ k: 'catch', id, shiny: s.shiny });
+  const name = (s.shiny ? 'Shiny ' : '') + (f?.name || '');
+  const sub = s.k === 'spot' ? RECORD[s.kind] + ' · ' + (ZONES[s.zone]?.name || '') : FISH_TIERS[f?.tier] || '';
+  return { name, sub: sub + (s.kg ? ', ' + fmtKg(s.kg) : ''), cell: t && [ITEMS.index, ...t] };
+}
+const thumb = (info, cls) => info.cell ? '<canvas class="' + cls + '" width="128" height="128" data-cell="' + esc(JSON.stringify(info.cell)) + '"></canvas>' : '<span class="' + cls + '">' + icon(info.icon || 'trophy') + '</span>';
+/** Paints the baked cells of the showcase canvases under root. */
+const paintThumbs = (root) => {
+  for (const cv of root.querySelectorAll('canvas[data-cell]')) {
+    const [index, sheet, key] = JSON.parse(cv.dataset.cell);
+    paintCell(cv, sheets(index), sheet, key);
+  }
+};
+const showTile = (s) => {
+  if (!s) return '';
+  const info = showInfo(s);
+  return '<div class="pf-show">' + thumb(info, 'pf-thumb') + '<span><b>' + esc(info.name) + '</b><small>' + esc(info.sub) + '</small></span></div>';
+};
 const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
 export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open, me }) {
-  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, card = null, mine = null;
+  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, card = null, mine = null, edit = null;
   const actions = [];
   const mod = modActs({ toast });
-  /** The top of a profile from { look, name, code, subs, btns }: portrait, name and badges, sub lines, then the button row. */
-  const head = (p) => '<div class="pf">' + face(p.look, p.name, ' lg') + '<b class="pf-name">' + esc(p.name) + '</b>' +
-    (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') +
-    p.subs.filter(Boolean).map((t) => '<span class="pf-sub">' + t + '</span>').join('') + (p.btns ? '<div class="pf-btns">' + p.btns + '</div>' : '') + '</div>';
+  /**
+   * The top of a profile from { look, name, code, bio, tint, show, subs, btns, tool }: the tint band, portrait, name and
+   * badges, the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
+   */
+  const head = (p) => {
+    const t = TINT[p.tint];
+    return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') + face(p.look, p.name, ' lg') + '<b class="pf-name">' + esc(p.name) + '</b>' +
+      (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
+      p.subs.filter(Boolean).map((t) => '<span class="pf-sub">' + t + '</span>').join('') + (p.btns ? '<div class="pf-btns">' + p.btns + '</div>' : '') + showTile(p.show) + '</div>';
+  };
+  /** The editor under your header: tints (locked ones greyed with a lock), showcase picks, then Cancel and Save. */
+  const editor = () => {
+    const closet = economy().closet;
+    const tints = '<button type="button" class="pf-tint none' + (!edit.tint ? ' on' : '') + '" data-tint="" aria-label="None"></button>' + TINTS.map((t) => {
+      const open = tintOpen(t, closet);
+      return '<button type="button" class="pf-tint' + (edit.tint === t.id ? ' on' : '') + (open ? '' : ' locked') + '" data-tint="' + t.id + '" style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '" aria-label="' + esc(t.name) + '"' + (open ? '' : ' disabled') + '>' + (open ? '' : icon('lock')) + '</button>';
+    }).join('');
+    const picks = '<button type="button" class="pf-pick none' + (!edit.pick ? ' on' : '') + '" data-pick="" aria-label="None"><span class="pf-pthumb">' + icon('x') + '</span></button>' + edit.picks.map((s, i) => {
+      const info = showInfo(s);
+      return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + i + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.sub.split(', ').pop()) + '</small></button>';
+    }).join('');
+    return '<h3 class="ui-h">Tint</h3><div class="pf-tints">' + tints + '</div><h3 class="ui-h">Showcase</h3><div class="pf-picks">' + picks + '</div>' +
+      '<div class="pf-btns pf-save">' + btn('discard', 'Cancel') + btn('save', 'Save', ' primary', edit.busy ? ' disabled' : '') + '</div>';
+  };
+  /** What you could pin now: your records, your rarest closet pieces (one per item and variant) and rare catches, the current pick first. */
+  const pickList = () => {
+    const e = economy(), have = { races: mine?.races, fish: mine?.fish, closet: e.closet, items: e.backpack.items }, out = [];
+    for (const [id] of have.races || []) out.push({ k: 'race', id });
+    for (const [zone, kind] of have.fish || []) out.push({ k: 'spot', zone, kind });
+    const seen = new Set();
+    for (const x of [...e.closet.pieces].filter((x) => PIECE[x.id]).sort((a, b) => PIECE[b.id].band - PIECE[a.id].band || a.w - b.w)) {
+      if (seen.size >= PICK_PIECES || seen.has(x.id + '|' + (x.c ?? ''))) continue;
+      seen.add(x.id + '|' + (x.c ?? ''));
+      out.push({ k: 'piece', u: x.u });
+    }
+    for (const it of e.backpack.items.filter(rareCatch).sort((a, b) => (FISH[b.id]?.tier || 0) - (FISH[a.id]?.tier || 0)).slice(0, PICK_CATCHES)) out.push({ k: 'catch', u: it.u });
+    const list = out.map((p) => showcaseFrom(p, have)).filter(Boolean);
+    if (mine?.showcase && !list.some((s) => pickKey(s) === pickKey(mine.showcase))) list.unshift(mine.showcase);
+    return list;
+  };
+  const startEdit = () => { edit = { bio: mine?.bio || '', tint: mine?.tint || null, pick: pickKey(mine?.showcase), picks: pickList(), busy: false }; };
+  const saveEdit = async () => {
+    const body = {}, was = mine || {};
+    if (cleanBio(edit.bio) !== (was.bio || '')) body.bio = edit.bio;
+    if ((edit.tint || null) !== (was.tint || null)) body.tint = edit.tint || null;
+    if (edit.pick !== pickKey(was.showcase)) body.showcase = edit.pick ? JSON.parse(edit.pick) : null;
+    if (!Object.keys(body).length) return void (edit = null);
+    const ed = edit;
+    ed.busy = true;
+    redraw();
+    const r = await saveCard(body);
+    ed.busy = false;
+    if (edit !== ed) return;
+    if (!r.ok) return void toast(CARD_ERRORS[r.error] || "Couldn't save. Try again.", 1800);
+    mine = { ...mine, ...r.card };
+    social.cards?.delete(social.code);
+    edit = null;
+  };
   const recList = (recs) => (recs.length ? '<h3 class="ui-h">Records</h3><ul class="ui-group pf-recs">' + recs.slice(0, RECORDS_MAX).map(([k, v]) => '<li class="ui-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></li>').join('') + '</ul>' : '');
   const played = (c) => !c ? [] : [
     ...(c.races || []).map(([route, ms]) => [COURSES.find((r) => r.id === route)?.name, lapClock(ms)]),
     ...(c.fish || []).map(([zone, kind, item, kg, shiny]) => [(RECORD[kind] || '') + ' · ' + (ZONES[zone]?.name || ''), (shiny ? 'Shiny ' : '') + (FISH[item]?.name || '') + ', ' + fmtKg(kg)]),
   ];
-  /** Your own profile. Each field is one entry of `self`, so an editable one later adds its control beside it. */
+  /** Your own profile: each header field is one entry of `self`; while editing, the bio becomes a field and the editor replaces the records. */
   const selfPage = () => {
     const L = me(), code = social.code;
-    const self = { look: L, name: L?.name || 'Player', code, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
+    const self = { look: L, name: L?.name || 'Player', code, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
+    if (edit) {
+      Object.assign(self, { tint: edit.tint, show: edit.picks.find((s) => pickKey(s) === edit.pick) || null });
+      self.bioField = '<input class="ui-input pf-bio-in" type="text" maxlength="' + CARD.bioMax + '" placeholder="Bio" aria-label="Bio" value="' + esc(edit.bio) + '">';
+      return head(self) + editor();
+    }
+    if (mine && social.ready) self.tool = '<button type="button" class="pf-tool" data-act="edit" aria-label="Edit profile">' + icon('pencil') + '</button>';
     self.btns = btn('look', 'Edit look', ' primary') + (code ? btn('copy', 'Copy code') : '');
     const c = mine;
     const recs = [
@@ -57,10 +153,12 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   const draw = () => {
     if (!who) return;
     if (who.self) {
+      if (edit && document.activeElement?.matches?.('.pf-bio-in')) return;
       const next = selfPage();
       if (next === html) return;
       el.innerHTML = html = next;
       paintFaces(el);
+      paintThumbs(el);
       return;
     }
     const code = who.code, p = people.find(code), rel = social.relation(code), f = social.friends.get(code);
@@ -90,29 +188,30 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     const records = recList(recs);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
       (friend ? btn('remove', 'Remove', ' ghost') : '') + (mod.can(code) ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true }) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
-    const next = head({ look, name, code, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
+    const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;
     el.innerHTML = html = next;
     paintFaces(el);
+    paintThumbs(el);
   };
   const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
-  const loadMine = () => {
+  const loadMine = (fresh = false) => {
     const code = social.code;
     if (!code || !social.ready) return;
-    social.player(code).then((c) => {
+    social.player(code, fresh).then((c) => {
       if (social.code !== code || !c) return;
       mine = c;
       if (who?.self) redraw();
     });
   };
   social.listen('friends', () => { if (!mine) loadMine(); });
-  const load = () => {
-    if (who?.self) return loadMine();
+  const load = (fresh = false) => {
+    if (who?.self) return loadMine(fresh);
     const code = who?.code;
     if (!code || !social.ready) return;
-    social.player(code).then((c) => {
+    social.player(code, fresh).then((c) => {
       if (who?.code !== code) return;
       card = c;
       redraw();
@@ -130,6 +229,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       if (who?.self !== person.self || who?.code !== person.code) {
         note = '';
         card = null;
+        edit = null;
         mod.reset();
       }
       who = person;
@@ -155,6 +255,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     render(root) {
       el = root;
       el.addEventListener('input', (e) => {
+        if (e.target.matches('.pf-bio-in')) return void (edit && (edit.bio = e.target.value));
         if (!e.target.matches('.pf-wager input')) return;
         wager = Math.round(Number(e.target.value) * 100) || 0;
         for (const b of el.querySelectorAll('[data-chip]')) b.classList.toggle('on', Number(b.dataset.chip) === wager);
@@ -165,8 +266,24 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
           wager = Number(chip.dataset.chip);
           return redraw();
         }
+        const tint = e.target.closest('[data-tint]'), pick = e.target.closest('[data-pick]');
+        if (edit && (tint || pick)) {
+          if (tint) edit.tint = tint.dataset.tint || null;
+          else edit.pick = pick.dataset.pick ? pickKey(edit.picks[Number(pick.dataset.pick)]) : '';
+          return redraw();
+        }
         const b = e.target.closest('[data-act]'), act = b?.dataset.act;
         if (!act || !who) return;
+        if (act === 'edit') {
+          startEdit();
+          redraw();
+          return el.querySelector('.pf-bio-in')?.focus();
+        }
+        if (act === 'discard') {
+          edit = null;
+          return redraw();
+        }
+        if (act === 'save') return saveEdit().then(redraw);
         if (act === 'look') return open('look');
         if (act === 'copy') return navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
         const code = who.code;
@@ -201,11 +318,14 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     },
     onOpen() {
       note = '';
-      load();
+      load(true);
       redraw();
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
-    onLeave: () => clearInterval(timer),
+    onLeave() {
+      clearInterval(timer);
+      edit = null;
+    },
   };
 }

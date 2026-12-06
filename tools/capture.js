@@ -23,9 +23,13 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
-  /** The phone open on Near me (no arg, a busy room), your profile (me), a stranger's (other), Friends (friends) or the home screen (home), with stand-in players. */
+  /** The phone open on Near me (no arg, a busy room), your profile (me), its editor (edit), a stranger's (other), Friends (friends) or the home screen (home), with stand-in players. */
   async phone(arg) {
     localStorage.clear();
+    const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    const pieces = [['thunderbird.l.mascot'], ['thunderbird.x.aurora'], ['thunderbird.e.crest'], ['thunderbird.e.frosh'], ['tidewater.windbreaker.solid.kelp']].map(([id], i) => ({ u: 'piece00' + i, id, w: 0.08, s: 1, at: i }));
+    const bag = [{ k: 'catch', id: 'lingcod', kg: 6.2, u: 1, at: 1 }, { k: 'catch', id: 'chinook', kg: 9.4, shiny: true, u: 2, at: 2 }];
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 9120, owned: [] }, closet: { v: 2, pieces }, backpack: { ...fresh().backpack, next: 3, items: bag } });
     const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }, { friendsApp }, { ICONS }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
       import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js'), import('../src/ui/phone/friends.js'), import('../src/ui/phone/icons.js')]);
     let seed = 7;
@@ -34,7 +38,9 @@ const UI = {
     const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
     const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
     const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
-    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120 };
+    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
+      bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 } };
+    const other = { races: [['grandloop', 372810]], fish: [], peak: 40210, bio: 'Fishing the Spanish Banks every weekend', tint: 'tidewater', showcase: { k: 'catch', u: 4, id: 'chinook', kg: 9.4, shiny: true } };
     const listeners = [];
     const social = {
       code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
@@ -43,7 +49,7 @@ const UI = {
       relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
-      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, races: [['grandloop', 372810]], fish: [], peak: 40210 }),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other }),
     };
     account.staff = new Set(['ME7Q4KX']);
     const peers = new Map(players.slice(0, 8).map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z, mode: p.mode } }]));
@@ -64,12 +70,17 @@ const UI = {
     root.classList.add('held-in');
     if (arg === 'home') phone.home();
     else phone.openApp(arg === 'friends' ? 'friends' : 'near');
-    if (arg === 'me' || arg === 'other') {
+    if (arg === 'me' || arg === 'edit' || arg === 'other') {
       await frames(2);
-      root.querySelector(arg === 'me' ? '.nm-me' : '[data-act="profile"][data-code="CODE004"]').click();
+      root.querySelector(arg === 'other' ? '[data-act="profile"][data-code="CODE004"]' : '.nm-me').click();
       await new Promise((r) => setTimeout(r, 50));
+      if (arg === 'edit') {
+        root.querySelector('[data-act="edit"]').click();
+        root.querySelector('.pf-bio-in')?.blur();
+      }
     }
-    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb])'); i++) await frames(4);
+    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb]), canvas[data-cell]:not([data-thumb])'); i++) await frames(4);
+    await new Promise((r) => setTimeout(r, 400));
     await frames(4);
   },
 };
