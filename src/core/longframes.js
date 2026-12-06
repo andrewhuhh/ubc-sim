@@ -6,18 +6,23 @@
 import { build } from './version.js';
 
 const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6, JANK_FPS = 20, RETURN_MS = 3000;
+/** A long frame's gpu is the longest GPU time of the game frames drawn from GPU_BEFORE ms before it to its end: a stall
+ * waiting on the GPU follows the frames that queued the work. */
+const GPU_BEFORE = 1000;
 
 /**
- * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu; 'return' is added here); tier(): the quality tier; dev: 'desktop'
+ * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu, load while the loader is up; 'return' is added here); tier(): the quality tier; dev: 'desktop'
  * or 'touch'; hitch(t0, t1): the game frame's own breakdown of a long frame in that span ({ work, outside, top: [[lap, ms]],
  * shaders, made: [program names], upload: { tex, buf } bytes }, core/diag.js prof.hitchIn), or null; gpu: the GPU family
- * (core/diag.js gpuFamily); par: whether the driver compiles shaders in parallel (KHR_parallel_shader_compile).
+ * (core/diag.js gpuFamily); gpuMs(t0, t1): the longest GPU time of the game frames started in that span, or -1
+ * (core/gputime.js); par: whether the driver compiles shaders in parallel (KHR_parallel_shader_compile).
  * span(): the game frames since the last call (core/diag.js prof.takeSpan), or null while the loop is held to a
  * background pace. A run of seconds in play under JANK_FPS game frames each is reported as one entry (script 'jank',
  * fn its frame rate, block its worst frame, laps and gl summed over the run), so sustained low frame rates made of
- * frames under MIN_MS show up too.
+ * frames under MIN_MS show up too. A lost WebGL context on canvas is reported at once as script 'gl-lost', its ms the
+ * time since the last game frame started (lastFrame()), so a GPU hang that ends in a reset shows up.
  */
-export function watchLongFrames({ state, tier, dev, hitch = () => null, span = () => null, gpu = '', par = false, sample = SAMPLE }) {
+export function watchLongFrames({ state, tier, dev, hitch = () => null, span = () => null, gpuMs = () => -1, canvas = null, lastFrame = () => 0, gpu = '', par = false, sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
   const queue = [], t0 = performance.now();
   let posts = 0, hiddenAt = -Infinity, shownAt = -Infinity, away = 0;
@@ -39,8 +44,9 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
     if (queue.length === BATCH) setTimeout(flush, 1000);
   };
   const laps = (f) => {
-    if (f.script === 'jank') return delete f.start;
-    const h = hitch(f.start, f.start + f.ms), top = h?.top?.slice(0, 3) || [], own = f.own.trim();
+    if (f.script === 'jank' || f.script === 'gl-lost') return delete f.start;
+    const h = hitch(f.start, f.start + f.ms), top = h?.top?.slice(0, 3) || [], g = gpuMs(f.start - GPU_BEFORE, f.start + f.ms);
+    const own = ((g >= 0 ? 'gpu ' + Math.round(g) + ' ' : '') + f.own).trim();
     delete f.start;
     delete f.own;
     if (!h) {
@@ -107,6 +113,11 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
     run.tex += w.tex;
     run.buf += w.buf;
   }, 1000);
+  canvas?.addEventListener('webglcontextlost', () => {
+    const now = performance.now(), since = now - (lastFrame() || now);
+    queue.push({ start: now, own: '', ms: Math.round(Math.min(60000, Math.max(MIN_MS, since))), block: 0, script: 'gl-lost', fn: '', inv: '', state: tags(now), t: Math.round((now - t0) / 1000), laps: 'last frame ' + Math.round(since) + ' ms before' + (document.hidden ? ', hidden' : '') });
+    flush();
+  });
   setInterval(flush, FLUSH_MS);
   addEventListener('pagehide', () => { if (run) close(); flush(); });
 }

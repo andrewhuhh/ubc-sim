@@ -110,7 +110,7 @@ export const prof = {
     for (const p of list) {
       if (this.seen.has(p)) continue;
       this.seen.add(p);
-      if (this.programs >= 0) this.made.push(programName(p) + (this.ownerOf ? '@' + this.ownerOf(p) : ''));
+      if (this.programs >= 0) this.made.push(programName(p) + (this.ownerOf ? '@' + this.ownerOf(p) + keyDiff(p, list) : ''));
     }
     if (this.programs >= 0 && this.made.length) {
       this.shaders = this.made.length;
@@ -204,6 +204,22 @@ export function programOwner(renderer, scene) {
     for (let o = hit[0]; o && names.length < 3; o = o.parent) if (o.name) names.unshift(o.name);
     return ((names.join('/') || hit[0].type) + (hit[1].name ? ':' + hit[1].name : '')).replace(/[^\w./:-]/g, '').slice(0, 48);
   };
+}
+
+/**
+ * How program p's cache key differs from the closest key of a program of the same type in list, as {i:old>new,...}
+ * (the indexes into three's comma-separated key), to name the variant a compile in play added.
+ */
+export function keyDiff(p, list) {
+  const mine = (p.cacheKey || '').split(','), clean = (s) => (s || '').replace(/[^\w.-]/g, '').slice(0, 8);
+  let best = null;
+  for (const q of list) {
+    if (q === p || q.name !== p.name || !q.cacheKey) continue;
+    const theirs = q.cacheKey.split(','), diff = [];
+    for (let i = 0; i < Math.max(mine.length, theirs.length); i++) if (mine[i] !== theirs[i]) diff.push(i + ':' + clean(theirs[i]) + '>' + clean(mine[i]));
+    if (!best || diff.length < best.length) best = diff;
+  }
+  return best ? '{' + best.slice(0, 4).join(',') + (best.length > 4 ? ',+' + (best.length - 4) : '') + '}' : '';
 }
 
 export function programName(p) {

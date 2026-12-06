@@ -155,6 +155,7 @@ import { nameGate } from './ui/phone/namegate.js';
 import { Feedback } from './ui/feedback.js';
 import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, settle } from './ui/shell.js';
+import { GpuTime } from './core/gputime.js';
 import { FrameBench } from './core/framebench.js';
 import { graphicsNudge } from './ui/gfxnudge.js';
 import { updateBanner } from './ui/updatebanner.js';
@@ -306,7 +307,7 @@ const resizePost = (scale = quality.scale) => {
   post.setSize(size.x, size.y, scale);
 };
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
-const frameBench = new FrameBench(renderer);
+const frameBench = new FrameBench(renderer), gpuTime = new GpuTime(renderer);
 quality.setCap(settings.fpsCap);
 resizePost();
 setTextures(bakeTextures(renderer));
@@ -515,7 +516,7 @@ const fight = new BallFight({
 world.crowd.attach({ gear: clubGear, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
-let state = 'intro';
+let state = 'intro', booting = true;
 let handbook = null, held = null, parcels = null;
 const keys = new Set();
 let jumpPressed = false;
@@ -1820,10 +1821,13 @@ watchLongFrames({
   dev: TOUCH ? 'touch' : 'desktop',
   tier: () => resolvedTier(graphics),
   hitch: (t0, t1) => prof.hitchIn(t0, t1),
+  gpuMs: (t0, t1) => gpuTime.max(t0, t1),
+  canvas,
+  lastFrame: () => prof.start,
   span: () => { const w = prof.takeSpan(); return quality.paceMs >= 50 ? null : w; },
   gpu: gpuFamily(gpuName(renderer.getContext())),
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
-  state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
+  state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials].filter(Boolean);
 const warming = Promise.all([
@@ -2077,7 +2081,11 @@ function frame(now) {
   if (warmed && !realm.inside) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
-    if (state !== 'intro' || !intro.idle) frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
+    if (state !== 'intro' || !intro.idle) {
+      const draw = () => post.render(scene, camera);
+      if (frameBench.on) frameBench.draw(draw, state === 'play' && windowFocused);
+      else gpuTime.draw(draw, prof.start);
+    }
     prof.lap('render');
     photo.capture();
     prof.lap('photo capture');
@@ -2131,6 +2139,7 @@ post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
+booting = false;
 funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
   probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, party: !!party.id, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),

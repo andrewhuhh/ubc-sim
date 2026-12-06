@@ -7,7 +7,7 @@ export const PERF = { maxEntries: 20, minMs: 200, maxMs: 60000, keepDays: 30, pr
 const TEXT = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,80}$/;
 const TIERS = new Set(['low', 'medium', 'high', 'ultra', '?']);
 const DEVS = new Set(['desktop', 'touch']);
-const STATES = new Set(['walk', 'still', 'drive', 'ride', 'interior', 'ui', 'menu', 'return']);
+const STATES = new Set(['walk', 'still', 'drive', 'ride', 'interior', 'ui', 'menu', 'load', 'return']);
 const LONG = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,160}$/;
 const text = (v, max = 80) => (typeof v === 'string' && (max > 80 ? LONG : TEXT).test(v) ? v.slice(0, max) : '');
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null);
