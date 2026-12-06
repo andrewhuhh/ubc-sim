@@ -5,10 +5,10 @@
 // style and layout (sl) and the JS heap, to tell a frame that ran long from one that waited outside script (GC, the GPU).
 import { build } from './version.js';
 
-const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6, JANK_FPS = 20;
+const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6, JANK_FPS = 20, RETURN_MS = 3000;
 
 /**
- * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop'
+ * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu; 'return' is added here); tier(): the quality tier; dev: 'desktop'
  * or 'touch'; hitch(t0, t1): the game frame's own breakdown of a long frame in that span ({ work, outside, top: [[lap, ms]],
  * shaders, made: [program names], upload: { tex, buf } bytes }, core/diag.js prof.hitchIn), or null; gpu: the GPU family
  * (core/diag.js gpuFamily); par: whether the driver compiles shaders in parallel (KHR_parallel_shader_compile).
@@ -20,12 +20,22 @@ const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6, JAN
 export function watchLongFrames({ state, tier, dev, hitch = () => null, span = () => null, gpu = '', par = false, sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
   const queue = [], t0 = performance.now();
-  let posts = 0, hiddenAt = -Infinity;
-  document.addEventListener('visibilitychange', () => { hiddenAt = performance.now(); });
+  let posts = 0, hiddenAt = -Infinity, shownAt = -Infinity, away = 0;
+  document.addEventListener('visibilitychange', () => {
+    const now = performance.now();
+    if (document.hidden) hiddenAt = now;
+    else {
+      shownAt = now;
+      away = now - hiddenAt;
+    }
+  });
+  /** Frames that began while hidden are dropped; the first RETURN_MS after coming back are tagged 'return' with the time away. */
+  const back = (start) => start - shownAt < RETURN_MS;
+  const tags = (start) => (back(start) ? [...state(), 'return'] : state());
   const add = (ms, block, s, start, own = '') => {
-    if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
+    if (document.hidden || start < shownAt || posts >= MAX_POSTS) return;
     const heap = performance.memory?.usedJSHeapSize;
-    queue.push({ start, own: own + (heap ? ' heap ' + Math.round(heap / 1048576) + 'MB' : ''), ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || (s?.sourceCharPosition >= 0 ? '@' + s.sourceCharPosition : '')).slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
+    queue.push({ start, own: own + (heap ? ' heap ' + Math.round(heap / 1048576) + 'MB' : '') + (back(start) ? ' away ' + Math.round(away / 1000) + 's' : ''), ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || (s?.sourceCharPosition >= 0 ? '@' + s.sourceCharPosition : '')).slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: tags(start), t: Math.round((start - t0) / 1000) });
     if (queue.length >= BATCH) flush();
   };
   const laps = (f) => {
@@ -71,7 +81,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
   const close = () => {
     const r = run;
     run = null;
-    if (document.hidden || r.start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
+    if (document.hidden || r.start < shownAt || posts >= MAX_POSTS) return;
     const ms = r.end - r.start, top = [...r.laps].sort((a, b) => b[1] - a[1]).slice(0, 3);
     queue.push({
       start: r.start, ms: Math.round(ms), block: Math.round(r.worst), script: 'jank', fn: 'fps ' + ((r.frames * 1000) / ms).toFixed(1), inv: 'window', state: r.state, t: Math.round((r.start - t0) / 1000),
@@ -85,7 +95,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
     const w = span(), now = performance.now(), st = state();
     const slow = w && !document.hidden && !st.includes('menu') && now - w.at < 3000 && (w.frames * 1000) / (now - w.at) < JANK_FPS;
     if (!slow) return run && close();
-    if (!run) run = { start: w.at, end: now, frames: 0, worst: 0, work: 0, laps: new Map(), shaders: 0, made: [], tex: 0, buf: 0, state: st };
+    if (!run) run = { start: w.at, end: now, frames: 0, worst: 0, work: 0, laps: new Map(), shaders: 0, made: [], tex: 0, buf: 0, state: tags(w.at) };
     run.end = now;
     run.frames += w.frames;
     run.worst = Math.max(run.worst, w.worst);

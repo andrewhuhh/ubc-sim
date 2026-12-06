@@ -2070,7 +2070,7 @@ function frame(now) {
   if (warmed && !realm.inside) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
-    frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
+    if (state !== 'intro' || !intro.idle) frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
     prof.lap('render');
     photo.capture();
     prof.lap('photo capture');
