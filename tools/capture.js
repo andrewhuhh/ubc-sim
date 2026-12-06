@@ -23,6 +23,51 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
+  /** The phone open on Near me (arg near, a busy room), your profile (me) or a stranger's (other), with stand-in players. */
+  async phone(arg) {
+    localStorage.clear();
+    const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
+      import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
+    let seed = 7;
+    const rng = () => ((seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296;
+    const NAMES = ['Thunderbird_22', 'maya.k', 'Koerner Ghost', 'Arjun', 'wreckbeach', 'Sophie L', 'nitobe_fan', 'Jordan', 'Bus 99 Survivor', 'Priya', 'Owen', 'Lena', 'Kai', 'Imogen', 'Dev', 'Aiyana', 'Mateo', 'Hana', 'Tomas', 'Rin'];
+    const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
+    const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
+    const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
+    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120 };
+    const listeners = [];
+    const social = {
+      code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
+      online: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { room: 'ubc', x: p.x, z: p.z }])), incoming: [], outgoing: [], blocked: [],
+      relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
+      name: (c) => players.find((p) => p.code === c)?.name || null,
+      listen: (t, fn) => listeners.push(fn),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, races: [['grandloop', 372810]], fish: [], peak: 40210 }),
+    };
+    account.staff = new Set(['ME7Q4KX']);
+    const peers = new Map(players.slice(0, 8).map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z, mode: p.mode } }]));
+    const rows = new Map(players.slice(8).map((p, i) => [i, { tid: i, code: p.code, name: p.name, look: p.look, x: p.x, z: p.z }]));
+    const mp = { code: null, net: { peers, status: 'live', population: players.length + 1 } };
+    const list = { rows, summary: null, live: true, fresh: true, listen() {}, watch() {} };
+    const find = (c) => { const p = players.find((q) => q.code === c); return p && { ...p, d: Math.hypot(p.x, p.z), here: true, where: null }; };
+    const people = { dist: (x, z) => Math.hypot(x, z), find, peer: () => null };
+    const root = Object.assign(document.createElement('div'), { id: 'phone' });
+    document.body.append(root);
+    const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
+    phone.addApp(profile);
+    phone.addApp(nearApp({ mp, social, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
+    for (const fn of listeners) fn();
+    root.classList.add('held-in');
+    phone.openApp('near');
+    if (arg === 'me' || arg === 'other') {
+      await frames(2);
+      root.querySelector(arg === 'me' ? '.nm-me' : '[data-act="profile"][data-code="CODE004"]').click();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb])'); i++) await frames(4);
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */

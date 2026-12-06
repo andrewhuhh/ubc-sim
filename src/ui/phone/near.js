@@ -1,6 +1,7 @@
 // The Near me app (Tab): friends online, strangers in view (nearest first) and everyone else in your room from the
 // region's player list (net/everyone.js), which the phone asks for as it comes out so it is usually here already.
-// Until it is, the summary's names and a few placeholder rows stand in. A row opens the player's profile.
+// Until it is, the summary's names and a few placeholder rows stand in. A row opens the player's profile; your own
+// row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
@@ -13,7 +14,7 @@ const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" 
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 const SKELETONS = 6;
 
-export function nearApp({ mp, social, list, people, profile, message, toast }) {
+export function nearApp({ mp, social, list, people, profile, message, toast, me }) {
   let el = null, timer = 0, html = '';
   const draw = () => {
     const net = mp.net;
@@ -44,7 +45,8 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
     const missing = list.live && !list.fresh ? Math.max(0, others - known) : 0;
     const names = (sum?.names || []).filter((n) => !all.some((p) => p.name === n));
     const skeleton = Array.from({ length: Math.min(missing, SKELETONS) }, (_, i) => '<li class="ui-row nm-skel" aria-hidden="true"><i class="face"></i><span class="fr-name">' + (names[i] ? '<b>' + esc(names[i]) + '</b>' : '<b><i></i></b>') + '<small><i></i></small></span></li>').join('');
-    const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
+    const L = me(), mine = '<ul class="ui-group fr-list"><li class="ui-row nm-open nm-me" data-act="profile">' + face(L, L?.name) + '<span class="fr-name"><b>' + esc(L?.name || 'Player') + '</b><small>You</small></span></li></ul>';
+    const next = mine + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
       (all.length || skeleton ? group('Friends online', friends) + group('Nearby', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
         '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
@@ -63,7 +65,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const code = b.dataset.code, act = b.dataset.act;
-        if (act === 'profile') return profile(code, { id: 'near', name: 'Near me' });
+        if (act === 'profile') return profile(code || null, { id: 'near', name: 'Near me' });
         if (act === 'message') return message(code);
         if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         b.disabled = true;
