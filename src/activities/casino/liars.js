@@ -27,7 +27,6 @@ export class Liars {
     this.rules = 'Ones are wild · last with dice takes the pot';
     this.table = null;
     this.d = null;
-    this.who = new Set();
     this.buy = 1000;
     this.q = 1;
     this.f = 2;
@@ -74,8 +73,8 @@ export class Liars {
     return this.mine ? "Back to your seat at liar's dice" : "Play liar's dice";
   }
 
-  company() {
-    return this.who;
+  get seat() {
+    return this.mine?.i ?? -1;
   }
 
   opened() {
@@ -85,7 +84,6 @@ export class Liars {
   on(m) {
     const [kind] = m;
     if (kind === 't') this.state(m[2]);
-    else if (kind === 'who') this.who = new Set(m[2]);
     else if (kind === 'ok' && m[2] === this.pending) {
       this.pending = 0;
       this.msg = '';
@@ -262,7 +260,6 @@ export class Liars {
       this.table.leave();
       this.table = null;
       this.d = null;
-      this.who.clear();
       this.sync();
     }
     this.table?.at(here || !!this.mine);

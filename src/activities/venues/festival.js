@@ -49,7 +49,6 @@ const BEACH = [
 /** How high a sitter's hips rest above the sand so the folded leg stays above the towel. */
 const SAND_SEAT = 0.12;
 const DETAIL_R = 70, FOCUS_TIME = 0.8, WANDER = 0.9;
-const NOBODY = new Set();
 const BULBS = ['#ffd58a', '#ffd58a', '#ffe7b0', '#ff9b6b', '#8fd0ff', '#ffd58a', '#b7ff9b'];
 
 export class Festival {
@@ -242,6 +241,7 @@ export class Festival {
       parts.push([new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(st.x, y0 + 0.47, st.z), '#c8102e'], [new THREE.CylinderGeometry(0.035, 0.05, 0.47, 6).translate(st.x, y0 + 0.235, st.z), '#2a2d33']);
       return { a };
     });
+    b.places = b.seats.map(({ a }) => this.stool(f, y0, a, 1.85, 0.5));
     const dp = f.pt(0, -1.7);
     b.npc = this.cast.add({ name: 'Lena · poker dealer', x: dp.x, z: dp.z, heading: f.h, look: castLook(5, '#1f1f24', '#1d2024'), lines: ['Texas Hold\'em, blinds a quarter and fifty cents.', 'Sit down, buy in, and I will deal you in next hand.', 'No phones at the table. Okay, phones at the table.'] });
     return b;
@@ -277,6 +277,7 @@ export class Festival {
       parts.push([new THREE.CylinderGeometry(0.2, 0.18, 0.08, 12).translate(st.x, y0 + 0.47, st.z), wood], [new THREE.CylinderGeometry(0.05, 0.07, 0.47, 6).translate(st.x, y0 + 0.235, st.z), dark]);
       return { a };
     });
+    b.places = b.seats.map(({ a }) => this.stool(f, y0, a, 1.75, 0.51));
     const hp = f.pt(-2.6, 0.6);
     b.npc = this.cast.add({ name: "Kai · liar's dice", x: hp.x, z: hp.z, heading: f.h + Math.PI / 2, look: castLook(33, '#2e7d4f', '#26304a'), lines: ['Five dice each, ones are wild.', 'Everyone lies. The trick is when.', 'Last one with dice takes the pot.'] });
     return b;
@@ -451,8 +452,32 @@ export class Festival {
     return this.view.k > 0 ? this.view : null;
   }
 
-  get company() {
-    return this.active?.game.company?.() || NOBODY;
+  /** At a table: its rail open, or holding a seat at a booth the player is still beside. Other players' avatars hide meanwhile. */
+  get playing() {
+    return !!this.active || this.booths.some((b) => b.game.seat >= 0 && this.dist(b) < 5);
+  }
+
+  /** A stool's place: sitting on it facing the table's centre, and the point behind it to stand up to. */
+  stool(f, y0, a, r, top) {
+    const st = f.pt(Math.sin(a) * r, Math.cos(a) * r), rise = f.pt(Math.sin(a) * (r + 0.65), Math.cos(a) * (r + 0.65));
+    return { x: st.x, z: st.z, h: Math.atan2(f.o.x - st.x, f.o.z - st.z), y: y0 + top, ground: y0, rise: { x: rise.x, z: rise.z }, stool: true };
+  }
+
+  /** While the rail is open, puts the player at the place of the seat the server gave them (a stool, or a spot at the counter), so every client sees each player at their own seat; stands them up when the rail closes or the seat goes. */
+  perch() {
+    const seats = this.ctx.seats, b = this.active, i = b?.game.seat ?? -1, place = i >= 0 ? b.places?.[i] : null, key = place ? b.id + ':' + i : '';
+    if (seats?.seat?.table && seats.seat.table !== key) seats.stand();
+    if (key === this.perched) return;
+    this.perched = key;
+    if (!place) return;
+    const P = this.ctx.player;
+    if (place.stool) seats?.sit({ ...place, table: key });
+    else {
+      P.pos.set(place.x, place.ground, place.z);
+      P.vel.set(0, 0, 0);
+      P.heading = place.h;
+    }
+    this.seatAt.copy(P.pos);
   }
 
   frameTable(b) {
@@ -544,6 +569,7 @@ export class Festival {
     for (const b of this.booths) b.game.tick(dt);
     const near = this.near < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
     if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.seats ? 5 : 4.5))) this.close();
+    this.perch();
     const v = this.view;
     if (this.active) this.frameTable(this.active);
     v.k = Math.max(0, Math.min(1, v.k + (this.active ? dt : -dt) / FOCUS_TIME));

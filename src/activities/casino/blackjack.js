@@ -31,7 +31,6 @@ export class Blackjack {
     this.rules = 'Min ' + money(BJ.min) + ' · 4 decks, reshuffled at 75% · dealer stands on soft 17 · blackjack 3:2 · double on any two · split once';
     this.t = null;
     this.table = null;
-    this.who = new Set();
     this.known = {};
     this.vis = {};
     this.queue = [];
@@ -42,6 +41,10 @@ export class Blackjack {
     this.gate = new Reveal();
     this.was = false;
     this.cam = { at: [0, 0.2, 1.03], eye: [0, 1.1, 2.05] };
+    b.places = SEAT_S.map((s) => {
+      const p = b.f.pt(s, 0.85);
+      return { x: p.x, z: p.z, h: b.f.h + Math.PI, ground: p.y };
+    });
     this.pad = feltPad(fest.props, fest, b, 0, 0, 3.0, 0.84, canvasTex(1200, 336, (g, w, h) => {
       g.fillStyle = '#1f6b45';
       g.fillRect(0, 0, w, h);
@@ -87,8 +90,8 @@ export class Blackjack {
     return i >= 0 ? { i, seat: this.t.seats[i] } : null;
   }
 
-  company() {
-    return this.who;
+  get seat() {
+    return this.me?.i ?? -1;
   }
 
   opened() {
@@ -195,7 +198,6 @@ export class Blackjack {
   take(v) {
     const old = this.t;
     this.t = v;
-    this.who = new Set(v.who);
     if (old?.phase !== v.phase) this.msg = this.msg === 'Shuffle' ? this.msg : '';
     if (v.phase === 'bet' || v.phase === 'idle') {
       this.known = {};
@@ -284,7 +286,6 @@ export class Blackjack {
     else if (!active && this.fest.dist(this.b) >= WATCH && this.table) {
       this.table.leave();
       this.table = this.t = null;
-      this.who = new Set();
       this.queue = [];
       this.land();
       this.sync();
