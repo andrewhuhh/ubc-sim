@@ -108,9 +108,8 @@
  },
  "6722": {
   "name": "Life Building",
-  "coplanar": 0.5,
-  "covered": 25.4,
-  "unbacked": 0.5
+  "coplanar": 0.7,
+  "covered": 1.9
  },
  "6978": {
   "name": "Building",
