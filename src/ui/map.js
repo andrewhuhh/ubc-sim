@@ -277,6 +277,32 @@ function playerDot(g, x, y, p, label) {
 /** A touch held this long on the map (ms) pings the spot instead of dropping a waypoint. */
 const PING_HOLD = 500;
 
+let zoneLine;
+
+/** Greys and dims the map outside a fight zone's circle; outline adds a thin line on its edge. */
+function fightMask(g, [cx, cy], r, W, H, outline) {
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.moveTo(cx + r, cy);
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.globalCompositeOperation = 'saturation';
+  g.fillStyle = '#808080';
+  g.fill('evenodd');
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  g.fill('evenodd');
+  if (outline) {
+    zoneLine ??= getComputedStyle(document.documentElement).getPropertyValue('--ui-text').trim() || '#f3f6fb';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.strokeStyle = zoneLine;
+    g.lineWidth = 1.5;
+    g.stroke();
+  }
+  g.restore();
+}
+
 export class Minimap {
   constructor(canvas, img) {
     this.cv = canvas;
@@ -313,6 +339,7 @@ export class Minimap {
     img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     playArea(g, img, toScreen, size, size);
+    if (m.fight) fightMask(g, toScreen(m.fight.x, m.fight.z), m.fight.r * this.k, size, size);
     g.restore();
     const clampEdge = ([x, y]) => {
       const dx = x - c, dy = y - c, d = Math.hypot(dx, dy), max = c - 8;
@@ -537,6 +564,8 @@ export class FullMap {
     img.paint(g, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr);
     g.restore();
     playArea(g, img, (x, z) => this.toScreen(x, z), W, H);
+    const m = this.markers(), fz = m.fight;
+    if (fz) fightMask(g, this.toScreen(fz.x, fz.z), fz.r * v.k, W, H, true);
     if (v.k >= 1.4) {
       g.font = '600 11px system-ui, sans-serif';
       g.textAlign = 'center';
@@ -563,7 +592,6 @@ export class FullMap {
         shopIcon(g, x, y, p.cat);
       }
     }
-    const m = this.markers();
     for (const s of m.stops || []) {
       const [x, y] = this.toScreen(s.x, s.z);
       if (x > -10 && y > -10 && x < W + 10 && y < H + 10) busIcon(g, x, y, s.found);

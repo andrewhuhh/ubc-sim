@@ -11,6 +11,7 @@ import { SKIN as SKIN_U, SKIN_GLSL } from './skins.js';
 import { GROUND_KEYS, GROUND_SKINS, SKIN as SKIN_ID } from '../buildings/materialdata.js';
 
 const f = (v) => v.toFixed(4);
+const ZONE_FADE = 0.5;
 const { ao: AOS, vary: VARY } = STYLE;
 
 function brushTexture() {
@@ -450,6 +451,8 @@ export class PaintPost {
     this.ssao = 0;
     this.bloom = 0.55;
     this.sun = new THREE.Vector3();
+    this.zoneAt = null;
+    this.zoneAmt = 0;
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: QUALITY.msaa, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -478,7 +481,7 @@ export class PaintPost {
       { tSrc: 'vq' },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime, uShaft, uGradeSat; uniform vec3 uLift, uGain, uInk, uSunCol, uGrade; uniform vec2 uSunUv; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime, uShaft, uGradeSat; uniform vec3 uLift, uGain, uInk, uSunCol, uGrade; uniform vec2 uSunUv; uniform vec2 uPx; uniform vec4 uZone, uZoneRay; uniform vec2 uZoneCam, uZoneFwd; varying vec2 vUv;\n' +
       'float hash1( float n ){ return fract( sin( n * 127.1 ) * 43758.5453 ); }\n' +
       'vec2 scopeUv( vec2 p0 ){ if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
       '  float k = 0.86 + 0.14 * smoothstep( 0.6, 1.0, r );\n' +
@@ -525,6 +528,11 @@ export class PaintPost {
       '    if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, uv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, uv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, uv - vec2( 0.0, o.y ) ).a, texture2D( tScene, uv + vec2( 0.0, o.y ) ).a ) ) );\n' +
       '    d = mix( d, uInk, ink * uInkAmt );\n' +
       '  }\n' +
+      '  if ( uZone.w > 0.0 ) { float zd = texture2D( tDepth, uv ).r; vec2 n = uv * 2.0 - 1.0;\n' +
+      '    vec2 zp = uZoneCam + ( exp2( zd * uLogFar ) - 1.0 ) * ( uZoneFwd + n.x * uZoneRay.xy + n.y * uZoneRay.zw );\n' +
+      '    float zo = zd > 0.9999 ? 1.0 : smoothstep( uZone.z - 4.0, uZone.z + 4.0, distance( zp, uZone.xy ) );\n' +
+      '    float zl = dot( d, vec3( 0.2126, 0.7152, 0.0722 ) );\n' +
+      '    d = mix( d, mix( vec3( zl ), d, 0.15 ) * 0.65, zo * uZone.w ); }\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
       '  float ln = uSpeed;\n' +
       '  if ( ln > 0.0 ) { float s = ( atan( sp.y, sp.x ) / 6.2831853 + 0.5 ) * 180.0, id = floor( s ), h = hash1( id ), h2 = hash1( id + 37.0 );\n' +
@@ -545,6 +553,7 @@ export class PaintPost {
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
         uShaft: { value: 0 }, uSunUv: { value: new THREE.Vector2() }, uSunCol: { value: new THREE.Color() }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uGradeSat: { value: 1 },
         uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 },
+        uZone: { value: new THREE.Vector4() }, uZoneRay: { value: new THREE.Vector4() }, uZoneCam: { value: new THREE.Vector2() }, uZoneFwd: { value: new THREE.Vector2() },
       },
       { toneMapped: true },
       { tScene: 'vs', tDepth: 'vs', tGlow: 'vq' },
@@ -611,8 +620,27 @@ export class PaintPost {
     U.tGlow.value = this.a.texture;
     U.tDepth.value = this.scene.depthTexture;
     U.uLogFar.value = Math.log2(camera.far + 1);
+    if (this.zoneAmt > 0) this.aimZone(camera);
     this.run(this.final, null);
     if (lite) [U.uBloom.value, U.uDiffusion.value, U.uAO.value] = lite;
+  }
+
+  /** Greys the world outside the circle of zone ({ x, z, r }, or null for none), fading over ZONE_FADE s. */
+  fightZone(zone, dt) {
+    if (zone) this.zoneAt = zone;
+    this.zoneAmt = Math.max(0, Math.min(1, this.zoneAmt + (zone ? dt : -dt) / ZONE_FADE));
+    const z = this.zoneAt, U = this.final.uniforms.uZone.value;
+    if (z) U.set(z.x, z.z, z.r, this.zoneAmt);
+    else U.w = 0;
+    if (!this.zoneAmt) this.zoneAt = null;
+  }
+
+  aimZone(camera) {
+    const U = this.final.uniforms, m = camera.matrixWorld.elements;
+    const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom, tx = ty * camera.aspect;
+    U.uZoneCam.value.set(m[12], m[14]);
+    U.uZoneFwd.value.set(-m[8], -m[10]);
+    U.uZoneRay.value.set(m[0] * tx, m[2] * tx, m[4] * ty, m[6] * ty);
   }
 
   glow() {

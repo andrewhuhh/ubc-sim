@@ -22,6 +22,7 @@ import { clockLabel, weatherAt } from './core/gametime.js';
 import { serverClock } from './core/realtime.js';
 import { gameNow } from './net/clock.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
+import { ZONES as FIGHT_ZONES } from './activities/ballfight/fightdata.js';
 import { MapTiles, MAP_SCALE, loadMapIndex } from './ui/maptiles.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
 import { Surface, SURFACES } from './world/surface.js';
@@ -413,6 +414,8 @@ const resumeAt = recovered || (savedAt && [savedAt.x, savedAt.z, savedAt.heading
 const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
 const residencesOn = UBC && (RESIDENCES_OPEN || devQuery.has('residences'));
 const postersOn = UBC && (POSTERS_OPEN || devQuery.has('posters'));
+const devFightZone = FIGHT_ZONES.find((z) => z.id === devQuery.get('fightzone')) || null;
+const fightZone = () => devFightZone;
 setPosters(postersOn);
 const spawnAt = transit.arrival() || (residencesOn && homeSpawn(recovered)) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
@@ -1606,6 +1609,7 @@ const markers = () => ({
   waypoints: marks.markers(),
   pings: marks.dots(),
   checkpoints: meets.checkpoints() || lines.checkpoints() || [],
+  fight: fightZone(),
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
@@ -2065,6 +2069,7 @@ function frame(now) {
   post.final.uniforms.uScope.value = scope;
   post.final.uniforms.uSpeed.value = speedFx.amt * (1 - scope);
   post.final.uniforms.uTime.value = (now / 1000) % 1000;
+  post.fightZone(fightZone(), dt);
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
