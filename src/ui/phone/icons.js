@@ -16,4 +16,5 @@ export const ICONS = {
   party: icon('party-popper'),
   bank: icon('wallet'),
   posters: icon('poster'),
+  me: icon('circle-user'),
 };

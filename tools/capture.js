@@ -23,8 +23,57 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
-  /** The phone: arg home (the home grid), posters (drafts and stock, 4 of 4 up) or near (Nearby with a full room). */
-  async phone(arg = 'home') {
+  /** The phone open on Nearby (no arg, a busy room), your profile (me), a stranger's (other), Friends (friends) or the home screen (home), with stand-in players. */
+  async phone(arg) {
+    localStorage.clear();
+    const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }, { friendsApp }, { ICONS }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
+      import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js'), import('../src/ui/phone/friends.js'), import('../src/ui/phone/icons.js')]);
+    let seed = 7;
+    const rng = () => ((seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296;
+    const NAMES = ['Thunderbird_22', 'maya.k', 'Koerner Ghost', 'Arjun', 'wreckbeach', 'Sophie L', 'nitobe_fan', 'Jordan', 'Bus 99 Survivor', 'Priya', 'Owen', 'Lena', 'Kai', 'Imogen', 'Dev', 'Aiyana', 'Mateo', 'Hana', 'Tomas', 'Rin'];
+    const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
+    const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
+    const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
+    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120 };
+    const listeners = [];
+    const social = {
+      code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
+      online: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { room: 'ubc', x: p.x, z: p.z }])), incoming: [], outgoing: [], blocked: [],
+      isFriend: (c) => friendSet.has(c),
+      relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
+      name: (c) => players.find((p) => p.code === c)?.name || null,
+      listen: (t, fn) => listeners.push(fn),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, races: [['grandloop', 372810]], fish: [], peak: 40210 }),
+    };
+    account.staff = new Set(['ME7Q4KX']);
+    const peers = new Map(players.slice(0, 8).map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z, mode: p.mode } }]));
+    const rows = new Map(players.slice(8).map((p, i) => [i, { tid: i, code: p.code, name: p.name, look: p.look, x: p.x, z: p.z }]));
+    const mp = { code: null, net: { peers, status: 'live', population: players.length + 1 } };
+    const list = { rows, summary: null, live: true, fresh: true, listen() {}, watch() {} };
+    const find = (c) => { const p = players.find((q) => q.code === c); return p && { ...p, d: Math.hypot(p.x, p.z), here: true, where: null }; };
+    const people = { dist: (x, z) => Math.hypot(x, z), find, peer: () => null };
+    const root = Object.assign(document.createElement('div'), { id: 'phone' });
+    document.body.append(root);
+    const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
+    phone.addApp(profile);
+    phone.addApp(nearApp({ mp, social, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
+    phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
+    phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+    for (const fn of listeners) fn();
+    root.classList.add('held-in');
+    if (arg === 'home') phone.home();
+    else phone.openApp(arg === 'friends' ? 'friends' : 'near');
+    if (arg === 'me' || arg === 'other') {
+      await frames(2);
+      root.querySelector(arg === 'me' ? '.nm-me' : '[data-act="profile"][data-code="CODE004"]').click();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb])'); i++) await frames(4);
+    await frames(4);
+  },
+  /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  async apps(arg = 'home') {
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -37,19 +86,8 @@ const UI = {
         posters: { mine: { left: 3, live: 4, next: now + 2 * 86400e3 + 5 * 3600e3, verified: true }, blocked: () => 'max_live', refresh: async () => {}, make: noop, place: noop },
         phone, close: noop, open: noop,
       }),
-      near: async () => {
-        const peer = (i, name, d) => [i, { id: i, code: 'P' + i + 'XXXXX', name, look: null, state: { x: d, z: 0, mode: 'walk' } }];
-        const peers = new Map([peer(1, 'Avery', 12), peer(2, 'Jordan', 48), peer(3, 'Priya', 95), peer(4, 'Kenji', 140)]);
-        const rows = new Map([[9, { tid: 9, code: 'Q9XXXXX', name: 'Noor', x: 620, z: 80 }], [10, { tid: 10, code: 'Q10XXXX', name: 'Luca', x: 1100, z: -300 }]]);
-        const social = { code: 'MEXXXXX', ready: true, online: new Map([['F1XXXXX', { room: 'ubc', x: 30, z: 4 }]]), friends: new Map(), relation: (c) => (c === 'F1XXXXX' ? 'friend' : 'none'), name: () => 'Mika', listen: noop, act: async () => null };
-        const net = { peers, status: 'on', population: 8, room: 'ubc' };
-        const list = { rows, summary: { n: 7, names: [] }, live: true, fresh: true, listen: noop, watch: noop };
-        const { people } = await import('../src/ui/phone/people.js');
-        const { nearApp } = await import('../src/ui/phone/near.js');
-        return nearApp({ mp: { net, code: null }, social, list, people: people({ net, social, list, me: () => ({ x: 0, z: 0 }) }), profile: noop, message: noop, toast: noop });
-      },
     };
-    const HOME = [['camera', 'Camera'], ['settings', 'Settings'], ['map', 'Map'], ['friends', 'Friends'], ['look', 'Closet'], ['near', 'Nearby'], ['messages', 'Messages'], ['party', 'Party'],
+    const HOME = [['camera', 'Camera'], ['settings', 'Settings'], ['map', 'Map'], ['friends', 'Friends'], ['me', 'My profile'], ['look', 'Closet'], ['near', 'Nearby'], ['messages', 'Messages'], ['party', 'Party'],
       ['bank', 'Bank'], ['photos', 'Photos'], ['study', 'Study'], ['decor', 'Decor', 'armchair'], ['posters', 'Posters'], ['tips', 'Tips'], ['about', 'About']];
     for (const [id, name, glyph] of HOME) phone.addApp(apps[id] && id === arg ? await apps[id]() : { id, name, icon: ICONS[id] || icon(glyph) });
     if (arg === 'posters') {

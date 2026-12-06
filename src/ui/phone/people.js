@@ -3,6 +3,7 @@
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
 import { undoBtn, confirmUndo } from '../kit/undo.js';
+import { face } from '../face.js';
 
 export const BUSY = new Set(['ride', 'sit', 'drive']);
 const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
@@ -11,6 +12,9 @@ const REQUESTED = { label: 'Requested', undo: 'Cancel request', ask: 'Cancel?' }
 export const requestedBtn = (code, cls = '', attrs = '') => undoBtn('cancel:' + code, REQUESTED, cls, ' data-act="cancel"' + attrs);
 /** For a click on requestedBtn: true when it should cancel now, false when the tap only armed it. */
 export const confirmCancel = (code, e) => confirmUndo('cancel:' + code, e);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+/** Your own row, pinned on top of Nearby and Friends: portrait, name and You; a click (data-act="profile", no code) opens your profile. */
+export const selfRow = (L) => '<ul class="ui-group fr-list"><li class="ui-row nm-open nm-me" data-act="profile">' + face(L, L?.name) + '<span class="fr-name"><b>' + esc(L?.name || 'Player') + '</b><small>You</small></span></li></ul>';
 export const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 
 export function people({ net, social, list, me }) {

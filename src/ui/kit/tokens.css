@@ -209,9 +209,11 @@
   --ui-app-map: #1a74d6;
   --ui-app-messages: #13849f;
   --ui-app-tips: #1f7a6d;
-  --ui-app-bank: #1d7f39;
+  --ui-app-bank: var(--ui-gold);
+  --ui-app-bank-ink: var(--ui-on-gold);
   --ui-app-call: #2f8f43;
-  --ui-app-friends: #5250c8;
+  --ui-app-friends: #2f8f43;
+  --ui-app-me: #5250c8;
   --ui-app-profile: #5250c8;
   --ui-app-near: #c9590a;
   --ui-app-look: #c92f63;
