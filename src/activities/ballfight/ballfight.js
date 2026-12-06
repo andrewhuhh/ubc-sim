@@ -7,7 +7,9 @@ import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
-import { FIGHT, ZONES, zoneAt, throwSpeed, throwGravity, skinAt } from './fightdata.js';
+import { FIGHT, ZONES, zoneAt, throwSpeed, throwGravity } from './fightdata.js';
+import { FightFx, skinMaterial, lookAt } from './fightlook.js';
+import { FightSfx } from './fightsfx.js';
 
 // The seasonal ball fight, client side. Walk into a zone (fightdata.js) and the prompt offers the fight; P joins or
 // leaves (the region, server/fight.js, decides). In a fight: hold left mouse to wind up a throw over FIGHT.windup on the
@@ -16,6 +18,8 @@ import { FIGHT, ZONES, zoneAt, throwSpeed, throwGravity, skinAt } from './fightd
 // (combat/killcam.js), then respawns at the zone point the region picked. Fighters wear a seasonal rim and show
 // their pips over their heads to anyone near the zone; everyone else sees the balls fly past and is never hit.
 
+/** Ball size (times the Balls base radius), metres per second a hit pushes the target, and the neutral instance colour (the skin shader colours the ball). */
+const STAGGER = 2.5, WHITE = '#ffffff';
 const BALL = 1.8, AIM = 120, HAND = new THREE.Vector3(0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new Set(['ride', 'sit', 'drive', 'study']);
 const vec = (p) => new THREE.Vector3(p[0], p[1], p[2]);
@@ -39,7 +43,9 @@ export class BallFight {
     this.net = null;
     this.killcam = null;
     this.stowed = false;
-    this.balls = new Balls(ctx.scene, paintMaterial);
+    this.balls = new Balls(ctx.scene, (m) => skinMaterial(paintMaterial(m)));
+    this.fx = new FightFx(ctx.scene);
+    this.sfx = new FightSfx(ctx.sound);
     this.world = new WorldTrace(ctx);
     this.splats = new Splats(ctx.scene);
     this.ring = new ChargeRing(ctx.scene);
@@ -61,7 +67,7 @@ export class BallFight {
     this.rimmed = new Set();
     this.hostiles = [];
     this.hold = 0;
-    this.skin = skinAt(FOLIAGE.uFoliageYear.value);
+    ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
     this.bindInput();
   }
@@ -221,7 +227,7 @@ export class BallFight {
     const vel = base.multiplyScalar(speed);
     vel.y += 0.5 * GRAVITY * g * (dist / speed);
     const id = this.selfId + ':' + ++this.shots;
-    this.balls.spawn({ id, shot: id, shooter: this.selfId, local: true, pos: from.clone(), vel, color: this.skin.ball, g, drag: 0, size: BALL });
+    this.balls.spawn({ id, shot: id, shooter: this.selfId, local: true, pos: from.clone(), vel, color: WHITE, g, drag: 0, size: BALL });
     const msg = { id, o: arr(from), dir: arr(vel.clone().normalize()), k: +k.toFixed(2) };
     this.net?.send('shot', msg);
     this.killcam?.shot(this.selfId, id, msg.o, arr(vel), null, this.skin.ball, g);
@@ -254,7 +260,7 @@ export class BallFight {
     if (!best) return;
     const a = this.players.avatarOf(best), point = a.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
     this.net?.send('hit', { target: best, shot: id, point: arr(point), dir: arr(dir) });
-    this.ctx.sound.splat?.(0.8, 0);
+    this.sfx.hit(this.skin.id, 0.8, 0);
   }
 
   attachNet(net, players = null) {
@@ -291,7 +297,7 @@ export class BallFight {
       if (!finite(d.o) || !finite(d.dir)) return;
       const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 0;
       const vel = vec(d.dir).normalize().multiplyScalar(throwSpeed(k)), g = throwGravity(k);
-      const color = this.skin.ball;
+      const color = WHITE;
       this.killcam?.shot(d.from, d.id, d.o, arr(vel), null, color, g);
       this.players?.avatarOf?.(d.from)?.shoot();
       if (this.killcam?.active) return;
@@ -306,12 +312,13 @@ export class BallFight {
       if (avatar && finite(d.point) && finite(d.dir)) {
         const point = vec(d.point), dir = vec(d.dir).normalize();
         const rest = avatar.ray(point.clone().addScaledVector(dir, -0.6), point.clone().addScaledVector(dir, 0.6))?.rest;
-        if (rest) avatar.paint(rest, this.skin.mark, BALL * 0.6);
+        if (rest) avatar.paint(rest, this.skin.mark, BALL * 0.6, FIGHT.markLife);
         this.impactSound(point, 0.9);
+        this.fx.burst(point, dir.clone().negate(), this.weights);
       }
       const pips = Number.isFinite(d.pips) ? d.pips : null;
       if (self) {
-        if (pips != null) this.hurt(pips);
+        if (pips != null) this.hurt(pips, finite(d.dir) ? vec(d.dir) : null);
         return;
       }
       const f = this.fighters.get(d.target);
@@ -359,8 +366,14 @@ export class BallFight {
     return Math.min(FIGHT.pips, f.base + 1 + Math.floor((since - FIGHT.regenAfter) / FIGHT.regenEvery));
   }
 
-  hurt(pips) {
+  /** Hit: the region's pip count, a flash on the lost pip, the season's tint at the screen edge and a stagger along \`dir\`. */
+  hurt(pips, dir = null) {
     if (this.down) return;
+    if (dir) {
+      const P = this.ctx.player, h = Math.hypot(dir.x, dir.z) || 1;
+      P.vel.x += (dir.x / h) * STAGGER;
+      P.vel.z += (dir.z / h) * STAGGER;
+    }
     this.base = this.pips = pips;
     this.hitAt = this.time;
     this.lock = this.time + FIGHT.exitLock;
@@ -370,7 +383,7 @@ export class BallFight {
     e.classList.remove('on');
     void e.offsetWidth;
     e.classList.add('on');
-    this.ctx.sound.splat?.(1, 0);
+    this.sfx.hit(this.skin.id, 1, 0);
   }
 
   /** Knocked out: the body flops, the knock screen and the killcam run, then comeBack() respawns at `at`. */
@@ -396,7 +409,7 @@ export class BallFight {
   }
 
   confirm() {
-    this.ctx.sound.splat?.(0.5, 0);
+    this.sfx.hit(this.skin.id, 0.5, 0);
   }
 
   flashCharges() {
@@ -416,7 +429,7 @@ export class BallFight {
 
   whoosh(at, k) {
     const d = at.distanceTo(this.camera.position);
-    if (d < 40) this.ctx.sound.whoosh?.(Math.max(0.05, 1 - d / 40) * (0.4 + 0.6 * k));
+    if (d < 40) this.sfx.whoosh(Math.max(0.05, 1 - d / 40), k);
   }
 
   impactSound(point, volume) {
@@ -425,7 +438,7 @@ export class BallFight {
     if (d > 60) return;
     const to = point.clone().sub(cam.position).normalize();
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
-    this.ctx.sound.splat?.(volume * Math.max(0.05, 1 - d / 60), Math.max(-1, Math.min(1, to.dot(right))));
+    this.sfx.hit(this.skin.id, volume * Math.max(0.05, 1 - d / 60), Math.max(-1, Math.min(1, to.dot(right))));
   }
 
   /** A ball's path against the world and the fighters' bodies (a local ball skips the thrower and only meets fighters in its zone). */
@@ -455,9 +468,10 @@ export class BallFight {
   impact(ball, hit) {
     const { point, normal, kind } = hit;
     this.impactSound(point, kind === 'water' ? 0.5 : 0.9);
+    this.fx.burst(point, normal || UP, this.weights);
     if (kind === 'water') return;
     if (kind !== 'target') {
-      this.splats.add(point, normal, this.skin.mark, (0.7 + Math.random() * 0.4) * BALL * 0.6, { along: ball.vel, frame: hit.shape?.d?.frame });
+      this.splats.add(point, normal, this.skin.mark, (0.7 + Math.random() * 0.4) * BALL * 0.6, { along: ball.vel, frame: hit.shape?.d?.frame, life: FIGHT.markLife });
       return;
     }
     if (!ball.local || hit.id === this.selfId) return;
@@ -473,7 +487,8 @@ export class BallFight {
   update(dt, light = 1, alpha = 1) {
     this.time += dt;
     const { player: P, cam } = this.ctx;
-    this.skin = skinAt(FOLIAGE.uFoliageYear.value);
+    ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
+    this.fx.update(dt);
     this.near = BALLFIGHT_OPEN ? zoneAt(P.pos.x, P.pos.z) : -1;
     if (this.zone >= 0) {
       const inside = this.ctx.inside?.() ? 1 : 0;
