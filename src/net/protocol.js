@@ -82,6 +82,29 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
 
 /**
+ * Inbound and first-day funnel (server/funnel.js, net/funnel.js, net/arrival.js). POST /api/session carries where the
+ * page came from, kept only for a new account. For `window` ms after sign-up the client then posts each milestone once,
+ * in batches, as [key, age ms]: `steps` in funnel order, then 'act:<kind>' for each of `acts`. `quits` are the states
+ * a first page session can end in; `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
+ * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
+ * link) and `apps` (in-app browsers) are the values an arrival may carry.
+ */
+export const FUNNEL = {
+  path: '/funnel',
+  window: 24 * 3600e3,
+  steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
+  acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors'],
+  quits: ['loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
+  maxAge: 15 * 60e3,
+  batch: 40,
+  days: 30,
+  devs: ['desktop', 'phone', 'tablet'],
+  tiers: ['low', 'medium', 'high', 'ultra'],
+  links: ['invite', 'room'],
+  apps: ['tiktok', 'instagram', 'facebook', 'snapchat'],
+};
+
+/**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'helper' | 'mod' | 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
