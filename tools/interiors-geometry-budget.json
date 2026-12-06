@@ -6,11 +6,10 @@
  "426": {
   "name": "AMS Student Nest",
   "coplanar": 1.7,
-  "covered": 191.9,
   "unbacked": 63.3,
   "invisible": 3.3,
   "gaps": 5.4,
-  "stray": 2589.9
+  "stray": 2454.1
  },
  "467": {
   "name": "Centre for Interactive Research on Sustainability",
@@ -24,10 +23,6 @@
   "name": "Abdul Ladha Science Student Centre",
   "unbacked": 0.4,
   "invisible": 0.3
- },
- "1060": {
-  "name": "Building",
-  "unbacked": 26.4
  },
  "1530": {
   "name": "Health Sciences Parkade",
@@ -89,7 +84,7 @@
  },
  "5465": {
   "name": "UBC Bookstore",
-  "stray": 3204
+  "stray": 1197.4
  },
  "5565": {
   "name": "Tapestry at Wesbrook Village - Building 1",
@@ -101,7 +96,7 @@
  },
  "5980": {
   "name": "Museum of Anthropology",
-  "stray": 1426.9
+  "stray": 1407.8
  },
  "6111": {
   "name": "Institute For Computing, Information And Cognitive Systems / Computer Science",
@@ -114,7 +109,7 @@
  "6722": {
   "name": "Life Building",
   "coplanar": 0.5,
-  "covered": 35.6,
+  "covered": 25.4,
   "unbacked": 0.5
  },
  "6978": {

@@ -382,12 +382,13 @@ export class Room {
   }
 
   /**
-   * A thin square-on plate lying on a level's floor (a finish, an inlay, a painted aisle) that crosses one of that level's
-   * openings, as the pieces of it outside them: floor finishes never close an atrium or a stairwell. Null otherwise.
+   * A thin square-on plate lying on a level's floor (a finish, an inlay, a painted aisle) or hung flush under it (a
+   * ceiling finish of the storey below) that crosses one of that level's openings, as the pieces of it outside them:
+   * finishes never close an atrium or a stairwell. Null otherwise.
    */
   plate(w, h, d, color, s, y, t, rot) {
     if (h > 0.12 || Math.abs(Math.sin(2 * rot)) > 1e-6) return null;
-    const y0 = y - h / 2, level = this.levels.findIndex((ly) => Math.abs(y0 - ly) <= 0.06);
+    const y0 = y - h / 2, y1 = y + h / 2, level = this.levels.findIndex((ly) => Math.abs(y0 - ly) <= 0.06 || Math.abs(y1 - (ly - SLAB)) <= 0.06);
     if (level < 0) return null;
     const turned = Math.abs(Math.sin(rot)) > 0.5, a = (turned ? d : w) / 2, b = (turned ? w : d) / 2;
     const pieces = rectMinus([s - a, s + a, t - b, t + b], this.openings(level));

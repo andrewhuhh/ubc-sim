@@ -413,8 +413,8 @@ function audit(st) {
       for (let k = 0; k < hs.length; k++) {
         const h = hs[k];
         if (!h.up || h.tri.n[1] < 0.7 || h.tri.mat === 'glass' || isProp(srcOf(h.tri)) || h.y < lowest - 0.5 || h.y > roof - HEAD) continue;
-        const above = hs.slice(k + 1).find((q) => q.y > h.y + 0.01);
-        if (above && above.y < h.y + HEAD) continue;
+        // Headroom: nothing drawn over it within HEAD (a ceiling laid flush on top hides it too).
+        if (hs.some((q, x) => x !== k && q.y < h.y + HEAD && (q.y > h.y + 0.01 || (!q.up && q.y >= h.y - 0.01)))) continue;
         const g = physics.groundAt(X, Z, Y0 + h.y + 0.02, base) - Y0;
         // Too narrow to stand on (sills, rails, beams): a walker needs the surface 0.2 m to each side.
         const wide = [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]].every(([ds, dt]) => hitsAt(s + ds, t + dt).some((q) => q.up && Math.abs(q.y - h.y) < 0.03));
@@ -505,8 +505,9 @@ function audit(st) {
     const [a0, a1, b0, b1] = h.rect;
     // Bridges are slabs of their own (a rect on another level key) laid across an opening on purpose, so they count
     // neither as drawn nor as walkable cover; the building's own roof over a hole in the top slab is not cover either.
-    const bridges = new Set(R.slabs.filter((sl) => sl.rect && sl.level !== h.level).flatMap((sl) => [sl.src + ' slab', sl.src + ' slab underside']));
-    const ringSlabs = R.slabs.filter((sl) => !sl.rect && sl.level !== h.level);
+    const bridge = (sl) => sl.level !== h.level && (sl.rect || (sl.poly && typeof sl.level !== 'number'));
+    const bridges = new Set(R.slabs.filter(bridge).flatMap((sl) => [sl.src + ' slab', sl.src + ' slab underside']));
+    const ringSlabs = R.slabs.filter((sl) => !bridge(sl) && sl.level !== h.level);
     let drawn = 0, walk = 0, by = new Map(), at = null;
     for (let s = a0 + 0.1; s < a1 - 0.05; s += 0.2) {
       for (let t = b0 + 0.1; t < b1 - 0.05; t += 0.2) {
@@ -519,7 +520,7 @@ function audit(st) {
         const [X, Z] = W(s, t);
         let g = -Infinity;
         for (const sl of ringSlabs) if (slabAt(sl, s, t) && !R.holed(sl.level, s, t) && sl.y <= ly + 0.12) g = Math.max(g, sl.y);
-        colliders.query(X, Z, X, Z, (c) => { if (own.has(c) && colliders.inside(c, X, Z) && c.y1 - Y0 <= ly + 0.12) g = Math.max(g, c.y1 - Y0); }, TOP);
+        colliders.query(X, Z, X, Z, (c) => { if (own.has(c) && Math.min(c.hx ?? c.r, c.hz ?? c.r) >= 0.2 && colliders.inside(c, X, Z) && c.y1 - Y0 <= ly + 0.12) g = Math.max(g, c.y1 - Y0); }, TOP);
         if (g > ly - 0.12) { walk += 0.04; at ||= fix([s, ly, t]); }
       }
     }
@@ -570,6 +571,10 @@ function audit(st) {
     const fy = cy + t3.n[1] * 0.15;
     if (R.slabs.some((sl) => slabAt(sl, s, t) && !R.holed(sl.level, s, t) && fy <= sl.y + 0.01 && fy >= sl.y - SLAB - 0.01)) continue;
     const kind = t3.n[1] > 0.7 ? 'floor' : t3.n[1] < -0.7 ? 'ceiling' : 'wall', nm = tri.name + ' ' + kind;
+    // Only what a walker on some level can see: a floor face from above (up to eye height over that level), a ceiling
+    // face from below, a wall face within the storey.
+    const seen = R.levels.some((ly, i) => (kind === 'floor' ? cy >= ly - 0.05 && cy <= ly + 1.55 : cy >= ly - 0.05 && cy <= R.top(i) + 0.05));
+    if (!seen) continue;
     const r = out.stray.get(nm) || out.stray.set(nm, { area: 0, at: fix([s, cy, t]) }).get(nm);
     r.area += t3.area;
     if (verbose) (r.ys ||= new Set()).add(+cy.toFixed(1));
