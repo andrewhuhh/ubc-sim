@@ -1,6 +1,6 @@
 // Rose Garden Parkade (UBC building 528, 6278 NW Marine Drive; Aitken Wreglesworth Associates, 1994): plan data for the
 // underground interior (places/rosegarden.js) and its surface pieces (landmarks/rosegarden.js). Pure data and geometry
-// helpers, no game imports. Sources and confidence: the dossier in the Mapper drive, handoffs/<thread>/.
+// helpers, no game imports. Sources and confidence: the dossier in the Mapper drive, handoffs/UBCS-317/.
 // - Footprint: OSM way 99575357 (UBC Plant Ops 2011). The frame below follows its long walls (bearing 61.6 degrees), +s
 //   runs from NW Marine Drive (north) to the Flagpole Plaza (south), +t from the Chan Centre side (east) to the west.
 // - Levels: five, named Level 1 to Level 5 (UBC GIS MAX_FLOORS 5; Chan Centre directions). Level 3 is the Marine Drive
