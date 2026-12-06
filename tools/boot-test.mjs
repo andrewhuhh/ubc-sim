@@ -13,14 +13,17 @@
 // frame time the same way, so slow software-GL frames don't shorten a walk.
 // Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
 // and fails unless the inventory's Notebook tile draws the book, then opens Nearby and Parcels and fails if the page
-// made more than the world's one WebGL context.
+// made more than the world's one WebGL context, then opens the phone and every app on it, the map, the tips guidebook
+// and feedback. Any WebGL program linked after play began fails the boot (the warm-up behind the loader must build
+// them all; the game's '[shader] compiled in play' warning names each one's owner), and so does a failed warm-up draw.
 // Every WebGL program is linked under watch: drawing with a program whose shaders failed to compile or link (a GLSL
 // error, such as two chunks declaring one uniform), or a THREE.WebGLProgram / 'ERROR: 0:n' line in the console, fails
 // the boot, and so does reaching play without a linked avatar program (the body paint shader, render/bodypaint.js).
 // A failed program three.js never draws with fails too: it is a compile wasted on a variant the material can't build
 // (core/perf.js precompile and material.userData.instanced).
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
-// node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
+// node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--quality low] [--hour 12] [--timeout 300]
+// --quality and --hour replace the boot's ?quality=low and noon (?time=12).
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
 // and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -39,6 +42,7 @@ const PHONE = args.includes('--phone');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
+const QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
 const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
 /** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
@@ -121,7 +125,7 @@ async function open(name, spot) {
       }
       return getContext.call(this, kind, gl ? { ...attrs, preserveDrawingBuffer: true } : attrs);
     };
-    window.__bootShaders = { linked: 0, body: 0, failed: [], drawn: [] };
+    window.__bootShaders = { linked: 0, body: 0, failed: [], drawn: [], late: [] };
     for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
       if (!C) continue;
       const P = C.prototype, source = new WeakMap(), attached = new WeakMap();
@@ -138,6 +142,10 @@ async function open(name, spot) {
         const body = shaders.some((sh) => (source.get(sh) || '').includes('bodySplat('));
         if (this.getProgramParameter(prog, this.LINK_STATUS)) {
           window.__bootShaders.linked++;
+          if (document.body && !document.body.classList.contains('intro')) {
+            const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
+            window.__bootShaders.late.push((name ? name[1] : '?') + ' on ' + (this.canvas.id ? '#' + this.canvas.id : this.canvas.className ? '.' + this.canvas.className.split(' ')[0] : 'a canvas'));
+          }
           if (body) window.__bootShaders.body++;
           return;
         }
@@ -197,6 +205,7 @@ async function open(name, spot) {
   page.on('console', (m) => {
     note(tag + '[' + m.type() + '] ' + m.text());
     if (m.text().startsWith('[boot-test] unhandledrejection')) fail(name + ': ' + m.text().slice(12));
+    else if (m.text().startsWith('[warm] ')) fail(name + ': ' + m.text());
     else if (m.type() === 'error' && /THREE\.WebGLProgram|\bERROR: \d+:\d+/.test(m.text())) fail(name + ': shader error in the console: ' + m.text().replace(/\s+/g, ' ').slice(0, 300));
   });
   page.on('pageerror', (e) => { note(tag + '[pageerror] ' + (e.stack || e.message)); fail(name + ': page error: ' + e.message); });
@@ -252,7 +261,7 @@ const contrast = (b) => b.page.evaluate(() => {
 /** Loads the game in a fresh context and runs the boot checks, which record any failure. */
 async function boot(name, spot) {
   const b = await open(name, spot);
-  const began = Date.now(), url = BASE + '/?autostart&quality=low&time=12&weather=clear';
+  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear';
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
@@ -424,6 +433,37 @@ async function contexts(b) {
   if (made.length > 1) fail(b.name + ': ' + made.length + ' WebGL contexts (want 1, the world\'s): ' + made.slice(1).join('; '));
 }
 
+/** Opens the phone (N, or its HUD button on touch) and every app on it, then on desktop the map (M), the tips guidebook (/) and feedback (F8), a few seconds each. */
+async function apps(b) {
+  const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
+  const toggle = () => (PHONE ? b.page.evaluate(() => document.getElementById('phone-btn').click()) : press('KeyN'));
+  await toggle();
+  if (!(await until(b, 'the phone comes up', () => b.page.evaluate(() => document.getElementById('phone')?.classList.contains('held-in')), 60000))) return;
+  const ids = await b.page.evaluate(() => [...document.querySelectorAll('#phone .ph-home [data-open]:not([hidden])')].map((el) => el.dataset.open));
+  for (const id of ids) {
+    await b.page.evaluate((id) => document.querySelector('#phone .ph-home [data-open="' + id + '"]').click(), id);
+    await b.page.waitForTimeout(2500);
+  }
+  say(b.name + ': opened ' + ids.length + ' phone apps: ' + ids.join(' '));
+  await toggle();
+  await b.page.waitForTimeout(1000);
+  if (PHONE) return;
+  for (const code of ['KeyM', 'Slash', 'F8']) {
+    await press(code);
+    await b.page.waitForTimeout(2500);
+    await press(code === 'F8' ? 'Escape' : code);
+    await b.page.waitForTimeout(1000);
+  }
+}
+
+/** Fails on any WebGL program linked after play began: the warm-up behind the loader must have built every one. */
+async function compiledInPlay(b) {
+  const late = await b.page.evaluate(() => window.__bootShaders.late);
+  say(b.name + ': ' + late.length + ' WebGL programs linked in play');
+  const owners = log.filter((l) => l.includes('[shader] compiled in play: ')).map((l) => l.split('[shader] compiled in play: ')[1]);
+  if (late.length) fail(b.name + ': ' + late.length + ' WebGL programs linked in play (the warm-up missed them): ' + [...new Set(owners.length ? owners : late)].join('; ').slice(0, 600));
+}
+
 let b = null;
 try {
   if (PHONE) b = await boot('phone');
@@ -436,6 +476,8 @@ try {
   }
   if (!failures.length) await books(b);
   if (!failures.length) await contexts(b);
+  if (!failures.length) await apps(b);
+  if (b) await compiledInPlay(b);
 } catch (e) {
   fail('harness error: ' + (e.stack || e.message));
 } finally {

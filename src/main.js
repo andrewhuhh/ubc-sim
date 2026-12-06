@@ -1,4 +1,4 @@
-import { note, prof, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
+import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
@@ -35,7 +35,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, precompile, warmUp, benchmark, benchTier } from './core/perf.js';
+import { Quality, precompile, warmUp, warmLate, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
@@ -1819,9 +1819,9 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...sky.clouds.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...sky.clouds.materials].filter(Boolean);
 const warming = Promise.all([
-  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
+  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
   warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {}),
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
 ]);
@@ -2119,6 +2119,8 @@ const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTi
 setStatus('Almost ready…');
 setProgress(0.95);
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) })]));
+await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
 intro.ready(QUALITY.level > 0);

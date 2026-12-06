@@ -64,6 +64,7 @@ export const prof = {
   shaders: 0,
   seen: new WeakSet(),
   made: [],
+  ownerOf: null,
   tex: 0,
   buf: 0,
   hiddenAt: -1e9,
@@ -107,11 +108,12 @@ export const prof = {
     for (const p of list) {
       if (this.seen.has(p)) continue;
       this.seen.add(p);
-      if (this.programs >= 0) this.made.push(programName(p));
+      if (this.programs >= 0) this.made.push(programName(p) + (this.ownerOf ? '@' + this.ownerOf(p) : ''));
     }
     if (this.programs >= 0 && this.made.length) {
       this.shaders = this.made.length;
       note('shader', '+' + this.shaders + ' program' + (this.shaders > 1 ? 's' : '') + ' compiled (' + programs + ' total): ' + this.made.join(', '), { frame: Math.round(this.work) });
+      if (this.ownerOf) console.warn('[shader] compiled in play: ' + this.made.join(', '));
     }
     this.programs = programs;
     const w = this.span;
@@ -183,6 +185,25 @@ export const prof = {
 prof.HITCH = HITCH;
 
 /** A program as its material type and name and a short hash of its cache key, so a report can be matched to a warm-up list. */
+/**
+ * (program) => where it's drawn: the first object in `scene` whose material (or custom depth material) uses it, as up to
+ * three named ancestors and the material's name, else '?'. Walks the scene, so prof only asks it after play is ready,
+ * when a compile is already a bug (main.js sets prof.ownerOf).
+ */
+export function programOwner(renderer, scene) {
+  return (p) => {
+    let hit = null;
+    scene.traverse((o) => {
+      if (hit || !o.material) return;
+      for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat()) if (m && renderer.properties.get(m).currentProgram === p) hit = [o, m];
+    });
+    if (!hit) return '?';
+    const names = [];
+    for (let o = hit[0]; o && names.length < 3; o = o.parent) if (o.name) names.unshift(o.name);
+    return ((names.join('/') || hit[0].type) + (hit[1].name ? ':' + hit[1].name : '')).replace(/[^\w./:-]/g, '').slice(0, 48);
+  };
+}
+
 export function programName(p) {
   let h = 0x811c9dc5;
   const key = p.cacheKey || '';

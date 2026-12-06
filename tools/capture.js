@@ -327,6 +327,39 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
+  async editor(arg) {
+    const { openPosterEditor } = await import('../src/ui/posters/editor.js');
+    openPosterEditor();
+    await new Promise((done) => setTimeout(done, 400));
+    const pe = document.querySelector('.pe'), $ = (s) => pe.querySelector(s), canvas = $('canvas');
+    canvas.setPointerCapture = () => {};
+    const set = (el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const stroke = (pts) => {
+      const r = canvas.getBoundingClientRect(), at = ([x, y]) => ({ pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: r.left + x * r.width / 384, clientY: r.top + y * r.height / 512 });
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at(pts[0])));
+      for (const p of pts.slice(1)) canvas.dispatchEvent(new PointerEvent('pointermove', at(p)));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at(pts[pts.length - 1])));
+    };
+    const path = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+    const loop = path(240, (t) => [192 + 140 * Math.sin(t * 2 * Math.PI), 110 + 55 * Math.sin(t * 4 * Math.PI)]);
+    const wave = path(160, (t) => [40 + 304 * t, 280 + 45 * Math.sin(t * 3 * Math.PI)]);
+    set($('.pe-hex'), '#2f6fd6');
+    set($('.pe-size'), '28');
+    set($('.pe-alpha'), '30');
+    stroke(loop);
+    set($('.pe-hex'), 'b83b2b');
+    set($('.pe-size'), '12');
+    set($('.pe-alpha'), '100');
+    stroke(wave);
+    set($('.pe-hex'), 'e0a');
+    if (arg === 'wheel') $('.pe-wheel').click();
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
