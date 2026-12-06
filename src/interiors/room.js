@@ -3,7 +3,7 @@ import { colliders, ARCH } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
-import { Clip, insetRing, crosses } from './clip.js';
+import { Clip, insetRing, crosses, joinRings } from './clip.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -221,6 +221,14 @@ export class Room {
       for (let i = this.ring.length - 2; i >= 0; i -= 2) r.push(this.ring[i], this.ring[i + 1]);
       this.ring = r;
     }
+    // A building joined from parts (entry.blocks: the main footprint and its wings, each standing from lo to hi above the
+    // door level) keeps a footprint per floor: an overhang's part only from its floor up, a lower wing's below its roof.
+    this.blocks = (entry.blocks || []).map(({ p, lo, hi }) => {
+      const ring = [];
+      for (let i = 0; i < p.length; i += 2) ring.push(...this.local(p[i], p[i + 1]));
+      return { ring, lo, hi };
+    });
+    this.prints = new Map();
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
     this.clipRing = insetRing(this.ring, CLIP_IN);
@@ -254,6 +262,37 @@ export class Room {
 
   inside(s, t) {
     return inRing(this.ring, s, t);
+  }
+
+  /** The footprint of a floor at height y: the parts that stand there with at least clear above it (the whole ring
+   *  when every part does, or the building has no parts). */
+  printAt(y, clear = 2.2) {
+    const use = this.blocks.filter((k) => k.lo <= y + 0.5 && k.hi >= y + clear);
+    if (use.length === this.blocks.length) return this.ring;
+    const key = use.map((k) => this.blocks.indexOf(k)).join();
+    if (!this.prints.has(key)) {
+      const r = joinRings(...use.map((k) => k.ring)), out = [];
+      if (ringArea(r) < 0) for (let i = r.length - 2; i >= 0; i -= 2) out.push(r[i], r[i + 1]);
+      this.prints.set(key, out.length ? out : r);
+    }
+    return this.prints.get(key);
+  }
+
+  /** Whether (s, t) at height y (above the door level) is inside: in a part that stands at that height. */
+  within(s, t, y) {
+    if (!this.blocks.length) return inRing(this.ring, s, t);
+    return this.blocks.some((k) => y >= k.lo - 0.5 && y < k.hi && inRing(k.ring, s, t));
+  }
+
+  /** The footprint a basement digs: the lowest floor's. */
+  get dig() {
+    return this.printAt(this.levels[0]);
+  }
+
+  /** The underside of an overhanging part over (s, t), relative to the door level, or null. */
+  soffitAt(s, t) {
+    const k = this.blocks.find((b) => b.lo > 0.5 && inRing(b.ring, s, t));
+    return k ? k.lo : null;
   }
 
   /** Height of level i relative to the door level (0), and the ceiling height above it. A level below 0 is a basement:
@@ -369,9 +408,9 @@ export class Room {
     if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
   }
 
-  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null; draw: false walks on a floor the shell already draws. */
-  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true } = {}) {
-    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level), draw });
+  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint (poly: a ring) when rect is null; draw: false walks on a floor the shell already draws. */
+  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true, poly = null } = {}) {
+    this.slabs.push({ level, rect, poly, color, under, y: y ?? this.ly(level), draw });
   }
 
   /** Cut a rect out of level i's slabs (stairwells, ramps, atriums). */
@@ -425,10 +464,10 @@ export class Room {
    * grade: the lowest level height that gets window bands (a basement at street level on a slope sets it lower).
    */
   shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
-    const r = this.ring, n = walls ? r.length / 2 : 0;
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
-      if (floors) this.slab(i, null, { color: floor, under: ceiling });
+      const r = this.printAt(this.ly(i)), n = walls ? r.length / 2 : 0;
+      if (floors) this.slab(i, null, { color: floor, under: ceiling, poly: r === this.ring ? null : r });
       for (let k = 0; k < n; k++) {
         const a = k * 2, b = ((k + 1) % n) * 2;
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
@@ -439,7 +478,8 @@ export class Room {
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
       }
     }
-    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
+    const top = this.printAt(this.H - SLAB, 0);
+    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02, poly: top === this.ring ? null : top });
   }
 
   /** Straight stairs from level i up to level i + 1 inside rect, rising toward dir (+s, -s, +t, -t). */
@@ -532,7 +572,7 @@ export class Room {
 
   /** The clear spot on the footprint nearest a door that something outside blocks. */
   freeDoor(d0, walled) {
-    const r = this.ring, n = r.length / 2;
+    const r = this.printAt(0), n = r.length / 2;
     const spots = [];
     for (let k = 0; k < n; k++) {
       const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
@@ -546,7 +586,7 @@ export class Room {
   }
 
   snap(d) {
-    const r = this.ring, n = r.length / 2, [ps, pt] = d.s != null ? [d.s, d.t] : this.local(d.x, d.z), w = d.w ?? DOOR.w;
+    const r = this.printAt(d.level == null ? 0 : this.ly(d.level)), n = r.length / 2, [ps, pt] = d.s != null ? [d.s, d.t] : this.local(d.x, d.z), w = d.w ?? DOOR.w;
     let best = null;
     for (let k = 0; k < n; k++) {
       const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
@@ -598,7 +638,7 @@ export class Room {
     for (const sl of this.slabs) {
       if (!sl.draw) continue;
       const shape = new THREE.Shape();
-      const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
+      const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : sl.poly || this.ring;
       for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);
       for (const loop of rectUnion(this.holes.filter((h) => h.level === sl.level).map((h) => h.rect))) {
         const p = new THREE.Path();

@@ -1,12 +1,13 @@
 import { override } from '../templates.js';
 import { registerProps } from '../interior-props.js';
 import { indoorShops } from '../types/shops.js';
-import { LEVELS, NAMES, LL, L1, L2, L3, L4, C, WING } from './nest/plan.js';
+import { joinRings } from '../clip.js';
+import { LEVELS, NAMES, LL, L1, L2, L3, L4, C, WING, UP, inRect, wall } from './nest/plan.js';
 import { atrium } from './nest/atrium.js';
 import { cores } from './nest/cores.js';
 import { lowerLevel } from './nest/lower.js';
 import { level1 } from './nest/level1.js';
-import { upperLevels } from './nest/upper.js';
+import { upperLevels, HALL } from './nest/upper.js';
 
 // The AMS Student Nest (DIALOG with B+H, 2015) from the 2012 permit drawings, B+H's as-built plans and the AMS's
 // directories and maps to 2026 (sources per floor in nest/plan.js and the files beside it): five storeys from the
@@ -31,32 +32,50 @@ registerProps({
   },
 }, { nestChair: [0.45, 0.45, 0], nestTable: [1.2, 0.8, 0.75], nestBooth: [1.6, 0.7, 0.9] });
 
+/** The main block's ring with its south-east corner (the Great Hall's part inside grid line 11) cut out, along the
+ *  hall's north and west walls to the hall's own corner on the east wall. */
+function withoutHall(ring, hall) {
+  const n = ring.length / 2, near = (r, s, t) => {
+    let best = 0;
+    for (let i = 0; i < r.length; i += 2) if (Math.hypot(r[i] - s, r[i + 1] - t) < Math.hypot(r[best] - s, r[best + 1] - t)) best = i;
+    return best;
+  };
+  const k = near(ring, 45, -24) / 2, h = near(hall, UP.hall, -24), prev = ((k + n - 1) % n) * 2;
+  const path = [[45, HALL[3]], [UP.hall, HALL[3]], [hall[h], hall[h + 1]]];
+  if (Math.abs(ring[prev] - 45) > 0.5) path.reverse();
+  const out = [];
+  for (let i = 0; i < n; i++) i === k ? out.push(...path.flat()) : out.push(ring[i * 2], ring[i * 2 + 1]);
+  return out;
+}
+
 override({ id: 426 }, (room, entry) => {
   entry.name = 'AMS Student Nest';
   room.levels = LEVELS.slice();
   room.names = NAMES.slice();
   for (const d of room.doors) if (Math.abs(d.t + 24) < 1.5) d.w = 4.4;
 
-  // Levels 1-3 fill the main block and the wing; Level 4 is the main block alone, the wing's roof its garden.
-  room.shell({
-    wall: C.wall, floor: C.floor, ceiling: C.soffit, levels: [LL, L1, L2, L3],
-    band: (i, hh, ms, mt) => (mt > 20 || i === L1 ? [0.12, Math.min(4.4, hh - 0.3)] : [0.95, Math.min(2.8, hh - 0.4)]),
-  });
-  room.slab(L4, null, { color: C.floor, under: C.soffit });
-  for (const rect of WING) {
-    room.hole(L4, rect);
-    room.slab('garden', rect, { color: C.concrete, under: C.soffit, y: room.ly(L4) - 0.04 });
-  }
-  const main = [];
-  for (let i = 0; i < entry.b.p.length; i += 2) main.push(room.local(entry.b.p[i], entry.b.p[i + 1]));
-  if (main.reduce((a, [s, t], i) => { const [u, v] = main[(i + 1) % main.length]; return a + s * v - u * t; }, 0) < 0) main.reverse();
-  main.forEach(([a, b], k) => {
-    const [c, d] = main[(k + 1) % main.length], len = Math.hypot(c - a, d - b);
-    if (len < 0.3) return;
+  // The Lower Level and Level 1 fill the main block and the south-west wing; Levels 2-3 also the upper floors' overhang
+  // (the north and east strips and the Great Hall's box, room.printAt); Level 4 is the main block and the strips, the
+  // wing's roof its garden and the Great Hall's its own. Level 3 stops at the Great Hall and its foyer (double height):
+  // the main block's south-east corner, inside grid line 11, goes with them.
+  const band = (i, hh, ms, mt) => (mt > 20 || i === L1 ? [0.12, Math.min(4.4, hh - 0.3)] : [0.95, Math.min(2.8, hh - 0.4)]);
+  room.shell({ wall: C.wall, floor: C.floor, ceiling: C.soffit, levels: [LL, L1, L2], band });
+  room.shell({ wall: C.wall, ceiling: C.soffit, levels: [L3], band, floors: false });
+  const [main, garden, strips, hall] = room.blocks;
+  if (hall) {
+    room.slab(L3, null, { color: C.floor, under: C.soffit, poly: joinRings(withoutHall(main.ring, hall.ring), garden.ring, strips.ring) });
+    for (const r of [[45, 76, -31, 3], [UP.hall, 45, -31, -23.85]]) room.slab('hallRoof', r, { color: C.soffit, under: C.soffit, y: room.ly(L4) });
+  } else room.slab(L3, null, { color: C.floor, under: C.soffit });
+  const top = room.printAt(room.ly(L4));
+  room.slab(L4, null, { color: C.floor, under: C.soffit, poly: top === room.ring ? null : top });
+  if (garden) room.slab('garden', null, { color: C.concrete, under: C.soffit, y: room.ly(L4) - 0.04, poly: garden.ring });
+  for (let k = 0; k < top.length; k += 2) {
+    const a = top[k], b = top[k + 1], c = top[(k + 2) % top.length], d = top[(k + 3) % top.length], len = Math.hypot(c - a, d - b);
+    if (len < 0.3) continue;
     const ns = -(d - b) / len, nt = (c - a) / len, off = 0.25 + 0.1;
-    const garden = WING.some(([s0, s1, t0, t1]) => (a + c) / 2 > s0 - 0.5 && (a + c) / 2 < s1 + 0.5 && (b + d) / 2 > t0 - 0.5 && (b + d) / 2 < t1 + 0.5);
-    room.wall(L4, a + ns * off, b + nt * off, c + ns * off, d + nt * off, { color: C.wall, windows: len > 2.5 ? (garden ? [0.12, 3.6] : [0.95, 2.8]) : null });
-  });
+    const roof = WING.some((r) => inRect(r, (a + c) / 2, (b + d) / 2, 0.5)) || (a + c) / 2 > UP.hall - 0.5;
+    wall(room, L4, a + ns * off, b + nt * off, c + ns * off, d + nt * off, { color: C.wall, windows: len > 2.5 ? (roof ? [0.12, 3.6] : [0.95, 2.8]) : null });
+  }
   room.cut([-45, 13.2, 23.3, 25.2], 0.1, entry.H + 0.5);
 
   const shops = indoorShops(entry.b);

@@ -4,7 +4,7 @@
 // back on the same floor, and walking up and down every staircase and ramp must end where it did without the head
 // check. Every door is walked into straight on at 3, 6.5 and 14 m/s, centred and a quarter of its width either side,
 // and must not stall on its own steps or against a neighbouring building (a prop in the way is only noted with -v); a
-// wing's portal is crossed on every floor instead and must not meet a building's wall.
+// wing's portal is crossed on every floor it opens on instead and must not meet a building's wall.
 // Raised buildings and overhead walkable tops (canopies, decks) get the same jump. Stepped like main.js: 60 fps,
 // Physics.headroom before resolve, then the ground snap. Every outer wall is walked into from inside on every level and
 // must hold, except across a door. Every street unit's inner front (shops.js innerFront) must stay inside the unit: across
@@ -27,6 +27,7 @@ const { addBuildings } = await import('../src/buildings/buildings.js');
 const { Physics, STEP } = await import('../src/world/physics.js');
 const { colliders, TOP, MESH } = await import('../src/world/colliders.js');
 const { Interiors } = await import('../src/interiors/interiors.js');
+const { inRing } = await import('../src/interiors/clip.js');
 const { drawnColliders } = await import('../src/world/drawn.js');
 const { useStorefronts, innerFront, SHOP_H } = await import('../src/interiors/types/shops.js');
 const { shopUnits } = await import('../src/interiors/shopunits.js');
@@ -157,7 +158,7 @@ for (const rec of physics.list) {
   const st = interiors.open.get(rec);
   if (!st) continue;
   const Rm = st.room, name = e.name || rec.name || 'building';
-  const covers = (sl, s, t) => (!sl.rect || (s >= sl.rect[0] && s <= sl.rect[1] && t >= sl.rect[2] && t <= sl.rect[3])) && !Rm.holes.some((o) => o.level === sl.level && s >= o.rect[0] && s <= o.rect[1] && t >= o.rect[2] && t <= o.rect[3]);
+  const covers = (sl, s, t) => (sl.rect ? s >= sl.rect[0] && s <= sl.rect[1] && t >= sl.rect[2] && t <= sl.rect[3] : !sl.poly || inRing(sl.poly, s, t)) && !Rm.holes.some((o) => o.level === sl.level && s >= o.rect[0] && s <= o.rect[1] && t >= o.rect[2] && t <= o.rect[3]);
   let tried = 0;
   for (let x = rec.minx + 1.5; x < rec.maxx - 1 && tried < 40; x += 3.1) {
     for (let z = rec.minz + 1.5; z < rec.maxz - 1 && tried < 40; z += 3.1) {
@@ -199,6 +200,7 @@ for (const rec of physics.list) {
       for (const lv of Rm.levels) {
         for (let u = -d.w / 2 + 1; u < d.w / 2 - 1; u += 2) {
           const x0 = d.x + d.ex * u - d.nx, z0 = d.z + d.ez * u - d.nz, y = st.y + lv;
+          if (y < d.y - 0.5) continue;
           if (Math.abs(physics.groundAt(x0, z0, y + 0.3, terrain(x0, z0)) - y) > 0.1 || !clear(x0, y, z0)) continue;
           const pos = new THREE.Vector3(x0, y, z0);
           for (let k = 1; k <= 20; k++) {

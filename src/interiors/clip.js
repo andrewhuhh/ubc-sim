@@ -27,6 +27,72 @@ export function insetRing(r, d) {
   return out;
 }
 
+const signedArea = (r) => {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  return a / 2;
+};
+
+/**
+ * The outline of footprints that meet along shared edges (a building's OSM parts): each ring takes the corners of the
+ * others that lie on its edges (within 0.15 m), edges walked both ways cancel, and what is left is chained into one
+ * ring with straight runs merged. Works on flat [x, z, ...] or [s, t, ...] rings of either winding; the result winds
+ * like a positive-area ring. The parts must not overlap.
+ */
+export function joinRings(...rings) {
+  const pts = [], at = (p) => {
+    let i = pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05);
+    if (i < 0) i = pts.push(p) - 1;
+    return i;
+  };
+  const loops = rings.map((r) => {
+    const l = [];
+    for (let i = 0; i < r.length; i += 2) l.push([r[i], r[i + 1]]);
+    return signedArea(l) < 0 ? l.reverse() : l;
+  }).map((l) => l.map(at));
+  const edges = new Map(), add = (a, b) => edges.set(a + ',' + b, [a, b]);
+  for (const l of loops) {
+    for (let k = 0; k < l.length; k++) {
+      const a = pts[l[k]], b = pts[l[(k + 1) % l.length]], dx = b[0] - a[0], dz = b[1] - a[1], len2 = dx * dx + dz * dz;
+      const on = [];
+      pts.forEach((p, i) => {
+        if (i === l[k] || i === l[(k + 1) % l.length]) return;
+        const f = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2;
+        if (f > 0 && f < 1 && Math.abs((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / Math.sqrt(len2) < 0.15) on.push([f, i]);
+      });
+      const run = [l[k], ...on.sort((p, q) => p[0] - q[0]).map((o) => o[1]), l[(k + 1) % l.length]];
+      for (let j = 0; j + 1 < run.length; j++) add(run[j], run[j + 1]);
+    }
+  }
+  for (const [k, [a, b]] of [...edges]) if (edges.has(b + ',' + a)) { edges.delete(k); edges.delete(b + ',' + a); }
+  const next = new Map();
+  for (const [a, b] of edges.values()) next.set(a, [...(next.get(a) || []), b]);
+  let best = [];
+  while (next.size) {
+    const [start] = next.keys(), ring = [];
+    for (let i = start; next.has(i);) {
+      ring.push(pts[i]);
+      const out = next.get(i), j = out.shift();
+      if (!out.length) next.delete(i);
+      i = j;
+    }
+    if (Math.abs(signedArea(ring)) > Math.abs(signedArea(best))) best = ring;
+  }
+  for (let again = true; again && best.length > 3;) {
+    again = false;
+    for (let k = 0; k < best.length; k++) {
+      const p = best[(k + best.length - 1) % best.length], q = best[k], r = best[(k + 1) % best.length];
+      const ux = q[0] - p[0], uz = q[1] - p[1], vx = r[0] - q[0], vz = r[1] - q[1];
+      if (Math.abs(ux * vz - uz * vx) < 0.02 * Math.hypot(ux, uz) * Math.hypot(vx, vz)) {
+        best.splice(k, 1);
+        again = true;
+        break;
+      }
+    }
+  }
+  return best.flat();
+}
+
 export function crosses(ax, ay, bx, by, cx, cy, dx, dy) {
   const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
   const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);

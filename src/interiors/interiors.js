@@ -7,6 +7,7 @@ import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
 import { Room, SLAB, DOOR, COLORS } from './room.js';
+import { inRing } from './clip.js';
 import './index.js';
 
 export const INTERIORS = true;
@@ -276,6 +277,7 @@ export class Interiors {
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
+    if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
     return e;
   }
 
@@ -355,7 +357,7 @@ export class Interiors {
       e.levels = room.levels;
       this.frames(room);
       const portals = this.portals(e, room);
-      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut)], spots: room.spots, y: room.y };
+      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y };
     });
     if (kept) {
       st.room.settle();
@@ -413,13 +415,15 @@ export class Interiors {
 
   /**
    * Wings: a footprint part a building's interior spreads into (b.wings, with b.ip the joined footprint), kept as its
-   * own building for a lower roof. Every edge the wing shares with the building is a full-height opening from the
-   * lowest level to the wing's roof: a hole in both shells, and a doorway in both buildings' outer walls (physics) that
-   * reaches a door's height above the wing's roof, so the layout's own walls decide where its top floor opens onto it.
+   * own building for its own roof and underside. Every edge a wing shares with the building or another wing is an
+   * opening where both stand: from the lowest level (or an overhang's soffit) to a door's height above the lower roof,
+   * a doorway in both buildings' outer walls (physics), so the layout's own walls decide where a floor opens. Where one
+   * side is a plain shell its walls are holed too, one cut per straight run of edges.
    */
   portals(e, room) {
-    const out = [], p = e.b.p, y0 = room.y + room.levels[0] - 1;
-    const onMain = (x, z) => {
+    const out = [], y0 = room.y + room.levels[0] - 1, recs = [e.rec, ...(e.wings || [])];
+    const floor = (r) => ((r.src.m || 0) > 0.5 ? r.m : y0);
+    const on = (p, x, z) => {
       for (let i = 0; i < p.length; i += 2) {
         const ax = p[i], az = p[i + 1], bx = p[(i + 2) % p.length], bz = p[(i + 3) % p.length], dx = bx - ax, dz = bz - az;
         const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
@@ -428,13 +432,24 @@ export class Interiors {
       return false;
     };
     for (const w of e.wings || []) {
-      const q = w.src.p, h = w.top - y0;
+      const q = w.src.p;
+      let run = null;
       for (let i = 0; i < q.length; i += 2) {
         const ax = q[i], az = q[i + 1], bx = q[(i + 2) % q.length], bz = q[(i + 3) % q.length], len = Math.hypot(bx - ax, bz - az);
-        const x = (ax + bx) / 2, z = (az + bz) / 2;
-        if (len < 0.5 || !onMain(x, z)) continue;
-        const ex = (bx - ax) / len, ez = (bz - az) / len;
-        out.push({ portal: true, x, z, ex, ez, nx: ez, nz: -ex, y: y0, h: h + DOOR.h, w: len + 0.6, cut: { x, y: y0 + h / 2, z, ux: ex, uz: ez, hs: len / 2 + 0.3, hy: h / 2 - 0.05, ht: 0.7 } });
+        const x = (ax + bx) / 2, z = (az + bz) / 2, o = len < 0.5 ? null : recs.find((r) => r !== w && on(r.src.p, x, z));
+        const lo = o ? Math.max(floor(w), floor(o)) : 0, hi = o ? Math.min(w.top, o.top) : 0;
+        if (!o || (o !== e.rec && recs.indexOf(o) < recs.indexOf(w)) || hi - lo < 0.5) { run = null; continue; }
+        const ex = (bx - ax) / len, ez = (bz - az) / len, d = { portal: true, x, z, ex, ez, nx: ez, nz: -ex, y: lo, h: hi - lo + DOOR.h, w: len + 0.6, cut: null };
+        out.push(d);
+        if (o.src.skip && w.src.skip) { run = null; continue; }
+        // A straight run of edges (within 0.8 m of one chord) shares one cut: cuts are few (CUT_N) and a wing can wrap a corner.
+        const pts = run && run.lo === lo && run.hi === hi && Math.hypot(run.pts.at(-1)[0] - ax, run.pts.at(-1)[1] - az) < 0.05 ? [...run.pts, [bx, bz]] : null;
+        const off = ([px, pz]) => Math.abs((px - pts[0][0]) * (bz - pts[0][1]) - (pz - pts[0][1]) * (bx - pts[0][0])) / Math.hypot(bx - pts[0][0], bz - pts[0][1]);
+        const dev = pts ? Math.max(...pts.map(off)) : Infinity;
+        if (dev < 0.8) Object.assign(run, { pts, dev });
+        else run = { lo, hi, pts: [[ax, az], [bx, bz]], dev: 0, d };
+        const [sx, sz] = run.pts[0], l = Math.hypot(bx - sx, bz - sz);
+        run.d.cut = { x: (sx + bx) / 2, y: (lo + hi) / 2, z: (sz + bz) / 2, ux: (bx - sx) / l, uz: (bz - sz) / l, hs: l / 2 + 0.3, hy: (hi - lo) / 2 - 0.05, ht: 0.7 + run.dev };
       }
     }
     return out;
@@ -571,7 +586,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.within(s, t, y - st.y)) return [st, s, t];
     }
     return null;
   }
@@ -627,7 +642,7 @@ export class Interiors {
     N[0] = N[1] = 0;
     let k = 0;
     for (const st of this.open.values()) {
-      const R = st.room, ring = R.ring, n = ring.length / 2;
+      const R = st.room, ring = R.dig, n = ring.length / 2;
       if (k > 1 || R.levels[0] >= 0 || N[1] + n > DIG_V) continue;
       for (let i = 0; i < n; i++) DIG.uDigP.value[N[1] + i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
       DIG.uDigY.value[k].set(st.y + R.levels[0] - SLAB - 1, st.y - 0.05);
@@ -660,7 +675,7 @@ export class Interiors {
       const R = st.room;
       if (R.levels[0] >= 0) continue;
       const [s, t] = R.local(x, z);
-      if (R.inside(s, t)) return st.y + R.levels[0] - SLAB;
+      if (inRing(R.dig, s, t)) return st.y + R.levels[0] - SLAB;
     }
     return null;
   }
@@ -669,11 +684,11 @@ export class Interiors {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
-        if (R.levels[0] < 0 && h < st.y + 0.5) h = Math.min(h, st.y + R.levels[0] - SLAB);
+        if (R.levels[0] < 0 && h < st.y + 0.5 && inRing(R.dig, s, t)) h = Math.min(h, st.y + R.levels[0] - SLAB);
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;
-          if (sl.rect ? !inRect(sl.rect, s, t) : false) continue;
+          if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
           if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
           h = top;
         }
@@ -695,10 +710,12 @@ export class Interiors {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
+        const soffit = R.soffitAt(s, t);
+        if (soffit != null && st.y + soffit >= y && st.y + soffit < c) c = st.y + soffit;
         for (const sl of R.slabs) {
           const under = st.y + sl.y - SLAB;
           if (under < y || under >= c) continue;
-          if (sl.rect && !inRect(sl.rect, s, t)) continue;
+          if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
           if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
           c = under;
         }
