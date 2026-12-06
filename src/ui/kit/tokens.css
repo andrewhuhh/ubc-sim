@@ -140,23 +140,13 @@
   --ui-navy-2: #0b3363;
   --ui-white: #fff;
   --ui-gold: #f2a900;
-  --ui-gold-ink: #ffc23a;
   --ui-gold-hi: #ffd36b;
   --ui-gold-soft: rgba(242, 169, 0, 0.3);
   --ui-meter-lo: #7fc8a9;
   --ui-meter-hi: #e8743b;
-  --ui-red: #ff8585;
   --ui-red-fill: #c8102e;
   --ui-green: #2e8f5a;
-  --ui-green-ink: #5fd38d;
-  --ui-blue: #8ac2ff;
   --ui-blue-fill: #2a6cc0;
-  --ui-intent-pos: var(--ui-green-ink);
-  --ui-intent-neg: var(--ui-red);
-  --ui-intent-warn: #ffad5c;
-  --ui-intent-info: var(--ui-blue);
-  --ui-intent-prize: var(--ui-gold-hi);
-  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ui-friend: #7dff9b;
   --ui-party: #d4a8ff;
   --ui-paper: #fbf7ee;
@@ -177,23 +167,10 @@
   --ui-down-hi: #ff9a8f;
   --ui-alert: #ff3b30;
 
-  --ui-surface: rgba(10, 30, 62, 0.94);
   --ui-surface-hud: rgba(7, 24, 52, 0.84);
-  --ui-sunken: rgba(2, 10, 26, 0.42);
-  --ui-raised: #163a6c;
-  --ui-tint: rgba(255, 255, 255, 0.05);
-  --ui-deep: #061430;
-  --ui-raised-hover: #1d4880;
-  --ui-text: #f3f6fb;
-  --ui-text-2: #b2c0d4;
-  --ui-text-3: #71839c;
-  --ui-text-strong: #fff;
   --ui-hud-ink: #fbf7ee;
   --ui-on-gold: var(--ui-navy);
   --ui-on-green: var(--ui-navy);
-  --ui-line: rgba(255, 255, 255, 0.16);
-  --ui-line-soft: rgba(255, 255, 255, 0.09);
-  --ui-lip: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --ui-accent-edge: inset 0 0 0 1px var(--ui-gold);
   --ui-accent-top: inset 0 2px 0 var(--ui-gold);
   --ui-halo: 0 0 0 transparent;
@@ -232,7 +209,7 @@
     Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):
       text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0,
       on-green (navy on green-ink) 8.6. Text on gold, gold-ink or green-ink fills takes on-gold or on-green, never white.
-      tools/ui-contrast.mjs (in ui-check) checks every rule that sets both a text colour and a background.
+      tools/contrast-audit.mjs measures the rendered text of every ui= capture against these minimums.
     Over the world, always with --ui-hud-shadow: hud-ink, gold-hi, friend, up-hi and down-hi.
     Not for text: text-3 (4.0, disabled and decorative only), gold (fills only), green (fills and meters).
     Fabled: fabled-hi over the world with --ui-hud-shadow; fabled (1.4) for fills and glows only; fabled-ink on paper 6.0.
@@ -298,8 +275,6 @@
   --ui-hud-btn: 40px;
   --ui-swatch: var(--ui-hit);
 
-  --ui-scroll: rgba(255, 255, 255, 0.24);
-  --ui-scroll-hover: rgba(255, 255, 255, 0.45);
 
   --ui-panel-w: min(380px, calc(100vw - 32px));
   --ui-panel-wide: min(640px, 50vw);
@@ -309,7 +284,35 @@
   --ui-tip-w: min(320px, calc(100vw - 32px));
   --ui-toast-w: min(420px, 80vw);
 }
-:root.ui-night {
+/* The dark-surface roles .ui-print swaps for paper. HUD surfaces (tips, toasts, tooltips) declare them too, so their text never takes its colour from a printed host. */
+:root, .ui-ink, .ui-toast, .ui-tip, .ui-guide {
+  --ui-gold-ink: #ffc23a;
+  --ui-red: #ff8585;
+  --ui-green-ink: #5fd38d;
+  --ui-blue: #8ac2ff;
+  --ui-intent-pos: var(--ui-green-ink);
+  --ui-intent-neg: var(--ui-red);
+  --ui-intent-warn: #ffad5c;
+  --ui-intent-info: var(--ui-blue);
+  --ui-intent-prize: var(--ui-gold-hi);
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ui-surface: rgba(10, 30, 62, 0.94);
+  --ui-sunken: rgba(2, 10, 26, 0.42);
+  --ui-raised: #163a6c;
+  --ui-tint: rgba(255, 255, 255, 0.05);
+  --ui-deep: #061430;
+  --ui-raised-hover: #1d4880;
+  --ui-text: #f3f6fb;
+  --ui-text-2: #b2c0d4;
+  --ui-text-3: #71839c;
+  --ui-text-strong: #fff;
+  --ui-line: rgba(255, 255, 255, 0.16);
+  --ui-line-soft: rgba(255, 255, 255, 0.09);
+  --ui-lip: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ui-scroll: rgba(255, 255, 255, 0.24);
+  --ui-scroll-hover: rgba(255, 255, 255, 0.45);
+}
+:root.ui-night, .ui-night :is(.ui-ink, .ui-toast, .ui-tip, .ui-guide) {
   --ui-surface-hud: rgba(20, 48, 92, 0.86);
   --ui-line: rgba(196, 216, 245, 0.3);
   --ui-halo: 0 0 0 1px rgba(140, 180, 235, 0.16), 0 0 18px rgba(110, 150, 220, 0.2);
