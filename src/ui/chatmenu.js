@@ -1,4 +1,4 @@
-// The menu a player's name in room chat opens (net/chat.js onName): the same actions as Near me and their profile,
+// The menu a player's name in room chat opens (net/chat.js onName): the same actions as Nearby and their profile,
 // through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get
 // the moderation buttons their role allows instead, for players ranked below them (phone/modacts.js). Chat stays open and focused while it is up; Esc closes the menu
 // first, then chat.

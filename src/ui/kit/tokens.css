@@ -26,6 +26,7 @@
   Materials    in-world stock that keeps its colour in every scope: --ui-paper, -2, -3, --ui-paper-edge (notebook,
                inventory book, table cards); --ui-ink, --ui-ink-blue, -green, -red (pen and stamp ink); --ui-brass, -soft;
                --ui-wood, -2, -3 (casino rail); --ui-poster-black (poster editor ink). The table felt is a 3D material, not CSS.
+  Apps         --ui-app-<id>: each phone app's tile colour, white glyph (4:1 or better) unless --ui-app-<id>-ink is set
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus)
   Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
@@ -202,6 +203,27 @@
   --ui-fabled-hi: #ff7b8a;
   --ui-fabled-glow: 0 4px 26px rgba(224, 33, 58, 0.55);
   --ui-abyss: rgba(4, 14, 22, 0.94);
+  --ui-app-camera: #4a4a50;
+  --ui-app-settings: #6e6e76;
+  --ui-app-about: #5a6779;
+  --ui-app-map: #1a74d6;
+  --ui-app-messages: #13849f;
+  --ui-app-tips: #1f7a6d;
+  --ui-app-bank: #1d7f39;
+  --ui-app-call: #2f8f43;
+  --ui-app-friends: #5250c8;
+  --ui-app-profile: #5250c8;
+  --ui-app-near: #c9590a;
+  --ui-app-look: #c92f63;
+  --ui-app-photos: #a66a12;
+  --ui-app-posters: #b83b2b;
+  --ui-app-party: #8e44c4;
+  --ui-app-study: #2d4f9c;
+  --ui-app-decor: #87573a;
+  --ui-app-mod: #56657f;
+  --ui-app-flip: var(--ui-gold);
+  --ui-app-flip-ink: var(--ui-on-gold);
+  --ui-app-sheen: linear-gradient(rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.12));
   /*
     Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):
       text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0,

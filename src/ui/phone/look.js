@@ -60,7 +60,7 @@ function avatarShot(L, region) {
 }
 
 /**
- * The Look app. Changes go straight onto your avatar, which the camera frames beside the phone (selfie); a piece you
+ * The Closet app. Changes go straight onto your avatar, which the camera frames beside the phone (selfie); a piece you
  * don't own is worn on it for you alone (wearLocal) until you pick something else. In the onboarding, before the
  * camera is yours, a portrait of the look stands in.
  */
@@ -299,9 +299,8 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
 
   return {
     id: 'look',
-    name: 'Look',
+    name: 'Closet',
     icon: ICONS.look,
-    color: '#ff9f0a',
     sync,
     render(root) { el = root; },
     /** The pose the avatar holds while the app is up and it stands still. */

@@ -1,5 +1,5 @@
 // A player's profile, the one place every player action lives: opened by E on a player in the world and from a row in
-// Near me or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
+// Nearby or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
 // track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player),
 // a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
 // Other systems add buttons to the action row with addAction. Hidden from the home screen.
@@ -80,7 +80,6 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     id: 'profile',
     name: 'Profile',
     icon: ICONS.friends,
-    color: '#5e5ce6',
     hidden: true,
     redraw,
     /** Shows this player ({ code, name, look }) the next time the app opens; back returns to `back` ({ id, name } of the app it came from), else home. */

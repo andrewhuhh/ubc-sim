@@ -59,7 +59,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     id: 'messages',
     name: 'Messages',
     icon: ICONS.messages,
-    color: '#30b0c7',
     open: openThread,
     render(root) {
       el = root;

@@ -1,5 +1,5 @@
 // Where another player is and what they're doing, from what this client knows: players in view (net peers), the
-// room's player list (net/everyone.js) and friends' presence (net/social.js). Near me, Friends and the profile read it.
+// room's player list (net/everyone.js) and friends' presence (net/social.js). Nearby, Friends and the profile read it.
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
 import { undoBtn, confirmUndo } from '../kit/undo.js';

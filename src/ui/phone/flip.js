@@ -26,7 +26,6 @@ export function flipApp({ flip, look, done }) {
     id: 'flip',
     name: 'Coin flip',
     icon: ICONS.friends,
-    color: '#f2a900',
     hidden: true,
     draw: () => { if (el && !el.hidden) draw(); },
     render(root) {

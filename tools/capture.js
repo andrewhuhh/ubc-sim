@@ -23,6 +23,50 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
+  /** The phone: arg home (the home grid), posters (drafts and stock, 4 of 4 up) or near (Nearby with a full room). */
+  async phone(arg = 'home') {
+    localStorage.clear();
+    const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    const now = Date.now();
+    const apps = {
+      posters: async () => (await import('../src/ui/phone/posters.js')).postersApp({
+        posters: { mine: { left: 3, live: 4, next: now + 2 * 86400e3 + 5 * 3600e3, verified: true }, blocked: () => 'max_live', refresh: async () => {}, make: noop, place: noop },
+        phone, close: noop, open: noop,
+      }),
+      near: async () => {
+        const peer = (i, name, d) => [i, { id: i, code: 'P' + i + 'XXXXX', name, look: null, state: { x: d, z: 0, mode: 'walk' } }];
+        const peers = new Map([peer(1, 'Avery', 12), peer(2, 'Jordan', 48), peer(3, 'Priya', 95), peer(4, 'Kenji', 140)]);
+        const rows = new Map([[9, { tid: 9, code: 'Q9XXXXX', name: 'Noor', x: 620, z: 80 }], [10, { tid: 10, code: 'Q10XXXX', name: 'Luca', x: 1100, z: -300 }]]);
+        const social = { code: 'MEXXXXX', ready: true, online: new Map([['F1XXXXX', { room: 'ubc', x: 30, z: 4 }]]), friends: new Map(), relation: (c) => (c === 'F1XXXXX' ? 'friend' : 'none'), name: () => 'Mika', listen: noop, act: async () => null };
+        const net = { peers, status: 'on', population: 8, room: 'ubc' };
+        const list = { rows, summary: { n: 7, names: [] }, live: true, fresh: true, listen: noop, watch: noop };
+        const { people } = await import('../src/ui/phone/people.js');
+        const { nearApp } = await import('../src/ui/phone/near.js');
+        return nearApp({ mp: { net, code: null }, social, list, people: people({ net, social, list, me: () => ({ x: 0, z: 0 }) }), profile: noop, message: noop, toast: noop });
+      },
+    };
+    const HOME = [['camera', 'Camera'], ['settings', 'Settings'], ['map', 'Map'], ['friends', 'Friends'], ['look', 'Closet'], ['near', 'Nearby'], ['messages', 'Messages'], ['party', 'Party'],
+      ['bank', 'Bank'], ['photos', 'Photos'], ['study', 'Study'], ['decor', 'Decor', 'armchair'], ['posters', 'Posters'], ['tips', 'Tips'], ['about', 'About']];
+    for (const [id, name, glyph] of HOME) phone.addApp(apps[id] && id === arg ? await apps[id]() : { id, name, icon: ICONS[id] || icon(glyph) });
+    if (arg === 'posters') {
+      document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'src/ui/posters/posterview.css' }));
+      const { saveDraft } = await import('../src/ui/posters/drafts.js');
+      const sheet = (bg, ink) => {
+        const c = Object.assign(document.createElement('canvas'), { width: 384, height: 512 }), g = c.getContext('2d');
+        g.fillStyle = bg; g.fillRect(0, 0, 384, 512); g.fillStyle = ink; g.fillRect(40, 60, 304, 90); g.beginPath(); g.arc(192, 330, 110, 0, 7); g.fill();
+        return new Promise((done) => c.toBlob(done));
+      };
+      for (const [bg, ink] of [['#f4ead2', '#b83b2b'], ['#1f3a5f', '#f2a900'], ['#2e7d4f', '#fbf7ee']]) await saveDraft('guest', { image: await sheet(bg, ink) });
+    }
+    if (arg === 'home') phone.home();
+    else phone.openApp(arg);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
