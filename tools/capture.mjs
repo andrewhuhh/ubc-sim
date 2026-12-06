@@ -54,7 +54,7 @@ try {
       if (!result.ok) throw new Error(result.error);
       const shot = /^(model|fp|interior)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
-      console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
+      console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (result.stats ? ' ' + JSON.stringify(result.stats) : '') + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
     } catch (e) {
       failed++;
       console.error('capture: ' + target + ' failed: ' + e.message);

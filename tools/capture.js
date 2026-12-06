@@ -345,6 +345,10 @@ const FP = {
   sit: { mode: 'sit', speed: 0, pitch: 1.1 },
   swim: { mode: 'swim', speed: 4, pitch: 0.3, t: 1.23, swimming: true },
   shadow: { mode: 'ground', speed: 0, pitch: 0.8, sun: Math.PI },
+  backflip: { run: 'backflip', pitch: 0.2 },
+  tumble: { run: 'tumble', pitch: 0.8 },
+  roll: { run: 'roll', pitch: 0.2 },
+  jump: { run: 'jump', pitch: 0.2 },
 };
 /** Looks for first-person shots: the default look, or a high collar, a scarf, a wide hat and a backpack. */
 const FP_LOOK = {
@@ -371,6 +375,7 @@ async function firstPerson(spec) {
     lights.key.shadow.mapSize.set(2048, 2048);
     lights.key.castShadow = floor.receiveShadow = true;
   }
+  if (shot.run) return fpRun(shot, avatar, scene);
   const vel = new THREE.Vector3(0, 0, shot.speed);
   const P = { pos: new THREE.Vector3(), vel, heading: 0, riding: !!shot.riding, swimming: !!shot.swimming };
   const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
@@ -398,6 +403,108 @@ async function firstPerson(spec) {
   stage.classList.add('model');
   stage.append(out);
   await draw(out, scene, camera, LIGHTS.day);
+}
+
+/**
+ * Scripted first-person runs (fp=backflip|tumble|roll): the player's body driven through the real Tumble and the
+ * trick roll, the view through the whole CameraRig.update at 60 Hz. The shot is a strip of frames across the move; the
+ * capture also reports the camera's angular velocity (deg/s, max and p95) over the run.
+ */
+async function fpRun(shot, avatar, scene) {
+  const [{ CameraRig }, { Tumble }, { GRAVITY, JUMP }] = await Promise.all([import('../src/player/camera.js'), import('../src/player/tumble.js'), import('../src/player/movedata.js')]);
+  const TURN = Math.PI * 2, dt = 1 / 60, ledge = shot.run === 'tumble' ? 8 : 0;
+  if (ledge) scene.add(new THREE.Mesh(new THREE.BoxGeometry(6, ledge, 6).translate(0, ledge / 2, -2), new THREE.MeshStandardMaterial({ color: '#8b8f86', roughness: 1 })));
+  const T = new Tumble(), tr = { flip: 0, kind: null, goal: 0 };
+  const P = { pos: new THREE.Vector3(0, ledge, 0), vel: new THREE.Vector3(), heading: 0, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const cam = { yaw: Math.PI, pitch: shot.pitch, view: 0, fpView: true, ads: 0, shoulder: 1, lastMouse: 0 };
+  const none = () => null;
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }], bike: { speed: 0 },
+    settings: { shake: true, shakeAmt: 50, fov: 65, speedFx: 'full' }, killcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    vehicles: { cockpit() {}, view() {} }, interiors: { inside: false, open: new Map() },
+    physics: { solidAt: () => false, terrainAt: () => 0, groundAt: (x, z) => (ledge && Math.abs(x) < 3 && z > -5 && z < 1 ? ledge : 0), contains: () => false },
+    state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,
+    flip: () => tr.flip, rolling: () => tr.kind === 'roll', tumble: () => T,
+  });
+  const floor = () => (ledge && Math.abs(P.pos.x) < 3 && P.pos.z > -5 && P.pos.z < 1 ? ledge : 0);
+  const impact = () => {
+    const a = GRAVITY * 1.2, vy = P.vel.y, d = P.pos.y - floor();
+    return d <= 0 ? 0 : (vy + Math.sqrt(vy * vy + 2 * a * d)) / a;
+  };
+  const script = {
+    backflip: { dur: 2.2, at: [0.15, 1.6], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { P.vel.y = 9; P.grounded = false; s.k = 1; }
+      if (s.k === 1 && P.vel.y < 1) { P.vel.y = JUMP.double; T.kick(-1, 0); s.k = 2; }
+      return { fwdIn: -1, tuck: s.k === 2 };
+    } },
+    tumble: { dur: 2.6, at: [0.15, 2.1], step(t, s) {
+      if (s.k === 0) { P.vel.z = 9; s.k = 1; }
+      if (s.k === 1 && !P.grounded && t > 0.35) { T.kick(0.2, 1); s.k = 2; }
+      if (s.k === 2 && t > 0.75) { T.kick(-1, 0); s.k = 3; }
+      return { fwdIn: 1, sideIn: 1, tuck: s.k >= 2 };
+    } },
+    jump: { dur: 1.4, at: [0.15, 1.2], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { P.vel.set(0, 9, 4); P.grounded = false; s.k = 1; }
+      return { fwdIn: 1 };
+    } },
+    roll: { dur: 1.6, at: [0.15, 1.2], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { tr.kind = 'roll'; tr.goal = TURN; s.k = 1; }
+      P.vel.z = tr.kind === 'roll' ? 6 : Math.max(0, P.vel.z - 12 * dt);
+      return {};
+    } },
+  }[shot.run];
+  const W = 320, H = 180, N = 8, strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 2, className: 'shot wide' });
+  const g = strip.getContext('2d'), tile = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const times = Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
+  const rates = [], whips = [], prev = new THREE.Quaternion(), rel = new THREE.Vector3(), last = new THREE.Vector3(), s = { k: 0 };
+  let n = 0;
+  stage.classList.add('model');
+  stage.append(strip);
+  for (let i = 0, t = 0; t < script.dur; i++, t = i * dt) {
+    const o = script.step(t, s);
+    if (!P.grounded) P.vel.y -= GRAVITY * dt;
+    P.pos.addScaledVector(P.vel, dt);
+    const was = P.grounded, fl = floor();
+    if (P.pos.y <= fl && P.vel.y <= 0) {
+      Object.assign(P, { grounded: true }).pos.y = fl;
+      P.vel.y = 0;
+      P.vel.z *= was ? 0.97 : 0.6;
+    } else if (P.pos.y > fl + 0.01) P.grounded = false;
+    if (tr.kind === 'roll') {
+      tr.flip = Math.min(tr.goal, tr.flip + 10.5 * dt);
+      if (tr.flip >= tr.goal) { tr.kind = null; tr.flip = 0; }
+    }
+    if (!P.grounded) T.air(dt, { vel: P.vel, tuck: o.tuck, fwdIn: o.fwdIn || 0, sideIn: o.sideIn || 0, impact: impact() });
+    else {
+      if (!was) T.land(Math.hypot(P.vel.x, P.vel.z));
+      T.settle(dt);
+    }
+    const hs = Math.hypot(P.vel.x, P.vel.z), mode = !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+    avatar.root.position.copy(P.pos);
+    avatar.root.rotation.y = P.heading;
+    avatar.animate(dt, mode, hs, { flip: tr.flip, trick: tr.kind, tumble: T, vy: P.vel.y, vel: P.vel });
+    avatar.root.updateMatrixWorld(true);
+    rig.update(dt);
+    camera.updateMatrixWorld(true);
+    if (i) rates.push(THREE.MathUtils.radToDeg(prev.angleTo(camera.quaternion)) / dt);
+    prev.copy(camera.quaternion);
+    rel.subVectors(camera.position, P.pos);
+    if (i) whips.push(rel.distanceTo(last) / dt);
+    last.copy(rel);
+    if (n < N && t + 1e-6 >= times[n]) {
+      camera.aspect = W / H;
+      camera.updateProjectionMatrix();
+      await draw(tile, scene, camera, LIGHTS.day);
+      g.drawImage(tile, (n % 4) * W, Math.floor(n / 4) * H);
+      g.fillStyle = '#fff';
+      g.font = '600 14px system-ui';
+      g.fillText(t.toFixed(2) + ' s', (n % 4) * W + 8, Math.floor(n / 4) * H + 20);
+      n++;
+    }
+  }
+  const top = (a, k) => +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))].toFixed(2);
+  return { run: shot.run, maxDegS: Math.round(top(rates, 1)), p95DegS: Math.round(top(rates, 0.95)), eyeMaxMS: top(whips, 1), eyeP95MS: top(whips, 0.95) };
 }
 
 /**
@@ -525,15 +632,16 @@ async function model(spec) {
 }
 
 window.capture = null;
+let stats;
 try {
   if (q.has('ui')) {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     await UI[q.get('ui')](q.get('arg'));
   } else if (q.has('model')) await model(q.get('model'));
-  else if (q.has('fp')) await firstPerson(q.get('fp'));
+  else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) await interior(q.get('interior'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> or ?interior=<' + Object.keys(PLACES).join('|') + '>[@view]');
-  window.capture = { ok: true };
+  window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
   document.getElementById('err').textContent = e.stack || String(e);
