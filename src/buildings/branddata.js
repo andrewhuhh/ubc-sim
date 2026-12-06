@@ -27,6 +27,7 @@ export const BRANDS = [
   { id: 'kinton', match: /^kinton/, kind: 'chain', template: 'noodle', fascia: '#111111', ink: '#ffffff', accent: '#c8102e', font: 'heavy', caps: true },
   { id: 'bigway', match: /^big ?way/, kind: 'chain', template: 'hotpot', fascia: '#b8141b', ink: '#ffd24a', accent: '#2b2b2b', font: 'heavy', custom: true },
   { id: 'blenz', match: /^blenz/, kind: 'chain', template: 'cafe', fascia: '#1b365d', ink: '#ffffff', accent: '#e8a200', font: 'sans' },
+  { id: 'dabao', match: /^dabao/, kind: 'local', template: 'bakery', fascia: '#c8202a', ink: '#ffffff', accent: '#3c3e42', font: 'heavy', caps: true },
   { id: 'jjbean', match: /^jj bean/, kind: 'local', template: 'cafe', fascia: '#1c1c1c', ink: '#ffffff', accent: '#bfa16a', font: 'slab', caps: true },
   { id: 'beanaround', match: /^bean around/, kind: 'local', template: 'cafe', fascia: '#2a3b4c', ink: '#f2e6c9', accent: '#a5442a', font: 'serif' },
   { id: 'greatdane', match: /^great dane/, kind: 'local', template: 'cafe', fascia: '#26323b', ink: '#ffffff', accent: '#c8a24a', font: 'serif' },

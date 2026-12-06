@@ -72,8 +72,8 @@ function ringArea(p) {
 export function sortShops(data) {
   if (sorted.has(data)) return sorted.get(data);
   const byId = new Map(data.buildings.map((b) => [b.id, b])), street = [], indoor = [];
-  for (const s of data.shops || []) {
-    const o = SHOPS[s.n] || {};
+  for (const mapped of data.shops || []) {
+    const o = SHOPS[mapped.n] || {}, s = o.as ? { ...mapped, ...o.as } : mapped;
     let b = o.b != null ? byId.get(o.b) : null;
     if (!b) {
       let ba = Infinity;
