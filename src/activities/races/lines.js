@@ -2,8 +2,9 @@
 // has a map icon or a place until the player finds its start: a chalk tag on the Gage East Tower roof, and a worn rope
 // with a crew hanging out by the Trail 6 lean-tos. Found lines are saved under 'lines'. E at the start joins the line's
 // lobby (activities/races/racing.js: the server's Race object online, a solo lobby offline), the ready key works in the
-// start zone, and the run forces Fun mode on for its length (the camera stays free); during the countdown the runner
-// crouches in a set position (prep). Each start sits off the walking
+// start zone, and both lines race in Fun mode (coursedata.js `fun`, held by racemode.js until the runner finishes or
+// leaves; the camera stays free); at the countdown each runner is put on their slot of the starting grid
+// (gridplace.js) and crouches there in a set position (prep) until the go. Each start sits off the walking
 // routes (racerules.js raceKeep keeps the crowd and generated dressing clear of it) and is marked by the crew, a pole
 // with the line's pennant and a lit lantern. During a run only the next checkpoint shows, as a full-height beam of light
 // (beam.js) from the roof or ground under it; a checkpoint counts on the map (x, z) alone. The line's fixed swing
@@ -14,6 +15,7 @@ import * as THREE from 'three';
 import { COURSES } from './coursedata.js';
 import { course, crossing } from './racerules.js';
 import { Racing } from './racing.js';
+import { placeOnSlot, holdOnSlot } from './gridplace.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { ground, merge, post } from '../kit/clubkit.js';
 import { propMaterial, signMaterial } from '../kit/socialkit.js';
@@ -76,6 +78,7 @@ export class ParkourLines {
     for (const l of this.lines) if (this.found.has(l.id)) this.mark(l);
     this.racing = new Racing({
       net: ctx.net,
+      mode: ctx.raceMode,
       name: () => account.name || 'You',
       onGo: (route, at) => this.go(route, at),
       onFinish: (ms) => this.netFinish(ms),
@@ -255,20 +258,17 @@ export class ParkourLines {
       this.ctx.toast('Not at the start · out of ' + route.short, 2600);
       return;
     }
-    const forced = !this.ctx.fun();
-    if (forced) this.ctx.setFun(true);
-    this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local, forced };
+    const slot = this.racing.race?.slot;
+    if (slot) placeOnSlot(this.ctx, slot);
+    this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local, slot };
     this.result = null;
     this.last = P.pos.clone();
   }
 
-  /** Hands Fun mode back to how the player had it before the run. */
+  /** Puts the beam and the crew back after the run. */
   release(run) {
     if (!this.beam.ending) this.beam.hide();
     for (const n of run?.route.crew || []) n.act = 'stand';
-    if (!run?.forced) return;
-    run.forced = false;
-    if (this.ctx.fun()) this.ctx.setFun(false);
   }
 
   stop(text) {
@@ -378,6 +378,7 @@ export class ParkourLines {
     const P = this.ctx.player, now = this.racing.now();
     if (run.phase === 'count') {
       P.vel.set(0, Math.min(0, P.vel.y), 0);
+      if (run.slot) holdOnSlot(this.ctx, run.slot);
       const n = Math.ceil((run.at - now) / 1000);
       if (n !== run.beep && n > 0) {
         run.beep = n;

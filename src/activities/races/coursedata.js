@@ -5,7 +5,10 @@
 // `floor` needs them at or above that height. `par` is the target time (ms) that sizes the time cap and the finish
 // grace; `cap` and `grace` (ms) set them outright, and `max` sets the player limit (RACE.max by default). A loop comes
 // back through the start; `laps` repeats it; `passes` runs out and back, alternating, ending at the start on an odd
-// count. `kind` is what a racer races in: car (a club coupe), bike (their own bike) or foot.
+// count. `kind` is what a racer races in: car (a club coupe), bike (their own bike) or foot. `fun` is the race's mode:
+// true races in Fun mode, anything else in Standard; the Race object tells every entrant at the countdown and the game
+// holds it until they finish or leave. `grid` ([x, z, heading in degrees]) places the start line the starting grid
+// (grid.js) lines up behind; without it the line is the start gate facing the next gate.
 // A club meetup (activities/races/meets.js) has its `club` and colour, the organiser players join at (`meet`: [x, z,
 // heading in degrees]) and what they say (`lines`), its props (`dress`: [prop, [x, z, heading], ...args], built by
 // meetdress.js), runners warming up there (`group`: [x, z, heading] each), the checkpoint marker style (`posts`, a key of
@@ -24,7 +27,7 @@ export const COURSES = [
   {
     id: 'grandloop', name: 'Marine Drive Grand Loop', kind: 'car', club: 'Point Grey Coupe Club', par: 390000, laps: 2, loop: true, r: 12,
     gates: [[-990.4, -946.5], [-1167.5, -400.4], [-837.6, 49.1], [-499.7, 503.7], [-122.5, 965.7], [337.3, 1355.6], [779.3, 1721.7], [883.6, 1172.1], [646.6, 618.5], [356.7, 105.7], [60.9, -415.9], [-66.3, -867.7], [-217.7, -1429.8], [-717.2, -1156.5]],
-    meet: [-1014.1, -966.2, 38.8], dress: [['canopy', [-1019.5, -965.1, 38.8]]], lot: [-1003.6, -978, 45], color: '#2b4f7a', posts: 'cones',
+    grid: [-990.4, -946.5, -53], meet: [-1014.1, -966.2, 38.8], dress: [['canopy', [-1019.5, -965.1, 38.8]]], lot: [-1003.6, -978, 45], color: '#2b4f7a', posts: 'cones',
     lines: ['Club coupes are on us. Bring them back with all four wheels.', '2 laps. Marshals every six hundred metres.', 'Traffic? Drive like it is not there. Tonight it is not.'],
   },
   {
@@ -52,7 +55,7 @@ export const COURSES = [
     lines: ['Saturday stairs. Down Trail 4, along the sand, up Trail 6.', 'Save something for the top flights.', 'Volunteers at the top and bottom of both staircases.'],
   },
   {
-    id: 'skyline', name: 'Skyline', kind: 'parkour', crew: 'Skyline crew', par: 454000, r: 8, hidden: true,
+    id: 'skyline', name: 'Skyline', kind: 'parkour', crew: 'Skyline crew', par: 454000, r: 8, hidden: true, fun: true,
     gates: [[-339, -1010], [-380, -962], [-500, -995], [-545, -897], [-650, -893], [-667, -757], [-773, -678], [-835, -711], [-700, -560], [-565, -278], [-714, -349], [-835, -304], [-757, -65], [-535, -31], [-480, 16], [-511, 142], [-350, 330], [-224, 502], [-66, 663], [250, 690], [548, 641], [693, 640], [958, 567], [977, 640], [992, 706], [1013, 775], [918, 1057], [1000, 1250], [1088, 1357], [1002, 1421], [1000, 1700], [900, 1800], { x: 794, z: 1939, r: 10 }],
     cue: [-335.5, -1006.5, 154.6], lobby: [-339, -1010, 22, 150], hang: [[-337.5, -1003.5, 200]],
     talk: ['Roof to roof across campus, then down to the farm.', 'Swing where you can. The cranes hold.', 'Follow the light.'],
@@ -63,9 +66,9 @@ export const COURSES = [
     ],
   },
   {
-    id: 'traverse', name: 'Point Grey Traverse', kind: 'parkour', crew: 'Beach crew', par: 467000, r: 8, hidden: true,
+    id: 'traverse', name: 'Point Grey Traverse', kind: 'parkour', crew: 'Beach crew', par: 467000, r: 8, hidden: true, fun: true,
     gates: [[-1258.5, -201.5], [-1423.4, -491.1], [-1250, -850], [-1180, -950], [-1108, -991], [-962, -1204], [-900, -1340], [-896, -1439], [-624.5, -1656.6], [-390.5, -1917.5], [-92.2, -2091.3], [175, -2125], [400, -2075], [650, -2040], [860, -1990], [870, -1860], [893.5, -1561.4], [1008.5, -1254.4], [1150.6, -1008.5], [1100, -560], [1070, -390], [1132.3, -60.6], { x: 1150.4, z: 240.7, r: 10 }],
-    cue: [-1258.5, -201.5], hang: [[-1261, -203.5, 70], [-1259.5, -198.5, 150]], lobby: [-1258.5, -201.5, 30],
+    cue: [-1258.5, -201.5], grid: [-1263.4, -210.2, -150.3], hang: [[-1261, -203.5, 70], [-1259.5, -198.5, 150]], lobby: [-1258.5, -201.5, 30],
     talk: ['Bluff, the museum, the whole north beach, then up the canyon.', 'Stay off the sand where you can swing.', 'Follow the light.'],
   },
   ...stormCourses(WALL.top),

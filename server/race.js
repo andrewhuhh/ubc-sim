@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RACE, BAN } from '../src/net/protocol.js';
 import { lobbyEnd, course, crossing } from '../src/activities/races/racerules.js';
+import { gridSlots, onSlot } from '../src/activities/races/grid.js';
 import { announce } from './news.js';
 import { recordRace } from './raceboard.js';
 import { countRace } from './stats.js';
@@ -10,10 +11,11 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {} });
 
-/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it). */
+/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it, except a countdown RACE_COUNT_MS sets). */
 export function raceTiming(env) {
   const k = Number(env?.RACE_LOBBY_MS) > 0 ? Number(env.RACE_LOBBY_MS) / RACE.lobby : 1;
   const T = Object.fromEntries(['lobby', 'rush', 'count', 'grace', 'cap'].map((n) => [n, Math.round(RACE[n] * k)]));
+  if (Number(env?.RACE_COUNT_MS) > 0) T.count = Number(env.RACE_COUNT_MS);
   T.speed = RACE.speed / k;
   T.scale = k;
   return T;
@@ -25,7 +27,9 @@ export function raceTiming(env) {
  * from joining the lobby until the results. During the race the racers stream positions at RACE.hz and the object
  * relays them to the other racers, so they see each other at that rate (the world room still carries everyone at
  * its own tick for spectators). The object counts each racer's gates in order from the positions it accepts, so
- * the times and the finish order are its own. Each finish goes on the course's leaderboard (server/raceboard.js).
+ * the times and the finish order are its own. At the start it gives each racer a slot on the course's starting grid
+ * (grid.js, in lobby order) and the race's mode (Fun or Standard); during the countdown it ignores positions away from
+ * the slot, and it ignores every position sent in the other mode. Each finish goes on the course's leaderboard (server/raceboard.js).
  */
 export class Race extends DurableObject {
   constructor(ctx, env) {
@@ -112,12 +116,18 @@ export class Race extends DurableObject {
     s.phase = 'race';
     s.go = Date.now() + this.T.count;
     s.first = null;
-    s.racers = Object.fromEntries(Object.entries(s.members).map(([id, m]) => [id, { name: m.name, account: m.account, pid: m.pid, k: 0, ms: null, out: false }]));
+    const ids = Object.keys(s.members), slots = gridSlots(s.route, ids.length), now = Date.now();
+    s.fun = !!course(s.route)?.fun;
+    s.racers = Object.fromEntries(ids.map((id, i) => {
+      const m = s.members[id];
+      return [id, { name: m.name, account: m.account, pid: m.pid, k: 0, ms: null, out: false, slot: slots[i] || null }];
+    }));
     s.members = {};
     this.last.clear();
+    for (const [id, r] of Object.entries(s.racers)) if (r.slot) this.last.set(id, { x: r.slot[0], y: 0, z: r.slot[1], t: now, grid: true });
     await this.save();
-    const racers = Object.entries(s.racers).map(([id, r]) => [id, r.name, r.pid]);
-    for (const c of this.conns()) this.text(c, s.racers[c.id] ? ['go', { at: s.go, racers }] : ['busy', racers.length]);
+    const racers = Object.entries(s.racers).map(([id, r]) => [id, r.name, r.pid, r.slot]);
+    for (const c of this.conns()) this.text(c, s.racers[c.id] ? ['go', { at: s.go, racers, fun: s.fun }] : ['busy', racers.length]);
   }
 
   /** The course's time cap and finish grace (course() sizes them from its par), on this object's time scale. */
@@ -141,10 +151,14 @@ export class Race extends DurableObject {
     return Object.values(this.s.racers).every((r) => r.out || r.ms != null);
   }
 
-  /** A racer's position: relayed to the other racers if the step is possible, then checked against the next gate. */
-  async move(c, [, x, y, z, h, t]) {
+  /**
+   * A racer's position: ignored if sent in the other mode or, before the go, away from their grid slot; relayed to the
+   * other racers if the step is possible, then checked against the next gate.
+   */
+  async move(c, [, x, y, z, h, t, fun]) {
     const s = this.s, r = s.racers[c.id], now = Date.now();
-    if (!r || r.out || r.ms != null || ![x, y, z, h, t].every(Number.isFinite)) return;
+    if (!r || r.out || r.ms != null || ![x, y, z, h, t].every(Number.isFinite) || (fun === 1) !== !!s.fun) return;
+    if (r.slot && now < s.go && !onSlot(r.slot, x, z)) return;
     const last = this.last.get(c.id);
     t = Math.max(last ? last.t + 1 : 0, Math.min(now, Math.max(now - RACE.lag, t)));
     if (last && Math.hypot(x - last.x, z - last.z) > (this.T.speed * (Math.min(2000, t - last.t) + RACE.lag)) / 1000) return;
@@ -152,7 +166,7 @@ export class Race extends DurableObject {
     this.last.set(c.id, p);
     const msg = JSON.stringify(['p', c.id, r1(x), r1(y), r1(z), r2(h), t]);
     for (const o of this.conns()) if (o !== c && s.racers[o.id]) try { o.ws.send(msg); } catch {}
-    if (!last || t <= s.go) return;
+    if (!last || last.grid || t <= s.go) return;
     const { seq, version } = course(s.route);
     let a = last, passed = false;
     while (r.k < seq.length) {
