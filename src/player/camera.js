@@ -10,6 +10,7 @@ const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
 const SHOULDER_TIME = 0.3;
 const HIDE_R = 0.9;
+const FP_NEAR = 0.05;
 const ROLL_R = 0.3;
 const ROLL_DIP = 0.5;
 const INDOOR_HOLD = 250;
@@ -22,12 +23,13 @@ const FLOOR_R = 0.6;
 const LIFT = 0.35;
 const PIVOT_RATE = 14;
 const PIVOT_LAG = 0.5;
-const EYE = new THREE.Vector3(0, 0.11, 0.08);
+const EYE = new THREE.Vector3(0, 0.11, 0.12);
 const NECK = 0.12;
 const LEAN_BACK = 0.25;
 const WALL_CAM = 0.6;
 const FOLLOW_RATE = 3;
 const FOLLOW_MAX = 0.6;
+const SWIM_REACH = 0.35;
 const TUMBLE_MAX = 0.35;
 const SWAY = 0.02;
 const LEAN = 0.025;
@@ -101,6 +103,7 @@ export class CameraRig {
     this.trauma = 0;
     this.kick = 0;
     this.clock = 0;
+    this.near = ctx.camera.near;
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
@@ -179,9 +182,9 @@ export class CameraRig {
     this.sway.set(clamp((r.x - r1.x) * rw, SWAY) * fade, clamp((r.y - r1.y) * rw, SWAY) * fade, clamp(r1.z * 0.4 + (r.z - r1.z) * rw, LEAN) * fade);
     d.sub(l1).multiplyScalar(w).add(l1);
     const bow = Math.max(0, Math.sin(cam.pitch));
-    d.z += NECK * bow - LEAN_BACK * (avatar.w.climb + 0.6 * avatar.w.ride);
+    d.z += NECK * bow - LEAN_BACK * avatar.w.climb;
     d.y -= 0.05 * bow;
-    const max = rolled ? 0 : spin > 0 ? TUMBLE_MAX : FOLLOW_MAX;
+    const max = rolled ? 0 : spin > 0 ? TUMBLE_MAX : FOLLOW_MAX + SWIM_REACH * avatar.w.swim;
     if (d.length() > max) d.setLength(max);
     this.probe.copy(d.applyAxisAngle(UP, P.heading)).add(ref);
     const b = this.blocked(ref, this.probe);
@@ -216,6 +219,14 @@ export class CameraRig {
     camera.rotateX((drift(2, t) - 0.5) * 0.009 * k);
   }
 
+  /** Pulls the near plane in while the camera sits in your own body, so the collar and shoulders aren't cut open. */
+  clip(fp) {
+    const { camera } = this.ctx, near = fp ? FP_NEAR : this.near;
+    if (camera.near === near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+
   shake(dt, k, fp) {
     const { player: P, camera, avatar } = this.ctx;
     this.vel ??= P.vel.clone();
@@ -238,6 +249,7 @@ export class CameraRig {
   update(dt) {
     const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov, killcam } = this.ctx;
     if (killcam.active) {
+      this.clip(false);
       killcam.aim(camera);
       this.mode = null;
       cam.fpView = false;
@@ -246,6 +258,7 @@ export class CameraRig {
     }
     const drone = this.ctx.drone?.();
     if (drone?.on) {
+      this.clip(false);
       drone.aim(camera);
       this.mode = null;
       cam.fpView = false;
@@ -411,6 +424,7 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
+    this.clip(cam.fpView);
     const body = cam.fpView && !D, close = body && !(focus?.k > 0.4);
     avatar.setVisible(!(table?.k > 0.4) && (!cam.fpView || body || focus?.k > 0.4));
     avatar.hide(close ? (this.ctx.fpArms?.() ? 3 : 1) : 0);
