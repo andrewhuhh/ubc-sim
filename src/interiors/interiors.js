@@ -40,24 +40,29 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
-// Open basements hole the terrain: ground materials discard below the door level inside the footprint of one open
-// interior whose lowest level is below 0 (a polygon of at most DIG_V corners).
+// Open basements hole the terrain: ground materials discard below the door level inside the footprints of the open
+// interiors whose lowest level is below 0 (MAX_OPEN rings of at most DIG_V corners in all; ring k ends at uDigN[k] and
+// digs between uDigY[k].x and uDigY[k].y). Two neighbours with basements (the Nest and the Life Building) both dig.
 const DIG_V = 48;
 const DIG = {
   uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
-  uDigN: { value: 0 },
-  uDigY: { value: new THREE.Vector2() },
+  uDigN: { value: [0, 0] },
+  uDigY: { value: [new THREE.Vector2(), new THREE.Vector2()] },
 };
-const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN;\nuniform vec2 uDigY;';
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN[ 2 ];\nuniform vec2 uDigY[ 2 ];';
 const DIG_FRAG = [
-  'if ( uDigN > 2 && vPaintPos.y > uDigY.x && vPaintPos.y < uDigY.y ) {',
-  '  bool dig = false;',
+  'if ( uDigN[ 0 ] > 2 ) {',
+  '  bool dig0 = false, dig1 = false;',
   '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
-  '    if ( i >= uDigN ) break;',
-  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN - 1 : i - 1 ];',
-  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) dig = !dig;',
+  '    if ( i >= uDigN[ 1 ] ) break;',
+  '    bool first = i < uDigN[ 0 ];',
+  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN[ 0 ] - 1 : i == uDigN[ 0 ] ? uDigN[ 1 ] - 1 : i - 1 ];',
+  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) {',
+  '      if ( first ) dig0 = !dig0; else dig1 = !dig1;',
+  '    }',
   '  }',
-  '  if ( dig ) discard;',
+  '  if ( dig0 && vPaintPos.y > uDigY[ 0 ].x && vPaintPos.y < uDigY[ 0 ].y ) discard;',
+  '  if ( dig1 && vPaintPos.y > uDigY[ 1 ].x && vPaintPos.y < uDigY[ 1 ].y ) discard;',
   '}',
 ].join('\n');
 
@@ -576,13 +581,17 @@ export class Interiors {
       n++;
     }
     CUT.uCutN.value = n;
-    const dig = [...this.open.values()].find((st) => st.room.levels[0] < 0 && st.room.ring.length / 2 <= DIG_V);
-    DIG.uDigN.value = 0;
-    if (dig) {
-      const R = dig.room, ring = R.ring;
-      for (let i = 0; i < ring.length / 2; i++) DIG.uDigP.value[i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
-      DIG.uDigN.value = ring.length / 2;
-      DIG.uDigY.value.set(dig.y + R.levels[0] - SLAB - 1, dig.y - 0.05);
+    const N = DIG.uDigN.value;
+    N[0] = N[1] = 0;
+    let k = 0;
+    for (const st of this.open.values()) {
+      const R = st.room, ring = R.ring, n = ring.length / 2;
+      if (k > 1 || R.levels[0] >= 0 || N[1] + n > DIG_V) continue;
+      for (let i = 0; i < n; i++) DIG.uDigP.value[N[1] + i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
+      DIG.uDigY.value[k].set(st.y + R.levels[0] - SLAB - 1, st.y - 0.05);
+      N[1] += n;
+      if (k === 0) N[0] = N[1];
+      k++;
     }
   }
 
