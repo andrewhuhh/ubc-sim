@@ -70,7 +70,7 @@ export function level1(room, shops, seed) {
     room.prop('nestTable', s, t, L1, { rot });
     for (const [ds, a] of [[0.65, Math.PI], [-0.65, 0]]) {
       const [cs, ct] = rot ? [s + ds, t] : [s, t + ds];
-      room.prop('nestChair', cs, ct, L1, { rot: a + rot, color: r() < 0.6 ? C.orange : C.charcoal, solid: false });
+      room.prop('nestChair', cs, ct, L1, { rot: a + rot, color: [C.red, C.orange, C.charcoal][Math.min(2, Math.floor(r() * 2.6))], solid: false });
       if (r() < 0.4) room.spot('seat', cs, ct, L1, { heading: a + rot });
     }
   }
