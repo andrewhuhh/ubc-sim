@@ -14,6 +14,11 @@
 // Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
 // and fails unless the inventory's Notebook tile draws the book, then opens Nearby and Parcels and fails if the page
 // made more than the world's one WebGL context.
+// Every WebGL program is linked under watch: drawing with a program whose shaders failed to compile or link (a GLSL
+// error, such as two chunks declaring one uniform), or a THREE.WebGLProgram / 'ERROR: 0:n' line in the console, fails
+// the boot, and so does reaching play without a linked avatar program (the body paint shader, render/bodypaint.js).
+// A failed program three.js links and then drops unused (an instanced material first built before its instance
+// colours exist) is only logged.
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
@@ -116,6 +121,39 @@ async function open(name, spot) {
       }
       return getContext.call(this, kind, gl ? { ...attrs, preserveDrawingBuffer: true } : attrs);
     };
+    window.__bootShaders = { linked: 0, body: 0, failed: [], drawn: [] };
+    for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+      if (!C) continue;
+      const P = C.prototype, source = new WeakMap(), attached = new WeakMap();
+      const { shaderSource, attachShader, linkProgram, useProgram } = P, broken = new WeakMap();
+      P.shaderSource = function (sh, text) { source.set(sh, text); return shaderSource.call(this, sh, text); };
+      P.attachShader = function (prog, sh) {
+        if (!attached.has(prog)) attached.set(prog, []);
+        attached.get(prog).push(sh);
+        return attachShader.call(this, prog, sh);
+      };
+      P.linkProgram = function (prog) {
+        linkProgram.call(this, prog);
+        const shaders = attached.get(prog) || [];
+        const body = shaders.some((sh) => (source.get(sh) || '').includes('bodySplat('));
+        if (this.getProgramParameter(prog, this.LINK_STATUS)) {
+          window.__bootShaders.linked++;
+          if (body) window.__bootShaders.body++;
+          return;
+        }
+        const logs = shaders.map((sh) => this.getShaderInfoLog(sh)).concat(this.getProgramInfoLog(prog)).filter(Boolean);
+        const why = (body ? 'avatar program: ' : '') + logs.join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+        broken.set(prog, why);
+        window.__bootShaders.failed.push(why);
+      };
+      P.useProgram = function (prog) {
+        if (prog && broken.has(prog)) {
+          window.__bootShaders.drawn.push(broken.get(prog));
+          broken.delete(prog);
+        }
+        return useProgram.call(this, prog);
+      };
+    }
     window.__bootFrames = 0;
     window.__bootGame = 0;
     let last = 0;
@@ -155,6 +193,7 @@ async function open(name, spot) {
   page.on('console', (m) => {
     note(tag + '[' + m.type() + '] ' + m.text());
     if (m.text().startsWith('[boot-test] unhandledrejection')) fail(name + ': ' + m.text().slice(12));
+    else if (m.type() === 'error' && /THREE\.WebGLProgram|\bERROR: \d+:\d+/.test(m.text())) fail(name + ': shader error in the console: ' + m.text().replace(/\s+/g, ' ').slice(0, 300));
   });
   page.on('pageerror', (e) => { note(tag + '[pageerror] ' + (e.stack || e.message)); fail(name + ': page error: ' + e.message); });
   page.on('crash', () => fail(name + ': page crashed'));
@@ -238,6 +277,13 @@ async function boot(name, spot) {
       say(name + ': ' + fps.toFixed(1) + ' fps, frame contrast ' + score.toFixed(1));
       if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
     }
+  }
+  const gl = await b.page.evaluate(() => ({ ...window.__bootShaders, play: !document.body.classList.contains('intro') })).catch(() => null);
+  if (gl) {
+    say(name + ': ' + gl.linked + ' WebGL programs linked (' + gl.body + ' avatar), ' + gl.failed.length + ' failed, ' + gl.drawn.length + ' of them drawn with');
+    for (const f of gl.failed) note('[boot-test] ' + name + ': failed WebGL program: ' + f);
+    for (const f of gl.drawn.slice(0, 3)) fail(name + ': drew with a WebGL program that failed to compile or link: ' + f);
+    if (gl.play && !gl.body) fail(name + ': the avatar program never compiled');
   }
   if (!failures.length && spot) {
     const at = latest(b), off = Math.hypot(at.x - spot.x, at.z - spot.z);

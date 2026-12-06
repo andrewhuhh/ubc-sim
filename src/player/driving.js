@@ -843,6 +843,22 @@ export class Driving {
     this.ctx.vehicles.pose(it);
   }
 
+  /** Puts the vehicle this player drives at x, z facing a, at rest (a race's starting grid). */
+  place(x, z, a) {
+    const it = this.it, { vehicles } = this.ctx;
+    if (!it || this.idx) return;
+    vehicles.solid(it, false);
+    it.x = x;
+    it.z = z;
+    it.a = a;
+    it.y = heightAt(x, z);
+    this.vx = this.vy = this.vz = this.speed = this.spin = this.steer = 0;
+    this.ground(this, 1);
+    vehicles.solid(it, true);
+    vehicles.pose(it);
+    this.sync();
+  }
+
   allowed() {
     const it = this.it, [minX, minZ, maxX, maxZ] = this.ctx.bounds;
     return !(it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5);
