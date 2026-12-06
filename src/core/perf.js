@@ -336,7 +336,10 @@ const DREW = new WeakSet(), TINTED = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-  const drawable = (m) => Object.values(renderer.properties.get(m).uniforms ?? {}).every((u) => u?.value !== undefined);
+  const drawable = (m) => {
+    const u = renderer.properties.get(m).uniforms;
+    return !!u && Object.values(u).every((x) => x?.value !== undefined);
+  };
   for (const m of materials) {
     const only = m.userData.instanced;
     if (!drawable(m)) continue;
@@ -398,9 +401,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     try {
       renderer.render(scene, camera);
     } catch (e) {
-      const path = (o) => { const n = []; for (let x = o; x && n.length < 4; x = x.parent) if (x.name) n.unshift(x.name); return n.join('/') || o.type; };
-      const bad = (m) => Object.entries(renderer.properties.get(m).uniforms ?? {}).filter(([, u]) => u?.value == null || (typeof u.value === 'object' && !Array.isArray(u.value) && Object.values(u.value).some((v) => v === undefined))).map(([k]) => k);
-      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + slice.objects.filter((o) => o.material && bad(o.material).length).map((o) => path(o) + ' ' + o.material.type + ' ' + bad(o.material).join('+')).slice(0, 6).join(', ') + ' (' + slice.objects.length + ' objects, extra: ' + slice.objects.some((o) => o.parent === extra) + ')');
+      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + [...new Set(slice.objects.filter((o) => o.parent === extra).map((o) => o.material.type + ':' + Object.entries(renderer.properties.get(o.material).uniforms ?? { compiled: 0 }).filter(([, x]) => x?.value === undefined).map(([k]) => k).join('+')))].slice(0, 8).join(', '));
     }
     for (const [o, material, count, color] of kept) {
       o.layers.mask = 0;
