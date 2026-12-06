@@ -11,7 +11,6 @@ export function aboutApp({ version, toast }) {
     id: 'about',
     name: 'About',
     icon: ICONS.about,
-    color: '#636366',
     render(el) {
       el.innerHTML =
         '<p class="ph-about-lead"><b>UBC Simulator</b><small>Made by andrew. Unofficial fan project, not affiliated with UBC.</small></p>' +

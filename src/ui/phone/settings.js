@@ -12,7 +12,6 @@ export const settingsApp = ({ sync }) => {
     id: 'settings',
     name: 'Settings',
     icon: ICONS.settings,
-    color: '#8e8e93',
     render(el) {
       root = el;
       for (const tab of el.querySelectorAll('[data-tab]')) tab.addEventListener('click', () => pick(tab.dataset.tab));

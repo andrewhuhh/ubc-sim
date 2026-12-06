@@ -87,7 +87,7 @@ const closed = () => new HttpError(404, 'not_found');
 /**
  * GET /api/posters?tiles=tx:tz,...[&me=1]: the live posters in up to TILES_MAX list tiles (protocol.js posterTile),
  * newest first. A signed-in caller's own are marked `mine`; with `me`, the answer also carries the caller's stock
- * (`left`), live count and whether the account may place (a verified email).
+ * (`left`), live count, when the oldest live one expires (`next`) and whether the account may place (a verified email).
  */
 export async function listPosters(request, env, now = Date.now()) {
   if (!postersOpen(env)) throw closed();
@@ -103,14 +103,14 @@ export async function listPosters(request, env, now = Date.now()) {
   return json(body);
 }
 
-/** The account's poster stock, live count and whether it may place. */
+/** The account's poster stock, live count, when its oldest live poster expires (`next`, ms, or null) and whether it may place. */
 async function mine(env, accountId, now) {
-  const [acct, save, live] = await Promise.all([
+  const [acct, save, up] = await Promise.all([
     env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accountId).first(),
     env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first(),
-    liveCount(env, accountId, now),
+    env.DB.prepare("SELECT COUNT(*) AS n, MIN(expires_at) AS next FROM posters WHERE account_id = ? AND status IN ('live', 'hidden') AND expires_at > ?").bind(accountId, now).first(),
   ]);
-  return { left: postersOf(economyOf(save ? stored(save) : { v: 2, sections: {} }).wallet), live, verified: !!acct?.email };
+  return { left: postersOf(economyOf(save ? stored(save) : { v: 2, sections: {} }).wallet), live: up?.n ?? 0, next: up?.next ?? null, verified: !!acct?.email };
 }
 
 const liveCount = async (env, accountId, now) =>

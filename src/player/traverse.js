@@ -235,7 +235,7 @@ export class Traverse {
       this.trickQueued = true;
     });
     ctx.canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 2 && ok() && !ctx.paintball.active) this.rmb = true;
+      if (e.button === 2 && ok() && !ctx.clubGear.active && !ctx.fight?.active) this.rmb = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 2) this.rmb = false; });
     addEventListener('blur', () => { this.rmb = false; });
