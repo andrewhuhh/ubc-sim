@@ -11,6 +11,7 @@ import './places/src.js';
 import './places/koerner.js';
 import './places/rosegarden.js';
 import './places/chan.js';
+import './places/bookstore.js';
 import './types/shops.js';
 import './types/parkade.js';
 import './kits/study.js';

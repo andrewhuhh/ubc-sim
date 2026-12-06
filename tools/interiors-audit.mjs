@@ -230,10 +230,14 @@ function coplanar(A, B) {
   return [...hits].filter(([, r]) => r.area >= MIN_AREA).map(([k, r]) => ({ pair: k, area: +r.area.toFixed(2), at: r.at, y: [+r.y0.toFixed(1), +r.y1.toFixed(1)] }));
 }
 
-// How far a world point lies outside the footprint (0 inside).
+// How far a world point lies outside the footprint and the wings the interior joins (b.wings; 0 inside).
 function outside(rec, x, z) {
-  if (physics.contains(rec, x, z)) return 0;
-  return Math.sqrt(physics.closest(rec, x, z)[2]);
+  let d = Infinity;
+  for (const r of [rec, ...(rec.src.wings || []).map((w) => physics.list.find((q) => q.src === w)).filter(Boolean)]) {
+    if (physics.contains(r, x, z)) return 0;
+    d = Math.min(d, physics.closest(r, x, z)[2]);
+  }
+  return Math.sqrt(d);
 }
 function corners(s) {
   if (s.k === 1) return [[s.x + s.r, s.z], [s.x - s.r, s.z], [s.x, s.z + s.r], [s.x, s.z - s.r]];

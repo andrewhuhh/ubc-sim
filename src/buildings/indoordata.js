@@ -35,4 +35,5 @@ export const SHOPS = {
   'Blue Chip Cafe': { mode: 'inside', b: 426 }, // mapped on the Nest's north block; the counter is in the Nest
   'The Loop Cafe': { mode: 'front' }, // level 1 is CIRS's street level
   Sprouts: { mode: 'inside', b: 6722 }, // mapped just north of the Life Building; the cafe is room 0001C on its Lower Level
+  'Corner Store': { mode: 'inside', b: 5465 }, // mapped just off the Bookstore's west end; the store is the 2014 addition's west bay (places/bookstore.js)
 };

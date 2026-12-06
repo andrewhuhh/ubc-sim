@@ -285,7 +285,8 @@ export class Interiors {
         if (this.physics.contains(rec, x, z)) top = Math.max(top, heightAt(x, z) + 0.1);
       }
     }
-    e.y = top + GROUND;
+    // A landmark that lays the building out on its own plan sets its door level (b.door, landmarks/blvd.js: the Bookstore).
+    e.y = b.door ?? top + GROUND;
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));

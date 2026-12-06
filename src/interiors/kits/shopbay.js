@@ -13,11 +13,12 @@ export function face(room, ds, dt) {
 /**
  * A shop counter seated as the shop system fits a storefront unit (shopfit.js): the unit's template room in its brand's
  * colours, with an open front (no glazing) under a fascia in the brand colour, like the Life Building's food bays.
- * front: [s, t] of the front's centre, out: the outward normal along s or t ('+s', '-s', '+t', '-t').
+ * front: [s, t] of the front's centre, out: the outward normal along s or t ('+s', '-s', '+t', '-t'); y: a floor that
+ * stands that far above the level (the Bookstore's Corner Store, half a flight up from the entrance level).
  */
-export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 3.6, walls = true } = {}) {
+export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 3.6, walls = true, y = 0 } = {}) {
   const ax = out[1] === 's', sg = out[0] === '+' ? 1 : -1;
-  const ns = ax ? sg : 0, nt = ax ? 0 : sg, us = ax ? 0 : sg, ut = ax ? -sg : 0, y0 = room.ly(level);
+  const ns = ax ? sg : 0, nt = ax ? 0 : sg, us = ax ? 0 : sg, ut = ax ? -sg : 0, y0 = room.ly(level) + y;
   const rot = Math.atan2(-ut, us);
   const at = (a, d) => [front[0] + us * a - ns * d, front[1] + ut * a - nt * d];
   const box = (a, d, y, w, h, dd, color, o = {}) => {
@@ -37,11 +38,13 @@ export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 
       const [s, t] = at(a, d);
       if (kind === 'counter') room.spot('counter', s, t, level, { heading: out0, tag: staff });
       else if (kind === 'queue' || kind === 'seat') room.spot(kind, s, t, level, { heading: out0 + (o.heading ?? 0) });
+      else return;
+      room.spots[room.spots.length - 1].y += y;
     },
   };
   const unit = { W, D, H: height, door: 0, room: TEMPLATES[it.kind.template].room, template: it.kind.template, look: { ...it.look, tier3: it.kind.tier === 3 }, brand: it.kind.brand, seed };
   const { floor, side, back } = wallsOf(unit);
-  box(0, D / 2, 0.005, W, 0.02, D, floor);
+  box(0, D / 2, -0.02, W, 0.045, D, floor);
   if (walls) {
     box(-W / 2 - 0.07, D / 2, 0, 0.14, height, D, side, { solid: true });
     box(W / 2 + 0.07, D / 2, 0, 0.14, height, D, side, { solid: true });
