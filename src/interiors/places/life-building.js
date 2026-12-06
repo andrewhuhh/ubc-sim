@@ -1,6 +1,7 @@
 import { override } from '../templates.js';
 import { indoorShops } from '../types/shops.js';
 import { LEVELS, ROOF, B, M, U, C, EDGE, COLS, col, row, ox, oy, orect, plate, enclose } from './life/plan.js';
+import { lowerLevel } from './life/lower.js';
 import { mainLevel } from './life/main.js';
 
 // UBC Life Building: the as-built renewal (2017-18). Structure and circulation shared by every floor: the 1968 column
@@ -46,6 +47,7 @@ override({ name: 'Life Building' }, (room, entry) => {
   const free = (i, s, t) => [...Object.values(CORES).map((c) => c.rect), SHAFT].some((r) => inRect(r, s, t, 0.6)) || (skip[i] && skip[i](s, t));
   const skip = {};
   const shops = indoorShops(entry.b);
+  skip[B] = lowerLevel(room, shops);
   skip[M] = mainLevel(room, shops);
   for (const i of [B, M, U]) {
     for (const c of COLS.slice(1, -1)) {
