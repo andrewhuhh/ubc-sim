@@ -142,7 +142,8 @@ export function rayParts(parts, matOf, groupOf, a, b, best = 1) {
 }
 
 /**
- * Skips an avatar's head and neck (uBodyHide bit 1) or arms (bit 2) in the colour pass, for the first-person body.
+ * Skips an avatar's head and neck (uBodyHide bit 1) or arms (bit 2) in the colour pass, for the first-person body, and
+ * dithers out all but uBodyShow of the rest.
  * The shadow pass uses its own depth material, so the shadow stays whole. Bone indices follow Avatar.rig.
  */
 export function hidePartsMaterial(mat, uniforms) {
@@ -150,12 +151,13 @@ export function hidePartsMaterial(mat, uniforms) {
   mat.onBeforeCompile = (shader, renderer) => {
     base?.(shader, renderer);
     shader.uniforms.uBodyHide = uniforms.uBodyHide ??= { value: 0 };
+    shader.uniforms.uBodyShow = uniforms.uBodyShow ??= { value: 1 };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform int uBodyHide;\nflat varying int vBodyHidden;')
       .replace('#include <skinning_vertex>', 'vBodyHidden = 0;\n#ifdef USE_SKINNING\nint hb = int( skinIndex.x + 0.5 );\nvBodyHidden = ( ( uBodyHide & 1 ) != 0 && ( hb == 3 || hb == 4 ) ) || ( ( uBodyHide & 2 ) != 0 && ( ( hb >= 8 && hb <= 11 ) || hb >= 15 ) ) ? 1 : 0;\n#endif\n#include <skinning_vertex>');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nflat varying int vBodyHidden;')
-      .replace('#include <clipping_planes_fragment>', 'if ( vBodyHidden == 1 ) discard;\n#include <clipping_planes_fragment>');
+      .replace('#include <common>', '#include <common>\nuniform float uBodyShow;\nflat varying int vBodyHidden;')
+      .replace('#include <clipping_planes_fragment>', 'if ( vBodyHidden == 1 || fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uBodyShow ) discard;\n#include <clipping_planes_fragment>');
   };
   const key = mat.customProgramCacheKey.call(mat);
   mat.customProgramCacheKey = () => key + '-hide';

@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, POSTER, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
 import { DECOR_PIECES, DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
@@ -75,6 +75,11 @@ for (const p of DECOR_PIECES) {
 }
 for (const id of Object.keys(DECOR)) if (!DECOR_PIECE[id]) bad.push('decor price ' + id + ' matches no piece');
 if (new Set(DECOR_PIECES.map((p) => p.id)).size !== DECOR_PIECES.length) bad.push('duplicate decor ids');
+for (const k of BOUND) for (const it of REGISTRY[k]?.list || []) {
+  const e = { k, id: it.id };
+  if (price(e) !== 0 || sellable(e)) bad.push(k + ':' + it.id + ' is bound but has a price');
+  if (SHOPS.some((s) => s.buys[category(e)])) bad.push(k + ':' + it.id + ' is bound but a shop buys ' + category(e));
+}
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);
