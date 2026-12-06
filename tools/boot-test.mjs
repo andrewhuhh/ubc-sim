@@ -17,8 +17,8 @@
 // Every WebGL program is linked under watch: drawing with a program whose shaders failed to compile or link (a GLSL
 // error, such as two chunks declaring one uniform), or a THREE.WebGLProgram / 'ERROR: 0:n' line in the console, fails
 // the boot, and so does reaching play without a linked avatar program (the body paint shader, render/bodypaint.js).
-// A failed program three.js links and then drops unused (an instanced material first built before its instance
-// colours exist) is only logged.
+// A failed program three.js never draws with fails too: it is a compile wasted on a variant the material can't build
+// (core/perf.js precompile and material.userData.instanced).
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
@@ -141,7 +141,11 @@ async function open(name, spot) {
           if (body) window.__bootShaders.body++;
           return;
         }
-        const logs = shaders.map((sh) => this.getShaderInfoLog(sh)).concat(this.getProgramInfoLog(prog)).filter(Boolean);
+        const logs = shaders.map((sh) => {
+          const log = this.getShaderInfoLog(sh), line = /ERROR: \d+:(\d+)/.exec(log || '');
+          const at = line && (source.get(sh) || '').split('\n')[line[1] - 1];
+          return log && (at ? 'at `' + at.trim().slice(0, 120) + '`: ' : '') + log;
+        }).concat(this.getProgramInfoLog(prog)).filter(Boolean);
         const why = (body ? 'avatar program: ' : '') + logs.join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
         broken.set(prog, why);
         window.__bootShaders.failed.push(why);
@@ -281,8 +285,8 @@ async function boot(name, spot) {
   const gl = await b.page.evaluate(() => ({ ...window.__bootShaders, play: !document.body.classList.contains('intro') })).catch(() => null);
   if (gl) {
     say(name + ': ' + gl.linked + ' WebGL programs linked (' + gl.body + ' avatar), ' + gl.failed.length + ' failed, ' + gl.drawn.length + ' of them drawn with');
-    for (const f of gl.failed) note('[boot-test] ' + name + ': failed WebGL program: ' + f);
     for (const f of gl.drawn.slice(0, 3)) fail(name + ': drew with a WebGL program that failed to compile or link: ' + f);
+    for (const f of gl.failed.filter((f) => !gl.drawn.includes(f)).slice(0, 3)) fail(name + ': a WebGL program failed to compile or link: ' + f);
     if (gl.play && !gl.body) fail(name + ': the avatar program never compiled');
   }
   if (!failures.length && spot) {

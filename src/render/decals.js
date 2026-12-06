@@ -106,6 +106,7 @@ export class Splats {
     geo.setAttribute('aLife', this.life);
     this.uniforms = { uHead: { value: 0 }, uCap: { value: cap }, uFade: { value: Math.round(cap * 0.15) }, uLight: { value: 1 }, uTime: { value: 0 }, uPaintShow: PAINT_SHOW };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    mat.userData.instanced = true;
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;

@@ -93,6 +93,7 @@ export function makeDogs(paint, max) {
     patch(shader, true);
   };
   mat.customProgramCacheKey = () => 'paint-dog';
+  mat.userData.instanced = 'color';
   const near = new THREE.InstancedMesh(geo, mat, max);
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = (shader) => patch(shader, false);
