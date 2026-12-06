@@ -49,6 +49,7 @@ export function guard(room, y, s0, t0, s1, t1, { steel = false, h = 1.07 } = {})
   if (steel) {
     const es = (s1 - s0) / len, et = (t1 - t0) / len;
     for (let u = 0.15; u < len; u += 0.3) room.box(s0 + es * u, t0 + et * u, y, 0.03, h, 0.03, C.steel, { rot });
+    room.box(sm, tm, y + 0.08, len, h - 0.16, 0.01, '#2b2d31', { rot, mat: 'glass' });
     room.box(sm, tm, y + h - 0.05, len, 0.06, 0.06, C.steel, { rot });
     room.box(sm, tm, y + h, len, 0.05, 0.09, C.woodLight, { rot });
   } else {

@@ -5,11 +5,11 @@
  },
  "426": {
   "name": "AMS Student Nest",
-  "coplanar": 1.7,
-  "unbacked": 63.3,
-  "invisible": 3.3,
-  "gaps": 5.4,
-  "stray": 1196.8
+  "coplanar": 1.2,
+  "unbacked": 0.7,
+  "invisible": 1.4,
+  "gaps": 1.3,
+  "stray": 6.3
  },
  "467": {
   "name": "Centre for Interactive Research on Sustainability",

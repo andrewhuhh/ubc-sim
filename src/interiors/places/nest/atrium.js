@@ -90,7 +90,7 @@ function pod(room) {
     room.box(s, t, y1 + P.deck, 1.7, 0.45, 0.8, '#8a8e94', { rot: -th + Math.PI / 2, solid: true });
   }
   for (const [ds, dt] of [[-2, -1], [0, -1.4], [2, -1], [-3.5, 1.5], [3.5, 1.5]]) room.prop('nestChair', P.s + ds, P.t + dt, L2, { y: P.deck - P.floor, color: C.red, rot: Math.PI });
-  for (const [ds, dt] of [[-1, 1.2], [1.2, 1.6], [0, 0.3]]) room.cyl(P.s + ds, P.t + dt, y1 + P.deck, 0.45, 0.35, C.red, { seg: 12 });
+  for (const [ds, dt] of [[-1, 1.2], [1.2, 1.6], [0, 0.3]]) room.cyl(P.s + ds, P.t + dt, y1 + P.deck, 0.45, 0.35, C.red, { seg: 12, solid: true });
   room.label(L3, [P.s - P.a, P.s + P.a, P.t - P.b, P.t + P.b], 'Lev Bukhman Lounge');
 }
 
@@ -103,8 +103,8 @@ function knoll(room) {
     for (let k = 0; k < K.tiers; k++) {
       const R = K.rb + (k + 0.5) * run, t = knollT(R, sm), rot = Math.atan2(sm / Math.sqrt(R * R - sm * sm), 1), top = y0 + (k + 1) * rise - (k + 1 === K.tiers ? 0.03 : 0);
       const front = knollT(K.rb + k * run, sm);
-      room.box(sm, t, top - 0.42, 2.04, 0.36, run, C.concrete, { rot });
-      room.box(sm, t + 0.08, top - 0.06, 2.04, 0.06, run - 0.2, C.woodLight, { rot });
+      room.box(sm, t, top - 0.42, 2.04, 0.36, run, C.concrete, { rot, solid: true });
+      room.box(sm, t + 0.08, top - 0.06, 2.0, 0.06, run - 0.2, C.woodLight, { rot, solid: true });
       room.box(sm, front + 0.04, top - 0.16, 2.0, 0.03, 0.03, C.led, { rot, mat: 'glow' });
     }
   }
