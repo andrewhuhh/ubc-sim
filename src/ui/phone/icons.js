@@ -10,10 +10,11 @@ export const ICONS = {
   photos: icon('image'),
   about: icon('info'),
   call: icon('phone'),
-  near: icon('radio'),
+  near: icon('radar'),
   messages: icon('message-square'),
-  look: icon('shirt'),
+  look: icon('hanger'),
   party: icon('party-popper'),
   bank: icon('wallet'),
+  posters: icon('poster'),
   me: icon('circle-user'),
 };

@@ -35,7 +35,7 @@ export function decorApp({ decor, units, close, toast, sound }) {
   };
   onEconomy(() => !el?.hidden && render());
   return {
-    id: 'decor', name: 'Decor', icon: icon('armchair'), color: '#8a5a3c',
+    id: 'decor', name: 'Decor', icon: icon('armchair'),
     render(root) {
       el = root;
       el.addEventListener('click', (e) => {

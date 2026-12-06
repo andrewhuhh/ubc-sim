@@ -1372,10 +1372,10 @@ const photo = new PhoneCamera({
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
-phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a', onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
+phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
 linkNotebook(handbook);
-phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
+phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos) });
 const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
@@ -1419,7 +1419,7 @@ const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(
 phone.addApp(flipScreen);
 const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look });
 phone.addApp(profile);
-phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, color: '#5e5ce6', onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
   profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look }, from);
@@ -1463,7 +1463,7 @@ if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
-  id: 'tips', name: 'Tips', icon: ICONS.tips, color: '#317665',
+  id: 'tips', name: 'Tips', icon: ICONS.tips,
   async onOpen(topic) {
     const { el } = phone.apps.get('tips');
     if (!loadedGuide) el.textContent = 'Opening tips…';

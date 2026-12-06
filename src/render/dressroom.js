@@ -1,4 +1,4 @@
-// The dressing room draws the Look app's character stage, portraits and the closet thumbnails into 2D canvases. In the
+// The dressing room draws the Closet app's character stage, portraits and the closet thumbnails into 2D canvases. In the
 // game it borrows the world renderer (host): each draw renders into an offscreen target, tone maps it into a second
 // one and reads that back without waiting on the GPU, so the page keeps one WebGL context. Without a host (the bake
 // tools) it makes a small renderer of its own, renders into the corner of its canvas and copies that corner. Thumbs is the thumbnail queue: tiles ask for a key, the ones on screen are

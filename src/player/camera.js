@@ -36,7 +36,7 @@ const LEAN = 0.025;
 const JOLT = 4;
 const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 0.012, reach: 0.1 };
 /**
- * The Look app's portrait view of your own avatar: a long lens from the front three-quarter (yaw past the heading),
+ * The Closet app's portrait view of your own avatar: a long lens from the front three-quarter (yaw past the heading),
  * a little above, backed off so a body of `height` m fills `fill` of the screen area the app leaves free, but no further
  * than `far` m (a small free area widens the lens instead, as does a wall that stops the camera short); `mid` is the
  * body's middle below the head pivot, `time` the move in and out.

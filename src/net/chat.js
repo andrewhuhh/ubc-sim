@@ -54,7 +54,7 @@ function mutedLine(until) {
   return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
-/** The badge a staff name carries in chat and Near me (STAFF.badge: Dev, Mod or Helper), or null for a player. */
+/** The badge a staff name carries in chat and Nearby (STAFF.badge: Dev, Mod or Helper), or null for a player. */
 export function staffBadge(role) {
   const text = STAFF.badge[role];
   if (!text) return null;

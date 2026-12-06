@@ -404,7 +404,7 @@ export class Posters {
     }
     absorb(r.data.sections, r.data.from, r.data.version);
     this.list.set(r.data.poster.id, r.data.poster);
-    if (this.me) this.me = { ...this.me, left: r.data.left, live: this.me.live + 1 };
+    if (this.me) this.me = { ...this.me, left: r.data.left, live: this.me.live + 1, next: Math.min(this.me.next ?? Infinity, r.data.poster.exp ?? serverNow() + POSTERS.life) };
     this.dirty = true;
     this.cancel();
     deleteDraft(pl.draft.id).catch(() => {});
@@ -451,7 +451,8 @@ export class Posters {
     this.bar.busy(false);
     if (!r.ok) return this.o.toast("Couldn't take it down");
     this.drop(p.id);
-    if (this.me) this.me = { ...this.me, live: Math.max(0, this.me.live - 1) };
+    if (this.me) this.me = { ...this.me, live: Math.max(0, this.me.live - 1), ...(p.exp === this.me.next ? { next: null } : {}) };
+    this.refresh(true);
     this.close();
     this.o.toast('Taken down', 1600);
   }
