@@ -9,7 +9,13 @@
 // `door` is the entrance's centre s and width; `bed` where the player wakes; `locker` where they stand at the
 // wardrobe's face; `lamp` the bedside light; `hooks` the display plaques [s, t, y, facing], facing +1 for a plaque on a
 // wall seen looking +s, -1 looking -s, 0 on a wall seen looking +t. tools/unitplan-check.mjs keeps every box inside the
-// unit and the door, bed and locker points reachable.
+// unit and the door, bed and locker points reachable. A box may carry a ninth entry naming its part ('bed', 'mattress',
+// 'desk', 'drawers', 'doors', 'cabinets', ...), which roomlook.js gives detail; colliders and decor rules ignore it.
+// The realm draws every plan ROOM_SCALE times its real size, so the rooms read roomy around the player's body: the
+// plan's own numbers (and so decor rules, saved decor and the server) stay in real metres.
+
+/** How much bigger than real the realm draws a room, walls, furniture, points and reach alike. */
+export const ROOM_SCALE = 1.2;
 
 const C = {
   wall: '#eeebe4', trim: '#d9d4ca', carpet: '#4a5260', carpetGrey: '#6d6e70', maple: '#d8b98c', mapleDark: '#c29d6b', white: '#f4f3ef',
@@ -18,14 +24,14 @@ const C = {
 };
 
 const bedFrame = (s, t, w, d, top) => [
-  [s, t, 0, w, 0.32, d, C.maple, true], [s, t, 0.32, w - 0.06, 0.2, d - 0.06, C.linen, false], [s, t + 0.08, 0.5, w - 0.04, 0.05, d - 0.5, top, false],
-  [s, t - d / 2 + 0.05, 0, w, 0.95, 0.06, C.mapleDark, true], [s, t - d / 2 + 0.24, 0.52, w * 0.7, 0.14, 0.3, C.white, false],
+  [s, t, 0, w, 0.32, d, C.maple, true, 'bed'], [s, t, 0.32, w - 0.06, 0.2, d - 0.06, C.linen, false, 'mattress'], [s, t + 0.08, 0.5, w - 0.04, 0.05, d - 0.5, top, false, 'duvet'],
+  [s, t - d / 2 + 0.05, 0, w, 0.95, 0.06, C.mapleDark, true, 'headboard'], [s, t - d / 2 + 0.24, 0.52, w * 0.7, 0.14, 0.3, C.white, false, 'pillow'],
   [s - w / 4, t + d / 2 - 0.03, 0, 0.05, 0.7, 0.05, C.maple, false], [s + w / 4, t + d / 2 - 0.03, 0, 0.05, 0.7, 0.05, C.maple, false], [s, t + d / 2 - 0.03, 0.5, w, 0.12, 0.05, C.maple, false],
 ];
 /** A bed across the room, its head against the right wall (+s): centre s, t, length along s, width along t. */
 const bedAcross = (s, t, len, w, top) => [
-  [s, t, 0, len, 0.32, w, C.maple, true], [s, t, 0.32, len - 0.06, 0.2, w - 0.06, C.linen, false], [s - 0.25, t, 0.5, len - 0.5, 0.05, w - 0.04, top, false],
-  [s + len / 2 - 0.05, t, 0, 0.06, 0.95, w, C.mapleDark, true], [s + len / 2 - 0.24, t, 0.52, 0.3, 0.14, w * 0.7, C.white, false],
+  [s, t, 0, len, 0.32, w, C.maple, true, 'bed'], [s, t, 0.32, len - 0.06, 0.2, w - 0.06, C.linen, false, 'mattress'], [s - 0.25, t, 0.5, len - 0.5, 0.05, w - 0.04, top, false, 'duvet'],
+  [s + len / 2 - 0.05, t, 0, 0.06, 0.95, w, C.mapleDark, true, 'headboard'], [s + len / 2 - 0.24, t, 0.52, 0.3, 0.14, w * 0.7, C.white, false, 'pillow'],
   [s - len / 2 + 0.03, t, 0, 0.05, 0.55, w, C.maple, false],
 ];
 /** An office chair: seat, back on the side away from the desk (+1 back towards +s, -1 towards -s), and a pedestal. */
@@ -34,8 +40,8 @@ const chair = (s, t, back) => [
   [s + back * 0.22, t, 0.5, 0.05, 0.48, 0.44, C.black, false],
 ];
 const desk = (s, t, len) => [
-  [s, t, 0, 0.6, 0.74, len, C.maple, true], [s, t, 0.74, 0.62, 0.03, len + 0.02, C.mapleDark, false],
-  [s, t - len / 2 + 0.25, 0.1, 0.58, 0.6, 0.44, C.mapleDark, false],
+  [s, t, 0, 0.6, 0.74, len, C.maple, true, 'desk'], [s, t, 0.74, 0.62, 0.03, len + 0.02, C.mapleDark, false],
+  [s, t - len / 2 + 0.25, 0.1, 0.58, 0.6, 0.44, C.mapleDark, false, 'drawers'],
 ];
 const glazing = (s, t, w, sill, h) => [
   [s, t, sill, w, h, 0.04, C.glass, false], [s, t, sill - 0.04, w + 0.12, 0.04, 0.2, C.trim, false], [s, t, sill + h, w + 0.12, 0.06, 0.08, C.frame, false],
@@ -55,24 +61,24 @@ const chairFar = (s, t) => [
 /** A desk lamp: base at s, t on a desk top. */
 const deskLamp = (s, t) => [[s, t, 0.77, 0.12, 0.3, 0.12, C.black, false], [s, t, 1.07, 0.22, 0.14, 0.22, C.lamp, false]];
 /** A wardrobe on the door wall, opening into the room: centre s, width along s. */
-const wardrobeIn = (s, w, wood, face) => [[s, 0.33, 0, w, 2.05, 0.6, wood, true], [s, 0.64, 0.06, w - 0.06, 1.95, 0.02, face, false]];
+const wardrobeIn = (s, w, wood, face) => [[s, 0.33, 0, w, 2.05, 0.6, wood, true], [s, 0.64, 0.06, w - 0.06, 1.95, 0.02, face, false, 'doors']];
 /** A wardrobe on the right wall, opening towards -s: centre t, depth along t. */
-const wardrobeRight = (W, t, d, wood, face) => [[W - 0.3, t, 0, 0.6, 2.05, d, wood, true], [W - 0.61, t, 0.06, 0.02, 1.95, d - 0.06, face, false]];
+const wardrobeRight = (W, t, d, wood, face) => [[W - 0.3, t, 0, 0.6, 2.05, d, wood, true], [W - 0.61, t, 0.06, 0.02, 1.95, d - 0.06, face, false, 'doors']];
 /** The semi-private washroom in the near-left corner (s 0..w, t 0..d), shut, its door on the room side. */
 const washroom = (w, d, h, wall, door) => [
   [(w + 0.1) / 2, d + 0.05, 0, w + 0.1, h, 0.1, wall, true], [w + 0.05, d / 2, 0, 0.1, h, d, wall, true],
   [w + 0.11, d / 2 + 0.1, 0, 0.02, 2.05, 0.8, door, false], [w + 0.13, d / 2 + 0.4, 1.0, 0.03, 0.03, 0.12, C.steel, false],
 ];
 /** A heater under a window centred at s on the far wall t = D. */
-const heater = (s, D, w) => [[s, D - 0.06, 0.1, w, 0.22, 0.08, C.heater, false]];
+const heater = (s, D, w) => [[s, D - 0.06, 0.1, w, 0.22, 0.08, C.heater, false, 'heater']];
 /** A bike hook on the right wall at t. */
 const bikeHook = (W, t) => [[W - 0.04, t, 1.75, 0.06, 0.16, 0.04, C.steel, false], [W - 0.1, t, 1.88, 0.14, 0.04, 0.04, C.steel, false]];
 
 /** A kitchenette run on the left wall: base cabinets, counter, sink, upper cabinets and a fridge, over t0..t1. */
 const kitchenette = (t0, t1, top) => [
-  [0.31, (t0 + t1) / 2, 0, 0.62, 0.9, t1 - t0, C.white, true], [0.31, (t0 + t1) / 2, 0.9, 0.64, 0.04, t1 - t0 + 0.02, top, false],
-  [0.2, (t0 + t1) / 2, 1.55, 0.4, 0.7, t1 - t0, C.white, false], [0.34, (t0 + t1) / 2 + 0.3, 0.94, 0.4, 0.02, 0.5, C.steel, false],
-  [0.31, t0 + 0.32, 0, 0.62, 1.8, 0.62, C.steel, true],
+  [0.31, (t0 + t1) / 2, 0, 0.62, 0.9, t1 - t0, C.white, true, 'cabinets'], [0.31, (t0 + t1) / 2, 0.9, 0.64, 0.04, t1 - t0 + 0.02, top, false],
+  [0.2, (t0 + t1) / 2, 1.55, 0.4, 0.7, t1 - t0, C.white, false, 'uppers'], [0.34, (t0 + t1) / 2 + 0.3, 0.94, 0.4, 0.02, 0.5, C.steel, false],
+  [0.31, t0 + 0.32, 0, 0.62, 1.8, 0.62, C.steel, true, 'fridge'],
 ];
 /** A partition across the room at t with a doorway centred at s of width w: wall either side, header above, an open door leaf. */
 const partition = (W, H, t, s, w, wall, door) => [
@@ -86,12 +92,12 @@ const table = (s, t, top) => [
 ];
 
 /** A wardrobe on the left wall, opening towards +s: centre t, depth along t. */
-const wardrobeLeft = (t, d, wood, face) => [[0.3, t, 0, 0.6, 2.05, d, wood, true], [0.61, t, 0.06, 0.02, 1.95, d - 0.06, face, false]];
+const wardrobeLeft = (t, d, wood, face) => [[0.3, t, 0, 0.6, 2.05, d, wood, true], [0.61, t, 0.06, 0.02, 1.95, d - 0.06, face, false, 'doors']];
 /** A kitchenette run on the right wall (s = W), the mirror of kitchenette. */
 const kitchenetteRight = (W, t0, t1, top) => [
-  [W - 0.31, (t0 + t1) / 2, 0, 0.62, 0.9, t1 - t0, C.white, true], [W - 0.31, (t0 + t1) / 2, 0.9, 0.64, 0.04, t1 - t0 + 0.02, top, false],
-  [W - 0.2, (t0 + t1) / 2, 1.55, 0.4, 0.7, t1 - t0, C.white, false], [W - 0.34, (t0 + t1) / 2 + 0.3, 0.94, 0.4, 0.02, 0.5, C.steel, false],
-  [W - 0.31, t0 + 0.32, 0, 0.62, 1.8, 0.62, C.steel, true],
+  [W - 0.31, (t0 + t1) / 2, 0, 0.62, 0.9, t1 - t0, C.white, true, 'cabinets'], [W - 0.31, (t0 + t1) / 2, 0.9, 0.64, 0.04, t1 - t0 + 0.02, top, false],
+  [W - 0.2, (t0 + t1) / 2, 1.55, 0.4, 0.7, t1 - t0, C.white, false, 'uppers'], [W - 0.34, (t0 + t1) / 2 + 0.3, 0.94, 0.4, 0.02, 0.5, C.steel, false],
+  [W - 0.31, t0 + 0.32, 0, 0.62, 1.8, 0.62, C.steel, true, 'fridge'],
 ];
 /** A window in a side wall at s (0 or W), centred at t, w long. */
 const glazingSide = (s, t, w, sill, h) => [
@@ -137,13 +143,13 @@ const bath = (s0, s1, t0, t1, flip = false) => {
 };
 /** A sofa facing +t (its back on the near side): centre s, t, length along s. */
 const sofa = (s, t, len) => [
-  [s, t, 0, len, 0.45, 0.9, C.sofa, true], [s, t - 0.35, 0.45, len, 0.4, 0.2, C.sofa, false],
-  [s - len / 2 + 0.09, t, 0.45, 0.18, 0.2, 0.9, C.sofa, false], [s + len / 2 - 0.09, t, 0.45, 0.18, 0.2, 0.9, C.sofa, false],
+  [s, t, 0, len, 0.45, 0.9, C.sofa, true, 'sofa'], [s, t - 0.35, 0.45, len, 0.4, 0.2, C.sofa, false, 'cushion'],
+  [s - len / 2 + 0.09, t, 0.45, 0.18, 0.2, 0.9, C.sofa, false, 'cushion'], [s + len / 2 - 0.09, t, 0.45, 0.18, 0.2, 0.9, C.sofa, false, 'cushion'],
 ];
 /** A sofa against the right wall, facing -s: centre t, length along t. */
 const sofaRight = (W, t, len) => [
-  [W - 0.47, t, 0, 0.9, 0.45, len, C.sofa, true], [W - 0.12, t, 0.45, 0.2, 0.4, len, C.sofa, false],
-  [W - 0.47, t - len / 2 + 0.09, 0.45, 0.9, 0.2, 0.18, C.sofa, false], [W - 0.47, t + len / 2 - 0.09, 0.45, 0.9, 0.2, 0.18, C.sofa, false],
+  [W - 0.47, t, 0, 0.9, 0.45, len, C.sofa, true, 'sofa'], [W - 0.12, t, 0.45, 0.2, 0.4, len, C.sofa, false, 'cushion'],
+  [W - 0.47, t - len / 2 + 0.09, 0.45, 0.9, 0.2, 0.18, C.sofa, false, 'cushion'], [W - 0.47, t + len / 2 - 0.09, 0.45, 0.9, 0.2, 0.18, C.sofa, false, 'cushion'],
 ];
 /** A low coffee table and a rug under it. */
 const lounge = (s, t, w, d) => [[s, t, 0, w, 0.4, d, C.oak, true], [s, t, 0, w + 1.0, 0.01, d + 1.2, C.rug, false]];

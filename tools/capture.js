@@ -711,6 +711,56 @@ async function interior(spec) {
   stage.append(out);
 }
 
+/**
+ * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
+ * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
+ * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
+ * metres, yaw 0 facing into the room. stats: the room's average render ms over 30 frames, draw calls and triangles.
+ */
+async function unit(spec) {
+  const [id, view = 'door'] = spec.split('@');
+  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
+  const P = UNIT_PLANS[id];
+  if (!P) throw new Error('units: ' + Object.keys(UNIT_PLANS).join(', '));
+  const [W] = P.size, K = ROOM_SCALE, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), group = new THREE.Group(), look = fineRoom(P, P.wall);
+  scene.background = new THREE.Color('#1c1f24');
+  group.scale.setScalar(K);
+  group.add(look.group);
+  const sun = new THREE.DirectionalLight('#fff4e2', 2.4);
+  sun.position.set(30, 60, 20);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(2048);
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 200 });
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1), sun, sun.target, group);
+  look.update?.(sun.intensity);
+  const [kind, arg = ''] = view.split(':'), [s = P.door[0], t = 0.45, yaw = 0, pitch = -6] = kind === 'eye' ? arg.split(',').map(Number) : [];
+  const cam = new THREE.PerspectiveCamera(65, w / h, 0.05, 100);
+  cam.position.set((s - W / 2) * K, 1.65, -t * K);
+  cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
+  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  renderer.render(scene, cam);
+  sync();
+  const t0 = performance.now();
+  for (let i = 0; i < 30; i++) {
+    renderer.render(scene, cam);
+    sync();
+  }
+  const ms = (performance.now() - t0) / 30;
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { scale: K, ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 async function model(spec) {
@@ -738,7 +788,8 @@ try {
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) await interior(q.get('interior'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> or ?interior=<' + Object.keys(PLACES).join('|') + '>[@view]');
+  else if (q.has('unit')) stats = await unit(q.get('unit'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
