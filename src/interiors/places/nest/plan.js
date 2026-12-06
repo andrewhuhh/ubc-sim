@@ -35,7 +35,8 @@ export const C = {
   glulam: '#c98a4b', woodLight: '#dcb57c', woodDark: '#8f5f36', fin: '#b98048', body: '#2b2724', bowl: '#d6a35a',
   perf: '#c99a5e', steel: '#3a3d42', mustard: '#d9a21f', tread: '#8e9196', nose: '#3b3d42', glassRail: '#cfe3ea',
   red: '#cf3a2c', orange: '#e2672f', charcoal: '#3b3d42', grey: '#7d8288', slate: '#4a4f57', carpet: '#4a4c55',
-  pit: '#26252b', pitFloor: '#3a3533', zinc: '#8c9196', blue: '#2f62b0', led: '#ffe7b0', sign: '#26282b',
+  pit: '#26252b', pitFloor: '#3a3533', zinc: '#8c9196', blue: '#2f62b0', led: '#ffe7b0', sign: '#1d3a6b',
+  slat: '#ddd7ca', groove: '#b9b2a3', runner: '#302c2d', lounge: '#7e8086', lamp: '#fff1d6',
 };
 
 export const inRect = ([s0, s1, t0, t1], s, t, pad = 0) => s > s0 - pad && s < s1 + pad && t > t0 - pad && t < t1 + pad;

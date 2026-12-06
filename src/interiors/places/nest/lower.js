@@ -73,7 +73,7 @@ export function lowerLevel(room, shops, seed) {
       room.prop('nestTable', s, t, LL, { rot });
       for (const [ds, dt, a] of [[0, 0.65, Math.PI], [0, -0.65, 0]]) {
         const [cs, ct] = rot ? [s + dt, t + ds] : [s + ds, t + dt];
-        room.prop('nestChair', cs, ct, LL, { rot: a + rot + (r() - 0.5) * 0.4, color: r() < 0.6 ? C.orange : C.charcoal, solid: false });
+        room.prop('nestChair', cs, ct, LL, { rot: a + rot + (r() - 0.5) * 0.4, color: [C.red, C.orange, C.charcoal][Math.min(2, Math.floor(r() * 2.6))], solid: false });
         if (r() < 0.3) room.spot('seat', cs, ct, LL, { heading: a + rot });
       }
     }
