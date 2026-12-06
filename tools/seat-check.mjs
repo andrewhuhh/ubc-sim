@@ -51,7 +51,7 @@ function client(id) {
   const others = new Map();
   const drive = new Driving({
     player: P, avatar, vehicles, selfId: id, physics: { groundAt: (x, z) => ground(x, z), resolve() {} }, water: () => null,
-    open: () => true, busy: () => false, paintball: { active: false }, sound: {}, tip() {}, toast() {}, send() {}, bail() {},
+    open: () => true, busy: () => false, clubGear: { active: false }, sound: {}, tip() {}, toast() {}, send() {}, bail() {},
     players: { avatarOf: (pid) => others.get(pid) },
   });
   Object.assign(drive, { collide() {}, allowed: () => true });

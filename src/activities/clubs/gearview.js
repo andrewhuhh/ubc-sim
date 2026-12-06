@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../render/paint.js';
-import { weaponParts, DEFAULT_WEAPON } from './weapons.js';
-import { armLook } from '../player/look.js';
+import { paintMaterial } from '../../render/paint.js';
+import { weaponParts, DEFAULT_WEAPON } from './gearmodels.js';
+import { armLook } from '../../player/look.js';
 
 const SCALE = 0.62;
 const Z = new THREE.Vector3(0, 0, 1);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { CLUB_WEAPONS } from '../../combat/weapons.js';
+import { CLUB_WEAPONS } from './gearmodels.js';
 import { colliders, ARCH, TOP, RAY } from '../../world/colliders.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { ARCHERY as A, ARCHERY_DOOR } from './clubdata.js';
@@ -441,12 +441,12 @@ export class Archery {
   }
 
   borrow() {
-    const { paintball, fishing } = this.ctx;
+    const { clubGear, fishing } = this.ctx;
     if (fishing?.equipped) fishing.toggle(false);
     this.loaned = true;
     this.loan = { weapons: [CLUB_WEAPONS.bow], empty: 'Wait for the whistle', fire: (s) => this.fire(s), leave: () => this.giveBack('Bow back on the rack') };
-    paintball.lend(this.loan);
-    paintball.mag = 0;
+    clubGear.lend(this.loan);
+    clubGear.mag = 0;
   }
 
   giveBack(text) {
@@ -456,7 +456,7 @@ export class Archery {
       this.queue(this.self, false);
       this.ctx.net?.send('archq', { on: 0 });
     }
-    this.ctx.paintball.endLoan();
+    this.ctx.clubGear.endLoan();
     this.ctx.toast(text, 2200);
   }
 
@@ -493,7 +493,7 @@ export class Archery {
       const h = this.traceButt(b, eye, far);
       if (h && (!best || h.s < best)) best = h.s;
     }
-    const w = this.ctx.paintball.world.trace(eye, far);
+    const w = this.ctx.clubGear.world.trace(eye, far);
     if (w && (best == null || w.t < best)) best = w.t;
     return clamp((best ?? 0.5) * 60, 3, 40);
   }
@@ -568,7 +568,7 @@ export class Archery {
   }
 
   step(dt) {
-    const world = this.ctx.paintball.world;
+    const world = this.ctx.clubGear.world;
     for (const a of this.arrows) {
       if (!a.flying) continue;
       a.age += dt;
@@ -698,7 +698,7 @@ export class Archery {
     if (this.loaned) {
       const can = this.st.ph === 'shoot' && !!this.me;
       this.loan.empty = can ? 'That was your last arrow this end' : 'Wait for the whistle';
-      this.ctx.paintball.mag = can ? A.arrows - this.shots : 0;
+      this.ctx.clubGear.mag = can ? A.arrows - this.shots : 0;
     }
     if (this.st.ph === 'collect' && this.me && !this.pulled && this.atBoss) this.pull();
     this.step(dt);

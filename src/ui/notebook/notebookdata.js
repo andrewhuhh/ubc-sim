@@ -119,14 +119,13 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'paintball', paintball: true, name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
-    rumour: 'People keep turning up covered in paint.',
-    did: (S) => n(S, 'paintball.on') > 0,
-    bests: (S) => [n(S, 'paintball.ko') && ['Knockouts', String(n(S, 'paintball.ko'))]],
+    id: 'ballfight', ballfight: true, name: 'Ball fight', sketch: 'paintball', where: 'The fight zones: Trail 6, the Rose Garden, Main Mall, the Nest, Spanish Trail, the stadium and Grand Fir.',
+    rumour: 'Someone got hit in the back of the head on Main Mall again.',
+    did: (S) => n(S, 'ballfight.join') > 0,
+    bests: (S) => [n(S, 'ballfight.out') && ['Knockouts', String(n(S, 'ballfight.out'))]],
     stamps: [
-      { id: 'pb1', label: 'First KO', got: (S) => n(S, 'paintball.ko') >= 1 },
-      { id: 'pb25', label: '25 KOs', got: (S) => n(S, 'paintball.ko') >= 25 },
-      { id: 'pbout', label: 'Tag a player', got: (S) => n(S, 'paintball.out') >= 1 },
+      { id: 'bf1', label: 'First KO', got: (S) => n(S, 'ballfight.out') >= 1 },
+      { id: 'bf25', label: '25 KOs', got: (S) => n(S, 'ballfight.out') >= 25 },
     ],
   },
   {

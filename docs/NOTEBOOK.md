@@ -26,6 +26,6 @@ Add an entry to `ACTIVITIES` in `notebookdata.js`:
 | `did(S)` | Whether the player has done it |
 | `bests(S)` | `[label, value]` rows; falsy rows are skipped |
 | `stamps` | `{ id, label, got(S) }` milestones |
-| `shown(S)`, `interiors`, `downtown`, `paintball` | Hide the page until a condition holds or while its feature flag is off |
+| `shown(S)`, `interiors`, `downtown`, `ballfight` | Hide the page until a condition holds or while its feature flag is off |
 
 `evaluate()` runs the checks, dates anything new and marks it unread. If the activity saves a new key the notebook reads, add the key to the `notebook` section in `protocol.js` so it syncs with the account.

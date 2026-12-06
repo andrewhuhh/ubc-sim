@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { WEAPONS } from '../../combat/weapons.js';
+import { CLUB_WEAPONS } from './gearmodels.js';
 import { Splats } from '../../render/decals.js';
 import { heightAt, baseOf } from '../../world/terrain.js';
 import { colliders, ARCH, POST } from '../../world/colliders.js';
@@ -15,7 +15,7 @@ import { clock } from '../../core/realtime.js';
 const RED = '#c8102e', ROWS = 8, COLS = 6, H = C.shape.h, GROW = 1.03, DAB = 0.27;
 const BOT = 0.5 * C.shape.base * GROW, LEAN = (C.shape.base - C.shape.top) * 0.5 * GROW / H, WIDE = Math.sqrt(3);
 const FACES = [[0, 1], [WIDE / 2, -0.5], [-WIDE / 2, -0.5]];
-const PAINT = { ...WEAPONS[0], name: 'EUS red', mag: C.paint, pods: 0 };
+const PAINT = { ...CLUB_WEAPONS.paint, name: 'EUS red', mag: C.paint, pods: 0 };
 const JACKET = ['#c8102e', '#b30f28', '#d4142f'];
 
 const scienceTexture = () => canvasTex(512, 256, (g, w, h) => {
@@ -173,7 +173,7 @@ export class Cairn {
     ] });
     const [hx, hz] = C.hangout;
     this.lookout.context = () => this.job && (this.guard.shown ? 'I can see Security from here. Don’t count on a long shift.' : 'Main Mall is clear. I’ll keep an eye on it.');
-    this.bucket.context = () => this.job && (this.ctx.paintball.mag < PAINT.mag ? 'Fresh can by my feet if you need it.' : 'Full can? Take a step back and check which faces are still blue.');
+    this.bucket.context = () => this.job && (this.ctx.clubGear.mag < PAINT.mag ? 'Fresh can by my feet if you need it.' : 'Full can? Take a step back and check which faces are still blue.');
     const lines = [
       ['E-Week is the best week. Change my mind.', 'This jacket has more patches than my code has comments.'],
       ['The Beetle on the roof? Never seen it before in my life.', 'We hung a Beetle off a bridge once. Allegedly.'],
@@ -197,7 +197,7 @@ export class Cairn {
     if (P.riding || P.driving || P.swimming) return null;
     const near = this.cast.nearest, d = this.distance, j = this.job;
     if (j) {
-      if (near === this.bucket && this.ctx.paintball.mag < PAINT.mag) return ['Grab a fresh can of EUS red', () => this.refill()];
+      if (near === this.bucket && this.ctx.clubGear.mag < PAINT.mag) return ['Grab a fresh can of EUS red', () => this.refill()];
       if (near) return ['Talk to ' + near.name, () => this.cast.talk(near)];
       return d < 15 ? ['Wrap up and scatter before Security shows', () => this.finish(false)] : null;
     }
@@ -218,7 +218,7 @@ export class Cairn {
   }
 
   start() {
-    const { paintball: pb, fishing, toast } = this.ctx;
+    const { clubGear: pb, fishing, toast } = this.ctx;
     if (fishing?.equipped) fishing.toggle(false);
     this.reset();
     this.coat.visible = true;
@@ -252,7 +252,7 @@ export class Cairn {
   }
 
   refill() {
-    this.ctx.paintball.mag = PAINT.mag;
+    this.ctx.clubGear.mag = PAINT.mag;
     this.job.cans++;
     this.ctx.clubSound.noise(0.25, 'bandpass', 900, 500, 0.12, 1);
     this.cast.say(this.bucket, ['Fresh can. Go go go.', 'Shake it first. Kidding, no time.', 'That is the good red. Do not waste it.'][this.job.cans % 3], 2400);
@@ -356,7 +356,7 @@ export class Cairn {
     if (!j) return;
     this.job = null;
     this.loaned = false;
-    const pb = this.ctx.paintball;
+    const pb = this.ctx.clubGear;
     pb.endLoan();
     if (this.saved) pb.stock[PAINT.id] = this.saved;
     const cov = this.coverage, full = cov >= 0.95;
@@ -389,7 +389,7 @@ export class Cairn {
   hud() {
     const j = this.job;
     if (!j) return '';
-    const cov = this.coverage, left = Math.max(0, C.time - j.t), pb = this.ctx.paintball;
+    const cov = this.coverage, left = Math.max(0, C.time - j.t), pb = this.ctx.clubGear;
     const sec = this.guard.shown ? 'Security on Main Mall' : 'Coast is clear';
     return '<div class="ch-head"><span>Cairn repaint</span><b class="ch-time">' + clock(left * 1000) + '</b></div>'
       + '<div class="ch-sub">' + Math.round(cov * 100) + '% EUS red · ' + sec + '</div>'
@@ -403,6 +403,6 @@ export class Cairn {
     else if (this.after && d > 150) this.reset();
     this.cast.update(dt, near);
     this.cast.hud(near && this.ctx.state() === 'play');
-    this.splats.update(this.ctx.paintball.splats.uniforms.uLight.value);
+    this.splats.update(this.ctx.clubGear.splats.uniforms.uLight.value);
   }
 }

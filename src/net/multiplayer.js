@@ -1,5 +1,4 @@
 import { district } from '../core/district.js';
-import { PAINTBALL_OPEN } from '../core/flags.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
@@ -117,7 +116,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy or a race win; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -149,8 +148,6 @@ export class Multiplayer {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' lost ', { text: money(it.c), color: LOSS }, it.game === NEWS.games.flip ? ' in a coin flip' : ' at ' + it.game.toLowerCase()], 'roster');
-    } else if (it.k === 'ko' && PAINTBALL_OPEN) {
-      this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
     } else if (it.k === 'race' && Number.isSafeInteger(it.ms) && Number.isSafeInteger(it.n)) {
       const route = COURSES.find((t) => t.id === it.r);
       if (!route) return;

@@ -1,4 +1,4 @@
-import { PAINTBALL_OPEN } from '../core/flags.js';
+import { BALLFIGHT_OPEN } from '../core/flags.js';
 import { bindings as K } from '../core/bindings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,6 @@ const ICONS = {
   fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
   aim: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v10M7 12h10"/>'),
   reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'),
-  melee: svg('<path d="M14 4c3.5 1 6 4.3 6 8.2-2.3-2.6-5.2-3.4-8-2.7"/><path d="M12 9.5 5 16.5"/><circle cx="4.2" cy="17.8" r="1.8"/>'),
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
@@ -51,7 +50,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), BALLFIGHT_OPEN ? btn('paintball', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -62,7 +61,6 @@ export class TouchControls {
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
-      btn('melee', 'Quick melee', 't-melee t-pb'),
       '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
       '</div>',
     ].join('');
@@ -109,7 +107,7 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
+      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Hold fire to wind up a throw, tap aim to swing') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
@@ -165,7 +163,7 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
@@ -183,10 +181,10 @@ export class TouchControls {
         } else if (act === 'sling') ctx.sling(true);
         else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
-        else if (act === 'paintball') this.key(K.code('paintball'));
+        else if (act === 'paintball') ctx.fight.toggle();
         else if (act === 'fire') this.fire(e);
         else if (act === 'aim') this.aim();
-        else if (act === 'swap') ctx.paintball.select(ctx.paintball.slot + 1);
+        else if (act === 'swap') ctx.clubGear.select(ctx.clubGear.slot + 1);
         else if (act === 'kick') ctx.sports.press();
       });
       const up = (e) => {
@@ -201,7 +199,8 @@ export class TouchControls {
         else if (act === 'kick') ctx.sports.release();
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
-          ctx.paintball.releaseFire();
+          ctx.clubGear.releaseFire();
+          ctx.fight.release();
         }
       };
       b.addEventListener('pointerup', up);
@@ -326,19 +325,22 @@ export class TouchControls {
     this.key(K.code('crouch'), 'keyup');
     if (this.held) this.key(this.held, 'keyup');
     this.held = null;
-    this.ctx.paintball.releaseFire();
+    this.ctx.clubGear.releaseFire();
+    this.ctx.fight.release();
     this.ctx.sports?.release();
   }
 
   fire(e) {
-    const pb = this.ctx.paintball;
-    if (!pb.active) return;
+    const pb = this.ctx.clubGear, fight = this.ctx.fight;
+    if (!pb.active && !fight.active) return;
     this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    pb.pressFire();
+    if (pb.active) pb.pressFire();
+    else fight.press();
   }
 
   aim() {
-    const pb = this.ctx.paintball;
+    const pb = this.ctx.clubGear;
+    if (this.ctx.fight.active && !pb.active) return this.ctx.fight.swing();
     if (!pb.active) return;
     if (pb.toggleAim) pb.pressAds('touch');
     else if (pb.adsHeld.has('touch')) pb.releaseAds('touch');
@@ -374,24 +376,26 @@ export class TouchControls {
       if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
       return;
     }
-    const pb = this.ctx.paintball;
-    this.root.classList.toggle('pb', pb.active);
-    const rod = !pb.active && !!this.ctx.fishing?.equipped;
+    const pb = this.ctx.clubGear, fighting = this.ctx.fight.active, armed = pb.active || fighting;
+    this.root.classList.toggle('pb', armed);
+    this.root.classList.toggle('fight', fighting);
+    const rod = !armed && !!this.ctx.fishing?.equipped;
     if (rod) this.ctx.fishing.touchSweep = this.move.x;
     if (this.root.classList.contains('fish') !== rod) {
       this.root.classList.toggle('fish', rod);
       this.btns.jump.setAttribute('aria-label', rod ? 'Cast or reel' : 'Jump or climb');
     }
-    const free = !pb.active && !this.ctx.fishing?.equipped;
+    const free = !armed && !this.ctx.fishing?.equipped;
     this.root.classList.toggle('mv', free);
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.root.classList.toggle('car', !!this.ctx.driving?.());
-    this.show('bike', !pb.active && !!this.ctx.bikeCallable?.());
+    this.show('bike', !armed && !!this.ctx.bikeCallable?.());
     this.show('chat', !!this.ctx.chatty?.());
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
-    this.btns.paintball?.classList.toggle('on', pb.active);
+    if (this.btns.paintball) this.show('paintball', fighting);
+    this.btns.swap.hidden = pb.list.length < 2;
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
     const sig = items.map((i) => i.key + i.text + (i.sub ?? '') + !!i.hold).join('|');
