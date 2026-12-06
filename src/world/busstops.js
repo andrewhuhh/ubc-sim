@@ -11,6 +11,7 @@ import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
 import { formatDuration, now } from '../core/realtime.js';
 import { fare, passUntil, money } from '../economy/wallet.js';
 import { FARE } from '../economy/prices.js';
+import { HUB } from './trafficdata.js';
 
 const REACH = 3.2, FOUND = 14, RIDE = 2400, WAIT = 90;
 const _n = new THREE.Vector3();
@@ -45,20 +46,15 @@ const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).t
 
 // Every real bus stop on campus (data.stops, from OSM) is a fast-travel point. Walking past a stop adds it to
 // the route board; pressing E at any stop opens the board, and picking a stop rides there. Picking one pays the bus
-// fare (economy/prices.js FARE, from a Compass card first), which starts a pass: rides while it lasts are free. UBC Exchange is the 99 B-Line stand (world/transit.js), whose downtown trip joins the board.
+// fare (economy/prices.js FARE, from a Compass card first), which starts a pass: rides while it lasts are free. UBC Exchange stands at the bus loop's stand (world/trafficdata.js HUB), where the campus buses load.
 export class BusStops {
   constructor(ctx) {
     this.ctx = ctx;
-    const { hub } = ctx;
     this.found = new Set(ctx.load || []);
     this.list = [];
     const parts = [], signs = [], glass = new Map(), walks = new Set((ctx.roads || []).filter((r) => r.t === 'path'));
     for (const s of ctx.stops || []) {
-      if (s.n === hub.name) {
-        this.list.push({ name: s.n, ref: s.ref || '', x: hub.at[0], z: hub.at[1], arrive: hub.arrive, hub: true });
-        continue;
-      }
-      const [x, z] = this.spot(s.x, s.z);
+      const [x, z] = s.n === HUB.stop ? this.spot(...HUB.stand) : this.spot(s.x, s.z);
       const path = nearestPath(x, z, 30);
       const heading = path ? Math.atan2(path.px - x, path.pz - z) : 0;
       const f = frame([x, z], (heading * 180) / Math.PI), y = f.o.y;
@@ -97,7 +93,8 @@ export class BusStops {
       for (const tile of glass.values()) if (tile.length) ctx.scene.add(new THREE.Mesh(merge(tile), pane));
       this.materials.push(pane);
     }
-    this.places = this.list.filter((s) => !s.hub).map((s) => ({ name: s.name + ' stop', x: s.x, z: s.z, kind: 'transit' }));
+    this.hub = this.list.find((s) => s.name === HUB.stop) || this.list[0];
+    this.places = this.list.map((s) => ({ name: s.name + ' stop', x: s.x, z: s.z, kind: 'transit' }));
     this.near = null;
     this.open = false;
     this.esc = () => this.close();
@@ -105,6 +102,10 @@ export class BusStops {
     this.waiting = null;
     this.stopWaiting = () => this.unwait();
     this.buildUi();
+    this.veil = document.createElement('div');
+    this.veil.id = 'bus-veil';
+    this.veil.hidden = true;
+    document.body.append(this.veil);
     ctx.onReplace?.((v) => { this.found = new Set(v || []); if (this.open) this.render(); });
     addEventListener('keydown', (e) => {
       if (!this.open || isTyping(e)) return;
@@ -155,8 +156,6 @@ export class BusStops {
     p.querySelector('.sb-title b').textContent = here.name;
     p.querySelector('.sb-title span').textContent = this.subtitle(here);
     const rows = [];
-    const extra = here.hub && this.ctx.hubRide?.();
-    if (extra) rows.push('<li><button type="button" data-go="hub"><i class="sb-line">' + esc(extra.line) + '</i><b>' + esc(extra.dest) + '</b></button></li>');
     const known = this.list.filter((s) => s !== here && this.found.has(s.name)).map((s) => ({ s, d: Math.hypot(s.x - here.x, s.z - here.z) })).sort((a, b) => a.d - b.d);
     for (const { s, d } of known) rows.push('<li><button type="button" data-go="' + this.list.indexOf(s) + '"><b>' + esc(s.name) + '</b><em>' + fmtDist(d) + '</em></button></li>');
     p.querySelector('.sb-list').innerHTML = rows.join('') || '<li class="sb-empty">No other stops yet</li>';
@@ -199,11 +198,6 @@ export class BusStops {
 
   go(id) {
     if (this.riding) return;
-    if (id === 'hub') {
-      this.close(true);
-      this.ctx.hubRide?.()?.go();
-      return;
-    }
     const to = this.list[Number(id)];
     if (!to || !this.found.has(to.name)) return;
     const paid = fare();
@@ -231,7 +225,7 @@ export class BusStops {
 
   ride(to, line) {
     this.riding = true;
-    const { sound, veil } = this.ctx;
+    const { sound } = this.ctx, veil = this.veil;
     sound.chime?.([392, 523, 659]);
     veil.innerHTML = '<div>' + (line ? esc(line) + ' · ' : '') + esc(to.name) + '</div>';
     veil.hidden = false;

@@ -7,7 +7,7 @@
   "name": "AMS Student Nest",
   "coplanar": 1.2,
   "unbacked": 0.7,
-  "invisible": 1.4,
+  "invisible": 1.1,
   "gaps": 1.3,
   "stray": 6.3
  },
@@ -21,8 +21,7 @@
  },
  "747": {
   "name": "Abdul Ladha Science Student Centre",
-  "unbacked": 0.4,
-  "invisible": 0.3
+  "unbacked": 0.4
  },
  "1530": {
   "name": "Health Sciences Parkade",
@@ -40,8 +39,7 @@
  },
  "2116": {
   "name": "Irving K. Barber Learning Centre",
-  "coplanar": 0.3,
-  "invisible": 0.8
+  "coplanar": 0.3
  },
  "2794": {
   "name": "Save-On-Foods",

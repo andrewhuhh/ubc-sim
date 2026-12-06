@@ -18,7 +18,7 @@ export const YIELD = { tick: 0.1, catchUp: 0.15, skip: 4, cap: 20, brake: 1.2, p
 export const fresh = () => ({ lag: 0, rate: 1, held: 0, through: false, light: false });
 
 /** How far ahead (m) of its front a vehicle at `speed` m/s looks: what it covers braking, plus a gap. */
-export const lookAhead = (speed) => (speed * YIELD.brake) / 2 + 3;
+const lookAhead = (speed) => (speed * YIELD.brake) / 2 + 3;
 
 /**
  * Advances state `s` by `dt` real seconds. `stop` is what holds it this tick: 0 nothing, 1 a vehicle, 2 a player,
@@ -43,7 +43,7 @@ export function step(s, dt, stop, waiting = false) {
  * length `len` and width `wide`: ahead of its front by at most `look` m and within its half-width plus the
  * obstacle's radius.
  */
-export function inLane(p, len, wide, look, obstacles) {
+function inLane(p, len, wide, look, obstacles) {
   for (const o of obstacles) {
     const rx = o.x - p.x, rz = o.z - p.z, along = rx * p.dx + rz * p.dz - len / 2, lat = rx * p.dz - rz * p.dx;
     if (along > -0.5 && along < look + o.r && Math.abs(lat) < wide / 2 + o.r + YIELD.margin) return true;

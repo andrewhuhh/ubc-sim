@@ -34,7 +34,7 @@ export function inPlan(pts, u, v) {
 }
 
 /** The plan ring pts clipped to the half plane a * u + b * v <= c (Sutherland-Hodgman). */
-export function cutPlan(pts, a, b, c) {
+function cutPlan(pts, a, b, c) {
   const out = [], f = ([u, v]) => a * u + b * v - c;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], q = pts[(i + 1) % pts.length], fp = f(p), fq = f(q);
@@ -248,7 +248,7 @@ export function outline(P) {
 }
 
 /** The plan polygon pts (cut along v = 0 on the drum's side sign) with the drum's half replacing its chord. */
-export function minusDrum(pts, sign) {
+function minusDrum(pts, sign) {
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length];
     if (Math.abs(a[1]) > 1e-6 || Math.abs(b[1]) > 1e-6 || Math.min(a[0], b[0]) > -CHAN.drum[0] || Math.max(a[0], b[0]) < CHAN.drum[0]) continue;

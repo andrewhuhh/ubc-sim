@@ -18,7 +18,7 @@ const LISTED = {
 const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** The south-west pod's bay that Blue Chip Cookies' counter shift (venuedata BLUECHIP, its origin) fits out itself. */
-export const BLUE_CHIP = [26.5, 42.1, 2, 20];
+const BLUE_CHIP = [26.5, 42.1, 2, 20];
 
 export function level1(room, shops, seed) {
   const find = (k) => shops.find((it) => key(it.shop.n).startsWith(k)) || (LISTED[k] ? listed(...LISTED[k]) : null);

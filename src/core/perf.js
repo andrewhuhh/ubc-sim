@@ -196,7 +196,7 @@ const COST = { low: 0.4, medium: 0.55, high: 1, ultra: 1.4 };
 /**
  * The draw cost (render CPU plus GPU, ms) a tier may take: a 60 Hz frame (16.7 ms) less the rest of the frame. On an
  * M4 Max at High in play the simulation and HUD took 0.5 ms (p90 0.7) of CPU; allowing about 4x that on a mid laptop
- * CPU (2 ms) plus 2 ms for denser scenes than the measured one (crowds, downtown) and the browser's own work leaves
+ * CPU (2 ms) plus 2 ms for denser scenes than the measured one (crowds, night lights) and the browser's own work leaves
  * 12.5. The measured draw cost adds CPU and GPU time that overlap in a real frame, so it errs high. An M4 Max measured
  * 10.5 to 11.8 ms at High (holding 60 fps at 1080p), so it and GPUs of its class land on High; Ultra needs under 8.9 ms
  * at High; an integrated GPU at 25 to 35 ms at High lands on Medium (up to 22.7) or Low.

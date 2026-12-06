@@ -8,7 +8,7 @@
 /** How far a settled face moves per rank: far beyond the depth buffer's resolution indoors, too little to see. */
 export const NUDGE = 0.003;
 /** Faces closer than this are one plane. */
-export const PLANE_TOL = 0.001;
+const PLANE_TOL = 0.001;
 const BIN = 0.004, Q = 256, QN = 2 * Q + 1, DB = 1 << 17, CELL = 2;
 
 /** Overlap area of triangles a and b (9 floats each from P at offsets i and j), both in the plane with normal n. */

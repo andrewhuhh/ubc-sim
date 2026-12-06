@@ -3,7 +3,6 @@ tools/__pycache__/
 tools/osm-furniture.json
 tools/osm-shops.json
 tools/osm-vehicles.json
-tools/osm-downtown.json
 tools/osm-vegetation.json
 tools/canopy-ubc.tif
 version.json
