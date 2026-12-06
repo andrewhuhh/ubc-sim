@@ -23,6 +23,19 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
+  async feedback(kind) {
+    const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const fb = new Feedback({ can: () => true, context: () => ({}), opened() {}, closed() {}, toast() {} });
+    fb.show();
+    if (kind) fb.pick(kind);
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
