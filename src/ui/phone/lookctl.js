@@ -1,4 +1,4 @@
-// The Look app's controls beside your own avatar, off the phone: poses (sent with the movement state, as the phone
+// The Closet app's controls beside your own avatar, off the phone: poses (sent with the movement state, as the phone
 // camera's are) and the client-only ring light (render/ringlight.js). It also measures the part of the screen the
 // phone leaves free, which the camera's portrait view (player/camera.js, 'char') centres the avatar in.
 import { POSES } from '../../player/posedata.js';

@@ -12,7 +12,7 @@
 // game needs no test hook. Durations are game time: the game steps at most 50 ms a frame, and the init script sums
 // frame time the same way, so slow software-GL frames don't shorten a walk.
 // Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
-// and fails unless the inventory's Notebook tile draws the book, then opens Near me and Parcels and fails if the page
+// and fails unless the inventory's Notebook tile draws the book, then opens Nearby and Parcels and fails if the page
 // made more than the world's one WebGL context.
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
@@ -360,7 +360,7 @@ async function books(b) {
   await press('KeyI');
 }
 
-/** Opens Near me (Tab) and Parcels (K) and fails if the page made more than one WebGL context: screens draw with the world's. */
+/** Opens Nearby (Tab) and Parcels (K) and fails if the page made more than one WebGL context: screens draw with the world's. */
 async function contexts(b) {
   const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
   for (const code of ['Tab', 'KeyK']) {

@@ -27,7 +27,6 @@ export function callApp({ calls, look, done }) {
     id: 'call',
     name: 'Call',
     icon: ICONS.call,
-    color: '#34c759',
     hidden: true,
     draw: () => { if (el && !el.hidden) draw(); },
     render(root) {
