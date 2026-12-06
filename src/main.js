@@ -1402,7 +1402,7 @@ function callChanged() {
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
 const callFriend = (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); };
-const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile({ code }, from) });
+const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile(code ? { code } : { self: true }, from) });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1419,16 +1419,17 @@ const coinFlip = new CoinFlip({
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
-const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id) });
+const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look });
 phone.addApp(profile);
+phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, color: '#5e5ce6', onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
-  profile.show({ code: p.code, name: p.name, look: p.look }, from);
+  profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look }, from);
   if (from) phone.openApp('profile');
   else openPhone('profile');
 }
 chatMenu({ chat: mp.chat, social, safety: mp.safety, toast, profile: (code) => openProfile({ code }), message: openThread });
-phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
+phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile(code ? { code } : { self: true }, from), message: openThread, toast, me: () => avatar.look }));
 phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
 profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }) => here && party.canInvite && !party.has(code), run: (code) => party.invite(code) });
