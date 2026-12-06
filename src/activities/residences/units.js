@@ -44,6 +44,9 @@ const WAKE = 'homewake';
 /** The unit whose room the player is in (a unit id), kept while inside so a reload wakes there. */
 const INSIDE = 'homein';
 
+/** Whether the backpack holds the residence key to a unit (economy/actions.js syncKey). */
+const hasKey = (unit) => economy().backpack.items.some((e) => e.k === 'key' && e.id === unit);
+
 /** Where a unit's facade entrance sits: `wall` is its centre on the building's wall, n out of the building, y its floor. */
 function placeOf(unit, physics) {
   const P = UNIT_PLANS[unit.id], [x, z, yaw] = unit.door, [W, D] = SAMPLE;
@@ -139,7 +142,7 @@ export class Units {
   /** Goes into the account's own unit: `at` is 'entry' (inside the door) or 'bed'. */
   enter(unit, at = 'entry', instant = false) {
     const h = this.home;
-    if (this.room || h?.unit !== unit.id || !keyLive(h, now())) return false;
+    if (this.room || h?.unit !== unit.id || !keyLive(h, now()) || !hasKey(unit.id)) return false;
     const b = this.build(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
     const [ex, ez] = at === 'bed' ? world(pl, bs, bt) : world(pl, ds, 0.45);
     b.key = unitRoom(account.id || 'guest');
@@ -321,7 +324,7 @@ export class Units {
   /** The entrance of the account's own unit, for the live key holder only. */
   entrance(hint) {
     const h = this.home, f = h?.unit && this.fronts.get(h.unit), P = this.ctx.player;
-    if (!f || !keyLive(h, now()) || this.ctx.busy?.() || P.riding || P.driving || P.swimming) return null;
+    if (!f || !keyLive(h, now()) || !hasKey(h.unit) || this.ctx.busy?.() || P.riding || P.driving || P.swimming) return null;
     if (Math.hypot(P.pos.x - f.x, P.pos.z - f.z) > REACH || Math.abs(P.pos.y - f.pl.y) > 2) return null;
     return [{ key: 'in:' + f.unit.id, x: f.x, z: f.z, prompt: hint + ' Enter your room', act: () => this.enter(f.unit) }];
   }

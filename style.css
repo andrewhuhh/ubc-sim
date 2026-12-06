@@ -1560,6 +1560,9 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-facts { display: flex; gap: calc(var(--ui-s4) + var(--ui-s1)); margin: 0 0 var(--ui-s3); }
 .inv-facts dt { color: var(--inv-soft); font-size: var(--ui-t-xs); letter-spacing: 0.06em; text-transform: uppercase; }
 .inv-facts dd { margin: 0; font: 700 var(--ui-t-lg)/1.2 inherit; }
+.inv-key { flex-wrap: wrap; row-gap: var(--ui-s2); }
+.inv-key dd { font-size: var(--ui-t-md); }
+.inv-key .inv-over { color: var(--ui-intent-neg); }
 .inv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin-bottom: var(--ui-s3); }
 .inv-acts button, .inv-copy button { padding: calc(var(--ui-s1) + var(--ui-s0)) var(--ui-s3); border: 1px dashed var(--inv-stitch); border-radius: var(--ui-r); background: var(--inv-canvas); color: var(--ui-paper-2); font: 700 var(--ui-t-sm)/var(--ui-t-lg) inherit; cursor: pointer; }
 .inv-acts button.main { background: var(--inv-blue); }

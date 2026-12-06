@@ -4,9 +4,13 @@ import { BY_ID as FISH, CONDITIONS, TIER_COLORS, TIERS, fmtKg, lengthOf } from '
 import { BY_ID as CROPS } from '../farm/farmloot.js';
 import { FUNGI } from '../foraging/fungiloot.js';
 import { PRODUCE } from '../farm/farmproduce.js';
+import { UNITS } from '../residences/homedata.js';
 
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const FARM = Object.fromEntries(Object.values(PRODUCE).flat().map(([id, color, , size]) => [id, { color, size }]));
+const BRASS = '#c9a14a';
+/** A residence key's tag, by the unit's place in homedata.js. */
+const TAGS = ['#002145', '#c0392b', '#2f6f4e', '#d9a03f', '#6b4fa0', '#1f7a8c'];
 const LEAF = '#4f7f3a', STEM = '#5d8a3e', PAPER = '#efe6d2', WICKER = '#a67c4a';
 const ROOTS = new Set(['carrot', 'radish', 'carrots', 'leek']);
 const COBS = new Set(['corn', 'beans', 'bean']);
@@ -53,6 +57,11 @@ const SHAPES = {
     ...colors.slice(0, 10).map((h, i) => [ball(0.15, Math.cos(i * 1.7) * (i < 6 ? 0.24 : 0.1), 0.42 + (i >= 6) * 0.12 + (i >= 9) * 0.1, Math.sin(i * 1.7) * (i < 6 ? 0.24 : 0.1)), h]),
   ]),
   trinket: (color) => merge([[box(0.8, 0.6, 0.5, 0, 0.3, 0), color]]),
+  key: (tag) => merge([
+    [new THREE.TorusGeometry(0.16, 0.05, 6, 14).translate(0, 0.78, 0), BRASS], [rod(0.035, 0.035, 0.56, 0, 0.36, 0), BRASS],
+    [box(0.14, 0.06, 0.05, 0.08, 0.12, 0), BRASS], [box(0.1, 0.05, 0.05, 0.06, 0.24, 0), BRASS], [box(0.12, 0.08, 0.06, 0, 0.62, 0), BRASS],
+    [new THREE.TorusGeometry(0.08, 0.015, 5, 10).translate(0, 0.98, 0), '#9aa0a6'], [box(0.26, 0.36, 0.03, 0, 1.24, 0), tag], [box(0.18, 0.04, 0.032, 0, 1.3, 0), '#f4f3ef'],
+  ]),
   cap: (f) => merge([[rod(0.1, 0.13, 0.55, 0, 0.275, 0), f.stem || '#e9dfc7'], [ball(0.42, 0, 0.55, 0, 0.55), f.cap], ...(f.spots ? [0, 1, 2, 3, 4].map((i) => [ball(0.05, Math.cos(i * 1.3) * 0.25, 0.75, Math.sin(i * 1.3) * 0.25), '#f4efe2']) : [])]),
   shelf: (f) => merge([[new THREE.CylinderGeometry(0.5, 0.5, 0.12, 9, 1, false, 0, Math.PI).translate(0, 0.5, 0), f.cap], [new THREE.CylinderGeometry(0.42, 0.42, 0.12, 9, 1, false, 0, Math.PI).translate(0, 0.38, 0), f.accent || f.cap], [new THREE.CylinderGeometry(0.32, 0.32, 0.12, 9, 1, false, 0, Math.PI).translate(0, 0.62, 0), f.cap]]),
   puff: (f) => merge([[ball(0.45, 0, 0.45, 0, 0.9), f.cap], [rod(0.2, 0.15, 0.15, 0, 0.07, 0), f.accent || f.cap]]),
@@ -67,6 +76,7 @@ const across = (kg, density = 700) => Math.cbrt((6 * kg) / (Math.PI * density));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function shapeOf(e) {
+  if (e.k === 'key') return { key: 'key:' + e.id, make: () => SHAPES.key(TAGS[Math.max(0, UNITS.findIndex((u) => u.id === e.id)) % TAGS.length]), size: 0.09 };
   if (e.k === 'seed') return { key: 'seed:' + e.id, make: () => SHAPES.packet(CROPS[e.id]?.color || '#6a9a3a'), size: 0.13 };
   if (e.k === 'basket') return { key: 'basket:' + (e.items || []).slice(0, 10).join(','), make: () => SHAPES.basket((e.items || []).map((id) => FARM[id]?.color || '#d8392b')), size: 0.42 };
   if (e.k === 'fungi') {
