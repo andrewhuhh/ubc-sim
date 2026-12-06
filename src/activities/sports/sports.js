@@ -77,7 +77,7 @@ function basketballTexture() {
 /**
  * Pickup balls on the real pitches (KIT in sportsdata.js). Run into a ball to dribble, left mouse (or the Kick
  * action) to kick, jump into it for a header. Basketballs are picked up and put down with E, bounced while moving on the
- * court, and shot by holding left mouse while a charge ring around the ball fills, soft-aimed at a hoop near the view's centre. Each ball is
+ * court, and shot by holding left mouse while a charge ring around the crosshair fills, soft-aimed at a hoop near the view's centre. Each ball is
  * simulated by every client; the last player to touch it owns it, decides goals and resets, and broadcasts its state
  * ('sportball') while it moves. Contests (CONTEST) go to the owner as 'sportsteal' and it answers the winner with 'sportgive'.
  */
@@ -97,7 +97,7 @@ export class Sports {
     this.tryT = 0;
     this.tries = new Map();
     this.gotAt = -Infinity;
-    this.ring = new ChargeRing(ctx.scene);
+    this.ring = new ChargeRing();
     const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture(), basketball: basketballTexture() };
     this.places = [];
     for (const [i, kit] of KIT.entries()) {
@@ -555,7 +555,7 @@ export class Sports {
     }
     if (close && this.free()) this.ctx.tips?.show('kick');
     const c = this.charging, held = (c && performance.now() - c.at) / 1000, b = c && (this.held || this.atFeet(KICK.reach + 1));
-    if (b) this.ring.show(b.mesh.position, b.K.r, this.held ? pingPong(held, SHOOT.fill) : Math.min(1, held / KICK.charge), this.held && this.markFor(b));
-    this.ring.update(dt, this.ctx.camera);
+    if (b) this.ring.show(this.held ? pingPong(held, SHOOT.fill) : Math.min(1, held / KICK.charge), this.held && this.markFor(b));
+    this.ring.update(dt);
   }
 }

@@ -229,7 +229,11 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 #bf .bf-charges i { width: var(--ui-s1); height: var(--ui-s3); border-radius: var(--ui-r-pill); background: var(--ui-line); box-shadow: var(--ui-hud-outline); }
 #bf .bf-charges i.on { background: var(--ui-gold); }
 #bf .bf-charges.empty { animation: bf-empty var(--ui-dur-3) var(--ui-ease-out); }
-#bf .bf-out { color: var(--ui-white); font: var(--ui-w-heavy) var(--ui-t-md)/1 var(--ui-font); text-shadow: var(--ui-hud-shadow); }
+#bf-out { left: 50%; top: 38%; z-index: var(--ui-z-hud-over); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); pointer-events: none; }
+#bf-out span { font: var(--ui-w-heavy) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
+#bf-out b { font: var(--ui-w-heavy) calc(var(--ui-t-3xl) * 3) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
+#bf-out b.tick { animation: bf-tick var(--ui-dur-5) var(--ui-ease-out); }
+@keyframes bf-tick { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: none; } }
 #bf-cross { position: fixed; left: 50%; top: 50%; width: var(--ui-s1); height: var(--ui-s1); margin: calc(var(--ui-s0) * -1) 0 0 calc(var(--ui-s0) * -1); border-radius: 50%; background: var(--ui-white); box-shadow: var(--ui-hud-outline); pointer-events: none; }
 body.held-open #bf-cross, body.phone-up #bf-cross, body.killcam #bf-cross { visibility: hidden; }
 #bf-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 var(--ui-s7) var(--ui-s5) var(--bf-tint, var(--ui-white)); }
@@ -244,6 +248,13 @@ body.held-open #bf-cross, body.phone-up #bf-cross, body.killcam #bf-cross { visi
 @keyframes bf-empty { 0%, 100% { transform: none; } 30% { transform: translateX(calc(var(--ui-s1) * -1)); } 60% { transform: translateX(var(--ui-s1)); } }
 @keyframes bf-edge { from { opacity: 0.55; } to { opacity: 0; } }
 body.killcam #bf, body.killcam #bf-tags { visibility: hidden; }
+.charge-ring { left: 50%; top: 50%; z-index: var(--ui-z-hud-over); width: var(--ui-s7); height: var(--ui-s7); margin: calc(var(--ui-s5) * -1) 0 0 calc(var(--ui-s5) * -1); pointer-events: none; filter: var(--ui-hud-drop); }
+.charge-ring > div { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: conic-gradient(transparent calc(var(--m0, 0) * 1turn), color-mix(in srgb, var(--ui-white) 85%, transparent) 0 calc(var(--m1, 0) * 1turn), transparent 0), color-mix(in srgb, var(--ui-navy) 45%, transparent); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--ui-s1) - 0.5px), #000 calc(100% - var(--ui-s1))); mask: radial-gradient(closest-side, transparent calc(100% - var(--ui-s1) - 0.5px), #000 calc(100% - var(--ui-s1))); }
+.charge-ring i, .charge-ring b { position: absolute; inset: 0; }
+.charge-ring i { background: conic-gradient(transparent calc(var(--m0, 0) * 1turn), var(--ui-meter-hi) 0 calc(var(--m1, 0) * 1turn), transparent 0), conic-gradient(var(--ui-meter-lo), var(--ui-gold) 0.7turn, var(--ui-meter-hi)); -webkit-mask: conic-gradient(#000 calc(var(--f, 0) * 1turn), transparent 0); mask: conic-gradient(#000 calc(var(--f, 0) * 1turn), transparent 0); }
+.charge-ring b { background: var(--ui-white); opacity: 0; }
+.charge-ring.gold b { background: var(--ui-gold-hi); }
+body.held-open .charge-ring, body.phone-up .charge-ring, body.killcam .charge-ring { visibility: hidden; }
 #pb-charge { position: absolute; left: 50%; top: 50%; width: var(--ui-s6); height: var(--ui-s6); margin: calc(var(--ui-s4) * -1) 0 0 calc(var(--ui-s4) * -1); border-radius: 50%; opacity: 0; transition: opacity var(--ui-dur-1); background: conic-gradient(var(--ui-surface) calc(var(--c, 0) * 1turn), var(--ui-scrim-1) 0); -webkit-mask: radial-gradient(circle, transparent 11.5px, #000 12px); mask: radial-gradient(circle, transparent 11.5px, #000 12px); filter: var(--ui-hud-drop); }
 #pb-charge.on { opacity: 1; }
 #pb-charge.full { background: var(--ui-gold); }
