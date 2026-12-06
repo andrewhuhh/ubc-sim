@@ -571,6 +571,16 @@ function audit(st) {
     const fy = cy + t3.n[1] * 0.15;
     if (R.slabs.some((sl) => slabAt(sl, s, t) && !R.holed(sl.level, s, t) && fy <= sl.y + 0.01 && fy >= sl.y - SLAB - 0.01)) continue;
     const kind = t3.n[1] > 0.7 ? 'floor' : t3.n[1] < -0.7 ? 'ceiling' : 'wall', nm = tri.name + ' ' + kind;
+    // A face enclosed by a solid (its front inside one) is hidden; a wall standing on a solid's side (its back inside one)
+    // is a real object the interior keeps, like Koerner's stair drums.
+    const solidAt = (k) => {
+      const X = cx + t3.n[0] * k, Y = cy + Y0 + t3.n[1] * k, Z = cz + t3.n[2] * k;
+      let hit = false;
+      colliders.query(X, Z, X, Z, (c) => { if (!hit && c.y0 <= Y && c.y1 >= Y && colliders.inside(c, X, Z)) hit = true; }, SOLID);
+      physics.query(X, Z, X, Z, (b) => { if (!hit && !b.open && Y > b.m && Y < b.top && physics.contains(b, X, Z)) hit = true; });
+      return hit;
+    };
+    if (solidAt(0.15) || (kind === 'wall' && solidAt(-0.15))) continue;
     // Only what a walker on some level can see: a floor face from above (up to eye height over that level), a ceiling
     // face from below, a wall face within the storey.
     const seen = R.levels.some((ly, i) => (kind === 'floor' ? cy >= ly - 0.05 && cy <= ly + 1.55 : cy >= ly - 0.05 && cy <= R.top(i) + 0.05));

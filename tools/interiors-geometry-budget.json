@@ -9,7 +9,7 @@
   "unbacked": 63.3,
   "invisible": 3.3,
   "gaps": 5.4,
-  "stray": 2454.1
+  "stray": 1196.8
  },
  "467": {
   "name": "Centre for Interactive Research on Sustainability",
@@ -26,7 +26,7 @@
  },
  "1530": {
   "name": "Health Sciences Parkade",
-  "coplanar": 16.5
+  "coplanar": 0.1
  },
  "1942": {
   "name": "Fairview Crescent Residence",
@@ -37,10 +37,6 @@
   "name": "Central",
   "coplanar": 0.1,
   "gaps": 0.1
- },
- "2114": {
-  "name": "Walter C. Koerner Library",
-  "stray": 915
  },
  "2116": {
   "name": "Irving K. Barber Learning Centre",
@@ -58,21 +54,21 @@
  },
  "4233": {
   "name": "North Parkade",
-  "coplanar": 19.9,
+  "coplanar": 3.9,
   "unbacked": 0.3
  },
  "4295": {
   "name": "Thunderbird Parkade",
-  "coplanar": 14.9
+  "coplanar": 0.1
  },
  "4891": {
   "name": "Fraser River Parkade",
-  "coplanar": 17.2,
+  "coplanar": 3.9,
   "unbacked": 0.4
  },
  "4912": {
   "name": "Walter Gage Residence",
-  "stray": 3.3
+  "stray": 1.3
  },
  "5084": {
   "name": "David Strangway Building",
@@ -84,7 +80,7 @@
  },
  "5465": {
   "name": "UBC Bookstore",
-  "stray": 1197.4
+  "stray": 4.8
  },
  "5565": {
   "name": "Tapestry at Wesbrook Village - Building 1",
@@ -92,19 +88,15 @@
  },
  "5900": {
   "name": "West Parkade",
-  "coplanar": 21.5
+  "coplanar": 3.9
  },
  "5980": {
   "name": "Museum of Anthropology",
-  "stray": 1407.8
+  "stray": 171.8
  },
  "6111": {
   "name": "Institute For Computing, Information And Cognitive Systems / Computer Science",
   "gaps": 0.5
- },
- "6556": {
-  "name": "Forest Sciences Centre",
-  "stray": 93.1
  },
  "6722": {
   "name": "Life Building",
