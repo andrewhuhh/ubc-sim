@@ -129,6 +129,39 @@ const UI = {
     c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
+  /** The ball fight's Halo around the charge ring: calm (a pip and a charge coming back), under fire (a pip just lost, four charges reloading, the ring at 62%), rested (full and idle), a KO, and a basket made. */
+  async halo() {
+    const [{ ChargeRing }, { FightHud }] = await Promise.all([import('../src/activities/sports/chargering.js'), import('../src/activities/ballfight/fighthud.js')]);
+    stage.style.cssText = 'display:flex;flex-wrap:wrap;width:900px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';
+    const cell = () => {
+      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
+      c.style.cssText = 'position:relative;width:180px;height:180px;transform:translateZ(0)';
+      stage.append(c);
+      return c;
+    };
+    const states = [
+      { pips: 2, regen: 0.55, ammo: [1, 1, 1, 1, 0.4] },
+      { pips: 1, regen: 0.05, ammo: [1, 0.15, 0.4, 0.7, 0.9], lost: 1, ring: [0.62, { at: 0.75, tol: 0.06 }], winding: true },
+      { pips: 3, regen: 0, ammo: [1, 1, 1, 1, 1] },
+      { pips: 3, regen: 0, ammo: [1, 1, 1, 0.6, 1], ko: 'Priya' },
+      { make: true },
+    ];
+    for (const st of states) {
+      const c = cell(), ring = new ChargeRing(c);
+      ring.el.style.position = ring.ticksEl.style.position = 'absolute';
+      if (st.ring) ring.show(...st.ring);
+      if (st.ko || st.make) ring.tick(true);
+      ring.update(0.016);
+      if (st.make) continue;
+      const hud = new FightHud(c);
+      hud.koEl.style.position = 'absolute';
+      hud.show(true);
+      hud.draw(st.pips, st.regen, st.ammo, false, !!st.winding);
+      if (st.lost != null) hud.lost(st.lost);
+      if (st.ko) hud.ko(st.ko);
+    }
+    await frames(4);
+  },
   async racegrid(arg) {
     const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
     const def = COURSES.find((c) => c.id === (arg || 'grandloop'));
