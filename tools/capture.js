@@ -240,6 +240,33 @@ const UI = {
     g.fillText('5 m', 16 + 5 * k, H - 9);
   },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  /** Settings, Display with the preset switched from the boot tier (High) to arg (Medium by default; `arg=advanced` opens Advanced too). */
+  async display(arg) {
+    localStorage.clear();
+    const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    const [{ Phone }, { settingsApp }, { GraphicsPanel }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/settings.js'), import('../src/ui/graphics.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.append(doc.querySelector('#phone > [data-app="settings"]'));
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(settingsApp({ sync: noop }));
+    phone.openApp('settings');
+    root.querySelector('[data-tab="display"]').click();
+    root.querySelector('#opt-fpscap').value = '0';
+    const $ = (id) => root.querySelector('#' + id), advanced = arg === 'advanced';
+    const panel = new GraphicsPanel({
+      preset: $('opt-graphics'), bench: { button: $('btn-bench'), value: $('opt-bench-val') }, advanced: $('opt-advanced'), toggle: $('opt-advanced-on'),
+      reload: { row: $('opt-reload-row'), button: $('btn-gfx-reload') }, change: (g) => panel.sync(g), run: noop, restart: noop,
+    });
+    panel.sync({ preset: advanced || !arg ? 'medium' : arg, over: {}, bench: null });
+    if (advanced) {
+      $('opt-advanced-on').checked = true;
+      $('opt-advanced').hidden = false;
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
   async apps(arg = 'home') {
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);

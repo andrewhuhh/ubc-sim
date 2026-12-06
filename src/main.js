@@ -1823,17 +1823,10 @@ let warmed = false, drawn = null;
 let benching = false, graphicsPanel = null;
 
 function setGraphics(g) {
-  const was = { shadows: QUALITY.shadows, shadowMap: QUALITY.shadowMap };
   saveGraphics((graphics = g));
   applyGraphics(g);
   quality.setMode(QUALITY.scale);
   resizePost();
-  if (QUALITY.shadowMap !== was.shadowMap) {
-    sky.light.shadow.mapSize.setScalar(QUALITY.shadowMap);
-    sky.light.shadow.map?.dispose();
-    sky.light.shadow.map = null;
-  }
-  if (QUALITY.shadows !== was.shadows) scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   graphicsPanel?.sync(graphics);
 }
 
