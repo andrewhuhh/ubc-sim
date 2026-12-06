@@ -41,9 +41,10 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
-// Open basements hole the terrain: ground materials discard below the door level inside the footprints of the open
-// interiors whose lowest level is below 0 (MAX_OPEN rings of at most DIG_V corners in all; ring k ends at uDigN[k] and
-// digs between uDigY[k].x and uDigY[k].y). Two neighbours with basements (the Nest and the Life Building) both dig.
+// Open interiors hole the terrain: ground materials discard inside the footprints of the open interiors, from under a
+// basement (or from just above the door-level floor) up to the roof, so neither a basement nor a footprint cut into a
+// slope shows ground over its floors (MAX_OPEN rings of at most DIG_V corners in all; ring k ends at uDigN[k] and digs
+// between uDigY[k].x and uDigY[k].y). Two open neighbours (the Nest and the Life Building) both dig.
 const DIG_V = 48;
 const DIG = {
   uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
@@ -643,9 +644,11 @@ export class Interiors {
     let k = 0;
     for (const st of this.open.values()) {
       const R = st.room, ring = R.dig, n = ring.length / 2;
-      if (k > 1 || R.levels[0] >= 0 || N[1] + n > DIG_V) continue;
+      st.dug = false;
+      if (k > 1 || N[1] + n > DIG_V) continue;
+      st.dug = true;
       for (let i = 0; i < n; i++) DIG.uDigP.value[N[1] + i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
-      DIG.uDigY.value[k].set(st.y + R.levels[0] - SLAB - 1, st.y - 0.05);
+      DIG.uDigY.value[k].set(R.levels[0] < 0 ? st.y + R.levels[0] - SLAB - 1 : st.y + 0.01, R.roof);
       N[1] += n;
       if (k === 0) N[0] = N[1];
       k++;
@@ -672,24 +675,31 @@ export class Interiors {
   /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
   dug(x, z) {
     for (const st of this.open.values()) {
-      const R = st.room;
-      if (R.levels[0] >= 0) continue;
-      const [s, t] = R.local(x, z);
-      if (inRing(R.dig, s, t)) return st.y + R.levels[0] - SLAB;
+      const [s, t] = st.room.local(x, z);
+      if (inRing(st.room.dig, s, t)) return this.floorUnder(st);
     }
     return null;
+  }
+
+  /**
+   * How low the terrain goes inside an open interior's footprint: under its basement, or down to the door-level floor.
+   * Terrain rising above the floor (a footprint cut into a slope) is neither drawn nor walked on inside it (the dig in
+   * updateCuts), so the interior's own floors carry the walker and no ground shows through them.
+   */
+  floorUnder(st) {
+    return st.y + Math.min(0, st.room.levels[0] - SLAB);
   }
 
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
-        if (R.levels[0] < 0 && h < st.y + 0.5 && inRing(R.dig, s, t)) h = Math.min(h, st.y + R.levels[0] - SLAB);
+        if (h < R.roof && inRing(R.dig, s, t)) h = Math.min(h, this.floorUnder(st));
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;
           if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
-          if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+          if (R.holed(sl.level, s, t)) continue;
           h = top;
         }
       }
@@ -716,7 +726,7 @@ export class Interiors {
           const under = st.y + sl.y - SLAB;
           if (under < y || under >= c) continue;
           if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
-          if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+          if (R.holed(sl.level, s, t)) continue;
           c = under;
         }
       }
@@ -744,7 +754,7 @@ export class Interiors {
         const top = st.y + sl.y;
         if (y > top || y < top - SLAB) continue;
         if (sl.rect && !inRect(sl.rect, s, t)) continue;
-        if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+        if (R.holed(sl.level, s, t)) continue;
         return true;
       }
     }

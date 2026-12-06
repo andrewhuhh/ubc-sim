@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../buildings/buildkit.js';
+import { settle } from './faces.js';
 
 const WOOD = '#b98a5e';
 const DARK = '#4a4f57';
@@ -198,6 +199,7 @@ export function propGeometry(kind) {
   if (!cache.has(kind)) {
     const list = [];
     DEFS[kind](list);
+    settle(list);
     cache.set(kind, merge(list));
   }
   return cache.get(kind);
