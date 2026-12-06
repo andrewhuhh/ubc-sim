@@ -2,20 +2,24 @@
 // lobby timer, the go, the gates and the finish order; this side holds the socket, streams the player's position at
 // RACE.hz while racing and shows the other racers from the instance's stream, interpolated RACE.delay ms behind the
 // server's clock (net.steer overrides their world-room positions until the results). The minigame that owns a
-// course runs it and its panel; it hears the go, its own finish and the results through the callbacks. Offline (no
+// course runs it and its panel; it hears the go, its own finish and the results through the callbacks. The go carries
+// the race's mode, which `mode` (racemode.js) holds from then until this player finishes or leaves or the race ends,
+// and this player's slot on the starting grid (grid.js, `race.slot`), where the minigame places them. Offline (no
 // account session) the same lobby runs here, solo, on the same timings, and the minigame times its own finish.
 import { RACE } from '../../net/protocol.js';
-import { lobbyEnd } from './racerules.js';
+import { lobbyEnd, course } from './racerules.js';
+import { gridSlots } from './grid.js';
 import { raceSocket, raceOnline } from '../../net/race.js';
 import { serverClock } from '../../core/realtime.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const STALE = 1000, AHEAD = 100;
+const STALE = 1000, AHEAD = 100, SNAP = 3;
 
 export class Racing {
-  constructor({ net, name, onGo, onFinish, onResults, onDrop }) {
+  constructor({ net, name, mode, onGo, onFinish, onResults, onDrop }) {
     this.net = net;
     this.name = name;
+    this.mode = mode;
     this.local = false;
     this.cb = { onGo, onFinish, onResults, onDrop };
     this.sock = null;
@@ -58,6 +62,7 @@ export class Racing {
     this.lobby = null;
     this.local = false;
     this.end();
+    this.mode?.release();
   }
 
   get ready() {
@@ -89,7 +94,10 @@ export class Racing {
     else if (kind === 'f' && this.race) {
       const r = this.race.racers.get(m[1]);
       if (r) r.ms = m[3];
-      if (m[1] === this.me) this.cb.onFinish(m[3], m[2]);
+      if (m[1] === this.me) {
+        this.mode?.release();
+        this.cb.onFinish(m[3], m[2]);
+      }
     } else if (kind === 'out' && this.race) {
       const r = this.race.racers.get(m[1]);
       if (r) r.out = true;
@@ -98,6 +106,7 @@ export class Racing {
       const list = (m[1] || []).map(([name, ms, , id]) => ({ name: String(name), ms: Number.isFinite(ms) ? ms : null, me: id === this.me }));
       this.sock = null;
       this.end();
+      this.mode?.release();
       this.cb.onResults(route, list);
     } else if (kind === 'down') this.drop(this.race ? 'race' : 'lobby');
   }
@@ -108,17 +117,29 @@ export class Racing {
     this.sock = null;
     this.lobby = null;
     this.end();
+    this.mode?.release();
     if (was) this.cb.onDrop(was, why);
   }
 
-  go({ at, racers }) {
-    const { route } = this.lobby;
+  /** The countdown: holds the race's mode, then shows every other racer on their grid slot at once. */
+  go({ at, racers, fun }) {
+    const { route } = this.lobby, now = this.now();
     this.lobby = null;
-    this.race = { route, at: Number(at) || this.now(), racers: new Map() };
-    for (const [id, name, pid] of racers || []) {
+    this.race = { route, at: Number(at) || now, racers: new Map(), fun: !!fun, slot: null };
+    this.mode?.hold(!!fun);
+    for (const [id, name, pid, slot] of racers || []) {
       const r = { name: String(name), pid, buf: [], ms: null, out: false };
+      const spot = Array.isArray(slot) && slot.length === 3 && slot.every(Number.isFinite) ? slot : null;
       this.race.racers.set(id, r);
-      if (id !== this.me && pid) this.net?.steer?.(pid, () => this.pose(r));
+      if (id === this.me) this.race.slot = spot;
+      else if (pid) {
+        const y = this.net?.peers?.get(pid)?.state?.y;
+        if (spot && Number.isFinite(y)) {
+          r.buf.push({ x: spot[0], y, z: spot[1], h: spot[2], t: now - RACE.delay });
+          r.snap = true;
+        }
+        this.net?.steer?.(pid, () => this.pose(r));
+      }
     }
     this.cb.onGo(route, this.race.at, this.race.racers.size);
   }
@@ -133,12 +154,25 @@ export class Racing {
     if (!r || ![x, y, z, h, t].every(Number.isFinite)) return;
     const last = r.buf[r.buf.length - 1];
     if (last && t <= last.t) return;
+    if (last && Math.hypot(x - last.x, z - last.z) > SNAP) {
+      r.buf.length = 0;
+      r.snap = true;
+    }
     r.buf.push({ x, y, z, h, t });
     if (r.buf.length > 32) r.buf.shift();
   }
 
-  /** A racer's position RACE.delay ms behind the server's clock, from the instance's stream, or null when it has gone quiet. */
+  /** A racer's position RACE.delay ms behind the server's clock, from the instance's stream, or null when it has gone quiet; `snapped` after a jump (the starting grid). */
   pose(r) {
+    const p = this.at(r);
+    if (p && r.snap) {
+      r.snap = false;
+      p.snapped = true;
+    }
+    return p;
+  }
+
+  at(r) {
     const b = r.buf, t = this.now() - RACE.delay;
     if (!b.length || t - b[b.length - 1].t > STALE) return null;
     let a = b[0], c = null;
@@ -160,12 +194,15 @@ export class Racing {
 
   /** Starts a solo lobby when its time is up, and streams the player's position to the instance at RACE.hz while racing. */
   update(P) {
-    if (this.local && this.lobby && this.now() >= this.lobby.ends) this.go({ at: this.now() + RACE.count, racers: [['me', this.lobby.members[0].name, '']] });
+    if (this.local && this.lobby && this.now() >= this.lobby.ends) {
+      const id = this.lobby.route.id;
+      this.go({ at: this.now() + RACE.count, racers: [['me', this.lobby.members[0].name, '', gridSlots(id, 1)[0]]], fun: !!course(id)?.fun });
+    }
     if (!this.race || !this.sock) return;
     const now = performance.now();
     if (now - this.sentAt < 1000 / RACE.hz - 2) return;
     this.sentAt = now;
-    this.sock.send(['p', Math.round(P.pos.x * 100) / 100, Math.round(P.pos.y * 100) / 100, Math.round(P.pos.z * 100) / 100, Math.round(P.heading * 1000) / 1000, Math.round(this.now())]);
+    this.sock.send(['p', Math.round(P.pos.x * 100) / 100, Math.round(P.pos.y * 100) / 100, Math.round(P.pos.z * 100) / 100, Math.round(P.heading * 1000) / 1000, Math.round(this.now()), (this.mode ? this.mode.on : this.race.fun) ? 1 : 0]);
   }
 
   /** The racers still out on the course, the finished ones and the field size, for the panel. */

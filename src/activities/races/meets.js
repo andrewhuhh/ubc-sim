@@ -3,8 +3,9 @@
 // who you talk to: E joins the course's lobby (activities/races/racing.js, the server's Race object online, a solo
 // lobby offline), and the ready key works once you are in what the course races in. RULES says what that is for each
 // kind: a club coupe for the car meets, your own bike for the rides, on foot for the runs. Leaving it, or the meetup
-// area before the go, takes you out. Bike and foot races are first person in Standard mode: the camera and Fun mode
-// are held for the race and put back as they were after it. Checkpoints are markers in the course's `posts` style with
+// area before the go, takes you out. At the countdown each racer is put on their slot of the starting grid
+// (gridplace.js) and held there until the go; every meet races in Standard mode (racemode.js holds it), and bike and
+// foot races are first person: the camera is held for the race and put back as it was after it. Checkpoints are markers in the course's `posts` style with
 // a marshal or volunteer, set out only during your race; the marshal waves at your next checkpoint and a beam of light
 // (beam.js) stands on it, so nothing of the course shows outside a race but the meetup. Gates count here (the
 // same crossing() the server runs) to drive the panel; online the server's time is the one that counts. While racing,
@@ -13,6 +14,7 @@ import * as THREE from 'three';
 import { COURSES } from './coursedata.js';
 import { course, crossing } from './racerules.js';
 import { Racing } from './racing.js';
+import { placeOnSlot, holdOnSlot } from './gridplace.js';
 import { POSTS, verge, canopy, rack, bannerPoles, board, clubFlag, table, ORANGE, WHITE } from './meetdress.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { merge } from '../kit/clubkit.js';
@@ -126,6 +128,7 @@ export class Meets {
     this.materials.push(this.beam.mat);
     this.racing = new Racing({
       net: ctx.net,
+      mode: ctx.raceMode,
       name: () => account.name || 'You',
       onGo: (route, at) => this.go(route, at),
       onFinish: (ms) => this.netFinish(ms),
@@ -150,7 +153,7 @@ export class Meets {
     return D?.it?.loan && !D.idx ? D.it : null;
   }
 
-  /** Whether the camera and Fun mode are held for a race (bike and foot races are first person in Standard mode). */
+  /** Whether the camera is held for a race (bike and foot races are first person). */
   get locked() {
     return !!this.held;
   }
@@ -212,7 +215,9 @@ export class Meets {
       this.ctx.toast(route.rule.none + ' · out of this one', 2600);
       return;
     }
-    this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local };
+    const slot = this.racing.race?.slot;
+    if (slot) placeOnSlot(this.ctx, slot);
+    this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local, slot };
     this.result = null;
     this.last = P.pos.clone();
     this.show(route, true);
@@ -307,16 +312,14 @@ export class Meets {
     return !!this.run || !!this.lobby || (!!this.result && performance.now() < this.result.until);
   }
 
-  /** Holds first person and Standard mode while a bike or foot race is on, and puts the player's own back after it. */
+  /** Holds first person while a bike or foot race is on, and puts the player's own view back after it. */
   hold() {
-    const { cam, settings, views, setFun } = this.ctx, want = !!this.run && this.run.route.rule.hold;
+    const { cam, views } = this.ctx, want = !!this.run && this.run.route.rule.hold;
     if (want) {
-      this.held ??= { view: cam.view, fun: settings.fun };
+      this.held ??= { view: cam.view };
       cam.view = views.findIndex((v) => v.fp);
-      settings.fun = false;
     } else if (this.held) {
       cam.view = this.held.view;
-      setFun(this.held.fun);
       this.held = null;
     }
   }
@@ -352,6 +355,7 @@ export class Meets {
       const D = P.driving;
       if (D) D.vx = D.vz = D.speed = 0;
       if (P.riding) this.ctx.bike.speed = 0;
+      if (run.slot) holdOnSlot(this.ctx, run.slot);
       const n = Math.ceil((run.at - now) / 1000);
       if (n !== run.beep && n > 0) {
         run.beep = n;

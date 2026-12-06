@@ -578,14 +578,16 @@ export const CASINO = {
  * Races (server/race.js, activities/races/racing.js): one Race Durable Object per room and route (`raceName`), over
  * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
  * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
- * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
- * server relays them to the other racers, checks each step against `speed` and counts gates in order from them, so a
- * skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
+ * the lobby becomes the race: the go is `count` ms later on the server's clock, and the go names each racer's slot on
+ * the starting grid ([x, z, heading], activities/races/grid.js; null for a course without one) and the race's mode
+ * (`fun`). Racers stream positions at `hz` with the mode they are in; the server ignores a position in the other mode
+ * or, before the go, away from the racer's slot, relays the rest to the other racers, checks each step against `speed`
+ * and counts gates in order from them, so a skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
  * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
  * clears its storage. Players who connect during a race wait for the next lobby.
- * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs], ['quit'], ['ping', t].
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, fun 1 | 0], ['quit'], ['ping', t].
  * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
- * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
+ * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid, slot]], fun }], ['p', id, x, y, z, heading, serverMs],
  * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
  */
 export const RACE = {

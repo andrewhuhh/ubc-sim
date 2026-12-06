@@ -80,6 +80,7 @@ export class StormWall {
     this.team = { base: n.find((c) => c.name === 'Gabe'), pull: n.filter((c) => c.name === 'Tariq' || c.name === 'Bea') };
     this.racing = new Racing({
       net: ctx.net,
+      mode: ctx.raceMode,
       name: () => account.name || 'You',
       onGo: (route, at) => this.go(route, at),
       onFinish: (ms) => this.finish(ms / 1000),

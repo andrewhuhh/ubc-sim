@@ -72,6 +72,61 @@ const UI = {
     for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb])'); i++) await frames(4);
     await frames(4);
   },
+  /** A course's starting grid (arg: course id, grandloop by default) from data alone: top-down, world x right and z down, for 1, 2, 6 and 12 entrants; the start line in white, the heading to the first checkpoint in gold, each slot as its racer's footprint. */
+  async racegrid(arg) {
+    const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
+    const def = COURSES.find((c) => c.id === (arg || 'grandloop'));
+    if (!def) throw new Error('no course ' + arg);
+    const G = GRID[def.kind], L = startLine(def), FOOT = { car: [1.9, 4.6], bike: [0.6, 1.8] }[def.kind] || [0.7, 0.7];
+    const counts = [1, 2, 6, 12], W = 300, H = 380, cv = Object.assign(document.createElement('canvas'), { width: W * counts.length, height: H });
+    cv.style.cssText = 'display:block;background:#1d2126';
+    stage.append(cv);
+    const g = cv.getContext('2d'), all = gridSlots(def.id, 12);
+    const fx = Math.sin(L.heading), fz = Math.cos(L.heading), span = Math.max(...all.map(([x, z]) => Math.hypot(x - L.x, z - L.z))) + 4;
+    const pts = [...all, [L.x + fx * span * 0.6, L.z + fz * span * 0.6]], xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const k = Math.min((W - 40) / (Math.max(...xs) - Math.min(...xs) + 8), (H - 80) / (Math.max(...zs) - Math.min(...zs) + 8));
+    counts.forEach((n, p) => {
+      const ox = p * W + W / 2, oy = H / 2 + 12, to = (x, z) => [ox + (x - cx) * k, oy + (z - cz) * k];
+      g.save();
+      g.beginPath();
+      g.rect(p * W, 0, W, H);
+      g.clip();
+      g.strokeStyle = '#2c3239';
+      g.lineWidth = 1;
+      for (let m = -60; m <= 60; m += 5) {
+        g.beginPath(); g.moveTo(...to(L.x + m, L.z - 200)); g.lineTo(...to(L.x + m, L.z + 200)); g.stroke();
+        g.beginPath(); g.moveTo(...to(L.x - 200, L.z + m)); g.lineTo(...to(L.x + 200, L.z + m)); g.stroke();
+      }
+      const half = ((G.row - 1) / 2) * G.across + 3;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(...to(L.x + fz * half, L.z - fx * half)); g.lineTo(...to(L.x - fz * half, L.z + fx * half)); g.stroke();
+      g.strokeStyle = '#f2a900';
+      g.lineWidth = 2;
+      const tip = to(L.x + fx * span * 0.6, L.z + fz * span * 0.6);
+      g.beginPath(); g.moveTo(...to(L.x, L.z)); g.lineTo(...tip); g.stroke();
+      g.beginPath(); g.arc(...tip, 4, 0, Math.PI * 2); g.fillStyle = '#f2a900'; g.fill();
+      gridSlots(def.id, n).forEach(([x, z, h], i) => {
+        g.save();
+        g.translate(...to(x, z));
+        g.rotate(-h);
+        g.fillStyle = i ? '#5aa9e6' : '#7bd88f';
+        g.fillRect((-FOOT[0] / 2) * k, (-FOOT[1] / 2) * k, FOOT[0] * k, FOOT[1] * k);
+        g.restore();
+      });
+      g.restore();
+      g.fillStyle = '#e8e3d6';
+      g.font = '600 15px system-ui, sans-serif';
+      g.fillText(def.name + ' · ' + n, p * W + 12, 22);
+      g.fillStyle = '#3a4048';
+      g.fillRect(p * W + W - 1, 0, 1, H);
+    });
+    g.fillStyle = '#e8e3d6';
+    g.fillRect(12, H - 14, 5 * k, 3);
+    g.font = '12px system-ui, sans-serif';
+    g.fillText('5 m', 16 + 5 * k, H - 9);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */

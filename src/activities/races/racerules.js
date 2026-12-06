@@ -26,7 +26,7 @@ const version = (seq) => {
 
 /**
  * A course's gates as { x, z, r, y?, band?, floor? } in the order they count, with its time cap and finish grace (ms,
- * unscaled; the course's own `cap` and `grace` win over the ones sized from par), its player limit and geometry version. A loop adds the start back at the end of each lap; passes alternate out and back.
+ * unscaled; the course's own `cap` and `grace` win over the ones sized from par), its player limit, its mode (`fun`) and geometry version. A loop adds the start back at the end of each lap; passes alternate out and back.
  */
 export function course(id) {
   const t = COURSES.find((c) => c.id === id);
@@ -41,7 +41,7 @@ export function course(id) {
     seq = Array.from({ length: t.laps || 1 }, () => lap).flat();
   }
   const cap = t.cap ?? (t.par ? Math.min(CAP.max, Math.max(CAP.min, t.par * CAP.k)) : null), grace = t.grace ?? (t.par ? Math.max(GRACE.min, Math.round(t.par * GRACE.k)) : null);
-  return { start: gates[0], seq, cap, grace, max: t.max ?? null, version: version(seq), per: seq.length / (t.passes || t.laps || 1) };
+  return { start: gates[0], seq, cap, grace, max: t.max ?? null, fun: t.fun === true, version: version(seq), per: seq.length / (t.passes || t.laps || 1) };
 }
 
 /**
