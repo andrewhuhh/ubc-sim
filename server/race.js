@@ -10,10 +10,11 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {} });
 
-/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it). */
+/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it, except a countdown RACE_COUNT_MS sets). */
 export function raceTiming(env) {
   const k = Number(env?.RACE_LOBBY_MS) > 0 ? Number(env.RACE_LOBBY_MS) / RACE.lobby : 1;
   const T = Object.fromEntries(['lobby', 'rush', 'count', 'grace', 'cap'].map((n) => [n, Math.round(RACE[n] * k)]));
+  if (Number(env?.RACE_COUNT_MS) > 0) T.count = Number(env.RACE_COUNT_MS);
   T.speed = RACE.speed / k;
   T.scale = k;
   return T;
