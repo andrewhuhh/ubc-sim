@@ -298,9 +298,10 @@ export class Room {
     return last;
   }
 
-  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false } = {}) {
+  /** A box; outside: a part outside the footprint (stoops), above: one that rises past the roof inside the footprint, into a landmark's taller block. Neither is clipped. */
+  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false, above = false } = {}) {
     const geo = this.boxGeo(w, h, d, color, s, y + h / 2, t, rot, mat);
-    if (outside && geo) this.free.add(geo);
+    if ((outside || above) && geo) this.free.add(geo);
     if (solid) this.solid(s, t, y, y + h, w, d, rot, ARCH, outside);
   }
 
@@ -373,8 +374,9 @@ export class Room {
    * below grade), and every floor slab.
    * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
    * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
+   * grade: the lowest level height that gets window bands (a basement at street level on a slope sets it lower).
    */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [] } = {}) {
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
     const r = this.ring, n = walls ? r.length / 2 : 0;
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
@@ -384,9 +386,9 @@ export class Room {
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = i === door ? [...this.doors, ...open].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
+        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= 0 ? w : null });
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
       }
     }
     if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
@@ -470,9 +472,12 @@ export class Room {
     this.spots.push({ kind, x, z, y: this.y + this.ly(level), s, t, level, heading: heading - this.o.a, tag });
   }
 
-  /** Add a door at the wall nearest (s, t). */
-  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true } = {}) {
-    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame });
+  /**
+   * Add a door at the wall nearest (s, t). level puts it on another floor than the door level (an entrance on a lower
+   * street, a basement at grade on a slope); steps: false leaves the stoop to whatever stands outside it (a landmark's).
+   */
+  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true, level = null, steps = true } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame, level, steps });
     if (d) this.doors.push(d);
     return d;
   }
@@ -504,7 +509,8 @@ export class Room {
     }
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
-    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    const level = d.level ?? null, y = this.y + (level == null ? 0 : this.ly(level));
+    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */

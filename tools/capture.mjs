@@ -38,7 +38,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), name = target.replace(/^(ui|model|fp)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH } }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
@@ -52,7 +52,7 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
     } catch (e) {
