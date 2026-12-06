@@ -5,6 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, PARTY, SFU, regionName } from '../../src/net/protocol.js';
 import { SfuApi } from '../sfu.js';
 import { fakeSfu } from './fakesfu.js';
+import { sillyLines } from '../../src/net/silly.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -86,6 +87,23 @@ describe('parties', () => {
     await until(() => c.last('note')?.why === 'kicked');
     await until(() => b.last('state')?.id === null && c.last('state')?.id === null);
     for (const p of [a, b, c, d]) p.ws.close(1000);
+  }, 20000);
+
+  it('sends a slur or harassment to every member, the sender too, as a generated line, and records the offence', async () => {
+    const room = 'party-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo');
+    a.party('invite', b.code);
+    await until(() => b.last('invite'));
+    b.party('yes', a.code);
+    await until(() => roster(a)?.length === 2);
+    b.party('say', 'Ann is so ugly');
+    await until(() => a.last('say') && b.last('say'));
+    const line = a.last('say').text;
+    expect(new Set(sillyLines()).has(line)).toBe(true);
+    expect(b.last('say')).toEqual({ t: 'say', from: [b.code, 'Bo'], text: line });
+    const row = await until(() => env.DB.prepare("SELECT detail FROM offences WHERE kind = 'harass' AND detail LIKE '%party%' AND detail LIKE '%Ann is so ugly%'").first());
+    expect(JSON.parse(row.detail)).toMatchObject({ where: 'party', cat: 'insult' });
+    for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
   it('holds at PARTY.max, refuses a member of another party and hides invites from a blocker', async () => {

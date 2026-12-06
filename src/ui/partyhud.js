@@ -2,6 +2,7 @@
 // chat lines in the chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
+import { replaced } from '../net/chatfilter.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
@@ -28,7 +29,6 @@ export class PartyHud {
       ctx.toast(name + ' invited you to a party', 2400);
     });
     party.listen('note', (why, code) => {
-      if (why === 'unsent') return chat.system('Message not sent');
       if (why === 'muted') return chat.system("You're muted");
       if (why === 'sent') return ctx.toast('Invite sent', 1400);
       const name = this.names.get(code) || party.peerOf(code)?.name || 'They';
@@ -46,7 +46,7 @@ export class PartyHud {
         chat.system('You are not in a party');
         return true;
       }
-      if (party.say(text)) this.line(chat.name(), text, true);
+      if (party.say(text) && !replaced(text)) this.line(chat.name(), text, true);
       return true;
     });
   }

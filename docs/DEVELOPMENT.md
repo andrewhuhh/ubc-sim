@@ -50,7 +50,7 @@ Each tab holds one WebSocket to its room's `Region` Durable Object (`src/net/rel
 Other rooms are their own Durable Objects: `Casino` deals every table (`/api/casino`), `Race` runs race lobbies and runs (`/api/race`) and `Presence` tracks friends online and coin-flip duels.
 
 - **Voice** (`src/net/voice.js`) stays peer-to-peer over WebRTC, signalled through the region only between players within 60 m. It links at 40 m, drops at 48 m and fades with distance. The mic is asked for on the first press of the voice key.
-- **Chat** (`src/net/chat.js`) is plain text, at most 140 characters, about one message a second with a burst of three. The server refuses slurs. On the client, `ChatSafety` (`src/net/chatsafety.js`) masks profanity unless Unfiltered chat is on, mutes players for the session and sends reports (`POST /api/report`) with the reported player's last lines.
+- **Chat** (`src/net/chat.js`) is plain text, at most 140 characters, about one message a second with a burst of three. The server replaces a line with a slur or harassment (`harass` in `src/net/chatfilter.js`) with a generated one (`src/net/silly.js`) and records the offence. On the client, `ChatSafety` (`src/net/chatsafety.js`) masks profanity unless Unfiltered chat is on, mutes players for the session and sends reports (`POST /api/report`) with the reported player's last lines.
 
 ## Accounts and saves
 

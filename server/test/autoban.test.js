@@ -127,12 +127,12 @@ describe('chat offences', () => {
     ws.send(JSON.stringify([0, ['h', 'id-ann', 'Ann', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
     ws.send(JSON.stringify([0, ['e', 'chat', 'you nigger']]));
     await until(() => env.DB.prepare("SELECT 1 FROM offences WHERE account_id = ? AND kind = 'slur'").bind(a.id).first());
-    expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'kike' } })).status).toBe(422);
+    expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'kike' } })).status).toBe(201);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM offences WHERE account_id = ? AND kind = 'slur'").bind(a.id).first('n')).toBe(2);
     expect((await actions(a.id)).map((m) => m.action)).toEqual(['warn', 'mute']);
     ws.close(1000);
 
-    expect((await e.call('POST', '/api/messages', { body: { to: b.code, body: 'k1ke' } })).status).toBe(422);
+    expect((await e.call('POST', '/api/messages', { body: { to: b.code, body: 'k1ke' } })).status).toBe(201);
     expect((await actions(e.id)).map((m) => [m.action, m.ms])).toEqual([['ban', DAY]]);
     expect((await e.call('GET', '/api/friends')).status).toBe(403);
   });
