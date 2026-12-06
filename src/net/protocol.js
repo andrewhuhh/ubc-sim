@@ -95,7 +95,7 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
  * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
  *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
  * @typedef {{ account: Account, save: { version: number }, created: boolean, staff: string[] }} SessionResponse  POST /api/session; staff: the friend codes badged as Dev
- * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
+ * @typedef {{ name?: string, look?: Look, bio?: string, tint?: string | null, showcase?: object | null, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }; bio, tint or showcase (player/carddata.js) add { card } to the answer
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
  * POST /api/auth/logout (no body) deletes this browser's session and answers 200 { ok } with an expired cookie.
