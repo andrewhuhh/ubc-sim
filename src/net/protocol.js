@@ -77,9 +77,9 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 
 /**
  * Player feedback (POST /api/feedback, server/feedback.js): the longest message in characters, the kinds a player can
- * pick, sends allowed per account or IP within `ms`, and the largest request body in bytes.
+ * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
  */
-export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
