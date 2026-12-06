@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { L2, L3, L4, C, X, Y, UP, enclose, onShell, guard, sign, wall } from './plan.js';
 
 // Levels 2-4 from the permit plans A202-A204, checked against the AMS building directory (2022), the AMS room-booking
@@ -30,20 +31,67 @@ function tables(room, level, list, color = C.orange) {
   }
 }
 
+/**
+ * The east lounge under the zinc cowl, from the 2015-17 photos: curving glulam ribs on the facade, pale slat cladding
+ * between them round small windows, a wood-slat ceiling, striped dark carpet and red armchairs.
+ */
+function cowl(room, level, s0, s1, t0, t1) {
+  const y = room.ly(level), h = room.top(level) - y, k = h * 0.55, lean = 0.45, out = t0 + 0.3;
+  room.box((s0 + s1) / 2, (out + t1) / 2, y, s1 - s0, 0.012, t1 - out - 0.1, C.runner);
+  for (let t = out + 0.3; t < t1 - 0.2; t += 0.45) room.box((s0 + s1) / 2, t, y + 0.012, s1 - s0 - 0.2, 0.004, 0.04, '#6b4a3c');
+  for (let t = out + 0.04; t < t1 - 0.1; t += 0.16) room.box((s0 + s1) / 2, t, y + h - 0.12, s1 - s0, 0.04, 0.07, C.woodLight);
+  const ribs = [];
+  for (let s = s0 + 1.4; s < s1 - 0.5; s += 4.5) ribs.push(s);
+  for (const s of ribs) {
+    for (const [a, b, ta, tb] of [[0, k, out + 0.2, out + 0.2 + lean], [k, h, out + 0.2 + lean, out + 0.25]]) {
+      const len = Math.hypot(b - a, tb - ta), tilt = Math.atan2(tb - ta, b - a);
+      room.add(new THREE.BoxGeometry(0.32, len + 0.1, 0.36).rotateX(tilt), C.glulam, s, y + (a + b) / 2, (ta + tb) / 2);
+    }
+    room.solid(s, out + 0.2 + lean / 2, y, y + h, 0.32, 0.36 + lean);
+  }
+  for (let i = 0; i + 1 < ribs.length + 1; i++) {
+    const a = i ? ribs[i - 1] + 0.16 : s0, b = i < ribs.length ? ribs[i] - 0.16 : s1, m = (a + b) / 2, w = b - a;
+    if (w < 0.3) continue;
+    const win = w > 2.4 ? [m - 0.6, m + 0.6] : null, lo = 1.5, hi = 2.3;
+    const panel = (p, q, y0, y1) => q - p > 0.02 && room.box((p + q) / 2, out, y + y0, q - p, y1 - y0, 0.04, C.slat);
+    if (win) {
+      panel(a, win[0], 0, h); panel(win[1], b, 0, h); panel(win[0], win[1], 0, lo); panel(win[0], win[1], hi, h);
+    } else panel(a, b, 0, h);
+    for (let yy = 0.3; yy < h; yy += 0.3) if (!win || yy < lo || yy > hi) room.box(m, out + 0.025, y + yy, w, 0.015, 0.01, C.groove);
+    if (i % 2 === 0 && w > 2) room.prop('nestArmchair', m, out + 0.75, level, { rot: Math.PI / 2, color: '#c8262b' });
+  }
+}
+
+/** The Great Hall foyer (2410) from the photos: clusters of white bubble pendants and a long patterned carpet runner. */
+function foyer(room) {
+  const y = room.ly(L2), top = room.top(L3);
+  room.box(57, -5.9, y, 20, 0.012, 2.2, C.runner);
+  for (let s = 47.5; s < 66; s += 0.9) room.box(s, -5.9, y + 0.012, 0.3, 0.004, 1.6, '#4c4746');
+  for (const [s, t] of [[48, -3], [53.5, -4], [59, -5], [64.5, -6]]) {
+    room.box(s, t, y + 3.4, 0.02, top - y - 3.4, 0.02, '#8a8a8a');
+    [[0, 3.6], [0.35, 4.6], [-0.3, 5.5], [0.2, 6.6], [-0.2, 7.6]].forEach(([dt, yy], i) => {
+      if (y + yy + 0.6 < top) room.cyl(s + (i % 2 ? 0.3 : -0.3), t + dt, y + yy, 0.28 - (i % 3) * 0.04, 0.6, C.lamp, { mat: 'glow', seg: 14 });
+    });
+  }
+}
+
 function level2(room) {
   // North: the Ubyssey (2208) in the north-east bump, the Aviary climbing wall (2206) on the north wall, the north core.
   enclose(room, L2, [UP.n, X(23), UP.ne, Y(15)], [[-40, Y(15), 1.6]], { color: C.white });
   room.label(L2, [UP.n, X(23), UP.ne, Y(15)], 'The Ubyssey');
   for (const [s, t] of [[-44, -24.5], [-40, -24.5], [-36, -24.5], [-32, -24.5]]) room.prop('nestTable', s, t, L2);
   const climb = [UP.n + 0.2, -19.6, -9];
-  room.box(climb[0], (climb[1] + climb[2]) / 2, room.ly(L2), 0.3, room.top(L2) - room.ly(L2) - 0.1, climb[2] - climb[1], C.grey, { solid: true });
-  for (let k = 0; k < 60; k++) room.box(climb[0] + 0.2, climb[1] + 0.4 + ((k * 7.3) % (climb[2] - climb[1] - 0.8)), room.ly(L2) + 0.4 + ((k * 2.9) % 3.4), 0.12, 0.14, 0.18, [C.red, C.mustard, C.blue, '#3d8b5a'][k % 4]);
+  const climbH = room.top(L2) - room.ly(L2) - 0.1;
+  room.box(climb[0], (climb[1] + climb[2]) / 2, room.ly(L2), 0.3, climbH, climb[2] - climb[1], '#d6d5cf', { solid: true });
+  for (const [t, w] of [[-17.4, 2.2], [-11.6, 1.6]]) room.box(climb[0] + 0.17, t, room.ly(L2), 0.04, climbH, w, '#2a6fc0');
+  for (let t = climb[1] + 1.2; t < climb[2] - 0.5; t += 2.4) room.box(climb[0] + 0.2, t, room.ly(L2), 0.02, climbH, 0.03, C.orange);
+  for (let k = 0; k < 90; k++) room.box(climb[0] + 0.21, climb[1] + 0.4 + ((k * 7.3) % (climb[2] - climb[1] - 0.8)), room.ly(L2) + 0.4 + ((k * 2.9) % (climbH - 0.8)), 0.1, 0.14, 0.18, [C.red, C.mustard, '#3d8b5a', C.orange, '#e0e0e0'][k % 5]);
   room.label(L2, [UP.n, -42, -20.4, -8], 'Aviary climbing wall');
 
   // East: bookable rooms 2301 (the Movement Studio) to 2314 and the washrooms, the East Lounge behind them on the façade.
   row(room, L2, [[X(29), X(40.5), '2301 Movement Studio'], [X(40.5), X(47), '2306'], [X(47), X(53), '2309'], [X(53), X(60), '2311'], [X(60), X(68), '2314'], [X(68), X(72.5) - 0.3, 'Washrooms']], -23.6, -9, -9);
   room.label(L2, [X(29), 25.1, UP.e, -23.6], 'East Lounge');
-  for (let s = X(31); s < X(66); s += 6) room.prop('nestBooth', s, -24.9, L2, { color: C.orange });
+  cowl(room, L2, X(29), 25.1, UP.e, -23.6);
 
   // South-east: the Great Hall's servery (2401) behind its north wall.
   wall(room, L2, 25.13, -11.1, UP.hall - 0.1, -11.1, { color: C.wall, gaps: [[4, 1.6]] });
@@ -61,6 +109,7 @@ function level2(room) {
   room.label(L2, [h0, 73.7, h2, h3], 'Great Hall');
   room.label(L2, [X(91.5), 73, h3, 1], 'Great Hall foyer');
   tables(room, L2, [[50, -3.5], [56, -4.5], [62, -5.2]], C.charcoal);
+  foyer(room);
 
   // North-west: bookable rooms 2131-2132, the Hatch Art Gallery (2126) and the Resource Groups' offices.
   row(room, L2, [[UP.n, X(15) - 4.4, '2132'], [X(15) - 4.4, X(15), '2131']], Y(31), Y(42), Y(31));

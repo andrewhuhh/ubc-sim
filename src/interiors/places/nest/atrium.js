@@ -28,9 +28,9 @@ const knollT = (R, s) => KNOLL.ct + Math.sqrt(R * R - s * s);
 const podT = (s) => POD.t - POD.b * Math.max(0, 1 - Math.abs((s - POD.s) / POD.a) ** POD.n) ** (1 / POD.n);
 const inPod = (s, t, pad = 0) => Math.abs((s - POD.s) / (POD.a + pad)) ** POD.n + Math.abs((t - POD.t) / (POD.b + pad)) ** POD.n < 1;
 
-/** A plate on the pod's outline at y (scaled k), walkable right up to its rim. */
-function podSlab(room, name, y, k, color, under) {
-  room.slab(name, null, { color, under, y, poly: outline(POD.s, POD.t, POD.a * k, POD.b * k, POD.n, 48).flat() });
+/** A plate on the pod's outline at y, reaching under its body wall so the floor meets the wall all round. */
+function podSlab(room, name, y, color, under) {
+  room.slab(name, null, { color, under, y, poly: outline(POD.s, POD.t, POD.a - 0.18, POD.b - 0.18, POD.n, 64).flat() });
 }
 
 /** The bowl under the pod: a flat perforated soffit and a golden band curving up to the fins, built round the outline. */
@@ -67,10 +67,11 @@ function pod(room) {
     const [c, d] = fins[(i + 1) % fins.length];
     room.box(s, t, y1 + P.floor - 0.2, 0.07, P.top - P.floor + 0.2, 0.34, C.fin, { rot: Math.atan2(-(d - t), c - s) });
   });
-  // Lev Bukhman Theatre (2601): a black box with a dark floor, blackout curtain and an oversized revolving door.
-  podSlab(room, 'theatre', y1 + P.floor, 0.96, '#3a3230', C.perf);
-  room.cyl(door[0], door[1] + 0.2, y1 + P.floor, 1.15, 2.6, C.glassRail, { mat: 'glass', seg: 20 });
-  room.cyl(door[0], door[1] + 0.2, y1 + P.floor + 2.6, 1.2, 0.12, C.steel, { seg: 20 });
+  // Lev Bukhman Theatre (2601): a black box with a dark floor and blackout curtain, entered through a red-lined portal.
+  podSlab(room, 'theatre', y1 + P.floor, '#3a3230', C.perf);
+  for (const ds of [-1.25, 1.25]) room.box(door[0] + ds, door[1] + 0.3, y1 + P.floor, 0.22, 2.9, 1.4, '#c22a26', { solid: true });
+  room.box(door[0], door[1] + 0.25, y1 + P.floor + 2.9, 2.72, 0.35, 0.7, '#c22a26');
+  room.box(door[0], door[1] + 0.55, y1 + P.floor + 0.004, 2.3, 0.008, 0.6, '#9e1e1c');
   room.box(P.s, P.t + P.b - 0.9, y1 + P.floor, 8, P.deck - P.floor - 0.4, 0.06, '#1b1a1c');
   room.slab('stage', [P.s - 3.5, P.s + 3.5, P.t + 2.6, P.t + P.b - 1.1], { color: '#262426', under: '#262426', y: y1 + P.floor + 0.4 });
   room.box(P.s, P.t + 2.6, y1 + P.floor, 7, 0.4, 0.06, '#1b1a1c', { solid: true });
@@ -79,11 +80,11 @@ function pod(room) {
   room.label(L2, [P.s - P.a, P.s + P.a, P.t - P.b, P.t + P.b], 'Lev Bukhman Theatre');
   // Its bridge from the Level 2 walkway, and the short curved stair from the Level 3 walkway onto the lounge.
   const near = door[1] + 0.45;
-  room.slab('podBridge', [door[0] - 1.1, door[0] + 1.1, -2.7, near], { color: C.carpet, under: C.woodLight, y: y1 + P.floor });
+  room.slab('podBridge', [door[0] - 1.1, door[0] + 1.1, -2.7, door[1] + 1.0], { color: C.carpet, under: C.woodLight, y: y1 + P.floor + 0.006 });
   for (const ds of [-1.1, 1.1]) guard(room, y1 + P.floor, door[0] + ds, -2.6, door[0] + ds, near - 0.3);
   flight(room, [door[0] - 1.1, door[0] + 1.1, -2.6, near], room.ly(L3), y1 + P.deck, '+t', { soffit: C.slate });
   // Lev Bukhman Lounge (3601): charcoal carpet, grey curved sofas, red armchairs and bean bags under the skylights.
-  podSlab(room, 'lounge', y1 + P.deck, 0.96, C.carpet, '#3a3230');
+  podSlab(room, 'lounge', y1 + P.deck, C.lounge, '#3a3230');
   for (let k = 0; k < 7; k++) {
     const th = Math.PI * (0.3 + k * 0.2), s = P.s + Math.cos(th) * 5.6, t = P.t + Math.sin(th) * 3.6;
     room.box(s, t, y1 + P.deck, 1.7, 0.45, 0.8, '#8a8e94', { rot: -th + Math.PI / 2, solid: true });
@@ -149,6 +150,8 @@ function guards(room) {
   guard(room, y1, 15, -2.4, 15, 15.2, { steel: true });
   guard(room, y1, VSTAIR[1], -4.5, 13.5, -4.5, { steel: true });
   guard(room, y1, 13.5, -2.4, 15, -2.4, { steel: true });
+  guard(room, y1, 13.5, -2.6, 13.5, -2.4, { steel: true });
+  guard(room, y1, VSTAIR[1], VSTAIR[2], VSTAIR[1], -4.5, { steel: true });
   // The walkway openings each flight of the glass staircase climbs through: guarded on the concourse side and at the far end.
   for (const [[s0, s1], lv] of CASCADE) {
     const y = room.ly(lv + 1);
