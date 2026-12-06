@@ -103,7 +103,7 @@ function level2(room) {
   room.label(L2, [25.1, UP.hall, UP.se, -11.1], 'Servery');
 
   // The Great Hall (2404): a double-height ballroom with a varnished floor and a full bar, its foyer (2410) the glazed
-  // wedge along its west side. The UBC Dance Club meets here (venuedata DANCE origin), its mirror on the north wall.
+  // wedge along its west side.
   const [h0, h1, h2, h3] = HALL, tall = room.top(L3) - room.ly(L2);
   room.slab('hallFloor', HALL, { color: '#b07a45', under: C.soffit, y: room.ly(L2) + 0.01 });
   wall(room, L2, h0, h2, h0, h3, { color: C.woodLight, h: tall, gaps: [[UP.se - h2 + 1.3, 1.6], [h3 - h2 - 1.05, 1.6]] });

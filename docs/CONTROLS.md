@@ -36,7 +36,7 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Inventory / Parcels / Student handbook | I / K / J |
 | Plant seeds | V |
 | Hold last item / put it away | L |
-| Choice 1–3 (e.g. Blue Chip orders) | 1–3 |
+| Choice 1–3 | 1–3 |
 | Unstuck | Unbound; also Settings → World |
 
 Driving: W/S throttle, brake and reverse, A/D steer, Space handbrake. On a scooter Space hops and Shift kicks.

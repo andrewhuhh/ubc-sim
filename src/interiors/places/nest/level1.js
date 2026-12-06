@@ -1,6 +1,5 @@
 import { L1, C, X, Y, enclose, wall } from './plan.js';
 import { shopBay, listed } from '../../kits/shopbay.js';
-import { VENUES_OPEN } from '../../../activities/venues/venuedata.js';
 
 // Level 1 (rooms 1xxx): the permit plan A201 with the AMS directory (2022), the 2025 Clubs Fair map and AMS and Ubyssey
 // pages for today's tenants. Four glazed pods round the Upper Agora: the north-east pod along the east façade (1201
@@ -17,8 +16,8 @@ const LISTED = {
 };
 const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** The south-west pod's bay that Blue Chip Cookies' counter shift (venuedata BLUECHIP, its origin) fits out itself. */
-const BLUE_CHIP = [26.5, 42.1, 2, 20];
+/** The south-west pod's bay: Blue Chip Cafe. */
+export const BLUE_CHIP = [26.5, 42.1, 2, 20];
 
 export function level1(room, shops, seed) {
   const find = (k) => shops.find((it) => key(it.shop.n).startsWith(k)) || (LISTED[k] ? listed(...LISTED[k]) : null);
@@ -52,13 +51,12 @@ export function level1(room, shops, seed) {
   const roll = find('honourroll');
   if (roll) shopBay(room, L1, [X(18.5), Y(38.5)], '+s', Y(44) - Y(33), X(18.5) + 44.6, roll, { seed: seed + 8, height: 3.8 });
 
-  // South-west pod (the wing): Blue Chip Cafe at the former Pie R Squared, open to the Upper Agora. While the venues are
-  // open the counter shift fits it out; otherwise the shop system seats its counter.
+  // South-west pod (the wing): Blue Chip Cafe at the former Pie R Squared, open to the Upper Agora.
   const [b0, b1, c0, c1] = BLUE_CHIP;
   wall(room, L1, b0, c0, b1, c0, { color: C.wall });
   wall(room, L1, b1, c0, b1, c1, { color: C.wall });
   wall(room, L1, b1, c1, b0, c1, { color: C.wall });
-  const chip = !VENUES_OPEN && find('bluechipcafe');
+  const chip = find('bluechipcafe');
   if (chip) shopBay(room, L1, [b0, (c0 + c1) / 2], '-s', c1 - c0, 8, chip, { seed: seed + 9, height: 3.8, walls: false });
   else room.label(L1, BLUE_CHIP, 'Blue Chip Cafe');
   room.label(L1, [-31, 13, -8, -4.5], 'Upper Agora');

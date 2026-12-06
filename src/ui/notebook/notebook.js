@@ -8,7 +8,6 @@ import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
-import { VENUES_OPEN } from '../../activities/venues/venuedata.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { saves } from '../../net/saves.js';
 import { netWorth } from '../../net/worth.js';
@@ -31,7 +30,7 @@ const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'num
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
 const hand = (cls) => kitHand('nb-hand ' + cls);
-const acts = (S) => ACTIVITIES.filter((a) => (!a.interiors || VENUES_OPEN) && (!a.ballfight || BALLFIGHT_OPEN) && (!a.shown || (S && a.shown(S))));
+const acts = (S) => ACTIVITIES.filter((a) => (!a.ballfight || BALLFIGHT_OPEN) && (!a.shown || (S && a.shown(S))));
 
 function load() {
   const v = saves.get('handbook', null), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
@@ -98,8 +97,6 @@ export class Notebook {
       iron: read('ubcsim.stormiron') || {},
       team: read('ubcsim.stormteam') || {},
       trail6: read('ubcsim.trail6') || {},
-      dance: read('ubcsim.dance') || {},
-      bluechip: read('ubcsim.bluechip') || {},
       trials: read('ubcsim.trials') || {},
       lines: read('ubcsim.lines')?.found || [],
     };

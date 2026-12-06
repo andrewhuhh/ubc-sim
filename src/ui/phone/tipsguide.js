@@ -150,7 +150,7 @@ const groups = [
     ],
   },
   {
-    title: 'Work & study', sample: 'Farm, café & study sessions', icon: 'study', color: 'amber',
+    title: 'Work & study', sample: 'Farm & study sessions', icon: 'study', color: 'amber',
     topics: [
       ['study', 'Finish a study session', 'book', 'Study timer', '04:59',
         'Pick a duration in Study and start the timer. Other activities lock until it ends.',
@@ -158,17 +158,11 @@ const groups = [
       ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed > Tend > Harvest',
         'Aim at a cabinet drawer to take a seed. Hold a packet, find open ground at the farm and use {plant}.',
         'Tend and harvest with {interact}, then fill the market board\u2019s orders for a bonus.'],
-      ['bluechip', 'Work a café shift', 'cookie', 'Blue Chip Cookies', 'Order · Choc chip',
-        'Read the customer’s order at the Blue Chip counter.',
-        TOUCH ? 'Tap the matching menu item before the customer leaves. Faster service earns bigger tips.' : 'Use the item’s key on the menu, such as {weapon1} for Choc chip. Faster service earns bigger tips.'],
     ],
   },
   {
-    title: 'At the clubs', sample: 'Targets, paint & the dance floor', icon: 'archery', color: 'fern',
+    title: 'At the clubs', sample: 'Targets & paint', icon: 'archery', color: 'fern',
     topics: [
-      ['dance', 'Follow the beat', 'dance', 'Cha-cha', 'Step on the line',
-        TOUCH ? 'Watch the arrows travel along the four tracks. Tap the matching step as it reaches the line.' : 'As each arrow reaches the line, hit its movement key: {forward} {back} {left} {right}.',
-        'Time each step to build a combo. Use {interact} to stop.'],
       ['archery', 'Draw and loose an arrow', 'archery', 'UBC Archers', 'Draw',
         TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
         'Release to loose the arrow. A full draw flies flatter than a short one.'],
@@ -273,7 +267,6 @@ function scene(group, [id, , art, label, readout]) {
   let widget = '<b>' + read + '</b>';
   if (['cast', 'archery', 'swim', 'cairn'].includes(id)) widget += '<i class="tg-meter"><i></i></i>';
   if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + read + '</b>';
-  if (id === 'dance') widget += '<span class="tg-beat"><i>' + icon('arrow-left', 'sm') + '</i></span>';
   if (id === 'drone') widget += '<i class="tg-shutter"></i>';
   const picture = model ? '<svg class="tg-model" viewBox="0 0 320 108" preserveAspectRatio="xMidYMid slice">' + model + '</svg>' : '<span class="tg-art">' + illustration(art) + '</span>';
   return '<figure class="tg-scene tg-' + group.color + '" data-scene="' + id + '" aria-hidden="true"><span class="tg-viewfinder"></span>' + picture + '<div class="tg-hud"><small>' + label + '</small>' + widget + '</div></figure>';
