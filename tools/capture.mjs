@@ -1,0 +1,69 @@
+// Isolated captures (docs/DEVELOPMENT.md, Testing): renders one UI component or model through tools/capture.html in
+// headless Chromium under software GL and writes a PNG, in seconds. Fails when the page requests the world build,
+// campus or district data, terrain or baked world tiles, so a capture can never turn into a full-map load.
+// node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--size 512] [--examples]
+//   target: ui=<name>[&arg=...] or model=<kind>:<id>, e.g. ui=inventory, model=piece:tidewater.hoodie.solid.kelp,
+//   model=item:catch:coho, model=prop:ubcsign. --examples captures the documented examples. Needs: npx playwright install chromium
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const EXAMPLES = ['ui=inventory', 'model=piece:tidewater.hoodie.solid.kelp', 'model=item:catch:coho', 'model=prop:ubcsign'];
+/** What a capture must never load: the world build and the entry point, campus/district data, terrain, baked world tiles. */
+export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|downtown|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
+
+const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
+const OUT = path.resolve(opt('out', path.join(ROOT, 'captures'))), SIZE = +opt('size', 512);
+const [VW, VH] = opt('viewport', '1280x800').split('x').map(Number);
+const targets = [...args.filter((a, i) => !a.startsWith('--') && !['--out', '--size', '--viewport'].includes(args[i - 1])), ...(args.includes('--examples') ? EXAMPLES : [])];
+if (!targets.length) {
+  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id> [...] [--out dir] [--viewport WxH] [--size px] [--examples]');
+  process.exit(2);
+}
+
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, url);
+  if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
+}).listen(0, '127.0.0.1');
+await new Promise((r) => server.once('listening', r));
+
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+fs.mkdirSync(OUT, { recursive: true });
+let failed = 0;
+try {
+  for (const target of targets) {
+    const t0 = Date.now(), name = target.replace(/^(ui|model)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const ctx = await browser.newContext({ viewport: { width: VW, height: VH } }), page = await ctx.newPage();
+    const loaded = [], errors = [];
+    page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto('http://127.0.0.1:' + server.address().port + '/tools/capture.html?size=' + SIZE + '&' + target);
+      await page.waitForFunction(() => window.capture, null, { timeout: 60000 });
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const result = await page.evaluate(() => window.capture);
+      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
+      if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
+      if (!result.ok) throw new Error(result.error);
+      const shot = target.startsWith('model=') ? page.locator('canvas.shot') : page;
+      await shot.screenshot({ path: path.join(OUT, name) });
+      console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
+    } catch (e) {
+      failed++;
+      console.error('capture: ' + target + ' failed: ' + e.message);
+    } finally {
+      await ctx.close();
+    }
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+process.exit(failed ? 1 : 0);

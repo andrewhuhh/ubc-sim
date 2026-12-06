@@ -80,6 +80,27 @@ Never hand-merge `campus.json`: regenerate it, run `node tools/data-check.mjs` a
 
 `build_terrain.py` reads the HRDEM 2 m DTM over HTTP range requests and needs `campus.json` for the coastline. It writes a 1025 × 1025 grid at 4.75 m over the map plus a 129 × 129 grid at 60.8 m out to about 3.9 km, as gzipped int16 centimetre deltas behind a JSON header. `src/world/terrain.js` loads it and exports `heightAt`, `normalAt`, `slopeAt` and `baseOf(building)`; land height is `WATER_LEVEL + elevation`.
 
+## Testing
+
+Don't load the full map to test or show a change (docs/CONSTITUTION.md, Testing standard). Capture the one thing you changed in isolation instead:
+
+```sh
+npx playwright install chromium          # once
+node tools/capture.mjs --examples        # the examples below, into captures/ (gitignored)
+node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --out /tmp/shots --viewport 390x844
+```
+
+`tools/capture.html` mounts one target on a blank page with the kit tokens and the game's stylesheets, importing only what that target needs; `tools/capture.mjs` serves the repo, loads it in headless Chromium under software GL and writes a PNG per target in a few seconds. A capture fails when the page requests the world build, `main.js`, campus, district or lot data, terrain or baked world tiles (`FORBIDDEN`), or throws while mounting. The page also opens from the Static server at `/tools/capture.html?ui=inventory`.
+
+| Target | Renders |
+| --- | --- |
+| `ui=inventory` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles |
+| `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
+| `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
+| `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
+
+Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL` or `PROPS` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.
+
 ## Deploying
 
 Every push to `main` deploys through Cloudflare Workers Builds, and every PR branch gets a preview (removed by `.github/workflows/preview-cleanup.yml`). `wrangler.jsonc` serves the repo root as static assets (`.assetsignore` leaves out tools, server code, `node_modules` and the README) and runs the Worker only for `/api/*`, so the game still loads when the API is down. Its build command runs, in order:
