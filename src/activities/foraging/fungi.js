@@ -20,6 +20,7 @@ const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const tmpNormal = new THREE.Vector3();
 const DRAW_RADIUS = 220;
 const BATCH_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true });
+BATCH_MATERIAL.userData.instanced = 'color';
 
 const BY_ID = Object.fromEntries(FUNGI.map((it) => [it.id, it]));
 
@@ -63,6 +64,7 @@ export class Fungi {
     this.ctx = ctx;
     this.group = new THREE.Group();
     this.group.name = 'fungi';
+    this.materials = [BATCH_MATERIAL];
     this.batches = new Map();
     this.drawnAt = null;
     ctx.scene.add(this.group);

@@ -323,26 +323,67 @@ export async function precompile(renderer, scene, camera, { shadows, target, tin
 
 /**
  * Draw everything once, every object visible and unculled, into `sceneTarget` with the preset's shadow state, so the
- * buffers and textures are uploaded before Play. Slices of up to SLICE_BYTES of geometry or SLICE_OBJECTS are drawn
- * one at a time (layer 31 picks them), BOOT_SLICE_MS of them a task, each task setting and restoring the whole
- * warm-up state itself.
+ * buffers and textures are uploaded and the driver has built each program's draw-time variant before Play (ANGLE on
+ * D3D11 builds those at the first draw, in the GPU process, after the link: an undrawn program stalls play there).
+ * Draws: every scene object not drawn by an earlier call, each uncolored InstancedMesh again with an instance color,
+ * each of `materials` on stand-ins as precompile places them, and each [object, material] of `pairs` on that object.
+ * Slices of up to SLICE_BYTES of geometry or SLICE_OBJECTS are drawn one at a time (layer 31 picks them) through a
+ * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
+ * task setting and restoring the whole warm-up state itself.
  */
 const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
-async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
-  const stand = STAND(), slices = [[]], bit = 1 << WARM_LAYER;
-  let bytes = 0;
-  scene.traverse((o) => {
-    if (!DRAWN(o) || !o.layers.test(camera.layers)) return;
-    let b = 0;
-    for (const a of Object.values(o.geometry?.attributes ?? {})) b += a.array?.byteLength ?? 0;
-    b += o.geometry?.index?.array.byteLength ?? 0;
-    if (slices.at(-1).length >= SLICE_OBJECTS || (bytes + b > SLICE_BYTES && slices.at(-1).length)) {
-      slices.push([]);
-      bytes = 0;
+const DREW = new WeakSet(), TINTED = new WeakSet();
+async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
+  const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
+  const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+  const drawable = (m) => {
+    const u = renderer.properties.get(m).uniforms;
+    return !!u && Object.values(u).every((x) => x?.value !== undefined);
+  };
+  for (const m of materials) {
+    const only = m.userData.instanced;
+    if (!drawable(m)) continue;
+    if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial) {
+      extra.add(m.isSpriteMaterial ? new THREE.Sprite(m) : m.isPointsMaterial ? new THREE.Points(stand, m) : new THREE.LineSegments(stand, m));
+      continue;
     }
-    slices.at(-1).push(o);
-    bytes += b;
+    for (const tint of [false, true]) {
+      if (only === 'color' && !tint) continue;
+      const one = new THREE.InstancedMesh(stand, m, 1);
+      if (tint) one.instanceColor = colors;
+      extra.add(one);
+    }
+    if (!only) extra.add(new THREE.Mesh(stand, m));
+  }
+  extra.visible = false;
+  scene.add(extra);
+  const fill = (list, kind) => {
+    let bytes = 0, cur = null;
+    for (const o of list) {
+      let b = 0;
+      for (const a of Object.values(o.geometry?.attributes ?? {})) b += a.array?.byteLength ?? 0;
+      b += o.geometry?.index?.array.byteLength ?? 0;
+      if (!cur || cur.objects.length >= SLICE_OBJECTS || (bytes + b > SLICE_BYTES && cur.objects.length)) {
+        slices.push((cur = { kind, objects: [] }));
+        bytes = 0;
+      }
+      cur.objects.push(o);
+      bytes += b;
+    }
+  };
+  const plain = [], tinted = [];
+  scene.traverse((o) => {
+    if (!DRAWN(o) || !o.layers.test(camera.layers) || DREW.has(o)) return;
+    if (o.parent !== extra) DREW.add(o);
+    plain.push(o);
+    if (o.isInstancedMesh && !o.instanceColor && o.parent !== extra && !TINTED.has(o)) {
+      TINTED.add(o);
+      tinted.push(o);
+    }
   });
+  fill(plain, 'plain');
+  fill(tinted, 'tint');
+  for (const pair of typeof pairs === 'function' ? pairs() : pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
     if (sceneTarget) {
       sceneTarget.scissor.copy(v);
@@ -350,6 +391,29 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
     } else {
       renderer.setScissor(v);
       renderer.setScissorTest(on);
+    }
+  };
+  const draw = (slice) => {
+    const kept = slice.objects.map((o) => [o, o.material, o.count, o.instanceColor]);
+    for (const o of slice.objects) {
+      o.layers.mask = bit;
+      if (slice.kind === 'tint') {
+        o.count = Math.min(o.count, 1);
+        o.instanceColor = colors;
+      } else if (slice.kind === 'pair') o.material = slice.material;
+    }
+    try {
+      renderer.render(scene, camera);
+    } catch (e) {
+      console.warn('[warm] a warm-up draw failed (' + slice.kind + '): ' + e.message);
+    }
+    for (const [o, material, count, color] of kept) {
+      o.layers.mask = 0;
+      o.material = material;
+      if (slice.kind === 'tint') {
+        o.count = count;
+        o.instanceColor = color;
+      }
     }
   };
   for (let k = 0; k < slices.length;) {
@@ -372,11 +436,8 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
     renderer.shadowMap.enabled = shadows;
     setClip(new THREE.Vector4(0, 0, 1, 1), true);
     renderer.setRenderTarget(sceneTarget);
-    do {
-      for (const o of slices[k]) o.layers.mask = bit;
-      renderer.render(scene, camera);
-      for (const o of slices[k]) o.layers.mask = 0;
-    } while (++k < slices.length && performance.now() < end);
+    do draw(slices[k]);
+    while (++k < slices.length && performance.now() < end);
     setClip(scissor, test);
     renderer.setRenderTarget(prev);
     renderer.shadowMap.enabled = shadowsWere;
@@ -390,7 +451,23 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
     for (const [o, g] of empty) o.geometry = g;
     if (k < slices.length) await nextTask();
   }
+  scene.remove(extra);
   stand.dispose();
+  pin(renderer);
+}
+
+/**
+ * Keep every program built so far for the rest of the session: three.js deletes a program when the last material
+ * using it is disposed, and the next object to need it (a fungi batch regrown, a peer fading in again) compiles it
+ * again in play.
+ */
+const PINNED = new WeakSet();
+function pin(renderer) {
+  for (const p of renderer.info.programs) {
+    if (PINNED.has(p)) continue;
+    PINNED.add(p);
+    p.usedTimes++;
+  }
 }
 
 /**
@@ -401,7 +478,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
  * compile queue drains (Safari), so play doesn't compile. The other shadow state's variants (about 260 programs at
  * low) are left for when the Shadows setting changes.
  */
-export function warmUp(renderer, scene, camera, { shadows, materials = [], screen = null, sceneTarget = null }) {
+export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
   const jobs = [
     precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials })
       .then(() => precompile(renderer, scene, camera, { shadows, target: sceneTarget, tint: true, materials })),
@@ -416,5 +493,11 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], scree
     renderer.toneMapping = tone;
     renderer.setRenderTarget(target);
   }
-  return Promise.all(jobs).then(() => drawAll(renderer, scene, camera, { shadows, sceneTarget }));
+  return Promise.all(jobs).then(() => drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs }));
 }
+
+/**
+ * The warm-up for what joined the scene after warmUp's draw and before Play (paint tiles that landed late, the shore
+ * dressing): draws, and so compiles, only the objects warmUp hasn't drawn. Await it before unlocking play.
+ */
+export const warmLate = (renderer, scene, camera, { shadows, sceneTarget = null }) => drawAll(renderer, scene, camera, { shadows, sceneTarget });

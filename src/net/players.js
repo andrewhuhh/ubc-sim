@@ -4,6 +4,7 @@ import { unpackTumble, wrap } from '../player/tumble.js';
 import { HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam } from '../player/flashlight.js';
+import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
 
 const MAX_RENDERED = 8;
@@ -109,6 +110,13 @@ export class RemotePlayers {
   clearBubbles() {
     for (const b of this.said.values()) b.el.remove();
     this.said.clear();
+  }
+
+  /** [mesh, material] for the warm-up: a peer fading in or out (avatar.fade) draws transparent, its own program. */
+  fadePairs(avatar) {
+    if (!avatar.mesh) return [];
+    this.fadeMat ??= Object.assign(avatarMaterial(avatar.paintUniforms), { transparent: true, opacity: 0.5 });
+    return [[avatar.mesh, this.fadeMat]];
   }
 
   entry(peer) {
