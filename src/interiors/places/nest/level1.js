@@ -16,7 +16,7 @@ const LISTED = {
 };
 const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** The south-west pod's bay: Blue Chip Cafe. */
+/** The south-west pod's bay: Blue Chip Cafe, where the Blue Chip counter shift runs (activities/venues/venuedata.js BLUECHIP). */
 export const BLUE_CHIP = [26.5, 42.1, 2, 20];
 
 export function level1(room, shops, seed) {
@@ -57,7 +57,7 @@ export function level1(room, shops, seed) {
   wall(room, L1, b1, c0, b1, c1, { color: C.wall });
   wall(room, L1, b1, c1, b0, c1, { color: C.wall });
   const chip = find('bluechipcafe');
-  if (chip) shopBay(room, L1, [b0, (c0 + c1) / 2], '-s', c1 - c0, 8, chip, { seed: seed + 9, height: 3.8, walls: false });
+  if (chip) shopBay(room, L1, [b0, (c0 + c1) / 2], '-s', c1 - c0, 8, chip, { seed: seed + 9, height: 3.8, walls: false, venue: 'bluechip' });
   else room.label(L1, BLUE_CHIP, 'Blue Chip Cafe');
   room.label(L1, [-31, 13, -8, -4.5], 'Upper Agora');
 

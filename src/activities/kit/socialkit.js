@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { makeBodies } from '../../npc/npcbody.js';
-import { at } from '../../landmarks/landmarks.js';
-import { colliders, ARCH } from '../../world/colliders.js';
 import { merge, canvasTex } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { bystander, flinchPose, registerBystanders } from '../../npc/bystander.js';
@@ -15,6 +13,8 @@ const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#d8c08a', '#7a2f1d'];
 const proj = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+/** Interiors events (not network messages). */
+const [OPEN, CLOSE] = ['open', 'close'];
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export function npcLook(seed, o = {}) {
@@ -29,30 +29,67 @@ export const gameHour = () => gameNow().hour;
 export const keyChip = (id, label) => '<span class="vk-key" data-touch="' + K.code(id) + '" data-label="' + esc(label) + '">' + K.hint(id) + '<i>' + esc(label) + '</i></span>';
 
 export class Site {
-  /** origin [s, t, turn]: the venue's own frame inside the interior's, so a venue laid out in one place can sit in another. */
-  constructor(ctx, match, f, origin = null) {
-    const it = ctx.interiors.find(match);
+  /**
+   * A venue's place in an interior: the interior's frame, and the spots its layout tags with the venue's id
+   * (`room.spot('venue', s, t, level, { tag: { venue: id, role } })`), bound while that interior is open. The venue's
+   * cast stands in the interior's own frame (s, t) on its level, so nothing about the room is laid out here.
+   */
+  constructor(ctx, match, id) {
     this.ctx = ctx;
-    this.it = it;
-    this.f = f;
-    this.o = it.frame;
-    if (origin) {
-      const [x, z] = at(it.frame, origin[0], origin[1]);
-      this.o = { ...it.frame, x, z, a: it.frame.a + origin[2] };
-    }
+    this.id = id;
+    this.it = ctx.interiors?.find(match) ?? null;
+    this.o = this.it?.frame ?? { x: 0, z: 0, a: 0 };
     this.ux = Math.cos(this.o.a);
     this.uz = Math.sin(this.o.a);
-    this.y = it.y + (it.levels[f] ?? 0);
+    this.y = 0;
+    this.spots = null;
     this.group = new THREE.Group();
-    this.group.position.set(this.o.x, this.y, this.o.z);
+    this.group.position.set(this.o.x, 0, this.o.z);
     this.group.rotation.y = -this.o.a;
     this.group.visible = false;
     ctx.scene.add(this.group);
+    if (!this.it) return;
+    ctx.interiors.on(OPEN, (e, st) => {
+      if (e !== this.it) return;
+      const mine = (st.spots || []).filter((sp) => sp.tag?.venue === id);
+      this.spots = mine.length ? mine : null;
+      this.y = mine[0]?.y ?? 0;
+      this.group.position.y = this.y;
+      this.group.updateMatrixWorld(true);
+      this.onBind?.();
+    });
+    ctx.interiors.on(CLOSE, (e) => {
+      if (e !== this.it) return;
+      this.spots = null;
+      this.group.visible = false;
+    });
+  }
+
+  get ready() {
+    return !!this.spots;
+  }
+
+  /** The first spot with this role, or every one with all. */
+  spot(role) {
+    return this.spots?.find((sp) => sp.tag.role === role) ?? null;
+  }
+
+  all(role) {
+    return this.spots?.filter((sp) => sp.tag.role === role) ?? [];
+  }
+
+  /** A spot's heading in the interior's frame (a cast member's yaw), and its unit direction in (s, t). */
+  yaw(sp) {
+    return sp.heading + this.o.a;
+  }
+
+  dir(sp) {
+    const y = this.yaw(sp);
+    return [Math.sin(y), Math.cos(y)];
   }
 
   pt(s, t, y = 0) {
-    const [x, z] = at(this.o, s, t);
-    return new THREE.Vector3(x, this.y + y, z);
+    return new THREE.Vector3(this.o.x + this.ux * s - this.uz * t, this.y + y, this.o.z + this.uz * s + this.ux * t);
   }
 
   local(p) {
@@ -60,25 +97,23 @@ export class Site {
     return [dx * this.ux + dz * this.uz, -dx * this.uz + dz * this.ux];
   }
 
-  heading(ds, dt) {
-    return Math.atan2(this.ux * ds - this.uz * dt, this.uz * ds + this.ux * dt);
-  }
-
   get here() {
     const P = this.ctx.player.pos;
-    return this.ctx.interiors.inside === this.it && Math.abs(P.y - this.y) < 1.6;
+    return !!this.spots && this.ctx.interiors.inside === this.it && Math.abs(P.y - this.y) < 1.6;
   }
 
-  within(r, s0, s1, t0, t1) {
+  /** Whether the player is on this level within r of a spot. */
+  near(sp, r) {
+    if (!sp || !this.here) return false;
+    const P = this.ctx.player.pos;
+    return Math.hypot(P.x - sp.x, P.z - sp.z) < r;
+  }
+
+  /** Whether the player is in rect [s0, s1, t0, t1] of the interior's frame on this level. */
+  within([s0, s1, t0, t1]) {
     if (!this.here) return false;
     const [s, t] = this.local(this.ctx.player.pos);
-    return s > s0 - r && s < s1 + r && t > t0 - r && t < t1 + r;
-  }
-
-  solid(s, t, ds, dt, h, rot = 0) {
-    const p = this.pt(s, t);
-    const c = Math.cos(rot), n = Math.sin(rot);
-    colliders.obb(p.x, p.z, this.ux * c - this.uz * n, this.uz * c + this.ux * n, ds / 2, dt / 2, this.y - 0.1, this.y + h, ARCH);
+    return s > s0 && s < s1 && t > t0 && t < t1;
   }
 
   mesh(parts, mat) {
@@ -95,7 +130,7 @@ export class Site {
   }
 
   show() {
-    this.group.visible = this.ctx.interiors.inside === this.it;
+    this.group.visible = !!this.spots && this.ctx.interiors.inside === this.it;
     return this.group.visible;
   }
 }

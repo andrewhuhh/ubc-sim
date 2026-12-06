@@ -853,6 +853,18 @@ body.ui-off .venue-tags { display: none !important; }
 .cc-best { margin-top: calc(var(--ui-s1) + var(--ui-s0)); font-weight: 700; color: var(--ui-text-2); }
 .cc-best.new { color: var(--ui-gold-ink); }
 .cc-foot { margin-top: var(--ui-s1); font-size: var(--ui-t-xs); color: var(--ui-text-2); }
+.vk-row { display: flex; gap: var(--ui-s1); margin: calc(var(--ui-s1) + var(--ui-s0)) 0; }
+.vk-key { flex: 1; display: flex; align-items: center; gap: var(--ui-s1); min-width: 0; padding: var(--ui-s1); border: var(--ui-bw-hair) solid var(--ui-line); border-radius: var(--ui-r-sm); background: var(--ui-raised); color: var(--ui-text-strong); font-size: var(--ui-t-xs); font-weight: 700; }
+.vk-key i { overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.bc-ticket li.done span { color: var(--ui-text-2); text-decoration: line-through; }
+.bc-ticket li.done b { color: var(--ui-green-ink); }
+.bc-rush { font-style: normal; color: var(--ui-gold-ink); }
+.dz { display: grid; gap: var(--ui-s0); margin: var(--ui-s1) 0 calc(var(--ui-s1) + var(--ui-s0)); }
+.dz-lane { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: var(--ui-s1); }
+.dz-lane .vk-key { padding: var(--ui-s0) var(--ui-s1); }
+.dz-track { position: relative; height: 22px; overflow: hidden; border-radius: var(--ui-r-sm); background: var(--ui-line-soft); }
+.dz-track::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--hit); border-left: 2px solid var(--ui-gold); }
+.dz-track i { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--ui-gold-ink); line-height: 0; }
 .fc-note { margin: var(--ui-s0) 0; font-size: var(--ui-t-sm); line-height: 1.4; color: var(--ui-text-2); }
 #table-rail { position: absolute; left: 50%; bottom: var(--ui-s3); top: auto; z-index: var(--ui-z-hud-over); width: min(840px, calc(100vw - var(--ui-s4))); transform: translateX(-50%); pointer-events: auto; animation: tr-rise var(--ui-dur-4) var(--ui-ease-spring); }
 @keyframes tr-rise { from { opacity: 0; transform: translate(-50%, 40px); } }

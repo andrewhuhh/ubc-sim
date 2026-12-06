@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { L2, L3, L4, C, X, Y, UP, enclose, onShell, guard, sign, wall } from './plan.js';
+import { face } from '../../kits/shopbay.js';
 
 // Levels 2-4 from the permit plans A202-A204, checked against the AMS building directory (2022), the AMS room-booking
 // pages and the 2025 Clubs Fair map. The upper floors overhang Level 1 (the OSM part landmarks/nest.js joins as wings):
@@ -79,6 +80,46 @@ function foyer(room) {
   }
 }
 
+/**
+ * The UBC Dance Club's Latin night in the Great Hall (activities/venues/venuedata.js DANCE; the club holds its socials in
+ * the Nest, the Great Hall among them). Its set-up is inferred: rolling mirrors against the north wall between its two
+ * doors, speakers on stands, a sign-up table by the south glass and gold tape marks on the floor. The class faces the
+ * mirrors; the spots tell the venue where everyone stands.
+ */
+function danceClass(room) {
+  const y = room.ly(L2), v = (role, s, t, ds, dt, o = {}) => room.spot('venue', s, t, L2, { heading: face(room, ds, dt), tag: { venue: 'dance', role, ...o } });
+  const wallS = HALL[0], mid = -18.25;
+  for (let t = -24.6; t < -11.4; t += 1.3) {
+    room.box(wallS + 0.32, t, y + 0.12, 0.08, 2.1, 1.22, '#5d636b', { solid: true });
+    room.box(wallS + 0.37, t, y + 0.2, 0.02, 1.94, 1.1, '#bcd3df');
+    for (const dt of [-0.45, 0.45]) room.box(wallS + 0.32, t + dt, y, 0.3, 0.12, 0.08, '#2a2e34', { solid: false });
+  }
+  for (const t of [-26.3, -10.3]) {
+    room.cyl(wallS + 0.9, t, y, 0.03, 1.25, '#2a2e34');
+    room.box(wallS + 0.9, t, y + 1.25, 0.42, 0.72, 0.45, '#18191d', { solid: false });
+    room.solid(wallS + 0.9, t, y, y + 1.97, 0.5, 0.5);
+  }
+  const mark = (s, t, k = 0.8) => {
+    for (const r of [Math.PI / 4, -Math.PI / 4]) room.box(s, t, y + 0.022, k, 0.004, 0.08, C.mustard, { rot: r, solid: false });
+  };
+  v('coach', wallS + 4, mid, 1, 0);
+  const floor = [wallS + 10.5, mid];
+  mark(...floor, 0.9);
+  v('floor', ...floor, -1, 0);
+  for (const [s, ts] of [[wallS + 7.5, [-23, -20.5, -16, -13.5]], [floor[0], [-22.25, -14.25]], [wallS + 13.5, [-20.5, -16]]]) {
+    for (const t of ts) {
+      mark(s, t, 0.5);
+      v('dancer', s, t, -1, 0);
+    }
+  }
+  room.box(56, -28.4, y, 1.8, 0.76, 0.75, '#1f2a44', { solid: true });
+  room.box(56, -28.01, y + 0.2, 1.7, 0.4, 0.02, '#f2a900', { solid: false });
+  room.box(55.6, -28.45, y + 0.76, 0.26, 0.015, 0.34, '#fbf7ee', { solid: false });
+  v('desk', 56, -29.3, 0, 1);
+  v('sign', wallS + 0.3, mid, 1, 0, { y: 3.4 });
+  v('area', wallS + 12, mid, 1, 0, { rect: [wallS, 60, HALL[2], HALL[3]] });
+}
+
 function level2(room) {
   // North: the Ubyssey (2208) in the north-east bump, the Aviary climbing wall (2206) on the north wall, the north core.
   enclose(room, L2, [UP.n, X(23), UP.ne, Y(15)], [[-40, Y(15), 1.6]], { color: C.white });
@@ -114,6 +155,7 @@ function level2(room) {
   room.label(L2, [X(91.5), 73, h3, 1], 'Great Hall foyer');
   tables(room, L2, [[50, -3.5], [56, -4.5], [62, -5.2]], C.charcoal);
   foyer(room);
+  danceClass(room);
 
   // North-west: bookable rooms 2131-2132, the Hatch Art Gallery (2126) and the Resource Groups' offices.
   row(room, L2, [[UP.n, X(15) - 4.4, '2132'], [X(15) - 4.4, X(15), '2131']], Y(31), Y(42), Y(31));

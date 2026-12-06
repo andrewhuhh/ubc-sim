@@ -177,6 +177,28 @@ const UI = {
     c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
+  /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
+   * a two-item order made, or 'dance', the cha-cha lanes mid-routine. No interior stands behind it; shoot it with a small
+   * viewport (--viewport 420x300). */
+  async venue(arg = 'bluechip') {
+    localStorage.clear();
+    const [{ VENUES }, { venues }, { ClubUI }] = await Promise.all([import('../src/activities/venues/venuedata.js'), import('../src/activities/venues/venues.js'), import('../src/activities/kit/clubkit.js')]);
+    document.body.style.background = 'linear-gradient(#6f7c88,#c9c2b3)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud" style="position:fixed;inset:0"></div>');
+    const ui = new ClubUI(), V = VENUES.find((x) => x.id === arg);
+    const ctx = { scene: new THREE.Scene(), player: { pos: new THREE.Vector3() }, state: () => 'play', toast() {}, hour: () => 12 };
+    const v = venues(ctx, ui).find((x) => x.V === V);
+    if (V.kind === 'shift') {
+      v.shift = { left: 48, rush: true, tips: 185, pay: 150, served: 3, lost: 0, wrong: 0, streak: 3, tray: [V.menu[0].id] };
+      v.queue = [{ state: 'order', name: 'Maya', order: [V.menu[0].id, V.menu[2].id], patience: 9, max: 14 }, { state: 'wait' }, { state: 'wait' }];
+    } else {
+      const t = v.groove.now(), g = Math.floor(t / v.bar) - 2, notes = [];
+      for (let b = g; b < g + V.bars; b++) notes.push(...v.noteTimes(b).map((n) => ({ ...n, hit: n.t < t - 0.2 ? 'great' : null })));
+      v.run = { g, notes, score: 4150, combo: 11, maxCombo: 11, counts: { perfect: 6, great: 5, ok: 0, miss: 0 }, move: 'L', at: t, lat: 0, last: 'Great' };
+    }
+    ui.setHud(v.hud());
+    await frames(4);
+  },
   /** The ball fight's Halo around the charge ring: calm (a pip and a charge coming back), under fire (a pip just lost, four charges reloading, the ring at 62%), rested (full and idle), a KO, and a basket made. */
   async halo() {
     const [{ ChargeRing }, { FightHud }] = await Promise.all([import('../src/activities/sports/chargering.js'), import('../src/activities/ballfight/fighthud.js')]);
@@ -791,6 +813,22 @@ const PLACES = {
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
 };
 
+/**
+ * &venues=1 on an interior target: the venues (activities/venues) bound to the layout's spots as an open interior binds
+ * them, their cast stood on its marks and run for ten seconds (a counter's first customers walk in).
+ */
+async function standVenues(room, scene, camera) {
+  const [{ VENUES }, { venues }, { ClubUI }] = await Promise.all([import('../src/activities/venues/venuedata.js'), import('../src/activities/venues/venues.js'), import('../src/activities/kit/clubkit.js')]);
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud" hidden></div>');
+  const it = { frame: { x: 0, z: 0, a: 0 } }, opened = [];
+  const ctx = { scene, camera, interiors: { find: () => it, on: (k, fn) => k === 'open' && opened.push(fn), inside: it }, player: { pos: new THREE.Vector3(1e4, 0, 1e4) }, state: () => 'play', toast() {}, hour: () => 10 };
+  const list = venues(ctx, new ClubUI()).filter((v) => room.spots.some((sp) => sp.tag?.venue === v.V.id));
+  const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
+  for (const fn of opened) fn(it, { spots });
+  for (let k = 0; k < 40; k++) for (const v of list) v.update(0.25);
+  if (!list.length) throw new Error('no venue spots in this layout (' + VENUES.map((v) => v.id).join(', ') + ')');
+}
+
 async function interior(spec) {
   const [id, view = 'plan:0'] = spec.split('@'), P = PLACES[id];
   if (!P) throw new Error('interiors: ' + Object.keys(PLACES).join(', '));
@@ -861,6 +899,7 @@ async function interior(spec) {
       cam.lookAt(cs, room.ly(level), ct);
     }
   }
+  if (q.has('venues')) await standVenues(room, scene, cam);
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');

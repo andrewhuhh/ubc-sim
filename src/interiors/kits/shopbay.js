@@ -13,9 +13,10 @@ export function face(room, ds, dt) {
 /**
  * A shop counter seated as the shop system fits a storefront unit (shopfit.js): the unit's template room in its brand's
  * colours, with an open front (no glazing) under a fascia in the brand colour, like the Life Building's food bays.
- * front: [s, t] of the front's centre, out: the outward normal along s or t ('+s', '-s', '+t', '-t').
+ * front: [s, t] of the front's centre, out: the outward normal along s or t ('+s', '-s', '+t', '-t'). venue: a venue's id
+ * (activities/venues/venuedata.js) whose spots the fit-out marks ('venue' spots tagged { venue, role }).
  */
-export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 3.6, walls = true } = {}) {
+export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 3.6, walls = true, venue = null } = {}) {
   const ax = out[1] === 's', sg = out[0] === '+' ? 1 : -1;
   const ns = ax ? sg : 0, nt = ax ? 0 : sg, us = ax ? 0 : sg, ut = ax ? -sg : 0, y0 = room.ly(level);
   const rot = Math.atan2(-ut, us);
@@ -37,9 +38,10 @@ export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 
       const [s, t] = at(a, d);
       if (kind === 'counter') room.spot('counter', s, t, level, { heading: out0, tag: staff });
       else if (kind === 'queue' || kind === 'seat') room.spot(kind, s, t, level, { heading: out0 + (o.heading ?? 0) });
+      if (venue && o.role) room.spot('venue', s, t, level, { heading: out0 + (o.heading ?? 0), tag: { venue, role: o.role, y: o.y } });
     },
   };
-  const unit = { W, D, H: height, door: 0, room: TEMPLATES[it.kind.template].room, template: it.kind.template, look: { ...it.look, tier3: it.kind.tier === 3 }, brand: it.kind.brand, seed };
+  const unit = { W, D, H: height, door: 0, room: TEMPLATES[it.kind.template].room, template: it.kind.template, look: { ...it.look, tier3: it.kind.tier === 3 }, brand: it.kind.brand, seed, venue };
   const { floor, side, back } = wallsOf(unit);
   box(0, D / 2, 0.005, W, 0.02, D, floor);
   if (walls) {

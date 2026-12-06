@@ -6,6 +6,8 @@ import { ClubUI, ClubSound, isTyping, ground } from '../kit/clubkit.js';
 import { addEmitter } from '../../render/emitters.js';
 import { bindings as K } from '../../core/bindings.js';
 import { Festival } from '../venues/festival.js';
+import { venues } from '../venues/venues.js';
+import { VENUES_OPEN } from '../venues/venuedata.js';
 
 export class Clubs {
   constructor(ctx) {
@@ -19,6 +21,7 @@ export class Clubs {
     this.list.push(...recVenues(ctx, this.ui));
     this.festival = new Festival(ctx);
     this.list.push(this.festival);
+    if (VENUES_OPEN) this.list.push(...venues(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {
@@ -83,6 +86,10 @@ export class Clubs {
     this.heard.set(id, now);
     if (d.c === 'archery' && s <= 150) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' with ' + ARCHERY.name);
     else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
+    else if (s < 100000) {
+      const v = this.list.find((c) => c.V?.id === d.c);
+      if (v) this.ctx.chat?.system(v.heard(peer.name, s));
+    }
   }
 
   update(dt) {
