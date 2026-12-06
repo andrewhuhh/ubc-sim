@@ -63,26 +63,10 @@ export class GunSfx {
       this.noise(out, t + 0.012, { f: 3200, q: 6, gain: 0.07 * volume * hollow, dur: 0.06 });
     }
     const v = volume * (1 - 0.5 * hollow);
-    if (id === 'knife') {
-      this.noise(out, t, { f: 700 * j, f1: 3200, q: 1.2, gain: 0.16 * volume, dur: 0.17 });
-      return;
-    }
-    if (id === 'scatter') {
-      this.noise(out, t, { type: 'lowpass', f: 1300 * j, f1: 300, gain: 0.4 * v, dur: 0.16, rate: 0.7 });
-      this.tone(out, t, { f: 95 * j, f1: 34, gain: 0.42 * v, dur: 0.16 });
-      if (local) {
-        this.noise(out, t + 0.24, { f: 2600, q: 2, gain: 0.11 * v, dur: 0.03 });
-        this.noise(out, t + 0.37, { f: 1900, q: 2, gain: 0.13 * v, dur: 0.035 });
-      }
-    } else if (id === 'bow') {
+    if (id === 'bow') {
       this.tone(out, t, { type: 'triangle', f: 118 * j, f1: 92, gain: 0.3 * v * (0.5 + 0.5 * charge), dur: 0.16 });
       this.tone(out, t, { f: 236 * j, f1: 180, gain: 0.08 * v, dur: 0.1 });
       this.noise(out, t + 0.02, { f: 900, f1: 2600, q: 0.7, gain: 0.1 * v * charge, dur: 0.22 });
-    } else if (id === 'longshot') {
-      const c = 0.6 + 0.4 * charge;
-      this.noise(out, t, { type: 'highpass', f: 2500, gain: 0.2 * v * c, dur: 0.05 });
-      this.tone(out, t, { f: 150 * j, f1: 40, gain: 0.4 * v * c, dur: 0.12 });
-      this.noise(out, t + 0.01, { f: 4000, f1: 700, q: 1.5, gain: 0.15 * v * c, dur: 0.15 });
     } else {
       this.noise(out, t, { f: 1500 * j, q: 0.9, gain: 0.3 * v, dur: 0.07 });
       this.tone(out, t, { f: 125 * j, f1: 45, gain: 0.32 * v, dur: 0.08 });

@@ -1,6 +1,6 @@
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
-import { PAINTBALL_OPEN, POSTERS_OPEN } from '../../core/flags.js';
+import { BALLFIGHT_OPEN, POSTERS_OPEN } from '../../core/flags.js';
 import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
@@ -175,12 +175,9 @@ const groups = [
       ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',
         'Move close enough for your paint to reach the face you’re looking at.',
         'Hold fire and move around the cairn. Cover every face in red before Security arrives.'],
-      ['paintball', 'Play paintball', 'paintball', 'Paintball', 'Aim · Fire · Melee',
-        'Click to fire. Use the right mouse button or {aim} to aim, and {reload} to reload.',
-        'Switch with the wheel or 1 to 3. {melee} slashes with the karambit, {inspect} inspects.'],
-      ['paintballTouch', 'Play paintball on touch', 'paintball', 'Paintball', 'Scope · Fire · Switch',
-        'Hold the fire button and drag to aim.',
-        'Tap the scope to zoom, the arrows to switch, the knife to slash.'],
+      ['ballfight', 'Join a ball fight', 'paintball', 'Ball fight', 'Throw · Swing',
+        TOUCH ? 'In a fight zone, tap the fight button to join. Hold fire to wind up a throw.' : 'In a fight zone, press {fight} to join. Hold the left mouse button to wind up a throw.',
+        TOUCH ? 'Tap aim to swing at someone close. Three hits knock a player out.' : 'Right click swings at someone close. Three hits knock a player out.'],
     ],
   },
   {
@@ -237,7 +234,7 @@ function controls(text) {
   });
 }
 
-const indexable = ([id]) => (PAINTBALL_OPEN || !id.startsWith('paintball')) && (POSTERS_OPEN || id !== 'poster');
+const indexable = ([id]) => (BALLFIGHT_OPEN || id !== 'ballfight') && (POSTERS_OPEN || id !== 'poster');
 const number = (n) => String(n + 1).padStart(2, '0');
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
@@ -312,7 +309,7 @@ export function mountGuide(el, topic) {
     const row = group.topics.find(([id]) => id === topic);
     const [, title, , , , a, b] = row;
     el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
-      scene(group, row) + (!indexable(row) ? '<p>Free-play paintball is currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
+      scene(group, row) + (!indexable(row) ? '<p>Ball fights are currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
   }
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;

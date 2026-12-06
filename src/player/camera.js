@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { colliders, TOP } from '../world/colliders.js';
-import { ADS_ZOOM } from '../combat/paintball.js';
+import { ADS_ZOOM } from '../activities/clubs/clubgear.js';
 import { QUALITY } from '../core/quality.js';
 import { drift } from '../render/noise.js';
 import { LEVEL } from '../render/speedfx.js';
@@ -247,7 +247,7 @@ export class CameraRig {
   }
 
   update(dt) {
-    const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov, killcam } = this.ctx;
+    const { camera, cam, views, player: P, bike, avatar, interiors, clubGear, settings, baseFov, killcam } = this.ctx;
     if (killcam.active) {
       this.clip(false);
       killcam.aim(camera);
@@ -285,8 +285,8 @@ export class CameraRig {
     else this.follow(dt, headY + 0.12, shake * steady);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
-    const aiming = paintball.aiming;
-    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || paintball.firstPerson ? 'fp' : 'tp' + cam.view;
+    const aiming = clubGear.aiming;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode === 'char') cam.yaw = this.charYaw;
       if (mode === 'char') this.charYaw = cam.yaw;
@@ -301,7 +301,7 @@ export class CameraRig {
         this.curve = ads ? easeOut : easeInOut;
         this.orbit = mode === 'char' || this.mode === 'char';
       }
-      if (mode !== 'fp' && mode !== 'char' && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
+      if (mode !== 'fp' && mode !== 'char' && !clubGear.active && !this.ctx.fight?.active) cam.pitch = Math.max(-0.45, cam.pitch);
       this.mode = mode;
       this.arm = this.floor = this.ty = null;
     }
@@ -323,7 +323,7 @@ export class CameraRig {
     sh.t = Math.min(1, sh.t + dt / sh.dur);
     sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
 
-    cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+    cam.ads += ((clubGear.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
     const kick = this.kick * (1 - cam.ads);
     let fov = baseFov;
     if (mode === 'fp') {
@@ -336,7 +336,7 @@ export class CameraRig {
         this.goal.lerpVectors(this.eye, this.probe, b < 1 ? Math.max(0, b - 0.15) : 1);
       }
     } else {
-      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
+      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (clubGear.active || this.ctx.fight?.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
       if (mode === 'char') {
         const span = CHAR.height / (2 * CHAR.fill * (this.ctx.selfie().h || 1));
