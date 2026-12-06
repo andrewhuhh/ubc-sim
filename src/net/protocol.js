@@ -435,6 +435,14 @@ export function staffCan(role, perm, ms) {
 }
 
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+/**
+ * Why a player is reported (POST /api/report `reason`, its label in the report picker, the Discord alert and the Mod
+ * app), and the optional `note` of at most `noteMax` characters, required for `other`.
+ */
+export const REPORT = {
+  reasons: { harassment: 'Harassment/bullying', hate: 'Hate speech', sexual: 'Sexual content', spam: 'Spam', cheating: 'Cheating/exploits', name: 'Inappropriate name', other: 'Other' },
+  noteMax: 140,
+};
 
 /**
  * Chat limits on top of CHAT (server/region.js for room chat, server/chatguard.js for messages; net/chat.js mirrors the

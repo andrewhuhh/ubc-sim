@@ -36,7 +36,7 @@ async function account(name, role = null, overrides = {}) {
 }
 const act = (c, body) => c.call('POST', '/api/admin/bans', { body });
 const key = (method, path, body) => client(ORIGIN).call(method, '/api/admin/' + path, { body, headers: ADMIN });
-const report = (c, them, lines) => c.call('POST', '/api/report', { body: { code: them.code, lines } });
+const report = (c, them, lines, reason = 'harassment', note) => c.call('POST', '/api/report', { body: { code: them.code, reason, note, lines } });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -172,10 +172,11 @@ describe('mod panel routes', () => {
     const mod = await account('Queue Mod', 'mod');
     const a = await account('Reporter A'), b = await account('Reporter B'), bad = await account('Queue Troll');
     await report(a, bad, ['first line', 'second line']);
-    await report(b, bad, ['second line', 'third line']);
+    await report(b, bad, ['second line', 'third line'], 'spam', 'floods global chat');
     const q = (await mod.call('GET', '/api/admin/queue')).data;
     const row = q.players.find((x) => x.code === bad.code);
-    expect(row).toMatchObject({ name: 'Queue Troll', reports: 2, reporters: 2, muted: 0, banned: 0 });
+    expect(row).toMatchObject({ name: 'Queue Troll', reports: 2, reporters: 2, muted: 0, banned: 0, notes: ['floods global chat'] });
+    expect(row.reasons).toEqual(expect.arrayContaining([['harassment', 1], ['spam', 1]]));
     expect(row.lines).toEqual(['first line', 'second line', 'third line']);
     expect((await act(mod, { code: bad.code, action: 'timeout', ms: H })).status).toBe(201);
     expect((await mod.call('GET', '/api/admin/queue')).data.players.find((x) => x.code === bad.code).banned).toBeGreaterThan(Date.now());
@@ -219,14 +220,16 @@ describe('Discord alerts', () => {
     const a = await account('Alert A', null, { DISCORD_WEBHOOK_URL: HOOK }), b = await account('Alert B', null, { DISCORD_WEBHOOK_URL: HOOK });
     const bad = await account('Mouthy', null);
     await env.DB.prepare("UPDATE accounts SET email = 'secret-person@example.com' WHERE id = ?").bind(bad.id).run();
-    expect((await report(a, bad, ['hello', 'you fucking faggot'])).status).toBe(201);
-    expect((await report(b, bad, ['more abuse'])).status).toBe(201);
+    expect((await report(a, bad, ['hello', 'you fucking faggot'], 'harassment', 'he is a fucking creep @everyone ' + 'x'.repeat(200))).status).toBe(201);
+    expect((await report(b, bad, ['more abuse'], 'hate')).status).toBe(201);
     const reports = sent.filter((p) => p.content.startsWith('**Report**'));
     expect(reports).toHaveLength(1);
     const [p] = reports;
     expect(Object.keys(p).sort()).toEqual(['allowed_mentions', 'content', 'username']);
     expect(p.allowed_mentions).toEqual({ parse: [] });
     expect(p.content).toContain('Mouthy (' + bad.code + ')');
+    expect(p.content).toContain('· Harassment/bullying ·');
+    expect(p.content).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
     expect(p.content).not.toMatch(/faggot|fucking/i);
     expect(p.content).not.toContain('example.com');
     expect(p.content).not.toMatch(/fd00:|\d+\.\d+\.\d+\.\d+/);
@@ -237,6 +240,7 @@ describe('Discord alerts', () => {
     const after = sent.filter((x) => x.content.startsWith('**Report**'));
     expect(after).toHaveLength(2);
     expect(after[1].content).toContain('2 reports, 2 reporters');
+    expect(after[1].content).toMatch(/Hate speech, Harassment\/bullying|Harassment\/bullying, Hate speech/);
   });
 
   it('alerts staff bans and timeouts, autoban bans and reviews, and masks a slur name', async () => {
@@ -268,7 +272,7 @@ describe('Discord alerts', () => {
     const res = await worker.fetch(new Request(ORIGIN + '/api/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: SESSION_COOKIE + '=' + a.jar.token, 'CF-Connecting-IP': 'fd00::77' },
-      body: JSON.stringify({ code: bad.code, lines: ['x'] }),
+      body: JSON.stringify({ code: bad.code, reason: 'spam', lines: ['x'] }),
     }), { ...env, DISCORD_WEBHOOK_URL: HOOK }, { waitUntil: (p) => waits.push(p), passThroughOnException() {} });
     expect(res.status).toBe(201);
     expect(hung).toBe(1);

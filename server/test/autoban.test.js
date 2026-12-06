@@ -100,13 +100,13 @@ describe('autoban ladder', () => {
   it('never goes past a mute on reports alone, and counts each established reporter once', async () => {
     const a = await account('Ann');
     const fresh = await account('New', false);
-    await fresh.call('POST', '/api/report', { body: { code: a.code, lines: ['hey'] } });
-    await fresh.call('POST', '/api/report', { body: { code: a.code, lines: ['hey'] } });
+    await fresh.call('POST', '/api/report', { body: { code: a.code, reason: 'harassment', lines: ['hey'] } });
+    await fresh.call('POST', '/api/report', { body: { code: a.code, reason: 'harassment', lines: ['hey'] } });
     expect((await score(env, a.id)).reports).toBe(0);
     for (let i = 0; i < 12; i++) {
       const r = await account('R' + i);
-      expect((await r.call('POST', '/api/report', { body: { code: a.code, lines: ['hey'] } })).status).toBe(201);
-      if (i === 0) expect((await r.call('POST', '/api/report', { body: { code: a.code, lines: ['again'] } })).status).toBe(201);
+      expect((await r.call('POST', '/api/report', { body: { code: a.code, reason: 'harassment', lines: ['hey'] } })).status).toBe(201);
+      if (i === 0) expect((await r.call('POST', '/api/report', { body: { code: a.code, reason: 'harassment', lines: ['again'] } })).status).toBe(201);
     }
     expect((await score(env, a.id)).reports).toBe(12 * LADDER.reports.each);
     const steps = (await actions(a.id)).map((m) => m.action);

@@ -11,3 +11,5 @@
 .mp-acts { display: flex; flex-wrap: wrap; flex: none; gap: var(--ui-gap-xs); }
 .mp-item.stack .mp-acts { flex: auto; }
 .mp-pager { display: flex; align-items: center; justify-content: center; gap: var(--ui-gap); padding: var(--ui-inset-xs) 0 var(--ui-inset); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.mp-why { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
+.mp-notes { font-style: italic; }

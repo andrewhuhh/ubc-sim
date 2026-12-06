@@ -8,6 +8,7 @@
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
+import { REPORT } from '../src/net/protocol.js';
 
 const clip = (s) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -57,15 +58,25 @@ async function claim(env, key, ms, now) {
   return false;
 }
 
+/** "Harassment/bullying ×2, Spam": the reasons given, most given first. */
+function reasonCounts(reasons) {
+  const n = new Map();
+  for (const r of reasons) if (Object.hasOwn(REPORT.reasons, r ?? '')) n.set(r, (n.get(r) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(([r, c]) => safe(REPORT.reasons[r]) + (c > 1 ? ' ×' + c : '')).join(', ');
+}
+
 async function reportText(env, accountId, now) {
   const { results } = await env.DB.prepare("SELECT account_id, detail FROM anomalies WHERE kind = 'chat_report' AND closed_at IS NULL AND json_extract(detail, '$.about') = ? AND at > ? ORDER BY id DESC LIMIT 50")
     .bind(accountId, now - 86400e3).all();
   if (!results.length) return null;
-  let d = {};
-  try { d = JSON.parse(results[0].detail); } catch {}
+  const all = results.map((r) => { try { return JSON.parse(r.detail) || {}; } catch { return {}; } });
+  const d = all[0];
   const by = new Set(results.map((r) => r.account_id)).size;
+  const reasons = reasonCounts(all.map((x) => x.reason));
+  const note = all.find((x) => x.note)?.note;
   const line = Array.isArray(d.lines) && d.lines.length ? ' · "' + safe(d.lines[d.lines.length - 1]) + '"' : '';
-  return '**Report** ' + who(d) + ' · ' + results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)' + line;
+  return '**Report** ' + who(d) + ' · ' + results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)' +
+    (reasons ? ' · ' + reasons : '') + (note ? ' · note: "' + safe(note) + '"' : '') + line;
 }
 
 /** A new chat report about `accountId`: sent now, or summed into the next one when one went out within ALERTS.reportMs. */

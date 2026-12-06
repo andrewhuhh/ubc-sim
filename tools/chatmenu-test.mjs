@@ -1,7 +1,8 @@
 // Clicks every button of the chat-name menu (ui/chatmenu.js) in real browsers, Chromium and WebKit: WebKit doesn't focus
 // a button on click, the way Safari and iOS don't, so the chat input loses focus to nothing. The page runs the real
 // Chat (net/chat.js) and chatMenu with stand-ins for the network, social and the phone, and checks that Profile and
-// Message open the phone on that player, Add friend sends the request, Mute, Report and Block act, and staff's Mute,
+// Message open the phone on that player, Add friend sends the request, Report asks for a reason (and a note for Other)
+// before it sends, Mute and Block act, and staff's Mute,
 // Timeout and Ban open their lengths and confirm without the menu closing. With chat open and closed, by mouse and by
 // tap. Closing chat relocks the game's pointer unless the phone is up (lockIfFree in main.js), and a relock under the
 // click shuts the phone or swallows the click, so the page counts every relock with the phone down and fails on any.
@@ -28,7 +29,7 @@ const log = (window.calls = []);
 const on = {};
 const net = { on: (k, fn) => (on[k] = fn) };
 const safety = { muted: new Set(), reported: new Set(), onMute() {}, isMuted: (c) => safety.muted.has(c), hear() {}, show: (t) => t,
-  mute: (c) => { log.push(['mute', c]); safety.muted.add(c); }, report: async (c) => { log.push(['report', c]); safety.reported.add(c); return null; } };
+  mute: (c) => { log.push(['mute', c]); safety.muted.add(c); }, report: async (c, why) => { log.push(['report', c, why]); safety.reported.add(c); return null; } };
 let phoneUp = false;
 const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Me', onClose: () => { if (!phoneUp) log.push(['relock']); }, tips: null });
 const social = { code: 'MEMEME1', ready: true, rel: '', relation: () => social.rel, act: async (a, c) => { log.push([a, c]); if (a === 'add') social.rel = 'outgoing'; return null; } };
@@ -92,8 +93,21 @@ async function run(type, launcher, touch) {
     check(!(await calls()).some((c) => c[0] === 'relock') && (!chatOpen || (await page.evaluate(() => window.chat.isOpen))), where + 'a press in the menu keeps chat open');
     check((await calls()).some((c) => c[0] === 'add' && c[1] === 'LUCAS01') && (await menuOpen()) && (await button('add', 'Requested').count()) === 1, where + 'Add friend sends the request and shows Requested');
     await press(button('report'));
+    check((await menuOpen()) && (await page.locator('.chat-menu [data-reason]').count()) === 7, where + 'Report opens the reason picker and stays open');
+    await press(button('rsend'));
+    check(!(await calls()).some((c) => c[0] === 'report') && (await page.locator('.chat-menu .rp-hint').textContent()) === 'Pick a reason', where + 'Send without a reason asks for one');
+    await press(page.locator('.chat-menu [data-reason="other"]'));
+    await press(button('rsend'));
+    check(!(await calls()).some((c) => c[0] === 'report') && (await page.locator('.chat-menu .rp-hint').textContent()) === 'Add a note', where + 'Other without a note asks for one');
+    await press(button('rcancel'));
+    check((await menuOpen()) && (await button('report', 'Report').count()) === 1, where + 'Cancel goes back to the buttons');
+    await press(button('report'));
+    await press(page.locator('.chat-menu [data-reason="spam"]'));
+    await page.locator('.chat-menu .rp-note').fill('floods chat');
+    await press(button('rsend'));
     await page.waitForTimeout(50);
-    check((await calls()).some((c) => c[0] === 'report') && (await calls()).some((c) => c[0] === 'toast' && c[1] === 'Reported'), where + 'Report sends the report');
+    check((await calls()).some((c) => c[0] === 'report' && c[2]?.reason === 'spam' && c[2].note === 'floods chat') && (await calls()).some((c) => c[0] === 'toast' && c[1] === 'Reported'), where + 'a picked reason and note send the report');
+    check(!(await calls()).some((c) => c[0] === 'relock') && (!chatOpen || (await page.evaluate(() => window.chat.isOpen))) && (await button('report', 'Reported').count()) === 1, where + 'the picker keeps chat open and shows Reported');
     await press(button('mute'));
     check((await calls()).some((c) => c[0] === 'mute') && !(await menuOpen()), where + 'Mute mutes and closes');
     await open(null, chatOpen);

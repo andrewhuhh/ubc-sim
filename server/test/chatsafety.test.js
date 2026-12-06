@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { liftBan, muteAccount } from '../bans.js';
-import { SESSION_COOKIE, RT, CHAT, regionName, safeText } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, RT, CHAT, REPORT, regionName, safeText } from '../../src/net/protocol.js';
 import { hasSlur, maskProfanity, slurEvasion, hasLink, harass, harassEvasion } from '../../src/net/chatfilter.js';
 import { sillyLine, sillyLines, SILLY_WORDS } from '../../src/net/silly.js';
 import { nameVerdict } from '../../src/net/namefilter.js';
@@ -275,11 +275,11 @@ describe('reports', () => {
     await b.call('POST', '/api/messages', { body: { to: a.code, body: 'go away' } });
     await a.call('POST', '/api/messages', { body: { to: b.code, body: 'stop' } });
     const lines = Array.from({ length: 14 }, (_, i) => 'line ' + i);
-    const r = await a.call('POST', '/api/report', { body: { code: b.code, lines: [...lines, 'x'.repeat(400), 7] } });
+    const r = await a.call('POST', '/api/report', { body: { code: b.code, reason: 'harassment', lines: [...lines, 'x'.repeat(400), 7] } });
     expect(r.status).toBe(201);
     const row = await env.DB.prepare("SELECT * FROM anomalies WHERE account_id = ? AND kind = 'chat_report'").bind(a.id).first();
     const d = JSON.parse(row.detail);
-    expect(d).toMatchObject({ about: b.id, code: b.code, name: 'Bo' });
+    expect(d).toMatchObject({ about: b.id, code: b.code, name: 'Bo', reason: 'harassment', note: '' });
     expect(d.lines.length).toBe(CHAT.reportLines - 1);
     expect(d.lines.at(-1).length).toBe(CHAT.max);
     expect(d.dms).toEqual([{ from: 'reported', body: 'go away', at: expect.any(Number) }, { from: 'reporter', body: 'stop', at: expect.any(Number) }]);
@@ -287,12 +287,33 @@ describe('reports', () => {
 
   it('refuses yourself and unknown codes, and rate-limits per account', async () => {
     const a = await account('Ann'), b = await account('Bo');
-    expect((await a.call('POST', '/api/report', { body: { code: a.code } })).status).toBe(400);
-    expect((await a.call('POST', '/api/report', { body: { code: 'ZZZZZZZ' } })).status).toBe(404);
-    expect((await client(ORIGIN).call('POST', '/api/report', { body: { code: b.code } })).status).toBe(401);
-    for (let i = 0; i < CHAT.reportsPerHour; i++) expect((await a.call('POST', '/api/report', { body: { code: b.code, lines: [] } })).status).toBe(201);
-    const r = await a.call('POST', '/api/report', { body: { code: b.code } });
+    expect((await a.call('POST', '/api/report', { body: { code: a.code, reason: 'spam' } })).status).toBe(400);
+    expect((await a.call('POST', '/api/report', { body: { code: 'ZZZZZZZ', reason: 'spam' } })).status).toBe(404);
+    expect((await client(ORIGIN).call('POST', '/api/report', { body: { code: b.code, reason: 'spam' } })).status).toBe(401);
+    for (let i = 0; i < CHAT.reportsPerHour; i++) expect((await a.call('POST', '/api/report', { body: { code: b.code, reason: 'spam', lines: [] } })).status).toBe(201);
+    const r = await a.call('POST', '/api/report', { body: { code: b.code, reason: 'spam' } });
     expect(r.status).toBe(429);
     expect(r.data.error).toBe('rate_limited');
+  });
+
+  it('needs a reason, and a note for Other, and stores the note cleaned and masked', async () => {
+    const a = await account('Ann'), b = await account('Bo');
+    const send = (body) => a.call('POST', '/api/report', { body: { code: b.code, lines: ['hi'], ...body } });
+    for (const reason of [undefined, '', 'rude', 'toString', 7]) {
+      const r = await send({ reason });
+      expect(r.status).toBe(400);
+      expect(r.data.error).toBe('bad_reason');
+    }
+    for (const note of [undefined, '', '   ', '\u200b\u202e']) {
+      const r = await send({ reason: 'other', note });
+      expect(r.status).toBe(400);
+      expect(r.data.error).toBe('note_required');
+    }
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'chat_report'").bind(a.id).first('n')).toBe(0);
+    expect((await send({ reason: 'other', note: '  he\u202e is a   fucking bot\nfarming ' + 'z'.repeat(300) })).status).toBe(201);
+    const d = JSON.parse(await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'chat_report'").bind(a.id).first('detail'));
+    expect(d.reason).toBe('other');
+    expect([...d.note].length).toBeLessThanOrEqual(REPORT.noteMax);
+    expect(d.note).toMatch(/^he is a f\*+ bot farming z+$/);
   });
 });
