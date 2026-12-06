@@ -7,8 +7,7 @@ import { LL, L1, L2, L3, L4, C, X, Y, enclose, sign } from './plan.js';
 
 /** [rect, levels it stands on, lift doors [s, t, facing] or none, label]. */
 export const CORES = [
-  // The north core's Level 2 floor is the dance club's hall (venuedata DANCE), so it stands on the other floors.
-  { rect: [X(16), X(27), Y(15), Y(27)], levels: [LL, L1, L3, L4], lifts: [[X(18.5), '+t'], [X(21.3), '+t'], [X(24.1), '+t']], name: 'Elevators 2-4' },
+  { rect: [X(16), X(27), Y(15), Y(27)], levels: [LL, L1, L2, L3, L4], lifts: [[X(18.5), '+t'], [X(21.3), '+t'], [X(24.1), '+t']], name: 'Elevators 2-4' },
   { rect: [X(87), X(91.5), Y(28), Y(31.8)], levels: [LL, L1, L2, L3, L4], lifts: [[X(89.2), '+t']], name: 'Elevator 1' },
   { rect: [X(72.5), X(78), Y(15.5), Y(26.6)], levels: [LL, L1, L2, L3, L4], lifts: [], name: 'Exit stair 2' },
   { rect: [X(7.5), X(11), Y(47), Y(52)], levels: [LL, L1, L2, L3, L4], lifts: [], name: 'Exit stair 4' },
