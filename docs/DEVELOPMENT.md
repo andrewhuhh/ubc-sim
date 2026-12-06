@@ -95,7 +95,8 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | Target | Renders |
 | --- | --- |
 | `ui=inventory` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles |
-| `ui=phone[&arg=me\|other\|friends\|home]` | The real phone open on Near me with stand-in players (a busy room), or on your profile (`me`), a stranger's (`other`), Friends or the home screen |
+| `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
+| `ui=phone[&arg=me\|other\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), a stranger's (`other`), Friends or the home screen |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |

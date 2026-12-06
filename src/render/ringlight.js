@@ -1,4 +1,4 @@
-// A client-only ring light on the local avatar for the Look app. It adds no light to the scene and no program: the
+// A client-only ring light on the local avatar for the Closet app. It adds no light to the scene and no program: the
 // avatar's own material gets its own copies of paint's rim uniforms (uRim, uSkyTint), which feed the rim term every
 // paint material already has, and its colour uniform lifts the front. Off, the copies follow the shared values, so the
 // avatar draws as before. Peers never see it.

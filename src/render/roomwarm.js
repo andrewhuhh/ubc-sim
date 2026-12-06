@@ -1,4 +1,4 @@
-// Warms the dressing room (render/dressroom.js) while the game loads, so the first portrait in Near me and the first
+// Warms the dressing room (render/dressroom.js) while the game loads, so the first portrait in Nearby and the first
 // live thumbnail in the inventory or parcels don't stall a frame: the programs those shots draw with are compiled in
 // the background where the browser can, against the target the dressing room renders into. The warm-up objects are
 // never disposed, so their programs stay: a shot disposes its material afterwards, and three deletes a program with
