@@ -48,7 +48,7 @@ export class BallFight {
     this.sfx = new FightSfx(ctx.sound);
     this.world = new WorldTrace(ctx);
     this.splats = new Splats(ctx.scene);
-    this.ring = new ChargeRing(ctx.scene);
+    this.ring = new ChargeRing();
     this.charges = new Float64Array(FIGHT.charges);
     this.pips = FIGHT.pips;
     this.base = FIGHT.pips;
@@ -95,18 +95,23 @@ export class BallFight {
     const root = document.createElement('div');
     root.id = 'bf';
     root.hidden = true;
-    root.innerHTML = '<div class="bf-pips">' + '<i></i>'.repeat(FIGHT.pips) + '</div><div class="bf-charges">' + '<i></i>'.repeat(FIGHT.charges) + '</div><div class="bf-out" hidden></div>';
+    root.innerHTML = '<div class="bf-pips">' + '<i></i>'.repeat(FIGHT.pips) + '</div><div class="bf-charges">' + '<i></i>'.repeat(FIGHT.charges) + '</div>';
     const edge = document.createElement('div');
     edge.id = 'bf-edge';
     const cross = document.createElement('div');
     cross.id = 'bf-cross';
     cross.hidden = true;
+    const out = document.createElement('div');
+    out.id = 'bf-out';
+    out.className = 'ui-hudtext';
+    out.hidden = true;
+    out.innerHTML = '<span>Back to the fight</span><b></b>';
     const tags = document.createElement('div');
     tags.id = 'bf-tags';
     const hud = document.getElementById('hud');
-    hud.append(edge, cross, root);
+    hud.append(edge, cross, root, out);
     document.body.insertBefore(tags, hud);
-    this.el = { root, edge, cross, tags, pips: [...root.querySelector('.bf-pips').children], charges: [...root.querySelector('.bf-charges').children], out: root.querySelector('.bf-out'), pool: [] };
+    this.el = { root, edge, cross, tags, pips: [...root.querySelector('.bf-pips').children], charges: [...root.querySelector('.bf-charges').children], out, count: out.querySelector('b'), pool: [] };
     this.hudKey = '';
   }
 
@@ -506,14 +511,14 @@ export class BallFight {
         if (this.down || this.ctx.state() !== 'play') this.winding = false;
         else {
           this.wind += dt;
-          this.ring.show(this.hand(proj), 0.11, Math.min(1, this.wind / FIGHT.windup), null);
+          this.ring.show(Math.min(1, this.wind / FIGHT.windup), null);
         }
       }
       this.hold = this.ready() >= 0 && !this.down ? 1 : 0;
       this.ctx.avatar.rim(this.skin.rim, this.shield > this.time ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
       this.updateHud();
     }
-    this.ring.update(dt, this.camera);
+    this.ring.update(dt);
     this.updatePeers();
     if (!this.killcam?.active) this.balls.draw(alpha);
     this.splats.update(0.35 + 0.65 * light);
@@ -530,7 +535,12 @@ export class BallFight {
     this.el.charges.forEach((el, i) => el.classList.toggle('on', ch[i] === '1'));
     this.el.root.classList.toggle('shield', this.shield > this.time);
     this.el.out.hidden = !left;
-    if (left) this.el.out.textContent = 'Back to the fight ' + left;
+    if (this.el.count.textContent === String(left || '')) return;
+    this.el.count.textContent = left || '';
+    if (!left) return;
+    this.el.count.classList.remove('tick');
+    void this.el.count.offsetWidth;
+    this.el.count.classList.add('tick');
   }
 
   /** Fighters' rims and the pips over their heads, shown to anyone within their zone's radius plus FIGHT.labelReach. */

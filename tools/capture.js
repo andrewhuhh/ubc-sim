@@ -102,6 +102,33 @@ const UI = {
     await frames(4);
   },
   /** A course's starting grid (arg: course id, grandloop by default) from data alone: top-down, world x right and z down, for 1, 2, 6 and 12 entrants; the start line in white, the heading to the first checkpoint in gold, each slot as its racer's footprint. */
+  /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
+  async charge() {
+    const { ChargeRing } = await import('../src/activities/sports/chargering.js');
+    stage.style.cssText = 'display:flex;flex-wrap:wrap;width:720px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';
+    const cell = () => {
+      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
+      c.style.cssText = 'position:relative;width:180px;height:140px;transform:translateZ(0)';
+      stage.append(c);
+      return c;
+    };
+    const mark = { at: 0.62, tol: 0.06 };
+    for (const [fill, m, flash] of [[0.35, mark], [0.62, mark], [1, null], [1, null, true]]) {
+      const r = new ChargeRing(cell());
+      r.el.style.position = 'absolute';
+      r.show(fill, m);
+      r.update(0.016);
+      if (flash) {
+        r.flash(true);
+        r.update(0.016);
+      }
+    }
+    const c = cell();
+    c.style.width = '720px';
+    c.style.height = '200px';
+    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
+    await frames(4);
+  },
   async racegrid(arg) {
     const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
     const def = COURSES.find((c) => c.id === (arg || 'grandloop'));
