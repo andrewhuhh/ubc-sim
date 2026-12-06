@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
 import { Splats } from '../../render/decals.js';
 import { FOLIAGE } from '../../render/foliage.js';
-import { Balls, WorldTrace, GRAVITY } from '../../combat/ballistics.js';
+import { Balls, WorldTrace, GRAVITY, traceTarget } from '../../combat/ballistics.js';
 import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
@@ -222,7 +222,7 @@ export class BallFight {
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const chest = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z);
     const eye = camera.position.clone().addScaledVector(dir, Math.max(0, chest.clone().sub(camera.position).dot(dir)));
-    const hit = this.world.trace(eye, eye.clone().addScaledVector(dir, AIM));
+    const hit = this.aimed(eye, eye.clone().addScaledVector(dir, AIM));
     const aim = hit ? hit.point : eye.clone().addScaledVector(dir, AIM * (0.25 + 0.75 * k));
     const from = this.hand();
     const speed = throwSpeed(k), g = throwGravity(k);
@@ -442,15 +442,29 @@ export class BallFight {
     this.sfx.hit(this.skin.id, volume * Math.max(0.05, 1 - d / 60), Math.max(-1, Math.min(1, to.dot(right))));
   }
 
+  /** Where a to b first meets a fighter's body: the mesh, or failing that FIGHT.body m around them, so a ball that grazes counts. */
+  body(avatar, a, b) {
+    const near = traceTarget(a, b, { position: avatar.root.position, radius: FIGHT.body, height: FIGHT.height });
+    return near && (avatar.ray(a, b) || near);
+  }
+
+  /** What the crosshair is over, fighters in your zone included, so the ball from the hand converges on them and not on what stands behind. */
+  aimed(a, b) {
+    let best = this.world.trace(a, b);
+    for (const [id, f] of this.fighters) {
+      if (f.zone !== this.zone || f.down) continue;
+      const avatar = this.players?.avatarOf?.(id);
+      const h = avatar && this.body(avatar, a, b);
+      if (h && (!best || h.t < best.t)) best = h;
+    }
+    return best;
+  }
+
   /** A ball's path against the world and the fighters' bodies (a local ball skips the thrower and only meets fighters in its zone). */
   traceBall(ball, a, b) {
     let best = this.world.trace(a, b);
     const test = (avatar, id) => {
-      const c = avatar.root.position;
-      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, fx = a.x - c.x, fy = a.y - c.y - 0.9, fz = a.z - c.z;
-      const L = dx * dx + dy * dy + dz * dz, s = L > 1e-12 ? Math.max(0, Math.min(1, -(fx * dx + fy * dy + fz * dz) / L)) : 0;
-      if ((fx + dx * s) ** 2 + (fy + dy * s) ** 2 + (fz + dz * s) ** 2 > 2.2) return;
-      const h = avatar.ray(a, b);
+      const h = this.body(avatar, a, b);
       if (!h || (best && h.t >= best.t)) return;
       h.kind = 'target';
       h.id = id;
