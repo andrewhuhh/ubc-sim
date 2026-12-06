@@ -242,7 +242,7 @@ export class Avatar {
     this.rig(L.build === 'slim');
     this.marks ??= new PaintMarks(6);
     this.marks.clear();
-    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uRim: { value: new THREE.Vector4() } };
+    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uFightRim: { value: new THREE.Vector4() } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
     this.material ??= avatarMaterial(this.paintUniforms);
@@ -1134,7 +1134,7 @@ export class Avatar {
   /** Spawn protection: a pulsing shell around the body for `s` seconds that everyone sees. */
   /** A seasonal rim light on the body (a ball fight): colour and strength 0 to 1, 0 off. */
   rim(color, strength) {
-    const u = this.paintUniforms?.uRim.value;
+    const u = this.paintUniforms?.uFightRim.value;
     if (!u) return;
     if (strength > 0) RIM.set(color);
     u.set(RIM.r, RIM.g, RIM.b, Math.max(0, strength));

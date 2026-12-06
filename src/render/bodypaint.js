@@ -175,14 +175,14 @@ export function bodyPaintMaterial(mat, uniforms) {
       .replace('#include <common>', '#include <common>\nuniform vec4 uBodyPaint[ 24 ];\nuniform int uBodyPaintN;\n' + decl + '\n' + BODY_PAINT_FRAG)
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat bpWet = 0.0;\n' + BODY_PAINT_APPLY('  if ( k >= uBodyPaintN ) break;\n  s0 = uBodyPaint[ k * 4 ]; s1 = uBodyPaint[ k * 4 + 1 ]; s2 = uBodyPaint[ k * 4 + 2 ]; s3 = uBodyPaint[ k * 4 + 3 ];', 6))
       .replace('#include <roughnessmap_fragment>', BODY_WET);
-    if (uniforms.uRim) {
+    if (uniforms.uFightRim) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec4 uRim;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( uRim.a > 0.0 ) totalEmissiveRadiance += uRim.rgb * uRim.a * pow( 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ), 2.5 );');
+        .replace('#include <common>', '#include <common>\nuniform vec4 uFightRim;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( uFightRim.a > 0.0 ) totalEmissiveRadiance += uFightRim.rgb * uFightRim.a * pow( 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ), 2.5 );');
     }
   };
   const key = mat.customProgramCacheKey.call(mat);
-  mat.customProgramCacheKey = () => key + (uniforms.uRim ? '-body-rim' : '-body');
+  mat.customProgramCacheKey = () => key + (uniforms.uFightRim ? '-body-rim' : '-body');
   return mat;
 }
 
