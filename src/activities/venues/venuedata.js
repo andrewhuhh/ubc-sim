@@ -1,5 +1,5 @@
 export const DANCE = {
-  name: 'UBC Dance Club', room: 'Great Hall', nest: 'AMS Student Nest', floor: 2, bpm: 118,
+  name: 'UBC Dance Club', room: 'Movement Studio', nest: 'AMS Student Nest', floor: 2, bpm: 118,
   spot: [-31.5, -16], coach: [-41, -16], area: [-44, -14, -26, -6], bars: 12,
   offsets: [1, 2, 3, 3.5, 4],
   loop: [
