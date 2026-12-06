@@ -9,7 +9,7 @@ import { ensureCode } from './social.js';
 
 const TIERS = new Set(['low', 'medium', 'high', 'ultra']);
 const DEVS = new Set(['desktop', 'touch']);
-const KIND_LABEL = { bug: 'Bug', idea: 'Idea', other: 'Other' };
+const KIND_LABEL = { bug: 'Bug', idea: 'Idea', other: 'Other', kudos: 'Kudos' };
 const KIND_COLOR = { bug: 0xe5484d, idea: 0xf5c542, other: 0x5b8def };
 const RETRY = { tries: 5, maxAgeMs: 3600e3, batch: 5 };
 const SEND_MS = 5000;
@@ -49,8 +49,15 @@ export function escapeDiscord(s) {
   return String(s).replace(/[\\*_~`|>#\-[\]()]/g, '\\$&').replace(/([@<])/g, '$1\u200b');
 }
 
-/** The webhook body for one feedback row: one embed and allowed_mentions that parse nothing. */
+/**
+ * The webhook body for one feedback row, with allowed_mentions that parse nothing: one embed, or for kudos one short
+ * line ("👍 Kudos from <name> (<code>)") and the text, if any, under it.
+ */
 export function discordPayload(row, player) {
+  if (row.kind === 'kudos') {
+    const who = escapeDiscord(player?.name || 'Player') + (player?.code ? ' (' + player.code + ')' : '');
+    return { username: 'UBC Sim feedback', allowed_mentions: { parse: [] }, content: ('👍 Kudos from ' + who + (row.text ? '\n' + escapeDiscord(row.text) : '')).slice(0, 2000) };
+  }
   const ctx = typeof row.ctx === 'string' ? JSON.parse(row.ctx) : row.ctx;
   const field = (name, value, after = '') => ({ name, value: (escapeDiscord(value || '-') + after).slice(0, 1024), inline: true });
   const where = [ctx.place, ctx.room, ctx.pos ? ctx.pos.join(', ') : ''].filter(Boolean).join(' / ');
@@ -97,7 +104,7 @@ async function forward(env, row) {
 /**
  * POST /api/feedback { text, kind?, ctx? }: stores one feedback item for the signed-in account and forwards it to
  * Discord. FEEDBACK.burst per account and per IP within FEEDBACK.ms (429 rate_limited with retryAt); text is 1 to
- * FEEDBACK.max characters (400 empty, 413 too_long), the body at most FEEDBACK.bytes (413 too_large).
+ * FEEDBACK.max characters (400 empty, 413 too_long), or 0 for kudos, the body at most FEEDBACK.bytes (413 too_large).
  */
 export async function postFeedback(request, env) {
   const { accountId } = await requireSession(env, request);
@@ -105,9 +112,9 @@ export async function postFeedback(request, env) {
   const body = await readJson(request);
   if (JSON.stringify(body).length > FEEDBACK.bytes) throw new HttpError(413, 'too_large');
   const text = cleanText(body?.text);
-  if (!text) throw new HttpError(400, 'empty');
-  if (text.length > FEEDBACK.max) throw new HttpError(413, 'too_long');
   const kind = FEEDBACK.kinds.includes(body?.kind) ? body.kind : 'other';
+  if (!text && kind !== 'kudos') throw new HttpError(400, 'empty');
+  if (text.length > FEEDBACK.max) throw new HttpError(413, 'too_long');
   const now = Date.now(), since = now - FEEDBACK.ms, ip = await ipHash(env, request);
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM feedback WHERE at > ? AND (account_id = ? OR ip_hash = ?)').bind(since, accountId, ip).first();
   if (recent.n >= FEEDBACK.burst) throw new HttpError(429, 'rate_limited', { retryAt: recent.first + FEEDBACK.ms });

@@ -1,6 +1,6 @@
 // Isolated capture harness (docs/DEVELOPMENT.md, Testing): mounts one UI component on a blank page with the kit
-// tokens (?ui=<name>) or renders one model in an empty scene under the studio lights (?model=<kind>:<id>), importing
-// only what that target needs. Never the world build, campus data or terrain: tools/capture.mjs fails the capture if
+// tokens (?ui=<name>), renders one model in an empty scene under the studio lights (?model=<kind>:<id>) or your own
+// avatar through the first-person camera (?fp=<shot>), importing only what that target needs. Never the world build, campus data or terrain: tools/capture.mjs fails the capture if
 // the page requests them. window.capture is { ok, error } once the target is on screen.
 import * as THREE from 'three';
 import { draw, frame, LightRig, LIGHTS } from '../src/render/dressroom.js';
@@ -21,6 +21,19 @@ const UI = {
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
+    await frames(4);
+  },
+  async feedback(kind) {
+    const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const fb = new Feedback({ can: () => true, context: () => ({}), opened() {}, closed() {}, toast() {} });
+    fb.show();
+    if (kind) fb.pick(kind);
+    await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
   /** The phone open on Near me (no arg, a busy room), your profile (me), a stranger's (other), Friends (friends) or the home screen (home), with stand-in players. */
@@ -109,6 +122,76 @@ const PROPS = {
   },
 };
 
+/**
+ * First-person shots (?fp=<shot>[@<look>]): your own avatar alone in an empty scene, animated in the shot's pose and
+ * seen through the CameraRig's first-person eye, hide mask and near plane at the default fov. pitch > 0 looks down;
+ * yaw turns the view off the body's heading; sun puts the key light behind (radians) with shadows on.
+ */
+const FP = {
+  ahead: { mode: 'ground', speed: 0, pitch: 0 },
+  down: { mode: 'ground', speed: 0, pitch: 1.35 },
+  sprint: { mode: 'ground', speed: 14, pitch: 0.35, t: 1.37 },
+  sprintdown: { mode: 'ground', speed: 14, pitch: 1.2, t: 1.37 },
+  ride: { mode: 'ride', speed: 13, pitch: 0.5, riding: true },
+  rideside: { mode: 'ride', speed: 13, pitch: 1.05, yaw: 1.2, riding: true },
+  sit: { mode: 'sit', speed: 0, pitch: 1.1 },
+  swim: { mode: 'swim', speed: 4, pitch: 0.3, t: 1.23, swimming: true },
+  shadow: { mode: 'ground', speed: 0, pitch: 0.8, sun: Math.PI },
+};
+/** Looks for first-person shots: the default look, or a high collar, a scarf, a wide hat and a backpack. */
+const FP_LOOK = {
+  plain: {},
+  dressed: { fit: { top: ['curio.zip.solid.claret'], acc: ['understory.scarf.solid.moss'], head: ['harvest.sunhat.solid.wheat'], bag: ['understory.backpack.solid.moss'] } },
+};
+
+async function firstPerson(spec) {
+  const [id, lookId = 'plain'] = spec.split('@'), shot = FP[id];
+  if (!shot) throw new Error('fp shots: ' + Object.keys(FP).join(', '));
+  if (!FP_LOOK[lookId]) throw new Error('fp looks: ' + Object.keys(FP_LOOK).join(', '));
+  const [{ Avatar }, { DEFAULT_LOOK }, { CameraRig }, { stage: room }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/player/camera.js'), import('../src/render/dressroom.js')]);
+  const avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Me', ...FP_LOOK[lookId] });
+  const scene = new THREE.Scene(), lights = new LightRig();
+  lights.set(LIGHTS.day);
+  lights.aim(shot.sun ?? 0.7);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9aa58a', roughness: 1 }));
+  const grid = new THREE.GridHelper(60, 60, '#6d7760', '#7f8a70');
+  grid.position.y = 0.002;
+  scene.add(lights.group, floor, grid, avatar.root);
+  if (shot.sun != null) {
+    room().renderer.shadowMap.enabled = true;
+    Object.assign(lights.key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
+    lights.key.shadow.mapSize.set(2048, 2048);
+    lights.key.castShadow = floor.receiveShadow = true;
+  }
+  const vel = new THREE.Vector3(0, 0, shot.speed);
+  const P = { pos: new THREE.Vector3(), vel, heading: 0, riding: !!shot.riding, swimming: !!shot.swimming };
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const cam = { yaw: Math.PI + (shot.yaw || 0), pitch: shot.pitch, view: 0, fpView: true };
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }],
+    physics: { solidAt: () => false }, interiors: { inside: false, open: new Map() }, rolling: () => false, flip: () => 0,
+  });
+  const dt = 1 / 60;
+  for (let t = 0; t < (shot.t ?? 1.5); t += dt) {
+    P.pos.addScaledVector(vel, dt);
+    avatar.root.position.copy(P.pos);
+    avatar.animate(dt, shot.mode, shot.speed, { vel, vy: 0 });
+    avatar.root.updateMatrixWorld(true);
+    rig.follow(dt, P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55) + 0.12, 0.5);
+  }
+  avatar.setVisible(true);
+  avatar.hide(1);
+  avatar.tag.visible = false;
+  rig.clip(true);
+  const q = -cam.pitch;
+  camera.position.copy(rig.eye);
+  camera.lookAt(rig.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q)).add(camera.position));
+  const out = Object.assign(document.createElement('canvas'), { width: Math.round((SIZE * 16) / 9), height: SIZE, className: 'shot wide' });
+  stage.classList.add('model');
+  stage.append(out);
+  await draw(out, scene, camera, LIGHTS.day);
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 async function model(spec) {
@@ -133,7 +216,8 @@ try {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     await UI[q.get('ui')](q.get('arg'));
   } else if (q.has('model')) await model(q.get('model'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '> or ?model=<' + Object.keys(MODEL).join('|') + '>:<id>');
+  else if (q.has('fp')) await firstPerson(q.get('fp'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> or ?fp=<' + Object.keys(FP).join('|') + '>');
   window.capture = { ok: true };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
