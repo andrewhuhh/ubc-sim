@@ -283,8 +283,8 @@ export class Driving {
   }
 
   enter(it, idx = 0) {
-    const { player: P, paintball, onEnter } = this.ctx;
-    if (paintball.active && paintball.toggle(false) === false) return false;
+    const { player: P, clubGear, onEnter } = this.ctx;
+    if (clubGear.active && clubGear.toggle(false) === false) return false;
     P.driving = this;
     P.vel.set(0, 0, 0);
     onEnter?.();

@@ -42,7 +42,7 @@ export const fare = () => act({ t: 'fare' });
 /** When the bus pass runs out, in server ms (0 for none). */
 export const passUntil = () => economy().wallet.pass || 0;
 
-/** Picks up money the server paid on its own (a paintball knockout it confirmed). */
+/** Picks up money the server paid on its own. */
 export const collect = () => sync();
 
 

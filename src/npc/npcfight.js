@@ -446,7 +446,7 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
     const ang = Math.atan((v * v - Math.sqrt(disc)) / (GRAVITY * d)) + gauss() * 0.03;
     const yaw = Math.atan2(dx, dz) + gauss() * 0.075;
     const vel = new THREE.Vector3(Math.sin(yaw) * Math.cos(ang) * v, Math.sin(ang) * v, Math.cos(yaw) * Math.cos(ang) * v);
-    pb.balls.spawn({ id: rt.target.id + ':' + ++shots, shooter: rt.target.id, npc: true, pos: from, vel, color: SPLAT_COLORS[Math.floor(hash(c.id, 5) * SPLAT_COLORS.length)] });
+    pb?.balls?.spawn({ id: rt.target.id + ':' + ++shots, shooter: rt.target.id, npc: true, pos: from, vel, color: SPLAT_COLORS[Math.floor(hash(c.id, 5) * SPLAT_COLORS.length)] });
     voice(c, 'throw');
   }
 
@@ -610,7 +610,7 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
 
   return {
     attach(o) {
-      pb = o.paintball || null;
+      pb = o.gear || null;
       physics = o.physics || null;
       sound = o.sound || null;
     },

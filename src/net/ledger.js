@@ -256,7 +256,7 @@ function settle(results) {
   }
 }
 
-/** Fetches the server's copy now, after the server changed the economy on its own (a paintball bounty it credited). */
+/** Fetches the server's copy now, after the server changed the economy on its own . */
 export function sync() {
   stale = true;
   schedule(0);
