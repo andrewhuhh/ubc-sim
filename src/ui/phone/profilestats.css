@@ -1,0 +1,17 @@
+/* The profile's Stats section (ui/phone/profilestats.js). */
+.pst-tiers { flex-direction: column; align-items: stretch; gap: var(--ui-s1); padding-top: 0; border-top: 0 !important; }
+.pst-bar { display: flex; gap: var(--ui-s0); height: var(--ui-s2); overflow: hidden; border-radius: var(--ui-r-sm); }
+.pst-bar i { min-width: var(--ui-s1); }
+.pst-pips { display: flex; flex-wrap: wrap; gap: var(--ui-s1) var(--ui-s3); color: var(--ph-ink-2); font-size: var(--ui-t-xs); font-variant-numeric: tabular-nums; }
+.pst-pips > span { display: inline-flex; align-items: center; gap: var(--ui-s1); }
+.pst-pips i { width: var(--ui-s2); height: var(--ui-s2); border-radius: 50%; }
+.pst-casino { display: grid; grid-template-columns: 1fr auto auto auto; column-gap: var(--ui-s3); padding-block: var(--ui-s1); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
+.pst-casino > div { display: contents; }
+.pst-casino span, .pst-casino b { padding: var(--ui-s1) 0; text-align: right; }
+.pst-casino span:first-child { min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.pst-head span { color: var(--ph-ink-2); font-size: var(--ui-t-xs); }
+.pst-casino b { font-weight: 650; }
+.pst-casino b.pos { color: var(--ui-intent-pos); }
+.pst-casino b.neg { color: var(--ui-intent-neg); }
+.pst-best span { color: var(--ph-ink-2); }
+.pst-best b { grid-column: 2 / -1; }

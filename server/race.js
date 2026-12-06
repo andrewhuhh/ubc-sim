@@ -4,6 +4,7 @@ import { lobbyEnd, course, crossing } from '../src/activities/races/racerules.js
 import { gridSlots, onSlot } from '../src/activities/races/grid.js';
 import { announce } from './news.js';
 import { recordRace } from './raceboard.js';
+import { countRace } from './stats.js';
 
 const BURST = 90, RATE = 45;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -219,6 +220,7 @@ export class Race extends DurableObject {
       }
     }
     const win = list[0];
+    await countRace(this.env, list, win?.ms != null ? win : null);
     if (list.length >= 2 && win?.ms != null) await announce(this.env, s.room, [{ kind: 'race', account: win.account, name: win.name, route: s.route, ms: win.ms, n: list.length }]);
     await this.clear();
     for (const c of waiting) await this.enter(c);
