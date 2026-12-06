@@ -10,4 +10,4 @@ export const POSTERS_OPEN = true;
 
 // Seasonal ball fight (activities/ballfight/): PvP in the fight zones. Off hides the join prompt and the region
 // refuses its events.
-export const BALLFIGHT_OPEN = false;
+export const BALLFIGHT_OPEN = true;

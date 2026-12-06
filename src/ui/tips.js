@@ -8,6 +8,7 @@ import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { items } from '../economy/inventory.js';
 import { category, sellable } from '../economy/prices.js';
+import { FIGHT } from '../activities/ballfight/fightdata.js';
 
 const READ_MS = 8000;
 const TOAST_MS = 6000;
@@ -43,6 +44,7 @@ const nudges = {
   poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Hold Place' : 'Hold the left mouse button') + ' to pin it there for a week.',
   party: () => 'Start a chat line with /p to talk only to your party.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
+  fightzone: () => 'The fight is in colour. Step out and you have ' + FIGHT.outside + ' s to get back.',
 };
 
 export class Tips {
