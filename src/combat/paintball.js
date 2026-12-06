@@ -12,7 +12,7 @@ import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
 import { hitTargets } from '../core/targets.js';
 import { stat } from '../core/stats.js';
-import { earn, collect, money } from '../economy/wallet.js';
+import { earn, money } from '../economy/wallet.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
@@ -307,7 +307,6 @@ export class Paintball {
     this.cancelCharge();
     this.viewmodel.stopInspect();
     this.reloading = this.weapon.reload;
-    if (!this.loan) this.net?.send('reload', { w: this.weapon.id });
     this.sfx.reload(false);
   }
 
@@ -519,12 +518,6 @@ export class Paintball {
       stat('paintball.out');
       this.confirm(true);
       this.ctx.toast('Tagged ' + (d.name || 'a player'), 1600);
-    });
-    net.on('paid', (d, from) => {
-      if (!d?.v || !(d.c > 0) || this.net?.kind !== 'relay') return;
-      collect();
-      const t = this.peerTargets.get(from);
-      this.cue(d.c / 100, t?.position, t?.height);
     });
     return this;
   }

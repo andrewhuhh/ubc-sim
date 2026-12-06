@@ -1,18 +1,17 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU } from '../src/net/protocol.js';
 import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
-import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
-import { PAINTBALL_OPEN } from '../src/core/flags.js';
+import { BALLFIGHT_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
 import { PERK_TOP } from '../src/player/outfitdata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
-import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
+import { Fights } from './fight.js';
 import { offend } from './autoban.js';
 import { chatEvaded } from './offences.js';
 
@@ -45,17 +44,7 @@ TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
-/** Paintball: shots per weapon may come SHOTS.burst at once and then one per SHOTS.pace of the weapon's rate. A hit must land within SHOTS.ttl of its shot, and within the weapon's range plus SHOTS.reach of where the region last placed the shooter. */
-const SHOTS = { burst: 3, pace: 0.9, ttl: 4000, keep: 32, reach: 12 };
-const OUT_MS = 6000;
-/** A melee hit is vouched within the weapon's reach plus this many metres of movement lag (guns get SHOTS.reach). */
-const MELEE_REACH = 3;
-/** A reload is honoured after this share of the weapon's reload time. */
-const RELOAD_SLACK = 0.85;
-/** A spawn shield without a knockout the region saw (a student's paintballs) is granted at most this often. */
-const SPAWN_MS = 15000;
 const FLAG_MS = 30000;
-const WEAPON = new Map(WEAPONS.map((w) => [w.id, w]));
 const COMBAT = new Set(RT.combat);
 /**
  * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
@@ -94,7 +83,6 @@ export class Region extends DurableObject {
     this.ticks = 0;
     this.reviewSoon = false;
     this.population = 0;
-    this.paid = new Map();
     this.joins = [];
     this.gone = new Map();
     this.feed = [];
@@ -104,6 +92,8 @@ export class Region extends DurableObject {
     this.chatCount = null;
     this.talk = new Map();
     this.parties = new Parties(this);
+    this.fights = new Fights(this);
+    this.fightsOpen = BALLFIGHT_OPEN;
     ctx.blockConcurrencyWhile(async () => { this.chatCount = (await ctx.storage.get('chatCount')) ?? null; });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -137,7 +127,7 @@ export class Region extends DurableObject {
   add(ws, a) {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
-      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, mags: {}, pb: 0, lock: 0, down: 0, shield: 0, spawnAt: 0, flags: {},
+      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
       mute: a.mute || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
@@ -164,6 +154,7 @@ export class Region extends DurableObject {
       this.schedule();
       this.queueRoster(c, true);
       this.parties.seen(c);
+      if (this.fightsOpen) this.fights.roster(c);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
     if (claim !== c.name) this.rename(c);
   }
@@ -267,7 +258,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
-      if (PAINTBALL_OPEN) this.combat(c, msg[1], msg[2], Date.now());
+      if (this.fightsOpen) this.fights.message(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -381,6 +372,7 @@ export class Region extends DurableObject {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
     c.pos = { x, y, z };
+    if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
     this.schedule();
@@ -419,151 +411,6 @@ export class Region extends DurableObject {
     m.bad ||= now;
     this.flag(c, tp === m.tp ? (h > top * MOVE.slack * MOVE.span ? 'teleport' : 'speed') : 'jumps', { h: Math.round(h), v: Math.round(v), mode: MODES[mode], top });
     return false;
-  }
-
-  /**
-   * The paintball events: the region relays only shots, hits and knockouts it can vouch for, marked v: 1. It keeps each
-   * player's magazines (shots need rounds, 'reload' refills after the weapon's reload time), whether they are in paintball
-   * mode ('pb'), their knockout (a player knocked out acts again after 'spawn' or PAINTBALL.downMax) and spawn shield (no
-   * shots fired or taken), and the exit lock: PAINTBALL.exitLock s after a hit between players, leaving is refused and
-   * hits still count.
-   */
-  combat(c, type, d, now) {
-    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
-    if (type === 'shot') return this.shot(c, d, now);
-    if (type === 'hit') return this.hit(c, d, now);
-    if (type === 'out') return this.out(c, d, now);
-    if (type === 'reload') return this.reload(c, d, now);
-    if (type === 'spawn') return this.spawn(c, now);
-    if (type === 'pb') return this.mode(c, d, now);
-  }
-
-  /** Knocked out and not yet back, or inside the spawn shield: no shots, no hits either way. */
-  sidelined(c, now) {
-    return (c.down && now - c.down < PAINTBALL.downMax * 1000) || now < c.shield;
-  }
-
-  mag(c, w) {
-    return (c.mags[w.id] ||= { left: w.mag, ready: 0 });
-  }
-
-  shot(c, d, now) {
-    const w = WEAPON.get(d.w);
-    if (!w || typeof d.id !== 'string' || d.id.length > 48 || c.shots.has(d.id) || !c.pos || this.sidelined(c, now)) return;
-    if (!draw((c.fire[w.id] ||= { at: now, left: SHOTS.burst }), SHOTS.burst, w.rate * SHOTS.pace * 1000, now)) return this.flag(c, 'fire', { w: w.id });
-    if (w.mode !== 'melee') {
-      const m = this.mag(c, w);
-      if (now < m.ready || m.left <= 0) return this.flag(c, 'ammo', { w: w.id, left: m.left });
-      m.left--;
-    }
-    const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 1;
-    c.shots.set(d.id, { w, k, at: now, pos: { ...c.pos }, hit: new Set() });
-    if (c.shots.size > SHOTS.keep) c.shots.delete(c.shots.keys().next().value);
-    this.fanout(c, JSON.stringify([c.tid, ['e', 'shot', { ...d, from: c.id, v: 1 }]]));
-  }
-
-  reload(c, d, now) {
-    const w = WEAPON.get(d.w);
-    if (!w || w.mode === 'melee') return;
-    const m = this.mag(c, w);
-    if (m.left >= w.mag || now < m.ready) return;
-    m.left = w.mag;
-    m.ready = now + w.reload * RELOAD_SLACK * 1000;
-  }
-
-  hit(c, d, now) {
-    const t = this.byId(d.target);
-    const [id, n = '0'] = String(d.shot ?? '').split('/');
-    const s = c.shots.get(id), pellet = Number(n);
-    if (t && (this.sidelined(c, now) || this.sidelined(t, now))) return;
-    let why = '';
-    if (!t || t === c || !t.pos) why = 'target';
-    else if (!s) why = 'shot';
-    else if (!(Number.isInteger(pellet) && pellet >= 0 && pellet < (s.w.pellets || 1)) || s.hit.has(t.tid + '/' + pellet)) why = 'pellet';
-    else if (now - s.at > SHOTS.ttl) why = 'late';
-    else if (!c.view.has(t.tid)) why = 'view';
-    else if (Math.min(dist2(s.pos, t.pos), dist2(c.pos, t.pos)) > (s.w.range + (s.w.mode === 'melee' ? MELEE_REACH : SHOTS.reach)) ** 2) why = 'range';
-    else if (!Number.isFinite(d.damage) || d.damage <= 0) why = 'damage';
-    if (why) return this.flag(c, 'hit', { why, w: s?.w.id });
-    s.hit.add(t.tid + '/' + pellet);
-    const damage = Math.min(Math.round(d.damage), damageCap(s.w, s.k));
-    const counts = t.pb === 1 || now < t.lock;
-    c.lock = now + PAINTBALL.exitLock * 1000;
-    if (counts) t.lock = now + PAINTBALL.exitLock * 1000;
-    const vec = (p) => (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p : null);
-    const out = { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), color: typeof d.color === 'string' ? d.color.slice(0, 16) : null, damage, v: 1 };
-    if (Array.isArray(d.b) && d.b.length <= 12 && d.b.every(Number.isFinite)) out.b = d.b;
-    this.vouch(c, t, [c.tid, ['e', 'hit', out]]);
-    if (!counts) return;
-    const hp = this.health(t, now);
-    hp.left -= damage;
-    hp.at = now;
-    hp.by.set(c.tid, now);
-    if (hp.left <= 0) this.knock(t, c, now);
-  }
-
-  /**
-   * A player says they were knocked out by `d.by`. The region knocks players out itself when its own count of the hits
-   * reaches zero (knock), so this only stands for a knockout it already made; anything else is refused.
-   */
-  out(c, d, now) {
-    const s = this.byId(d.by);
-    if (c.down && now - c.down < OUT_MS) return;
-    const hp = c.hp && this.health(c, now);
-    if (!s || s === c || !hp || hp.left > 0 || !(now - (hp.by.get(s.tid) ?? -Infinity) < OUT_MS)) return this.flag(c, 'out', { by: !!s });
-    this.knock(c, s, now);
-  }
-
-  /** Knocks `c` out by `s`: tells everyone who sees `c`, `s` and `c` itself, announces it and pays the bounty. */
-  knock(c, s, now) {
-    c.hp = null;
-    c.down = now;
-    const ev = ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }];
-    this.vouch(c, s, [c.tid, ev]);
-    this.text(c, [0, ev]);
-    this.announce({ kind: 'ko', account: s.account, name: s.name, whoAccount: c.account, who: c.name });
-    const key = s.account + '>' + c.account;
-    if (!s.account || !c.account || s.account === c.account || now - (this.paid.get(key) ?? -Infinity) < PAINTBALL.bountyEvery * 1000) return;
-    this.paid.set(key, now);
-    if (this.paid.size > 512) for (const [k, at] of this.paid) if (now - at >= PAINTBALL.bountyEvery * 1000) this.paid.delete(k);
-    const paying = grant(this.env, s.account, 'pvp', PAINTBALL.bounty.player, now)
-      .then((cents) => { if (cents && this.conns.get(s.tid) === s) this.text(s, [c.tid, ['e', 'paid', { c: cents, v: 1 }]]); })
-      .catch((err) => console.error('rt bounty', err));
-    this.ctx.waitUntil?.(paying);
-  }
-
-  /** Back from a knockout: the spawn shield starts, full magazines, full health; everyone who sees the player is told. */
-  spawn(c, now) {
-    if (!c.down && now - c.spawnAt < SPAWN_MS) return;
-    c.down = 0;
-    c.spawnAt = now;
-    c.shield = now + PAINTBALL.shield * 1000;
-    c.mags = {};
-    c.hp = null;
-    this.fanout(c, JSON.stringify([c.tid, ['e', 'spawn', { from: c.id, ms: PAINTBALL.shield * 1000, v: 1 }]]));
-  }
-
-  /** Paintball mode on or off. Leaving inside the exit lock is refused: the player hears back how long is left. */
-  mode(c, d, now) {
-    if (d.on) c.pb = 1;
-    else if (now >= c.lock) c.pb = 0;
-    this.text(c, [0, ['e', 'pb', { on: c.pb, lock: Math.max(0, c.lock - now), v: 1 }]]);
-  }
-
-  /** A player's health as the region counts it from vouched hits, with the game's regeneration (PAINTBALL). */
-  health(c, now) {
-    const hp = (c.hp ||= { left: PAINTBALL.health, at: now, by: new Map() });
-    hp.left = Math.min(PAINTBALL.health, hp.left + PAINTBALL.regen * Math.max(0, (now - hp.at) / 1000 - PAINTBALL.regenAfter));
-    if (hp.left >= PAINTBALL.health) hp.by.clear();
-    hp.at = Math.max(hp.at, now - PAINTBALL.regenAfter * 1000);
-    return hp;
-  }
-
-  /** Sends a vouched event to everyone who sees `c` and to `also`. */
-  vouch(c, also, m) {
-    const out = JSON.stringify(m);
-    this.fanout(c, out);
-    if (!c.seenBy.has(also.tid)) this.send(also, out);
   }
 
   byId(id) {
@@ -611,7 +458,7 @@ export class Region extends DurableObject {
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
-   * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
+   * { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
@@ -638,10 +485,7 @@ export class Region extends DurableObject {
     if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
-    else if (e.kind === 'ko' && PAINTBALL_OPEN) {
-      const t = this.player(e.whoAccount, e.who);
-      if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
-    } else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
+    else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
     } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
       const t = e.whoAccount ? this.player(e.whoAccount) : null;
@@ -920,6 +764,7 @@ export class Region extends DurableObject {
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
     if (c.hello) this.queueRoster(c, false);
     this.parties.drop(c);
+    this.fights.drop(c);
     if (!this.conns.size) this.flushChat();
     this.schedule();
   }

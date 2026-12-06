@@ -1,7 +1,7 @@
 // The feedback panel: a small dialog with a text box, an optional kind and Send, opened by the feedback key, the HUD
 // button or the Settings entry. It posts to /api/feedback (server/feedback.js) with context the player doesn't type:
 // build, quality tier, GPU, device, state and place. While it is up it takes every key (the game sees none) and Esc
-// closes it. The dialog and its stylesheet are built on the first open.
+// closes it. Kudos makes the text optional. The stylesheet loads at import; the dialog is built on the first open.
 import { FEEDBACK } from '../net/protocol.js';
 import { call } from '../net/account.js';
 import { build } from '../core/version.js';
@@ -11,9 +11,15 @@ import { unlockPointer } from '../core/escape.js';
 import { dialog } from './kit/overlay.js';
 import { icon } from './kit/icons.js';
 
-const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], ['other', 'message-square', 'Other']];
+const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], ['other', 'message-square', 'Other'], ['kudos', 'thumbs-up', 'Kudos']];
+const PLACEHOLDER = { kudos: 'Anything to add? (optional)' };
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 let panel = null;
+
+const styles = document.createElement('link');
+styles.rel = 'stylesheet';
+styles.href = new URL('src/ui/feedback.css', document.baseURI).href;
+document.head.append(styles);
 
 // Registered at import, ahead of the game's key listeners, so the open panel takes keys before any of them.
 addEventListener('keydown', (e) => {
@@ -42,17 +48,13 @@ export class Feedback {
   }
 
   build() {
-    const styles = document.createElement('link');
-    styles.rel = 'stylesheet';
-    styles.href = new URL('src/ui/feedback.css', document.baseURI).href;
-    document.head.append(styles);
     const scrim = this.scrim = document.createElement('div');
     scrim.className = 'ui-scrim fb';
     scrim.hidden = true;
     scrim.innerHTML = '<div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="fb-h" data-esc-close>'
       + '<div class="ui-dialog-head"><h2 id="fb-h">Feedback</h2><button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>'
       + '<div class="ui-dialog-body"><div class="ui-seg fb-kind" role="radiogroup" aria-label="Kind">'
-      + KINDS.map(([id, ic, label]) => '<button type="button" role="radio" aria-checked="false" data-kind="' + id + '">' + icon(ic, 'sm') + label + '</button>').join('')
+      + KINDS.map(([id, ic, label]) => '<button type="button" role="radio" aria-checked="false" data-kind="' + id + '">' + icon(ic, 'sm') + '<span>' + label + '</span></button>').join('')
       + '</div><label class="ui-field"><textarea class="ui-input fb-text" maxlength="' + FEEDBACK.max + '" rows="5" aria-label="Feedback" placeholder="What happened?" spellcheck="true"></textarea>'
       + '<small class="fb-hint" aria-live="polite"></small></label></div>'
       + '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="send" disabled>Send</button></div></div>';
@@ -72,6 +74,9 @@ export class Feedback {
       b.classList.toggle('on', b.dataset.kind === kind);
       b.setAttribute('aria-checked', String(b.dataset.kind === kind));
     }
+    this.text.placeholder = PLACEHOLDER[kind] || 'What happened?';
+    this.send.textContent = kind === 'kudos' ? 'Send kudos' : 'Send';
+    this.count();
   }
 
   say(text, bad = false) {
@@ -81,7 +86,7 @@ export class Feedback {
 
   count() {
     const n = this.text.value.length;
-    this.send.disabled = !this.text.value.trim();
+    this.send.disabled = this.kind !== 'kudos' && !this.text.value.trim();
     this.say(n > FEEDBACK.max * 0.8 ? n + ' / ' + FEEDBACK.max : '');
   }
 
@@ -100,10 +105,11 @@ export class Feedback {
     const r = await call('POST', FEEDBACK.path, this.payload()).catch(() => null);
     this.send.disabled = false;
     if (r?.ok) {
+      const kudos = this.kind === 'kudos';
       this.text.value = '';
       this.pick(null);
       this.say('');
-      this.ctx.toast('Feedback sent. Thanks!');
+      this.ctx.toast(kudos ? 'Kudos sent. Thanks!' : 'Feedback sent. Thanks!');
       return true;
     }
     const err = r?.data?.error;

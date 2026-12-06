@@ -9,7 +9,7 @@ import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
-import { PAINTBALL_OPEN, POSTERS_OPEN } from '../core/flags.js';
+import { POSTERS_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
@@ -41,10 +41,8 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
 /**
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
- * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
- * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
- * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
- * Both are refused while paintball is switched off (PAINTBALL_OPEN).
+ * own acts instead (see apply). A source marked `server` is paid only by server code through grant()
+ * (server/econ.js), never from POST /api/econ. Ball fights pay nothing.
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
@@ -53,8 +51,6 @@ export const PAYOUTS = {
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 300, burst: 6000, perMin: 2000, paintball: true },
-  pvp: { max: 800, burst: 4000, perMin: 2400, server: true, paintball: true },
 };
 
 /**
@@ -292,7 +288,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
-      if (!def || (def.paintball && !PAINTBALL_OPEN)) return { ok: false, err: 'bad_source' };
+      if (!def) return { ok: false, err: 'bad_source' };
       if (def.server && !trusted) return { ok: false, err: 'server_only' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
