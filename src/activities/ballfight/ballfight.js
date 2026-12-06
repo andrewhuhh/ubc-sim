@@ -10,6 +10,7 @@ import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { FIGHT, ZONES, zoneAt, throwSpeed, throwGravity } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
+import { FightHud } from './fighthud.js';
 
 // The seasonal ball fight, client side. Walk into a zone (fightdata.js) and the prompt offers the fight; P joins or
 // leaves (the region, server/fight.js, decides). In a fight: hold left mouse to wind up a throw over FIGHT.windup on the
@@ -92,10 +93,6 @@ export class BallFight {
   }
 
   buildHud() {
-    const root = document.createElement('div');
-    root.id = 'bf';
-    root.hidden = true;
-    root.innerHTML = '<div class="bf-pips">' + '<i></i>'.repeat(FIGHT.pips) + '</div><div class="bf-charges">' + '<i></i>'.repeat(FIGHT.charges) + '</div>';
     const edge = document.createElement('div');
     edge.id = 'bf-edge';
     const cross = document.createElement('div');
@@ -109,9 +106,10 @@ export class BallFight {
     const tags = document.createElement('div');
     tags.id = 'bf-tags';
     const hud = document.getElementById('hud');
-    hud.append(edge, cross, root, out);
+    hud.append(edge, cross, out);
+    this.hud = new FightHud(hud);
     document.body.insertBefore(tags, hud);
-    this.el = { root, edge, cross, tags, pips: [...root.querySelector('.bf-pips').children], charges: [...root.querySelector('.bf-charges').children], out, count: out.querySelector('b'), pool: [] };
+    this.el = { edge, cross, tags, out, count: out.querySelector('b'), pool: [] };
     this.hudKey = '';
   }
 
@@ -166,7 +164,8 @@ export class BallFight {
     this.shield = this.lock = this.outAt = 0;
     this.down = false;
     this.inside = 0;
-    this.el.root.hidden = this.el.cross.hidden = false;
+    this.el.cross.hidden = false;
+    this.hud.show(true);
     this.ctx.avatar.rim(this.skin.rim, 0.55);
     stat('ballfight.join');
     this.ctx.tips?.show('fightzone');
@@ -175,7 +174,8 @@ export class BallFight {
   exit(why) {
     this.zone = -1;
     this.winding = false;
-    this.el.root.hidden = this.el.cross.hidden = true;
+    this.el.cross.hidden = true;
+    this.hud.show(false);
     this.el.out.hidden = true;
     this.ctx.avatar.rim(this.skin.rim, 0);
     if (why === 'out') this.ctx.toast('Out of the fight', 1800);
@@ -212,7 +212,7 @@ export class BallFight {
   throw(k) {
     const i = this.ready();
     if (i < 0) {
-      this.flashCharges();
+      this.hud.empty();
       return;
     }
     const { camera, player: P } = this.ctx;
@@ -341,7 +341,8 @@ export class BallFight {
       this.players?.avatarOf?.(d.from)?.flop(null);
       if (d.by === this.selfId) {
         stat('ballfight.out');
-        this.ctx.toast('Knocked out ' + (d.name || 'a player'), 1600);
+        this.hud.ko(d.name);
+        this.ring.tick(true);
       }
     });
     net.on('spawn', (d) => {
@@ -371,6 +372,14 @@ export class BallFight {
     return Math.min(FIGHT.pips, f.base + 1 + Math.floor((since - FIGHT.regenAfter) / FIGHT.regenEvery));
   }
 
+  /** How far the next pip is on its way back (0 to 1): from the hit to the first regen, then one regen interval each. */
+  regenShare(pips) {
+    if (pips >= FIGHT.pips || this.down) return 0;
+    const since = this.time - this.hitAt;
+    if (since < FIGHT.regenAfter) return since / FIGHT.regenAfter;
+    return ((since - FIGHT.regenAfter) % FIGHT.regenEvery) / FIGHT.regenEvery;
+  }
+
   /** Hit: the region's pip count, a flash on the lost pip, the season's tint at the screen edge and a stagger along \`dir\`. */
   hurt(pips, dir = null) {
     if (this.down) return;
@@ -382,7 +391,7 @@ export class BallFight {
     this.base = this.pips = pips;
     this.hitAt = this.time;
     this.lock = this.time + FIGHT.exitLock;
-    this.flashPip(pips);
+    this.hud.lost(pips);
     const e = this.el.edge;
     e.style.setProperty('--bf-tint', this.skin.rim);
     e.classList.remove('on');
@@ -413,23 +422,10 @@ export class BallFight {
     this.charges.fill(0);
   }
 
+  /** Your ball landed: the ticks around the ring flash. */
   confirm() {
     this.sfx.hit(this.skin.id, 0.5, 0);
-  }
-
-  flashCharges() {
-    const el = this.el.root.querySelector('.bf-charges');
-    el.classList.remove('empty');
-    void el.offsetWidth;
-    el.classList.add('empty');
-  }
-
-  flashPip(i) {
-    const el = this.el.pips[i];
-    if (!el) return;
-    el.classList.remove('lost');
-    void el.offsetWidth;
-    el.classList.add('lost');
+    this.ring.tick(false);
   }
 
   whoosh(at, k) {
@@ -519,6 +515,7 @@ export class BallFight {
       this.updateHud();
     }
     this.ring.update(dt);
+    this.hud.update(dt);
     this.updatePeers();
     if (!this.killcam?.active) this.balls.draw(alpha);
     this.splats.update(0.35 + 0.65 * light);
@@ -527,13 +524,11 @@ export class BallFight {
 
   updateHud() {
     const left = this.outAt ? Math.max(0, Math.ceil(FIGHT.outside - (this.time - this.outAt))) : 0;
-    const ch = Array.from(this.charges, (t) => (t <= this.time ? 1 : 0)).join('');
-    const key = [this.pips, ch, left, this.shield > this.time].join('|');
+    const shield = this.shield > this.time;
+    this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield, this.winding);
+    const key = left + '|' + shield;
     if (key === this.hudKey) return;
     this.hudKey = key;
-    this.el.pips.forEach((el, i) => el.classList.toggle('on', i < this.pips));
-    this.el.charges.forEach((el, i) => el.classList.toggle('on', ch[i] === '1'));
-    this.el.root.classList.toggle('shield', this.shield > this.time);
     this.el.out.hidden = !left;
     if (this.el.count.textContent === String(left || '')) return;
     this.el.count.textContent = left || '';

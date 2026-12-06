@@ -1,10 +1,11 @@
 // The charge ring: a thin ring around the crosshair while a shot, kick or throw charges, in the colours of the
 // fishing cast meter. Every charged action aims at the screen's centre in any view, so the ring sits there. It fills
 // clockwise from the top and shows the best release as a bright arc when there is one. On release it flashes (gold
-// on the mark, plain otherwise) and fades. Shared by every pickup sport (sports.js) and the ball fight.
+// on the mark, plain otherwise) and fades. Four ticks around it flash white on a hit and gold on a knockout or a
+// basket made. Shared by every pickup sport (sports.js) and the ball fight.
 
-/** Flash and fade in seconds. */
-const RING = { flash: 0.18, fade: 0.3 };
+/** Flash, fade and tick flash in seconds. */
+const RING = { flash: 0.18, fade: 0.3, ticks: 0.6 };
 
 export class ChargeRing {
   constructor(parent = document.getElementById('hud')) {
@@ -12,7 +13,12 @@ export class ChargeRing {
     el.className = 'charge-ring';
     el.innerHTML = '<div><i></i><b></b></div>';
     el.style.opacity = '0';
-    parent.append(el);
+    const ticks = (this.ticksEl = document.createElement('div'));
+    ticks.className = 'charge-ticks';
+    ticks.innerHTML = '<i></i>'.repeat(4);
+    ticks.style.opacity = '0';
+    parent.append(el, ticks);
+    this.ticksT = 0;
     this.flashEl = el.querySelector('b');
     this.live = false;
     this.alpha = 0;
@@ -39,7 +45,18 @@ export class ChargeRing {
     this.live = false;
   }
 
+  /** The ticks around the ring: white on a hit, gold on a knockout or a make (a white one never dims a gold one in flight). */
+  tick(gold) {
+    if (!gold && this.ticksT > 0 && this.ticksEl.classList.contains('gold')) return;
+    this.ticksEl.classList.toggle('gold', !!gold);
+    this.ticksT = RING.ticks;
+  }
+
   update(dt) {
+    if (this.ticksT > 0) {
+      this.ticksT = Math.max(0, this.ticksT - dt);
+      this.ticksEl.style.opacity = Math.min(1, (2 * this.ticksT) / RING.ticks).toFixed(3);
+    }
     if (!this.live) {
       let flash = 0;
       if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);

@@ -475,7 +475,10 @@ export class Sports {
       const runs = b.owner === 'self' || b.owner === null;
       if (goal && runs && !b.goalT) {
         const hoop = !!goal.board;
-        if (hoop && b.shooter === 'self' && this.time - b.thrown < NUDGE.cheer) this.ctx.avatar.cheer?.();
+        if (hoop && b.shooter === 'self' && this.time - b.thrown < NUDGE.cheer) {
+          this.ctx.avatar.cheer?.();
+          this.ring.tick(true);
+        }
         if (!hoop) b.goalT = RESET.goal;
         this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal);
         if (b.owner === 'self') {
