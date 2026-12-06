@@ -269,16 +269,21 @@ function linked(renderer, materials) {
  * promise settles when they are linked; without it the compile blocks here instead of at the first draw. `target` is
  * the render target the scene is drawn into, which picks the output color space and tone mapping. The objects are
  * compiled a slice at a time, about `sliceMs` of work per task, each task setting and restoring the lighting state
- * itself so the game never draws with it.
+ * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on a stand-in
+ * InstancedMesh and a plain Mesh, except where `material.userData.instanced` says how they're drawn: 'color' only on an
+ * InstancedMesh with instance colors, true only on an InstancedMesh (shaders that read instanceColor or instanceMatrix
+ * outside three's #ifdefs fail to link in the other variants).
  */
 export async function precompile(renderer, scene, camera, { shadows, target, tint = false, materials = [], sliceMs = BOOT_SLICE_MS }) {
   const stand = STAND(), objects = [], lights = [];
   const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
   for (const m of materials) {
+    const only = m.userData.instanced;
+    if (only === 'color' && !tint) continue;
     const one = new THREE.InstancedMesh(stand, m, 1);
     if (tint) one.instanceColor = colors;
     objects.push(one);
-    if (!tint) objects.push(new THREE.Mesh(stand, m));
+    if (!tint && !only) objects.push(new THREE.Mesh(stand, m));
   }
   scene.traverse((o) => {
     if (o.isDirectionalLight) lights.push(o);

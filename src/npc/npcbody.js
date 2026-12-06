@@ -308,6 +308,7 @@ export function makeBodies(paint, max) {
     patch(shader, true, paintTex);
   };
   mat.customProgramCacheKey = () => 'paint-npc';
+  mat.userData.instanced = 'color';
   const people = new THREE.InstancedMesh(geo, mat, max);
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = (shader) => patch(shader, false);
