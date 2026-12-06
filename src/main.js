@@ -2120,6 +2120,7 @@ setStatus('Almost ready…');
 setProgress(0.95);
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) })]));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
