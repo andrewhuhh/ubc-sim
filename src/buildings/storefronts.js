@@ -78,9 +78,10 @@ export function sortShops(data) {
     if (!b) {
       let ba = Infinity;
       for (const c of data.buildings) {
-        if (c.skip || !pointInRing(c.p, s.x, s.z)) continue;
+        // A wing (an overhang a landmark split off its building) counts as the building it belongs to.
+        if ((c.skip && !c.wingOf) || !pointInRing(c.p, s.x, s.z)) continue;
         const a = ringArea(c.p);
-        if (a < ba) { ba = a; b = c; }
+        if (a < ba) { ba = a; b = c.wingOf || c; }
       }
     }
     let mode = o.mode || (b && BUILDINGS[b.id]);

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { Acc, TRIM_ATTRS, toRing, offsetRing, insetRing, fillRing, normalOf, UP, DOWN } from '../buildings/buildkit.js';
-import { baseOf, heightAt } from '../world/terrain.js';
+import { baseOf, heightAt, GROUND } from '../world/terrain.js';
 import { tiled } from '../render/far.js';
 import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
 import { libraryMaterial } from '../buildings/materials.js';
 import { readable } from '../render/paint.js';
 import { pointInRing } from '../world/physics.js';
+import { joinRings } from '../interiors/clip.js';
+import { BOOKSTORE, at as bAt, toLocal, splitOutline, clipRing } from './bookstoredata.js';
 
 const C = (hex) => new THREE.Color(hex);
 
@@ -176,41 +178,132 @@ function lifeBuilding(b, solid, glass, y, conc) {
 }
 
 /**
- * UBC Bookstore: the 1960s board-formed concrete block with OMB's 2014 glass wrap on the University Boulevard and
- * East Mall corner, a two-storey glass box whose upper floor cantilevers over the shopfront, ended by a pale concrete wall.
+ * UBC Bookstore: the 1983 board-formed concrete store (the office block over its south part) with OMB's 2014 glass box
+ * along University Boulevard and down East Mall to the white-brick lift block. The box's upper floor, the mezzanine,
+ * cantilevers 3.2 m over the set-back shopfront as the arcade's canopy; the Corner Store's white-brick box ends it at
+ * the west. Drawn on the plan in bookstoredata.js (prepareBookstore splits the record into the ground block, the
+ * overhang and the office block's upper storeys).
  */
 function bookstore(b, solid, glass, y, conc, signs) {
-  const o = { ...frameOf(b), y }, foot = baseOf(b) - 0.5;
-  const OLD = C('#ffefdc'), OLD_D = C('#f0e0cd'), ROOF = C('#9a978f'), PALE = C('#dddad2'), FASCIA = C('#ecebe6'), SOFFIT = C('#d8d6d0'), MULL = C('#c9ced1'), DARK = C('#5b5f61');
-  const CLEAR = C('#a3b8c3'), UPPER = C('#c9d8df'), H = 10.2, G = 4.0, E = 8.6, OUT = 2.4;
-  const { L, W } = o, n = -W / 2, e = L / 2;
-  const R0 = ring(b, 0);
-  skirt(conc, R0, R0, foot, y + H, OLD, 2.4, OLD_D);
-  fillRing(solid, R0, [], y + H, ROOF);
-  skirt(glass, ring(b, 0.05), ring(b, 0.05), y + 6.2, y + 7.8, DARK);
-  // The wraps reach just behind the old block's walls, never into it (the shop inside opens over that footprint): their
-  // outer faces step in by d, their inner faces stay behind the wall.
-  const tn = wallT(b, o, 0, -1) + 0.2, se = wallS(b, o, n + 1, 1) - 0.2, sw = Math.min(se, wallS(b, o, W / 2 - 8, 1) - 0.2), ts = wallT(b, o, (se + sw) / 2, 1) - 0.3;
-  const local = (pts) => toRing(pts.flatMap(([s, t]) => at(o, s, t)));
-  const wraps = [
-    (d) => rect(o, -L / 2 + 9 + d, e + OUT - d, n - OUT + d, tn),
-    (d) => local([[se, n - OUT + d], [e + OUT - d, n - OUT + d], [e + OUT - d, W / 2 - 7 - d], [sw, W / 2 - 7 - d], [sw, ts], [se, ts]]),
-  ];
-  for (const w of wraps) {
-    const r = w(0), g = w(OUT - 0.1);
-    prism(glass, g, foot, y + G, CLEAR);
-    fins(solid, g, foot, y + G - 0.15, 2.8, 0.05, 0.12, MULL);
-    prism(solid, w(0.3), y + G - 0.15, y + G + 0.45, SOFFIT);
-    skirt(glass, r, r, y + G + 0.45, y + E - 0.5, UPPER);
-    fins(solid, r, y + G + 0.45, y + E - 0.5, 1.4, 0.06, 0.08, MULL);
-    prism(solid, w(-0.15), y + E - 0.5, y + E, FASCIA, ROOF);
+  const K = BOOKSTORE, h = K.h, A = K.arcade, foot = baseOf(b) - 0.5, o = { ...K.frame, y };
+  const OLD = C('#e9e3d8'), OLD_D = C('#ddd6ca'), ROOF = C('#9a978f'), BRICK = C('#f1efe9'), BRICK_D = C('#e4e1d9'), FASCIA = C('#ecebe6');
+  const FIR = C('#c99a66'), MULL = C('#d9dcdc'), DARK = C('#4c5254'), CLEAR = C('#a3b8c3'), FRIT = C('#d3dfe4');
+  const W = (s, t) => bAt(s, t), near = (v, w) => Math.abs(v - w) < 0.15;
+  const world = (r) => toRing(r.flatMap((v, i) => (i % 2 ? [] : W(v, r[i + 1]))), true);
+  const loc = (p) => { const out = []; for (let i = 0; i < p.length; i += 2) out.push(...toLocal(p[i], p[i + 1])); return out; };
+  const main = world(loc(b.p)), wing = world(loc(b.wings[0].p)), top = world(clipRing(loc(b.outline), 't', K.block, 1));
+  // Each outline edge split where the plan changes finish, then drawn by what lies at its middle.
+  const BS = [K.conv.s0, K.conv.s1], BT = [K.block];
+  const edges = (rg, fn) => {
+    for (let i = 0; i < rg.length; i++) {
+      const a = rg[i], c = rg[(i + 1) % rg.length], [s0, t0] = toLocal(...a), [s1, t1] = toLocal(...c), cuts = [0, 1];
+      for (const v of BS) if ((s0 - v) * (s1 - v) < 0) cuts.push((v - s0) / (s1 - s0));
+      for (const v of BT) if ((t0 - v) * (t1 - v) < 0) cuts.push((v - t0) / (t1 - t0));
+      cuts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const f0 = cuts[k], f1 = cuts[k + 1];
+        if (f1 - f0 < 1e-3) continue;
+        const p = [a[0] + (c[0] - a[0]) * f0, a[1] + (c[1] - a[1]) * f0], q = [a[0] + (c[0] - a[0]) * f1, a[1] + (c[1] - a[1]) * f1];
+        fn(p, q, toLocal((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), [s1 - s0, t1 - t0]);
+      }
+    }
+  };
+  const wall = (acc, p, q, y0, y1, c) => quadWall(acc, p, q, p, q, y0, y1, c);
+
+  // The ground block: set-back shopfront glass under the canopy, the Corner Store's storefront under white brick, the
+  // white-brick stair and lift blocks, and the 1983 concrete with the office windows over the old store.
+  edges(main, (p, q, [s, t], [ds, dt]) => {
+    const along = Math.abs(ds) > Math.abs(dt);
+    if ((along && near(t, A.north) && s > A.west) || (!along && near(s, A.east) && t < A.core)) {
+      wall(glass, p, q, foot, y + h.soffit, CLEAR);
+      finRun(solid, p, q, foot, y + h.soffit, 1.6, 0.06, 0.1, MULL);
+      wall(solid, p, q, foot, y + 0.12, DARK);
+      return;
+    }
+    if ((!along && near(s, A.west) && t < A.north) || (along && near(t, A.core) && s > A.east)) return run(solid, p, q, foot, y + h.soffit, BRICK);
+    if (along && t < K.conv.t1 && s < A.west && s > K.conv.s0) {
+      if (s < K.conv.s1) {
+        wall(glass, p, q, foot, y + h.conv + 2.6, CLEAR);
+        finRun(solid, p, q, foot, y + h.conv + 2.6, 1.5, 0.06, 0.1, MULL);
+        return run(solid, p, q, y + h.conv + 2.6, y + h.roof, BRICK, 1.2, BRICK_D);
+      }
+      return run(solid, p, q, foot, y + h.roof, BRICK, 1.2, BRICK_D);
+    }
+    if (s > A.east && t > A.core - 0.1 && t < 4.5) return run(solid, p, q, foot, y + h.roof, BRICK, 1.2, BRICK_D);
+    run(conc, p, q, foot, y + h.roof, OLD, 2.4, OLD_D);
+    if (t > K.block) wall(glass, ...out(p, q, 0.05), y + 3.0, y + 4.4, DARK);
+  });
+  fillRing(solid, main, [], y + h.roof, ROOF);
+
+  // The overhang: fritted glass from the mezzanine's floor edge to the fascia on its outer faces, a fir soffit under it.
+  edges(wing, (p, q, [s, t], [ds, dt]) => {
+    const along = Math.abs(ds) > Math.abs(dt);
+    if (!((along && t < A.north - 0.5) || (!along && s > A.east + 0.5))) return;
+    wall(solid, p, q, y + h.soffit, y + h.mezz + 0.15, FASCIA);
+    wall(glass, p, q, y + h.mezz + 0.15, y + h.glass, FRIT);
+    finRun(solid, p, q, y + h.mezz + 0.15, y + h.glass, 1.4, 0.06, 0.08, MULL);
+    wall(solid, p, q, y + h.glass, y + h.roof, FASCIA);
+  });
+  fillRing(solid, wing, [], y + h.soffit - 0.03, FIR, DOWN);
+  fillRing(solid, wing, [], y + h.roof, ROOF);
+
+  // The office block's upper storeys over the old store.
+  skirt(conc, top, top, y + h.roof, y + h.block, OLD, 2.4, OLD_D);
+  skirt(glass, offsetRing(top, 0.05), offsetRing(top, 0.05), y + 7.7, y + 9.2, DARK);
+  fillRing(solid, top, [], y + h.block, ROOF);
+
+  signs.push({ row: 0, o, s: (K.conv.s0 + K.conv.s1) / 2, t: K.t[1] - 0.04, side: -1, y: y + h.conv + 3.6, h: 0.5 });
+  for (const [s, t] of [[A.east + 1.6, K.main.t], [18, A.north - 1.6], [6, A.north - 1.6]]) {
+    const [x, z] = W(s, t);
+    addEmitter({ x, y: y + h.soffit - 0.3, z, color: '#ffe0b0', power: 0.7, range: 9, rank: 2 });
   }
-  prism(solid, rect(o, -L / 2 + 3, -L / 2 + 9, n - 0.8, wallT(b, o, -L / 2 + 6, -1) + 0.2), foot, y + E + 0.2, PALE);
-  signs.push({ row: 0, o, s: -L / 2 + 6, t: n - 0.82, side: -1, y: y + 2.6, h: 0.42 });
-  for (const [s, t] of [[e - 4, n - 2], [e + 2, n + 8]]) {
-    const [x, z] = at(o, s, t);
-    addEmitter({ x, y: y + G - 0.5, z, color: '#ffe0b0', power: 0.7, range: 9, rank: 2 });
+}
+
+/** One wall from p to q (its face to the right, outward on a ring from toRing), in `rib`-wide strips of two tones. */
+function run(acc, p, q, y0, y1, c, rib = 0, c2 = c) {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = rib ? Math.max(1, Math.round(l / rib)) : 1;
+  const mix = (k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+  for (let k = 0; k < n; k++) quadWall(acc, mix(k / n), mix((k + 1) / n), mix(k / n), mix((k + 1) / n), y0, y1, k % 2 ? c2 : c);
+}
+
+/** The pair p, q moved d metres to the right of p -> q (outward on a ring from toRing). */
+function out(p, q, d) {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / l, nz = -(q[0] - p[0]) / l;
+  return [[p[0] + nx * d, p[1] + nz * d], [q[0] + nx * d, q[1] + nz * d]];
+}
+
+/** Mullion fins along one wall from p to q, one every `every` metres (see fins). */
+function finRun(acc, p, q, y0, y1, every, depth, width, c) {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (l < every) return;
+  const ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l, n = Math.round(l / every);
+  for (let k = 1; k < n; k++) {
+    const x = p[0] + (ux * l * k) / n, z = p[1] + (uz * l * k) / n;
+    const a = [x - (ux * width) / 2, z - (uz * width) / 2], b = [x + (ux * width) / 2, z + (uz * width) / 2];
+    const a1 = [a[0] + uz * depth, a[1] - ux * depth], b1 = [b[0] + uz * depth, b[1] - ux * depth];
+    quadWall(acc, a1, b1, a1, b1, y0, y1, c);
+    quadWall(acc, a, a1, a, a1, y0, y1, c);
+    quadWall(acc, b1, b, b1, b, y0, y1, c);
   }
+}
+
+/**
+ * The Bookstore's record split on its plan (bookstoredata.js): the ground block keeps the id, the canopy over the arcade
+ * becomes its wing (an overhang from the soffit up, so the arcade under it is outside), and the office block's storeys
+ * over the glass box's roof stand on it. Sets the door level, the Main Level at the East Mall entry. Returns it.
+ */
+function prepareBookstore(b, data) {
+  const K = BOOKSTORE, h = K.h, base = baseOf(b), outline = b.p.slice();
+  const world = (r) => r.flatMap((v, i) => (i % 2 ? [] : bAt(v, r[i + 1])));
+  const [mx, mz] = bAt(K.arcade.east + 1.6, K.main.t), door = heightAt(mx, mz) + GROUND;
+  const { main, wing } = splitOutline(b.p), local = [];
+  for (let i = 0; i < outline.length; i += 2) local.push(...toLocal(outline[i], outline[i + 1]));
+  const w = { p: world(wing), id: b.id * 10 + 1, y: base, H: door + h.roof - base, m: door + h.soffit - base, l: 1, skip: true, wingOf: b };
+  const top = { p: world(clipRing(local, 't', K.block, 1)), id: b.id * 10 + 2, y: base, H: door + h.block - base, m: door + h.roof - base, l: 2, skip: true };
+  Object.assign(b, { p: world(main), y: base, frame: K.frame, door, outline, wings: [w], lh: door + h.block - base + 2 });
+  b.ip = joinRings(b.p, w.p);
+  data.buildings.push(w, top);
+  return door;
 }
 
 /**
@@ -249,7 +342,7 @@ function alumni(b, solid, glass, y, conc, signs) {
 
 const SHELLS = {
   'Life Building': { top: 9.4, build: lifeBuilding },
-  'UBC Bookstore': { top: 10.2, build: bookstore },
+  'UBC Bookstore': { top: BOOKSTORE.h.roof, build: bookstore, prepare: prepareBookstore },
   'Robert H. Lee Alumni Centre': { top: 12.5, build: alumni },
 };
 
@@ -262,7 +355,7 @@ export function prepareBlvd(data) {
   for (const b of data.buildings) {
     const spec = SHELLS[b.n];
     if (!spec) continue;
-    const y = deckOf(b);
+    const y = spec.prepare ? spec.prepare(b, data) : deckOf(b);
     Object.assign(b, { shell: true, H: y - baseOf(b) + spec.top });
     list.push({ b, y, build: spec.build });
   }
