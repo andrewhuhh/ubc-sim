@@ -553,7 +553,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .fr-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-acts { display: flex; flex: none; gap: calc(var(--ui-s1) + var(--ui-s0)); }
 .fr-acts .ui-btn { white-space: nowrap; }
-.fr-list .ui-row.friend b, .fr-friend.on b { color: #1f8a3c; }
+.fr-list .ui-row.friend b, .fr-friend.on b { color: var(--ui-green-ink); }
 .fr-friend .fr-name { cursor: pointer; }
 .fr-name[data-act] { cursor: pointer; }
 .fr-friend { flex-wrap: wrap; row-gap: calc(var(--ui-s1) + var(--ui-s0)); }
@@ -1381,7 +1381,7 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .acct-note { margin: var(--ui-s1) var(--ui-s1) 0; font-size: var(--ui-t-sm); color: var(--ui-text-2); }
 .acct-ask { align-items: center; justify-content: flex-end; }
 .acct-ask span { flex: 1 0 100%; font-size: var(--ui-t-sm); }
-#call-chip { top: 22px; right: 116px; display: flex; align-items: center; gap: 6px; pointer-events: auto; cursor: pointer; color: #1f8a3c; }
+#call-chip { top: 22px; right: 116px; display: flex; align-items: center; gap: 6px; pointer-events: auto; cursor: pointer; color: var(--ui-green-ink); }
 #call-chip i { width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
 #call-chip.ringing i { animation: voice-pulse 0.8s ease-in-out infinite alternate; }
 #call-chip span { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -1456,7 +1456,7 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 @keyframes nm-skel { to { opacity: 0.4; } }
 .fl { padding-top: var(--ui-s6); }
 .fl-amt { font-size: var(--ui-t-3xl); font-weight: 800; font-variant-numeric: tabular-nums; }
-.fl.done.won .fl-amt { color: #1f8a3c; }
+.fl.done.won .fl-amt { color: var(--ui-intent-pos); }
 .fl-time { width: 70%; margin-top: calc(var(--ui-s1) + var(--ui-s0)); }
 .fl .cl-btns { margin-top: calc(var(--ui-s6) + var(--ui-s1)); }
 body.at-table .cl { padding-top: var(--ui-s3); }
@@ -1483,7 +1483,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .ph-study-time { margin: 18px 0 6px; font-size: 76px; font-weight: 750; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ph-ink); }
 .ph-study-line { margin: 0; font-size: var(--ui-t-md); color: var(--ph-ink-2); }
 .ph-study-msg { margin: 0; font-size: var(--ui-t-md); font-weight: 650; color: var(--ui-red); }
-#inventory { --inv-canvas: #3d4654; --inv-stitch: #c9b98a; --inv-paper: #f7f0de; --inv-kraft: #eadfc1; --inv-card: #fffaf0; --inv-ink: #33291b; --inv-soft: #7a6a50; --inv-blue: var(--ui-ink); position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); color: var(--inv-ink); }
+#inventory { --inv-canvas: #3d4654; --inv-stitch: #c9b98a; --inv-paper: #f7f0de; --inv-kraft: #eadfc1; --inv-card: #fffaf0; --inv-ink: #33291b; --inv-soft: #5e5140; --inv-blue: var(--ui-ink); position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); color: var(--inv-ink); }
 .inv-veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 16, 26, 0.55), rgba(12, 16, 26, 0.35) 55%, rgba(12, 16, 26, 0.05) 80%, rgba(12, 16, 26, 0)); backdrop-filter: blur(6px) saturate(0.85); -webkit-mask-image: linear-gradient(90deg, #000 52%, rgba(0, 0, 0, 0.3) 70%, transparent 82%); mask-image: linear-gradient(90deg, #000 52%, rgba(0, 0, 0, 0.3) 70%, transparent 82%); animation: nb-dim var(--ui-dur-4) var(--ui-ease-out) both; }
 #inventory.flat .inv-veil { background: rgba(12, 16, 26, 0.45); -webkit-mask-image: none; mask-image: none; }
 .inv-book { position: absolute; left: max(var(--ui-s4), 4vw); top: 50%; width: min(1020px, max(62vw, 660px)); height: min(680px, 86vh); display: grid; grid-template-columns: 1.4fr 1fr; padding: calc(var(--ui-s3) + var(--ui-s0)); border-radius: var(--ui-r-xl); background: var(--inv-canvas); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 0 0 5px var(--inv-canvas), inset 0 0 0 6.5px var(--inv-stitch); transform: translateY(-50%) perspective(1600px) rotateY(4deg); transform-origin: 0 50%; pointer-events: auto; animation: inv-in var(--ui-dur-4) var(--ui-ease-out) both; }

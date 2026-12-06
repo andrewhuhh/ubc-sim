@@ -19,7 +19,7 @@ const HALL = { u: 73.7, soffit: 4.7, roof: 15.7, cols: [[112.5, 39.8], [112.5, 4
 const WING = { u0: 3.9, u1: 53.1, v0: -1.8, v1: 26.6, teeth: 11, rise: 2.7 };
 const MAIN = { u0: 4, u1: 69.5, v0: 27.5, v1: 44.5 };
 const EDGE_V = 48;
-const GARDEN = { u: 62.7, v: 13.1, ru: 14, rv: 10.5 };
+const GARDEN = { u: 69.3, v: 10, ru: 13, rv: 8.5 };
 const GROUP = 'nest';
 
 const L = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];
@@ -255,7 +255,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
     merge(mats.darkMetal).add(box(13.7, 0.15, 0.15), T(hx, gy + 2.9, hz, ry));
     colliders.obb(hx, hz, V[0], V[1], 6.75, 1.6, gy + 0.45, gy + 2.85, ARCH, GROUP);
     for (let k = 0; k < 4; k++) {
-      const [px, pz] = L(GARDEN.u + GARDEN.ru + 2.2, GARDEN.v - 4.5 + k * 3);
+      const [px, pz] = L(GARDEN.u + GARDEN.ru + 1.2, GARDEN.v - 4.5 + k * 3);
       merge(mats.wood).add(box(2.2, 0.6, 1.2), T(px, gy + 0.3, pz, ry));
     }
   }
@@ -319,12 +319,15 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
     }
   }
   {
-    const [ax, az] = L(WING.u0 - 3.9, 0), [bx, bz] = L(WING.u1 + 0.3, 0), len = Math.hypot(bx - ax, bz - az);
+    // The west glass runs to the south-west wing, which stands out past it on the Knoll side.
+    let ue = WING.u1 + 0.3;
+    while (garden && ue > WING.u0 && inside(garden.p, ...L(ue, -0.6))) ue -= 0.1;
+    const [ax, az] = L(WING.u0 - 3.9, 0), [bx, bz] = L(ue, 0), len = Math.hypot(bx - ax, bz - az);
     curtain({ ax, az, bx, bz, len, ux: U[0], uz: U[1], nx: -V[0], nz: -V[1] }, Math.min(heightAt(ax, az), heightAt(bx, bz)) - 0.3, ty - 0.05, 0.15);
   }
   const wcols = [];
   for (let u = u0 + 2.2; u < u1 - 1; u += 7.4) wcols.push(L(u, -1.2));
-  columns(wcols, ty - 0.3);
+  columns(wcols.filter(([x, z]) => !(garden && inside(garden.p, x, z))), ty - 0.3);
 
   const mt = ty + BOX, ring = [[MAIN.u0, MAIN.v0], [MAIN.u1, MAIN.v0], [MAIN.u1, MAIN.v1], [MAIN.u0, MAIN.v1]];
   for (let i = 0; i < 4; i++) {

@@ -47,7 +47,11 @@ function cowl(room, level, s0, s1, t0, t1) {
       const len = Math.hypot(b - a, tb - ta), tilt = Math.atan2(tb - ta, b - a);
       room.add(new THREE.BoxGeometry(0.32, len + 0.1, 0.36).rotateX(tilt), C.glulam, s, y + (a + b) / 2, (ta + tb) / 2);
     }
-    room.solid(s, out + 0.2 + lean / 2, y, y + h, 0.32, 0.36 + lean);
+    for (let b = 0; b < 6; b++) {
+      const ya = (b * h) / 6, yb = ((b + 1) * h) / 6, at = (yy) => (yy < k ? out + 0.2 + (lean * yy) / k : out + 0.2 + lean - ((lean - 0.05) * (yy - k)) / (h - k));
+      const ta = Math.min(at(ya), at(yb)), tb = Math.max(at(ya), at(yb));
+      room.solid(s, (ta + tb) / 2, y + ya, y + yb, 0.32, tb - ta + 0.3);
+    }
   }
   for (let i = 0; i + 1 < ribs.length + 1; i++) {
     const a = i ? ribs[i - 1] + 0.16 : s0, b = i < ribs.length ? ribs[i] - 0.16 : s1, m = (a + b) / 2, w = b - a;

@@ -46,7 +46,7 @@ export class RemotePlayers {
     this.said = new Map();
     this.drawn = new THREE.Vector3();
     this.hidden = null;
-    this.veil = null;
+    this.veil = false;
     this.isFriend = () => false;
     this.muted = () => false;
     this.seatOf = null;
@@ -71,7 +71,7 @@ export class RemotePlayers {
 
   avatarOf(id) {
     const e = this.entries.get(id);
-    return e?.avatar.root.visible ? e.avatar : null;
+    return e?.avatar.root.visible && (e.fade ?? 1) > 0 ? e.avatar : null;
   }
 
   remove(id) {
@@ -188,7 +188,7 @@ export class RemotePlayers {
           this.scene.add(e.avatar.root);
         }
       }
-      e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil && !this.veil.has(id) ? -dt : dt) / VEIL_TIME));
+      e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil ? -dt : dt) / VEIL_TIME));
       e.avatar.fade(e.fade);
       e.avatar.root.visible = true;
       if (e.bike) e.bike.visible = riding && e.fade > 0;
@@ -231,7 +231,7 @@ export class RemotePlayers {
         e.bike?.traverse((o) => { if (o.isMesh) o.castShadow = shadow; });
       }
       proj.set(s.x, s.y + (riding ? 2.55 : 2.2), s.z).project(camera);
-      if (!showTags || d > TAG_RANGE || proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) {
+      if (!showTags || e.fade <= 0 || d > TAG_RANGE || proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) {
         e.tag.style.display = 'none';
         continue;
       }
