@@ -8,8 +8,8 @@ import { offend } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { worthOf, stored, economyOf } from './save.js';
 import { statsOf } from './stats.js';
-import { course } from '../src/activities/races/racerules.js';
 import { chatEvaded } from './offences.js';
+import { recordsOf, cardOf } from './card.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -248,7 +248,8 @@ export async function postReport(request, env) {
 /**
  * GET /api/player?code=: what a player's profile shows besides presence. Anyone signed in gets their public records,
  * the ones the race boards and spot signboards already show: race bests on each course's current layout as
- * [route, ms] and spot records held as [zone, kind, item, kg, shiny], and their highest net worth (`peak`, cents). An
+ * [route, ms] and spot records held as [zone, kind, item, kg, shiny], their profile's bio, tint and showcase
+ * (server/card.js cardOf) and their highest net worth (`peak`, cents). An
  * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
  * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
  * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing and races for
@@ -259,25 +260,24 @@ export async function getPlayer(request, env) {
   const them = await byCode(env, new URL(request.url).searchParams.get('code'));
   if (them.id !== me && (await blockedEither(env, me, them.id))) throw new HttpError(404, 'not_found');
   const friend = them.id === me || !!(await areFriends(env, me, them.id));
-  const [races, fish, flip] = await env.DB.batch([
-    env.DB.prepare('SELECT route, version, ms FROM race_records WHERE account_id = ?').bind(them.id),
-    env.DB.prepare('SELECT zone, kind, item, kg, shiny FROM fish_records WHERE account_id = ?').bind(them.id),
-    env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id),
+  const [records, flip] = await Promise.all([
+    recordsOf(env, them.id),
+    env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id).first(),
   ]);
   const worth = await worthOf(env, them.id);
   const save = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(them.id).first();
   const econ = save ? economyOf(stored(save)) : null;
   const out = {
     code: them.code,
-    races: races.results.filter((r) => course(r.route)?.version === r.version).map((r) => [r.route, r.ms]),
-    fish: fish.results.map((r) => [r.zone, r.kind, r.item, r.kg, !!r.shiny]),
+    ...records,
+    ...(await cardOf(env, them.id, records)),
     ...(worth ? { peak: worth.peak } : {}),
     stats: await statsOf(env, them.id, econ?.fishbook, friend),
   };
   if (friend) {
     out.wallet = econ?.wallet.cents ?? 0;
     if (worth) out.worth = worth.worth;
-    out.flip = Math.floor((flip.results[0]?.c || 0) / 2);
+    out.flip = Math.floor((flip?.c || 0) / 2);
   }
   return json(out, 200, { 'Cache-Control': 'no-store' });
 }
