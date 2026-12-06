@@ -3,6 +3,7 @@ import { indoorShops } from '../types/shops.js';
 import { LEVELS, ROOF, B, M, U, C, EDGE, COLS, col, row, ox, oy, orect, plate, enclose } from './life/plan.js';
 import { lowerLevel } from './life/lower.js';
 import { mainLevel } from './life/main.js';
+import { level2 } from './life/level2.js';
 
 // UBC Life Building: the as-built renewal (2017-18). Structure and circulation shared by every floor: the 1968 column
 // grid, the six stair cores ST1-ST6 and the two central elevators from UBC's Level 2 room plan (OSIS, March 2025), the
@@ -49,6 +50,7 @@ override({ name: 'Life Building' }, (room, entry) => {
   const shops = indoorShops(entry.b);
   skip[B] = lowerLevel(room, shops);
   skip[M] = mainLevel(room, shops);
+  skip[U] = level2(room);
   for (const i of [B, M, U]) {
     for (const c of COLS.slice(1, -1)) {
       for (let r = 2; r <= 9; r++) {
