@@ -10,3 +10,7 @@ export const RESIDENCES_OPEN = true;
 // Posters (server/posters.js, ui/posters/, world/posters.js): player-made posters pinned in the world. Off refuses
 // every poster route on the server and hides the editor, placement and the posters themselves.
 export const POSTERS_OPEN = true;
+
+// Seasonal ball fight (activities/ballfight/): PvP in the fight zones. Off hides the join prompt and the region
+// refuses its events. Replaces paintball's free play.
+export const BALLFIGHT_OPEN = false;
