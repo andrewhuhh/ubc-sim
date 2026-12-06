@@ -19,6 +19,10 @@ export const Y = (y) => -24 + (y - 11.5) * 1.03;
 
 /** Inner faces of the outer walls on the main block (the south-west wing reaches t 27 below its Level 4 roof garden). */
 export const EDGE = { n: -44.6, s: 44.6, e: -23.6, w: 23.6 };
+/** Levels 2-4 reach past Level 1 over the upper floors' overhang (OSM part 417, joined by landmarks/nest.js): rooms
+ *  run out to its outer walls, north (n), east (e) and round the Ubyssey's bump at the north-east (ne). The Great Hall
+ *  (its own box, Levels 2-3) starts at grid line 11 (hall) and fills the overhang south of the main block. */
+export const UP = { n: -47.4, e: -25.6, ne: -27.9, se: -28.8, hall: 33.5 };
 /** The south-west wing (its own building, a storey lower; landmarks/nest.js joins it to this interior). */
 export const WING = [[13.1, 45.4, -0.7, 27.4], [7.3, 13.4, 23.8, 27.1]];
 
@@ -31,7 +35,8 @@ export const C = {
   glulam: '#c98a4b', woodLight: '#dcb57c', woodDark: '#8f5f36', fin: '#b98048', body: '#2b2724', bowl: '#d6a35a',
   perf: '#c99a5e', steel: '#3a3d42', mustard: '#d9a21f', tread: '#8e9196', nose: '#3b3d42', glassRail: '#cfe3ea',
   red: '#cf3a2c', orange: '#e2672f', charcoal: '#3b3d42', grey: '#7d8288', slate: '#4a4f57', carpet: '#4a4c55',
-  pit: '#26252b', pitFloor: '#3a3533', zinc: '#8c9196', blue: '#2f62b0', led: '#ffe7b0', sign: '#26282b',
+  pit: '#26252b', pitFloor: '#3a3533', zinc: '#8c9196', blue: '#2f62b0', led: '#ffe7b0', sign: '#1d3a6b',
+  slat: '#ddd7ca', groove: '#b9b2a3', runner: '#302c2d', lounge: '#7e8086', lamp: '#fff1d6',
 };
 
 export const inRect = ([s0, s1, t0, t1], s, t, pad = 0) => s > s0 - pad && s < s1 + pad && t > t0 - pad && t < t1 + pad;
@@ -81,10 +86,10 @@ export function flight(room, rect, y0, y1, dir, { soffit = C.mustard, tread = C.
     const u = pos((k + 0.5) / n), top = y0 + ((k + 1) / n) * rise, d = L / n + 0.01;
     if (along) {
       room.box(u, ct, top - 0.06, d, 0.06, W, tread);
-      room.box(u - sign * (d / 2 - 0.03), ct, top - 0.05, 0.06, 0.05, W, C.nose);
+      room.box(u - sign * (d / 2 - 0.025), ct, top - 0.05, 0.06, 0.05, W - 0.02, C.nose);
     } else {
       room.box(cs, u, top - 0.06, W, 0.06, d, tread);
-      room.box(cs, u - sign * (d / 2 - 0.03), top - 0.05, W, 0.05, 0.06, C.nose);
+      room.box(cs, u - sign * (d / 2 - 0.025), top - 0.05, W - 0.02, 0.05, 0.06, C.nose);
     }
   }
   const hyp = Math.hypot(L, rise), tilt = Math.atan2(rise * sign, L), ym = (y0 + y1) / 2;
@@ -125,13 +130,60 @@ export function ring(room, pts, y, h, color, { thick = 0.16, open = () => false,
   }
 }
 
-/** Walls round rect on a level with door gaps [s, t, w]; glass: a glazed band. */
+/** Whether a wall from (s0, t0) to (s1, t1) runs along the level's outer wall (parallel, within 0.8 m), which then stands in for it. */
+export function onShell(room, level, s0, t0, s1, t1) {
+  const r = room.printAt(room.ly(level)), len = Math.hypot(s1 - s0, t1 - t0);
+  for (let i = 0; i < r.length; i += 2) {
+    const as = r[i], at = r[i + 1], bs = r[(i + 2) % r.length], bt = r[(i + 3) % r.length], l = Math.hypot(bs - as, bt - at);
+    if (l < 0.5 || Math.abs(((bs - as) * (t1 - t0) - (bt - at) * (s1 - s0)) / (l * len)) > 0.05) continue;
+    const off = (s, t) => Math.abs(((s - as) * (bt - at) - (t - at) * (bs - as)) / l), u = (s, t) => ((s - as) * (bs - as) + (t - at) * (bt - at)) / l;
+    if (off(s0, t0) < 0.8 && off(s1, t1) < 0.8 && Math.max(u(s0, t0), u(s1, t1)) > 0.5 && Math.min(u(s0, t0), u(s1, t1)) < l - 0.5) return true;
+  }
+  return false;
+}
+
+const drawn = new WeakMap();
+
+/**
+ * room.wall, but a stretch an earlier wall on the same line already covers (over at least this height) is left to it, so
+ * rooms sharing a wall draw it once; a wall that only partly overlaps an earlier one in height is drawn a hair thicker.
+ */
+export function wall(room, level, s0, t0, s1, t1, opts = {}) {
+  const len = Math.hypot(s1 - s0, t1 - t0);
+  if (len < 0.05) return;
+  const flip = s1 - s0 < -1e-6 || (Math.abs(s1 - s0) <= 1e-6 && t1 < t0), es = (flip ? -1 : 1) * (s1 - s0) / len, et = (flip ? -1 : 1) * (t1 - t0) / len;
+  const off = -s0 * et + t0 * es, u = (s, t) => s * es + t * et, ua = Math.min(u(s0, t0), u(s1, t1)), ub = ua + len;
+  const y0 = room.ly(level) + (opts.y ?? 0), y1 = room.ly(level) + (opts.h != null ? (opts.y ?? 0) + opts.h : room.top(level) - room.ly(level));
+  const list = drawn.get(room) ?? drawn.set(room, []).get(room);
+  const same = list.filter((w) => Math.abs(w.es - es) < 1e-3 && Math.abs(w.et - et) < 1e-3 && Math.abs(w.off - off) < 0.03 && w.ub > ua && w.ua < ub);
+  const cover = same.filter((w) => w.y0 <= y0 + 0.01 && w.y1 >= y1 - 0.01).map((w) => [w.ua, w.ub]).sort((a, b) => a[0] - b[0]);
+  const thick = 0.2 + 0.02 * same.filter((w) => !(w.y0 <= y0 + 0.01 && w.y1 >= y1 - 0.01) && w.y1 > y0 && w.y0 < y1).length;
+  list.push({ es, et, off, ua, ub, y0, y1 });
+  const free = [];
+  let at = ua;
+  for (const [a, b] of cover) {
+    if (a > at) free.push([at, Math.min(a, ub)]);
+    at = Math.max(at, b);
+  }
+  if (at < ub) free.push([at, ub]);
+  for (const [a, b] of free) {
+    const p = a > ua + 1e-6 ? a + 0.1 : a, q = b < ub - 1e-6 ? b - 0.1 : b;
+    if (q - p < 0.05) continue;
+    const from = flip ? ub - q : p - ua, to = flip ? ub - p : q - ua;
+    const ds = (s1 - s0) / len, dt = (t1 - t0) / len;
+    const gaps = (opts.gaps ?? []).filter(([g, w]) => g + w / 2 > from && g - w / 2 < to).map(([g, w]) => [g - from, w]);
+    room.wall(level, s0 + ds * from, t0 + dt * from, s0 + ds * to, t0 + dt * to, { ...opts, gaps, t: opts.t ?? thick });
+  }
+}
+
+/** Walls round rect on a level with door gaps [s, t, w], leaving sides along the outer wall to it; glass: a glazed band. */
 export function enclose(room, level, [s0, s1, t0, t1], doors = [], { color = C.wall, glass = false, h = null, y = 0 } = {}) {
   const sides = [[s0, t0, s1, t0], [s1, t0, s1, t1], [s1, t1, s0, t1], [s0, t1, s0, t0]];
   for (const [a, b, c, d] of sides) {
+    if (onShell(room, level, a, b, c, d)) continue;
     const len = Math.hypot(c - a, d - b), es = (c - a) / len, et = (d - b) / len;
     const gaps = doors.filter(([s, t]) => Math.abs((s - a) * et - (t - b) * es) < 0.3).map(([s, t, w]) => [(s - a) * es + (t - b) * et, w]);
-    room.wall(level, a, b, c, d, { color, gaps, h, y, windows: glass ? [0.1, Math.min(2.9, (h ?? room.top(level) - room.ly(level)) - 0.1)] : null });
+    wall(room, level, a, b, c, d, { color, gaps, h, y, windows: glass ? [0.1, Math.min(2.9, (h ?? room.top(level) - room.ly(level)) - 0.1)] : null });
   }
 }
 

@@ -16,7 +16,7 @@ export class DanceClub {
   constructor(ctx, ui) {
     this.ctx = ctx;
     this.ui = ui;
-    this.site = new Site(ctx, { name: D.nest }, D.floor);
+    this.site = new Site(ctx, { name: D.nest }, D.floor, D.origin);
     this.best = loadBest('ubcsim.dance', (v) => { this.best = v; });
     this.groove = new Groove(ctx.sound, D.bpm);
     this.bar = this.groove.beat * 4;
@@ -55,13 +55,13 @@ export class DanceClub {
     const S = this.site, wood = '#c09060', gold = '#f2a900', navy = '#1f2a44';
     const [sx, sz] = D.spot;
     const parts = [
-      [box(13, 0.02, 14, -32.5, 0, -16), wood],
+      [box(13, 0.02, 14, -32.5, 0.03, -16), wood],
       [box(0.06, 2.3, 17, -43.9, 0.35, -16), '#bcd3df'],
       [box(0.09, 0.08, 17.2, -43.88, 0.3, -16), '#5d636b'],
       [box(0.09, 0.08, 17.2, -43.88, 2.65, -16), '#5d636b'],
       [box(0.06, 0.06, 16, -43.4, 1.0, -16), '#c9a46a'],
-      [box(0.8, 0.012, 0.1, sx, 0.02, sz, 0.785), gold],
-      [box(0.8, 0.012, 0.1, sx, 0.02, sz, -0.785), gold],
+      [box(0.8, 0.012, 0.1, sx, 0.05, sz, 0.785), gold],
+      [box(0.8, 0.012, 0.1, sx, 0.05, sz, -0.785), gold],
       [box(1.8, 0.75, 0.8, -18, 0, -23), navy],
       [box(1.7, 0.4, 0.02, -18, 0.25, -22.59), gold],
       [box(0.36, 0.02, 0.26, -18.3, 0.75, -23.05), '#3b3f46'],

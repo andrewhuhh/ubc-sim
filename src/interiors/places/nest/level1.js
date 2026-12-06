@@ -1,4 +1,4 @@
-import { L1, C, X, Y, enclose } from './plan.js';
+import { L1, C, X, Y, enclose, wall } from './plan.js';
 import { shopBay, listed } from '../../kits/shopbay.js';
 import { VENUES_OPEN } from '../../../activities/venues/venuedata.js';
 
@@ -55,9 +55,9 @@ export function level1(room, shops, seed) {
   // South-west pod (the wing): Blue Chip Cafe at the former Pie R Squared, open to the Upper Agora. While the venues are
   // open the counter shift fits it out; otherwise the shop system seats its counter.
   const [b0, b1, c0, c1] = BLUE_CHIP;
-  room.wall(L1, b0, c0, b1, c0, { color: C.wall });
-  room.wall(L1, b1, c0, b1, c1, { color: C.wall });
-  room.wall(L1, b1, c1, b0, c1, { color: C.wall });
+  wall(room, L1, b0, c0, b1, c0, { color: C.wall });
+  wall(room, L1, b1, c0, b1, c1, { color: C.wall });
+  wall(room, L1, b1, c1, b0, c1, { color: C.wall });
   const chip = !VENUES_OPEN && find('bluechipcafe');
   if (chip) shopBay(room, L1, [b0, (c0 + c1) / 2], '-s', c1 - c0, 8, chip, { seed: seed + 9, height: 3.8, walls: false });
   else room.label(L1, BLUE_CHIP, 'Blue Chip Cafe');
@@ -70,7 +70,7 @@ export function level1(room, shops, seed) {
     room.prop('nestTable', s, t, L1, { rot });
     for (const [ds, a] of [[0.65, Math.PI], [-0.65, 0]]) {
       const [cs, ct] = rot ? [s + ds, t] : [s, t + ds];
-      room.prop('nestChair', cs, ct, L1, { rot: a + rot, color: r() < 0.6 ? C.orange : C.charcoal, solid: false });
+      room.prop('nestChair', cs, ct, L1, { rot: a + rot, color: [C.red, C.orange, C.charcoal][Math.min(2, Math.floor(r() * 2.6))], solid: false });
       if (r() < 0.4) room.spot('seat', cs, ct, L1, { heading: a + rot });
     }
   }

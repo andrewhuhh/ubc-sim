@@ -303,6 +303,39 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
+  async editor(arg) {
+    const { openPosterEditor } = await import('../src/ui/posters/editor.js');
+    openPosterEditor();
+    await new Promise((done) => setTimeout(done, 400));
+    const pe = document.querySelector('.pe'), $ = (s) => pe.querySelector(s), canvas = $('canvas');
+    canvas.setPointerCapture = () => {};
+    const set = (el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const stroke = (pts) => {
+      const r = canvas.getBoundingClientRect(), at = ([x, y]) => ({ pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: r.left + x * r.width / 384, clientY: r.top + y * r.height / 512 });
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at(pts[0])));
+      for (const p of pts.slice(1)) canvas.dispatchEvent(new PointerEvent('pointermove', at(p)));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at(pts[pts.length - 1])));
+    };
+    const path = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+    const loop = path(240, (t) => [192 + 140 * Math.sin(t * 2 * Math.PI), 110 + 55 * Math.sin(t * 4 * Math.PI)]);
+    const wave = path(160, (t) => [40 + 304 * t, 280 + 45 * Math.sin(t * 3 * Math.PI)]);
+    set($('.pe-hex'), '#2f6fd6');
+    set($('.pe-size'), '28');
+    set($('.pe-alpha'), '30');
+    stroke(loop);
+    set($('.pe-hex'), 'b83b2b');
+    set($('.pe-size'), '12');
+    set($('.pe-alpha'), '100');
+    stroke(wave);
+    set($('.pe-hex'), 'e0a');
+    if (arg === 'wheel') $('.pe-wheel').click();
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
@@ -557,7 +590,14 @@ const PLACES = {
     file: 'places/nest', name: 'AMS Student Nest', id: 426, H: 21.9, y: 86.934, roof: 105.908,
     frame: { x: -391.9263, z: -676.0459, a: 1.0799102, L: 90.026, W: 48.181 },
     p: [-432.1, -700.1, -406.8, -652.9, -385.1, -664.8, -374.2, -644.3, -379.3, -641.4, -375.1, -634, -349.7, -647.6, -391.9, -727.1, -431, -706.2, -432.1, -703.6, -432.4, -702],
-    ip: [-375.1, -634, -349.7, -647.6, -391.9, -727.1, -431, -706.2, -432.1, -703.6, -432.4, -702, -432.1, -700.1, -409.6, -657.9, -412, -656.7, -394.5, -623.4],
+    ip: [-372.9, -635.2, -394.5, -623.4, -412, -656.7, -409.6, -657.9, -435.6, -706.7, -391.5, -730.1, -389.9, -727, -387.9, -728.1, -380.2, -713.2, -381.9, -712.2, -354.4, -660.3, -351.6, -661.8, -329.9, -623.4, -345.8, -614.8, -346.8, -616.6, -352.3, -613.6],
+    /** The wings as landmarks/nest.js joins them, standing from lo (null: the ground) to hi above the door level: the
+     *  south-west block, the north and east strips of the upper floors and the Great Hall's box. */
+    blocks: [
+      { p: [-412, -656.7, -394.5, -623.4, -375.1, -634, -379.3, -641.4, -374.2, -644.3, -385.1, -664.8, -406.8, -652.9, -409.6, -657.9], lo: null, hi: 14.69 },
+      { p: [-350.7, -660.2, -351.6, -661.8, -354.4, -660.3, -381.9, -712.2, -380.2, -713.2, -387.9, -728.1, -389.9, -727, -391.5, -730.1, -435.6, -706.7, -432.1, -700.1, -432.4, -702, -432.1, -703.6, -431, -706.2, -391.9, -727.1, -355.1, -657.8], lo: 5.74, hi: 19.07 },
+      { p: [-349.7, -647.6, -372.9, -635.2, -352.3, -613.6, -346.8, -616.6, -345.8, -614.8, -329.9, -623.4, -350.7, -660.2, -355.1, -657.8], lo: 4.69, hi: 15.69 },
+    ],
     doors: [[-370.4, -686.7], [-370.6, -636.4], [-423.6, -684.3]],
     shops: [
       { n: 'The Pit', t: 'bar', k: 'pub', x: -411.9, z: -671.9 }, { n: 'Honour Roll', t: 'food', k: 'restaurant', x: -408.8, z: -711.3, c: 'sushi' },
@@ -578,7 +618,7 @@ async function interior(spec) {
   const [{ Room }, { layoutFor }] = await Promise.all([import('../src/interiors/room.js'), import('../src/interiors/templates.js')]);
   await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
   const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
-  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
+  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
   if (P.shops) {
     const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
     const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
@@ -610,12 +650,14 @@ async function interior(spec) {
   } else {
     const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
-    const span = Math.max(room.o.L, (room.o.W * w) / h) / 2 + 2;
+    const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
+    const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
+    const span = Math.max(Math.max(...ss) - Math.min(...ss), ((Math.max(...ts) - Math.min(...ts)) * w) / h) / 2 + 2;
     if (kind === 'plan') {
       cam = new THREE.OrthographicCamera(-span, span, (span * h) / w, (-span * h) / w, 0.1, 400);
       cam.up.set(0, 0, -1);
-      cam.position.set(0, 200, 0);
-      cam.lookAt(0, 0, 0);
+      cam.position.set(cs, 200, ct);
+      cam.lookAt(cs, 0, ct);
       for (const lb of room.labels.filter((l) => l.level === level)) {
         const c = document.createElement('canvas'), g = c.getContext('2d');
         c.width = 512;
@@ -635,8 +677,8 @@ async function interior(spec) {
       }
     } else {
       cam = new THREE.PerspectiveCamera(32, w / h, 1, 600);
-      cam.position.set(0, room.ly(level) + span * 1.9, span * 1.6);
-      cam.lookAt(0, room.ly(level), 0);
+      cam.position.set(cs, room.ly(level) + span * 1.9, ct + span * 1.6);
+      cam.lookAt(cs, room.ly(level), ct);
     }
   }
   renderer.setSize(w, h, false);

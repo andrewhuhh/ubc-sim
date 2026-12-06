@@ -1,4 +1,4 @@
-import { LL, L1, C, X, Y, inRect, enclose, sign } from './plan.js';
+import { LL, L1, C, X, Y, inRect, enclose, sign, wall } from './plan.js';
 import { KNOLL } from './atrium.js';
 import { shopBay, listed } from '../../kits/shopbay.js';
 
@@ -73,7 +73,7 @@ export function lowerLevel(room, shops, seed) {
       room.prop('nestTable', s, t, LL, { rot });
       for (const [ds, dt, a] of [[0, 0.65, Math.PI], [0, -0.65, 0]]) {
         const [cs, ct] = rot ? [s + dt, t + ds] : [s + ds, t + dt];
-        room.prop('nestChair', cs, ct, LL, { rot: a + rot + (r() - 0.5) * 0.4, color: r() < 0.6 ? C.orange : C.charcoal, solid: false });
+        room.prop('nestChair', cs, ct, LL, { rot: a + rot + (r() - 0.5) * 0.4, color: [C.red, C.orange, C.charcoal][Math.min(2, Math.floor(r() * 2.6))], solid: false });
         if (r() < 0.3) room.spot('seat', cs, ct, LL, { heading: a + rot });
       }
     }
@@ -85,14 +85,14 @@ export function lowerLevel(room, shops, seed) {
 function pit(room, it) {
   const P = PIT, y = room.ly(LL), K = KNOLL, arc = (s) => K.ct + Math.sqrt(P.r * P.r - s * s);
   room.slab(LL, [P.s0, P.s1, P.t0, P.t1], { color: C.pitFloor, under: C.pit, y: y + 0.01 });
-  room.wall(LL, -37.8, P.t0, -18, P.t0, { color: C.pit, gaps: [[2.4, 3.0]] });
-  room.wall(LL, -18, P.t0, K.s0, arc(K.s0), { color: C.pit, gaps: [[2.0, 3.0]] });
+  wall(room, LL, -37.8, P.t0, -18, P.t0, { color: C.pit, gaps: [[2.4, 3.0]] });
+  wall(room, LL, -18, P.t0, K.s0, arc(K.s0), { color: C.pit, gaps: [[2.0, 3.0]] });
   const under = ((P.r - K.rb) / (K.rt - K.rb)) * (room.ly(L1) - y) - 0.5;
-  for (let s = K.s0; s < K.s1 - 0.01; s += 2) room.wall(LL, s, arc(s), s + 2, arc(s + 2), { color: s + 1 < P.s1 ? C.pit : C.concrete, h: under });
+  for (let s = K.s0; s < K.s1 - 0.01; s += 2) wall(room, LL, s, arc(s), s + 2, arc(s + 2), { color: s + 1 < P.s1 ? C.pit : C.concrete, h: under });
   const lift = room.ly(L1) - y, tierAt = (t) => ((Math.hypot(P.s1 - K.cs, t - K.ct) - K.rb) / (K.rt - K.rb)) * lift - 0.45;
   let t = arc(P.s1);
-  for (const end = K.ct + Math.sqrt(K.rt * K.rt - P.s1 * P.s1); t < end && t < P.t1; t += 1) room.wall(LL, P.s1, t, P.s1, Math.min(P.t1, t + 1), { color: C.pit, h: tierAt(t) });
-  room.wall(LL, P.s1, t, P.s1, P.t1, { color: C.pit });
+  for (const end = K.ct + Math.sqrt(K.rt * K.rt - P.s1 * P.s1); t < end && t < P.t1; t += 1) wall(room, LL, P.s1, t, P.s1, Math.min(P.t1, t + 1), { color: C.pit, h: tierAt(t) });
+  wall(room, LL, P.s1, t, P.s1, P.t1, { color: C.pit });
   const bar = [X(24.5), X(34.5)], sat = [X(45.5), X(50)];
   room.box((bar[0] + bar[1]) / 2, 21.4, y, bar[1] - bar[0], 1.1, 0.8, '#5a3a2a', { solid: true });
   room.box((bar[0] + bar[1]) / 2, 23.4, y + 1.0, bar[1] - bar[0], 2.0, 0.08, '#3b8fd1', { mat: 'glow' });
