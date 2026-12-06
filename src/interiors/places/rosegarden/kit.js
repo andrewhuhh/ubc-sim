@@ -130,7 +130,7 @@ export function words(room, text, s, t, y, us, ut, px, color = C.white, d = 0.01
   }
 }
 
-/** A disc of radius r on a wall facing along s (sign), its centre at (s, y, t): the Level 4 mural's circles. */
-export function disc(room, s, y, t, r, color, sign) {
-  room.add(() => new THREE.CylinderGeometry(r, r, 0.02, 28).rotateZ(Math.PI / 2), color, s + sign * 0.01, y, t);
+/** A disc of radius r, 2 cm thick, centred at (s, y, t) with its faces along the normal of a wall turned rot (wallRun's): the Level 4 mural's circles. */
+export function disc(room, s, y, t, r, color, rot) {
+  room.add(() => new THREE.CylinderGeometry(r, r, 0.02, 28).rotateZ(Math.PI / 2), color, s, y, t, rot + Math.PI / 2);
 }

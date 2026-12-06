@@ -112,7 +112,8 @@ override({ name: NAME }, (room) => {
     room.label(i, [-60, 60, -40, 40], NAMES[i]);
 
     // Perimeter walls (door gaps on their level; at Level 3 the west core's shaft stands in for the wall). On Level 4
-    // the wall across the garden end carries the "Movement" mural: circles on teal the length of the wall.
+    // the north-facing wall (the far plaza end, facing back toward Marine Drive) carries the "Movement" mural, circles on
+    // teal its whole length (UBC C+CP 2018: "the entire north-facing wall of Level Four").
     const dir = (k) => {
       const a = ((k + n) % n) * 2, b = ((k + 1 + n) % n) * 2, l = Math.hypot(ring[b] - ring[a], ring[b + 1] - ring[a + 1]);
       return [(ring[b] - ring[a]) / l, (ring[b + 1] - ring[a + 1]) / l];
@@ -136,7 +137,7 @@ override({ name: NAME }, (room) => {
         const u = (c - p[0]) / es, h = 0.1 / Math.abs(es);
         return [u - h, u + h];
       });
-      const mural = i === L.L4 && Math.abs(et) > 0.9 && Math.abs(p[0] - (SPLIT + 0.35)) < 0.1;
+      const mural = i === L.L4 && Math.abs(et) > 0.9 && p[0] > 45;
       wallRun(room, i, ...p, ...q, { y1: top - y, gaps, trim: [trimAt(k), trimAt(k + 1)], breaks, finish: mural ? { color: C.teal, top: top - y } : undefined });
       if (mural) {
         const cols = [C.orange, C.red, C.yellow, C.salmon];
@@ -144,14 +145,15 @@ override({ name: NAME }, (room) => {
         let m = 0;
         for (let t = t0; t < t1; t += 2.3 + r() * 0.8, m++) {
           const rad = 0.6 + r() * 0.4;
-          disc(room, p[0] + 0.1015, y + rad + 0.25 + r() * Math.max(0, top - y - 2 * rad - 0.5), t, rad, cols[m % 4], 1);
+          const ls = p[0] + ((t - p[1]) * es) / et, d = 0.105;
+          disc(room, ls - et * d, y + rad + 0.25 + r() * Math.max(0, top - y - 2 * rad - 0.5), t + es * d, rad, cols[m % 4], Math.atan2(-et, es));
         }
         // Galvanized pipe guardrail in front of it, red and white delineators on the curb line.
-        const gs = p[0] + 0.75, gl = t1 - t0 + 2;
+        const gs = p[0] - 0.75, gl = t1 - t0 + 2;
         for (const h of [0.5, 1.0]) room.box(gs, (t0 + t1) / 2, y + h - 0.025, 0.05, 0.05, gl, C.galv, { solid: false });
         for (let t = t0 - 1; t <= t1 + 1.01; t += 1.5) room.box(gs, t, y, 0.06, 1.05, 0.06, C.galv, { solid: false });
         room.solid(gs, (t0 + t1) / 2, y + 0.2, y + 1.05, 0.06, gl, 0, POST);
-        for (let t = t0; t <= t1; t += 6) { room.cyl(gs + 0.5, t, y, 0.05, 0.75, C.white, { solid: true }); room.cyl(gs + 0.5, t, y + 0.75, 0.05, 0.12, C.delineator, { solid: true }); }
+        for (let t = t0; t <= t1; t += 6) { room.cyl(gs - 0.5, t, y, 0.05, 0.75, C.white, { solid: true }); room.cyl(gs - 0.5, t, y + 0.75, 0.05, 0.12, C.delineator, { solid: true }); }
       }
     }
 
