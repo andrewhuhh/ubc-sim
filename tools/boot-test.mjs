@@ -168,13 +168,58 @@ async function open(name, spot) {
         return useProgram.call(this, prog);
       };
     }
+    const census = (window.__bootCalls = { frames: 0, n: 0, total: {}, recent: [{}], stacks: {} });
+    const STACKED = new Set(['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'readPixels', 'getBufferSubData', 'clientWaitSync', 'getError', 'renderbufferStorageMultisample', 'texStorage2D']);
+    const size = (a) => {
+      for (const x of a) {
+        if (x && typeof x === 'object' && 'byteLength' in x) return x.byteLength;
+        if (x && typeof x === 'object' && (x.width || x.videoWidth)) return (x.width || x.videoWidth) * (x.height || x.videoHeight) * 4;
+      }
+      return 0;
+    };
+    for (const C of [window.WebGL2RenderingContext]) {
+      if (!C) continue;
+      const P = C.prototype;
+      for (const name of ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'copyTexSubImage2D', 'generateMipmap', 'texStorage2D', 'renderbufferStorage', 'renderbufferStorageMultisample', 'blitFramebuffer', 'readPixels', 'getBufferSubData', 'fenceSync', 'clientWaitSync', 'getSyncParameter', 'getError', 'getParameter', 'getQueryParameter', 'getProgramParameter', 'getShaderParameter', 'checkFramebufferStatus', 'finish', 'flush', 'createTexture', 'deleteTexture', 'createBuffer', 'deleteBuffer', 'createFramebuffer', 'deleteFramebuffer', 'invalidateFramebuffer']) {
+        const fn = P[name];
+        if (!fn) continue;
+        P[name] = function (...a) {
+          if (document.body && !document.body.classList.contains('intro')) {
+            const f = census.recent[0], bytes = name === 'bufferData' && typeof a[1] === 'number' ? a[1] : name === 'bufferSubData' && a[4] ? a[4] * a[2].BYTES_PER_ELEMENT : size(a);
+            const e = f[name] || (f[name] = [0, 0]);
+            e[0]++;
+            e[1] += bytes;
+            if (STACKED.has(name) && ++census.n % 20 === 0) {
+              const k = name + ' ' + (new Error().stack.split('\n').slice(2, 5).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(').slice(0, 70)).join(' < '));
+              census.stacks[k] = (census.stacks[k] || 0) + 1;
+            }
+          }
+          return fn.apply(this, a);
+        };
+      }
+    }
+    const rotate = () => {
+      if (document.body && !document.body.classList.contains('intro')) {
+        census.frames++;
+        for (const [k, [n, b]] of Object.entries(census.recent[0])) {
+          const t = census.total[k] || (census.total[k] = [0, 0]);
+          t[0] += n;
+          t[1] += b;
+        }
+        census.recent.unshift({});
+        census.recent.length = Math.min(census.recent.length, 4);
+      }
+      requestAnimationFrame(rotate);
+    };
+    requestAnimationFrame(rotate);
+    const brief = (f) => Object.entries(f).map(([k, [n, b]]) => k + ' ' + n + (b ? ' ' + (b / 1048576).toFixed(1) + 'MB' : '')).join(', ');
     window.__bootOut = [];
     try {
       new PerformanceObserver((l) => {
         if (document.body?.classList.contains('intro') !== false) return;
         for (const e of l.getEntries()) {
           const js = e.scripts.reduce((t, s) => t + s.duration, 0);
-          if (e.duration - js > 250) window.__bootOut.push([Math.round(e.duration), Math.round(js)]);
+          if (e.duration - js > 250) window.__bootOut.push([Math.round(e.duration), Math.round(js), census.recent.slice(1).map(brief).join(' | ')]);
         }
       }).observe({ type: 'long-animation-frame' });
     } catch {}
@@ -474,6 +519,12 @@ async function outStalls(b) {
   const out = await b.page.evaluate(() => window.__bootOut).catch(() => []);
   const worst = out.reduce((m, [d, js]) => Math.max(m, d - js), 0);
   say(b.name + ': ' + out.length + ' frames in play over 250 ms outside script' + (out.length ? ', worst ' + worst + ' ms' : ''));
+  for (const [d, js, before] of out.slice(0, 12)) say('  out ' + (d - js) + ' ms after: ' + before.slice(0, 600));
+  const c = await b.page.evaluate(() => window.__bootCalls).catch(() => null);
+  if (!c?.frames) return;
+  const per = Object.entries(c.total).sort((x, y) => y[1][1] - x[1][1] || y[1][0] - x[1][0]);
+  say(b.name + ': WebGL calls per frame in play (' + c.frames + ' frames): ' + per.map(([k, [n, by]]) => k + ' ' + (n / c.frames).toFixed(1) + (by ? ' ' + (by / c.frames / 1024).toFixed(0) + 'KB' : '')).join(', '));
+  for (const [k, n] of Object.entries(c.stacks).sort((x, y) => y[1] - x[1]).slice(0, 25)) say('  ~' + n * 20 + ' ' + k);
   if (MAX_OUT && worst > MAX_OUT) fail(b.name + ': a frame in play spent ' + worst + ' ms outside script (--max-out ' + MAX_OUT + ')');
 }
 
