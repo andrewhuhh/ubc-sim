@@ -37,7 +37,8 @@ export class Realm {
   }
 
   /**
-   * Enters a realm. spec: { room (multiplayer room key), group (its Object3D), cg (its collider group), at { x, y, z,
+   * Enters a realm. spec: { room (multiplayer room key), group (its Object3D), cg (its collider group), build() (fills
+   * group and cg, run once the fade is black so its cost never shows), at { x, y, z,
    * heading } (where the player appears), back { x, z, heading } (the return point), live() (false shows the player
    * out), lapsed (the toast then), close() (after leaving) }. `instant` skips the fade and waits for ctx.ready()
    * (waking there on load, once play starts).
@@ -65,6 +66,7 @@ export class Realm {
   swapIn(spec) {
     const { scene, physics, net } = this.ctx, keep = new Set(this.ctx.keep());
     this.inside = spec;
+    spec.build?.();
     this.order = new Map(scene.children.map((o, i) => [o, i]));
     for (const o of [...scene.children]) if (!stays(o, keep)) this.stash.add(o);
     scene.add(spec.group);
