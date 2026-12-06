@@ -450,6 +450,8 @@ function audit(st) {
       // floors per level: present, declared open, missing; walls bound the gap search.
       for (const [li, ly] of levelsOf) {
         const m = floorMask[li], c = i * nt + j, Y = Y0 + ly;
+        // A building of parts at different heights (Room.blocks): only the parts standing at this level are its floor.
+        if (!R.within(s, t, ly + 0.5)) continue;
         const g = physics.groundAt(X, Z, Y + 0.1, -Infinity);
         if (g >= Y - 0.12) m[c] = 1;
         else if (declared(li, s, t)) m[c] = 2;
@@ -581,6 +583,12 @@ function audit(st) {
       return hit;
     };
     if (solidAt(0.15) || (kind === 'wall' && solidAt(-0.15))) continue;
+    // In a building of parts (Room.blocks) the space in front of the face must be one of them at that height: an
+    // overhang's soffit, a lower part's roof or the wall under an overhang faces out of the interior.
+    const [fs, ft] = R.local(cx + t3.n[0] * 0.6, cz + t3.n[2] * 0.6), m = 0.3;
+    if (![[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].every(([ds, dt]) => R.within(s + ds, t + dt, cy)) || !R.within(fs, ft, cy + t3.n[1] * 0.6)) continue;
+    // A ceiling face with a drawn floor less than a walker's height under it is hidden by that floor.
+    if (kind === 'ceiling' && R.slabs.some((sl) => sl.draw && slabAt(sl, s, t) && !R.holed(sl.level, s, t) && sl.y < cy && sl.y > cy - 1.2)) continue;
     // Only what a walker on some level can see: a floor face from above (up to eye height over that level), a ceiling
     // face from below, a wall face within the storey.
     const seen = R.levels.some((ly, i) => (kind === 'floor' ? cy >= ly - 0.05 && cy <= ly + 1.55 : cy >= ly - 0.05 && cy <= R.top(i) + 0.05));
