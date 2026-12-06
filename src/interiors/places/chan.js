@@ -8,7 +8,7 @@ import './chan/props.js';
 
 // Chan Centre for the Performing Arts, laid out from UBC Campus + Community Planning's 1997 Level 1 and Level 2 keyplans
 // (registered on the OSM footprint), the Chan Centre's technical package and seat maps, and its 2019 virtual tour
-// (sources per space in the Mapper drive, handoffs/AGA-278). The plan frame and heights are landmarks/chandata.js: the
+// (sources per space in the Mapper drive, handoffs/UBCS-316). The plan frame and heights are landmarks/chandata.js: the
 // Rotunda (box office) at the south-west end, the glass lobby along the hall drum's north-west side facing the grove,
 // the Chan Shun Concert Hall in the drum with its stage at the north-east end, the Telus Studio Theatre to the north,
 // back of house and the Great Performers Lounge to the north-east, the Royal Bank Cinema's wing to the east.

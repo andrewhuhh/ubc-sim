@@ -4,7 +4,7 @@ import { inside } from './shapes.js';
 import { CHAN, plan, toPlan, oval, ovalHalf, telusRing } from './chandata.js';
 
 // Chan Centre for the Performing Arts: three drums on a low base (Revery/Bing Thom; photos in the Mapper drive,
-// handoffs/AGA-278). The building's own record is the low base (lobby, back of house, Royal Bank Cinema) up to its flat
+// handoffs/UBCS-316). The building's own record is the low base (lobby, back of house, Royal Bank Cinema) up to its flat
 // roof, drawn here: board-formed concrete, the glass lobby's wall toward the Dorothy Somerset Grove with its steel
 // columns outside, the Telus block's dark gridded cladding and the cinema's grey block. On the roof stand the Rotunda
 // (the entrance drum, ivy and a glass canopy over the main doors), the Telus Studio Theatre's block with its apse, and

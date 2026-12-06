@@ -1,6 +1,6 @@
 // Chan Centre for the Performing Arts (Bing Thom Architects, 1997): the plan both its landmark and its interior are
 // laid out on. Positions come from UBC Campus + Community Planning's 1997 Level 1 and Level 2 keyplans (1:300),
-// registered on the OSM footprint by the Rotunda and the Royal Bank Cinema's end wall (Mapper drive, handoffs/AGA-278).
+// registered on the OSM footprint by the Rotunda and the Royal Bank Cinema's end wall (Mapper drive, handoffs/UBCS-316).
 // Plan metres (u, v): from the concert hall drum's centre, u down the hall toward the stage (bearing 42 degrees, NE),
 // v across it toward Crescent Road (SE). Heights are metres over Level 2, the Crescent Road door level; Level 1 is the
 // lobby, the concert hall's main floor and the Royal Bank Cinema plaza side's lower ground.
