@@ -15,7 +15,7 @@ const VSTAIR = [-26, -16, -6.2, 8.4], SESTAIR = [16.5, 20.5, -2.6, 10.2];
 const CASCADE = [[[4, 13.5, -5.0, -2.6], L1], [[-14, -7, -5.0, -2.6], L2], [[-22, -15, -5.0, -2.6], L3]];
 export const VOIDS = [
   [L1, [-17, 15, -2.4, 15.2]], [L1, [-17, 13.5, -4.5, -2.4]], [L1, VSTAIR], [L1, SESTAIR],
-  [L2, [-22, 15, -2.6, 21]], [L3, [-22, 12, -2.6, 21]], [L4, [-22, 6, -2.6, 24.6]],
+  [L2, [-22, 15, -2.6, 21]], [L3, [-22, 12, -2.6, 21]], [L4, [-22, 6, -2.6, 23.9]],
   ...CASCADE.map(([[s0, s1], lv]) => [lv + 1, [s0, s1, -5.1, -2.6]]),
 ];
 /** The sawtooth over the atrium and the north-west wing (the landmark's teeth), seen through the roof. */
@@ -26,16 +26,11 @@ export const POD = { s: -10.5, t: 5.5, a: 9.0, b: 6.4, n: 2.6, soffit: 3.9, floo
 const knollT = (R, s) => KNOLL.ct + Math.sqrt(R * R - s * s);
 /** The pod's outline t on its near (east) side at s, and its half-width along s at t offset dt. */
 const podT = (s) => POD.t - POD.b * Math.max(0, 1 - Math.abs((s - POD.s) / POD.a) ** POD.n) ** (1 / POD.n);
-const podHalf = (dt, k) => POD.a * k * Math.max(0, 1 - Math.abs(dt / (POD.b * k)) ** POD.n) ** (1 / POD.n);
 const inPod = (s, t, pad = 0) => Math.abs((s - POD.s) / (POD.a + pad)) ** POD.n + Math.abs((t - POD.t) / (POD.b + pad)) ** POD.n < 1;
 
-/** Plates following the pod's outline at y (scaled k): four bands along t, each as wide as the outline allows. */
-function podSlabs(room, name, y, k, color, under) {
-  const bands = 5, b = POD.b * k;
-  for (let i = 0; i < bands; i++) {
-    const t0 = -b + (2 * b * i) / bands, t1 = t0 + (2 * b) / bands, w = podHalf(Math.max(Math.abs(t0), Math.abs(t1)), k);
-    if (w > 0.4) room.slab(name, [POD.s - w, POD.s + w, POD.t + t0, POD.t + t1], { color, under, y });
-  }
+/** A plate on the pod's outline at y (scaled k), walkable right up to its rim. */
+function podSlab(room, name, y, k, color, under) {
+  room.slab(name, null, { color, under, y, poly: outline(POD.s, POD.t, POD.a * k, POD.b * k, POD.n, 48).flat() });
 }
 
 /** The bowl under the pod: a flat perforated soffit and a golden band curving up to the fins, built round the outline. */
@@ -73,7 +68,7 @@ function pod(room) {
     room.box(s, t, y1 + P.floor - 0.2, 0.07, P.top - P.floor + 0.2, 0.34, C.fin, { rot: Math.atan2(-(d - t), c - s) });
   });
   // Lev Bukhman Theatre (2601): a black box with a dark floor, blackout curtain and an oversized revolving door.
-  podSlabs(room, 'theatre', y1 + P.floor, 0.94, '#3a3230', C.perf);
+  podSlab(room, 'theatre', y1 + P.floor, 0.96, '#3a3230', C.perf);
   room.cyl(door[0], door[1] + 0.2, y1 + P.floor, 1.15, 2.6, C.glassRail, { mat: 'glass', seg: 20 });
   room.cyl(door[0], door[1] + 0.2, y1 + P.floor + 2.6, 1.2, 0.12, C.steel, { seg: 20 });
   room.box(P.s, P.t + P.b - 0.9, y1 + P.floor, 8, P.deck - P.floor - 0.4, 0.06, '#1b1a1c');
@@ -88,7 +83,7 @@ function pod(room) {
   for (const ds of [-1.1, 1.1]) guard(room, y1 + P.floor, door[0] + ds, -2.6, door[0] + ds, near - 0.3);
   flight(room, [door[0] - 1.1, door[0] + 1.1, -2.6, near], room.ly(L3), y1 + P.deck, '+t', { soffit: C.slate });
   // Lev Bukhman Lounge (3601): charcoal carpet, grey curved sofas, red armchairs and bean bags under the skylights.
-  podSlabs(room, 'lounge', y1 + P.deck, 0.92, C.carpet, '#3a3230');
+  podSlab(room, 'lounge', y1 + P.deck, 0.96, C.carpet, '#3a3230');
   for (let k = 0; k < 7; k++) {
     const th = Math.PI * (0.3 + k * 0.2), s = P.s + Math.cos(th) * 5.6, t = P.t + Math.sin(th) * 3.6;
     room.box(s, t, y1 + P.deck, 1.7, 0.45, 0.8, '#8a8e94', { rot: -th + Math.PI / 2, solid: true });
@@ -202,7 +197,7 @@ function columns(room) {
 
 export function atrium(room) {
   for (const [lv, rect] of VOIDS) room.hole(lv, rect);
-  room.hole(room.levels.length, SKY);
+  room.hole(room.levels.length, [SKY[0], 13, SKY[2], 23.9]);
   knoll(room);
   lowerStairs(room);
   cascade(room);

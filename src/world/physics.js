@@ -218,10 +218,10 @@ export class Physics {
     return hit;
   }
 
-  /** Whether a point on an open building's wall lies in one of its doors (an open building keeps its outer wall). */
+  /** Whether a point on an open building's wall lies in one of its doors (an open building keeps its outer wall); a wing's portal opens only from its floor up. */
   doorway(b, x, z, y) {
     for (const d of b.doors || []) {
-      if (y < d.y + d.h && Math.abs((x - d.x) * d.ex + (z - d.z) * d.ez) < d.w / 2 && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 0.5) return true;
+      if (y < d.y + d.h && (!d.portal || y > d.y - 0.5) && Math.abs((x - d.x) * d.ex + (z - d.z) * d.ez) < d.w / 2 && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 0.5) return true;
     }
     return false;
   }

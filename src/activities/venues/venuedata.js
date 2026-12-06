@@ -1,5 +1,8 @@
 export const DANCE = {
-  name: 'UBC Dance Club', room: 'Movement Studio', nest: 'AMS Student Nest', floor: 2, bpm: 118,
+  name: 'UBC Dance Club', room: 'Great Hall', nest: 'AMS Student Nest', floor: 2, bpm: 118,
+  /** The set's frame in the Nest's: shifted into the Great Hall (2404) over the drop-off, its mirror on the hall's north
+   *  wall at grid line 11 (interiors/places/nest/upper.js HALL keeps the hall clear for it). */
+  origin: [77.85, -2, 0],
   spot: [-31.5, -16], coach: [-41, -16], area: [-44, -14, -26, -6], bars: 12,
   offsets: [1, 2, 3, 3.5, 4],
   loop: [
