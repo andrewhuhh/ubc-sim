@@ -398,7 +398,9 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     try {
       renderer.render(scene, camera);
     } catch (e) {
-      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + slice.objects.map((o) => o.material?.type + ':' + (o.material?.name || o.name || o.parent?.name)).slice(0, 4).join(', '));
+      const path = (o) => { const n = []; for (let x = o; x && n.length < 4; x = x.parent) if (x.name) n.unshift(x.name); return n.join('/') || o.type; };
+      const bad = (m) => Object.entries(renderer.properties.get(m).uniforms ?? {}).filter(([, u]) => u?.value == null || (typeof u.value === 'object' && !Array.isArray(u.value) && Object.values(u.value).some((v) => v === undefined))).map(([k]) => k);
+      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + slice.objects.filter((o) => o.material && bad(o.material).length).map((o) => path(o) + ' ' + o.material.type + ' ' + bad(o.material).join('+')).slice(0, 6).join(', ') + ' (' + slice.objects.length + ' objects, extra: ' + slice.objects.some((o) => o.parent === extra) + ')');
     }
     for (const [o, material, count, color] of kept) {
       o.layers.mask = 0;
