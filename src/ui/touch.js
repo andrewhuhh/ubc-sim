@@ -1,4 +1,4 @@
-import { PAINTBALL_OPEN } from '../core/flags.js';
+import { BALLFIGHT_OPEN } from '../core/flags.js';
 import { bindings as K } from '../core/bindings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -6,25 +6,22 @@ const R = 56;
 const DEAD = 0.12;
 const SPRINT = 1.2;
 const LOOK = 0.0055;
-const SENS_KEY = 'ubcsim.touchLook';
 const svg = (d, extra = '') => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + extra + '>' + d + '</svg>';
 const ICONS = {
   jump: svg('<path d="M12 19V6M6 11l6-6 6 6"/>', ' class="t-up"') + svg('<path d="M6 3v11a4 4 0 0 0 8 0v-2M6 3l12 4M18 7v6"/><circle cx="18" cy="15" r="2"/>', ' class="t-fish"'),
   fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
   aim: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v10M7 12h10"/>'),
   reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'),
-  melee: svg('<path d="M14 4c3.5 1 6 4.3 6 8.2-2.3-2.6-5.2-3.4-8-2.7"/><path d="M12 9.5 5 16.5"/><circle cx="4.2" cy="17.8" r="1.8"/>'),
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   paintball: svg('<path d="M12 3c3.6 4.2 6 7.4 6 10.4A6 6 0 0 1 6 13.4C6 10.4 8.4 7.2 12 3z"/>'),
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
-  book: svg('<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>'),
-  handbook: svg('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'),
+  bag: svg('<path d="M6 9a6 6 0 0 1 12 0v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M9.5 4.6V3.5h5v1.1M9 14h6v3.5H9z"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
-  camera: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
+  voice: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   ping: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
   kick: svg('<circle cx="12" cy="12" r="8"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9zM12 4v4.5M15.3 10.9l4.3-1.4M14 14.8l2.7 3.6M10 14.8l-2.7 3.6M8.7 10.9l-4.3-1.4"/>'),
 };
@@ -36,7 +33,6 @@ export class TouchControls {
     this.stick = null;
     this.looks = new Map();
     this.ctxKey = null;
-    this.sens = Math.max(0.4, Math.min(2.5, Number(localStorage.getItem(SENS_KEY)) || 1));
     document.body.classList.add('touch');
     document.documentElement.classList.add('touch');
     this.build();
@@ -52,7 +48,8 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), BALLFIGHT_OPEN ? btn('paintball', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -62,11 +59,23 @@ export class TouchControls {
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
-      btn('melee', 'Quick melee', 't-melee t-pb'),
       '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
       '</div>',
     ].join('');
     document.body.insertBefore(root, $('hud'));
+    const bag = document.createElement('button');
+    bag.type = 'button';
+    bag.id = 't-bag';
+    bag.className = 'hud-btn';
+    bag.setAttribute('aria-label', 'Inventory');
+    bag.innerHTML = ICONS.bag;
+    bag.addEventListener('click', () => { if (this.playing()) this.key(K.code('book')); });
+    $('hud-btns').prepend(bag);
+    this.chips = document.createElement('div');
+    this.chips.id = 't-chips';
+    this.chips.append(...['call-chip', 'voice-me', 'fare-chip'].map($).filter(Boolean));
+    $('hud').append(this.chips);
+    $('banners').append($('tip-stack'));
     this.zone = root.querySelector('.t-zone');
     this.stickEl = root.querySelector('.t-stick');
     this.knob = this.stickEl.firstElementChild;
@@ -96,19 +105,11 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
+      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Hold fire to wind up a throw, tap aim to swing') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
-      '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
+      '</ul>',
     ].join('');
     pane.prepend(guide);
-    const input = guide.querySelector('#t-sens'), label = guide.querySelector('#t-sens-val');
-    const show = () => { input.value = Math.round(this.sens * 100); label.textContent = Math.round(this.sens * 100) + '%'; };
-    show();
-    input.addEventListener('input', () => {
-      this.sens = Number(input.value) / 100;
-      try { localStorage.setItem(SENS_KEY, String(this.sens)); } catch {}
-      show();
-    });
   }
 
   key(code, type = 'tap') {
@@ -151,8 +152,8 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
+    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
@@ -170,10 +171,10 @@ export class TouchControls {
         } else if (act === 'sling') ctx.sling(true);
         else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
-        else if (act === 'paintball') this.key(K.code('paintball'));
+        else if (act === 'paintball') ctx.fight.toggle();
         else if (act === 'fire') this.fire(e);
         else if (act === 'aim') this.aim();
-        else if (act === 'swap') ctx.paintball.select(ctx.paintball.slot + 1);
+        else if (act === 'swap') ctx.clubGear.select(ctx.clubGear.slot + 1);
         else if (act === 'kick') ctx.sports.press();
       });
       const up = (e) => {
@@ -188,7 +189,8 @@ export class TouchControls {
         else if (act === 'kick') ctx.sports.release();
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
-          ctx.paintball.releaseFire();
+          ctx.clubGear.releaseFire();
+          ctx.fight.release();
         }
       };
       b.addEventListener('pointerup', up);
@@ -225,6 +227,40 @@ export class TouchControls {
     this.ctxEl.addEventListener('pointercancel', release);
   }
 
+  show(act, on) {
+    const b = this.btns[act];
+    if (b && b.hidden === on) b.hidden = !on;
+  }
+
+  /**
+   * Stacks the touch HUD's separate boxes without overlap: each box's height (plus a gap, or 0 while it is hidden) goes
+   * into a --t-*-h variable on <body> that touch.css adds up into the next box's offset.
+   */
+  measure() {
+    if (!this.sizes) {
+      this.sizes = { cash: [$('cash')], chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl] };
+      this.heights = new Map();
+      this.watch = new ResizeObserver(() => this.relayout());
+      for (const els of Object.values(this.sizes)) for (const el of els) if (el) this.watch.observe(el);
+    }
+    const club = $('club-hud');
+    if (club && !this.sizes.card.includes(club)) {
+      this.sizes.card.push(club);
+      this.watch.observe(club);
+    }
+  }
+
+  relayout() {
+    const gap = parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-s2')) || 8;
+    for (const [name, els] of Object.entries(this.sizes)) {
+      const h = Math.max(0, ...els.map((el) => el?.offsetHeight || 0));
+      const v = h ? Math.ceil(h + gap) + 'px' : '0px';
+      if (this.heights.get(name) === v) continue;
+      this.heights.set(name, v);
+      document.body.style.setProperty('--t-' + name + '-h', v);
+    }
+  }
+
   startStick(e) {
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
     this.stickEl.classList.add('on');
@@ -252,7 +288,7 @@ export class TouchControls {
     const dx = e.clientX - l.x, dy = e.clientY - l.y;
     l.x = e.clientX;
     l.y = e.clientY;
-    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens);
+    if (this.playing()) this.ctx.look(dx, dy, LOOK);
   }
 
   pointerEnd(e) {
@@ -279,19 +315,22 @@ export class TouchControls {
     this.key(K.code('crouch'), 'keyup');
     if (this.held) this.key(this.held, 'keyup');
     this.held = null;
-    this.ctx.paintball.releaseFire();
+    this.ctx.clubGear.releaseFire();
+    this.ctx.fight.release();
     this.ctx.sports?.release();
   }
 
   fire(e) {
-    const pb = this.ctx.paintball;
-    if (!pb.active) return;
+    const pb = this.ctx.clubGear, fight = this.ctx.fight;
+    if (!pb.active && !fight.active) return;
     this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    pb.pressFire();
+    if (pb.active) pb.pressFire();
+    else fight.press();
   }
 
   aim() {
-    const pb = this.ctx.paintball;
+    const pb = this.ctx.clubGear;
+    if (this.ctx.fight.active && !pb.active) return this.ctx.fight.swing();
     if (!pb.active) return;
     if (pb.toggleAim) pb.pressAds('touch');
     else if (pb.adsHeld.has('touch')) pb.releaseAds('touch');
@@ -316,7 +355,7 @@ export class TouchControls {
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
-    if ([card, $('race-run')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
+    if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('abandon'), text: 'Hold to quit', hold: true });
     return out;
   }
 
@@ -327,20 +366,26 @@ export class TouchControls {
       if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
       return;
     }
-    const pb = this.ctx.paintball;
-    this.root.classList.toggle('pb', pb.active);
-    const rod = !pb.active && !!this.ctx.fishing?.equipped;
+    const pb = this.ctx.clubGear, fighting = this.ctx.fight.active, armed = pb.active || fighting;
+    this.root.classList.toggle('pb', armed);
+    this.root.classList.toggle('fight', fighting);
+    const rod = !armed && !!this.ctx.fishing?.equipped;
     if (rod) this.ctx.fishing.touchSweep = this.move.x;
     if (this.root.classList.contains('fish') !== rod) {
       this.root.classList.toggle('fish', rod);
       this.btns.jump.setAttribute('aria-label', rod ? 'Cast or reel' : 'Jump or climb');
     }
-    const free = !pb.active && !this.ctx.fishing?.equipped;
+    const free = !armed && !this.ctx.fishing?.equipped;
     this.root.classList.toggle('mv', free);
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
+    this.root.classList.toggle('car', !!this.ctx.driving?.());
+    this.show('bike', !armed && !!this.ctx.bikeCallable?.());
+    this.show('chat', !!this.ctx.chatty?.());
+    this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
-    this.btns.paintball?.classList.toggle('on', pb.active);
+    if (this.btns.paintball) this.show('paintball', fighting);
+    this.btns.swap.hidden = pb.list.length < 2;
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
     const sig = items.map((i) => i.key + i.text + (i.sub ?? '') + !!i.hold).join('|');

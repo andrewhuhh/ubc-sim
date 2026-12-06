@@ -29,7 +29,7 @@ const synced = () => {
   return sync.at ? 'Synced ' + ago(sync.at) : 'Synced';
 };
 
-/** ctx: { name() (the current name), rename(v) }, as for the Look app's name field. */
+/** ctx: { name() (the current name), rename(v) }, as for the Closet app's name field. */
 export function mountAccount(pane, ctx) {
   const el = document.createElement('div');
   el.className = 'acct';

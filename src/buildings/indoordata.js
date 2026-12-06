@@ -6,7 +6,8 @@
  * A shop is indoor when its building's mode (BUILDINGS, by building id) or its own (SHOPS, by name) says 'inside',
  * or, with neither set, when it lies at least DEEP metres inside a plain academic footprint that can open as a kiosk
  * hall (no courtyard holes and no landmark walls). 'front' keeps a street storefront.
- * SHOPS may also move a shop to another building (`b`): a POI mapped on the wrong footprint.
+ * SHOPS may also move a shop to another building (`b`): a POI mapped on the wrong footprint, and replace its OSM fields
+ * (`as`: n, k, c): a shop that has changed hands since it was mapped.
  */
 
 /** Master switch: false gives every shop a street storefront again. */
@@ -19,7 +20,7 @@ export const DEEP = 6;
 export const BUILDINGS = {
   426: 'inside', // AMS Student Nest: the food court, the Pit and the Level 1 counters (places/nest.js)
   6722: 'inside', // Life Building (places/life-building.js)
-  2116: 'inside', // Irving K. Barber Learning Centre: Ike's (places/ikb.js)
+  2116: 'inside', // Irving K. Barber Learning Centre: DaBao, in the old Ike's Café on Level 2 (places/ikb.js)
   1060: 'inside', // Orchard Commons: Open Kitchen (places/orchard-commons.js)
   5465: 'inside', // UBC Bookstore: the store is the building, with a Starbucks inside
   5413: 'inside', // Coquihalla Common Block (Totem Park): Feast and Magda's on level 2
@@ -28,8 +29,10 @@ export const BUILDINGS = {
   6556: 'front', // Forest Sciences Centre: Tim Hortons is in the atrium, but the landmark owns the walls; needs a place layout
 };
 
-/** Per-shop overrides by name: mode ('inside' | 'front') and b, the building id it belongs to. */
+/** Per-shop overrides by OSM name: mode ('inside' | 'front'), b, the building id it belongs to, and as, fields that replace the OSM record's. */
 export const SHOPS = {
+  "Ike's Café": { as: { n: 'DaBao Dim Sum & Bakery', k: 'cafe', c: 'dim sum' } }, // UBC Food Services replaced Ike's in fall 2024 (shcs.ubc.ca)
   'Blue Chip Cafe': { mode: 'inside', b: 426 }, // mapped on the Nest's north block; the counter is in the Nest
   'The Loop Cafe': { mode: 'front' }, // level 1 is CIRS's street level
+  Sprouts: { mode: 'inside', b: 6722 }, // mapped just north of the Life Building; the cafe is room 0001C on its Lower Level
 };

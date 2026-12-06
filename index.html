@@ -23,7 +23,7 @@
   <div id="backdrop"><div class="bd-pan" aria-hidden="true"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><form id="shell" class="bd-name" autocomplete="off" onsubmit="return false"><div class="bd-field"><input class="ui-input" name="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name"><button class="ui-btn primary" type="submit">Continue</button></div><small class="bd-hint" aria-live="polite"></small></form><div class="bd-load" role="status"><small class="bd-stage">Loading…</small><div class="bd-scene" aria-hidden="true"><div class="bd-layer far"><div><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg></div></div><div class="bd-layer near"><div><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg></div></div><div class="bd-lane"><div class="bd-bus"><svg viewBox="0 0 36 12" aria-hidden="true"><rect x="0.5" y="0.5" width="35" height="8.5" rx="2"/><path class="bd-bus-win" d="M3 2.5h7v3H3zm9 0h7v3h-7zm9 0h7v3h-7zm9 0h4v3h-4z"/><circle cx="7" cy="10" r="1.8"/><circle cx="27" cy="10" r="1.8"/></svg></div></div><i class="bd-bar"><i></i></i></div></div></div></div>
   <script>
     (() => {
-      const shots = [['clock', 'Ladner Clock Tower'], ['chan', 'Chan Centre']];
+      const shots = [['clock', 'Ladner Clock Tower'], ['chan', 'Chan Centre'], ['fountain', 'Martha Piper Fountain']];
       let i = shots.findIndex(([id]) => id === new URLSearchParams(location.search).get('shot'));
       try {
         const last = localStorage.getItem('ubcsim.backdrop');
@@ -40,9 +40,9 @@
       el.querySelector('.bd-title > span').textContent = name;
       img.onload = () => img.classList.add('in');
       img.fetchPriority = 'high';
-      img.sizes = '100vw';
-      img.srcset = src + '-1280.webp 1280w, ' + src + '-1920.webp 1920w';
-      img.src = src + '-1920.webp';
+      const poster = src + (matchMedia('(orientation: portrait)').matches ? '-phone' : '-desktop');
+      if (poster.endsWith('-desktop')) { img.sizes = '100vw'; img.srcset = poster + '-1920.webp 1920w, ' + poster + '.webp 2560w'; }
+      img.src = poster + '.webp';
     })();
   </script>
   <canvas id="scene"></canvas>
@@ -51,6 +51,7 @@
   <div id="hud" hidden>
     <div id="held-legend" class="ui-legend" aria-hidden="true"><span><kbd class="ui-key sm ink">Esc</kbd>Back</span></div>
     <div id="hud-btns">
+      <button id="feedback-btn" class="hud-btn" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 15h.01"/><path d="M12 7v4"/></svg><kbd class="ui-key xs ink hud-key" data-act="feedback">F8</kbd></button>
       <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="ui-key xs ink hud-key" data-act="tips">/</kbd></button>
       <button id="parcels-btn" class="hud-btn" type="button" title="Parcels" aria-label="Parcels"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg><kbd class="ui-key xs ink hud-key" data-act="parcels">K</kbd></button>
       <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="ui-key xs ink hud-key" data-act="phone">N</kbd></button>
@@ -72,14 +73,14 @@
     <kbd id="map-key" class="ui-key xs ink hud-key" data-act="map">M</kbd>
     <div id="cash" class="ui-hudtext" role="status" aria-label="Wallet"></div>
     <div id="party-hud" class="ui-card" role="button" aria-label="Party" hidden></div>
+    <div id="tracker" class="ui-hudtext" role="status" hidden>
+      <span id="tk-name"></span>
+      <span class="tk-row"><i id="tk-dir" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 20 20 12 15.5 4 20z"/></svg></i><b id="tk-value"></b></span>
+      <ol id="tk-list"></ol>
+      <div id="tk-foot" class="race-quit"></div>
+    </div>
     <div id="corner">
       <div id="tip-stack" aria-live="polite"></div>
-      <div id="race-run" class="ui-hudtext" hidden>
-        <span id="rr-name"></span>
-        <b id="rr-time"></b>
-        <ol id="rr-list"></ol>
-        <div id="rr-quit" class="race-quit"></div>
-      </div>
       <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
     </div>
     <div id="fps" class="ui-hudtext" hidden></div>
@@ -99,7 +100,16 @@
         <button type="button" role="tab" data-tab="world">World</button>
         <button type="button" role="tab" data-tab="online">Online</button>
       </nav>
+      <button id="btn-feedback" class="ui-btn sm ph-feedback" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 15h.01"/><path d="M12 7v4"/></svg><span>Send feedback</span><kbd class="ui-key xs ink" data-act="feedback">F8</kbd></button>
       <section data-pane="controls">
+        <div class="look-prefs">
+          <h3 class="ui-h">Camera</h3>
+          <div class="ui-group">
+            <label class="ui-row stack"><span class="ui-row-top"><span>Look sensitivity</span><b id="opt-look-sens-val">1.0×</b></span><input type="range" class="ui-slider" id="opt-look-sens"></label>
+            <label class="ui-row stack"><span class="ui-row-top"><span>Touch sensitivity</span><b id="opt-touch-sens-val">1.0×</b></span><input type="range" class="ui-slider" id="opt-touch-sens"></label>
+            <label class="ui-row"><span>Invert Y</span><input type="checkbox" class="ui-switch" id="opt-invert-y"></label>
+          </div>
+        </div>
         <div id="keybinds"></div>
       </section>
       <section data-pane="display" hidden>
@@ -126,7 +136,7 @@
           </label>
           <label class="ui-row"><span>Advanced</span><input type="checkbox" class="ui-switch" id="opt-advanced-on"></label>
           <div id="opt-advanced" class="ui-sub" hidden></div>
-          <div class="ui-row" id="opt-reload-row" hidden><span>Some changes apply on reload</span><button id="btn-gfx-reload" class="ui-btn sm primary" type="button">Reload</button></div>
+          <div class="ui-row" id="opt-reload-row" hidden><span>Applies on reload</span><button id="btn-gfx-reload" class="ui-btn sm primary" type="button">Reload</button></div>
           <label class="ui-row stack"><span class="ui-row-top"><span>Field of view <small>First person</small></span><b id="opt-fov-val">65°</b></span><input type="range" class="ui-slider" id="opt-fov" min="60" max="110" step="1"></label>
           <label class="ui-row"><span>Paintball aim</span>
             <select id="opt-aim" class="ui-select">
@@ -178,10 +188,10 @@
           <label class="ui-row stack"><span class="ui-row-top"><span>Environment</span><b id="opt-env-val">70%</b></span><input type="range" class="ui-slider" id="opt-env" min="0" max="100" step="1"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Within 40 m</small></span><b id="opt-voice-val">100%</b></span><input type="range" class="ui-slider" id="opt-voice" min="0" max="100" step="1"></label>
           <label class="ui-row"><span>Mute other players</span><input type="checkbox" class="ui-switch" id="opt-voice-mute"></label>
-          <label class="ui-row"><span>Push to talk</span>
+          <label class="ui-row"><span>Voice key</span>
             <select id="opt-voice-mode" class="ui-select">
               <option value="hold">Hold to talk</option>
-              <option value="toggle">Toggle</option>
+              <option value="toggle">Tap to toggle</option>
             </select>
           </label>
         </div>
@@ -193,7 +203,6 @@
         </div>
         <div class="ui-btns">
           <button id="btn-map" class="ui-btn" type="button">Map</button>
-          <button id="btn-paintball" class="ui-btn" type="button">Paintball mode</button>
           <button id="btn-unstuck" class="ui-btn" type="button" title="Move to the nearest open spot outdoors">Unstuck</button>
           <button id="btn-reset-tips" class="ui-btn" type="button">Reset tips</button>
         </div>
@@ -205,7 +214,7 @@
           <label class="ui-row"><span>Chat</span><input type="checkbox" class="ui-switch" id="opt-chat"></label>
           <label class="ui-row"><span>Unfiltered chat</span><input type="checkbox" class="ui-switch" id="opt-unfiltered"></label>
           <label class="ui-row"><span>Join and leave alerts</span><input type="checkbox" class="ui-switch" id="opt-announce"></label>
-          <label class="ui-row"><span>Catch, win and tag alerts</span><input type="checkbox" class="ui-switch" id="opt-feed"></label>
+          <label class="ui-row"><span>Catch and win alerts</span><input type="checkbox" class="ui-switch" id="opt-feed"></label>
           <div class="ui-row"><span>Room</span><b id="mp-room">World</b></div>
         </div>
         <div class="ui-btns"><button id="btn-invite" class="ui-btn" type="button">Copy invite link</button></div>
@@ -221,7 +230,7 @@
     </div>
     <div data-app="look">
       <div class="lk-stage"></div>
-      <div class="ui-tabs lk-tabs"><button type="button" data-tab="closet">Closet</button><button type="button" data-tab="basics">Basics</button></div>
+      <div class="ui-tabs lk-tabs"><button type="button" data-tab="closet">Owned</button><button type="button" data-tab="basics">Basics</button></div>
       <div class="lk-pane" data-pane="closet">
         <div class="lk-slots"></div>
         <div class="lk-filters"><select class="ui-select" data-f="band" aria-label="Rarity"></select><select class="ui-select" data-f="box" aria-label="Box"></select><select class="ui-select" data-f="sort" aria-label="Sort"></select><button type="button" class="lk-owned">Owned</button></div>

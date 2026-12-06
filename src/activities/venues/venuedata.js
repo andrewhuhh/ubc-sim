@@ -1,5 +1,8 @@
 export const DANCE = {
   name: 'UBC Dance Club', room: 'Great Hall', nest: 'AMS Student Nest', floor: 2, bpm: 118,
+  /** The set's frame in the Nest's: shifted into the Great Hall (2404) over the drop-off, its mirror on the hall's north
+   *  wall at grid line 11 (interiors/places/nest/upper.js HALL keeps the hall clear for it). */
+  origin: [77.85, -2, 0],
   spot: [-31.5, -16], coach: [-41, -16], area: [-44, -14, -26, -6], bars: 12,
   offsets: [1, 2, 3, 3.5, 4],
   loop: [
@@ -16,6 +19,9 @@ export const DANCE = {
 
 export const BLUECHIP = {
   name: 'Blue Chip Cookies', nest: 'AMS Student Nest', floor: 1, area: [10, 28, -23, -8],
+  /** The set's frame in the Nest's: turned a quarter so its front faces the Upper Agora from the south-west pod, where Blue
+   *  Chip moved in June 2024 (interiors/places/nest/level1.js keeps that bay). */
+  origin: [18.5, -8, Math.PI / 2],
   stand: [17.5, -21.9], counter: { s0: 12, s1: 25, t: -20.6 }, door: [13, -8.6], exit: [10.6, -12],
   menu: [
     { id: 'chip', name: 'Chocolate chip cookie', short: 'Choc chip', price: 250, color: '#b07a45' },

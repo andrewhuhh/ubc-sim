@@ -5,6 +5,8 @@
 export const PROTOCOL = 2;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
+/** The browser's device id (server/session.js deviceIds): this cookie, kept in localStorage too and sent as X-Device. */
+export const DEVICE_COOKIE = 'ubcsim_device';
 
 /** Query parameter the magic link carries its token in. The page posts it to /api/auth/consume. */
 export const SIGNIN_PARAM = 'signin';
@@ -74,9 +76,15 @@ export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000, cap: 4 };
 
 /**
+ * Player feedback (POST /api/feedback, server/feedback.js): the longest message in characters, the kinds a player can
+ * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
+ */
+export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+
+/**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
- * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number }} Account  renameAt: when the name may next change (server ms), 0 for now
+ * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'helper' | 'mod' | 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: Record<string, [string, number]>, writesFloor?: number }} SaveState
@@ -86,18 +94,40 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
  * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
  *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
- * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
- * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
+ * @typedef {{ account: Account, save: { version: number }, created: boolean, staff: string[] }} SessionResponse  POST /api/session; staff: the friend codes badged as Dev
+ * @typedef {{ name?: string, look?: Look, bio?: string, tint?: string | null, showcase?: object | null, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }; bio, tint or showcase (player/carddata.js) add { card } to the answer
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
  * POST /api/auth/logout (no body) deletes this browser's session and answers 200 { ok } with an expired cookie.
  * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 
-/** @returns {string | null} a trimmed display name, or null when nothing usable is left */
+// Characters that draw nothing or redraw the line: controls, format characters (bidi overrides and isolates,
+// zero-width, word joiners, soft hyphens), private-use and unassigned code points, and blank look-alike letters.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u180e\u2800\u3164\uffa0]/gu;
+// Glyphs drawn far taller or wider than a letter.
+const HUGE = /[\u0bf5\u0bf8\u0e5b\u2e3a\u2e3b\ua9c5\ufdfd\u{12000}-\u{1254f}]/gu;
+/** Most combining marks kept on one character (Zalgo stacks), and most repeats in a row of one character outside ASCII (emoji and symbol walls). */
+export const TEXT_SAFE = { marks: 2, repeat: 10 };
+
+/**
+ * Text as other players may see it, for chat, direct messages, names and poster text: NFC; invisible and
+ * line-redrawing characters gone; at most TEXT_SAFE.marks combining marks per character and TEXT_SAFE.repeat of one
+ * non-ASCII character in a row; huge glyphs dropped; whitespace runs collapsed to one space, or with multiline, line breaks
+ * kept but no more than one blank line in a row. Never longer than what came in.
+ */
+export function safeText(v, multiline = false) {
+  if (typeof v !== 'string') return '';
+  const s = v.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(INVISIBLE, (c) => (c === '\n' ? c : '')).replace(HUGE, '')
+    .replace(new RegExp('(\\p{M}{' + TEXT_SAFE.marks + '})\\p{M}+', 'gu'), '$1')
+    .replace(new RegExp('([^\\0-\\x7f])\\1{' + TEXT_SAFE.repeat + ',}', 'gu'), (run, c) => c.repeat(TEXT_SAFE.repeat));
+  return (multiline ? s.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ')).trim();
+}
+
+/** @returns {string | null} a trimmed display name (safeText, no angle brackets), or null when nothing usable is left */
 export function cleanName(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\p{Cc}\p{Cf}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  const s = [...safeText(v).replace(/[<>]/g, '')].slice(0, NAME_MAX).join('').trim();
   return s || null;
 }
 
@@ -232,21 +262,18 @@ export function cleanSave(blob) {
 // Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
 // and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello, answered with a '+'), ['v', signal] for voice or ['t', x, z] to
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
-// The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
-// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player. It keeps the magazines
-// ('reload' { w } refills one after the weapon's reload time), knocks a player out itself when its count of their health reaches zero
-// (the 'out' also goes to them, from tid 0), starts the spawn shield on 'spawn' (relayed as 'spawn' { from, ms }) and answers
-// 'pb' { on } (paintball mode) with [0, ['e', 'pb', { on, lock }]]: leaving is refused while lock ms of the exit lock are left.
+// The region runs the seasonal ball fight (server/fight.js): 'bf' joins and leaves, 'shot', 'hit' and 'spawn' from fighters; it relays
+// only what it vouches for, marked v: 1, and knocks players out itself ('out'). The ball fight pays nothing.
 // Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
-// { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
 // or that fight ended ('won' or 'lost'; a 'lost' has no id when its loser never caught one and it never breached); see server/news.js fabledEvent.
-// The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
+// The room's player list (Nearby): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
 // move rows [tid, x, z, flags] (x and z rounded to RT.census.grid metres, null before the first state; flags 1 in a vehicle or seat, 2 away), gone [tid, ...].
@@ -268,8 +295,8 @@ export const RT = {
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
-  /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
-  combat: ['shot', 'hit', 'out', 'paid', 'reload', 'spawn', 'pb'],
+  /** Events the region checks and rewrites before relaying (server/fight.js); the retired paintball ones ('paid', 'reload', 'pb') are dropped. */
+  combat: ['bf', 'shot', 'hit', 'out', 'spawn', 'paid', 'reload', 'pb'],
   /**
    * The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`
    * (a client asks again after `retry` ms without one and drops the list `linger` ms after its last watcher); a summary every `sumEvery` ms between looks,
@@ -366,7 +393,68 @@ export const SOCIAL = {
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
  * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
+/**
+ * Bans (server/bans.js): a banned account's sockets close with code `kick` and its API calls answer 403 `banned` with
+ * { ban: { until, reason } } (until null = permanent), and so does every session from its device. A new guest from a
+ * banned IP hash is refused for at most `ipDays` after the ban (never for the networks in server/modconfig.js).
+ * A kick that didn't land (a Durable Object on old code after a deploy) is retried by the cron for `kickRetryMs`.
+ * `mutes` and `timeouts` are the lengths (ms) the admin controls offer (ui/modacts.js).
+ */
+export const BAN = {
+  kick: 4003, ipDays: 7, reasonMax: 300, kickRetryMs: 3600000,
+  mutes: [900000, 3600000, 86400000, 604800000], timeouts: [900000, 3600000, 86400000, 604800000],
+};
+/**
+ * Staff roles, lowest first (accounts.role; server/staff.js enforces every call, the client only hides what a role
+ * can't do). `can[role]`: what each role may do. mute and timeout carry the longest length allowed in ms (true: any,
+ * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
+ * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
+ * the audit log in the Mod app; roles: promote and demote; admin: every other admin route. A role acts only on
+ * players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it, actions are refused and
+ * the alert channel told. `badge[role]`: the badge by a staff name.
+ */
+export const STAFF = {
+  roles: ['helper', 'mod', 'admin'],
+  can: {
+    helper: { mute: 3600000, reports: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+  },
+  caps: { helper: 20, mod: 40, admin: null },
+  badge: { helper: 'Helper', mod: 'Mod', admin: 'Dev' },
+  page: 20,
+};
+/** A role's rank in STAFF.roles: -1 for a player. */
+export const staffRank = (role) => STAFF.roles.indexOf(role);
+/** Whether `role` may `perm`, and for mute or timeout, for `ms` (null: permanent). */
+export function staffCan(role, perm, ms) {
+  const v = STAFF.can[role]?.[perm];
+  if (!v) return false;
+  if (v === true || ms === undefined) return true;
+  return ms != null && ms <= v;
+}
+
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+/**
+ * Why a player is reported (POST /api/report `reason`, its label in the report picker, the Discord alert and the Mod
+ * app), and the optional `note` of at most `noteMax` characters, required for `other`.
+ */
+export const REPORT = {
+  reasons: { harassment: 'Harassment/bullying', hate: 'Hate speech', sexual: 'Sexual content', spam: 'Spam', cheating: 'Cheating/exploits', name: 'Inappropriate name', other: 'Other' },
+  noteMax: 140,
+};
+
+/**
+ * Chat limits on top of CHAT (server/region.js for room chat, server/chatguard.js for messages; net/chat.js mirrors the
+ * room rules so a line is never shown as sent when it would be dropped). `fresh`: for `ms` after a guest account is
+ * made (signing in lifts it), room chat is one line per `slow` ms, lines and messages are at most `max` characters and
+ * carry no links, and messages go only to friends, players who messaged first and players within RT.view.
+ * Everyone: a room line the same as one of their last `dup.lines` within `dup.ms` is dropped, and a message of at least
+ * `dmDup.min` characters already sent `dmDup.n` times within `dmDup.ms` is refused. A guest whose session comes from a
+ * VPN, hosting or datacenter network (server/vpn.js) keeps the fresh limits for `vpn.ms` instead, and until it signs in
+ * messages only friends and players who messaged it first.
+ */
+export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn: { ms: 15 * 60e3 }, dup: { lines: 2, ms: 30e3 }, dmDup: { n: 2, ms: 10 * 60e3, min: 8 } };
 
 /**
  * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
@@ -375,7 +463,14 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
  * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
-export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
+export const PARTY = { max: 6, invite: 60000, grace: 60000, invites: { burst: 7, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000, types: ['go', 'waypoint', 'look', 'careful', 'meet', 'play', 'shop', 'help'] } };
+
+/**
+ * Calls on Cloudflare Realtime SFU (server/sfu.js, net/sfu.js): each tab on a call publishes its call line as `track`
+ * in one session, and the server pulls at most `pulls` other callers into it. Offers and answers are at most `sdpMax`
+ * characters; the server waits `answer` ms for a tab's answer to its offer and re-asks a failed pull after `retry` ms.
+ */
+export const SFU = { track: 'line', pulls: 7, sdpMax: 12000, answer: 10000, retry: 2000 };
 
 /**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
@@ -398,10 +493,10 @@ export function cleanCode(v) {
   return s.length === SOCIAL.codeLength && [...s].every((c) => SOCIAL.codeAlphabet.includes(c)) ? s : null;
 }
 
-/** @returns {string | null} a message body without control characters, capped at SOCIAL.messageMax, or null when empty */
+/** @returns {string | null} a message body through safeText (multiline), capped at SOCIAL.messageMax, or null when empty */
 export function cleanMessage(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, SOCIAL.messageMax).trim();
+  const s = [...safeText(v, true)].slice(0, SOCIAL.messageMax).join('').trim();
   return s || null;
 }
 
@@ -488,14 +583,16 @@ export const CASINO = {
  * Races (server/race.js, activities/races/racing.js): one Race Durable Object per room and route (`raceName`), over
  * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
  * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
- * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
- * server relays them to the other racers, checks each step against `speed` and counts gates in order from them, so a
- * skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
+ * the lobby becomes the race: the go is `count` ms later on the server's clock, and the go names each racer's slot on
+ * the starting grid ([x, z, heading], activities/races/grid.js; null for a course without one) and the race's mode
+ * (`fun`). Racers stream positions at `hz` with the mode they are in; the server ignores a position in the other mode
+ * or, before the go, away from the racer's slot, relays the rest to the other racers, checks each step against `speed`
+ * and counts gates in order from them, so a skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
  * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
  * clears its storage. Players who connect during a race wait for the next lobby.
- * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs], ['quit'], ['ping', t].
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, fun 1 | 0], ['quit'], ['ping', t].
  * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
- * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
+ * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid, slot]], fun }], ['p', id, x, y, z, heading, serverMs],
  * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
  */
 export const RACE = {

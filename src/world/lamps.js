@@ -106,6 +106,7 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
       .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vHalo;');
   };
   haloMat.customProgramCacheKey = () => 'lamp-halo';
+  haloMat.userData.instanced = true;
   const tier = (parts, cast) => parts.map(([geo, mat]) => {
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
     m.count = 0;

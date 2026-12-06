@@ -4,6 +4,7 @@ import { WIND, WIND_GLSL } from '../render/wind.js';
 import { heightAt, WATER_LEVEL, GROUND } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { colliders, ARCH } from './colliders.js';
+import { soft } from './drawn.js';
 import { isClear } from './clear.js';
 import { rng } from '../buildings/buildkit.js';
 
@@ -142,7 +143,7 @@ const SWAY_VERTEX = [
 ].join('\n');
 
 export function swayMaterial() {
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+  const mat = soft(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
   const paint = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);

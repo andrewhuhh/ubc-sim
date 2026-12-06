@@ -13,6 +13,7 @@ export class Party {
     this.lead = null;
     this.members = [];
     this.call = new Map();
+    this.sfuSeats = new Set();
     this.you = 0;
     this.invites = new Map();
     this.fns = new Map();
@@ -62,7 +63,7 @@ export class Party {
     return null;
   }
 
-  /** Listens for 'change' (roster or invites), 'say' (code, name, text), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal), 'ping' (code, [x, y, z], type index) and 'up' (the relay reconnected). */
+  /** Listens for 'change' (roster or invites), 'say' (code, name, text), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal), 'sfu' (a message of server/sfu.js), 'ping' (code, [x, y, z], type index) and 'up' (the relay reconnected). */
   listen(type, fn) {
     if (!this.fns.has(type)) this.fns.set(type, new Set());
     this.fns.get(type).add(fn);
@@ -116,6 +117,7 @@ export class Party {
     this.lead = this.id ? clean(m.lead, 12) : null;
     this.members = this.id && Array.isArray(m.members) ? m.members.filter(Array.isArray).slice(0, PARTY.max).map((r) => ({ code: clean(r[0], 12), name: clean(r[1], 18) || 'Player', on: !!r[2] })) : [];
     this.call = new Map(this.id && Array.isArray(m.call) ? m.call.filter((r) => Array.isArray(r) && Number.isInteger(r[1])).map((r) => [clean(r[0], 12), r[1]]) : []);
+    this.sfuSeats = new Set(this.id && Array.isArray(m.call) ? m.call.filter((r) => Array.isArray(r) && r[2] === 1).map((r) => clean(r[0], 12)) : []);
     this.you = this.id && Number.isInteger(m.you) ? m.you : 0;
     if (this.id) for (const mm of this.members) this.invites.delete(mm.code);
     this.emit('change', was);
@@ -134,6 +136,7 @@ export class Party {
     } else if (m.t === 'drop') this.drop(clean(m.from, 12));
     else if (m.t === 'ping' && Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite)) this.emit('ping', clean(m.from, 12), m.p, Number.isInteger(m.k) && m.k >= 0 && m.k < PARTY.pings.types.length ? m.k : 0);
     else if (m.t === 'sig' && Number.isInteger(m.from)) this.emit('sig', m.from, m.s);
+    else if (m.t === 'sfu') this.emit('sfu', m);
     else if (m.t === 'note') this.emit('note', clean(m.why, 12), clean(m.code, 12));
     else if (m.t === 'say' && Array.isArray(m.from) && typeof m.text === 'string') this.emit('say', clean(m.from[0], 12), clean(m.from[1], 18) || 'Player', m.text);
   }

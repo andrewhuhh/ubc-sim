@@ -1,0 +1,40 @@
+.ban-letter {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-debug);
+  display: grid;
+  place-items: center;
+  padding: var(--ui-s5);
+  background: var(--ui-navy);
+  color: var(--ui-text);
+}
+.ban-letter article {
+  width: min(100%, var(--ui-sheet-w));
+  padding: var(--ui-s6) var(--ui-s5);
+  border: var(--ui-bw) solid var(--ui-paper-edge);
+  border-radius: var(--ui-r);
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  font-family: var(--ui-font-print);
+  box-shadow: var(--ui-shadow-lg);
+}
+.ban-letter small {
+  display: block;
+  margin-bottom: var(--ui-s3);
+  color: var(--ui-ink);
+  font-size: var(--ui-t-sm);
+  letter-spacing: var(--ui-track-label);
+  text-transform: uppercase;
+}
+.ban-letter h1 {
+  margin: 0 0 var(--ui-s4);
+  color: var(--ui-ink-red);
+  font-size: var(--ui-t-xl);
+  line-height: var(--ui-lh-tight);
+}
+.ban-letter p {
+  margin: 0;
+  color: var(--ui-ink);
+  font-size: var(--ui-t-md);
+  line-height: var(--ui-lh-body);
+}

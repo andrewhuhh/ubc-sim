@@ -1,0 +1,142 @@
+{
+ "394": {
+  "name": "Building",
+  "gaps": 0.1
+ },
+ "426": {
+  "name": "AMS Student Nest",
+  "coplanar": 1.2,
+  "unbacked": 0.7,
+  "invisible": 1.4,
+  "gaps": 1.3,
+  "stray": 6.3
+ },
+ "467": {
+  "name": "Centre for Interactive Research on Sustainability",
+  "gaps": 0.4
+ },
+ "557": {
+  "name": "Focal",
+  "gaps": 2.7
+ },
+ "747": {
+  "name": "Abdul Ladha Science Student Centre",
+  "unbacked": 0.4,
+  "invisible": 0.3
+ },
+ "1530": {
+  "name": "Health Sciences Parkade",
+  "coplanar": 0.1
+ },
+ "1942": {
+  "name": "Fairview Crescent Residence",
+  "gaps": 0.4,
+  "stray": 4.6
+ },
+ "2109": {
+  "name": "Central",
+  "coplanar": 0.1,
+  "gaps": 0.1
+ },
+ "2116": {
+  "name": "Irving K. Barber Learning Centre",
+  "coplanar": 0.3,
+  "invisible": 0.8
+ },
+ "2794": {
+  "name": "Save-On-Foods",
+  "gaps": 0.1
+ },
+ "3501": {
+  "name": "The Mews",
+  "coplanar": 0.2,
+  "gaps": 1.8
+ },
+ "4233": {
+  "name": "North Parkade",
+  "coplanar": 3.9,
+  "unbacked": 0.3
+ },
+ "4295": {
+  "name": "Thunderbird Parkade",
+  "coplanar": 0.1
+ },
+ "4891": {
+  "name": "Fraser River Parkade",
+  "coplanar": 3.9,
+  "unbacked": 0.4
+ },
+ "4912": {
+  "name": "Walter Gage Residence",
+  "stray": 1.3
+ },
+ "5084": {
+  "name": "David Strangway Building",
+  "gaps": 3.8
+ },
+ "5090": {
+  "name": "Westpoint",
+  "gaps": 2.6
+ },
+ "5465": {
+  "name": "UBC Bookstore",
+  "stray": 4.8
+ },
+ "5565": {
+  "name": "Tapestry at Wesbrook Village - Building 1",
+  "gaps": 0.3
+ },
+ "5900": {
+  "name": "West Parkade",
+  "coplanar": 3.9
+ },
+ "5980": {
+  "name": "Museum of Anthropology",
+  "stray": 171.8
+ },
+ "6111": {
+  "name": "Institute For Computing, Information And Cognitive Systems / Computer Science",
+  "gaps": 0.5
+ },
+ "6722": {
+  "name": "Life Building",
+  "coplanar": 0.7,
+  "covered": 1.9
+ },
+ "6978": {
+  "name": "Building",
+  "gaps": 0.2
+ },
+ "7042": {
+  "name": "Modern Green",
+  "gaps": 0.2
+ },
+ "7133": {
+  "name": "Building",
+  "gaps": 1
+ },
+ "7134": {
+  "name": "Building",
+  "gaps": 10
+ },
+ "7149": {
+  "name": "Building",
+  "gaps": 0.6
+ },
+ "7179": {
+  "name": "Building",
+  "gaps": 2.5
+ },
+ "7331": {
+  "name": "Building",
+  "gaps": 0.9
+ },
+ "7955": {
+  "name": "Chan Centre for the Performing Arts",
+  "gaps": 9.9
+ },
+ "8098": {
+  "name": "Building",
+  "coplanar": 0.1
+ }
+}

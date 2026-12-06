@@ -47,18 +47,18 @@ for (const a of ACTIONS) for (const b of ACTIONS) {
   if (a.id < b.id && clash(a.id, b.id) && a.keys.some((k) => b.keys.includes(k))) assert.fail(a.id + ' and ' + b.id + ' clash by default');
 }
 assert.ok(!clash('jump', 'tableGo') && !clash('reload', 'rod') && clash('chat', 'tableGo') && clash('jump', 'reload'));
-const { PAINTBALL_OPEN } = await import('../src/core/flags.js');
-assert.equal(ACTIONS.some((a) => a.id === 'paintball'), PAINTBALL_OPEN);
+const { BALLFIGHT_OPEN } = await import('../src/core/flags.js');
+assert.equal(ACTIONS.some((a) => a.id === 'fight'), BALLFIGHT_OPEN);
 assert.deepEqual(K.users('Space', 'tableGo'), []);
 assert.deepEqual(K.users('Space', 'chat'), ['jump', 'tableGo']);
 
-const ctx = { table: false, paintball: false };
+const ctx = { table: false, gear: false };
 K.context(() => ctx);
 const down = (code) => ({ code, type: 'keydown' });
 assert.ok(K.is(down('Space'), 'jump') && !K.is(down('Space'), 'tableGo'));
 assert.ok(K.is(down('KeyR'), 'rod') && !K.is(down('KeyR'), 'reload'));
-assert.equal(K.is(down('KeyP'), 'paintball'), PAINTBALL_OPEN);
-ctx.paintball = true;
+assert.equal(K.is(down('KeyP'), 'fight'), BALLFIGHT_OPEN);
+ctx.gear = true;
 assert.ok(K.is(down('KeyR'), 'reload') && !K.is(down('KeyR'), 'rod'));
 ctx.table = true;
 assert.ok(K.is(down('Space'), 'tableGo') && !K.is(down('Space'), 'jump') && !K.is(down('KeyR'), 'reload'));
@@ -86,15 +86,15 @@ assert.deepEqual(K.keys('jump'), ['KeyE', null]);
 assert.deepEqual(K.users('KeyW', 'chip4'), []);
 
 // A switched-off feature's actions keep their saved keys through other changes, so switching it back on restores them.
-if (!PAINTBALL_OPEN) {
-  mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { paintball: ['KeyO', null] } }));
+if (!BALLFIGHT_OPEN) {
+  mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { fight: ['KeyO', null] } }));
   K = await boot();
-  assert.deepEqual(K.keys('paintball'), []);
+  assert.deepEqual(K.keys('fight'), []);
   K.set('jump', 1, 'F2');
-  assert.deepEqual(saved().keys, { paintball: ['KeyO', null], jump: ['Space', 'F2'] });
-  assert.deepEqual(saved().base.paintball, ['KeyP']);
+  assert.deepEqual(saved().keys, { fight: ['KeyO', null], jump: ['Space', 'F2'] });
+  assert.deepEqual(saved().base.fight, ['KeyP']);
   K = await boot();
-  assert.deepEqual(saved().keys.paintball, ['KeyO', null]);
+  assert.deepEqual(saved().keys.fight, ['KeyO', null]);
 }
 
 
@@ -167,7 +167,7 @@ assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
 assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
 
 // Clashes follow the contexts that can hold together, not the layer tree: fishing and on foot are siblings that are
-// both live on foot, while paintball and fishing, or the world and a table, exclude each other.
+// both live on foot, while club gear and fishing, or the world and a table, exclude each other.
 assert.ok(clash('kick', 'rod') && clash('rod', 'kick') && clash('kick', 'aim') && clash('rod', 'ready'));
 assert.ok(!clash('rod', 'reload') && !clash('aim', 'cast') && !clash('kick', 'tableHit') && !clash('ready', 'tableHit'));
 assert.ok(!clash('kick', 'horn') && !clash('flashlight', 'rod') && !clash('horn', 'rod') && !clash('dismiss', 'ready'));
@@ -182,7 +182,7 @@ assert.deepEqual(K.bound('rod'), ['KeyH']);
 assert.deepEqual(K.bound('flashlight'), ['KeyH']);
 assert.deepEqual(K.bound('horn'), ['KeyH']);
 assert.deepEqual(K.bound('dismiss'), ['KeyR']);
-const foot = { table: false, paintball: false, driving: false };
+const foot = { table: false, gear: false, driving: false };
 K.context(() => foot);
 assert.ok(K.is(down('KeyR'), 'dismiss') && !K.is(down('KeyR'), 'flashlight'));
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: { ...OLD, rod: ['KeyT'] }, keys: { dismiss: ['KeyR', null] } }));

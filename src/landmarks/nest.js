@@ -3,16 +3,23 @@ import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, POST, ARCH } from '../world/colliders.js';
 import { tiled } from '../render/far.js';
 import { libraryMaterial } from '../buildings/materials.js';
+import { joinRings } from '../interiors/clip.js';
 
 // AMS Student Nest (DIALOG + B+H, 2015), fitted to OSM parts and Esri z20 imagery. Local frame: origin at the west
 // wing's north corner, u runs south-south-east along the west facade, v east-north-east across the building.
 const O = [-432.1, -700.1], U = [0.472, 0.881], V = [0.881, -0.472];
 const AREA = [-441, -700, -392, -736, -322, -620, -398, -612];
-const TOP = 16, BOX = 3.6, FLOOR = 3.6, LIFT = 4.4;
+const TOP = 22, BOX = 3.6, FLOOR = 3.6, LIFT = 4.4;
+/** Storey heights above the Level 1 doors, from the 2012 DIALOG + B+H permit set (sheet A500: L1 87.50, L2 93.60, L4
+ *  102.20, roof deck 106.50 m): the overhang's soffit under Level 2, and the south-west block's roof, the Level 4 garden. */
+const L2 = 6.1, L4 = 14.7;
+/** The Great Hall (2404), the box over the vehicle drop-off: south of grid line 11 (u here), its soffit 92.2 and roof
+ *  103.2 m against L1 87.50 (A400 east elevation, A501 section 3), its two columns in the drop-off planter (A201). */
+const HALL = { u: 73.7, soffit: 4.7, roof: 15.7, cols: [[112.5, 39.8], [112.5, 43.6]] };
 const WING = { u0: 3.9, u1: 53.1, v0: -1.8, v1: 26.6, teeth: 11, rise: 2.7 };
 const MAIN = { u0: 4, u1: 69.5, v0: 27.5, v1: 44.5 };
 const EDGE_V = 48;
-const GARDEN = { u: 66.9, v: 10.4, ru: 12.3, rv: 9.3 };
+const GARDEN = { u: 69.3, v: 10, ru: 13, rv: 8.5 };
 const GROUP = 'nest';
 
 const L = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];
@@ -29,6 +36,22 @@ function inside(flat, x, z) {
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) s = !s;
   }
   return s;
+}
+
+/** The parts of ring p left and right of the line from a to b (Sutherland–Hodgman, for a line that crosses the outline twice). */
+function halve(p, [ax, az], [bx, bz]) {
+  const side = (x, z) => (bx - ax) * (z - az) - (bz - az) * (x - ax), out = [[], []];
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length, x0 = p[i], z0 = p[i + 1], x1 = p[j], z1 = p[j + 1], d0 = side(x0, z0), d1 = side(x1, z1);
+    if (d0 >= 0) out[0].push(x0, z0);
+    if (d0 <= 0) out[1].push(x0, z0);
+    if ((d0 > 0 && d1 < 0) || (d0 < 0 && d1 > 0)) {
+      const f = d0 / (d0 - d1), x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+      out[0].push(x, z);
+      out[1].push(x, z);
+    }
+  }
+  return out;
 }
 
 /** Picks the Nest's OSM parts by role and sets their heights so the base, the overhangs and the roof agree. */
@@ -51,10 +74,23 @@ export function prepareNest(data) {
     const x = mx + Math.cos(k * 2.4) * Math.sqrt(k) * 4.5, z = mz + Math.sin(k * 2.4) * Math.sqrt(k) * 4.5;
     if (inside(main.p, x, z)) door = Math.max(door, heightAt(x, z));
   }
-  if (upper) Object.assign(upper, { H: top - baseOf(upper), m: Math.max(upper.m || 0, door + GROUND + FLOOR + 0.1 - baseOf(upper)), skip: true });
-  const gy = garden ? baseOf(garden) : y;
-  if (garden) Object.assign(garden, { H: 13, st: 'modern', c: '#64605f', bare: true });
-  return { main, upper, garden, y, top, gy: gy + 13 };
+  const gy = door + GROUND + L4;
+  let hall = null, patio = null;
+  if (upper) {
+    // The upper floors' outline wraps the main block: the Great Hall's box south of grid line 11, a strip west of the
+    // Knoll face (the Gallery patio, no interior), and the north and east strips (the Ubyssey, the East Lounge).
+    const base = baseOf(upper), soffit = Math.max(upper.m || 0, door + GROUND + L2 - 0.35 - base);
+    const along = (x, z) => (x - O[0]) * U[0] + (z - O[1]) * U[1], across = (x, z) => (x - O[0]) * V[0] + (z - O[1]) * V[1];
+    const [a, b] = halve(upper.p, L(HALL.u, 0), L(HALL.u, 1)), [hp, rest] = along(...mid(a)) > HALL.u ? [a, b] : [b, a];
+    const [c, d] = halve(rest, L(0, 0), L(1, 0)), [wp, sp] = across(...mid(c)) < 0 ? [c, d] : [d, c];
+    Object.assign(upper, { p: sp, H: top - base, m: soffit, skip: true, wingOf: main });
+    if (hp.length >= 6) data.buildings.push(hall = { p: hp, id: upper.id * 10 + 1, y: base, H: door + GROUND + HALL.roof - base, m: door + GROUND + HALL.soffit - base, l: 2, skip: true, wingOf: main });
+    if (wp.length >= 6) data.buildings.push(patio = { p: wp, id: upper.id * 10 + 2, y: base, H: top - base, m: soffit, l: 4, skip: true });
+  }
+  if (garden) Object.assign(garden, { H: gy - baseOf(garden), st: 'modern', c: '#64605f', bare: true, wingOf: main });
+  const wings = [garden, upper, hall].filter(Boolean);
+  if (wings.length) Object.assign(main, { wings, ip: joinRings(main.p, ...wings.map((w) => w.p)) });
+  return { main, upper, garden, hall, patio, y, top, gy };
 }
 
 const ringEdges = (p) => {
@@ -148,36 +184,43 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   };
   const inMain = (x, z) => inside(main.p, x, z);
 
-  if (upper) {
-    const y0 = baseOf(upper) + (upper.m || 0), cols = [];
-    for (const e of ringEdges(upper.p)) {
-      const cx = (e.ax + e.bx) / 2, cz = (e.az + e.bz) / 2;
-      if (inMain(cx + e.nx * 0.6, cz + e.nz * 0.6)) continue;
+  // The upper floors' parts (the strips round the main block, the Gallery patio strip, the Great Hall's box), each from
+  // its soffit to its own roof. Where two parts meet only the taller one's wall above the other shows.
+  const parts = [upper, N.patio, N.hall].filter(Boolean).map((b) => ({ b, y0: baseOf(b) + (b.m || 0), y1: baseOf(b) + b.H }));
+  for (const q of parts) {
+    const { b, y0, y1 } = q, cols = [], hall = b === N.hall;
+    for (const e of ringEdges(b.p)) {
+      const cx = (e.ax + e.bx) / 2, cz = (e.az + e.bz) / 2, ox = cx + e.nx * 0.6, oz = cz + e.nz * 0.6;
+      if (inMain(ox, oz)) continue;
+      const o = parts.find((r) => r !== q && inside(r.b.p, ox, oz));
       const east = e.nx * V[0] + e.nz * V[1] > 0.7;
-      if (east) curtain(e, y0, top, 0);
-      else if (cz > -650) {
-        wall(m.green, e, y0, top, 0);
-        const Mt = merge(mats.metal);
-        for (let s = 0.4; s < e.len; s += 0.8) Mt.add(box(0.06, top - y0, 0.3), T(e.ax + e.ux * s + e.nx * 0.18, (y0 + top) / 2, e.az + e.uz * s + e.nz * 0.18, yaw(e.ux, e.uz)));
+      for (const [a, c] of o ? [[y0, Math.min(y1, o.y0)], [Math.max(y0, o.y1), y1]] : [[y0, y1]]) {
+        if (c - a < 0.05) continue;
+        if (hall ? !east : east) curtain(e, a, c, 0);
+        else if (!hall && cz > -650) {
+          wall(m.green, e, a, c, 0);
+          const Mt = merge(mats.metal);
+          for (let s = 0.4; s < e.len; s += 0.8) Mt.add(box(0.06, c - a, 0.3), T(e.ax + e.ux * s + e.nx * 0.18, (a + c) / 2, e.az + e.uz * s + e.nz * 0.18, yaw(e.ux, e.uz)));
+        } else {
+          wall(m.panel, e, a, c, 0);
+          windows(e, a + 0.4, c, 0, Math.round(e.ax * 13 + e.az * 7));
+        }
       }
-      else {
-        wall(m.panel, e, y0, top, 0);
-        windows(e, y0 + 0.4, top, 0, Math.round(e.ax * 13 + e.az * 7));
-      }
-      quad(m.frame, [e.ax, top, e.az], [e.bx, top, e.bz], [e.bx, top + 1.1, e.bz], [e.ax, top + 1.1, e.az]);
-      if (e.len > 6 && !inMain(cx - e.nx * 1.2, cz - e.nz * 1.2)) {
+      if (o && o.y1 >= y1) continue;
+      quad(m.frame, [e.ax, y1, e.az], [e.bx, y1, e.bz], [e.bx, y1 + 1.1, e.bz], [e.ax, y1 + 1.1, e.az]);
+      colliders.obb(cx, cz, e.ux, e.uz, e.len / 2, 0.15, y1, y1 + 1.1, POST, GROUP);
+      if (!hall && e.len > 6 && !inMain(cx - e.nx * 1.2, cz - e.nz * 1.2)) {
         for (let s = 3; s < e.len - 2; s += 8) cols.push([e.ax + e.ux * s - e.nx * 1.1, e.az + e.uz * s - e.nz * 1.1]);
       }
     }
     const flat = [];
-    for (let i = 0; i < upper.p.length; i += 2) flat.push(new THREE.Vector2(upper.p[i], upper.p[i + 1]));
-    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, [])) {
-      const v = [a, b, c].map((k) => flat[k]);
-      tri(m.roof, ...v.map((q) => [q.x, top + 0.02, q.y]));
-      tri(m.soffit, ...v.map((q) => [q.x, y0, q.y]));
+    for (let i = 0; i < b.p.length; i += 2) flat.push(new THREE.Vector2(b.p[i], b.p[i + 1]));
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) {
+      const v = [i, j, k].map((n) => flat[n]);
+      tri(m.roof, ...v.map((p) => [p.x, y1 + 0.02, p.y]));
+      tri(m.soffit, ...v.map((p) => [p.x, y0, p.y]));
     }
-    columns(cols.filter(([x, z]) => !inMain(x, z)), y0);
-    for (const e of ringEdges(upper.p)) colliders.obb((e.ax + e.bx) / 2, (e.az + e.bz) / 2, e.ux, e.uz, e.len / 2, 0.15, top, top + 1.1, POST, GROUP);
+    columns(hall ? HALL.cols.map(([u, v]) => L(u, v)) : cols.filter(([x, z]) => !inMain(x, z) && !parts.some((r) => r !== q && inside(r.b.p, x, z))), y0);
   }
 
   if (garden) {
@@ -212,7 +255,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
     merge(mats.darkMetal).add(box(13.7, 0.15, 0.15), T(hx, gy + 2.9, hz, ry));
     colliders.obb(hx, hz, V[0], V[1], 6.75, 1.6, gy + 0.45, gy + 2.85, ARCH, GROUP);
     for (let k = 0; k < 4; k++) {
-      const [px, pz] = L(GARDEN.u + GARDEN.ru + 2.2, GARDEN.v - 4.5 + k * 3);
+      const [px, pz] = L(GARDEN.u + GARDEN.ru + 1.2, GARDEN.v - 4.5 + k * 3);
       merge(mats.wood).add(box(2.2, 0.6, 1.2), T(px, gy + 0.3, pz, ry));
     }
   }
@@ -276,12 +319,15 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
     }
   }
   {
-    const [ax, az] = L(WING.u0 - 3.9, 0), [bx, bz] = L(WING.u1 + 0.3, 0), len = Math.hypot(bx - ax, bz - az);
+    // The west glass runs to the south-west wing, which stands out past it on the Knoll side.
+    let ue = WING.u1 + 0.3;
+    while (garden && ue > WING.u0 && inside(garden.p, ...L(ue, -0.6))) ue -= 0.1;
+    const [ax, az] = L(WING.u0 - 3.9, 0), [bx, bz] = L(ue, 0), len = Math.hypot(bx - ax, bz - az);
     curtain({ ax, az, bx, bz, len, ux: U[0], uz: U[1], nx: -V[0], nz: -V[1] }, Math.min(heightAt(ax, az), heightAt(bx, bz)) - 0.3, ty - 0.05, 0.15);
   }
   const wcols = [];
   for (let u = u0 + 2.2; u < u1 - 1; u += 7.4) wcols.push(L(u, -1.2));
-  columns(wcols, ty - 0.3);
+  columns(wcols.filter(([x, z]) => !(garden && inside(garden.p, x, z))), ty - 0.3);
 
   const mt = ty + BOX, ring = [[MAIN.u0, MAIN.v0], [MAIN.u1, MAIN.v0], [MAIN.u1, MAIN.v1], [MAIN.u0, MAIN.v1]];
   for (let i = 0; i < 4; i++) {

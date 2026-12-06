@@ -283,8 +283,8 @@ export class Driving {
   }
 
   enter(it, idx = 0) {
-    const { player: P, paintball, onEnter } = this.ctx;
-    if (paintball.active && paintball.toggle(false) === false) return false;
+    const { player: P, clubGear, onEnter } = this.ctx;
+    if (clubGear.active && clubGear.toggle(false) === false) return false;
     P.driving = this;
     P.vel.set(0, 0, 0);
     onEnter?.();
@@ -841,6 +841,22 @@ export class Driving {
     [, it.x, it.z, it.a] = d;
     this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     this.ctx.vehicles.pose(it);
+  }
+
+  /** Puts the vehicle this player drives at x, z facing a, at rest (a race's starting grid). */
+  place(x, z, a) {
+    const it = this.it, { vehicles } = this.ctx;
+    if (!it || this.idx) return;
+    vehicles.solid(it, false);
+    it.x = x;
+    it.z = z;
+    it.a = a;
+    it.y = heightAt(x, z);
+    this.vx = this.vy = this.vz = this.speed = this.spin = this.steer = 0;
+    this.ground(this, 1);
+    vehicles.solid(it, true);
+    vehicles.pose(it);
+    this.sync();
   }
 
   allowed() {

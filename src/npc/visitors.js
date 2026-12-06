@@ -59,6 +59,7 @@ function farPeople(paint, max) {
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = aRig.x < 0.5 ? instanceColor.rgb : aRig.x < 1.5 ? aPants : aRig.x < 2.5 ? aSkin : aHair;');
   };
   mat.customProgramCacheKey = () => 'paint-npc-far';
+  mat.userData.instanced = 'color';
   const mesh = new THREE.InstancedMesh(geo, mat, max);
   const white = col('#ffffff');
   for (let i = 0; i < max; i++) mesh.setColorAt(i, white);

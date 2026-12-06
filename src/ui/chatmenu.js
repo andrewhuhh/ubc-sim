@@ -1,0 +1,137 @@
+// The menu a player's name in room chat opens (net/chat.js onName): the same actions as Nearby and their profile,
+// through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get
+// the moderation buttons their role allows instead, for players ranked below them (phone/modacts.js). Report turns the
+// menu into the report picker (phone/reportpick.js) until Send or Cancel. Chat stays open and focused while it is up; Esc closes the menu
+// first, then chat. A press inside it never moves focus (Safari and Firefox don't focus a clicked button, so chat would
+// close and the game relock the pointer under the click), and Profile and Message open the phone before chat closes, so
+// closing chat doesn't relock the pointer and shut the phone again.
+import { pushEsc, popEsc } from '../core/escape.js';
+import { safetyButtons, safetyAct } from './phone/safetyacts.js';
+import { reportForm, pickReason, readReport } from './phone/reportpick.js';
+import { modActs } from './phone/modacts.js';
+
+const styles = document.createElement('link');
+styles.rel = 'stylesheet';
+styles.href = new URL('src/ui/chatmenu.css', document.baseURI).href;
+document.head.append(styles);
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
+
+export function chatMenu({ chat, social, safety, toast, profile, message }) {
+  const el = document.createElement('div');
+  el.className = 'ui-pop chat-menu';
+  el.setAttribute('role', 'menu');
+  el.hidden = true;
+  document.body.append(el);
+  let who = null, pressed = 0, anchor = null, reporting = false;
+  const mod = modActs({ toast });
+
+  const draw = () => {
+    const code = who.code, rel = social.relation(code), ready = social.ready;
+    if (reporting) {
+      el.innerHTML = '<b class="cm-name"></b>' + reportForm() + '<div class="cm-row">' + btn('rcancel', code, 'Cancel', ' ghost') + btn('rsend', code, 'Send', ' primary') + '</div>';
+      el.firstChild.textContent = 'Report ' + who.name;
+      return;
+    }
+    const friend = !ready || rel === 'friend' || rel === 'blocked' ? '' : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend');
+    el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' +
+      '<div class="cm-row">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
+      '<div class="cm-row">' + (mod.can(code) ? mod.buttons(code, btn) : safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls))) + '</div>';
+  };
+
+  const place = () => {
+    if (!anchor?.isConnected) return;
+    const r = anchor.getBoundingClientRect(), m = el.getBoundingClientRect();
+    const below = r.bottom + m.height + 12 < innerHeight;
+    el.dataset.side = below ? 'bottom' : 'top';
+    const x = Math.max(8, Math.min(innerWidth - m.width - 8, r.left));
+    el.style.left = x + 'px';
+    el.style.top = (below ? r.bottom + 10 : r.top - m.height - 10) + 'px';
+    el.style.setProperty('--x', Math.max(12, Math.min(m.width - 12, r.left + r.width / 2 - x)) + 'px');
+  };
+
+  const close = () => {
+    if (el.hidden) return false;
+    el.hidden = true;
+    who = null;
+    reporting = false;
+    mod.reset();
+    popEsc(close);
+    if (chat.isOpen) chat.input.focus({ preventScroll: true });
+    return true;
+  };
+
+  const open = (code, name, at) => {
+    if (!code || code === social.code) return;
+    who = { code, name };
+    anchor = at;
+    reporting = false;
+    mod.reset();
+    draw();
+    el.hidden = false;
+    place();
+    pushEsc(close);
+    el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+  };
+
+  chat.onName = open;
+  chat.keepOpen = (to) => (!!to && el.contains(to)) || (!el.hidden && performance.now() - pressed < 500);
+  chat.beforeClose = close;
+  el.addEventListener('focusout', (e) => { if (!el.hidden && e.target.isConnected && performance.now() - pressed > 500 && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
+  addEventListener('pointerdown', (e) => { if (!el.hidden && !el.contains(e.target) && !e.target.closest?.('.who')) close(); }, true);
+  const press = (e) => {
+    pressed = performance.now();
+    if (e.target.closest('button')) e.preventDefault();
+  };
+  el.addEventListener('pointerdown', press);
+  el.addEventListener('mousedown', press);
+  const redraw = () => {
+    draw();
+    place();
+    el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+  };
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.rp-note')) el.querySelector('[data-act="rsend"]')?.click();
+  });
+  el.addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-reason]');
+    if (r) return pickReason(el, r);
+    const b = e.target.closest('button[data-act]');
+    if (!b || !who) return;
+    const { act, code } = b.dataset;
+    if ((act === 'report' && !safety.reported.has(code)) || act === 'rcancel') {
+      reporting = act === 'report';
+      return redraw();
+    }
+    if (act === 'rsend') {
+      const why = readReport(el);
+      if (!why) return;
+      b.disabled = true;
+      await safetyAct('report', code, { safety, social, toast, pick: async () => why });
+      if (!who) return;
+      reporting = false;
+      return redraw();
+    }
+    if (act === 'profile' || act === 'message') {
+      close();
+      if (act === 'profile') profile(code);
+      else message(code);
+      return chat.close();
+    }
+    const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
+    if (done === 'done') return close();
+    if (done) {
+      draw();
+      return el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    }
+    b.disabled = true;
+    if (!(await safetyAct(act, code, { safety, social, toast }))) {
+      const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
+      if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
+    }
+    if (act === 'block' || act === 'mute') return close();
+    if (who) draw();
+  });
+  return { close };
+}

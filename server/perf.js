@@ -1,13 +1,13 @@
 // Long-frame telemetry: sampled game sessions post the frames they lost (src/core/longframes.js), and an admin query
 // sums them by cause. Rate-limited per IP (PERF_LIMIT); nothing that names a player is stored.
 import { HttpError, json, readJson } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireAdmin } from './staff.js';
 
 export const PERF = { maxEntries: 20, minMs: 200, maxMs: 60000, keepDays: 30, prune: 0.02 };
 const TEXT = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,80}$/;
 const TIERS = new Set(['low', 'medium', 'high', 'ultra', '?']);
 const DEVS = new Set(['desktop', 'touch']);
-const STATES = new Set(['walk', 'still', 'drive', 'ride', 'interior', 'ui', 'menu']);
+const STATES = new Set(['walk', 'still', 'drive', 'ride', 'interior', 'ui', 'menu', 'return']);
 const LONG = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,160}$/;
 const text = (v, max = 80) => (typeof v === 'string' && (max > 80 ? LONG : TEXT).test(v) ? v.slice(0, max) : '');
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null);

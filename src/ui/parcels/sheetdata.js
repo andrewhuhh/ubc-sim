@@ -1,6 +1,6 @@
 // The baked Parcels thumbnail sheets (tools/bake-thumbs.mjs, render/thumbsheets.js): one WebP per box theme holding
 // every piece of its pools in every variant, a cell each, in the order sheetKeys lists them. Pure data, so the bake
-// and tools/thumbs-check.mjs load it in Node.
+// and tools/thumbsets.mjs load it in Node.
 import { POOLS, THEMES } from '../../player/cosmeticdata.js';
 
 export const SHEET = { size: 144, cols: 16, index: 'data/thumbs/parcels/index.json' };

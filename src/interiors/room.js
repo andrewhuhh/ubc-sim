@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { colliders, ARCH } from '../world/colliders.js';
+import { colliders, ARCH, RIM, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
-import { Clip, insetRing, crosses } from './clip.js';
+import { Clip, insetRing, crosses, joinRings } from './clip.js';
+import { settling } from './faces.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -131,6 +132,95 @@ function* bounding(geo) {
   geo.boundingSphere = new THREE.Sphere(c, P.length ? Math.sqrt(r2) : -1);
 }
 
+/**
+ * The outlines of a region made of axis-aligned rects [s0, s1, t0, t1]: inside one of keep and outside every rect of cut.
+ * Overlapping or touching rects merge into one outline, a cut that crosses the edge of keep notches it, and islands left
+ * inside a cut become regions of their own, so a triangulated shape never sees overlapping or out-of-bounds holes.
+ * Returns [{ outer, holes }], each outline a counter-clockwise [[s, t], ...] (holes clockwise).
+ */
+export function rectRegion(keep, cut = []) {
+  const all = [...keep, ...cut];
+  if (!keep.length) return [];
+  const xs = [...new Set(all.flatMap((r) => [r[0], r[1]]))].sort((a, b) => a - b);
+  const ys = [...new Set(all.flatMap((r) => [r[2], r[3]]))].sort((a, b) => a - b);
+  const nx = xs.length - 1, ny = ys.length - 1, full = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && cell[i * ny + j];
+  const cell = new Uint8Array(Math.max(0, nx * ny));
+  const within = (r, x, y) => x > r[0] && x < r[1] && y > r[2] && y < r[3];
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
+      cell[i * ny + j] = keep.some((r) => within(r, x, y)) && !cut.some((r) => within(r, x, y)) ? 1 : 0;
+    }
+  }
+  const next = new Map(), key = (i, j) => i * (ny + 1) + j;
+  const edge = (a, b) => (next.get(key(...a)) || next.set(key(...a), []).get(key(...a))).push(b);
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      if (!full(i, j)) continue;
+      if (!full(i, j - 1)) edge([i, j], [i + 1, j]);
+      if (!full(i + 1, j)) edge([i + 1, j], [i + 1, j + 1]);
+      if (!full(i, j + 1)) edge([i + 1, j + 1], [i, j + 1]);
+      if (!full(i - 1, j)) edge([i, j + 1], [i, j]);
+    }
+  }
+  const outers = [], inners = [];
+  for (const [k0, list] of next) {
+    while (list.length) {
+      const loop = [];
+      let k = k0;
+      do {
+        const at = next.get(k), [i, j] = at.pop();
+        loop.push([Math.floor(k / (ny + 1)), k % (ny + 1)]);
+        k = key(i, j);
+      } while (k !== k0 && next.get(k)?.length);
+      const pts = loop.filter((q, n) => {
+        const p0 = loop[(n + loop.length - 1) % loop.length], p1 = loop[(n + 1) % loop.length];
+        return (q[0] - p0[0]) * (p1[1] - q[1]) - (q[1] - p0[1]) * (p1[0] - q[0]) !== 0;
+      }).map(([i, j]) => [xs[i], ys[j]]);
+      let a = 0;
+      for (let n = 0; n < pts.length; n++) a += pts[n][0] * pts[(n + 1) % pts.length][1] - pts[(n + 1) % pts.length][0] * pts[n][1];
+      if (pts.length > 2) (a > 0 ? outers : inners).push({ pts, a });
+    }
+  }
+  const out = outers.sort((p, q) => p.a - q.a).map((o) => ({ outer: o.pts, holes: [] }));
+  for (const { pts } of inners) {
+    // A point just beside the hole's first edge, on the filled side (left of travel), names the outline around it.
+    const [a, b] = pts, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = 1e-4;
+    const ps = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / len) * e, pt = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / len) * e;
+    const host = out.find((o) => inLoop(o.outer, ps, pt));
+    if (host) host.holes.push(pts);
+  }
+  return out;
+}
+
+function inLoop(loop, s, t) {
+  let c = false;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const [si, ti] = loop[i], [sj, tj] = loop[j];
+    if ((ti > t) !== (tj > t) && s < ((sj - si) * (t - ti)) / (tj - ti) + si) c = !c;
+  }
+  return c;
+}
+
+/** The rects [s0, s1, t0, t1] that cover rect minus every rect of cut (row by row, merged along s). */
+export function rectMinus(rect, cut) {
+  const hit = cut.filter((r) => r[0] < rect[1] && r[1] > rect[0] && r[2] < rect[3] && r[3] > rect[2]);
+  if (!hit.length) return [rect];
+  const xs = [...new Set([rect[0], rect[1], ...hit.flatMap((r) => [r[0], r[1]])])].filter((x) => x >= rect[0] && x <= rect[1]).sort((a, b) => a - b);
+  const ys = [...new Set([rect[2], rect[3], ...hit.flatMap((r) => [r[2], r[3]])])].filter((y) => y >= rect[2] && y <= rect[3]).sort((a, b) => a - b);
+  const out = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    let run = null;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2, open = !hit.some((r) => x > r[0] && x < r[1] && y > r[2] && y < r[3]);
+      if (open && run) run[1] = xs[i + 1];
+      else if (open) out.push((run = [xs[i], xs[i + 1], ys[j], ys[j + 1]]));
+      else run = null;
+    }
+  }
+  return out;
+}
+
 function ringArea(r) {
   let a = 0;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
@@ -167,12 +257,34 @@ export class Room {
     this.colors = COLORS;
     this.rand = rng(entry.seed);
     this.ring = [];
-    for (let i = 0; i < entry.b.p.length; i += 2) this.ring.push(...this.local(entry.b.p[i], entry.b.p[i + 1]));
+    const p = entry.p ?? entry.b.p;
+    for (let i = 0; i < p.length; i += 2) this.ring.push(...this.local(p[i], p[i + 1]));
     if (ringArea(this.ring) < 0) {
       const r = [];
       for (let i = this.ring.length - 2; i >= 0; i -= 2) r.push(this.ring[i], this.ring[i + 1]);
       this.ring = r;
     }
+    // A building joined from parts (entry.blocks: the main footprint and its wings, each standing from lo to hi above the
+    // door level) keeps a footprint per floor: an overhang's part only from its floor up, a lower wing's below its roof.
+    const localRing = (p) => {
+      const ring = [];
+      for (let i = 0; i < p.length; i += 2) ring.push(...this.local(p[i], p[i + 1]));
+      return ring;
+    };
+    this.blocks = (entry.blocks || []).map(({ p, lo, hi, shaft = false }) => ({ ring: localRing(p), lo, hi, shaft }));
+    // An underground interior (entry.under) digs each part only up to its own roof, so the ground above it stays (the
+    // Rose Garden on the parkade's lid), plus aprons outside the footprint dug down to a forecourt at its doors. Parts
+    // with one roof dig as one ring; each shaft on its own.
+    if (entry.under) {
+      const roofs = new Map();
+      for (const k of this.blocks) {
+        const key = k.shaft ? k : k.hi;
+        (roofs.get(key) || roofs.set(key, []).get(key)).push(k.ring);
+      }
+      this.digs = [...roofs].map(([key, rings]) => ({ ring: rings.length > 1 ? joinRings(...rings) : rings[0], lo: this.levels[0] - SLAB, hi: key.hi ?? key }));
+      for (const { p, lo, hi } of entry.aprons || []) this.digs.push({ ring: localRing(p), lo, hi });
+    } else this.digs = null;
+    this.prints = new Map();
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
     this.clipRing = insetRing(this.ring, CLIP_IN);
@@ -206,6 +318,38 @@ export class Room {
 
   inside(s, t) {
     return inRing(this.ring, s, t);
+  }
+
+  /** The footprint of a floor at height y: the parts that stand there with at least clear above it (the whole ring
+   *  when every part does, or the building has no parts). A shaft counts only where no other part stands. */
+  printAt(y, clear = 2.2) {
+    const all = this.blocks.filter((k) => k.lo <= y + 0.5 && k.hi >= y + clear), main = all.filter((k) => !k.shaft);
+    const use = main.length ? main : all;
+    if (use.length === this.blocks.length) return this.ring;
+    const key = use.map((k) => this.blocks.indexOf(k)).join();
+    if (!this.prints.has(key)) {
+      const r = joinRings(...use.map((k) => k.ring)), out = [];
+      if (ringArea(r) < 0) for (let i = r.length - 2; i >= 0; i -= 2) out.push(r[i], r[i + 1]);
+      this.prints.set(key, out.length ? out : r);
+    }
+    return this.prints.get(key);
+  }
+
+  /** Whether (s, t) at height y (above the door level) is inside: in a part that stands at that height. */
+  within(s, t, y) {
+    if (!this.blocks.length) return inRing(this.ring, s, t);
+    return this.blocks.some((k) => y >= k.lo - 0.5 && y < k.hi && inRing(k.ring, s, t));
+  }
+
+  /** The footprint a basement digs: the lowest floor's. */
+  get dig() {
+    return this.printAt(this.levels[0]);
+  }
+
+  /** The underside of an overhanging part over (s, t), relative to the door level, or null (a shaft rises from inside its parent). */
+  soffitAt(s, t) {
+    const k = this.blocks.find((b) => b.lo > 0.5 && !b.shaft && inRing(b.ring, s, t));
+    return k ? k.lo : null;
   }
 
   /** Height of level i relative to the door level (0), and the ceiling height above it. A level below 0 is a basement:
@@ -243,12 +387,43 @@ export class Room {
   boxGeo(w, h, d, color, s, y, t, rot = 0, mat = 'paint') {
     if (!this.draws) return null;
     const make = () => {
-      const geo = boxPart(w, h, d, color, s, y, t, rot);
+      const geo = this.plate(w, h, d, color, s, y, t, rot) || boxPart(w, h, d, color, s, y, t, rot);
       if (y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot)) this.held.add(geo);
       return geo;
     };
     this.parts[mat].push(make);
     return make;
+  }
+
+  /**
+   * A thin square-on plate lying on a level's floor (a finish, an inlay, a painted aisle) or hung flush under it (a
+   * ceiling finish of the storey below) that crosses one of that level's openings, as the pieces of it outside them:
+   * finishes never close an atrium or a stairwell. Null otherwise.
+   */
+  plate(w, h, d, color, s, y, t, rot) {
+    if (h > 0.12 || Math.abs(Math.sin(2 * rot)) > 1e-6) return null;
+    const y0 = y - h / 2, y1 = y + h / 2, level = this.levels.findIndex((ly) => Math.abs(y0 - ly) <= 0.06 || Math.abs(y1 - (ly - SLAB)) <= 0.06);
+    if (level < 0) return null;
+    const turned = Math.abs(Math.sin(rot)) > 0.5, a = (turned ? d : w) / 2, b = (turned ? w : d) / 2;
+    const pieces = rectMinus([s - a, s + a, t - b, t + b], this.openings(level));
+    if (pieces.length === 1 && pieces[0][1] - pieces[0][0] === 2 * a && pieces[0][3] - pieces[0][2] === 2 * b) return null;
+    const parts = pieces.map(([s0, s1, t0, t1]) => boxPart(s1 - s0, h, t1 - t0, color, (s0 + s1) / 2, y, (t0 + t1) / 2, 0));
+    const cat = (k) => {
+      const out = new Float32Array(parts.reduce((n, g) => n + g.attributes[k].array.length, 0));
+      parts.reduce((o, g) => (out.set(g.attributes[k].array, o), o + g.attributes[k].array.length), 0);
+      return { array: out };
+    };
+    return { attributes: { position: cat('position'), normal: cat('normal'), color: cat('color') }, dispose() {} };
+  }
+
+  /** The openings cut out of level i's floor: holes, voids and stairwells, as rects (their union is what is open). */
+  openings(level) {
+    return this.holes.filter((h) => h.level === level).map((h) => h.rect);
+  }
+
+  /** Whether level i's floor is open at (s, t): the one test drawing, walking and the audits share. */
+  holed(level, s, t) {
+    return this.holes.some((h) => h.level === level && s >= h.rect[0] && s <= h.rect[1] && t >= h.rect[2] && t <= h.rect[3]);
   }
 
   /** Whether the rect centred at (s, t), half sizes a by b turned rot, lies inside the clip ring: corners in, no ring corner inside it, no edge across. */
@@ -298,10 +473,23 @@ export class Room {
     return last;
   }
 
-  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false } = {}) {
+  /** A box; outside: a part outside the footprint (stoops), above: one that rises past the roof inside the footprint, into a landmark's taller block. Neither is clipped. */
+  box(s, t, y, w, h, d, color, o = {}) {
+    const { rot = 0, solid = false, mat = 'paint', outside = false, above = false } = o;
     const geo = this.boxGeo(w, h, d, color, s, y + h / 2, t, rot, mat);
-    if (outside && geo) this.free.add(geo);
+    if ((outside || above) && geo) this.free.add(geo);
     if (solid) this.solid(s, t, y, y + h, w, d, rot, ARCH, outside);
+    else if (!('solid' in o) && this.floorLike(y, w, h, d, mat)) this.solid(s, t, y, y + h, w, d, rot, RIM, outside);
+  }
+
+  /**
+   * Whether a box is a floor a walker steps onto: a low opaque platform (a stage, a mat, a raised floor) standing on a
+   * level's floor or on a slab. Unless the layout says solid either way, it gets a walkable top (no walls: it is stepped
+   * onto, never walked into), so nothing drawn underfoot is left without a floor.
+   */
+  floorLike(y, w, h, d, mat) {
+    if (mat !== 'paint' || h < 0.05 || h > STEP_UP || w < 0.5 || d < 0.5 || w * d < 0.75) return false;
+    return this.levels.some((ly) => Math.abs(y - ly) <= 0.03) || this.slabs.some((sl) => Math.abs(y - sl.y) <= 0.03);
   }
 
   /** A vertical cylinder (columns, posts) with its base at y; solid adds a round collider. */
@@ -320,9 +508,9 @@ export class Room {
     if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
   }
 
-  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null; draw: false walks on a floor the shell already draws. */
-  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true } = {}) {
-    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level), draw });
+  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint (poly: a ring) when rect is null; draw: false walks on a floor the shell already draws. */
+  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true, poly = null } = {}) {
+    this.slabs.push({ level, rect, poly, color, under, y: y ?? this.ly(level), draw });
   }
 
   /** Cut a rect out of level i's slabs (stairwells, ramps, atriums). */
@@ -373,23 +561,25 @@ export class Room {
    * below grade), and every floor slab.
    * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
    * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
+   * grade: the lowest level height that gets window bands (a basement at street level on a slope sets it lower).
    */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [] } = {}) {
-    const r = this.ring, n = walls ? r.length / 2 : 0;
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
-      if (floors) this.slab(i, null, { color: floor, under: ceiling });
+      const r = this.printAt(this.ly(i)), n = walls ? r.length / 2 : 0;
+      if (floors) this.slab(i, null, { color: floor, under: ceiling, poly: r === this.ring ? null : r });
       for (let k = 0; k < n; k++) {
         const a = k * 2, b = ((k + 1) % n) * 2;
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = i === door ? [...this.doors, ...open].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
+        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= 0 ? w : null });
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
       }
     }
-    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
+    const top = this.printAt(this.H - SLAB, 0);
+    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02, poly: top === this.ring ? null : top });
   }
 
   /** Straight stairs from level i up to level i + 1 inside rect, rising toward dir (+s, -s, +t, -t). */
@@ -470,16 +660,19 @@ export class Room {
     this.spots.push({ kind, x, z, y: this.y + this.ly(level), s, t, level, heading: heading - this.o.a, tag });
   }
 
-  /** Add a door at the wall nearest (s, t). */
-  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true } = {}) {
-    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame });
+  /**
+   * Add a door at the wall nearest (s, t). level puts it on another floor than the door level (an entrance on a lower
+   * street, a basement at grade on a slope); steps: false leaves the stoop to whatever stands outside it (a landmark's).
+   */
+  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true, level = null, steps = true } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame, level, steps });
     if (d) this.doors.push(d);
     return d;
   }
 
   /** The clear spot on the footprint nearest a door that something outside blocks. */
   freeDoor(d0, walled) {
-    const r = this.ring, n = r.length / 2;
+    const r = this.printAt(0), n = r.length / 2;
     const spots = [];
     for (let k = 0; k < n; k++) {
       const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
@@ -493,7 +686,7 @@ export class Room {
   }
 
   snap(d) {
-    const r = this.ring, n = r.length / 2, [ps, pt] = d.s != null ? [d.s, d.t] : this.local(d.x, d.z), w = d.w ?? DOOR.w;
+    const r = this.printAt(d.level == null ? 0 : this.ly(d.level)), n = r.length / 2, [ps, pt] = d.s != null ? [d.s, d.t] : this.local(d.x, d.z), w = d.w ?? DOOR.w;
     let best = null;
     for (let k = 0; k < n; k++) {
       const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
@@ -504,7 +697,8 @@ export class Room {
     }
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
-    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    const level = d.level ?? null, y = this.y + (level == null ? 0 : this.ly(level));
+    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */
@@ -518,10 +712,12 @@ export class Room {
 
   /** Drops the levels, lifts and slabs above the roof. Once, before building (or instead of it, without draws). */
   settle() {
-    const roof = this.roof - this.y, keep = this.levels.filter((y, i) => i === 0 || y < roof - 2.2).length;
+    const roof = this.roof - this.y, had = this.levels.length, keep = this.levels.filter((y, i) => i === 0 || y < roof - 2.2).length;
+    const dropped = (level) => typeof level === 'number' && level >= keep && level < had;
     this.levels.length = keep;
     this.lifts = this.lifts.map((l) => ({ ...l, levels: l.levels.filter((i) => i < keep) })).filter((l) => l.levels.length > 1);
-    this.slabs = this.slabs.filter((sl) => sl.y <= roof - 0.05);
+    this.slabs = this.slabs.filter((sl) => sl.y <= roof - 0.05 && !dropped(sl.level));
+    this.holes = this.holes.filter((h) => !dropped(h.level));
   }
 
   /** finish() in steps: yields between pieces of work, so a caller can spread the build over frames. Returns the group. */
@@ -541,24 +737,30 @@ export class Room {
     const group = new THREE.Group();
     group.position.set(this.o.x, this.y, this.o.z);
     group.rotation.y = -this.o.a;
+    // A slab is its rect, or the footprint's bounding rect (the clip trims it to the footprint), minus the union of its
+    // level's openings, so the drawn floor is open exactly where groundAt lets a walker fall.
+    const bounds = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < this.ring.length; i += 2) {
+      bounds[0] = Math.min(bounds[0], this.ring[i] - 1);
+      bounds[1] = Math.max(bounds[1], this.ring[i] + 1);
+      bounds[2] = Math.min(bounds[2], this.ring[i + 1] - 1);
+      bounds[3] = Math.max(bounds[3], this.ring[i + 1] + 1);
+    }
     for (const sl of this.slabs) {
       if (!sl.draw) continue;
-      const shape = new THREE.Shape();
-      const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
-      for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);
-      for (const h of this.holes) {
-        if (h.level !== sl.level) continue;
-        const [a, b, c, d] = h.rect, p = new THREE.Path();
-        p.moveTo(a, c); p.lineTo(a, d); p.lineTo(b, d); p.lineTo(b, c);
-        shape.holes.push(p);
+      const clipPoly = sl.poly && !sl.rect ? new Clip(sl.poly) : null;
+      for (const { outer, holes } of rectRegion([sl.rect || bounds], this.openings(sl.level))) {
+        const shape = new THREE.Shape(outer.map(([a, c]) => new THREE.Vector2(a, c)));
+        for (const loop of holes) shape.holes.push(new THREE.Path(loop.map(([a, c]) => new THREE.Vector2(a, c))));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(Math.PI / 2);
+        const g = colored(geo, sl.color), col = g.attributes.color, nor = g.attributes.normal, under = new THREE.Color(sl.under);
+        for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
+        g.translate(0, sl.y, 0);
+        this.parts.paint.push(clipPoly ? clipPoly.geometry(g) : g);
       }
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(Math.PI / 2);
-      const g = colored(geo, sl.color), col = g.attributes.color, nor = g.attributes.normal, under = new THREE.Color(sl.under);
-      for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
-      g.translate(0, sl.y, 0);
-      this.parts.paint.push(g);
       yield;
     }
+    yield* settling(Object.values(this.parts).flat());
     for (const [mat, list] of Object.entries(this.parts)) {
       const kept = yield* merging(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
       yield;

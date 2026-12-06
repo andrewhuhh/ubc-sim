@@ -1,10 +1,16 @@
-import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
-import { hasSlur } from '../src/net/chatfilter.js';
+import { reportAlert } from './alerts.js';
+import { SOCIAL, CHAT, REPORT, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
+import { maskProfanity } from '../src/net/chatfilter.js';
+import { sillyLine } from '../src/net/silly.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
-import { walletOf } from './econ.js';
-import { worthOf } from './save.js';
-import { course } from '../src/activities/races/racerules.js';
+import { guardMessage } from './chatguard.js';
+import { offend } from './autoban.js';
+import { isVpn } from './vpn.js';
+import { worthOf, stored, economyOf } from './save.js';
+import { statsOf } from './stats.js';
+import { chatOffence } from './offences.js';
+import { recordsOf, cardOf } from './card.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -173,20 +179,33 @@ export async function getMessages(request, env) {
   return json({ code: myCode, threads });
 }
 
-/** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
+/** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery; a slur or harassment is stored and delivered as a generated line (net/silly.js). */
 export async function postMessage(request, env) {
-  const { accountId: me } = await requireSession(env, request);
+  const { accountId: me, mute, vpn } = await requireSession(env, request);
+  if (mute === -1 || mute > Date.now()) throw new HttpError(403, 'muted');
   const body = await readJson(request);
-  const text = cleanMessage(body?.body);
+  let text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
-  if (hasSlur(text)) throw new HttpError(422, 'not_sent');
   const myCode = await ensureCode(env, me);
   const them = await byCode(env, body.to);
   if (them.id === me) throw new HttpError(400, 'self');
+  const caught = chatOffence(env, {}, me, 'dm', text, [them.name]);
+  if (caught) {
+    await caught;
+    text = sillyLine(await env.DB.prepare('SELECT body FROM messages WHERE from_id = ? ORDER BY id DESC LIMIT 1').bind(me).first('body'));
+  }
   if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
   const now = Date.now();
-  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) throw new HttpError(429, 'rate_limited');
-  if (!(await areFriends(env, me, them.id))) {
+  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) {
+    await offend(env, me, 'flood', { detail: { where: 'dm' } }, now);
+    throw new HttpError(429, 'rate_limited');
+  }
+  const friends = !!(await areFriends(env, me, them.id));
+  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now).catch(async (err) => {
+    if (err.message === 'duplicate') await offend(env, me, 'dup', { detail: { where: 'dm' } }, now);
+    throw err;
+  });
+  if (!friends) {
     const unanswered = await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > COALESCE((SELECT MAX(id) FROM messages WHERE from_id = ? AND to_id = ?), 0)', me, them.id, them.id, me);
     if (unanswered >= SOCIAL.strangerMax) throw new HttpError(403, 'wait_reply');
   }
@@ -207,54 +226,66 @@ export async function readMessages(request, env) {
 }
 
 /**
- * POST /api/report: { code, lines }. Reports a player: up to CHAT.reportLines room chat lines from them, as the
- * reporter's client saw them, and the newest CHAT.reportDms direct messages between the two, read here. One row
- * goes to anomalies (kind 'chat_report', the reporter's account, the reported player under `about`).
+ * POST /api/report: { code, reason, note, lines }. Reports a player for one of REPORT.reasons (400 bad_reason without
+ * one) with an optional note (safeText, swears masked, REPORT.noteMax characters; 400 note_required for 'other'
+ * without one): up to CHAT.reportLines room chat lines from them, as the reporter's client saw them, and the newest
+ * CHAT.reportDms direct messages between the two, read here. One row goes to anomalies (kind 'chat_report', the
+ * reporter's account, the reported player under `about`).
  */
 export async function postReport(request, env) {
   const { accountId: me } = await requireSession(env, request);
   const body = await readJson(request);
   const them = await byCode(env, body?.code);
   if (them.id === me) throw new HttpError(400, 'self');
+  const reason = body.reason;
+  if (typeof reason !== 'string' || !Object.hasOwn(REPORT.reasons, reason)) throw new HttpError(400, 'bad_reason');
+  const note = maskProfanity([...safeText(body.note)].slice(0, REPORT.noteMax).join('')).trim();
+  if (reason === 'other' && !note) throw new HttpError(400, 'note_required');
   const now = Date.now();
   if ((await count(env, "SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind IN ('chat_report', 'poster_report') AND at > ?", me, now - HOUR)) >= CHAT.reportsPerHour) throw new HttpError(429, 'rate_limited');
   const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-CHAT.reportLines).filter((l) => typeof l === 'string').map((l) => [...l.replace(/[\u0000-\u001f\u007f]/g, ' ')].slice(0, CHAT.max).join(''));
   const dms = await env.DB.prepare('SELECT from_id, body, created_at FROM messages WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT ?')
     .bind(me, them.id, them.id, me, CHAT.reportDms).all();
-  const detail = { about: them.id, code: them.code, name: them.name, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
+  const detail = { about: them.id, code: them.code, name: them.name, reason, note, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
   await env.DB.prepare('INSERT INTO anomalies (account_id, kind, detail, at) VALUES (?, ?, ?, ?)').bind(me, 'chat_report', JSON.stringify(detail), now).run();
+  await offend(env, them.id, 'report', { by: me }, now);
+  await reportAlert(env, them.id, now);
   return json({ ok: true }, 201);
 }
 
 /**
  * GET /api/player?code=: what a player's profile shows besides presence. Anyone signed in gets their public records,
  * the ones the race boards and spot signboards already show: race bests on each course's current layout as
- * [route, ms] and spot records held as [zone, kind, item, kg, shiny], and their highest net worth (`peak`, cents). An
+ * [route, ms] and spot records held as [zone, kind, item, kg, shiny], their profile's bio, tint and showcase
+ * (server/card.js cardOf) and their highest net worth (`peak`, cents). An
  * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
  * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
- * migration 0014. A block either way answers not_found.
+ * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing and races for
+ * anyone, the casino games too for a friend. A block either way answers not_found.
  */
 export async function getPlayer(request, env) {
   const { accountId: me } = await requireSession(env, request);
   const them = await byCode(env, new URL(request.url).searchParams.get('code'));
   if (them.id !== me && (await blockedEither(env, me, them.id))) throw new HttpError(404, 'not_found');
   const friend = them.id === me || !!(await areFriends(env, me, them.id));
-  const [races, fish, flip] = await env.DB.batch([
-    env.DB.prepare('SELECT route, version, ms FROM race_records WHERE account_id = ?').bind(them.id),
-    env.DB.prepare('SELECT zone, kind, item, kg, shiny FROM fish_records WHERE account_id = ?').bind(them.id),
-    env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id),
+  const [records, flip] = await Promise.all([
+    recordsOf(env, them.id),
+    env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id).first(),
   ]);
   const worth = await worthOf(env, them.id);
+  const save = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(them.id).first();
+  const econ = save ? economyOf(stored(save)) : null;
   const out = {
     code: them.code,
-    races: races.results.filter((r) => course(r.route)?.version === r.version).map((r) => [r.route, r.ms]),
-    fish: fish.results.map((r) => [r.zone, r.kind, r.item, r.kg, !!r.shiny]),
+    ...records,
+    ...(await cardOf(env, them.id, records)),
     ...(worth ? { peak: worth.peak } : {}),
+    stats: await statsOf(env, them.id, econ?.fishbook, friend),
   };
   if (friend) {
-    out.wallet = await walletOf(env, them.id);
+    out.wallet = econ?.wallet.cents ?? 0;
     if (worth) out.worth = worth.worth;
-    out.flip = Math.floor((flip.results[0]?.c || 0) / 2);
+    out.flip = Math.floor((flip?.c || 0) / 2);
   }
   return json(out, 200, { 'Cache-Control': 'no-store' });
 }

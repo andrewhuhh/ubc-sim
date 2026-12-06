@@ -1,8 +1,8 @@
-// Bakes world geometry into per-tile chunks for ?baked=1 (docs/STREAMING.md): for each quality tier (the terrain mesh
+// Bakes world geometry into per-tile chunks, used unless ?baked=0 (docs/STREAMING.md): for each quality tier (the terrain mesh
 // and so every draped mesh depends on it) runs the real boot chain and buildWorld in Node (tools/browserish.mjs), then
-// writes each paint builder's tile mesh losslessly (src/world/chunkcodec.js) to data/world/<district>/c/<tier>/ and an
-// index, data/world/<district>/chunks.json, which also names the tier's campus trees as planted by plantCampus
-// (world/trees.js), c/<tier>/trees.json. Run before tools/pin-release.mjs.
+// writes each paint builder's tile mesh and the campus ground (world/bakedground.js) losslessly (src/world/chunkcodec.js)
+// to data/world/<district>/c/<tier>/ and an index, data/world/<district>/chunks.json, which also names the tier's campus
+// trees as planted by plantCampus (world/trees.js), c/<tier>/trees.json. Run before tools/pin-release.mjs.
 // node tools/bake-chunks.mjs [--check]: --check also decodes every chunk and compares it with the build, bit for bit, and
 // fails if a baked tree stands off clear ground (world/clear.js) where clearNear would find a clear spot within 3 m.
 import fs from 'node:fs';
@@ -11,6 +11,7 @@ import { ROOT } from './browserish.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MeshoptEncoder } from 'meshoptimizer';
+import { gzipSync } from 'node:zlib';
 
 const CHECK = process.argv.includes('--check'), TIER = process.env.BAKE_TIER;
 if (!TIER) {
@@ -39,6 +40,7 @@ const { stormKeep } = await import('../src/activities/rec/stormrules.js');
 const { nearLine, raceKeep } = await import('../src/activities/races/racerules.js');
 const { buildWorld } = await import('../src/world/world.js');
 const { PAINTED } = await import('../src/world/painttiles.js');
+const { GROUND } = await import('../src/world/bakedground.js');
 const { encodeChunk, decodeChunk } = await import('../src/world/chunkcodec.js');
 const { DISTRICTS } = await import('../src/core/district.js');
 await MeshoptEncoder.ready;
@@ -57,7 +59,7 @@ keepClear([...stormKeep(), ...raceKeep()]);
 await buildWorld(data, renderer);
 
 const dir = path.join(ROOT, d.world);
-const index = { paint: {} };
+const index = { paint: {}, ground: {} };
 let bytes = 0, files = 0, raw = 0;
 const flat = (g) => {
   const attrs = {}, sizes = {};
@@ -68,13 +70,12 @@ const flat = (g) => {
   }
   return { attrs, sizes };
 };
-for (const { name, key, e } of PAINTED) {
-  if (!e.m) continue;
-  const mesh = { name, ...flat(e.m.geometry) };
-  const buf = encodeChunk([mesh], MeshoptEncoder), file = 'c/' + TIER + '/paint/' + name + '/' + key + '.bin';
-  fs.mkdirSync(path.join(dir, 'c', TIER, 'paint', name), { recursive: true });
+const write = async (kind, name, key, geo) => {
+  const mesh = { name, ...flat(geo) };
+  const buf = gzipSync(encodeChunk([mesh], MeshoptEncoder), { level: 9 }), file = 'c/' + TIER + '/' + kind + '/' + name + '/' + key + '.bin';
+  fs.mkdirSync(path.join(dir, 'c', TIER, kind, name), { recursive: true });
   fs.writeFileSync(path.join(dir, file), buf);
-  (index.paint[name] ??= {})[key] = file;
+  (index[kind][name] ??= {})[key] = file;
   bytes += buf.length;
   raw += Object.values(mesh.attrs).reduce((s, a) => s + a.byteLength, 0);
   files++;
@@ -86,7 +87,9 @@ for (const { name, key, e } of PAINTED) {
       for (let v = 0; v < c.index.length; v++) for (let k = 0; k < s; k++) if (got[c.index[v] * s + k] !== src[v * s + k]) throw new Error(name + ' ' + key + ' ' + a + ': vertex ' + v + ' differs');
     }
   }
-}
+};
+for (const { name, key, e } of PAINTED) if (e.m) await write('paint', name, key, e.m.geometry);
+if (GROUND.geo) await write('ground', 'campus', 'all', GROUND.geo);
 const trees = 'c/' + TIER + '/trees.json';
 fs.writeFileSync(path.join(dir, trees), JSON.stringify(data.trees));
 index.trees = trees;
@@ -99,4 +102,4 @@ if (CHECK) {
   if (movable.length) throw new Error('trees: ' + movable.length + ' off clear ground with a clear spot within 3 m, e.g. ' + JSON.stringify(movable[0]));
 }
 fs.writeFileSync(path.join(dir, 'chunks-' + TIER + '.json'), JSON.stringify(index));
-console.log('chunks ubc ' + TIER + ': ' + files + ' paint tiles, ' + data.trees.length + ' trees, ' + Math.round(raw / 1024) + ' KB raw to ' + Math.round(bytes / 1024) + ' KB' + (CHECK ? ', all decode bit-exact, ' + blocked + ' trees on ground plantCampus could not clear' : '') + ' in ' + (Date.now() - t0) + ' ms');
+console.log('chunks ubc ' + TIER + ': ' + files + ' paint tiles and ground, ' + data.trees.length + ' trees, ' + Math.round(raw / 1024) + ' KB raw to ' + Math.round(bytes / 1024) + ' KB' + (CHECK ? ', all decode bit-exact, ' + blocked + ' trees on ground plantCampus could not clear' : '') + ' in ' + (Date.now() - t0) + ' ms');

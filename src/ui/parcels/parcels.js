@@ -15,7 +15,6 @@ import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
-import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
@@ -395,15 +394,9 @@ export class Parcels {
     return true;
   }
 
-  /** The try-on stage beside the panel: the look with the new piece on, to turn, pose and relight. */
+  /** Keep or put back the piece the avatar is trying on. */
   tryStage(on) {
-    if (on) {
-      this.stage ??= new Stage();
-      this.stageEl.prepend(this.stage.el);
-      this.stage.setLook(this.ctx.avatar.look);
-    }
     this.stageEl.hidden = !on;
-    this.stage?.show(on);
   }
 
   onKey(e) {

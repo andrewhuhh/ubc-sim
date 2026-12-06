@@ -1,0 +1,69 @@
+// The quest tracker (#tracker): one HUD slot for the one thing you are heading for, with no background. On desktop it
+// sits in the left column under the minimap and the party HUD (--party-h follows the party HUD's height); on touch,
+// on the left under chat. Owners show(by, view) and clear(by); the slot shows the first of ORDER that has a view, so a
+// race (ui/racehud.js) takes it over and the tracked waypoint (ui/marks/marks.js) comes back once the race clears.
+// A view is { name, icon?, value, dir?, rows?, foot? }: `dir` (radians, 0 straight ahead) turns an arrow beside the
+// value; rows are { text | html, value?, cls? }; `foot` is HTML (the race's hold-to-quit).
+import { icon } from './kit/icons.js';
+
+const ORDER = ['race', 'track'];
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const GAP = 16;
+
+/** List rows as HTML, shared with the race card. */
+export const rows = (list) => (list || []).map((r) => '<li' + (r.cls ? ' class="' + r.cls + '"' : '') + '><span>' + (r.html ?? esc(r.text)) + '</span>' + (r.value != null ? '<b>' + esc(r.value) + '</b>' : '') + '</li>').join('');
+const set = (el, key, v) => {
+  if (el['_' + key] === v) return;
+  el['_' + key] = v;
+  el[key] = v;
+};
+
+export class QuestTracker {
+  constructor() {
+    this.el = $('tracker');
+    this.name = $('tk-name');
+    this.value = $('tk-value');
+    this.dir = $('tk-dir');
+    this.list = $('tk-list');
+    this.foot = $('tk-foot');
+    this.views = new Map();
+    this.angle = null;
+    const party = $('party-hud');
+    if (party && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        const h = party.hidden ? 0 : party.offsetHeight + GAP;
+        this.el.style.setProperty('--party-h', h + 'px');
+      }).observe(party);
+    }
+  }
+
+  /** The owner showing now, or null. */
+  get by() {
+    return ORDER.find((k) => this.views.has(k)) || null;
+  }
+
+  show(by, view) {
+    this.views.set(by, view);
+    this.render();
+  }
+
+  clear(by) {
+    if (this.views.delete(by)) this.render();
+  }
+
+  render() {
+    const by = this.by, v = by && this.views.get(by);
+    set(this.el, 'hidden', !v);
+    if (!v) return;
+    if (this.el.dataset.by !== by) this.el.dataset.by = by;
+    set(this.name, 'innerHTML', (v.icon ? icon(v.icon, 'sm') : '') + '<span>' + esc(v.name) + '</span>');
+    set(this.value, 'textContent', v.value ?? '');
+    set(this.list, 'innerHTML', rows(v.rows));
+    set(this.foot, 'innerHTML', v.foot || '');
+    const a = v.dir == null ? null : Math.round(v.dir * 30) / 30;
+    set(this.dir, 'hidden', a == null);
+    if (a != null && a !== this.angle) this.dir.style.transform = 'rotate(' + a + 'rad)';
+    this.angle = a;
+  }
+}

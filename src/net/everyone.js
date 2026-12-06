@@ -1,7 +1,7 @@
 // The room's player list from the region ('everyone' events, server/region.js). It is asked for while anything watches
-// it (the phone is out, Near me is open) and kept current by the region's deltas; rows stay cached after the last
+// it (the phone is out, Nearby is open) and kept current by the region's deltas; rows stay cached after the last
 // watcher leaves, so the next look starts from them. Until a full list arrives a small summary (others in the room and up to
-// three names) is polled every RT.census.sumEvery ms while the tab is visible, so Near me can draw a skeleton at once.
+// three names) is polled every RT.census.sumEvery ms while the tab is visible, so Nearby can draw a skeleton at once.
 // Positions are coarse (RT.census.grid) and rows are keyed by connection id.
 import { cleanName, cleanLook, RT } from './protocol.js';
 

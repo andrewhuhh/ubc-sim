@@ -39,6 +39,11 @@ function wallT(b, o, s, side) {
   return side * o.W / 2;
 }
 
+function wallS(b, o, t, side) {
+  for (let s = side * (o.L / 2 + 4); Math.abs(s) > 0; s -= side * 0.1) if (pointInRing(b.p, ...at(o, s, t))) return s + side * 0.1;
+  return side * o.L / 2;
+}
+
 function quadWall(acc, a0, b0, a1, b1, y0, y1, c) {
   let n = normalOf([a0[0], y0, a0[1]], [b0[0], y0, b0[1]], [b1[0], y1, b1[1]]);
   if (n[0] * (b0[1] - a0[1]) - n[2] * (b0[0] - a0[0]) < 0) n = n.map((v) => -v);
@@ -139,7 +144,9 @@ function lifeBuilding(b, solid, glass, y, conc) {
   const G = 4.2, E = 8.0, T = 9.4;
   const band = ring(b, 0), eave = ring(b, 2.8), top = ring(b, 1.7), roof = ring(b, 0.9);
   skirt(conc, ring(b, 0.9), band, foot, y + G, CONC, 0.9, CONC_R);
-  prism(conc, ring(b, 0.35), y + G - 0.3, y + G + 0.3, CONC_D);
+  const lip = ring(b, 0.35);
+  skirt(conc, lip, lip, y + G - 0.3, y + G + 0.3, CONC_D);
+  ledge(conc, band, lip, y + G + 0.3, CONC_D);
   skirt(glass, band, band, y + G + 0.3, y + E, BRONZE);
   fins(solid, band, y + G + 0.3, y + E, 2.6, 0.12, 0.14, MULL);
   ledge(solid, band, eave, y + E, SOFFIT, DOWN);
@@ -175,23 +182,30 @@ function lifeBuilding(b, solid, glass, y, conc) {
 function bookstore(b, solid, glass, y, conc, signs) {
   const o = { ...frameOf(b), y }, foot = baseOf(b) - 0.5;
   const OLD = C('#ffefdc'), OLD_D = C('#f0e0cd'), ROOF = C('#9a978f'), PALE = C('#dddad2'), FASCIA = C('#ecebe6'), SOFFIT = C('#d8d6d0'), MULL = C('#c9ced1'), DARK = C('#5b5f61');
-  const CLEAR = C('#a3b8c3'), UPPER = C('#c9d8df'), H = 10.2, G = 4.0, E = 8.6, D = 11, OUT = 2.4;
+  const CLEAR = C('#a3b8c3'), UPPER = C('#c9d8df'), H = 10.2, G = 4.0, E = 8.6, OUT = 2.4;
   const { L, W } = o, n = -W / 2, e = L / 2;
   const R0 = ring(b, 0);
   skirt(conc, R0, R0, foot, y + H, OLD, 2.4, OLD_D);
   fillRing(solid, R0, [], y + H, ROOF);
   skirt(glass, ring(b, 0.05), ring(b, 0.05), y + 6.2, y + 7.8, DARK);
-  const wraps = [rect(o, -L / 2 + 9, e + OUT, n - OUT, n + D), rect(o, e - D, e + OUT, n - OUT, W / 2 - 7)];
-  for (const r of wraps) {
-    const g = offsetRing(r, 0.1 - OUT);
+  // The wraps reach just behind the old block's walls, never into it (the shop inside opens over that footprint): their
+  // outer faces step in by d, their inner faces stay behind the wall.
+  const tn = wallT(b, o, 0, -1) + 0.2, se = wallS(b, o, n + 1, 1) - 0.2, sw = Math.min(se, wallS(b, o, W / 2 - 8, 1) - 0.2), ts = wallT(b, o, (se + sw) / 2, 1) - 0.3;
+  const local = (pts) => toRing(pts.flatMap(([s, t]) => at(o, s, t)));
+  const wraps = [
+    (d) => rect(o, -L / 2 + 9 + d, e + OUT - d, n - OUT + d, tn),
+    (d) => local([[se, n - OUT + d], [e + OUT - d, n - OUT + d], [e + OUT - d, W / 2 - 7 - d], [sw, W / 2 - 7 - d], [sw, ts], [se, ts]]),
+  ];
+  for (const w of wraps) {
+    const r = w(0), g = w(OUT - 0.1);
     prism(glass, g, foot, y + G, CLEAR);
     fins(solid, g, foot, y + G - 0.15, 2.8, 0.05, 0.12, MULL);
-    prism(solid, offsetRing(r, -0.3), y + G - 0.15, y + G + 0.45, SOFFIT);
+    prism(solid, w(0.3), y + G - 0.15, y + G + 0.45, SOFFIT);
     skirt(glass, r, r, y + G + 0.45, y + E - 0.5, UPPER);
     fins(solid, r, y + G + 0.45, y + E - 0.5, 1.4, 0.06, 0.08, MULL);
-    prism(solid, offsetRing(r, 0.15), y + E - 0.5, y + E, FASCIA, ROOF);
+    prism(solid, w(-0.15), y + E - 0.5, y + E, FASCIA, ROOF);
   }
-  prism(solid, rect(o, -L / 2 + 3, -L / 2 + 9, n - 0.8, n + D), foot, y + E + 0.2, PALE);
+  prism(solid, rect(o, -L / 2 + 3, -L / 2 + 9, n - 0.8, wallT(b, o, -L / 2 + 6, -1) + 0.2), foot, y + E + 0.2, PALE);
   signs.push({ row: 0, o, s: -L / 2 + 6, t: n - 0.82, side: -1, y: y + 2.6, h: 0.42 });
   for (const [s, t] of [[e - 4, n - 2], [e + 2, n + 8]]) {
     const [x, z] = at(o, s, t);

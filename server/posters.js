@@ -1,7 +1,8 @@
 import { POSTERS, posterTile, CHAT } from '../src/net/protocol.js';
 import { POSTERS_OPEN } from '../src/core/flags.js';
-import { HttpError, json, readJson, sha256 } from './http.js';
+import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession } from './session.js';
+import { requireAdmin } from './staff.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { whereIs } from './news.js';
 import { postersOf } from '../src/economy/actions.js';
@@ -86,7 +87,7 @@ const closed = () => new HttpError(404, 'not_found');
 /**
  * GET /api/posters?tiles=tx:tz,...[&me=1]: the live posters in up to TILES_MAX list tiles (protocol.js posterTile),
  * newest first. A signed-in caller's own are marked `mine`; with `me`, the answer also carries the caller's stock
- * (`left`), live count and whether the account may place (a verified email).
+ * (`left`), live count, when the oldest live one expires (`next`) and whether the account may place (a verified email).
  */
 export async function listPosters(request, env, now = Date.now()) {
   if (!postersOpen(env)) throw closed();
@@ -102,14 +103,14 @@ export async function listPosters(request, env, now = Date.now()) {
   return json(body);
 }
 
-/** The account's poster stock, live count and whether it may place. */
+/** The account's poster stock, live count, when its oldest live poster expires (`next`, ms, or null) and whether it may place. */
 async function mine(env, accountId, now) {
-  const [acct, save, live] = await Promise.all([
+  const [acct, save, up] = await Promise.all([
     env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accountId).first(),
     env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first(),
-    liveCount(env, accountId, now),
+    env.DB.prepare("SELECT COUNT(*) AS n, MIN(expires_at) AS next FROM posters WHERE account_id = ? AND status IN ('live', 'hidden') AND expires_at > ?").bind(accountId, now).first(),
   ]);
-  return { left: postersOf(economyOf(save ? stored(save) : { v: 2, sections: {} }).wallet), live, verified: !!acct?.email };
+  return { left: postersOf(economyOf(save ? stored(save) : { v: 2, sections: {} }).wallet), live: up?.n ?? 0, next: up?.next ?? null, verified: !!acct?.email };
 }
 
 const liveCount = async (env, accountId, now) =>
@@ -209,12 +210,6 @@ async function report(request, env, id, now = Date.now()) {
   return json({ ok: true }, 201);
 }
 
-/** Admin calls need `Authorization: Bearer <ADMIN_KEY>`; without the secret set, or with a wrong key, they don't exist. */
-export async function requireAdmin(request, env) {
-  const key = env.ADMIN_KEY, got = /^Bearer (.{16,200})$/.exec(request.headers.get('Authorization') || '')?.[1];
-  if (!key || !got || (await sha256(got)) !== (await sha256(key))) throw new HttpError(404, 'not_found');
-}
-
 /** GET /api/admin/posters: every poster with a report or hidden, worst first, with its owner and its reports. */
 export async function adminList(request, env) {
   await requireAdmin(request, env);
@@ -234,13 +229,14 @@ async function adminImage(request, env, id) {
 
 /** POST /api/admin/posters/:id { action: 'remove' | 'restore' }: removes a poster for good, or puts a hidden one back with its report count cleared (past reporters can't report it again). */
 async function adminAct(request, env, id) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const { action } = await readJson(request);
   const sql = action === 'remove' ? "UPDATE posters SET status = 'removed', image = NULL WHERE id = ? AND status IN ('live', 'hidden')"
     : action === 'restore' ? "UPDATE posters SET status = 'live', reports = 0 WHERE id = ? AND status IN ('live', 'hidden') AND image IS NOT NULL" : null;
   if (!sql) throw new HttpError(400, 'bad_action');
   const r = await env.DB.prepare(sql).bind(id).run();
   if (!r.meta.changes) throw new HttpError(404, 'not_found');
+  console.log('admin poster', action, id, 'by', actor);
   return json({ ok: true });
 }
 

@@ -1,4 +1,7 @@
 import { handleApi } from './api.js';
+import { retryKicks } from './bans.js';
+import { retryFeedback } from './feedback.js';
+import { flushAlerts } from './alerts.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -13,14 +16,23 @@ const PINNED = /^\/r\/([0-9a-f]{7,40})\//;
 // was replaced: 410, never another build's bytes, so the page reloads instead of mixing. So is any miss under h/, where
 // every file is named by its content: the release that named it is gone.
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return handleApi(request, env);
+    if (url.pathname.startsWith('/api/')) return handleApi(request, env, ctx);
     if (url.pathname.startsWith('/h/')) return new Response('Release replaced', { status: 410, headers: { 'Cache-Control': 'no-store' } });
     const pinned = PINNED.exec(url.pathname);
     if (!pinned) return env.ASSETS.fetch(request);
     const live = await env.ASSETS.fetch(new URL('/version.json', url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const gone = live?.sha !== pinned[1];
     return new Response(gone ? 'Release replaced' : 'Not found', { status: gone ? 410 : 404, headers: { 'Cache-Control': 'no-store' } });
+  },
+  /**
+   * Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks) and feedback
+   * Discord didn't take (server/feedback.js), and sends the report alerts held back for batching (server/alerts.js).
+   */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
+    ctx.waitUntil(retryFeedback(env).catch((err) => console.error('retry feedback', String(err))));
+    ctx.waitUntil(flushAlerts(env).catch((err) => console.error('flush alerts', String(err))));
   },
 };

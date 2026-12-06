@@ -56,6 +56,7 @@ export class LightPool {
       ].join('\n'));
     };
     haloMat.customProgramCacheKey = () => 'emitter-halo';
+    haloMat.userData.instanced = true;
     const poolMat = new THREE.MeshBasicMaterial({ map: radial(true), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.halos = fillMesh(new THREE.PlaneGeometry(1, 1), haloMat, 'emitter-halos');
     this.pools = fillMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, 'emitter-pools');

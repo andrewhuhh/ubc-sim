@@ -14,7 +14,7 @@ export const TIERS = ['low', 'medium', 'high', 'ultra'];
  * the device. `decor` scales build-time dressing (canopy-map trees, shrubs, understory, yard clutter) and `traffic` the
  * scheduled cars, both as fractions of High. `shadows` 0 turns the sun's shadow off; `post` 0 skips the paint
  * post-process's bloom and AO passes. `farDraw` is the distance in metres past which the far building shell and the
- * landmarks fade out and stop drawing. `lights`, `msaa` and `antialias` are baked in at boot.
+ * landmarks fade out and stop drawing. The fields in BAKED only change on a reload.
  */
 export const PRESETS = {
   low: {
@@ -43,7 +43,7 @@ export const PRESETS = {
   },
 };
 
-/** The preset Auto uses until the device has a benchmark result. */
+/** The preset Auto uses until the device has a benchmark result, when the GPU probe knows nothing better. */
 export const FALLBACK = TOUCH ? 'medium' : 'high';
 
 const tierOf = (fields) => (q) => TIERS.find((t) => fields.every((k) => PRESETS[t][k] === q[k])) || q.tier;
@@ -52,13 +52,13 @@ const SHADOW_MAPS = { low: 1024, high: 2048, ultra: 4096 };
 
 /**
  * The Advanced items: each sets a group of QUALITY fields. A save's `over` maps an item to an option, and choosing a
- * preset clears them. `reload` items are baked in at boot.
+ * preset clears them. `reload` items set BAKED fields.
  */
 export const ITEMS = {
   scale: { options: ['auto', '100', '75', '50'], value: (q) => q.scale, fields: (v) => ({ scale: v }) },
   aa: { reload: true, options: ['off', 'on'], value: (q) => (q.msaa ? 'on' : 'off'), fields: (v) => ({ antialias: v === 'on', msaa: v === 'on' ? 4 : 0 }) },
-  shadows: { options: ['off', 'low', 'high', 'ultra'], value: (q) => (q.shadows ? Object.keys(SHADOW_MAPS).find((k) => SHADOW_MAPS[k] === q.shadowMap) || 'high' : 'off'), fields: (v) => (v === 'off' ? { shadows: 0 } : { shadows: 1, shadowMap: SHADOW_MAPS[v] }) },
-  post: { options: ['off', 'on'], value: (q) => (q.post ? 'on' : 'off'), fields: (v) => ({ post: v === 'on' ? 1 : 0 }) },
+  shadows: { reload: true, options: ['off', 'low', 'high', 'ultra'], value: (q) => (q.shadows ? Object.keys(SHADOW_MAPS).find((k) => SHADOW_MAPS[k] === q.shadowMap) || 'high' : 'off'), fields: (v) => (v === 'off' ? { shadows: 0 } : { shadows: 1, shadowMap: SHADOW_MAPS[v] }) },
+  post: { reload: true, options: ['off', 'on'], value: (q) => (q.post ? 'on' : 'off'), fields: (v) => ({ post: v === 'on' ? 1 : 0 }) },
   lights: { reload: true, options: ['4', '6', '12', '16'], value: (q) => String(q.lights), fields: (v) => ({ lights: Number(v) }) },
   view: tierItem(['treeNear', 'treeFar', 'lampNear', 'lampFar', 'fernFar', 'markRange', 'farDraw']),
   grass: { reload: true, ...tierItem(['grassStep', 'grassBlades', 'grassNearBlades']) },
@@ -80,9 +80,22 @@ export function graphicsSave() {
 /** ?quality=<tier> pins a preset with no overrides, for profiling. */
 export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
 
-/** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the device fallback. */
+/** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the GPU probe's tier, else the device fallback. */
+let probed = null;
+
 export function resolvedTier(g = graphicsSave()) {
-  return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || FALLBACK);
+  return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || probed || FALLBACK);
+}
+
+/**
+ * Sets the tier Auto uses before the device has a benchmark (core/gpuprobe.js, from the shell) and re-resolves
+ * QUALITY and BOOT in place. Only before the renderer and world exist: nothing has read the baked fields yet.
+ */
+export function setProbedTier(tier) {
+  probed = TIERS.includes(tier) ? tier : null;
+  const q = resolveQuality();
+  Object.assign(QUALITY, q);
+  Object.assign(BOOT, q);
 }
 
 /** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
@@ -103,7 +116,14 @@ export function pixelRatio() {
 
 /** The values QUALITY booted with. Fields the renderer or the world bakes in at boot only change on a reload. */
 export const BOOT = { ...QUALITY };
-const BAKED = ['antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'terrainError'];
+/**
+ * Fields a live change would recompile shaders or rebuild render targets or world content for, so they apply on reload
+ * only, through the loader's warm-up: the tier (clouds pick a material per tier), shadows and their map size (every
+ * lit program), the post chain and contact AO (passes and targets), ambient motes, the context's antialiasing and MSAA,
+ * the light count and the build-time grass, decoration, yards and terrain. The rest are uniforms, the render scale or
+ * draw distances, and apply at once.
+ */
+const BAKED = ['tier', 'level', 'shadows', 'shadowMap', 'post', 'ao', 'ambient', 'antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'yardCells', 'terrainError'];
 const POOLED = ['crowd', 'visitors'];
 
 export function saveGraphics(g) {

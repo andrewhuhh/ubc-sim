@@ -3,6 +3,8 @@ import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
+import { isVpn } from './vpn.js';
+import { sfuMode } from './sfu.js';
 
 function upgrade(request) {
   if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
@@ -20,12 +22,12 @@ export async function realtime(request, env) {
   const url = upgrade(request);
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
-  const { accountId } = await requireSession(env, request);
+  const s = await requireSession(env, request), accountId = s.accountId;
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
-  const name = (await loadAccount(env, accountId))?.name || '';
+  const acct = await loadAccount(env, accountId, s.vpn || isVpn(request));
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute) } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
@@ -57,14 +59,15 @@ export async function raceSocket(request, env) {
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
 export async function presenceSocket(request, env) {
   const url = upgrade(request);
-  const { accountId } = await requireSession(env, request);
+  const { accountId, mute } = await requireSession(env, request);
   const code = await ensureCode(env, accountId);
-  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code } }));
+  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Mute': String(mute) } }));
 }
 
 /**
- * GET /api/rt/ice: ICE servers for proximity voice. With the TURN_KEY_ID and TURN_KEY_TOKEN secrets set it returns
- * short-lived Cloudflare TURN credentials; without them, or when that call fails, STUN only.
+ * GET /api/rt/ice: ICE servers for voice. With the TURN_KEY_ID and TURN_KEY_TOKEN secrets set it returns
+ * short-lived Cloudflare TURN credentials; without them, or when that call fails, STUN only. `sfu` is the calls'
+ * SFU mode (server/sfu.js sfuMode).
  */
 export async function ice(request, env) {
   await requireSession(env, request);
@@ -76,10 +79,10 @@ export async function ice(request, env) {
         body: JSON.stringify({ ttl: ICE_TTL }),
       });
       const data = await res.json();
-      if (res.ok && Array.isArray(data.iceServers)) return json({ iceServers: data.iceServers, turn: true }, 200, { 'Cache-Control': 'private, max-age=3600' });
+      if (res.ok && Array.isArray(data.iceServers)) return json({ iceServers: data.iceServers, turn: true, sfu: sfuMode(env) }, 200, { 'Cache-Control': 'private, max-age=3600' });
     } catch (err) {
       console.error('rt ice', err);
     }
   }
-  return json({ iceServers: STUN, turn: false });
+  return json({ iceServers: STUN, turn: false, sfu: sfuMode(env) });
 }

@@ -2,6 +2,7 @@
 // chat lines in the chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
+import { replaced } from '../net/chatfilter.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
@@ -28,7 +29,7 @@ export class PartyHud {
       ctx.toast(name + ' invited you to a party', 2400);
     });
     party.listen('note', (why, code) => {
-      if (why === 'unsent') return chat.system('Message not sent');
+      if (why === 'muted') return chat.system("You're muted");
       if (why === 'sent') return ctx.toast('Invite sent', 1400);
       const name = this.names.get(code) || party.peerOf(code)?.name || 'They';
       if (NOTES[why]) ctx.toast(NOTES[why](name), 2000);
@@ -45,7 +46,7 @@ export class PartyHud {
         chat.system('You are not in a party');
         return true;
       }
-      if (party.say(text)) this.line(chat.name(), text, true);
+      if (party.say(text) && !replaced(text)) this.line(chat.name(), text, true);
       return true;
     });
   }
@@ -73,9 +74,11 @@ export class PartyHud {
 
   draw() {
     const { party, root, talking } = this.ctx;
-    const mine = this.ctx.me();
+    const mine = this.ctx.me(), { call } = this.ctx;
+    const links = call.on ? party.members.filter((m) => m.code !== mine && party.call.has(m.code)).map((m) => call.linkState(m.code)) : [];
+    const cut = (code) => (code === mine ? links.length > 0 && !links.includes('live') : party.call.has(mine) && call.linkState(code) !== null && call.linkState(code) !== 'live');
     const next = !party.id ? '' : party.members.map((m) =>
-      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && this.ctx.call.muted ? 'mic-off' : 'mic', 'sm pt-mic') : '') + '</p>').join('');
+      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && call.muted ? 'mic-off' : 'mic', 'sm pt-mic' + (cut(m.code) ? ' pt-wait' : '')) : '') + '</p>').join('');
     root.hidden = !next;
     if (next === this.html) return;
     root.innerHTML = this.html = next;

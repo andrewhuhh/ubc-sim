@@ -1,10 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CASINO, NEWS } from '../src/net/protocol.js';
+import { CASINO, NEWS, BAN } from '../src/net/protocol.js';
 import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
 import { tableMove, tableUndo } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce, roundEvent } from './news.js';
+import { countRound } from './stats.js';
 import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
 import { LiarsTable, LIARS_TABLE } from './liars.js';
@@ -268,9 +269,11 @@ export class Casino extends DurableObject {
   /**
    * The one hook every table calls when a round or hand settles: once per player with their net result in cents (payouts
    * less every stake that round, splits and doubles included) and the game's name from NEWS.games. Big wins and losses
-   * go to the room (roundEvent in server/news.js) after ms, once the clients' animation of the result has landed.
+   * go to the room (roundEvent in server/news.js) after ms, once the clients' animation of the result has landed, and
+   * the round goes on the player's casino stats (server/stats.js).
    */
   settled(account, game, net, after = 0) {
+    this.ctx.waitUntil?.(countRound(this.env, account, game, net));
     const e = roundEvent(account, game, net);
     if (e) this.ctx.waitUntil?.(after ? new Promise((r) => setTimeout(r, after)).then(() => announce(this.env, this.room, [e])) : announce(this.env, this.room, [e]));
   }
@@ -354,6 +357,15 @@ export class Casino extends DurableObject {
 
   webSocketError(ws) {
     return this.dropped(ws);
+  }
+
+  /** RPC from the Worker (server/bans.js): closes a banned account's sockets here with BAN.kick. */
+  async ban(account) {
+    for (const c of this.conns()) {
+      if (c.account !== account) continue;
+      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      await this.dropped(c.ws);
+    }
   }
 
   async dropped(ws) {

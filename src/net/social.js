@@ -2,7 +2,7 @@
 // to the Presence Durable Object (server/presence.js), which says where online friends are in any region and
 // delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
 import { PRESENCE } from './protocol.js';
-import { account, onAccount, call } from './account.js';
+import { account, onAccount, call, kicked } from './account.js';
 import { note } from '../core/diag.js';
 
 const PING_EVERY = 30000;
@@ -101,10 +101,10 @@ export class Social {
     if (r?.ok) this.apply(r.data);
   }
 
-  /** A player's card from GET /api/player: { races, fish } for anyone, plus { wallet, flip } for a friend; null when it can't be had. Kept for a minute. */
-  async player(code) {
+  /** A player's card from GET /api/player: { races, fish, bio, tint, showcase } for anyone, plus { wallet, flip } for a friend; null when it can't be had. Kept for a minute unless fresh. */
+  async player(code, fresh = false) {
     const hit = (this.cards ||= new Map()).get(code);
-    if (hit && performance.now() - hit.at < 60000) return hit.card;
+    if (!fresh && hit && performance.now() - hit.at < 60000) return hit.card;
     const r = await call('GET', '/player?code=' + encodeURIComponent(code)).catch(() => null);
     const card = r?.ok ? r.data : null;
     this.cards.set(code, { card, at: performance.now() });
@@ -176,6 +176,12 @@ export class Social {
     return this.up;
   }
 
+  /** Sends a message of a friend call on the SFU (server/sfu.js) for call id through the Presence object. */
+  sfu(id, ...m) {
+    if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['s', id, ...m]));
+    return this.up;
+  }
+
   /** Sends a coin flip duel message ('ask', code, cents or 'yes' | 'no', id) through the Presence object. */
   duel(...m) {
     if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['d', ...m]));
@@ -196,8 +202,9 @@ export class Social {
       this.loadThreads();
     };
     ws.onmessage = (e) => { if (e.data !== PONG) this.receive(e.data); };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       clearInterval(ping);
+      if (kicked(e.code)) return;
       if (this.up) note('warn', 'presence: disconnected');
       this.up = false;
       this.online.clear();
@@ -233,8 +240,12 @@ export class Social {
       this.emit('message', msg);
     } else if (m[0] === 'c' && m[2] && typeof m[2] === 'object') {
       this.emit('signal', m[1], m[2]);
+    } else if (m[0] === 's' && typeof m[1] === 'string' && m[2] && typeof m[2] === 'object') {
+      this.emit('sfu', m[1], m[2]);
     } else if (m[0] === 'd' && m[1] && typeof m[1] === 'object') {
       this.emit('duel', m[1]);
+    } else if (m[0] === '!' && m[1] && typeof m[1] === 'object') {
+      this.emit('notice', m[1]);
     }
   }
 

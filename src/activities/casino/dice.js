@@ -123,10 +123,6 @@ export class Dice {
     return this.round.spendable;
   }
 
-  company() {
-    return this.round.who;
-  }
-
   opened() {
     this.msg = this.note = '';
   }

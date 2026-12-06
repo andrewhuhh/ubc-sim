@@ -1,9 +1,10 @@
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
-import { POSTERS } from '../../net/protocol.js';
+import { POSTERS, safeText } from '../../net/protocol.js';
 import { hasSlur } from '../../net/chatfilter.js';
 import { icon } from '../kit/icons.js';
 import { enter, exit } from '../kit/motion.js';
-import { History, encodeWithin, wrapLines } from './postercore.js';
+import { History, encodeWithin, parseHex, wrapLines } from './postercore.js';
+import { colourWheel } from './wheel.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -13,16 +14,18 @@ document.head.append(styles);
 const W = POSTERS.w, H = POSTERS.h;
 const PAPER = '--ui-paper';
 const PALETTE = ['--ui-poster-black', '--ui-white', PAPER, '--ui-red-fill', '--ui-gold', '--ui-green', '--ui-blue-fill', '--ui-navy'];
-const SIZES = [4, 10, 22];
+const SIZE_MIN = 2, SIZE_MAX = 40, RECENT = 8;
 const TEXT_MAX = 120;
 const TEXT_W = 200, TEXT_FS = 28, TEXT_MIN_W = 60, LINE = 1.2;
 const UNDO = 30;
 
 let open = null;
+const brush = { size: 10, alpha: 1, ink: null };
+const recent = [];
 
 addEventListener('keydown', (e) => {
   if (!open) return;
-  const inField = e.target?.closest?.('textarea');
+  const inField = e.target?.closest?.('textarea, input');
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !inField) {
     e.preventDefault();
     open.undo();
@@ -56,27 +59,38 @@ export function openPosterEditor({ draft = null } = {}) {
   root.innerHTML = '<div class="pe-card" role="dialog" aria-label="Poster">'
     + '<div class="pe-head">'
     + '<button type="button" class="ui-x in pe-close" aria-label="Close">' + icon('x') + '</button></div>'
-    + '<div class="pe-wrap"><div class="pe-stage"><canvas width="' + W + '" height="' + H + '"></canvas><div class="pe-texts"></div></div></div>'
+    + '<div class="pe-wrap"><div class="pe-stage"><canvas width="' + W + '" height="' + H + '"></canvas><canvas class="pe-ink" width="' + W + '" height="' + H + '"></canvas><div class="pe-texts"></div></div>'
+    + '<div class="pe-picker" hidden><div class="pe-pick-side"><input class="ui-input pe-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><div class="pe-recent"></div></div></div></div>'
     + '<div class="pe-tools">'
     + button('pe-tool on', 'brush', 'Brush') + button('pe-tool', 'eraser', 'Eraser') + button('pe-add', 'type', 'Add text')
     + '<span class="pe-sep"></span>'
-    + SIZES.map((s, i) => '<button type="button" class="ui-btn icon pe-size' + (i === 1 ? ' on' : '') + '" aria-label="Size ' + (i + 1) + '"><span class="pe-dot s' + i + '"></span></button>').join('')
     + '<span class="pe-sep"></span>' + button('pe-undo', 'undo-2', 'Undo')
     + '</div>'
-    + '<div class="pe-palette">' + PALETTE.map((t, i) => '<button type="button" class="pe-swatch' + (i ? '' : ' on') + '" aria-label="Colour ' + (i + 1) + '" style="background: var(' + t + ')"></button>').join('') + '</div>'
+    + '<div class="pe-palette">' + PALETTE.map((t, i) => '<button type="button" class="pe-swatch" aria-label="Colour ' + (i + 1) + '" style="background: var(' + t + ')"></button>').join('')
+    + '<button type="button" class="pe-swatch pe-wheel" aria-label="Colour wheel" aria-expanded="false"><i></i></button></div>'
+    + '<div class="pe-brush">'
+    + '<label class="pe-slide"><span>Size</span><input type="range" class="ui-slider pe-size" min="' + SIZE_MIN + '" max="' + SIZE_MAX + '" step="1"><b></b></label>'
+    + '<label class="pe-slide"><span>Opacity</span><input type="range" class="ui-slider pe-alpha" min="5" max="100" step="5"><b></b></label></div>'
     + '<div class="pe-foot"><span class="pe-msg" role="status"></span><button type="button" class="ui-btn primary pe-done" disabled>' + icon('check', 'sm') + ' Save</button></div>'
     + '</div>';
   const $ = (s) => root.querySelector(s);
   const $$ = (s) => [...root.querySelectorAll(s)];
   const canvas = $('canvas'), stage = $('.pe-stage'), wrap = $('.pe-wrap'), layer = $('.pe-texts');
   const g = canvas.getContext('2d', { willReadFrequently: true });
+  const inkLayer = $('.pe-ink'), sg = inkLayer.getContext('2d');
+  const hexOf = (c) => {
+    sg.fillStyle = '#000';
+    sg.fillStyle = c;
+    return parseHex(sg.fillStyle) || '#000000';
+  };
+  const swatches = PALETTE.map((t) => hexOf(colour(t)));
   g.fillStyle = paper;
   g.fillRect(0, 0, W, H);
 
-  let tool = 'brush', size = SIZES[1], ink = colour(PALETTE[0]), inkToken = PALETTE[0];
+  let tool = 'brush', size = brush.size, alpha = brush.alpha, ink = brush.ink || swatches[0];
   let k = 1, inked = false, texts = [], active = null, busy = false;
   const history = new History(UNDO);
-  const snapshot = (img = g.getImageData(0, 0, W, H)) => ({ img, inked, texts: texts.map(({ id, x, y, w, fs, token, text }) => ({ id, x, y, w, fs, token, text })) });
+  const snapshot = (img = g.getImageData(0, 0, W, H)) => ({ img, inked, texts: texts.map(({ id, x, y, w, fs, color, text }) => ({ id, x, y, w, fs, color, text })) });
   const commit = (img) => {
     history.push(snapshot(img));
     sync();
@@ -128,33 +142,45 @@ export function openPosterEditor({ draft = null } = {}) {
     select(null);
     canvas.setPointerCapture(e.pointerId);
     const p = toPoster(e);
-    stroke = { id: e.pointerId, prev: p, mid: p };
-    g.fillStyle = g.strokeStyle = tool === 'eraser' ? paper : ink;
-    g.lineWidth = size;
-    g.lineCap = g.lineJoin = 'round';
-    g.beginPath();
-    g.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
-    g.fill();
+    stroke = { id: e.pointerId, pts: [p], alpha: tool === 'eraser' ? 1 : alpha };
+    showPicker(false);
+    inkLayer.style.opacity = String(stroke.alpha);
+    sg.fillStyle = sg.strokeStyle = tool === 'eraser' ? paper : ink;
+    sg.lineWidth = size;
+    sg.lineCap = sg.lineJoin = 'round';
+    drawStroke();
   });
+  const drawStroke = () => {
+    const pts = stroke.pts, n = pts.length;
+    sg.clearRect(0, 0, W, H);
+    sg.beginPath();
+    if (n === 1) {
+      sg.arc(pts[0].x, pts[0].y, size / 2, 0, Math.PI * 2);
+      sg.fill();
+      return;
+    }
+    sg.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < n - 1; i++) sg.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    sg.lineTo(pts[n - 1].x, pts[n - 1].y);
+    sg.stroke();
+  };
   canvas.addEventListener('pointermove', (e) => {
     if (!stroke || e.pointerId !== stroke.id) return;
-    for (const ev of e.getCoalescedEvents?.() ?? [e]) {
-      const p = toPoster(ev);
-      const mid = { x: (stroke.prev.x + p.x) / 2, y: (stroke.prev.y + p.y) / 2 };
-      g.beginPath();
-      g.moveTo(stroke.mid.x, stroke.mid.y);
-      g.quadraticCurveTo(stroke.prev.x, stroke.prev.y, mid.x, mid.y);
-      g.stroke();
-      stroke.prev = p;
-      stroke.mid = mid;
+    const evs = e.getCoalescedEvents?.();
+    for (const ev of evs?.length ? evs : [e]) {
+      const p = toPoster(ev), last = stroke.pts[stroke.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) >= 0.5) stroke.pts.push(p);
     }
+    drawStroke();
   });
   const endStroke = (e) => {
     if (!stroke || e.pointerId !== stroke.id) return;
-    g.beginPath();
-    g.moveTo(stroke.mid.x, stroke.mid.y);
-    g.lineTo(stroke.prev.x, stroke.prev.y);
-    g.stroke();
+    drawStroke();
+    g.globalAlpha = stroke.alpha;
+    g.drawImage(inkLayer, 0, 0);
+    g.globalAlpha = 1;
+    sg.clearRect(0, 0, W, H);
+    if (tool !== 'eraser') remember(ink);
     stroke = null;
     inked = true;
     say('');
@@ -170,7 +196,7 @@ export function openPosterEditor({ draft = null } = {}) {
     s.top = t.y * k + 'px';
     s.width = t.w * k + 'px';
     t.area.style.fontSize = t.fs * k + 'px';
-    t.area.style.color = 'var(' + t.token + ')';
+    t.area.style.color = t.color;
     t.area.style.height = '0';
     t.area.style.height = t.area.scrollHeight + 'px';
   };
@@ -209,7 +235,8 @@ export function openPosterEditor({ draft = null } = {}) {
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const makeText = (data) => {
-    const t = { ...data };
+    const { token, ...rest } = data;
+    const t = { ...rest, color: data.color || hexOf(colour(token)) };
     t.el = document.createElement('div');
     t.el.className = 'pe-text';
     t.el.innerHTML = '<textarea rows="1" maxlength="' + TEXT_MAX + '" spellcheck="false" aria-label="Poster text"></textarea>'
@@ -255,7 +282,7 @@ export function openPosterEditor({ draft = null } = {}) {
   };
   let nextId = 1;
   const addText = () => {
-    const t = makeText({ id: nextId++, x: (W - TEXT_W) / 2, y: H / 2 - TEXT_FS, w: TEXT_W, fs: TEXT_FS, token: inkToken === PAPER ? PALETTE[0] : inkToken, text: '' });
+    const t = makeText({ id: nextId++, x: (W - TEXT_W) / 2, y: H / 2 - TEXT_FS, w: TEXT_W, fs: TEXT_FS, color: ink === swatches[PALETTE.indexOf(PAPER)] ? swatches[0] : ink, text: '' });
     select(t);
     textCommit();
     t.area.focus();
@@ -272,21 +299,79 @@ export function openPosterEditor({ draft = null } = {}) {
   $('.pe-tool').addEventListener('click', () => setTool('brush'));
   $('.pe-tool + .pe-tool').addEventListener('click', () => setTool('eraser'));
   $('.pe-add').addEventListener('click', addText);
-  $$('.pe-size').forEach((b, i) => b.addEventListener('click', () => {
-    size = SIZES[i];
-    pick('.pe-size', b);
-  }));
-  $$('.pe-swatch').forEach((b, i) => b.addEventListener('click', () => {
-    inkToken = PALETTE[i];
-    ink = colour(inkToken);
-    pick('.pe-swatch', b);
+  const slider = (sel, get, set) => {
+    const el = $(sel), out = el.nextElementSibling;
+    const show = () => { out.textContent = get(); };
+    el.addEventListener('input', () => {
+      set(+el.value);
+      show();
+    });
+    return show;
+  };
+  const sizeEl = $('.pe-size'), alphaEl = $('.pe-alpha');
+  sizeEl.value = String(size);
+  alphaEl.value = String(Math.round(alpha * 100));
+  const showSize = slider('.pe-size', () => size, (v) => { size = brush.size = v; });
+  const showAlpha = slider('.pe-alpha', () => Math.round(alpha * 100) + '%', (v) => { alpha = brush.alpha = v / 100; });
+  showSize();
+  showAlpha();
+
+  const hex = $('.pe-hex'), picker = $('.pe-picker'), wheelBtn = $('.pe-wheel');
+  const wheel = colourWheel((c, done) => setInk(c, { done }));
+  picker.prepend(wheel.el);
+  const remember = (c) => {
+    if (swatches.includes(c)) return;
+    const i = recent.indexOf(c);
+    if (i >= 0) recent.splice(i, 1);
+    recent.unshift(c);
+    recent.length = Math.min(recent.length, RECENT);
+    if (!picker.hidden) drawRecent();
+  };
+  const drawRecent = () => {
+    $('.pe-recent').innerHTML = recent.map((c) => '<button type="button" class="pe-swatch" aria-label="' + c + '" data-c="' + c + '" style="background: ' + c + '"></button>').join('');
+  };
+  const onPickerEsc = () => showPicker(false);
+  const showPicker = (on) => {
+    if (on === !picker.hidden) return;
+    picker.hidden = !on;
+    wheelBtn.setAttribute('aria-expanded', String(on));
+    if (on) {
+      drawRecent();
+      pushEsc(onPickerEsc);
+    } else popEsc(onPickerEsc);
+  };
+  const setInk = (c, { done = true, from = null } = {}) => {
+    ink = brush.ink = c;
+    const i = swatches.indexOf(c);
+    $$('.pe-palette .pe-swatch').forEach((b, j) => b.classList.toggle('on', j === i));
+    wheelBtn.style.setProperty('--pe-ink', c);
+    if (from !== wheel) wheel.set(c);
+    if (from !== hex) hex.value = c;
     if (tool === 'eraser') setTool('brush');
-    if (active && active.token !== inkToken) {
-      active.token = inkToken;
+    if (active && active.color !== c) {
+      active.color = c;
       place(active);
+    }
+    if (done && active && history.now?.texts.some((d) => d.id === active.id && d.color !== c)) {
+      remember(c);
       textCommit();
     }
-  }));
+  };
+  $$('.pe-palette .pe-swatch:not(.pe-wheel)').forEach((b, i) => b.addEventListener('click', () => setInk(swatches[i])));
+  wheelBtn.addEventListener('click', () => showPicker(picker.hidden));
+  $('.pe-recent').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-c]')?.dataset.c;
+    if (c) setInk(c);
+  });
+  hex.addEventListener('input', () => {
+    const c = parseHex(hex.value);
+    if (c && c !== ink) setInk(c, { from: hex });
+  });
+  hex.addEventListener('change', () => { hex.value = ink; });
+  hex.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') hex.blur();
+  });
+  setInk(ink, { done: false });
   $('.pe-undo').addEventListener('click', undo);
   layer.addEventListener('pointerdown', (e) => {
     if (e.target === layer) select(null);
@@ -304,7 +389,7 @@ export function openPosterEditor({ draft = null } = {}) {
       const font = cs.fontWeight + ' ' + t.fs + 'px ' + cs.fontFamily;
       await document.fonts?.load(font).catch(() => {});
       o.font = font;
-      o.fillStyle = colour(t.token);
+      o.fillStyle = t.color;
       o.textAlign = 'center';
       o.textBaseline = 'middle';
       const lines = wrapLines(t.text, t.w, (s) => o.measureText(s).width);
@@ -321,6 +406,13 @@ export function openPosterEditor({ draft = null } = {}) {
   $('.pe-done').addEventListener('click', async () => {
     document.activeElement?.blur?.();
     select(null);
+    for (const t of texts) {
+      const clean = safeText(t.text, true);
+      if (clean !== t.text) {
+        t.text = t.area.value = clean;
+        place(t);
+      }
+    }
     if (texts.some((t) => hasSlur(t.text))) return say('Text not allowed');
     busy = true;
     sync();
@@ -331,7 +423,7 @@ export function openPosterEditor({ draft = null } = {}) {
     sync();
     if (!image) return say('Too detailed');
     if (image.type !== 'image/webp' && image.type !== 'image/jpeg') return say('Not supported in this browser');
-    save({ image, paint, texts: texts.filter((t) => t.text.trim()).map(({ x, y, w, fs, token, text }) => ({ x, y, w, fs, token, text })) });
+    save({ image, paint, texts: texts.filter((t) => t.text.trim()).map(({ x, y, w, fs, color, text }) => ({ x, y, w, fs, color, text })) });
   });
   const load = async () => {
     const img = draft.paint && await createImageBitmap(draft.paint).catch(() => null);
@@ -348,6 +440,7 @@ export function openPosterEditor({ draft = null } = {}) {
       if (open !== api) return;
       open = null;
       popEsc(onEsc);
+      popEsc(onPickerEsc);
       ro.disconnect();
       resolve(value);
       await exit(root, 'fade', () => root.remove());

@@ -1,0 +1,7 @@
+.chat-menu { position: fixed; z-index: var(--ui-z-top); display: flex; flex-direction: column; gap: var(--ui-gap-sm); pointer-events: auto; }
+.chat-menu[hidden] { display: none; }
+.chat-menu .cm-name { font-size: var(--ui-t-md); font-weight: var(--ui-w-bold); color: var(--ui-text-strong); overflow-wrap: anywhere; }
+.chat-menu .cm-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-xs); }
+#chat.open #chat-log li b.who, body.touch #chat-log li:not(.old) b.who { cursor: pointer; pointer-events: auto; }
+#chat-log li b.who:hover { text-decoration: underline; }
+#chat-log li .dev { margin-left: var(--ui-gap-xs); vertical-align: middle; }

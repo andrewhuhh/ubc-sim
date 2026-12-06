@@ -2,27 +2,24 @@
 // The server decides who is in view and sends their hellos and movement; proximity voice stays peer-to-peer
 // over WebRTC, signalled through the server only between players it says are within range.
 import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
-import { account, onAccount } from './account.js';
+import { account, onAccount, kicked } from './account.js';
+import { watchPeer } from './rtcwatch.js';
+import { iceServers } from './ice.js';
 
 const PING_EVERY = 30000;
 const PING = 'ping', PONG = 'pong';
 const BACKOFF_MAX = 15000;
 const BUFFER_MAX = 256 * 1024;
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 
 export function relayTransport(room, h) {
-  let ws = null, self = 0, up = false, population = 0, stopped = false, backoff = 1000, retry = 0, ping = 0, ice = null;
+  let ws = null, self = 0, up = false, population = 0, stopped = false, backoff = 1000, retry = 0, ping = 0;
   const known = new Set();
   const calls = new Map();
 
   const sendText = (m) => { if (up && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
-  function iceServers() {
-    ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
-    return ice;
-  }
-
   function hangUp(tid) {
+    calls.get(tid)?.watch.stop();
     calls.get(tid)?.pc.close();
     calls.delete(tid);
   }
@@ -32,7 +29,7 @@ export function relayTransport(room, h) {
     let c = calls.get(tid);
     if (c) return c;
     const pc = new RTCPeerConnection({ iceServers: servers });
-    c = { pc, making: false, ignore: false, senders: new Map() };
+    c = { pc, making: false, ignore: false, senders: new Map(), watch: watchPeer(pc) };
     calls.set(tid, c);
     pc.onicecandidate = ({ candidate }) => { if (candidate) sendText([tid, ['v', { c: candidate.toJSON() }]]); };
     pc.onnegotiationneeded = async () => {
@@ -50,6 +47,7 @@ export function relayTransport(room, h) {
 
   async function signal(tid, s) {
     if (!known.has(tid) || !s || typeof s !== 'object') return;
+    if (s.x) return hangUp(tid);
     const c = await call(tid);
     const { pc } = c;
     try {
@@ -118,10 +116,10 @@ export function relayTransport(room, h) {
     ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
     ws.onmessage = (e) => { if (e.data !== PONG) receive(e.data); };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       const was = up;
       lost();
-      if (stopped) return;
+      if (stopped || kicked(e.code)) return;
       if (!was) h.error('relay-failed');
       retry = setTimeout(open, backoff);
       backoff = Math.min(BACKOFF_MAX, backoff * 2);

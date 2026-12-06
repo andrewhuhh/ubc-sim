@@ -5,6 +5,8 @@
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
+import { UNIT } from '../../activities/residences/homedata.js';
+import { now } from '../../core/realtime.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
@@ -32,7 +34,7 @@ const TABS = [
   ['finds', 'Finds', ['junk', 'treasure', 'trophies']],
   ['boxes', 'Boxes', ['boxes']],
   ['clothing', 'Clothing', ['clothing']],
-  ['tools', 'Tools', ['tools']],
+  ['tools', 'Tools', ['tools', 'keys']],
   ['locker', 'Locker', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
@@ -41,8 +43,9 @@ const RANK = Object.fromEntries(RARITIES.map((r, i) => [r, i + 1]));
 const RARITY_NAME = Object.fromEntries(RARITIES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)]));
 const RARITY_COLOR = { ...Object.fromEntries(BANDS.map((b) => [b.id, b.color])), fabled: TIER_COLORS[5] };
 const SLOT_NAME = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Hat', eyes: 'Eyewear', bag: 'Bag', acc: 'Accessory', outfit: 'Outfit' };
-const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', clothing: 'Clothing', tools: 'Tool' };
+const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', keys: 'Key', clothing: 'Clothing', tools: 'Tool' };
 const ARM_MS = 2500, ROW = 44;
+const day = (ms) => (ms > 0 ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const NARROW = matchMedia('(max-width: 760px), (max-height: 480px)');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const wearName = (w) => WEAR[wearBand(w)].name;
@@ -293,7 +296,7 @@ export class Inventory {
       if (!g) {
         const cat = category(e);
         const rar = rarityOf(e);
-        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e), tile: this.tileOf('items', itemTile(e)) });
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : e.k === 'key' ? 'key' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e), tile: this.tileOf('items', itemTile(e)) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -319,16 +322,9 @@ export class Inventory {
     return [...out.values()];
   }
 
-  /** Draws the tools tab's pictures into the card cache in idle time after loading, one per idle slot, so the tab opens drawn. */
+  /** Draws the tools tab's pictures into the card cache now, behind the loader, so the tab opens drawn. */
   primeTools() {
-    const list = [...(this.ctx.tools?.() || [])], idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
-    const next = () => {
-      const t = list.shift();
-      if (!t) return;
-      this.thumbs.prime('tool:' + t.id, t.shot);
-      idle(next);
-    };
-    idle(next);
+    for (const t of this.ctx.tools?.() || []) this.thumbs.prime('tool:' + t.id, t.shot);
   }
 
   /** For warmRoom: the shots still drawn live (the tools tab, worn pieces without a baked tile). */
@@ -593,7 +589,7 @@ export class Inventory {
     }
     const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas></figure>'
       + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
-    const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : this.bagBody(g);
+    const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : g.kind === 'key' ? this.keyBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
     this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
@@ -656,6 +652,13 @@ export class Inventory {
     if (p.slot === 'outfit') set = '<b>Outfit</b>' + on(mine?.sig, S.sig.text) + (g.worn && gear.off ? '<span class="off">Off with other pieces</span>' : '');
     else if (p.band >= 1) set = '<b>' + esc(THEME_NAME[p.box]) + ' set</b>' + on(mine?.two, '2: ' + statText(...S.two)) + (p.band >= 2 ? on(mine?.four, '4: ' + S.four.text) : '');
     return '<ul class="inv-stats">' + statLines(pieceStats(x)).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>' + (set ? '<p class="inv-set">' + set + '</p>' : '');
+  }
+
+  /** A residence key: its residence, unit and lease dates, as labels only. */
+  keyBody(g) {
+    const e = g.list[0], u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
+    return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', u?.building || '') + row('Unit', u?.name || '')
+      + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>';
   }
 
   toolBody(g) {

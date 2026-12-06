@@ -4,6 +4,7 @@ import { unpackTumble, wrap } from '../player/tumble.js';
 import { HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam } from '../player/flashlight.js';
+import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
 
 const MAX_RENDERED = 8;
@@ -19,7 +20,7 @@ const moved = new THREE.Vector3();
 
 function place(el, x, y, lift) {
   el.style.display = 'block';
-  el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%, calc(-100% - ' + lift + 'px))';
+  el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%, calc(-100% - ' + lift + 'px))';
 }
 
 function dispose(root) {
@@ -43,8 +44,9 @@ export class RemotePlayers {
     this.picked = [];
     this.pickAt = 0;
     this.said = new Map();
+    this.drawn = new THREE.Vector3();
     this.hidden = null;
-    this.veil = null;
+    this.veil = false;
     this.isFriend = () => false;
     this.muted = () => false;
     this.seatOf = null;
@@ -69,7 +71,7 @@ export class RemotePlayers {
 
   avatarOf(id) {
     const e = this.entries.get(id);
-    return e?.avatar.root.visible ? e.avatar : null;
+    return e?.avatar.root.visible && (e.fade ?? 1) > 0 ? e.avatar : null;
   }
 
   remove(id) {
@@ -97,16 +99,24 @@ export class RemotePlayers {
       const el = document.createElement('div');
       el.className = 'label bubble';
       el.style.display = 'none';
+      el.append(document.createElement('span'));
       this.layer.appendChild(el);
       this.said.set(key, (b = { el }));
     }
-    b.el.textContent = text;
+    b.el.firstChild.textContent = text;
     b.until = performance.now() + Math.min(10000, 5000 + text.length * 60);
   }
 
   clearBubbles() {
     for (const b of this.said.values()) b.el.remove();
     this.said.clear();
+  }
+
+  /** [mesh, material] for the warm-up: a peer fading in or out (avatar.fade) draws transparent, its own program. */
+  fadePairs(avatar) {
+    if (!avatar.mesh) return [];
+    this.fadeMat ??= Object.assign(avatarMaterial(avatar.paintUniforms), { transparent: true, opacity: 0.5 });
+    return [[avatar.mesh, this.fadeMat]];
   }
 
   entry(peer) {
@@ -178,7 +188,7 @@ export class RemotePlayers {
           this.scene.add(e.avatar.root);
         }
       }
-      e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil && !this.veil.has(id) ? -dt : dt) / VEIL_TIME));
+      e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil ? -dt : dt) / VEIL_TIME));
       e.avatar.fade(e.fade);
       e.avatar.root.visible = true;
       if (e.bike) e.bike.visible = riding && e.fade > 0;
@@ -221,7 +231,7 @@ export class RemotePlayers {
         e.bike?.traverse((o) => { if (o.isMesh) o.castShadow = shadow; });
       }
       proj.set(s.x, s.y + (riding ? 2.55 : 2.2), s.z).project(camera);
-      if (!showTags || d > TAG_RANGE || proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) {
+      if (!showTags || e.fade <= 0 || d > TAG_RANGE || proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) {
         e.tag.style.display = 'none';
         continue;
       }
@@ -230,7 +240,7 @@ export class RemotePlayers {
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';
-      e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
+      e.tag.style.transform = 'translate3d(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px,0) translate(-50%,-100%)';
       e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));
       const b = this.said.get(id);
       if (b) {
@@ -240,7 +250,7 @@ export class RemotePlayers {
     }
     const mine = this.said.get('self');
     if (mine && self && showTags) {
-      proj.set(self.pos.x, self.pos.y + (self.riding ? 2.5 : 2.4), self.pos.z);
+      proj.set(this.drawn.x, this.drawn.y + (self.riding ? 2.5 : 2.4), this.drawn.z);
       if (camera.position.distanceTo(proj) > 1.6 && proj.project(camera).z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {
         place(mine.el, (proj.x + 1) / 2 * W, (1 - proj.y) / 2 * H, 6);
         spoke.add('self');

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TriBVH } from './raymesh.js';
 
+/** A body mark holds PAINT_HOLD s, fades out by PAINT_LIFE s and looks wet for PAINT_DRY s; a mark given its own life scales all three. */
 export const PAINT_HOLD = 7, PAINT_LIFE = 16, PAINT_DRY = 9;
 export const PAINT_SHOW = { value: 1 };
 export const BODY_PAINT_FRAG = [
@@ -54,7 +55,7 @@ export class PaintMarks {
     this.list = [];
   }
 
-  add(rest, color, size = 1) {
+  add(rest, color, size = 1, life = PAINT_LIFE) {
     if (this.list.length >= this.cap) this.list.shift();
     const n = new THREE.Vector3(rest.nx, rest.ny, rest.nz).normalize();
     const d = new THREE.Vector3(rest.ax, rest.ay, rest.az).normalize();
@@ -64,7 +65,7 @@ export class PaintMarks {
     if (al.lengthSq() < 1e-4) al.set(0, 1, 0).addScaledVector(n, -n.y);
     al.normalize().multiplyScalar(1 + (1 - cos) * 0.9);
     col.set(color);
-    this.list.push({ c: [rest.x, rest.y, rest.z], n: n.toArray(), al: al.toArray(), r: 0.12 * Math.sqrt(size), seed: Math.random(), rgb: [col.r, col.g, col.b], g: rest.group, t0: now() });
+    this.list.push({ c: [rest.x, rest.y, rest.z], n: n.toArray(), al: al.toArray(), r: 0.12 * Math.sqrt(size), seed: Math.random(), rgb: [col.r, col.g, col.b], g: rest.group, t0: now(), life });
   }
 
   clear() {
@@ -73,7 +74,7 @@ export class PaintMarks {
 
   get live() {
     const t = now();
-    while (this.list.length && t - this.list[0].t0 > PAINT_LIFE) this.list.shift();
+    this.list = this.list.filter((s) => t - s.t0 <= s.life);
     return this.list.length;
   }
 
@@ -82,13 +83,13 @@ export class PaintMarks {
     let o = offset;
     for (let i = 0; i < slots; i++) {
       const s = this.list[i];
-      if (!s || t - s.t0 > PAINT_LIFE) {
+      if (!s || t - s.t0 > s.life) {
         out.fill(0, o, o + 16);
         o += 16;
         continue;
       }
-      const age = t - s.t0, x = Math.min(1, Math.max(0, (age - PAINT_HOLD) / (PAINT_LIFE - PAINT_HOLD)));
-      const alpha = 1 - x * x * (3 - 2 * x), wet = Math.max(0, 1 - age / PAINT_DRY);
+      const k = s.life / PAINT_LIFE, age = t - s.t0, x = Math.min(1, Math.max(0, (age - PAINT_HOLD * k) / ((PAINT_LIFE - PAINT_HOLD) * k)));
+      const alpha = 1 - x * x * (3 - 2 * x), wet = Math.max(0, 1 - age / (PAINT_DRY * k));
       out.set(s.c, o); out[o + 3] = s.r;
       out.set(s.n, o + 4); out[o + 7] = s.seed;
       out.set(s.al, o + 8); out[o + 11] = alpha;
@@ -141,7 +142,8 @@ export function rayParts(parts, matOf, groupOf, a, b, best = 1) {
 }
 
 /**
- * Skips an avatar's head and neck (uBodyHide bit 1) or arms (bit 2) in the colour pass, for the first-person body.
+ * Skips an avatar's head and neck (uBodyHide bit 1) or arms (bit 2) in the colour pass, for the first-person body, and
+ * dithers out all but uBodyShow of the rest.
  * The shadow pass uses its own depth material, so the shadow stays whole. Bone indices follow Avatar.rig.
  */
 export function hidePartsMaterial(mat, uniforms) {
@@ -149,12 +151,13 @@ export function hidePartsMaterial(mat, uniforms) {
   mat.onBeforeCompile = (shader, renderer) => {
     base?.(shader, renderer);
     shader.uniforms.uBodyHide = uniforms.uBodyHide ??= { value: 0 };
+    shader.uniforms.uBodyShow = uniforms.uBodyShow ??= { value: 1 };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform int uBodyHide;\nflat varying int vBodyHidden;')
       .replace('#include <skinning_vertex>', 'vBodyHidden = 0;\n#ifdef USE_SKINNING\nint hb = int( skinIndex.x + 0.5 );\nvBodyHidden = ( ( uBodyHide & 1 ) != 0 && ( hb == 3 || hb == 4 ) ) || ( ( uBodyHide & 2 ) != 0 && ( ( hb >= 8 && hb <= 11 ) || hb >= 15 ) ) ? 1 : 0;\n#endif\n#include <skinning_vertex>');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nflat varying int vBodyHidden;')
-      .replace('#include <clipping_planes_fragment>', 'if ( vBodyHidden == 1 ) discard;\n#include <clipping_planes_fragment>');
+      .replace('#include <common>', '#include <common>\nuniform float uBodyShow;\nflat varying int vBodyHidden;')
+      .replace('#include <clipping_planes_fragment>', 'if ( vBodyHidden == 1 || fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uBodyShow ) discard;\n#include <clipping_planes_fragment>');
   };
   const key = mat.customProgramCacheKey.call(mat);
   mat.customProgramCacheKey = () => key + '-hide';
@@ -174,9 +177,14 @@ export function bodyPaintMaterial(mat, uniforms) {
       .replace('#include <common>', '#include <common>\nuniform vec4 uBodyPaint[ 24 ];\nuniform int uBodyPaintN;\n' + decl + '\n' + BODY_PAINT_FRAG)
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat bpWet = 0.0;\n' + BODY_PAINT_APPLY('  if ( k >= uBodyPaintN ) break;\n  s0 = uBodyPaint[ k * 4 ]; s1 = uBodyPaint[ k * 4 + 1 ]; s2 = uBodyPaint[ k * 4 + 2 ]; s3 = uBodyPaint[ k * 4 + 3 ];', 6))
       .replace('#include <roughnessmap_fragment>', BODY_WET);
+    if (uniforms.uFightRim) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec4 uFightRim;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( uFightRim.a > 0.0 ) totalEmissiveRadiance += uFightRim.rgb * uFightRim.a * pow( 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ), 2.5 );');
+    }
   };
   const key = mat.customProgramCacheKey.call(mat);
-  mat.customProgramCacheKey = () => key + '-body';
+  mat.customProgramCacheKey = () => key + (uniforms.uFightRim ? '-body-rim' : '-body');
   return mat;
 }
 

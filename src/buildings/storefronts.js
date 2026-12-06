@@ -4,11 +4,12 @@ import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
 import { colliders } from '../world/colliders.js';
-import { heightAt, baseOf } from '../world/terrain.js';
+import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { Acc, box, geometryFrom, TRIM_ATTRS } from './buildkit.js';
 import { classify, TEMPLATES } from './storetypes.js';
 import { INDOOR_SHOPS, DEEP, BUILDINGS, SHOPS } from './indoordata.js';
 import { typeOf } from '../interiors/templates.js';
+import { shopUnits } from '../interiors/shopunits.js';
 
 export const SHOP_COLORS = {
   cafe: '#7a4a2a', food: '#b83a2e', grocery: '#2f7a36', bar: '#55307a', bank: '#1f4e8c',
@@ -71,8 +72,8 @@ function ringArea(p) {
 export function sortShops(data) {
   if (sorted.has(data)) return sorted.get(data);
   const byId = new Map(data.buildings.map((b) => [b.id, b])), street = [], indoor = [];
-  for (const s of data.shops || []) {
-    const o = SHOPS[s.n] || {};
+  for (const mapped of data.shops || []) {
+    const o = SHOPS[mapped.n] || {}, s = o.as ? { ...mapped, ...o.as } : mapped;
     let b = o.b != null ? byId.get(o.b) : null;
     if (!b) {
       let ba = Infinity;
@@ -193,80 +194,6 @@ function entranceOf(data, b, list) {
   return { x, z, ux: best.ux, uz: best.uz, nx: best.nx, nz: best.nz, g: heightAt(x + best.nx * 1.2, z + best.nz * 1.2) };
 }
 
-const VIEWS = ['shelves', 'tables', 'counter', 'case', 'bar', 'desk', 'racks'];
-
-function interiorTexture() {
-  const W = 256, H = 128, N = VIEWS.length, cv = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: W, height: H * N }));
-  const [day, lit] = cv.map((c) => c.getContext('2d'));
-  for (const [g, back, ink, glow] of [[day, ['#9a948a', '#5e574e'], 'rgba(28,30,34,0.7)', null], [lit, ['#ffdca0', '#e89a4c'], 'rgba(70,40,20,0.75)', '#fff4d8']]) {
-    for (let v = 0; v < N; v++) {
-      const y = v * H, grad = g.createLinearGradient(0, y, 0, y + H), view = VIEWS[v];
-      grad.addColorStop(0, back[0]);
-      grad.addColorStop(1, back[1]);
-      g.fillStyle = grad;
-      g.fillRect(0, y, W, H);
-      g.fillStyle = ink;
-      if (view === 'shelves') {
-        for (let x = 10; x < W - 30; x += 62) {
-          g.fillRect(x, y + 30, 44, 90);
-          for (let k = 0; k < 4; k++) g.fillRect(x - 4, y + 44 + k * 20, 52, 3);
-        }
-      } else if (view === 'tables') {
-        g.fillRect(0, y + 78, W * 0.4, 50);
-        g.fillRect(8, y + 22, W * 0.32, 20);
-        for (let x = W * 0.5; x < W; x += 52) {
-          g.fillRect(x, y + 92, 34, 5);
-          g.fillRect(x + 15, y + 97, 4, 31);
-          g.fillRect(x - 8, y + 100, 6, 28);
-          g.fillRect(x + 36, y + 100, 6, 28);
-        }
-      } else if (view === 'counter') {
-        g.fillRect(0, y + 84, W, 44);
-        for (let x = 20; x < W; x += 58) g.fillRect(x, y + 20, 48, 26);
-        for (let x = 40; x < W; x += 90) g.fillRect(x, y + 60, 10, 24);
-      } else if (view === 'case') {
-        g.fillRect(0, y + 96, W, 32);
-        g.fillStyle = glow || 'rgba(230,236,240,0.28)';
-        g.fillRect(6, y + 70, W - 12, 26);
-        g.fillStyle = ink;
-        for (let x = 14; x < W - 14; x += 22) g.fillRect(x, y + 84, 14, 8);
-        for (let x = 30; x < W; x += 70) g.fillRect(x, y + 22, 40, 22);
-      } else if (view === 'bar') {
-        g.fillRect(0, y + 82, W * 0.7, 46);
-        for (let x = 6; x < W * 0.68; x += 9) g.fillRect(x, y + 30 + (x % 3) * 2, 5, 18);
-        g.fillRect(0, y + 50, W * 0.7, 3);
-        for (let x = W * 0.75; x < W; x += 30) { g.fillRect(x, y + 96, 20, 4); g.fillRect(x + 8, y + 100, 4, 28); }
-      } else if (view === 'desk') {
-        for (let x = 16; x < W; x += 84) { g.fillRect(x, y + 86, 60, 42); g.fillRect(x + 18, y + 62, 24, 18); }
-        g.fillRect(0, y + 14, W, 6);
-      } else {
-        g.fillRect(0, y + 34, W, 4);
-        for (let x = 6; x < W; x += 12) g.fillRect(x, y + 38, 8, 38 + (x * 7) % 20);
-        g.fillRect(W * 0.4, y + 100, 60, 28);
-      }
-      if (glow) {
-        g.fillStyle = glow;
-        for (let x = 30; x < W; x += 64) g.fillRect(x, y + 4, 22, 5);
-      }
-      g.fillStyle = 'rgba(255,255,255,0.10)';
-      for (let k = 0; k < 2; k++) {
-        const x0 = 40 + k * 120;
-        g.beginPath();
-        g.moveTo(x0, y);
-        g.lineTo(x0 + 26, y);
-        g.lineTo(x0 - 30, y + H);
-        g.lineTo(x0 - 56, y + H);
-        g.fill();
-      }
-    }
-  }
-  return cv.map((c) => {
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  });
-}
-
 const FONTS = {
   sans: '600 SIZEpx "Helvetica Neue", Arial, sans-serif',
   heavy: '900 SIZEpx "Arial Black", Impact, "Helvetica Neue", sans-serif',
@@ -340,28 +267,36 @@ export function addStorefronts({ data, group }) {
     const u0 = (f.cell % COLS) / COLS, u1 = u0 + 1 / COLS, v1 = 1 - Math.floor(f.cell / COLS) / rows, v0 = v1 - 1 / rows;
     signs.quad(p0, p1, p2, p3, n, white, [u0, v0], [u1, v0], [u1, v1], [u0, v1]);
   };
+  const lift = new Map(), halls0 = new Set(indoor.map((it) => it.b)), byB = new Map();
+  for (const f of fronts) (byB.get(f.b) || byB.set(f.b, []).get(f.b)).push(f);
+  for (const [b, list] of byB) {
+    const units = halls0.has(b) ? [] : shopUnits(list);
+    if (!units.length) continue;
+    const floor = Math.max(...units.map((u) => u.y)) + GROUND;
+    for (const u of units) lift.set(u.f, Math.max(0, floor - u.f.g));
+  }
   for (const f of fronts) {
-    const { ux, uz, nx, nz, w, g, look: L } = f, t = L.t;
+    const { ux, uz, nx, nz, w, look: L } = f, t = L.t, g = f.g + (lift.get(f) || 0);
     const fascia = new THREE.Color(L.fascia), accent = new THREE.Color(L.accent), awn = L.awning ? new THREE.Color(L.awning) : null;
     const P = (u, d, y) => [f.x + ux * u + nx * d, g + y, f.z + uz * u + nz * d];
     const N = [nx, 0, nz];
     const at = (u, d) => [f.x + ux * u + nx * d, f.z + uz * u + nz * d];
-    addEmitter({ x: f.x + nx * 1.1, y: g + 2.4, z: f.z + nz * 1.1, color: '#ffd9a8', power: 0.7, range: 7, floor: g, pool: Math.min(3, w * 0.35), rank: 0.9 });
+    addEmitter({ x: f.x + nx * 1.1, y: g + 2.4, z: f.z + nz * 1.1, color: '#ffd9a8', power: 0.7, range: 7, floor: f.g, pool: Math.min(3, w * 0.35), rank: 0.9 });
     const top = 2.9, kick = t.glaze === 'tall' ? 0.15 : 0.4;
-    const iv = VIEWS.indexOf(t.view), gv0 = 1 - (iv + 1) / VIEWS.length, gv1 = 1 - iv / VIEWS.length, gu = w / 4.4;
-    glass.quad(P(-w / 2, 0.1, kick), P(w / 2, 0.1, kick), P(w / 2, 0.1, top), P(-w / 2, 0.1, top), N, glassCol, [0, gv0], [gu, gv0], [gu, gv1], [0, gv1]);
+    glass.quad(P(-w / 2, 0.1, kick), P(w / 2, 0.1, kick), P(w / 2, 0.1, top), P(-w / 2, 0.1, top), N, glassCol, [0, 0], [1, 0], [1, 1], [0, 1]);
     let [x, z] = at(0, 0.12);
-    box(frame, x, z, ux, uz, -0.4, kick, w / 2 + 0.1, 0.12, dark);
+    if (g > f.g) box(frame, x, z, ux, uz, f.g - 0.4, g, w / 2 + 0.12, 0.14, stone);
+    box(frame, x, z, ux, uz, f.g - 0.4, g + kick, w / 2 + 0.1, 0.12, dark);
     const { bays, door } = f;
     for (let k = 0; k <= bays; k++) {
       [x, z] = at(-w / 2 + (k * w) / bays, 0.14);
-      box(frame, x, z, ux, uz, kick, top, 0.04, 0.06, dark);
+      box(frame, x, z, ux, uz, g + kick, g + top, 0.04, 0.06, dark);
     }
     const du0 = -w / 2 + (door * w) / bays, du1 = du0 + w / bays, dm = (du0 + du1) / 2;
     [x, z] = at(dm, 0.14);
-    box(frame, x, z, ux, uz, 2.2, 2.28, (du1 - du0) / 2, 0.06, dark);
+    box(frame, x, z, ux, uz, g + 2.27, g + 2.35, (du1 - du0) / 2, 0.06, dark);
     [x, z] = at(dm, 0.2);
-    box(frame, x, z, ux, uz, 1.0, 1.06, (du1 - du0) * 0.32, 0.03, accent);
+    box(frame, x, z, ux, uz, g + 1.0, g + 1.06, (du1 - du0) * 0.32, 0.03, accent);
     if (t.glaze === 'posters') {
       for (let k = 0; k < bays; k++) {
         if (k === door || (k + Math.floor(hash(f.shop.n) * 5)) % 3 === 2) continue;
@@ -379,13 +314,13 @@ export function addStorefronts({ data, group }) {
     if (t.glaze === 'tall') {
       for (const s of [-1, 1]) {
         [x, z] = at(s * (w / 2 + 0.3), 0.15);
-        box(frame, x, z, ux, uz, -0.4, 3.85, 0.3, 0.17, stone);
+        box(frame, x, z, ux, uz, f.g - 0.4, g + 3.85, 0.3, 0.17, stone);
       }
     }
     const fy0 = top + 0.05, fy1 = fy0 + (w >= 8 ? 1.2 : w >= 5 ? 0.95 : 0.8), fw = w / 2 + (t.glaze === 'tall' ? 0.6 : 0.15);
     [x, z] = at(0, 0.16);
-    box(frame, x, z, ux, uz, top, fy1 + 0.04, fw, 0.16, fascia);
-    box(frame, x, z, ux, uz, top - 0.02, top + 0.06, fw + 0.01, 0.17, accent);
+    box(frame, x, z, ux, uz, g + top, g + fy1 + 0.04, fw, 0.16, fascia);
+    box(frame, x, z, ux, uz, g + top - 0.02, g + top + 0.06, fw + 0.01, 0.17, accent);
     const sw = Math.min(w * 0.9, (fy1 - fy0 - 0.08) * 5.3 * 1.25), sy0 = fy0 + 0.06, sy1 = fy1 - 0.02;
     textured(f, P(-sw / 2, 0.325, sy0), P(sw / 2, 0.325, sy0), P(sw / 2, 0.325, sy1), P(-sw / 2, 0.325, sy1), N);
     const style = !f.kind.brand || (t.awning !== 'stripe' && t.awning !== 'solid') ? t.awning : L.awning ? 'solid' : 'none';
@@ -402,16 +337,16 @@ export function addStorefronts({ data, group }) {
       for (const s of [-1, 1]) frame.quad(P(s * w / 2, d0, y0), P(s * w / 2, d1, y1), P(s * w / 2, d1, y1 - 0.24), P(s * w / 2, d0, y1 - 0.24), [s * ux, 0, s * uz], base.clone().multiplyScalar(0.85));
     } else if (style === 'canopy') {
       [x, z] = at(0, 0.8);
-      box(frame, x, z, ux, uz, top - 0.05, top + 0.05, w / 2 + 0.1, 0.68, steel);
+      box(frame, x, z, ux, uz, g + top - 0.05, g + top + 0.05, w / 2 + 0.1, 0.68, steel);
       [x, z] = at(0, 1.48);
-      box(frame, x, z, ux, uz, top - 0.08, top + 0.07, w / 2 + 0.1, 0.03, accent);
+      box(frame, x, z, ux, uz, g + top - 0.08, g + top + 0.07, w / 2 + 0.1, 0.03, accent);
     }
     if (blade) {
       const bu = (door === 0 ? 1 : -1) * (w / 2 + 0.35), bd0 = 0.2, bd1 = 1.25, by0 = 2.35, by1 = 2.6;
       [x, z] = at(bu, (bd0 + bd1) / 2);
-      box(frame, x, z, nx, nz, by0 - 0.03, by1 + 0.03, (bd1 - bd0) / 2 + 0.03, 0.05, fascia);
+      box(frame, x, z, nx, nz, g + by0 - 0.03, g + by1 + 0.03, (bd1 - bd0) / 2 + 0.03, 0.05, fascia);
       [x, z] = at(bu, 0.12);
-      box(frame, x, z, ux, uz, by1 + 0.03, by1 + 0.12, 0.05, 0.12, dark);
+      box(frame, x, z, ux, uz, g + by1 + 0.03, g + by1 + 0.12, 0.05, 0.12, dark);
       textured(f, P(bu - 0.06, bd1, by0), P(bu - 0.06, bd0, by0), P(bu - 0.06, bd0, by1), P(bu - 0.06, bd1, by1), [-ux, 0, -uz]);
       textured(f, P(bu + 0.06, bd0, by0), P(bu + 0.06, bd1, by0), P(bu + 0.06, bd1, by1), P(bu + 0.06, bd0, by1), [ux, 0, uz]);
     }
@@ -437,9 +372,7 @@ export function addStorefronts({ data, group }) {
     }
   }
   const frameMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  const [inDay, inLit] = interiorTexture();
-  inDay.wrapS = inLit.wrapS = THREE.RepeatWrapping;
-  const glassMat = withGlass(paintMaterial(new THREE.MeshStandardMaterial({ map: inDay, emissiveMap: inLit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.3 })));
+  const glassMat = withGlass(paintMaterial(new THREE.MeshStandardMaterial({ color: new THREE.Color('#5d6a72'), emissive: new THREE.Color('#ffebc8'), emissiveIntensity: 0, roughness: 0.2 })), 0.75);
   const signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.6 }));
   const meshes = [[frame, TRIM_ATTRS, frameMat], [glass, SIGN_ATTRS, glassMat], [signs, SIGN_ATTRS, signMat]].map(([acc, spec, mat]) => {
     const m = new THREE.Mesh(geometryFrom(spec, [acc.arrays()]), mat);
@@ -459,7 +392,7 @@ export function addStorefronts({ data, group }) {
     indoor,
     meshes,
     setGlow(v) {
-      glassMat.emissiveIntensity = v * 0.9;
+      glassMat.emissiveIntensity = v;
       signMat.emissiveIntensity = 0.12 + v * 0.75;
     },
     near(x, z, r, b) {

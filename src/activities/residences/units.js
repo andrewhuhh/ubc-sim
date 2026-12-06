@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
-import { UNIT_PLANS } from './unitplan.js';
+import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
+import { roomBoxes, fineRoom, roomMaterials, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { REALM_Y } from './realm.js';
@@ -27,12 +28,10 @@ import { account } from '../../net/account.js';
 
 /** The patch behind the facade entrance (across, deep, m) whose highest ground sets the entrance's floor. */
 const SAMPLE = [3, 4.5];
-const WALL = 0.12;
 const NEAR = 30, LEAVE = 45;
 const REACH = 1.6;
 /** Plaque size (m) and how big a hung find may be. */
-const PLAQUE = [0.36, 0.44], FIT = 0.34;
-const FRAME = '#c8a57a';
+const FIT = 0.34;
 /** The entrance frame and canopy on the facade. */
 const FRAME_OUT = '#e8e4da', CANOPY = '#002145';
 /** Indoors gets no sky light from above, so the room carries a little of its own: the ceiling lights, without a real light. */
@@ -43,6 +42,12 @@ const GLOWS = 3;
 const WAKE = 'homewake';
 /** The unit whose room the player is in (a unit id), kept while inside so a reload wakes there. */
 const INSIDE = 'homein';
+
+/** The sky's sun (or moon) strength, which the room's window light follows: the scene's shadow-casting directional light. */
+const sunOf = (scene) => scene.children.find((o) => o.isDirectionalLight && o.castShadow)?.intensity ?? 0;
+
+/** Whether the backpack holds the residence key to a unit (economy/actions.js syncKey). */
+const hasKey = (unit) => economy().backpack.items.some((e) => e.k === 'key' && e.id === unit);
 
 /** Where a unit's facade entrance sits: `wall` is its centre on the building's wall, n out of the building, y its floor. */
 function placeOf(unit, physics) {
@@ -55,28 +60,18 @@ function placeOf(unit, physics) {
   return { P, yaw, n, r, wall, y };
 }
 
-/** The room in its realm: above the lobby kit at REALM_Y, its door wall's centre G on the kit, the room behind it. */
+/**
+ * The room in its realm: above the lobby kit at REALM_Y, its door wall's centre G on the kit, the room behind it, drawn
+ * k = ROOM_SCALE times the plan's size. Plan points stay in plan metres; world() and k turn them into world ones.
+ */
 function roomOf(unit) {
-  const P = UNIT_PLANS[unit.id], [x, z, yaw] = unit.door, [W] = P.size;
-  const n = { x: Math.sin(yaw), z: Math.cos(yaw) }, r = { x: Math.cos(yaw), z: -Math.sin(yaw) }, off = W / 2 - P.door[0];
-  return { P, yaw, n, r, G: { x: x + r.x * off, z: z + r.z * off }, y: REALM_Y };
+  const P = UNIT_PLANS[unit.id], [x, z, yaw] = unit.door, [W] = P.size, k = ROOM_SCALE;
+  const n = { x: Math.sin(yaw), z: Math.cos(yaw) }, r = { x: Math.cos(yaw), z: -Math.sin(yaw) }, off = (W / 2 - P.door[0]) * k;
+  return { P, yaw, n, r, k, G: { x: x + r.x * off, z: z + r.z * off }, y: REALM_Y };
 }
 
 /** Unit-local (s, t) to world [x, z]. */
-export const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t, pl.G.z + pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t];
-
-/** The room's boxes: the plan's furniture plus the floor, ceiling, walls, the shut door and the hooks' plaques. */
-function boxes(P, wall = P.wall) {
-  const [W, D, H] = P.size, [ds, dw] = P.door, out = P.boxes.map((b) => (b[6] === 'wall' ? [...b.slice(0, 6), wall, b[7]] : b));
-  out.push([W / 2, D / 2, -0.02, W + 2 * WALL, 0.02, D + 2 * WALL, P.floor, false], [W / 2, D / 2, H, W + 2 * WALL, 0.04, D + 2 * WALL, '#f7f6f2', false]);
-  out.push([-WALL / 2, D / 2, 0, WALL, H, D, wall, true], [W + WALL / 2, D / 2, 0, WALL, H, D, wall, true], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, wall, true]);
-  const l = ds - dw / 2, rgt = ds + dw / 2;
-  out.push([l / 2, -WALL / 2, 0, l, H, WALL, wall, true], [(rgt + W) / 2, -WALL / 2, 0, W - rgt, H, WALL, wall, true], [ds, -WALL / 2, 2.1, dw, H - 2.1, WALL, wall, false]);
-  out.push([ds, -0.03, 0, dw - 0.04, 2.08, 0.05, '#c49a68', true], [ds + dw / 2 - 0.16, 0.03, 1.0, 0.12, 0.03, 0.04, '#9aa0a6', false]);
-  out.push([l - 0.04, 0.01, 0, 0.08, 2.18, 0.02, '#d9d4ca', false], [rgt + 0.04, 0.01, 0, 0.08, 2.18, 0.02, '#d9d4ca', false], [ds, 0.01, 2.1, dw + 0.16, 0.08, 0.02, '#d9d4ca', false]);
-  for (const [s, t, y, f] of P.hooks) out.push([s + f * 0.015, t - (f ? 0 : 0.015), y, f ? 0.03 : PLAQUE[0], PLAQUE[1], f ? PLAQUE[0] : 0.03, FRAME, false]);
-  return out;
-}
+export const world = (pl, s, t) => [pl.G.x + (pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t) * pl.k, pl.G.z + (pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t) * pl.k];
 
 /** What the hooks hang: trophy mounts first, then treasure, then the most valuable, from the locker. */
 const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price(b) - price(a)).slice(0, n);
@@ -90,6 +85,8 @@ export class Units {
   constructor(ctx) {
     this.ctx = ctx;
     this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
+    /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor material and the room's, textures drawn here. */
+    this.materials = [this.material, ...roomMaterials().list];
     this.fronts = new Map();
     this.room = null;
     this.held = -1;
@@ -98,7 +95,7 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      if (this.room && this.room.paint !== this.paintOf(this.room.unit)) this.paintRoom(this.room);
+      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) this.paintRoom(this.room);
       if (this.room) this.dress(this.room);
     });
     this.update(0);
@@ -139,7 +136,7 @@ export class Units {
   /** Goes into the account's own unit: `at` is 'entry' (inside the door) or 'bed'. */
   enter(unit, at = 'entry', instant = false) {
     const h = this.home;
-    if (this.room || h?.unit !== unit.id || !keyLive(h, now())) return false;
+    if (this.room || h?.unit !== unit.id || !keyLive(h, now()) || !hasKey(unit.id)) return false;
     const b = this.build(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
     const [ex, ez] = at === 'bed' ? world(pl, bs, bt) : world(pl, ds, 0.45);
     b.key = unitRoom(account.id || 'guest');
@@ -149,6 +146,7 @@ export class Units {
       cg: b.cg,
       at: { x: ex, y: pl.y, z: ez, heading: pl.yaw + Math.PI },
       back: kitOf(unit),
+      build: () => this.paintRoom(b),
       live: () => this.home?.unit === unit.id && keyLive(this.home, now()),
       lapsed: 'Your lease has ended',
       close: () => this.close(),
@@ -161,43 +159,40 @@ export class Units {
     return true;
   }
 
-  /** Builds the room in its realm: the merged mesh, its colliders, the lamp and the hung finds. */
+  /** Sets the room up for its realm: the group, the lamp and the hung finds; its look and colliders come with paintRoom once the screen is black (Realm's build). */
   build(unit) {
     const pl = roomOf(unit), group = new THREE.Group(), cg = 'realm:unit:' + unit.id;
     group.name = 'realm-unit';
     group.position.set(pl.G.x, pl.y, pl.G.z);
     group.rotation.y = pl.yaw;
+    group.scale.setScalar(pl.k);
     const hung = new THREE.Group();
     group.add(hung);
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
-    const lamp = addEmitter({ x: lx, y: pl.y + ly + 0.15, z: lz, color: '#ffd9a0', power: 0.6, range: 6, floor: pl.y, pool: 2.5, rank: 1.2 });
-    const b = { unit, pl, group, hung, cg, lamp, mesh: null, paint: null, decor: null, glows: [] };
-    this.paintRoom(b);
+    const lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
+    const b = { unit, pl, group, hung, cg, lamp, look: null, paint: null, decor: null, glows: [] };
     this.room = b;
     this.dress(b);
     return b;
   }
 
-  /** (Re)builds the room's mesh and solid colliders in the unit's current paint. */
+  /** (Re)builds the room's look (roomlook.js) and solid colliders in the unit's current paint. */
   paintRoom(b) {
-    const pl = b.pl;
-    if (b.mesh) {
-      b.mesh.removeFromParent();
-      b.mesh.geometry.dispose();
+    const pl = b.pl, k = pl.k;
+    if (b.look) {
+      b.look?.dispose();
       colliders.remove(b.cg);
     }
     b.paint = this.paintOf(b.unit);
-    const all = boxes(pl.P, b.paint);
-    b.mesh = new THREE.Mesh(merge(all.filter((x) => x[6]).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - pl.P.size[0] / 2, y + h / 2, -t), c])), this.material);
-    b.mesh.castShadow = b.mesh.receiveShadow = true;
-    b.group.add(b.mesh);
-    const [W, D, H] = pl.P.size, [fx, fz] = world(pl, W / 2, D / 2);
-    colliders.obb(fx, fz, pl.r.x, pl.r.z, W / 2 + WALL, D / 2 + WALL, pl.y - 0.4, pl.y, RIM, b.cg);
-    colliders.obb(fx, fz, pl.r.x, pl.r.z, W / 2 + WALL, D / 2 + WALL, pl.y + H, pl.y + H + 0.3, RIM, b.cg);
+    b.look = fineRoom(pl.P, b.paint);
+    b.group.add(b.look.group);
+    const all = roomBoxes(pl.P, b.paint), [W, D, H] = pl.P.size, [fx, fz] = world(pl, W / 2, D / 2), hw = (W / 2 + WALL) * k, hd = (D / 2 + WALL) * k;
+    colliders.obb(fx, fz, pl.r.x, pl.r.z, hw, hd, pl.y - 0.4, pl.y, RIM, b.cg);
+    colliders.obb(fx, fz, pl.r.x, pl.r.z, hw, hd, pl.y + H * k, pl.y + H * k + 0.3, RIM, b.cg);
     for (const [s, t, y, w, h, d, , solid] of all) {
       if (!solid) continue;
       const [x, z] = world(pl, s, t);
-      colliders.obb(x, z, pl.r.x, pl.r.z, w / 2, d / 2, pl.y + y, pl.y + y + h, ARCH, b.cg);
+      colliders.obb(x, z, pl.r.x, pl.r.z, (w / 2) * k, (d / 2) * k, pl.y + y * k, pl.y + (y + h) * k, ARCH, b.cg);
     }
   }
 
@@ -210,7 +205,7 @@ export class Units {
     b.lamp.remove();
     colliders.remove(b.cg);
     b.group.removeFromParent();
-    b.mesh.geometry.dispose();
+    b.look?.dispose();
     this.clearHung(b);
     this.clearDecor(b);
     this.held = -1;
@@ -259,11 +254,11 @@ export class Units {
       boxes.push(...pieceBoxes(piece, P, at));
       if (piece.kind === 'floor') {
         const [s0, s1, t0, t1, y0, y1] = extent(piece, P, at), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
-        colliders.obb(x, z, pl.r.x, pl.r.z, (s1 - s0) / 2, (t1 - t0) / 2, pl.y + y0, pl.y + y1, ARCH, cg);
+        colliders.obb(x, z, pl.r.x, pl.r.z, ((s1 - s0) / 2) * pl.k, ((t1 - t0) / 2) * pl.k, pl.y + y0 * pl.k, pl.y + y1 * pl.k, ARCH, cg);
       }
       if (piece.glow && b.glows.length < GLOWS) {
         const [, , , , y0, y1] = extent(piece, P, at), [x, z] = world(pl, e.s, e.t);
-        b.glows.push(addEmitter({ x, y: pl.y + y1, z, color: '#ffd9a0', power: 0.35 * piece.glow, range: 4, floor: pl.y, pool: 1.6, rank: 1 }));
+        b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: 0.35 * piece.glow, range: 4 * pl.k, floor: pl.y, pool: 1.6 * pl.k, rank: 1 }));
       }
     });
     if (!boxes.length) return;
@@ -289,29 +284,29 @@ export class Units {
     if (this.room) this.furnish(this.room);
   }
 
-  /** Faced-pick candidates: in the room, its door (out), bed, locker and paint; outside, the own unit's entrance. */
+  /** Faced-pick candidates: in the room, its door (out), bed, locker and paint, their reach scaled with the room; outside, the own unit's entrance. */
   target(hint, actions) {
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
-    const pl = b.pl, out = [];
+    const pl = b.pl, out = [], reach = REACH * pl.k;
     const [ds] = pl.P.door, [dx, dz] = world(pl, ds, 0.3);
-    if (Math.hypot(P.x - dx, P.z - dz) < REACH) out.push({ key: 'out:' + b.unit.id, x: dx, z: dz, prompt: hint + ' Leave', act: () => this.ctx.realm.leave() });
+    if (Math.hypot(P.x - dx, P.z - dz) < reach) out.push({ key: 'out:' + b.unit.id, x: dx, z: dz, prompt: hint + ' Leave', act: () => this.ctx.realm.leave() });
     const [ls, lt] = pl.P.locker, [lx, lz] = world(pl, ls, lt);
-    if (Math.hypot(P.x - lx, P.z - lz) < REACH) {
+    if (Math.hypot(P.x - lx, P.z - lz) < reach) {
       out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open locker', act: actions.locker });
     }
     const [px, pz] = world(pl, ds, 0.6);
-    if (Math.hypot(P.x - px, P.z - pz) < REACH) {
+    if (Math.hypot(P.x - px, P.z - pz) < reach) {
       out.push({ key: 'paint:' + b.unit.id, x: px, z: pz, prompt: hint + ' Repaint · ' + money(HOME.paint), act: () => {
         const r = repaint(((this.home?.paint || 0) + 1) % PAINTS.length);
         if (!r.ok) this.ctx.toast?.(r.err === 'funds' ? 'Not enough on your meal plan' : 'Can\'t repaint now', 1800);
       } });
     }
     const [ex, ez] = world(pl, ds, 0.9);
-    if (this.home?.decor?.length && Math.hypot(P.x - ex, P.z - ez) < REACH) out.push({ key: 'decor:' + b.unit.id, x: ex, z: ez, prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() });
+    if (this.home?.decor?.length && Math.hypot(P.x - ex, P.z - ez) < reach) out.push({ key: 'decor:' + b.unit.id, x: ex, z: ez, prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() });
     const [bs, bt] = pl.P.bed, [bx, bz] = world(pl, bs, bt);
-    if (Math.hypot(P.x - bx, P.z - bz) < REACH + 0.4) {
+    if (Math.hypot(P.x - bx, P.z - bz) < reach + 0.4 * pl.k) {
       const here = this.wake === b.unit.id;
       out.push({ key: 'bed:' + b.unit.id, x: bx, z: bz, prompt: hint + (here ? ' Stop waking here' : ' Wake up here'), act: () => this.setWake(here ? null : b.unit.id) });
     }
@@ -321,7 +316,7 @@ export class Units {
   /** The entrance of the account's own unit, for the live key holder only. */
   entrance(hint) {
     const h = this.home, f = h?.unit && this.fronts.get(h.unit), P = this.ctx.player;
-    if (!f || !keyLive(h, now()) || this.ctx.busy?.() || P.riding || P.driving || P.swimming) return null;
+    if (!f || !keyLive(h, now()) || !hasKey(h.unit) || this.ctx.busy?.() || P.riding || P.driving || P.swimming) return null;
     if (Math.hypot(P.pos.x - f.x, P.pos.z - f.z) > REACH || Math.abs(P.pos.y - f.pl.y) > 2) return null;
     return [{ key: 'in:' + f.unit.id, x: f.x, z: f.z, prompt: hint + ' Enter your room', act: () => this.enter(f.unit) }];
   }
@@ -338,7 +333,7 @@ export class Units {
   }
 
   update() {
-    if (this.room) return;
+    if (this.room) return this.room.look?.update(sunOf(this.ctx.scene));
     const P = this.ctx.player.pos;
     for (const unit of UNITS) {
       const [x, z] = unit.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(unit.id);

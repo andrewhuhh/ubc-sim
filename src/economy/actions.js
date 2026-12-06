@@ -4,12 +4,12 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
 import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
-import { PAINTBALL_OPEN, POSTERS_OPEN } from '../core/flags.js';
+import { POSTERS_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
@@ -41,10 +41,8 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
 /**
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
- * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
- * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
- * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
- * Both are refused while paintball is switched off (PAINTBALL_OPEN).
+ * own acts instead (see apply). A source marked `server` is paid only by server code through grant()
+ * (server/econ.js), never from POST /api/econ. Ball fights pay nothing.
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
@@ -53,8 +51,6 @@ export const PAYOUTS = {
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 300, burst: 6000, perMin: 2000, paintball: true },
-  pvp: { max: 800, burst: 4000, perMin: 2400, server: true, paintball: true },
 };
 
 /**
@@ -256,6 +252,8 @@ function remove(bag, us) {
  * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
  * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
  * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key.
+ * Each of lease, homebuy and homesell keeps the backpack's residence key in step with the home (syncKey); the key is
+ * bound (prices.js BOUND), so sell, take, stow, pack and order never move it.
  * Decor (activities/residences/decordata.js, decorfit.js, prices.js DECOR), all with a live key: { t: 'decorbuy', id } buys a
  * piece into home.decor, packed away, at most DECOR_OWN; { t: 'decorplace', i, at: [s, t, r] } puts piece i out (or moves it)
  * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
@@ -282,6 +280,26 @@ function move(home, unit) {
   return null;
 }
 
+/** Whether a backpack item is bound to the account (prices.js BOUND): the residence key. */
+export const bound = (e) => BOUND.has(e?.k);
+
+/**
+ * Keeps the residence key in step with the home: one key item for the home's unit carrying its lease start (`since`)
+ * and end (`until`), or `own` for a bought unit, and none without a home. A key for another unit is replaced; the
+ * one for this unit keeps its uid. It goes in even when the backpack is full. Returns the key, or null.
+ */
+export function syncKey(s, at = 0, u) {
+  const bag = s.backpack, home = s.home, old = bag.items.find((x) => x.k === 'key' && x.id === home.unit);
+  bag.items = bag.items.filter((x) => x.k !== 'key' || x === old);
+  if (!UNIT[home.unit]) return null;
+  const key = { k: 'key', id: home.unit, ...(home.since ? { since: home.since } : {}), ...(home.own ? { own: 1 } : { until: home.until }) };
+  if (old) {
+    for (const f of ['since', 'until', 'own']) delete old[f];
+    return Object.assign(old, key);
+  }
+  return place(bag, key, u, at, u != null);
+}
+
 /** Every decor piece packed away: owned, not out in the room. */
 const packed = (decor) => decor.map((e) => ({ id: e.id }));
 /** The home's pieces out in the room as decorfit.js fits() reads them, but piece `skip`. */
@@ -292,7 +310,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
-      if (!def || (def.paintball && !PAINTBALL_OPEN)) return { ok: false, err: 'bad_source' };
+      if (!def) return { ok: false, err: 'bad_source' };
       if (def.server && !trusted) return { ok: false, err: 'server_only' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
@@ -340,7 +358,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, item: place(bag, e, a.u, now) };
     }
     case 'take':
-      return { ok: true, items: remove(bag, a.us) };
+      return { ok: true, items: remove(bag, (Array.isArray(a.us) ? a.us : []).filter((u) => !bag.items.some((x) => x.u === u && bound(x)))) };
     case 'pack': {
       const us = Array.isArray(a.us) ? a.us : [];
       const list = bag.items.filter((x) => us.includes(x.u));
@@ -352,7 +370,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const shop = SHOP[a.shop] ?? researchShop(a.shop, now), us = Array.isArray(a.us) ? a.us : [];
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
-      if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !buysItem(shop, e))) return { ok: false, err: 'bad_item' };
+      if (!list.length || new Set(us).size < us.length || list.some((e) => !e || bound(e) || !buysItem(shop, e))) return { ok: false, err: 'bad_item' };
       if (list.some((e) => e.lk)) return { ok: false, err: 'locked' };
       const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
@@ -407,8 +425,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const err = move(home, unit.id);
       if (err) return { ok: false, err };
       w.cents -= c;
+      if (from === now) home.since = now;
       home.until = until;
-      return { ok: true, c, until };
+      return { ok: true, c, until, since: home.since, key: syncKey(s, now) };
     }
     case 'homebuy': {
       const unit = UNIT[a.unit], home = s.home, c = homePrice(a.unit);
@@ -420,7 +439,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= c;
       delete home.until;
       home.own = true;
-      return { ok: true, c };
+      home.since = now;
+      return { ok: true, c, key: syncKey(s, now) };
     }
     case 'homesell': {
       const home = s.home;
@@ -430,6 +450,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents += c;
       s.home = freshHome();
       if (home.decor?.length) s.home.decor = packed(home.decor);
+      syncKey(s);
       return { ok: true, c };
     }
     case 'homepaint': {
@@ -478,7 +499,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const home = s.home, us = Array.isArray(a.us) ? a.us : [];
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
-      if (!list.length || new Set(us).size < us.length || list.some((e) => !e)) return { ok: false, err: 'bad_item' };
+      if (!list.length || new Set(us).size < us.length || list.some((e) => !e || bound(e))) return { ok: false, err: 'bad_item' };
       if (home.items.length + list.length > UNIT[home.unit].locker) return { ok: false, err: 'room' };
       home.items.push(...remove(bag, us));
       return { ok: true, n: list.length };
@@ -690,7 +711,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const win = windowOf(a.slot, now), key = keyOf(a.slot, win), us = Array.isArray(a.us) ? a.us : [];
       if (s.orders.done[key]) return { ok: false, err: 'done' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
-      if (new Set(us).size < us.length || list.some((e) => !e) || !satisfies(orderAt(a.slot, win), list)) return { ok: false, err: 'bad_item' };
+      if (new Set(us).size < us.length || list.some((e) => !e || bound(e)) || !satisfies(orderAt(a.slot, win), list)) return { ok: false, err: 'bad_item' };
       const c = payOf(orderAt(a.slot, win), list);
       if (meter && draw((meter.pay ||= {}), 'order', ORDER_PAY, c, now) < c) return { ok: false, err: 'too_fast' };
       remove(bag, us);
@@ -750,7 +771,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
   if (up) s.backpack.up = up;
   const auto = cleanRules(src?.backpack?.auto);
-  for (const it of items.slice(0, bagCap(s.backpack))) {
+  for (const it of items.filter((x) => !bound(x)).slice(0, bagCap(s.backpack))) {
     const e = keptItem(it);
     if (e && !auto && autoMatch(AUTO_DEFAULT, e)) e.lk = 1;
     if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
@@ -762,6 +783,10 @@ export function cleanState(src, cap = WALLET_MAX) {
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
     if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;
+    if (Number.isSafeInteger(h.since) && h.since > 0) s.home.since = h.since;
+    else if (s.home.until > HOME.week) s.home.since = s.home.until - HOME.week;
+    const key = items.find((x) => x?.k === 'key' && x.id === h.unit);
+    syncKey(s, Number.isFinite(key?.at) ? key.at : 0, Number.isInteger(key?.u) ? key.u : undefined);
   }
   const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id]).slice(0, DECOR_OWN).map((e) => ({ id: e.id, at: e }));
   if (decor.length) {
@@ -774,7 +799,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     });
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));
-  for (const it of (Array.isArray(h?.items) ? h.items : []).slice(0, LOCKER_MAX)) {
+  for (const it of (Array.isArray(h?.items) ? h.items : []).filter((x) => !bound(x)).slice(0, LOCKER_MAX)) {
     const e = keptItem(it), u = Number.isInteger(it?.u) && it.u > 0 && it.u <= UID_MAX && !taken.has(it.u) ? it.u : null;
     if (!e || !u) continue;
     taken.add(u);

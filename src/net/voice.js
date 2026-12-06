@@ -17,6 +17,9 @@ export class Voice {
     this.mic = 'off';
     this.stream = null;
     this.track = null;
+    this.line = null;
+    this.lineStream = null;
+    this.label = '';
     this.want = false;
     this.calling = false;
     this.asking = null;
@@ -37,11 +40,17 @@ export class Voice {
     net.on('join', (peer) => { if (this.talking) net.send('talk', 1, peer.id); });
     net.on('leave', (peer) => this.forget(peer.id));
     addEventListener('pagehide', () => this.stop());
-    addEventListener('blur', () => this.release(true));
+    addEventListener('blur', () => this.release());
   }
 
+  /** On a call the proximity key always works as hold, so it can't be left open by accident. */
   get toggle() {
-    return this.ctx.settings.voiceMode === 'toggle';
+    return this.ctx.settings.voiceMode === 'toggle' && !this.calling;
+  }
+
+  /** Whether your voice is live on a party or friend call. */
+  get onCall() {
+    return !!this.line?.enabled;
   }
 
   press() {
@@ -70,9 +79,11 @@ export class Voice {
     return this.mic === 'on';
   }
 
-  /** Keeps the mic open while on a phone call, so the call and players nearby both hear you. */
-  hold(on) {
+  /** Opens the call line (a separate track from proximity) for a party or friend call; label names it in the chip. */
+  hold(on, label = this.label) {
+    if (on && !this.calling) this.want = false;
     this.calling = on;
+    this.label = label;
     this.apply();
   }
 
@@ -89,6 +100,9 @@ export class Voice {
       this.track = stream.getAudioTracks()[0];
       this.track.enabled = false;
       this.track.addEventListener('ended', () => this.stop());
+      this.line = this.track.clone();
+      this.line.enabled = false;
+      this.lineStream = new MediaStream([this.line]);
       this.mic = 'on';
       this.linkAt = 0;
     } catch {
@@ -117,12 +131,24 @@ export class Voice {
   }
 
   apply() {
-    const on = (this.want || this.calling) && this.mic === 'on';
+    const on = this.want && this.mic === 'on';
     if (this.track) this.track.enabled = on;
-    if (on === this.talking) return;
-    this.talking = on;
-    this.ctx.net.send('talk', on ? 1 : 0);
-    this.ctx.me.hidden = !on;
+    if (this.line) this.line.enabled = this.calling && this.mic === 'on';
+    if (on !== this.talking) {
+      this.talking = on;
+      this.ctx.net.send('talk', on ? 1 : 0);
+    }
+    this.chip();
+  }
+
+  /** Shows which channel your voice is live on: Nearby (proximity) or the call. */
+  chip() {
+    const { me } = this.ctx, near = this.talking, call = this.onCall;
+    me.hidden = !near && !call;
+    me.classList.toggle('call', call && !near);
+    const text = near ? (call ? 'Nearby + ' + this.label : 'Nearby') : this.label;
+    const span = me.lastElementChild;
+    if (span && span.textContent !== text) span.textContent = text;
   }
 
   hear(id, stream) {
@@ -155,7 +181,8 @@ export class Voice {
     for (const id of this.sent) this.ctx.net.removeStream(this.stream, id);
     this.sent.clear();
     for (const t of this.stream?.getTracks() || []) t.stop();
-    this.stream = this.track = null;
+    this.line?.stop();
+    this.stream = this.track = this.line = this.lineStream = null;
     if (this.mic === 'on') this.mic = 'off';
     for (const id of [...this.voices.keys()]) this.forget(id);
   }

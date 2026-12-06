@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { colliders, TOP } from '../world/colliders.js';
-import { ADS_ZOOM } from '../combat/paintball.js';
+import { ADS_ZOOM } from '../activities/clubs/clubgear.js';
 import { QUALITY } from '../core/quality.js';
 import { drift } from '../render/noise.js';
 import { LEVEL } from '../render/speedfx.js';
+import { wrap } from './tumble.js';
 
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
 const SHOULDER_TIME = 0.3;
 const HIDE_R = 0.9;
+const FP_NEAR = 0.05;
 const ROLL_R = 0.3;
 const ROLL_DIP = 0.5;
 const INDOOR_HOLD = 250;
@@ -22,23 +24,55 @@ const FLOOR_R = 0.6;
 const LIFT = 0.35;
 const PIVOT_RATE = 14;
 const PIVOT_LAG = 0.5;
-const EYE = new THREE.Vector3(0, 0.11, 0.08);
+const EYE = new THREE.Vector3(0, 0.11, 0.12);
 const NECK = 0.12;
 const LEAN_BACK = 0.25;
 const WALL_CAM = 0.6;
 const FOLLOW_RATE = 3;
 const FOLLOW_MAX = 0.6;
+const SWIM_REACH = 0.35;
 const TUMBLE_MAX = 0.35;
 const SWAY = 0.02;
 const LEAN = 0.025;
 const JOLT = 4;
+/**
+ * Flips, tumbles and ragdolls in first person: a trick roll, a body tipped past `start` rad or spinning faster than
+ * `spin` rad/s pins the eye to the root at eye height and hides the whole body (colour pass only, so the shadow stays)
+ * until it is within `settle` rad of upright, still and grounded for `hold` s, then, once the eye is back within `back` m
+ * of its usual place, fades it back over `fade` s. `eye` is the eye spring's rate (1/s, critically damped); `tilt` the
+ * most the view leans into the spin (rad), `tiltRate` that lean's spring, `rate` the spin that gives the whole lean (rad/s).
+ */
+const AWAY = { start: 0.6, spin: 3, settle: 0.25, hold: 0.12, back: 0.03, fade: 0.25, ease: 18, eye: 24, tilt: 0.05, tiltRate: 10, rate: 12 };
 const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 0.012, reach: 0.1 };
+/**
+ * The Closet app's portrait view of your own avatar: a long lens from the front three-quarter (yaw past the heading),
+ * a little above, backed off so a body of `height` m fills `fill` of the screen area the app leaves free, but no further
+ * than `far` m (a small free area widens the lens instead, as does a wall that stops the camera short); `mid` is the
+ * body's middle below the head pivot, `time` the move in and out.
+ */
+const CHAR = { fov: 30, far: 8, yaw: 0.3, pitch: 0.06, height: 1.85, fill: 0.7, mid: 0.72, time: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
+const damp = (x, v, to, w, dt) => {
+  const k = w * dt, e = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k), c = x - to, t = (v + w * c) * dt;
+  return [to + (c + t) * e, (v - w * t) * e];
+};
 const turn = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+/** The view after `at` in the view cycle; on touch it skips the views marked `noTouch`. */
+export function nextView(views, at, touch) {
+  for (let i = 1; i <= views.length; i++) {
+    const n = (at + i) % views.length;
+    if (!(touch && views[n].noTouch)) return n;
+  }
+  return at;
+}
+
+/** `at`, or on touch the next view when `at` is one touch skips (a view saved on desktop or from before the skip). */
+export const startView = (views, at, touch) => (touch && views[at]?.noTouch ? nextView(views, at, touch) : at);
 
 export class CameraRig {
   constructor(ctx) {
@@ -74,6 +108,16 @@ export class CameraRig {
     this.rp = [new THREE.Vector3(), new THREE.Vector3()];
     this.r = new THREE.Vector3();
     this.sway = new THREE.Vector3();
+    this.so = new THREE.Vector3();
+    this.sv = new THREE.Vector3();
+    this.lag = 0;
+    this.away = 0;
+    this.out = false;
+    this.calm = 0;
+    this.shown = 1;
+    this.lean = [0, 0];
+    this.leanV = [0, 0];
+    this.lastFlip = 0;
     this.felt = 0;
     this.he = new THREE.Euler(0, 0, 0, 'YXZ');
     this.hq = new THREE.Quaternion();
@@ -82,6 +126,7 @@ export class CameraRig {
     this.trauma = 0;
     this.kick = 0;
     this.clock = 0;
+    this.near = ctx.camera.near;
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
@@ -98,8 +143,7 @@ export class CameraRig {
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
     if (physics.solidAt(x, y, z)) return true;
     if (interiors.inside) return false;
-    for (const rec of interiors.open.keys()) if (y < rec.H + 0.3 && y > rec.m - 0.3 && physics.contains(rec, x, z)) return true;
-    return false;
+    return !!interiors.holds?.(x, y, z);
   }
 
   blocked(a, b) {
@@ -129,11 +173,29 @@ export class CameraRig {
     return Math.max(g, WATER_LEVEL);
   }
 
+  /** Tracks AWAY: `away` eases to 1 through a flip, tumble or ragdoll and back once it ends; `shown` is the first-person body's fade. */
+  aerial(dt) {
+    const { player: P, avatar } = this.ctx, T = this.ctx.tumble?.(), flip = this.ctx.flip() || 0;
+    const off = T ? Math.hypot(wrap(T.pitch), wrap(T.roll)) : 0, w = T ? Math.abs(T.wp) + Math.abs(T.wr) : 0;
+    if (flip || avatar.rag || off > AWAY.start || w > AWAY.spin) {
+      this.out = true;
+      this.calm = 0;
+    } else if (this.out && off < AWAY.settle && w < 1 && (P.grounded || P.swimming || P.climbing || P.seat)) {
+      this.calm += dt;
+      if (this.calm > AWAY.hold) this.out = false;
+    }
+    this.away += ((this.out ? 1 : 0) - this.away) * (1 - Math.exp(-AWAY.ease * dt));
+    this.shown = this.out || this.lag > AWAY.back ? 0 : Math.min(1, this.shown + dt / AWAY.fade);
+    const fr = dt ? wrap(flip - this.lastFlip) / dt : 0, rates = [fr + (T ? T.wp : 0), T ? T.wr : 0];
+    this.lastFlip = flip;
+    for (let i = 0; i < 2; i++) [this.lean[i], this.leanV[i]] = damp(this.lean[i], this.leanV[i], AWAY.tilt * clamp(rates[i] / AWAY.rate, 1), AWAY.tiltRate, dt);
+  }
+
   follow(dt, y, k) {
     const { player: P, avatar, cam } = this.ctx;
     const ref = this.eye.set(P.pos.x, y, P.pos.z);
     const T = this.ctx.tumble?.();
-    const spin = T ? Math.min(1, (Math.abs(T.pitch) + Math.abs(T.roll)) / 0.5) : 0;
+    const spin = Math.max(this.away, T ? Math.min(1, (Math.abs(T.pitch) + Math.abs(T.roll)) / 0.5) : 0);
     const rolled = this.ctx.rolling() && this.ctx.flip();
     const w = 1 + (k - 1) * avatar.w.ground;
     const a = 1 - Math.exp(-FOLLOW_RATE * dt);
@@ -148,6 +210,8 @@ export class CameraRig {
       this.at = P.pos.clone();
       for (const v of this.lp) v.copy(d);
       for (const v of this.rp) v.copy(r);
+      this.so.copy(d);
+      this.sv.set(0, 0, 0);
     }
     this.at.copy(P.pos);
     l0.lerp(d, a);
@@ -160,9 +224,14 @@ export class CameraRig {
     this.sway.set(clamp((r.x - r1.x) * rw, SWAY) * fade, clamp((r.y - r1.y) * rw, SWAY) * fade, clamp(r1.z * 0.4 + (r.z - r1.z) * rw, LEAN) * fade);
     d.sub(l1).multiplyScalar(w).add(l1);
     const bow = Math.max(0, Math.sin(cam.pitch));
-    d.z += NECK * bow - LEAN_BACK * (avatar.w.climb + 0.6 * avatar.w.ride);
+    d.z += NECK * bow - LEAN_BACK * avatar.w.climb;
     d.y -= 0.05 * bow;
-    const max = rolled ? 0 : spin > 0 ? TUMBLE_MAX : FOLLOW_MAX;
+    this.probe.copy(d);
+    d.multiplyScalar(1 - this.away);
+    for (const c of ['x', 'y', 'z']) [this.so[c], this.sv[c]] = damp(this.so[c], this.sv[c], d[c], AWAY.eye, dt);
+    this.lag = this.so.distanceTo(this.probe);
+    d.copy(this.so);
+    const max = rolled ? 0 : spin > 0 ? TUMBLE_MAX : FOLLOW_MAX + SWIM_REACH * avatar.w.swim;
     if (d.length() > max) d.setLength(max);
     this.probe.copy(d.applyAxisAngle(UP, P.heading)).add(ref);
     const b = this.blocked(ref, this.probe);
@@ -172,6 +241,21 @@ export class CameraRig {
   }
 
   /** A slow, small wander of the view while the player stands still, eased in over a few seconds (off on Low). */
+  /** Moves offset a e of the way to b around the body (angle, radius and height eased apart), not through it. */
+  swing(a, b, e) {
+    const a0 = Math.atan2(a.x, a.z), r0 = Math.hypot(a.x, a.z), r = r0 + (Math.hypot(b.x, b.z) - r0) * e;
+    const t = turn(a0, Math.atan2(b.x, b.z), e);
+    a.set(Math.sin(t) * r, a.y + (b.y - a.y) * e, Math.cos(t) * r);
+  }
+
+  /** Turns the portrait view's aim so the avatar sits at the middle of the free screen area (selfie(), in NDC) at fov. */
+  aimBeside(fov) {
+    const F = this.ctx.selfie(), t = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+    this.goalDir.applyAxisAngle(UP, Math.atan((F.x || 0) * t * this.ctx.camera.aspect));
+    this.side.crossVectors(this.goalDir, UP).normalize();
+    this.goalDir.applyAxisAngle(this.side, -Math.atan((F.y || 0) * t));
+  }
+
   idle(dt, still) {
     this.still = Math.max(0, Math.min(1, (this.still || 0) + (still ? dt / 3 : -dt * 2)));
     this.idleT = ((this.idleT || 0) + dt) % 3600;
@@ -180,6 +264,14 @@ export class CameraRig {
     const { camera } = this.ctx, t = this.idleT * 0.15;
     camera.rotateY((drift(1, t) - 0.5) * 0.014 * k);
     camera.rotateX((drift(2, t) - 0.5) * 0.009 * k);
+  }
+
+  /** Pulls the near plane in while the camera sits in your own body, so the collar and shoulders aren't cut open. */
+  clip(fp) {
+    const { camera } = this.ctx, near = fp ? FP_NEAR : this.near;
+    if (camera.near === near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
   }
 
   shake(dt, k, fp) {
@@ -202,8 +294,9 @@ export class CameraRig {
   }
 
   update(dt) {
-    const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov, killcam } = this.ctx;
+    const { camera, cam, views, player: P, bike, avatar, interiors, clubGear, settings, baseFov, killcam } = this.ctx;
     if (killcam.active) {
+      this.clip(false);
       killcam.aim(camera);
       this.mode = null;
       cam.fpView = false;
@@ -212,6 +305,7 @@ export class CameraRig {
     }
     const drone = this.ctx.drone?.();
     if (drone?.on) {
+      this.clip(false);
       drone.aim(camera);
       this.mode = null;
       cam.fpView = false;
@@ -235,12 +329,17 @@ export class CameraRig {
     const shake = settings.shake ? settings.shakeAmt / 100 : 0;
     const steady = 1 - cam.ads;
     if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt, D.idx);
-    else this.follow(dt, headY + 0.12, shake * steady);
+    else {
+      this.aerial(dt);
+      this.follow(dt, headY + 0.12, shake * steady);
+    }
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
-    const aiming = paintball.aiming;
-    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || paintball.firstPerson ? 'fp' : 'tp' + cam.view;
+    const aiming = clubGear.aiming;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
+      if (this.mode === 'char') cam.yaw = this.charYaw;
+      if (mode === 'char') this.charYaw = cam.yaw;
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
         this.from.off.subVectors(camera.position, this.eye);
@@ -248,10 +347,11 @@ export class CameraRig {
         this.from.fov = camera.fov;
         this.from.yaw = cam.yaw;
         this.t = 0;
-        this.dur = ads ? AIM_TIME : VIEW_TIME;
+        this.dur = ads ? AIM_TIME : mode === 'char' || this.mode === 'char' ? CHAR.time : VIEW_TIME;
         this.curve = ads ? easeOut : easeInOut;
+        this.orbit = mode === 'char' || this.mode === 'char';
       }
-      if (mode !== 'fp' && mode !== 'char' && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
+      if (mode !== 'fp' && mode !== 'char' && !clubGear.active && !this.ctx.fight?.active) cam.pitch = Math.max(-0.45, cam.pitch);
       this.mode = mode;
       this.arm = this.floor = this.ty = null;
     }
@@ -273,7 +373,7 @@ export class CameraRig {
     sh.t = Math.min(1, sh.t + dt / sh.dur);
     sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
 
-    cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+    cam.ads += ((clubGear.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
     const kick = this.kick * (1 - cam.ads);
     let fov = baseFov;
     if (mode === 'fp') {
@@ -286,13 +386,15 @@ export class CameraRig {
         this.goal.lerpVectors(this.eye, this.probe, b < 1 ? Math.max(0, b - 0.15) : 1);
       }
     } else {
-      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
+      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (clubGear.active || this.ctx.fight?.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
       if (mode === 'char') {
-        yaw = P.heading + 0.35;
-        pitch = 0.1;
-        dist = 3.4;
-        side = 0.9;
+        const span = CHAR.height / (2 * CHAR.fill * (this.ctx.selfie().h || 1));
+        dist = Math.min(CHAR.far, span / Math.tan(THREE.MathUtils.degToRad(CHAR.fov) / 2));
+        fov = this.charFov = 2 * THREE.MathUtils.radToDeg(Math.atan(span / dist));
+        yaw = P.heading + CHAR.yaw + cam.yaw - this.charYaw;
+        pitch = CHAR.pitch;
+        side = 0;
       }
       if (D) {
         pitch = Math.max(cam.pitch, v.minPitch ?? 0.06);
@@ -300,7 +402,7 @@ export class CameraRig {
         side = 0;
       }
       dist *= Math.tan(THREE.MathUtils.degToRad(fov) / 2) / Math.tan(THREE.MathUtils.degToRad(fov + kick) / 2);
-      const pivotY = headY - (mode === 'char' ? 0.5 : 0);
+      const pivotY = mode === 'char' ? headY - CHAR.mid : headY;
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
       if (D || this.ty === null) this.ty = pivotY;
@@ -336,8 +438,10 @@ export class CameraRig {
       if (this.arm === null || room < this.arm) this.arm = room;
       else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
-      desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
+      if (mode === 'char') fov = Math.min(Math.max(baseFov, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
+      desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z, desired.y) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
+      if (mode === 'char') this.aimBeside(fov);
     }
 
     this.t = Math.min(1, this.t + dt / this.dur);
@@ -346,7 +450,9 @@ export class CameraRig {
       this.dir.copy(this.goalDir);
     } else {
       const e = this.curve(this.t), dyaw = cam.yaw - this.from.yaw;
-      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw).lerp(this.goal.sub(this.eye), e);
+      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw);
+      if (this.orbit) this.swing(this.off, this.goal.sub(this.eye), e);
+      else this.off.lerp(this.goal.sub(this.eye), e);
       camera.position.addVectors(this.eye, this.off);
       const from = mode === 'fp' ? this.eye : this.target;
       const b = this.blocked(from, camera.position);
@@ -354,6 +460,11 @@ export class CameraRig {
       this.dir.copy(this.from.dir).applyAxisAngle(UP, dyaw);
       this.q.setFromUnitVectors(this.dir, this.goalDir);
       this.dir.applyQuaternion(this.qt.identity().slerp(this.q, e));
+      if (this.orbit) {
+        this.probe.subVectors(this.target, camera.position).normalize();
+        this.q.setFromUnitVectors(this.dir, this.probe);
+        this.dir.applyQuaternion(this.qt.identity().slerp(this.q, Math.sin(Math.PI * e)));
+      }
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
@@ -363,9 +474,11 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
+    this.clip(cam.fpView);
     const body = cam.fpView && !D, close = body && !(focus?.k > 0.4);
     avatar.setVisible(!(table?.k > 0.4) && (!cam.fpView || body || focus?.k > 0.4));
     avatar.hide(close ? (this.ctx.fpArms?.() ? 3 : 1) : 0);
+    avatar.show(close ? this.shown : 1);
     if (close) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
@@ -377,8 +490,9 @@ export class CameraRig {
     }
     camera.lookAt(this.dir.add(camera.position));
     if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
-    if (flip) camera.rotateX(-flip);
     if (mode === 'fp' && !D) {
+      camera.rotateX(-this.lean[0]);
+      camera.rotateZ(-this.lean[1]);
       camera.rotateY(this.sway.y * steady);
       camera.rotateX(-this.sway.x * steady);
       camera.rotateZ(-this.sway.z * steady);

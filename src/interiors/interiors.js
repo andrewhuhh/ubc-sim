@@ -7,6 +7,7 @@ import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
 import { Room, SLAB, DOOR, COLORS } from './room.js';
+import { inRing } from './clip.js';
 import './index.js';
 
 export const INTERIORS = true;
@@ -24,7 +25,7 @@ const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
 const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
-const INDOOR_DAY = new THREE.Vector3(0.3, 0.3, 0.31);
+const INDOOR_DAY = new THREE.Vector3(0.38, 0.38, 0.39);
 const INDOOR_NIGHT = new THREE.Vector3(0.5, 0.44, 0.34);
 const CUT = {
   uCutA: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
@@ -40,22 +41,33 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
-// Open basements hole the terrain: ground materials discard below the door level inside the footprint of one open
-// interior whose lowest level is below 0 (a polygon of at most DIG_V corners).
-const DIG_V = 48;
+// Open interiors hole the terrain: ground materials discard inside the footprints of the open interiors, from under a
+// basement (or from just above the door-level floor) up to the roof, so neither a basement nor a footprint cut into a
+// slope shows ground over its floors. An underground interior digs each of its parts only up to that part's roof (the
+// ground over it stays), plus its aprons. Up to DIG_R rings of DIG_V corners in all: ring k is uDigP[uDigR[k].x] to
+// uDigP[uDigR[k].y - 1], digs between uDigR[k].z and uDigR[k].w, and is skipped outside its bounds uDigB[k]. Two open
+// neighbours (the Nest and the Life Building) both dig.
+const DIG_V = 96;
+const DIG_R = 8;
 const DIG = {
   uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
-  uDigN: { value: 0 },
-  uDigY: { value: new THREE.Vector2() },
+  uDigR: { value: Array.from({ length: DIG_R }, () => new THREE.Vector4()) },
+  uDigB: { value: Array.from({ length: DIG_R }, () => new THREE.Vector4()) },
+  uDigK: { value: 0 },
 };
-const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN;\nuniform vec2 uDigY;';
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform vec4 uDigR[ ' + DIG_R + ' ];\nuniform vec4 uDigB[ ' + DIG_R + ' ];\nuniform int uDigK;';
 const DIG_FRAG = [
-  'if ( uDigN > 2 && vPaintPos.y > uDigY.x && vPaintPos.y < uDigY.y ) {',
+  'for ( int k = 0; k < ' + DIG_R + '; k++ ) {',
+  '  if ( k >= uDigK ) break;',
+  '  vec4 r = uDigR[ k ], bb = uDigB[ k ];',
+  '  if ( vPaintPos.y <= r.z || vPaintPos.y >= r.w || vPaintPos.x < bb.x || vPaintPos.x > bb.z || vPaintPos.z < bb.y || vPaintPos.z > bb.w ) continue;',
+  '  int a = int( r.x ), n = int( r.y );',
   '  bool dig = false;',
   '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
-  '    if ( i >= uDigN ) break;',
-  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN - 1 : i - 1 ];',
-  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) dig = !dig;',
+  '    int j = a + i;',
+  '    if ( j >= n ) break;',
+  '    vec2 p = uDigP[ j ], q = uDigP[ j == a ? n - 1 : j - 1 ];',
+  '    if ( ( p.y > vPaintPos.z ) != ( q.y > vPaintPos.z ) && vPaintPos.x < ( q.x - p.x ) * ( vPaintPos.z - p.y ) / ( q.y - p.y ) + p.x ) dig = !dig;',
   '  }',
   '  if ( dig ) discard;',
   '}',
@@ -194,6 +206,7 @@ export class Interiors {
     const dev = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search) : new URLSearchParams();
     this.fallback = dev.get('interiors') === 'all' ? 'shell' : null;
     this.byRec = new Map(physics.list.map((rec, i) => [rec, i]));
+    this.under = physics.list.filter((rec) => rec.under);
     this.data = data;
     this.ents = [];
     for (const [kind, flat] of Object.entries(data.entrances || {})) {
@@ -221,9 +234,9 @@ export class Interiors {
 
   entry(rec) {
     if (this.entries.has(rec)) return this.entries.get(rec);
-    const i = this.byRec.get(rec), b = this.data.buildings[i];
+    const i = this.byRec.get(rec), b = rec.under ? rec.src : this.data.buildings[i];
     let e = null;
-    const ok = b && !b.skip && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
+    const ok = b && !b.skip && !b.wingOf && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
     if (ok) {
       const name = b.n || (b.k === 'parking' ? 'Parkade' : 'Building');
       e = { id: b.id ?? i, b, rec, name, type: typeOf(b), seed: ((b.id ?? i) * 7919 + 17) >>> 0 };
@@ -237,8 +250,17 @@ export class Interiors {
   /** Lay out an entry's frame, levels and doors the first time it opens. */
   prepare(e) {
     if (e.frame) return e;
-    const { b, rec } = e, o = frameOf(b.p);
+    const { b, rec } = e, o = b.frame || frameOf(b.p);
     e.frame = o;
+    if (b.under) {
+      // Underground (data.under): the record carries its door level, levels and parts; its layout places every door.
+      Object.assign(e, { under: true, y: b.door, H: rec.H - b.door, levels: b.levels.slice(), doors: [], blocks: b.blocks, aprons: b.aprons, walled: () => false });
+      return e;
+    }
+    if (b.wings) {
+      e.p = b.ip;
+      e.wings = b.wings.map((w) => this.physics.list.find((r) => r.src === w)).filter(Boolean);
+    }
     e.walled = (d) => this.walled(rec, d);
     const base = baseOf(b);
     e.H = b.H;
@@ -267,6 +289,7 @@ export class Interiors {
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
+    if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
     return e;
   }
 
@@ -345,7 +368,8 @@ export class Interiors {
       e.build(room, e);
       e.levels = room.levels;
       this.frames(room);
-      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
+      const portals = this.portals(e, room);
+      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y };
     });
     if (kept) {
       st.room.settle();
@@ -387,7 +411,11 @@ export class Interiors {
     st.group.add(st.panels);
     this.scene.add(st.group);
     e.rec.open = true;
-    e.rec.doors = st.doors;
+    e.rec.doors = [...st.doors, ...st.portals];
+    for (const w of e.wings || []) {
+      w.open = true;
+      w.doors = st.portals;
+    }
     st.knocked = new Set();
     this.clearDoors(st);
     e.spots = st.spots;
@@ -395,6 +423,48 @@ export class Interiors {
     this.posePanels(st, 0);
     this.updateCuts();
     for (const fn of this.listeners.open) fn(e, st);
+  }
+
+  /**
+   * Wings: a footprint part a building's interior spreads into (b.wings, with b.ip the joined footprint), kept as its
+   * own building for its own roof and underside. Every edge a wing shares with the building or another wing is an
+   * opening where both stand: from the lowest level (or an overhang's soffit) to a door's height above the lower roof,
+   * a doorway in both buildings' outer walls (physics), so the layout's own walls decide where a floor opens. Where one
+   * side is a plain shell its walls are holed too, one cut per straight run of edges.
+   */
+  portals(e, room) {
+    const out = [], y0 = room.y + room.levels[0] - 1, recs = [e.rec, ...(e.wings || [])];
+    const floor = (r) => ((r.src.m || 0) > 0.5 ? r.m : y0);
+    const on = (p, x, z) => {
+      for (let i = 0; i < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[(i + 2) % p.length], bz = p[(i + 3) % p.length], dx = bx - ax, dz = bz - az;
+        const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        if (Math.hypot(ax + dx * f - x, az + dz * f - z) < 0.3) return true;
+      }
+      return false;
+    };
+    for (const w of e.wings || []) {
+      const q = w.src.p;
+      let run = null;
+      for (let i = 0; i < q.length; i += 2) {
+        const ax = q[i], az = q[i + 1], bx = q[(i + 2) % q.length], bz = q[(i + 3) % q.length], len = Math.hypot(bx - ax, bz - az);
+        const x = (ax + bx) / 2, z = (az + bz) / 2, o = len < 0.5 ? null : recs.find((r) => r !== w && on(r.src.p, x, z));
+        const lo = o ? Math.max(floor(w), floor(o)) : 0, hi = o ? Math.min(w.top, o.top) : 0;
+        if (!o || (o !== e.rec && recs.indexOf(o) < recs.indexOf(w)) || hi - lo < 0.5) { run = null; continue; }
+        const ex = (bx - ax) / len, ez = (bz - az) / len, d = { portal: true, x, z, ex, ez, nx: ez, nz: -ex, y: lo, h: hi - lo + DOOR.h, w: len + 0.6, cut: null };
+        out.push(d);
+        if (o.src.skip && w.src.skip) { run = null; continue; }
+        // A straight run of edges (within 0.8 m of one chord) shares one cut: cuts are few (CUT_N) and a wing can wrap a corner.
+        const pts = run && run.lo === lo && run.hi === hi && Math.hypot(run.pts.at(-1)[0] - ax, run.pts.at(-1)[1] - az) < 0.05 ? [...run.pts, [bx, bz]] : null;
+        const off = ([px, pz]) => Math.abs((px - pts[0][0]) * (bz - pts[0][1]) - (pz - pts[0][1]) * (bx - pts[0][0])) / Math.hypot(bx - pts[0][0], bz - pts[0][1]);
+        const dev = pts ? Math.max(...pts.map(off)) : Infinity;
+        if (dev < 0.8) Object.assign(run, { pts, dev });
+        else run = { lo, hi, pts: [[ax, az], [bx, bz]], dev: 0, d };
+        const [sx, sz] = run.pts[0], l = Math.hypot(bx - sx, bz - sz);
+        run.d.cut = { x: (sx + bx) / 2, y: (lo + hi) / 2, z: (sz + bz) / 2, ux: (bx - sx) / l, uz: (bz - sz) / l, hs: l / 2 + 0.3, hy: (hi - lo) / 2 - 0.05, ht: 0.7 + run.dev };
+      }
+    }
+    return out;
   }
 
   /** Keeps a closed interior's meshes for the next visit, the latest KEEP of them. */
@@ -410,23 +480,23 @@ export class Interiors {
   /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step. */
   frames(room) {
     for (const d of room.doors) {
-      const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es;
+      const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es, y = d.y - room.y;
       if (d.frame) {
         for (const side of [-1, 1]) {
           const u = side * (d.w / 2 + 0.06);
-          room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, 0, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot, outside: true });
+          room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, y, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot, outside: true });
         }
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
+        room.box(d.s + ns * 0.2, d.t + nt * 0.2, y + d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
+        room.box(d.s + ns * 0.2, d.t + nt * 0.2, y - 0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
       }
       // Steps down to the outside ground, as many treads as the drop at their foot needs, wrapping round the sides.
-      const rise = stepRise(d, room.y);
+      const rise = d.steps === false ? 0 : stepRise(d, d.y);
       if (rise > 0.05 && rise < TREAD.max) {
         const n = Math.ceil(rise / TREAD.rise);
         for (let k = 0; k < n; k++) {
           const top = (-rise * k) / n, out = 0.65 + (TREAD.run * k) / 2, w = d.w + 0.8 + TREAD.run * 2 * k, dep = 1.3 + TREAD.run * k;
-          room.box(d.s - ns * out, d.t - nt * out, -rise - 0.3, w, top + rise + 0.3, dep, COLORS.concrete, { rot, outside: true });
-          room.solid(d.s - ns * out, d.t - nt * out, -rise - 0.3, top, w, dep, rot, ARCH, true);
+          room.box(d.s - ns * out, d.t - nt * out, y - rise - 0.3, w, top + rise + 0.3, dep, COLORS.concrete, { rot, outside: true });
+          room.solid(d.s - ns * out, d.t - nt * out, y - rise - 0.3, y + top, w, dep, rot, ARCH, true);
         }
       }
     }
@@ -443,7 +513,7 @@ export class Interiors {
       for (const side of [-1, 1]) {
         if (!d.panels) { st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.makeScale(0, 0, 0)); continue; }
         const u = side * (d.w / 4 + k * d.w * 0.45);
-        p.set(d.s + d.es * u + ns * 0.05, d.h / 2, d.t + d.et * u + nt * 0.05);
+        p.set(d.s + d.es * u + ns * 0.05, d.y - st.y + d.h / 2, d.t + d.et * u + nt * 0.05);
         sc.set(d.w / 2, d.h, 0.04);
         st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.compose(p, q, sc));
       }
@@ -483,6 +553,10 @@ export class Interiors {
     this.keep(st.e.id, st.group);
     st.e.rec.open = false;
     st.e.rec.doors = null;
+    for (const w of st.e.wings || []) {
+      w.open = false;
+      w.doors = null;
+    }
     st.e.spots = null;
     this.open.delete(st.e.rec);
     if (this.inside === st.e) this.inside = null;
@@ -501,6 +575,11 @@ export class Interiors {
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
+    for (const rec of this.under) {
+      if (this.open.has(rec) || rec === this.pending?.e.rec || rec.maxx < pos.x - OPEN_R || rec.minx > pos.x + OPEN_R || rec.maxz < pos.z - OPEN_R || rec.minz > pos.z + OPEN_R) continue;
+      const d = this.dist(rec, pos);
+      if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
+    }
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
@@ -524,7 +603,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.within(s, t, y - st.y)) return [st, s, t];
     }
     return null;
   }
@@ -576,14 +655,32 @@ export class Interiors {
       n++;
     }
     CUT.uCutN.value = n;
-    const dig = [...this.open.values()].find((st) => st.room.levels[0] < 0 && st.room.ring.length / 2 <= DIG_V);
-    DIG.uDigN.value = 0;
-    if (dig) {
-      const R = dig.room, ring = R.ring;
-      for (let i = 0; i < ring.length / 2; i++) DIG.uDigP.value[i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
-      DIG.uDigN.value = ring.length / 2;
-      DIG.uDigY.value.set(dig.y + R.levels[0] - SLAB - 1, dig.y - 0.05);
+    let k = 0, v = 0;
+    for (const st of this.open.values()) {
+      const R = st.room, digs = this.digsOf(st), n = digs.reduce((a, d) => a + d.ring.length / 2, 0);
+      st.dug = k + digs.length <= DIG_R && v + n <= DIG_V;
+      if (!st.dug) continue;
+      for (const d of digs) {
+        const r = d.ring, m = r.length / 2, b = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < m; i++) {
+          const [x, z] = R.at(r[2 * i], r[2 * i + 1]);
+          DIG.uDigP.value[v + i].set(x, z);
+          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
+        }
+        DIG.uDigR.value[k].set(v, v + m, d.y0, d.y1);
+        DIG.uDigB.value[k].set(...b);
+        v += m;
+        k++;
+      }
     }
+    DIG.uDigK.value = k;
+  }
+
+  /** The rings an open interior digs, each with the world heights it digs between: an underground one's parts and aprons, else its footprint. */
+  digsOf(st) {
+    const R = st.room;
+    if (R.digs) return R.digs.map((d) => ({ ring: d.ring, y0: st.y + d.lo - 1, y1: st.y + d.hi }));
+    return [{ ring: R.dig, y0: R.levels[0] < 0 ? st.y + R.levels[0] - SLAB - 1 : st.y + 0.01, y1: R.roof }];
   }
 
   levelOf(st, y) {
@@ -603,27 +700,57 @@ export class Interiors {
   }
 
   // Physics hooks (physics.extra): slabs and ramps are the floors, walls are ordinary colliders.
-  /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
-  dug(x, z) {
+  /**
+   * The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. Under an
+   * underground interior's roof the ground is dug only for a body below that roof (y; without one, as if below it).
+   */
+  dug(x, z, y) {
     for (const st of this.open.values()) {
-      const R = st.room;
-      if (R.levels[0] >= 0) continue;
-      const [s, t] = R.local(x, z);
-      if (R.inside(s, t)) return st.y + R.levels[0] - SLAB;
+      const R = st.room, [s, t] = R.local(x, z);
+      if (!R.digs) {
+        if (inRing(R.dig, s, t)) return this.floorUnder(st);
+        continue;
+      }
+      for (const d of R.digs) if ((y == null || y < st.y + d.hi) && inRing(d.ring, s, t)) return st.y + d.lo;
     }
     return null;
+  }
+
+  /** Whether (x, y, z) is in the space an open interior encloses (the camera keeps out of it from outside). */
+  holds(x, y, z) {
+    for (const [rec, st] of this.open) {
+      if (!rec.under) {
+        if (y < rec.H + 0.3 && y > rec.m - 0.3 && this.physics.contains(rec, x, z)) return true;
+        continue;
+      }
+      const [s, t] = st.room.local(x, z);
+      if (st.room.within(s, t, y - st.y)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * How low the terrain goes inside an open interior's footprint: under its basement, or down to the door-level floor.
+   * Terrain rising above the floor (a footprint cut into a slope) is neither drawn nor walked on inside it (the dig in
+   * updateCuts), so the interior's own floors carry the walker and no ground shows through them.
+   */
+  floorUnder(st) {
+    return st.y + Math.min(0, st.room.levels[0] - SLAB);
   }
 
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
+      if (R.digs) {
+        for (const d of R.digs) if (y < st.y + d.hi && inRing(d.ring, s, t)) { h = Math.min(h, st.y + d.lo); break; }
+      }
       if (R.inside(s, t)) {
-        if (R.levels[0] < 0 && h < st.y + 0.5) h = Math.min(h, st.y + R.levels[0] - SLAB);
+        if (!R.digs && h < R.roof && inRing(R.dig, s, t)) h = Math.min(h, this.floorUnder(st));
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;
-          if (sl.rect ? !inRect(sl.rect, s, t) : false) continue;
-          if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+          if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
+          if (R.holed(sl.level, s, t)) continue;
           h = top;
         }
       }
@@ -644,11 +771,13 @@ export class Interiors {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
+        const soffit = R.soffitAt(s, t);
+        if (soffit != null && st.y + soffit >= y && st.y + soffit < c) c = st.y + soffit;
         for (const sl of R.slabs) {
           const under = st.y + sl.y - SLAB;
           if (under < y || under >= c) continue;
-          if (sl.rect && !inRect(sl.rect, s, t)) continue;
-          if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+          if (sl.rect ? !inRect(sl.rect, s, t) : sl.poly && !inRing(sl.poly, s, t)) continue;
+          if (R.holed(sl.level, s, t)) continue;
           c = under;
         }
       }
@@ -676,7 +805,7 @@ export class Interiors {
         const top = st.y + sl.y;
         if (y > top || y < top - SLAB) continue;
         if (sl.rect && !inRect(sl.rect, s, t)) continue;
-        if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+        if (R.holed(sl.level, s, t)) continue;
         return true;
       }
     }

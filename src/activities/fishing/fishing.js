@@ -350,7 +350,7 @@ export class Fishing {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.stowed || !playing()) return;
-      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active) && (this.equipped || !(K.is(e, 'flashlight') || K.is(e, 'horn')) || this.findZone())) {
+      if (K.is(e, 'rod') && (this.equipped || !this.ctx.clubGear?.active) && (this.equipped || !(K.is(e, 'flashlight') || K.is(e, 'horn')) || this.findZone())) {
         e.stopImmediatePropagation();
         if (!e.repeat) {
           if (this.equipped && this.state === 'snag') this.unsnag('cut');
@@ -360,7 +360,7 @@ export class Fishing {
         return;
       }
       if (!this.equipped) return;
-      if (this.ctx.paintball?.active) this.toggle(false);
+      if (this.ctx.clubGear?.active) this.toggle(false);
       if (K.is(e, 'cast')) {
         e.preventDefault();
         if (!e.repeat) this.pressed = true;
@@ -456,7 +456,7 @@ export class Fishing {
   }
 
   toggle(on = !this.equipped) {
-    const { toast, paintball, look } = this.ctx;
+    const { toast, clubGear, look } = this.ctx;
     if (on === this.equipped) return;
     if (on) {
       const zone = this.findZone();
@@ -464,7 +464,7 @@ export class Fishing {
         toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
         return;
       }
-      if (paintball?.active && paintball.toggle(false) === false) return;
+      if (clubGear?.active && clubGear.toggle(false) === false) return;
       this.zone = zone;
       this.equipped = true;
       pushEsc(this.esc);
@@ -1177,7 +1177,7 @@ export class Fishing {
     if (zone && zone !== this.zone && !zone.fresh && !this.zone.fresh && !BUSY.has(this.state)) {
       this.zone = zone;
     }
-    if (!zone || zone !== this.zone || this.ctx.paintball?.active) {
+    if (!zone || zone !== this.zone || this.ctx.clubGear?.active) {
       this.toggle(false);
       return;
     }

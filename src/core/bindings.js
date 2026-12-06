@@ -1,4 +1,4 @@
-import { PAINTBALL_OPEN } from './flags.js';
+import { BALLFIGHT_OPEN } from './flags.js';
 import { icon } from '../ui/kit/icons.js';
 
 const STORE = 'ubcsim.keys';
@@ -8,15 +8,14 @@ const SLOTS = 2;
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash when some context makes both live at once, checked over every combination of the
 // context flags the layers read. Layers whose contexts exclude each other can reuse keys: the world and a
-// casino table, paintball and fishing. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
+// casino table, club gear and fishing. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
 // suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
 // everything else, and the camera's drone keeps only the movement keys it flies on.
-// While paintball is off, the paintball layer only serves the club weapons that borrow its gun.
 export const LAYERS = [
   { id: 'always', label: 'Always' },
   { id: 'world', label: 'World', in: 'always', off: 'table' },
-  { id: 'paintball', label: PAINTBALL_OPEN ? 'Paintball' : 'Club weapons', in: 'world', on: 'paintball' },
-  { id: 'fishing', label: 'Fishing', in: 'world', off: 'paintball' },
+  { id: 'gear', label: 'Club gear', in: 'world', on: 'gear' },
+  { id: 'fishing', label: 'Fishing', in: 'world', off: 'gear' },
   { id: 'foot', label: 'Out of a vehicle', in: 'world', off: 'driving' },
   { id: 'vehicle', label: 'Driving', in: 'world', on: 'driving' },
   { id: 'lobby', label: 'Race lobby', in: 'world', on: 'lobby' },
@@ -35,12 +34,14 @@ export const ALL_ACTIONS = [
   { id: 'chat', label: 'Chat', layer: 'always', keys: ['KeyT', 'Enter'] },
   { id: 'phone', label: 'Phone', layer: 'always', keys: ['KeyN'] },
   { id: 'tips', label: 'Tips guidebook', layer: 'always', keys: ['Slash'] },
-  { id: 'players', label: 'Near me', layer: 'always', keys: ['Tab'] },
+  { id: 'feedback', label: 'Send feedback', layer: 'always', keys: ['F8'] },
+  { id: 'players', label: 'Nearby', layer: 'always', keys: ['Tab'] },
   { id: 'map', label: 'Map', layer: 'always', keys: ['KeyM'] },
   { id: 'north', label: 'Minimap north-up', layer: 'always', keys: ['KeyY'] },
   { id: 'camera', label: 'Phone camera', layer: 'always', keys: ['KeyO'] },
   { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', layer: 'always', keys: ['KeyQ'] },
   { id: 'ping', label: 'Ping (hold for the wheel)', layer: 'world', keys: ['MouseMiddle'] },
+  { id: 'track', label: 'Track / untrack', layer: 'world', keys: ['KeyG'] },
   { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', layer: 'always', keys: ['Alt'] },
   { id: 'hideUi', label: 'Hide UI', layer: 'always', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', layer: 'always', keys: ['Backquote'] },
@@ -59,21 +60,19 @@ export const ALL_ACTIONS = [
   { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyR'], shares: ['rod', 'reload'] },
   { id: 'horn', label: 'Horn', layer: 'vehicle', keys: ['KeyR'], shares: ['rod', 'reload'] },
-  { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'], shares: ['melee'] },
+  { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
   { id: 'fun', label: 'Fun mode on/off', layer: 'world', keys: ['KeyZ'], shares: ['aim'] },
   { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: [] },
   { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['ready'] },
-  { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
-  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
+  { id: 'fight', label: 'Join or leave a ball fight', layer: 'world', keys: ['KeyP'] },
+  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: 'Choice ' + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'book', label: 'Inventory', layer: 'world', keys: ['KeyI'] },
   { id: 'parcels', label: 'Parcels', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
-  { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
-  { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'], shares: ['fun'] },
-  { id: 'melee', label: 'Quick melee', layer: 'paintball', keys: ['KeyF'], shares: ['view'] },
-  { id: 'inspect', label: 'Inspect weapon', layer: 'paintball', keys: ['KeyG'] },
+  { id: 'reload', label: 'Reload', layer: 'gear', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
+  { id: 'aim', label: 'Aim', layer: 'gear', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['dismiss'] },
   { id: 'abandon', label: 'Quit the race (hold)', layer: 'race', keys: ['Backspace'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat; hold to swap rods)', layer: 'fishing', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
@@ -107,13 +106,12 @@ export const ALL_ACTIONS = [
 
 // Actions that exist only for a feature that is switched off. They leave the panel and never fire, but
 // their saved keys stay in the save so switching the feature back on restores them.
-const HIDDEN = new Set(PAINTBALL_OPEN ? [] : ['paintball', 'melee', 'inspect']);
+const HIDDEN = new Set(BALLFIGHT_OPEN ? [] : ['fight']);
 export const ACTIONS = ALL_ACTIONS.filter((a) => !HIDDEN.has(a.id));
 
 export const FIXED = [
-  ['Fire, cast, hook, kick', 'LMB'],
-  ['Aim, web sling (fun mode)', 'RMB'],
-  ...(PAINTBALL_OPEN ? [['Switch weapon', 'Wheel']] : []),
+  ['Throw (hold to wind up), fire, cast, hook, kick', 'LMB'],
+  ['Swing, aim, web sling (fun mode)', 'RMB'],
   ['Phone settings, cancel', 'Esc'],
 ];
 
@@ -266,7 +264,7 @@ export const bindings = {
   is: (e, id) => !!e && (map[id] || []).includes(norm(e.code ?? e)) && (e.type === 'keyup' || live(id)),
   held: (set, id) => live(id) && (map[id] || []).some((c) => c && set.has(c)),
   live,
-  /** Sets the context the layers read: a function returning flags such as { table, paintball }. */
+  /** Sets the context the layers read: a function returning flags such as { table, gear }. */
   context(fn) {
     context = fn;
   },

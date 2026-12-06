@@ -1,0 +1,96 @@
+// The seasonal ball fight as plain data: the rules, the zones (baked into fightzones.js by tools/fight-zones.mjs) and
+// the seasonal skins. The client (activities/ballfight/) and the Region Durable Object (server/region.js, which keeps
+// the score) both read it. Pure: imports only the baked zones.
+import { ZONES, EXCLUDE } from './fightzones.js';
+
+export { ZONES, EXCLUDE };
+
+/**
+ * Rules. `pips` hits knock a player out; health comes back one pip every `regenEvery` s from `regenAfter` s after the
+ * last hit. Each of the `charges` balls reloads on its own `reload` s after it is thrown. A throw winds up over
+ * `windup` s from a `lob` (m/s) to `full` power, which flies nearly flat (`gravity` times the world's); the swing
+ * bonks within `reach` m. A ball meets a fighter it passes within `body` m of, up to `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again after
+ * `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is refused for
+ * `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player removed
+ * from a fight can't rejoin for `rejoin` s. Peers' pips show within the zone's radius plus `labelReach` m, at
+ * `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
+ */
+export const FIGHT = {
+  pips: 3, regenAfter: 5, regenEvery: 1.5,
+  charges: 5, reload: 2,
+  windup: 0.8, lob: 18, full: 60, gravity: 0.15, size: 0.11,
+  reach: 2.4, body: 0.45, height: 1.8,
+  knock: 1.6, downMax: 15, shield: 3,
+  exitLock: 5, outside: 4, rejoin: 5,
+  labelReach: 20, labelIdle: 0.6,
+  markLife: 5,
+};
+
+/** Throw speed at a windup share k (0 a tap, 1 full). */
+export const throwSpeed = (k) => FIGHT.lob + (FIGHT.full - FIGHT.lob) * Math.max(0, Math.min(1, k));
+/** Gravity scale at a windup share k: a lob falls like any ball, a full throw nearly flat. */
+export const throwGravity = (k) => 1 + (FIGHT.gravity - 1) * Math.max(0, Math.min(1, k)) ** 2;
+
+const inRing = (p, x, z) => {
+  let inside = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+};
+
+/** Whether (x, z) is inside zone `zone`: in its circle and not on a cut (a beach). */
+export const inZone = (zone, x, z) => !!zone && (x - zone.x) ** 2 + (z - zone.z) ** 2 <= zone.r * zone.r && !zone.cut.some((p) => inRing(p, x, z));
+
+/** The index of the zone holding (x, z), or -1. */
+export function zoneAt(x, z) {
+  for (let i = 0; i < ZONES.length; i++) if (inZone(ZONES[i], x, z)) return i;
+  return -1;
+}
+
+/** Whether (x, z) is inside an excluded area (a school, childcare, the hospital or a residence). */
+export const excluded = (x, z) => EXCLUDE.some((e) => inRing(e.p, x, z));
+
+/** The respawn point [x, y, z] of a zone farthest from `from` ({ x, z }, or null for any). */
+export function farthestSpawn(zone, from) {
+  if (!from) return zone.spawns[0];
+  let best = zone.spawns[0], d = -1;
+  for (const s of zone.spawns) {
+    const e = (s[0] - from.x) ** 2 + (s[2] - from.z) ** 2;
+    if (e > d) {
+      d = e;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/**
+ * The four looks of the ball by season (seasonYear: 0 spring, 1 summer, 2 fall, 3 winter): its name in the join
+ * prompt, its colours, and the rim players wear in a fight.
+ */
+export const SKINS = [
+  { id: 'petal', name: 'petal', ball: '#f6b8cf', mark: '#f2d64b', rim: '#ff8fbf' },
+  { id: 'balloon', name: 'water balloon', ball: '#3fb6ff', mark: '#2a3a4a', rim: '#5fe3ff' },
+  { id: 'leaf', name: 'leaf', ball: '#c8642a', mark: '#6b4a22', rim: '#ffa040' },
+  { id: 'snow', name: 'snowball', ball: '#f4f8ff', mark: '#e8f0ff', rim: '#bfe6ff' },
+];
+
+/** Blend weights of the four skins at year position y: a season holds its look and cross-fades over `edge` seasons. */
+export function skinWeights(y, edge = 0.125) {
+  const t = (((y % 4) + 4) % 4) - 0.5;
+  const w = [0, 0, 0, 0];
+  const i = Math.floor(t), f = t - i;
+  const k = Math.max(0, Math.min(1, (f - 0.5 + edge / 2) / edge));
+  const s = k * k * (3 - 2 * k);
+  w[(i + 4) % 4] += 1 - s;
+  w[(i + 5) % 4] += s;
+  return w;
+}
+
+/** The skin that names the season at year position y (switches at the midpoint of the blend). */
+export const skinAt = (y) => {
+  const w = skinWeights(y);
+  return SKINS[w.indexOf(Math.max(...w))];
+};

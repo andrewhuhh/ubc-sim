@@ -4,8 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
-import { PAINTBALL_OPEN } from '../../src/core/flags.js';
-import { WEAPONS } from '../../src/combat/weapondata.js';
+import { ZONES } from '../../src/activities/ballfight/fightzones.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
@@ -442,153 +441,162 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   });
 
-  it.skipIf(!PAINTBALL_OPEN)('vouches only for hits in range, at the weapon fire rate, on players in view', async () => {
-    const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const a = await player(room, 0, 0, 'Ann');
-    const b = await player(room, 120, 0, 'Bo');
-    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
-    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
-    const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
-    const hit = (shot, damage = 20) => a.send(0, ['e', 'hit', { from: 'id-Ann', target: 'id-Bo', shot, point: [120, 1, 0], dir: [1, 0, 0], color: '#ff0000', damage }]);
-
-    a.send(0, ['e', 'shot', { from: 'id-Bo', id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'scatter' }]);
-    await until(() => ev(b, 'shot').length === 1);
-    expect(ev(b, 'shot')[0]).toMatchObject({ from: 'id-Ann', v: 1 });
-    hit('ann:1');
-    hit('ann:404');
-    a.send(b.tid, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1/2', damage: 20 }]);
-
-    for (let i = 2; i <= 6; i++) a.send(0, ['e', 'shot', { id: 'ann:' + i, o: [0, 1, 0], v: [1, 0, 0], w: 'scatter' }]);
-    a.send(0, ['e', 'shot', { id: 'ann:m1', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
-    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:m1'));
-    expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:m1']);
-    hit('ann:5');
-    hit('ann:m1', 9999);
-    hit('ann:m1', 20);
-    await until(() => ev(b, 'hit').length);
-    await new Promise((r) => setTimeout(r, 150));
-    expect(ev(b, 'hit')).toEqual([{ from: 'id-Ann', target: 'id-Bo', shot: 'ann:m1', point: [120, 1, 0], dir: [1, 0, 0], color: '#ff0000', damage: 40, v: 1 }]);
-    expect(ev(b, 'paid')).toEqual([]);
-
-    const far = await player(room, 1000, 0, 'Far');
-    await until(() => far.text.find((m) => m[0] === 'n' && m[1] === 3));
-    a.send(0, ['e', 'shot', { id: 'ann:m2', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
-    await new Promise((r) => setTimeout(r, 150));
-    a.send(0, ['e', 'hit', { target: 'id-Far', shot: 'ann:m2', damage: 20 }]);
-    await new Promise((r) => setTimeout(r, 150));
-    expect(ev(far, 'hit')).toEqual([]);
-
-    const odd = await until(async () => {
-      const r = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'rt_hit'").bind(a.account).all();
-      return r.results.length && r.results;
-    });
-    expect(JSON.parse(odd[0].detail).why).toBe('range');
-    for (const p of [a, b, far]) p.ws.close(1000);
-  });
-
-  it.skipIf(PAINTBALL_OPEN)('relays no paintball events while paintball is switched off', async () => {
-    const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const a = await player(room, 0, 0, 'Ann');
-    const b = await player(room, 30, 0, 'Bo');
-    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
-    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
-    const combat = (p) => p.text.filter((m) => m[1]?.[0] === 'e' && RT.combat.includes(m[1][1]));
-    a.send(0, ['e', 'shot', { id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 1 }]);
-    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1', damage: 300 }]);
-    a.send(b.tid, ['e', 'shot', { id: 'ann:2', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
-    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
-    b.send(a.tid, ['e', 'paid', { c: 200, v: 1 }]);
-    await new Promise((r) => setTimeout(r, 300));
-    expect(combat(a)).toEqual([]);
-    expect(combat(b)).toEqual([]);
-    expect((await a.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0).toBe(0);
-    for (const p of [a, b]) p.ws.close(1000);
-  });
-
-  it.skipIf(!PAINTBALL_OPEN)('pays a knockout only when its own record of the hits confirms it', async () => {
-    const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const a = await player(room, 0, 0, 'Ann');
-    const b = await player(room, 30, 0, 'Bo');
-    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
-    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
-    const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
-    const cents = async (p) => (await p.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
-    b.send(0, ['e', 'pb', { on: 1 }]);
-
-    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
-    a.send(0, ['e', 'paid', { c: 200, v: 1 }]);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(ev(a, 'out')).toEqual([]);
-    expect(ev(b, 'paid')).toEqual([]);
-    expect(await cents(a)).toBe(0);
-
-    a.send(0, ['e', 'shot', { id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 1 }]);
-    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1', damage: 300 }]);
-    await until(() => ev(b, 'hit').length);
-    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
-    await until(() => ev(a, 'paid').length);
-    expect(ev(a, 'out')).toEqual([{ from: 'id-Bo', by: 'id-Ann', name: 'Bo', v: 1 }]);
-    expect(ev(a, 'paid')).toEqual([{ c: PAYOUTS.pvp.max, v: 1 }]);
-    expect(await cents(a)).toBe(PAYOUTS.pvp.max);
-    const tag = await until(() => feed(b)[0], 4000);
-    expect(tag).toEqual([{ k: 'ko', who: 'Bo', wc: expect.any(String), name: 'Ann', code: expect.any(String) }]);
-
-    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(ev(a, 'out').length).toBe(1);
-    for (const p of [a, b]) p.ws.close(1000);
-  });
-
-  it.skipIf(!PAINTBALL_OPEN)('keeps magazines, the spawn shield and the exit lock itself', async () => {
-    const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const a = await player(room, 0, 0, 'Ann');
-    const b = await player(room, 30, 0, 'Bo');
-    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
-    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+  describe('seasonal ball fight', () => {
+    const NEST = ZONES.find((z) => z.id === 'nest');
     const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const sniper = WEAPONS.find((w) => w.id === 'longshot');
-    b.send(0, ['e', 'pb', { on: 1 }]);
-    await until(() => ev(b, 'pb').length);
-
-    for (let i = 1; i <= sniper.mag + 1; i++) {
-      a.send(0, ['e', 'shot', { id: 'ann:s' + i, o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
-      await wait(sniper.rate * 1000 + 30);
+    /** Two players 30 m apart in the Nest zone, in view of each other, with fights switched on in their room. */
+    async function pair(names = ['Ann', 'Bo']) {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const a = await player(room, NEST.x, NEST.z, names[0]);
+      await runInDurableObject(region(room), (r) => { r.fightsOpen = true; });
+      const b = await player(room, NEST.x + 30, NEST.z, names[1]);
+      await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+      await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+      return { room, a, b };
     }
-    await wait(100);
-    expect(ev(b, 'shot').map((d) => d.id)).toEqual(Array.from({ length: sniper.mag }, (_, i) => 'ann:s' + (i + 1)));
-    a.send(0, ['e', 'reload', { w: 'longshot' }]);
-    a.send(0, ['e', 'shot', { id: 'ann:early', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
-    await wait(sniper.reload * 1000);
-    a.send(0, ['e', 'shot', { id: 'ann:loaded', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
-    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:loaded'));
-    expect(ev(b, 'shot').some((d) => d.id === 'ann:early')).toBe(false);
+    const join = async (p, on = 1) => {
+      const n = ev(p, 'bf').filter((d) => !d.from && !d.list).length;
+      p.send(0, ['e', 'bf', { on }]);
+      return until(() => ev(p, 'bf').filter((d) => !d.from && !d.list)[n]);
+    };
+    const throwAt = (p, id, k = 1) => p.send(0, ['e', 'shot', { id, o: [NEST.x, 1.5, NEST.z], dir: [1, 0, 0], k }]);
+    const hit = (p, target, shot) => p.send(0, ['e', 'hit', { target, shot, point: [NEST.x + 30, 1.2, NEST.z], dir: [1, 0, 0] }]);
 
-    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:loaded', damage: 30 }]);
-    await until(() => ev(b, 'hit').length);
-    b.send(0, ['e', 'pb', { on: 0 }]);
-    await until(() => ev(b, 'pb').length === 2);
-    expect(ev(b, 'pb')[1]).toMatchObject({ on: 1, v: 1 });
-    expect(ev(b, 'pb')[1].lock).toBeGreaterThan(0);
+    it('relays nothing while fights are switched off', async () => {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const a = await player(room, NEST.x, NEST.z, 'Ann');
+      await runInDurableObject(region(room), (r) => { r.fightsOpen = false; });
+      const b = await player(room, NEST.x + 30, NEST.z, 'Bo');
+      await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+      a.send(0, ['e', 'bf', { on: 1 }]);
+      throwAt(a, 'ann:1');
+      a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1' }]);
+      b.send(a.tid, ['e', 'paid', { c: 200, v: 1 }]);
+      await wait(300);
+      const combat = (p) => p.text.filter((m) => m[1]?.[0] === 'e' && RT.combat.includes(m[1][1]));
+      expect(combat(a)).toEqual([]);
+      expect(combat(b)).toEqual([]);
+      for (const p of [a, b]) p.ws.close(1000);
+    });
 
-    a.send(0, ['e', 'shot', { id: 'ann:k1', o: [0, 1, 0], v: [1, 0, 0], w: 'knife' }]);
-    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:k1'));
-    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:k1', damage: 55 }]);
-    await wait(150);
-    expect(ev(b, 'hit').length).toBe(1);
+    it('joins only inside a zone, and never hits a player who has not joined', async () => {
+      const { room, a, b } = await pair();
+      const far = await player(room, 0, 0, 'Far');
+      expect(await join(far)).toMatchObject({ on: 0, why: 'zone', v: 1 });
+      expect(await join(a)).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST), v: 1 });
+      expect(await until(() => ev(b, 'bf').find((d) => d.from === 'id-Ann'))).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST) });
+      throwAt(a, 'ann:1');
+      await until(() => ev(b, 'shot').length);
+      expect(ev(b, 'shot')[0]).toMatchObject({ id: 'ann:1', from: 'id-Ann', k: 1, dir: [1, 0, 0], v: 1 });
+      await wait(400);
+      hit(a, 'id-Bo', 'ann:1');
+      await wait(200);
+      expect(ev(b, 'hit')).toEqual([]);
+      expect(ev(a, 'hit')).toEqual([]);
 
-    b.send(0, ['e', 'spawn', {}]);
-    await until(() => ev(a, 'spawn').length);
-    expect(ev(a, 'spawn')[0]).toMatchObject({ from: 'id-Bo', v: 1 });
-    a.send(0, ['e', 'shot', { id: 'ann:shielded', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
-    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:shielded'));
-    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:shielded', damage: 20 }]);
-    b.send(0, ['e', 'shot', { id: 'bo:1', o: [30, 1, 0], v: [-1, 0, 0], w: 'marker' }]);
-    await wait(200);
-    expect(ev(b, 'hit').length).toBe(1);
-    expect(ev(a, 'shot')).toEqual([]);
-    for (const p of [a, b]) p.ws.close(1000);
-  }, 30000);
+      b.send(0, ['e', 'shot', { id: 'bo:1', o: [0, 1, 0], dir: [1, 0, 0], k: 1 }]);
+      await wait(200);
+      expect(ev(a, 'shot')).toEqual([]);
+      const late = await player(room, NEST.x - 20, NEST.z, 'Late');
+      expect(await until(() => ev(late, 'bf').find((d) => d.list))).toMatchObject({ list: [['id-Ann', ZONES.indexOf(NEST), 3]] });
+      for (const p of [a, b, far, late]) p.ws.close(1000);
+    });
+
+    it('counts five charges, three pips to a knockout, and respawns at the farthest point behind a shield', async () => {
+      const { a, b } = await pair();
+      await join(a);
+      await join(b);
+      for (let i = 1; i <= 6; i++) throwAt(a, 'ann:' + i);
+      await until(() => ev(b, 'shot').length >= 5);
+      await wait(400);
+      expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:4', 'ann:5']);
+      hit(a, 'id-Bo', 'ann:1');
+      hit(a, 'id-Bo', 'ann:1');
+      hit(a, 'id-Bo', 'ann:6');
+      a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:2', point: [0, 0, 0] }]);
+      await until(() => ev(b, 'hit').length >= 2);
+      await wait(150);
+      expect(ev(b, 'hit').map((d) => [d.shot, d.pips])).toEqual([['ann:1', 2], ['ann:2', 1]]);
+      expect(await join(b, 0)).toMatchObject({ on: 1, why: 'lock' });
+      hit(a, 'id-Bo', 'ann:3');
+      const out = await until(() => ev(b, 'out').find((d) => d.at));
+      const spawn = NEST.spawns.reduce((best, s) => ((s[0] - NEST.x) ** 2 + (s[2] - NEST.z) ** 2 > (best[0] - NEST.x) ** 2 + (best[2] - NEST.z) ** 2 ? s : best));
+      expect(out).toMatchObject({ from: 'id-Bo', by: 'id-Ann', at: spawn, v: 1 });
+      expect(await until(() => ev(a, 'out')[0])).toMatchObject({ from: 'id-Bo', by: 'id-Ann' });
+      expect(ev(a, 'out')[0].at).toBeUndefined();
+
+      b.send(0, ['e', 'spawn', {}]);
+      expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: 3000, v: 1 });
+      hit(a, 'id-Bo', 'ann:4');
+      await wait(200);
+      expect(ev(b, 'hit').length).toBe(3);
+      const econ = (await b.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
+      expect(econ).toBe(0);
+      expect(ev(a, 'paid')).toEqual([]);
+      for (const p of [a, b]) p.ws.close(1000);
+    }, 30000);
+
+    it('tells the thrower of its own hit as from the region, which a client takes, and the target of its knockout once, with its respawn point', async () => {
+      const { a, b } = await pair();
+      await join(a);
+      await join(b);
+      const tagged = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => [m[0], m[1][2]]);
+      for (let i = 1; i <= 3; i++) throwAt(a, 'ann:' + i);
+      await until(() => ev(b, 'shot').length >= 3);
+      await wait(400);
+      hit(a, 'id-Bo', 'ann:1');
+      expect(await until(() => tagged(a, 'hit')[0])).toMatchObject([0, { from: 'id-Ann', target: 'id-Bo', pips: 2, v: 1 }]);
+      expect(await until(() => tagged(b, 'hit')[0])).toMatchObject([a.tid, { from: 'id-Ann', target: 'id-Bo', pips: 2 }]);
+      hit(a, 'id-Bo', 'ann:2');
+      hit(a, 'id-Bo', 'ann:3');
+      await until(() => ev(b, 'out').length);
+      await wait(150);
+      expect(tagged(b, 'out')).toEqual([[0, expect.objectContaining({ from: 'id-Bo', by: 'id-Ann', at: expect.any(Array) })]]);
+      expect(tagged(a, 'out')).toEqual([[b.tid, expect.not.objectContaining({ at: expect.anything() })]]);
+      for (const p of [a, b]) p.ws.close(1000);
+    });
+
+    it('swings only at arm\'s length', async () => {
+      const { a, b } = await pair();
+      await join(a);
+      await join(b);
+      a.send(0, ['e', 'shot', { id: 'ann:s1', swing: 1 }]);
+      await until(() => ev(b, 'shot').length);
+      expect(ev(b, 'shot')[0]).toEqual({ id: 'ann:s1', from: 'id-Ann', swing: 1, v: 1 });
+      hit(a, 'id-Bo', 'ann:s1');
+      await wait(200);
+      expect(ev(b, 'hit')).toEqual([]);
+      b.move(NEST.x + 2, NEST.z);
+      await wait(150);
+      await wait(300);
+      a.send(0, ['e', 'shot', { id: 'ann:s2', swing: 1 }]);
+      await until(() => ev(b, 'shot').length === 2);
+      hit(a, 'id-Bo', 'ann:s2');
+      expect(await until(() => ev(b, 'hit')[0])).toMatchObject({ shot: 'ann:s2', pips: 2, swing: 1 });
+      for (const p of [a, b]) p.ws.close(1000);
+    });
+
+    it('removes a fighter who stays out of the zone, then holds the rejoin for the cooldown', async () => {
+      const { a, b } = await pair();
+      await join(b);
+      b.move(NEST.x + NEST.r + 20, NEST.z, 1);
+      await wait(1500);
+      b.move(NEST.x + 30, NEST.z, 2);
+      await wait(3500);
+      expect(ev(b, 'bf').filter((d) => d.why === 'out')).toEqual([]);
+      b.move(NEST.x + NEST.r + 20, NEST.z, 3);
+      const out = await until(() => ev(b, 'bf').find((d) => d.why === 'out'), 6000);
+      expect(out).toMatchObject({ on: 0 });
+      expect(out.wait).toBeGreaterThan(4000);
+      expect(await until(() => ev(a, 'bf').find((d) => d.from === 'id-Bo' && d.on === 0))).toBeTruthy();
+      b.send(0, ['t', NEST.x + 30, NEST.z]);
+      b.move(NEST.x + 30, NEST.z, 4);
+      await wait(200);
+      expect(await join(b)).toMatchObject({ on: 0, why: 'cooldown' });
+      for (const p of [a, b]) p.ws.close(1000);
+    }, 30000);
+  });
 
   it('serves STUN-only ICE servers without TURN secrets', async () => {
     const c = client(ORIGIN);

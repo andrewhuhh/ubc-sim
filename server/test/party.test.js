@@ -1,8 +1,11 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
-import { SESSION_COOKIE, RT, PARTY } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, RT, PARTY, SFU, regionName } from '../../src/net/protocol.js';
+import { SfuApi } from '../sfu.js';
+import { fakeSfu } from './fakesfu.js';
+import { sillyLines } from '../../src/net/silly.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -86,6 +89,23 @@ describe('parties', () => {
     for (const p of [a, b, c, d]) p.ws.close(1000);
   }, 20000);
 
+  it('sends a slur or harassment to every member, the sender too, as a generated line, and records the offence', async () => {
+    const room = 'party-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo');
+    a.party('invite', b.code);
+    await until(() => b.last('invite'));
+    b.party('yes', a.code);
+    await until(() => roster(a)?.length === 2);
+    b.party('say', 'Ann is so ugly');
+    await until(() => a.last('say') && b.last('say'));
+    const line = a.last('say').text;
+    expect(new Set(sillyLines()).has(line)).toBe(true);
+    expect(b.last('say')).toEqual({ t: 'say', from: [b.code, 'Bo'], text: line });
+    const row = await until(() => env.DB.prepare("SELECT detail FROM offences WHERE kind = 'harass' AND detail LIKE '%party%' AND detail LIKE '%Ann is so ugly%'").first());
+    expect(JSON.parse(row.detail)).toMatchObject({ where: 'party', cat: 'insult' });
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
   it('holds at PARTY.max, refuses a member of another party and hides invites from a blocker', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);
     const ps = [];
@@ -100,6 +120,7 @@ describe('parties', () => {
     const extra = rest[PARTY.max - 1], other = rest[PARTY.max];
     lead.party('invite', extra.code);
     await until(() => lead.last('note')?.why === 'full');
+    expect(roster(lead)).toHaveLength(6);
 
     extra.party('invite', other.code);
     await until(() => other.last('invite'));
@@ -157,6 +178,71 @@ describe('parties', () => {
     a2.party('leave');
     await until(() => c.last('state')?.call?.length === 0 || c.last('state')?.id === null);
     for (const p of [a, a2, c, d]) p.ws.close(1000);
+  }, 20000);
+
+  it('runs an SFU seat through the region: pulls only between seated SFU tabs, keeps them through hibernation, closes them when a seat goes', async () => {
+    const room = 'party-' + crypto.randomUUID().slice(0, 8);
+    const sfu = fakeSfu();
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di');
+    await runInDurableObject(env.REGION.get(env.REGION.idFromName(regionName(room))), (r) => { r.parties.sfu.api = new SfuApi(env, sfu.fetch); });
+    for (const p of [b, c]) {
+      a.party('invite', p.code);
+      await until(() => p.last('invite'));
+      p.party('yes', a.code);
+    }
+    await until(() => roster(a)?.length === 3);
+    const sfus = (p) => p.got().filter((m) => m.t === 'sfu');
+    const offer = 'v=0 ' + 'a'.repeat(6000);
+    const join = async (p, n = 0) => {
+      p.party('call', 1, 1);
+      await until(() => p.last('state').call.some((s) => s[1] === p.tid && s[2] === 1));
+      p.party('sfu', 'pub', n, offer, '0');
+      await until(() => sfus(p).some((m) => m.n === n && m.a));
+      p.party('sfu', 'up', n);
+    };
+    const answer = (p) => { for (const m of sfus(p)) if (m.o && !m.done) { m.done = 1; p.party('sfu', 'ans', m.q, 'v=0 answer sdp'); } };
+    await join(a);
+    await join(b);
+    const offers = await until(() => sfus(a).find((m) => m.o) && sfus(b).find((m) => m.o) && [sfus(a).find((m) => m.o), sfus(b).find((m) => m.o)]);
+    expect(Object.values(offers[0].m)).toEqual([b.code]);
+    expect(Object.values(offers[1].m)).toEqual([a.code]);
+    answer(a);
+    answer(b);
+    await until(() => sfu.calls.filter((x) => x.path.endsWith('/renegotiate')).length === 2);
+    const pubs = sfu.calls.filter((x) => x.body?.tracks?.[0]?.location === 'local');
+    expect(pubs).toHaveLength(2);
+    expect(pubs[0].body.tracks[0]).toEqual({ location: 'local', mid: '0', trackName: SFU.track });
+    const [sa, sb] = pubs.map((x) => x.path.split('/')[2]);
+    expect(sfu.pulled(sa)).toEqual([sb]);
+    expect(sfu.pulled(sb)).toEqual([sa]);
+
+    const back = await runInDurableObject(env.REGION.get(env.REGION.idFromName(regionName(room))), async (r) => {
+      for (const o of r.conns.values()) o.sfu = null;
+      await r.parties.woke();
+      return [...r.conns.values()].filter((o) => o.sfu).map((o) => [o.tid, o.sfu.sid, o.sfu.up, [...o.sfu.pulls.keys()]]);
+    });
+    expect(back.sort()).toEqual([[a.tid, sa, true, [sb]], [b.tid, sb, true, [sa]]].sort());
+    c.party('sfu', 'pub', 0, offer, '0');
+    d.party('sfu', 'pub', 0, offer, '0');
+    await wait(150);
+    expect(sfus(c)).toHaveLength(0);
+    expect(sfus(d)).toHaveLength(0);
+    expect(sfu.calls.filter((x) => x.path === '/sessions/new')).toHaveLength(2);
+
+    b.party('call', 0);
+    await until(() => sfus(a).some((m) => m.x));
+    expect(sfus(a).find((m) => m.x).x).toEqual(Object.keys(offers[0].m));
+    await until(() => sfu.pulled(sa).length === 0);
+    expect(a.last('state').call).toEqual([[a.code, a.tid, 1]]);
+
+    await join(c);
+    await until(() => sfus(a).filter((m) => m.o).length === 2);
+    answer(a);
+    answer(c);
+    await until(() => sfu.pulled(sa).length === 1);
+    c.ws.close(1000);
+    await until(() => sfu.pulled(sa).length === 0);
+    for (const p of [a, b, d]) p.ws.close(1000);
   }, 20000);
 
   it('sends typed pings near the sender to the party alone, within the rate limit', async () => {

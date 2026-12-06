@@ -1,0 +1,891 @@
+// Isolated capture harness (docs/DEVELOPMENT.md, Testing): mounts one UI component on a blank page with the kit
+// tokens (?ui=<name>), renders one model in an empty scene under the studio lights (?model=<kind>:<id>) or your own
+// avatar through the first-person camera (?fp=<shot>), importing only what that target needs. Never the world build, campus data or terrain: tools/capture.mjs fails the capture if
+// the page requests them. window.capture is { ok, error } once the target is on screen.
+import * as THREE from 'three';
+import { draw, frame, LightRig, LIGHTS } from '../src/render/dressroom.js';
+
+const q = new URLSearchParams(location.search), stage = document.getElementById('stage');
+const SIZE = Math.min(2048, +q.get('size') || 512);
+
+/** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
+const UI = {
+  /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
+  async inventory(arg) {
+    localStorage.clear();
+    const bag = [['catch', 'coho'], ['catch', 'herring'], ['catch', 'rockfish', 1], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
+      .map(([k, id, shiny], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
+    const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
+    const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
+    const home = arg ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home });
+    const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
+    const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {} });
+    document.body.append(inv.root);
+    inv.root.hidden = false;
+    inv.show(true);
+    if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
+    await frames(4);
+  },
+  async feedback(kind) {
+    const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const fb = new Feedback({ can: () => true, context: () => ({}), opened() {}, closed() {}, toast() {} });
+    fb.show();
+    if (kind) fb.pick(kind);
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
+  /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
+  async report(arg) {
+    const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    let root = document;
+    if (arg === 'menu') {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="src/ui/chatmenu.css">');
+      root = document.createElement('div');
+      root.className = 'ui-pop chat-menu';
+      root.style.left = root.style.top = '24px';
+      root.dataset.side = 'bottom';
+      root.style.setProperty('--x', '40px');
+      root.innerHTML = '<b class="cm-name">Report Koerner Ghost</b>' + reportForm() + '<div class="cm-row"><button type="button" class="ui-btn sm ghost">Cancel</button><button type="button" class="ui-btn sm primary">Send</button></div>';
+      document.body.append(root);
+    } else reportDialog('Koerner Ghost');
+    pickReason(root, root.querySelector('[data-reason="harassment"]'));
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
+  /** The phone open on Nearby (no arg, a busy room), your profile (me), its editor (edit), a stranger's (other) or a friend's (friend), Friends (friends) or the home screen (home), with stand-in players. A profile arg ending .stats scrolls to its Stats. */
+  async phone(arg) {
+    localStorage.clear();
+    const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    const pieces = [['thunderbird.l.mascot'], ['thunderbird.x.aurora'], ['thunderbird.e.crest'], ['thunderbird.e.frosh'], ['tidewater.windbreaker.solid.kelp']].map(([id], i) => ({ u: 'piece00' + i, id, w: 0.08, s: 1, at: i }));
+    const bag = [{ k: 'catch', id: 'lingcod', kg: 6.2, u: 1, at: 1 }, { k: 'catch', id: 'chinook', kg: 9.4, shiny: true, u: 2, at: 2 }];
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 9120, owned: [] }, closet: { v: 2, pieces }, backpack: { ...fresh().backpack, next: 3, items: bag } });
+    const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }, { friendsApp }, { ICONS }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
+      import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js'), import('../src/ui/phone/friends.js'), import('../src/ui/phone/icons.js')]);
+    let seed = 7;
+    const rng = () => ((seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296;
+    const NAMES = ['Thunderbird_22', 'maya.k', 'Koerner Ghost', 'Arjun', 'wreckbeach', 'Sophie L', 'nitobe_fan', 'Jordan', 'Bus 99 Survivor', 'Priya', 'Owen', 'Lena', 'Kai', 'Imogen', 'Dev', 'Aiyana', 'Mateo', 'Hana', 'Tomas', 'Rin'];
+    const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
+    const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
+    const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
+    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
+      bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 },
+      stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', races: [23, 17, 6],
+        casino: [['bj', 64, 29, 18450, 12000], ['roulette', 41, 12, -9200, 7000], ['flip', 7, 4, 2500, 2500], ['liars', 3, 1, -400, 1200]] } };
+    const other = { bio: 'Fishing the Spanish Banks every weekend', tint: 'tidewater', showcase: { k: 'catch', u: 4, id: 'chinook', kg: 9.4, shiny: true } };
+    const listeners = [];
+    const social = {
+      code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
+      online: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { room: 'ubc', x: p.x, z: p.z }])), incoming: [], outgoing: [], blocked: [],
+      isFriend: (c) => friendSet.has(c),
+      relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
+      name: (c) => players.find((p) => p.code === c)?.name || null,
+      listen: (t, fn) => listeners.push(fn),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
+        stats: { fish: [96, 31, 8, 1, 0, 0], rod: 'starter', spot: 'nitobe', races: [5, 4, 1], ...(friendSet.has(c) ? { casino: [['dice', 12, 5, 800, 600], ['flip', 2, 0, -400, 0]] } : {}) } }),
+    };
+    account.staff = new Set(['ME7Q4KX']);
+    const peers = new Map(players.slice(0, 8).map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z, mode: p.mode } }]));
+    const rows = new Map(players.slice(8).map((p, i) => [i, { tid: i, code: p.code, name: p.name, look: p.look, x: p.x, z: p.z }]));
+    const mp = { code: null, net: { peers, status: 'live', population: players.length + 1 } };
+    const list = { rows, summary: null, live: true, fresh: true, listen() {}, watch() {} };
+    const find = (c) => { const p = players.find((q) => q.code === c); return p && { ...p, d: Math.hypot(p.x, p.z), here: true, where: null }; };
+    const people = { dist: (x, z) => Math.hypot(x, z), find, peer: () => null };
+    const root = Object.assign(document.createElement('div'), { id: 'phone' });
+    document.body.append(root);
+    const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
+    phone.addApp(profile);
+    phone.addApp(nearApp({ mp, social, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
+    phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
+    phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+    for (const fn of listeners) fn();
+    root.classList.add('held-in');
+    const [view, at] = String(arg).split('.');
+    if (view === 'home') phone.home();
+    else phone.openApp(view === 'friends' ? 'friends' : 'near');
+    if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
+      await frames(2);
+      root.querySelector(view === 'me' || view === 'edit' ? '.nm-me' : '[data-act="profile"][data-code="' + (view === 'friend' ? players[0].code : 'CODE004') + '"]').click();
+      await new Promise((r) => setTimeout(r, 50));
+      if (view === 'edit') {
+        root.querySelector('[data-act="edit"]').click();
+        root.querySelector('.pf-bio-in')?.blur();
+      }
+      if (at === 'stats') root.querySelector('.pst')?.previousElementSibling.scrollIntoView({ block: 'start' });
+    }
+    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb]), canvas[data-cell]:not([data-thumb])'); i++) await frames(4);
+    await new Promise((r) => setTimeout(r, 400));
+    await frames(4);
+  },
+  /** A course's starting grid (arg: course id, grandloop by default) from data alone: top-down, world x right and z down, for 1, 2, 6 and 12 entrants; the start line in white, the heading to the first checkpoint in gold, each slot as its racer's footprint. */
+  /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
+  async charge() {
+    const { ChargeRing } = await import('../src/activities/sports/chargering.js');
+    stage.style.cssText = 'display:flex;flex-wrap:wrap;width:720px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';
+    const cell = () => {
+      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
+      c.style.cssText = 'position:relative;width:180px;height:140px;transform:translateZ(0)';
+      stage.append(c);
+      return c;
+    };
+    const mark = { at: 0.62, tol: 0.06 };
+    for (const [fill, m, flash] of [[0.35, mark], [0.62, mark], [1, null], [1, null, true]]) {
+      const r = new ChargeRing(cell());
+      r.el.style.position = 'absolute';
+      r.show(fill, m);
+      r.update(0.016);
+      if (flash) {
+        r.flash(true);
+        r.update(0.016);
+      }
+    }
+    const c = cell();
+    c.style.width = '720px';
+    c.style.height = '200px';
+    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
+    await frames(4);
+  },
+  /** The ball fight's Halo around the charge ring: calm (a pip and a charge coming back), under fire (a pip just lost, four charges reloading, the ring at 62%), rested (full and idle), a KO, and a basket made. */
+  async halo() {
+    const [{ ChargeRing }, { FightHud }] = await Promise.all([import('../src/activities/sports/chargering.js'), import('../src/activities/ballfight/fighthud.js')]);
+    stage.style.cssText = 'display:flex;flex-wrap:wrap;width:900px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';
+    const cell = () => {
+      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
+      c.style.cssText = 'position:relative;width:180px;height:180px;transform:translateZ(0)';
+      stage.append(c);
+      return c;
+    };
+    const states = [
+      { pips: 2, regen: 0.55, ammo: [1, 1, 1, 1, 0.4] },
+      { pips: 1, regen: 0.05, ammo: [1, 0.15, 0.4, 0.7, 0.9], lost: 1, ring: [0.62, { at: 0.75, tol: 0.06 }], winding: true },
+      { pips: 3, regen: 0, ammo: [1, 1, 1, 1, 1] },
+      { pips: 3, regen: 0, ammo: [1, 1, 1, 0.6, 1], ko: 'Priya' },
+      { make: true },
+    ];
+    for (const st of states) {
+      const c = cell(), ring = new ChargeRing(c);
+      ring.el.style.position = ring.ticksEl.style.position = 'absolute';
+      if (st.ring) ring.show(...st.ring);
+      if (st.ko || st.make) ring.tick(true);
+      ring.update(0.016);
+      if (st.make) continue;
+      const hud = new FightHud(c);
+      hud.koEl.style.position = 'absolute';
+      hud.show(true);
+      hud.draw(st.pips, st.regen, st.ammo, false, !!st.winding);
+      if (st.lost != null) hud.lost(st.lost);
+      if (st.ko) hud.ko(st.ko);
+    }
+    await frames(4);
+  },
+  async racegrid(arg) {
+    const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
+    const def = COURSES.find((c) => c.id === (arg || 'grandloop'));
+    if (!def) throw new Error('no course ' + arg);
+    const G = GRID[def.kind], L = startLine(def), FOOT = { car: [1.9, 4.6], bike: [0.6, 1.8] }[def.kind] || [0.7, 0.7];
+    const counts = [1, 2, 6, 12], W = 300, H = 380, cv = Object.assign(document.createElement('canvas'), { width: W * counts.length, height: H });
+    cv.style.cssText = 'display:block;background:#1d2126';
+    stage.append(cv);
+    const g = cv.getContext('2d'), all = gridSlots(def.id, 12);
+    const fx = Math.sin(L.heading), fz = Math.cos(L.heading), span = Math.max(...all.map(([x, z]) => Math.hypot(x - L.x, z - L.z))) + 4;
+    const pts = [...all, [L.x + fx * span * 0.6, L.z + fz * span * 0.6]], xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const k = Math.min((W - 40) / (Math.max(...xs) - Math.min(...xs) + 8), (H - 80) / (Math.max(...zs) - Math.min(...zs) + 8));
+    counts.forEach((n, p) => {
+      const ox = p * W + W / 2, oy = H / 2 + 12, to = (x, z) => [ox + (x - cx) * k, oy + (z - cz) * k];
+      g.save();
+      g.beginPath();
+      g.rect(p * W, 0, W, H);
+      g.clip();
+      g.strokeStyle = '#2c3239';
+      g.lineWidth = 1;
+      for (let m = -60; m <= 60; m += 5) {
+        g.beginPath(); g.moveTo(...to(L.x + m, L.z - 200)); g.lineTo(...to(L.x + m, L.z + 200)); g.stroke();
+        g.beginPath(); g.moveTo(...to(L.x - 200, L.z + m)); g.lineTo(...to(L.x + 200, L.z + m)); g.stroke();
+      }
+      const half = ((G.row - 1) / 2) * G.across + 3;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(...to(L.x + fz * half, L.z - fx * half)); g.lineTo(...to(L.x - fz * half, L.z + fx * half)); g.stroke();
+      g.strokeStyle = '#f2a900';
+      g.lineWidth = 2;
+      const tip = to(L.x + fx * span * 0.6, L.z + fz * span * 0.6);
+      g.beginPath(); g.moveTo(...to(L.x, L.z)); g.lineTo(...tip); g.stroke();
+      g.beginPath(); g.arc(...tip, 4, 0, Math.PI * 2); g.fillStyle = '#f2a900'; g.fill();
+      gridSlots(def.id, n).forEach(([x, z, h], i) => {
+        g.save();
+        g.translate(...to(x, z));
+        g.rotate(-h);
+        g.fillStyle = i ? '#5aa9e6' : '#7bd88f';
+        g.fillRect((-FOOT[0] / 2) * k, (-FOOT[1] / 2) * k, FOOT[0] * k, FOOT[1] * k);
+        g.restore();
+      });
+      g.restore();
+      g.fillStyle = '#e8e3d6';
+      g.font = '600 15px system-ui, sans-serif';
+      g.fillText(def.name + ' · ' + n, p * W + 12, 22);
+      g.fillStyle = '#3a4048';
+      g.fillRect(p * W + W - 1, 0, 1, H);
+    });
+    g.fillStyle = '#e8e3d6';
+    g.fillRect(12, H - 14, 5 * k, 3);
+    g.font = '12px system-ui, sans-serif';
+    g.fillText('5 m', 16 + 5 * k, H - 9);
+  },
+  /** Settings, Display with the preset switched from the boot tier (High) to arg (Medium by default; `arg=advanced` opens Advanced too). */
+  async display(arg) {
+    localStorage.clear();
+    const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    const [{ Phone }, { settingsApp }, { GraphicsPanel }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/settings.js'), import('../src/ui/graphics.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.append(doc.querySelector('#phone > [data-app="settings"]'));
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(settingsApp({ sync: noop }));
+    phone.openApp('settings');
+    root.querySelector('[data-tab="display"]').click();
+    root.querySelector('#opt-fpscap').value = '0';
+    const $ = (id) => root.querySelector('#' + id), advanced = arg === 'advanced';
+    const panel = new GraphicsPanel({
+      preset: $('opt-graphics'), bench: { button: $('btn-bench'), value: $('opt-bench-val') }, advanced: $('opt-advanced'), toggle: $('opt-advanced-on'),
+      reload: { row: $('opt-reload-row'), button: $('btn-gfx-reload') }, change: (g) => panel.sync(g), run: noop, restart: noop,
+    });
+    panel.sync({ preset: advanced || !arg ? 'medium' : arg, over: {}, bench: null });
+    if (advanced) {
+      $('opt-advanced-on').checked = true;
+      $('opt-advanced').hidden = false;
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
+  async controls(arg) {
+    localStorage.clear();
+    const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    const [{ Phone }, { settingsApp }, { ControlsPanel }, { lookSettings }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/settings.js'), import('../src/ui/controls.js'), import('../src/ui/looksettings.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.append(doc.querySelector('#phone > [data-app="settings"]'));
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(settingsApp({ sync: noop }));
+    phone.openApp('settings');
+    root.querySelector('[data-tab="controls"]').click();
+    new ControlsPanel(root.querySelector('#keybinds'));
+    const settings = arg ? { lookSens: +arg, touchSens: +arg, invertY: true } : { lookSens: 1, touchSens: 1, invertY: false };
+    const sync = lookSettings(root, { settings, set: (k, v) => { settings[k] = v; sync(); }, touch: TOUCH });
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
+  async onboard(arg = 'clock') {
+    localStorage.clear();
+    document.documentElement.dataset.shot = arg;
+    const { Phone } = await import('../src/ui/phone/phone.js');
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.onboard(true);
+    await Promise.all([...document.querySelectorAll('.ph-screen')].flatMap((el) => [...getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)])
+      .map(([, src]) => new Promise((done) => Object.assign(new Image(), { onload: done, onerror: done, src }))));
+    await frames(4);
+  },
+  /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  async apps(arg) {
+    arg ||= 'home';
+    localStorage.clear();
+    const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    const now = Date.now();
+    const apps = {
+      posters: async () => (await import('../src/ui/phone/posters.js')).postersApp({
+        posters: { mine: { left: 3, live: 4, next: now + 2 * 86400e3 + 5 * 3600e3, verified: true }, blocked: () => 'max_live', refresh: async () => {}, make: noop, place: noop },
+        phone, close: noop, open: noop,
+      }),
+    };
+    const HOME = [['camera', 'Camera'], ['settings', 'Settings'], ['map', 'Map'], ['friends', 'Friends'], ['me', 'My profile'], ['look', 'Closet'], ['near', 'Nearby'], ['messages', 'Messages'], ['party', 'Party'],
+      ['bank', 'Bank'], ['photos', 'Photos'], ['study', 'Study'], ['decor', 'Decor', 'armchair'], ['posters', 'Posters'], ['tips', 'Tips'], ['about', 'About']];
+    for (const [id, name, glyph] of HOME) phone.addApp(apps[id] && id === arg ? await apps[id]() : { id, name, icon: ICONS[id] || icon(glyph) });
+    if (arg === 'posters') {
+      document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'src/ui/posters/posterview.css' }));
+      const { saveDraft } = await import('../src/ui/posters/drafts.js');
+      const sheet = (bg, ink) => {
+        const c = Object.assign(document.createElement('canvas'), { width: 384, height: 512 }), g = c.getContext('2d');
+        g.fillStyle = bg; g.fillRect(0, 0, 384, 512); g.fillStyle = ink; g.fillRect(40, 60, 304, 90); g.beginPath(); g.arc(192, 330, 110, 0, 7); g.fill();
+        return new Promise((done) => c.toBlob(done));
+      };
+      for (const [bg, ink] of [['#f4ead2', '#b83b2b'], ['#1f3a5f', '#f2a900'], ['#2e7d4f', '#fbf7ee']]) await saveDraft('guest', { image: await sheet(bg, ink) });
+    }
+    if (arg === 'home') phone.home();
+    else phone.openApp(arg);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
+  async tips(arg) {
+    localStorage.clear();
+    const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
+    const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag } });
+    const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const tips = new Tips(() => {});
+    if (!arg || arg === 'paper') {
+      const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
+      const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
+      document.body.append(inv.root);
+      inv.root.hidden = false;
+      inv.show(true);
+      await frames(2);
+      if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
+    } else if (arg === 'phone') {
+      const { Phone } = await import('../src/ui/phone/phone.js');
+      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+      document.body.append(root);
+      const noop = () => {};
+      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+      phone.home();
+      tips.show('locks', root.querySelector('.ph-screen'));
+    } else {
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      tips.show('cast');
+    }
+    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
+    await frames(4);
+  },
+  /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
+  async editor(arg) {
+    const { openPosterEditor } = await import('../src/ui/posters/editor.js');
+    openPosterEditor();
+    await new Promise((done) => setTimeout(done, 400));
+    const pe = document.querySelector('.pe'), $ = (s) => pe.querySelector(s), canvas = $('canvas');
+    canvas.setPointerCapture = () => {};
+    const set = (el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const stroke = (pts) => {
+      const r = canvas.getBoundingClientRect(), at = ([x, y]) => ({ pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: r.left + x * r.width / 384, clientY: r.top + y * r.height / 512 });
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at(pts[0])));
+      for (const p of pts.slice(1)) canvas.dispatchEvent(new PointerEvent('pointermove', at(p)));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at(pts[pts.length - 1])));
+    };
+    const path = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+    const loop = path(240, (t) => [192 + 140 * Math.sin(t * 2 * Math.PI), 110 + 55 * Math.sin(t * 4 * Math.PI)]);
+    const wave = path(160, (t) => [40 + 304 * t, 280 + 45 * Math.sin(t * 3 * Math.PI)]);
+    set($('.pe-hex'), '#2f6fd6');
+    set($('.pe-size'), '28');
+    set($('.pe-alpha'), '30');
+    stroke(loop);
+    set($('.pe-hex'), 'b83b2b');
+    set($('.pe-size'), '12');
+    set($('.pe-alpha'), '100');
+    stroke(wave);
+    set($('.pe-hex'), 'e0a');
+    if (arg === 'wheel') $('.pe-wheel').click();
+    await frames(4);
+  },
+};
+
+/** Model targets: (id) => { object, view? } for dressroom.frame. */
+const MODEL = {
+  async piece(id) {
+    const [{ PIECE }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/player/cosmeticdata.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
+    const [pid, c] = id.split('@'), p = PIECE[pid];
+    if (!p) throw new Error('no piece ' + pid);
+    return { object: pieceModel(p, { c: c == null ? null : +c, w: 0.05, s: 0 }), view: pieceView(p) };
+  },
+  async item(id) {
+    const [{ bagItemModel, ITEM_VIEW }, { LootModels }, { BY_ID }] = await Promise.all([import('../src/ui/inventory/itemmodel.js'), import('../src/activities/fishing/fishmodels.js'), import('../src/activities/fishing/fishloot.js')]);
+    const [k, rest = ''] = id.split(':'), shiny = rest.endsWith('*');
+    const fish = new LootModels(new THREE.WebGLRenderer(), BY_ID);
+    return { object: bagItemModel({ k, id: rest.replace('*', ''), shiny }, fish), view: ITEM_VIEW };
+  },
+  async prop(id) {
+    const make = PROPS[id];
+    if (!make) throw new Error('no prop ' + id);
+    return make();
+  },
+};
+
+/** World props: builders run against a stand-in for their world context, then re-centred on the origin. */
+const PROPS = {
+  async ubcsign() {
+    const [{ addUbcSign, UBC_SIGN }, { Merge, T }] = await Promise.all([import('../src/landmarks/ubcsign.js'), import('../src/landmarks/shapes.js')]);
+    const merges = new Map(), group = new THREE.Group();
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    addUbcSign({ M, T, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat) });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: Math.atan2(UBC_SIGN.face[0], UBC_SIGN.face[1]) + 0.35, elev: 0.12, pad: 1.1 } };
+  },
+  /** The Chan Centre's exterior (landmarks/chan.js) on flat ground: the base, the Rotunda, the Telus block and the hall drum. */
+  async chan() {
+    const { addChan } = await import('../src/landmarks/chan.js'), group = new THREE.Group(), merges = new Map();
+    // No world data: the footprint from PLACES and flat ground 3.6 m under the door level (the grove side's fall).
+    const P = { p: PLACES.chan.p, door: 3.0 };
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    const mats = { concrete: M('#dcd8cf', { roughness: 0.9 }), glass: M('#7fb4b8', { roughness: 0.15, transparent: true, opacity: 0.82 }), hedge: M('#466f37', { roughness: 0.95, flatShading: true }), darkMetal: M('#4b5257') };
+    const { Merge } = await import('../src/landmarks/shapes.js');
+    const canvasTex = (w, h, draw, repeat) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      draw(cv.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+      return t;
+    };
+    const mesh = (geo, mat, m) => { const me = new THREE.Mesh(geo, mat); if (m) me.applyMatrix4(m); group.add(me); return me; };
+    addChan(P, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), mesh, paint: (m) => m, canvasTex });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
+  },
+  /** Night-market beachgoers (activities/venues/festival.js): swimwear and underwear looks lying, sitting and standing on towels, one clothed patron for comparison. */
+  async beach() {
+    const { Cast, castLook, beachLook } = await import('../src/npc/cast.js');
+    const group = new THREE.Group();
+    const cast = new Cast({ scene: group, player: { pos: new THREE.Vector3(0, 0, 99) } }, 8);
+    const people = [
+      [-2.4, 'lie', beachLook(71, '#1f8a8a', '#1f8a8a'), '#e86a33'],
+      [-1.2, 'sit', beachLook(72, null, '#c8102e'), '#f2a900'],
+      [0, 'sit', beachLook(79, '#2b2b30', '#2b2b30'), '#c8102e'],
+      [1.2, 'lie', beachLook(78, null, '#f1ece2'), '#9fb8d6'],
+      [2.4, 'stand', castLook(47, '#e86a33', '#1d2430'), null],
+    ];
+    for (const [x, act, look, towel] of people) {
+      cast.add({ x, z: 0, heading: 0, act, look, seat: 0.12 });
+      if (towel) group.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 1.9).translate(x, 0, act === 'lie' ? -0.85 : 0.15), new THREE.MeshStandardMaterial({ color: towel, roughness: 0.9 })));
+    }
+    cast.update(1 / 60, true);
+    cast.bodies.people.frustumCulled = false;
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(6, 1.8, 2), new THREE.MeshBasicMaterial({ visible: false })).translateY(0.9));
+    return { object: group, view: { yaw: 0.5, elev: 0.35, pad: 1.05 } };
+  },
+};
+
+/**
+ * First-person shots (?fp=<shot>[@<look>]): your own avatar alone in an empty scene, animated in the shot's pose and
+ * seen through the CameraRig's first-person eye, hide mask and near plane at the default fov. pitch > 0 looks down;
+ * yaw turns the view off the body's heading; sun puts the key light behind (radians) with shadows on.
+ */
+const FP = {
+  ahead: { mode: 'ground', speed: 0, pitch: 0 },
+  down: { mode: 'ground', speed: 0, pitch: 1.35 },
+  sprint: { mode: 'ground', speed: 14, pitch: 0.35, t: 1.37 },
+  sprintdown: { mode: 'ground', speed: 14, pitch: 1.2, t: 1.37 },
+  ride: { mode: 'ride', speed: 13, pitch: 0.5, riding: true },
+  rideside: { mode: 'ride', speed: 13, pitch: 1.05, yaw: 1.2, riding: true },
+  sit: { mode: 'sit', speed: 0, pitch: 1.1 },
+  swim: { mode: 'swim', speed: 4, pitch: 0.3, t: 1.23, swimming: true },
+  shadow: { mode: 'ground', speed: 0, pitch: 0.8, sun: Math.PI },
+  backflip: { run: 'backflip', pitch: 0.2 },
+  tumble: { run: 'tumble', pitch: 0.8 },
+  roll: { run: 'roll', pitch: 0.2 },
+  jump: { run: 'jump', pitch: 0.2 },
+};
+/** Looks for first-person shots: the default look, or a high collar, a scarf, a wide hat and a backpack. */
+const FP_LOOK = {
+  plain: {},
+  dressed: { fit: { top: ['curio.zip.solid.claret'], acc: ['understory.scarf.solid.moss'], head: ['harvest.sunhat.solid.wheat'], bag: ['understory.backpack.solid.moss'] } },
+};
+
+async function firstPerson(spec) {
+  const [id, lookId = 'plain'] = spec.split('@'), shot = FP[id];
+  if (!shot) throw new Error('fp shots: ' + Object.keys(FP).join(', '));
+  if (!FP_LOOK[lookId]) throw new Error('fp looks: ' + Object.keys(FP_LOOK).join(', '));
+  const [{ Avatar }, { DEFAULT_LOOK }, { CameraRig }, { stage: room }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/player/camera.js'), import('../src/render/dressroom.js')]);
+  const avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Me', ...FP_LOOK[lookId] });
+  const scene = new THREE.Scene(), lights = new LightRig();
+  lights.set(LIGHTS.day);
+  lights.aim(shot.sun ?? 0.7);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9aa58a', roughness: 1 }));
+  const grid = new THREE.GridHelper(60, 60, '#6d7760', '#7f8a70');
+  grid.position.y = 0.002;
+  scene.add(lights.group, floor, grid, avatar.root);
+  if (shot.sun != null) {
+    room().renderer.shadowMap.enabled = true;
+    Object.assign(lights.key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
+    lights.key.shadow.mapSize.set(2048, 2048);
+    lights.key.castShadow = floor.receiveShadow = true;
+  }
+  if (shot.run) return fpRun(shot, avatar, scene);
+  const vel = new THREE.Vector3(0, 0, shot.speed);
+  const P = { pos: new THREE.Vector3(), vel, heading: 0, riding: !!shot.riding, swimming: !!shot.swimming };
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const cam = { yaw: Math.PI + (shot.yaw || 0), pitch: shot.pitch, view: 0, fpView: true };
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }],
+    physics: { solidAt: () => false }, interiors: { inside: false, open: new Map() }, rolling: () => false, flip: () => 0,
+  });
+  const dt = 1 / 60;
+  for (let t = 0; t < (shot.t ?? 1.5); t += dt) {
+    P.pos.addScaledVector(vel, dt);
+    avatar.root.position.copy(P.pos);
+    avatar.animate(dt, shot.mode, shot.speed, { vel, vy: 0 });
+    avatar.root.updateMatrixWorld(true);
+    rig.follow(dt, P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55) + 0.12, 0.5);
+  }
+  avatar.setVisible(true);
+  avatar.hide(1);
+  avatar.tag.visible = false;
+  rig.clip(true);
+  const q = -cam.pitch;
+  camera.position.copy(rig.eye);
+  camera.lookAt(rig.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q)).add(camera.position));
+  const out = Object.assign(document.createElement('canvas'), { width: Math.round((SIZE * 16) / 9), height: SIZE, className: 'shot wide' });
+  stage.classList.add('model');
+  stage.append(out);
+  await draw(out, scene, camera, LIGHTS.day);
+}
+
+/**
+ * Scripted first-person runs (fp=backflip|tumble|roll): the player's body driven through the real Tumble and the
+ * trick roll, the view through the whole CameraRig.update at 60 Hz. The shot is a strip of frames across the move; the
+ * capture also reports the camera's angular velocity (deg/s, max and p95) over the run.
+ */
+async function fpRun(shot, avatar, scene) {
+  const [{ CameraRig }, { Tumble }, { GRAVITY, JUMP }] = await Promise.all([import('../src/player/camera.js'), import('../src/player/tumble.js'), import('../src/player/movedata.js')]);
+  const TURN = Math.PI * 2, dt = 1 / 60, ledge = shot.run === 'tumble' ? 8 : 0;
+  if (ledge) scene.add(new THREE.Mesh(new THREE.BoxGeometry(6, ledge, 6).translate(0, ledge / 2, -2), new THREE.MeshStandardMaterial({ color: '#8b8f86', roughness: 1 })));
+  const T = new Tumble(), tr = { flip: 0, kind: null, goal: 0 };
+  const P = { pos: new THREE.Vector3(0, ledge, 0), vel: new THREE.Vector3(), heading: 0, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const cam = { yaw: Math.PI, pitch: shot.pitch, view: 0, fpView: true, ads: 0, shoulder: 1, lastMouse: 0 };
+  const none = () => null;
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }], bike: { speed: 0 },
+    settings: { shake: true, shakeAmt: 50, fov: 65, speedFx: 'full' }, killcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    vehicles: { cockpit() {}, view() {} }, interiors: { inside: false, open: new Map() },
+    physics: { solidAt: () => false, terrainAt: () => 0, groundAt: (x, z) => (ledge && Math.abs(x) < 3 && z > -5 && z < 1 ? ledge : 0), contains: () => false },
+    state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,
+    flip: () => tr.flip, rolling: () => tr.kind === 'roll', tumble: () => T,
+  });
+  const floor = () => (ledge && Math.abs(P.pos.x) < 3 && P.pos.z > -5 && P.pos.z < 1 ? ledge : 0);
+  const impact = () => {
+    const a = GRAVITY * 1.2, vy = P.vel.y, d = P.pos.y - floor();
+    return d <= 0 ? 0 : (vy + Math.sqrt(vy * vy + 2 * a * d)) / a;
+  };
+  const script = {
+    backflip: { dur: 2.2, at: [0.15, 1.6], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { P.vel.y = 9; P.grounded = false; s.k = 1; }
+      if (s.k === 1 && P.vel.y < 1) { P.vel.y = JUMP.double; T.kick(-1, 0); s.k = 2; }
+      return { fwdIn: -1, tuck: s.k === 2 };
+    } },
+    tumble: { dur: 2.6, at: [0.15, 2.1], step(t, s) {
+      if (s.k === 0) { P.vel.z = 9; s.k = 1; }
+      if (s.k === 1 && !P.grounded && t > 0.35) { T.kick(0.2, 1); s.k = 2; }
+      if (s.k === 2 && t > 0.75) { T.kick(-1, 0); s.k = 3; }
+      return { fwdIn: 1, sideIn: 1, tuck: s.k >= 2 };
+    } },
+    jump: { dur: 1.4, at: [0.15, 1.2], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { P.vel.set(0, 9, 4); P.grounded = false; s.k = 1; }
+      return { fwdIn: 1 };
+    } },
+    roll: { dur: 1.6, at: [0.15, 1.2], step(t, s) {
+      if (s.k === 0 && t >= 0.2) { tr.kind = 'roll'; tr.goal = TURN; s.k = 1; }
+      P.vel.z = tr.kind === 'roll' ? 6 : Math.max(0, P.vel.z - 12 * dt);
+      return {};
+    } },
+  }[shot.run];
+  const W = 320, H = 180, N = 8, strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 2, className: 'shot wide' });
+  const g = strip.getContext('2d'), tile = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const times = Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
+  const rates = [], whips = [], prev = new THREE.Quaternion(), rel = new THREE.Vector3(), last = new THREE.Vector3(), s = { k: 0 };
+  let n = 0;
+  stage.classList.add('model');
+  stage.append(strip);
+  for (let i = 0, t = 0; t < script.dur; i++, t = i * dt) {
+    const o = script.step(t, s);
+    if (!P.grounded) P.vel.y -= GRAVITY * dt;
+    P.pos.addScaledVector(P.vel, dt);
+    const was = P.grounded, fl = floor();
+    if (P.pos.y <= fl && P.vel.y <= 0) {
+      Object.assign(P, { grounded: true }).pos.y = fl;
+      P.vel.y = 0;
+      P.vel.z *= was ? 0.97 : 0.6;
+    } else if (P.pos.y > fl + 0.01) P.grounded = false;
+    if (tr.kind === 'roll') {
+      tr.flip = Math.min(tr.goal, tr.flip + 10.5 * dt);
+      if (tr.flip >= tr.goal) { tr.kind = null; tr.flip = 0; }
+    }
+    if (!P.grounded) T.air(dt, { vel: P.vel, tuck: o.tuck, fwdIn: o.fwdIn || 0, sideIn: o.sideIn || 0, impact: impact() });
+    else {
+      if (!was) T.land(Math.hypot(P.vel.x, P.vel.z));
+      T.settle(dt);
+    }
+    const hs = Math.hypot(P.vel.x, P.vel.z), mode = !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+    avatar.root.position.copy(P.pos);
+    avatar.root.rotation.y = P.heading;
+    avatar.animate(dt, mode, hs, { flip: tr.flip, trick: tr.kind, tumble: T, vy: P.vel.y, vel: P.vel });
+    avatar.root.updateMatrixWorld(true);
+    rig.update(dt);
+    camera.updateMatrixWorld(true);
+    if (i) rates.push(THREE.MathUtils.radToDeg(prev.angleTo(camera.quaternion)) / dt);
+    prev.copy(camera.quaternion);
+    rel.subVectors(camera.position, P.pos);
+    if (i) whips.push(rel.distanceTo(last) / dt);
+    last.copy(rel);
+    if (n < N && t + 1e-6 >= times[n]) {
+      camera.aspect = W / H;
+      camera.updateProjectionMatrix();
+      await draw(tile, scene, camera, LIGHTS.day);
+      g.drawImage(tile, (n % 4) * W, Math.floor(n / 4) * H);
+      g.fillStyle = '#fff';
+      g.font = '600 14px system-ui';
+      g.fillText(t.toFixed(2) + ' s', (n % 4) * W + 8, Math.floor(n / 4) * H + 20);
+      n++;
+    }
+  }
+  const top = (a, k) => +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))].toFixed(2);
+  return { run: shot.run, maxDegS: Math.round(top(rates, 1)), p95DegS: Math.round(top(rates, 0.95)), eyeMaxMS: top(whips, 1), eyeP95MS: top(whips, 0.95) };
+}
+
+/**
+ * Interiors (?interior=<place>[@<view>]): a place layout run the way Interiors.openEntry runs it, against a stand-in
+ * entry for its building (its layout file and the kits, not the world; footprint, frame, door level and roof as the game prepares them, copied from campus data),
+ * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level> cuts the building
+ * just under the next level and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
+ * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>] stands a camera 1.6 m above that floor.
+ */
+const PLACES = {
+  ikb: {
+    file: 'places/ikb', name: 'Irving K. Barber Learning Centre', id: 2116, H: 14.6, y: 87.04, roof: 100.65,
+    frame: { x: -604.0866, z: -784.0276, a: 1.0571364, L: 137.3079, W: 59.312 },
+    p: [-650.2, -825.7, -624.4, -780, -633.1, -775.1, -616.2, -745.2, -605.6, -751.1, -604.7, -749.4, -603.4, -750.1, -601.2, -746.2, -606.1, -743.5, -605, -741.5, -606, -740.9, -596.8, -724.4, -595.1, -725.3, -588.8, -714.1, -551.8, -734.7, -553.4, -737.5, -546.1, -741.6, -607.2, -849.9, -621.5, -842, -626.1, -850.3, -643, -840.9, -638.2, -832.4],
+    doors: [[-588.8, -714.1], [-554.7, -733.1]],
+    shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
+  },
+  chan: {
+    file: 'places/chan', name: 'Chan Centre for the Performing Arts', id: 7955, H: 7.8, y: 84.369, roof: 88.583,
+    frame: { x: -778.4344, z: -1028.2993, a: 5.7052834, L: 95.2982, W: 64.394 },
+    p: [-801, -996.1, -805, -992.2, -806.1, -989.7, -806.4, -987.3, -806.1, -984.4, -804.8, -981.5, -802.9, -979.8, -800, -978.7, -796.7, -978.8, -793.4, -980.1, -790.8, -982.2, -789.2, -986.1, -788.6, -985.8, -783.9, -997.3, -780.7, -996.4, -778.3, -996.3, -769.6, -997.7, -760, -1003.4, -750.5, -1012, -746.5, -1020.9, -745.6, -1026.4, -746.2, -1032.5, -742.3, -1034.1, -731.3, -1020.6, -723, -1026.8, -734.2, -1047.7, -739.6, -1044.5, -760.8, -1063.8, -769.1, -1062.2, -769.6, -1063.8, -790.3, -1059, -790.2, -1057.4, -787.9, -1058.2, -787.1, -1056.7, -791, -1053.6, -792.2, -1047.2, -790, -1041.3, -790.4, -1036.6, -791.9, -1030.9, -794.6, -1024.4, -797.3, -1015.3, -797.9, -1007.1, -795.8, -999.9],
+    doors: [[-806.4, -987.3], [-787.4, -988.7]],
+  },
+  nest: {
+    file: 'places/nest', name: 'AMS Student Nest', id: 426, H: 21.9, y: 86.934, roof: 105.908,
+    frame: { x: -391.9263, z: -676.0459, a: 1.0799102, L: 90.026, W: 48.181 },
+    p: [-432.1, -700.1, -406.8, -652.9, -385.1, -664.8, -374.2, -644.3, -379.3, -641.4, -375.1, -634, -349.7, -647.6, -391.9, -727.1, -431, -706.2, -432.1, -703.6, -432.4, -702],
+    ip: [-372.9, -635.2, -394.5, -623.4, -412, -656.7, -409.6, -657.9, -435.6, -706.7, -391.5, -730.1, -389.9, -727, -387.9, -728.1, -380.2, -713.2, -381.9, -712.2, -354.4, -660.3, -351.6, -661.8, -329.9, -623.4, -345.8, -614.8, -346.8, -616.6, -352.3, -613.6],
+    /** The wings as landmarks/nest.js joins them, standing from lo (null: the ground) to hi above the door level: the
+     *  south-west block, the north and east strips of the upper floors and the Great Hall's box. */
+    blocks: [
+      { p: [-412, -656.7, -394.5, -623.4, -375.1, -634, -379.3, -641.4, -374.2, -644.3, -385.1, -664.8, -406.8, -652.9, -409.6, -657.9], lo: null, hi: 14.69 },
+      { p: [-350.7, -660.2, -351.6, -661.8, -354.4, -660.3, -381.9, -712.2, -380.2, -713.2, -387.9, -728.1, -389.9, -727, -391.5, -730.1, -435.6, -706.7, -432.1, -700.1, -432.4, -702, -432.1, -703.6, -431, -706.2, -391.9, -727.1, -355.1, -657.8], lo: 5.74, hi: 19.07 },
+      { p: [-349.7, -647.6, -372.9, -635.2, -352.3, -613.6, -346.8, -616.6, -345.8, -614.8, -329.9, -623.4, -350.7, -660.2, -355.1, -657.8], lo: 4.69, hi: 15.69 },
+    ],
+    doors: [[-370.4, -686.7], [-370.6, -636.4], [-423.6, -684.3]],
+    shops: [
+      { n: 'The Pit', t: 'bar', k: 'pub', x: -411.9, z: -671.9 }, { n: 'Honour Roll', t: 'food', k: 'restaurant', x: -408.8, z: -711.3, c: 'sushi' },
+      { n: 'Freshslice Pizza', t: 'food', k: 'fast_food', x: -397.6, z: -700.3, c: 'pizza' }, { n: 'Grand Noodle Emporium', t: 'food', k: 'restaurant', x: -397.2, z: -712, c: 'asian' },
+      { n: 'El Cartel', t: 'food', k: 'restaurant', x: -396.8, z: -698.8, c: 'mexican' }, { n: 'Teadot', t: 'cafe', k: 'cafe', x: -396.1, z: -672.3, c: 'tea' },
+      { n: 'Blue Chip Cafe', t: 'cafe', k: 'cafe', x: -391.7, z: -644.9, c: 'bagel' }, { n: 'Kyros Kitchen', t: 'food', k: 'restaurant', x: -391.3, z: -683.4, c: 'middle eastern' },
+      { n: 'WirelessWave', t: 'shop', k: 'mobile_phone', x: -390.6, z: -721.1 }, { n: 'Campus Vision', t: 'service', k: 'optician', x: -386.3, z: -684.4 },
+      { n: 'International News Market', t: 'grocery', k: 'supermarket', x: -382.3, z: -677.1 }, { n: 'Merit Travel', t: 'shop', k: 'travel_agency', x: -372.9, z: -681.9 },
+      { n: 'RBC', t: 'bank', k: 'bank', x: -372.3, z: -671.6 }, { n: 'Seoul Hotdog UBC', t: 'food', k: 'restaurant', x: -359.7, z: -657.9, c: 'korean' },
+      { n: 'Grocery Checkout', t: 'grocery', k: 'supermarket', x: -353.1, z: -649, lv: 0 },
+    ],
+  },
+  /** Underground (data.under): its entry comes from the plan's record, as interiors.js prepares it. */
+  rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+};
+
+async function interior(spec) {
+  const [id, view = 'plan:0'] = spec.split('@'), P = PLACES[id];
+  if (!P) throw new Error('interiors: ' + Object.keys(PLACES).join(', '));
+  const [{ Room }, { layoutFor }] = await Promise.all([import('../src/interiors/room.js'), import('../src/interiors/templates.js')]);
+  await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
+  const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
+  const rec = P.plan && (await import('../src/interiors/' + P.plan + '.js')).record();
+  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
+  if (P.shops) {
+    const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
+    const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
+    useStorefronts({ fronts: [], indoor });
+  }
+  const build = layoutFor(entry, () => false);
+  if (!build) throw new Error('no layout for ' + P.name);
+  const vc = { vertexColors: true, side: THREE.DoubleSide };
+  const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), panel: new THREE.MeshLambertMaterial() };
+  const room = new Room(entry, { materials, group: 'capture' });
+  build(room, entry);
+  const group = room.finish();
+  group.position.set(0, 0, 0);
+  group.rotation.set(0, 0, 0);
+  const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#f4f2ee');
+  scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
+  const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w + 'px', height: h + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  let cam;
+  if (kind === 'eye') {
+    const [s, t, , yaw = 0, pitch = 0] = nums, y = room.ly(level) + 1.6, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+    cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 400);
+    cam.position.set(s, y, t);
+    cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
+  } else {
+    const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
+    const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
+    const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
+    const span = Math.max(Math.max(...ss) - Math.min(...ss), ((Math.max(...ts) - Math.min(...ts)) * w) / h) / 2 + 2;
+    if (kind === 'plan') {
+      cam = new THREE.OrthographicCamera(-span, span, (span * h) / w, (-span * h) / w, 0.1, 400);
+      cam.up.set(0, 0, -1);
+      cam.position.set(cs, 200, ct);
+      cam.lookAt(cs, 0, ct);
+      for (const lb of room.labels.filter((l) => l.level === level)) {
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = 512;
+        c.height = 64;
+        g.font = '600 30px sans-serif';
+        g.fillStyle = 'rgba(255,255,255,0.75)';
+        const tw = Math.min(508, g.measureText(lb.name).width + 12);
+        g.fillRect((512 - tw) / 2, 12, tw, 40);
+        g.fillStyle = '#1b2a6b';
+        g.textAlign = 'center';
+        g.fillText(lb.name, 256, 43);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+        const [s0, s1, t0, t1] = lb.rect;
+        sp.position.set((s0 + s1) / 2, room.ly(level) + 3, (t0 + t1) / 2);
+        sp.scale.set(16, 2, 1);
+        scene.add(sp);
+      }
+    } else {
+      cam = new THREE.PerspectiveCamera(32, w / h, 1, 600);
+      cam.position.set(cs, room.ly(level) + span * 1.9, ct + span * 1.6);
+      cam.lookAt(cs, room.ly(level), ct);
+    }
+  }
+  renderer.setSize(w, h, false);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+}
+
+/**
+ * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
+ * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
+ * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
+ * metres, yaw 0 facing into the room. The room's materials are drawn once first, as the game's warm-up does, and the
+ * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
+ * ms, its average render ms over 30 frames, draw calls and triangles.
+ */
+async function unit(spec) {
+  const [id, view = 'door'] = spec.split('@');
+  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom, roomMaterials }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
+  const P = UNIT_PLANS[id];
+  if (!P) throw new Error('units: ' + Object.keys(UNIT_PLANS).join(', '));
+  const [W] = P.size, K = ROOM_SCALE, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), group = new THREE.Group();
+  scene.background = new THREE.Color('#1c1f24');
+  const sun = new THREE.DirectionalLight('#fff4e2', 2.4);
+  sun.position.set(30, 60, 20);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(2048);
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 200 });
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1), sun, sun.target, group);
+  const [kind, arg = ''] = view.split(':'), [s = P.door[0], t = 0.45, yaw = 0, pitch = -6] = kind === 'eye' ? arg.split(',').map(Number) : [];
+  const cam = new THREE.PerspectiveCamera(65, w / h, 0.05, 100);
+  cam.position.set((s - W / 2) * K, 1.65, -t * K);
+  cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
+  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const warm = roomMaterials().list.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
+  scene.add(...warm);
+  renderer.render(scene, cam);
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(P, P.wall), built = performance.now() - b0;
+  group.scale.setScalar(K);
+  group.add(look.group);
+  look.update(sun.intensity);
+  renderer.render(scene, cam);
+  sync();
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
+  const t0 = performance.now();
+  for (let i = 0; i < 30; i++) {
+    renderer.render(scene, cam);
+    sync();
+  }
+  const ms = (performance.now() - t0) / 30;
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { scale: K, compiled, buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
+
+async function model(spec) {
+  const at = spec.indexOf(':'), kind = at < 0 ? spec : spec.slice(0, at), id = at < 0 ? '' : spec.slice(at + 1);
+  if (!MODEL[kind]) throw new Error('model kinds: ' + Object.keys(MODEL).join(', '));
+  const shot = await MODEL[kind](id);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.01, 50), lights = new LightRig();
+  lights.set(LIGHTS.studio);
+  lights.aim(0.7);
+  scene.add(lights.group, shot.object);
+  shot.object.updateMatrixWorld(true);
+  frame(cam, new THREE.Box3().setFromObject(shot.object), shot.view);
+  const out = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE, className: 'shot' });
+  stage.classList.add('model');
+  stage.append(out);
+  await draw(out, scene, cam, LIGHTS.studio);
+}
+
+window.capture = null;
+let stats;
+try {
+  if (q.has('ui')) {
+    if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
+    await UI[q.get('ui')](q.get('arg'));
+  } else if (q.has('model')) await model(q.get('model'));
+  else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
+  else if (q.has('interior')) await interior(q.get('interior'));
+  else if (q.has('unit')) stats = await unit(q.get('unit'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
+  window.capture = { ok: true, stats };
+} catch (e) {
+  document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
+  document.getElementById('err').textContent = e.stack || String(e);
+  window.capture = { ok: false, error: String(e.stack || e) };
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
-import { bake } from './furniture.js';
+import { bake } from './bake.js';
 import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
@@ -65,7 +65,7 @@ function wheels(parts, x, r, zs, arch) {
     const ax = Array.isArray(arch) ? arch[i] : arch;
     for (const s of [-1, 1]) {
       parts.push([new THREE.CylinderGeometry(r, r, 0.24, 8), at(s * x, r, z, 0, 0, Math.PI / 2), C.tyre]);
-      parts.push([new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.02, 6), at(s * (x + 0.12), r, z, 0, 0, Math.PI / 2), C.rim]);
+      parts.push([new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.02, 6), at(s * (x + 0.125), r, z, 0, 0, Math.PI / 2), C.rim]);
       parts.push([new THREE.CylinderGeometry(r + 0.07, r + 0.07, 0.006, 5, 1, false, 0, Math.PI), at(s * ax, r, z, 0, 0, Math.PI / 2), C.trim]);
     }
   });
@@ -412,7 +412,7 @@ function seatParts(seats) {
     } else if (kind === 'chair') {
       parts.push([box(0.5, 0.12, 0.48), at(x, cy, z), C.seat], [box(0.5, 0.7, 0.1), at(x, cy + 0.38, z - 0.3, 0, -0.12), C.seat]);
     } else if (kind === 'bed') {
-      parts.push([box(0.6, 0.5, 0.5), at(x, cy - 0.28, z), C.crate], [box(0.54, 0.06, 0.5), at(x, cy, z), C.seat]);
+      parts.push([box(0.6, 0.5, 0.5), at(x, cy - 0.28, z), C.crate], [box(0.54, 0.06, 0.48), at(x, cy, z), C.seat]);
     } else {
       parts.push([box(0.5, 0.12, 0.5), at(x, cy, z - 0.07), C.seat], [box(0.5, 0.66, 0.12), at(x, cy + 0.36, z - 0.4, 0, -0.12), C.seat], [box(0.26, 0.16, 0.1), at(x, cy + 0.78, z - 0.46), C.seat]);
     }

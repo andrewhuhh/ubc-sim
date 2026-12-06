@@ -62,7 +62,7 @@ export class Phone {
     const fade = '<div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     this.root.innerHTML = [
       '<div class="ph-device" role="dialog" aria-label="Phone">',
-      '<div class="ph-bar"><span class="ph-left"><b class="ph-time">--:--</b><span class="ph-tide" hidden></span></span><i class="ph-island"></i><span class="ph-stat"><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><button type="button" class="ph-net" hidden aria-label="Players online" title="Near me">' + icon('users', 'sm') + '<span></span></button></span></div>',
+      '<div class="ph-bar"><span class="ph-left"><b class="ph-time">--:--</b><span class="ph-tide" hidden></span></span><i class="ph-island"></i><span class="ph-stat"><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><button type="button" class="ph-net" hidden aria-label="Players online" title="Nearby">' + icon('users', 'sm') + '<span></span></button></span></div>',
       '<div class="ph-banner" hidden></div>',
       '<div class="ph-screen">' + fade,
       '<section class="ph-lock" data-screen="lock"><div class="ph-lock-top"><small class="ph-date"></small><b class="ph-clock">--:--</b><span class="ph-weather"></span><span class="ph-online"><i class="ui-dot"></i><span></span></span><p class="ph-note-card"><b>' + esc(ctx.place) + '</b><span>Welcome back.</span></p></div>',
@@ -193,10 +193,19 @@ export class Phone {
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
     tile.title = app.name;
-    tile.innerHTML = '<i style="--c:' + app.color + ';color:' + glyphInk(app.color) + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
+    tile.innerHTML = '<i style="' + (app.color ? '--c:' + app.color + ';color:' + glyphInk(app.color) : '--c:var(--ui-app-' + app.id + ');color:var(--ui-app-' + app.id + '-ink, var(--ui-white))') + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
     this.order.push(app.id);
     this.apps.set(app.id, { ...app, el, tile });
     app.render?.(el, this);
+    if (this.screen === 'home') this.layout();
+  }
+
+  /** Shows or hides an app's home screen tile (an app only some accounts get), leaving the home screen if it was open. */
+  showApp(id, on) {
+    const app = this.apps.get(id);
+    if (!app || app.tile.hidden === !on) return;
+    app.tile.hidden = !on;
+    if (!on && this.app === id) this.home();
     if (this.screen === 'home') this.layout();
   }
 

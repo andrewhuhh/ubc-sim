@@ -10,8 +10,8 @@ import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
-import { CLOTHES, clothesTile } from '../inventory/tiledata.js';
-import { Stage } from '../stage.js';
+import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
+import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
 
 const LOCK = icon('lock', 'sm');
@@ -23,7 +23,10 @@ const OPTIONS = {
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
 const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
-const PAGE = 48;
+const PAGE = LOOK_PAGE;
+let firstKeys = null;
+/** A closet cell's sheet: the new-player first page's own sheet when it has the cell (first wear band), else its theme's. */
+const cellOf = ([sheet, key]) => ((firstKeys ??= new Set(lookFirstKeys())).has(key) && sheet.endsWith('.0') ? [sheets(LOOK_FIRST.index), 'first', key] : [sheets(CLOTHES.index, 4), sheet, key]);
 /** The part of the body each picker's thumbnail frames: y range in metres and whether it looks from behind. */
 const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.4, 1.98, false], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -56,11 +59,28 @@ function avatarShot(L, region) {
   return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
 }
 
-export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
+/**
+ * The Closet app. Changes go straight onto your avatar, which the camera frames beside the phone (selfie); a piece you
+ * don't own is worn on it for you alone (wearLocal) until you pick something else. In the onboarding, before the
+ * camera is yours, a portrait of the look stands in.
+ */
+export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light }) {
   let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
-  let stage = null, thumbs = null;
-  const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
+  let ctl = null, thumbs = null, big = null, portrait = null, open = false, onboard = false, base = null, peeked = null;
+  const look = () => base || saved();
+  const update = (patch) => {
+    const b = base;
+    base = null;
+    peeked = null;
+    save(b ? { ...b, ...patch } : patch);
+  };
+  let warming = false;
+  const put = (cv, key, make, T = thumbs) => {
+    if (cv.dataset.thumb === key) return;
+    if (warming) T.prime(key, make);
+    T.want(cv, key, make);
+  };
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
   /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
   const groups = () => {
@@ -76,7 +96,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
       return (f.slot === 'all' || p.slot === f.slot) && (f.band === 'all' || p.band === Number(f.band)) && (f.box === 'all' || p.box === f.box);
     });
     const by = {
-      band: (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name),
+      band: byRarity,
       name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
       wear: (a, b) => !!a.ghost - !!b.ghost || a.w - b.w,
       new: (a, b) => !!a.ghost - !!b.ghost || (b.at ?? 0) - (a.at ?? 0),
@@ -113,7 +133,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     next.forEach((x, i) => {
       const cv = tiles[shown + i].querySelector('canvas');
       const tile = clothesTile(x.id, x.c, x.w);
-      if (tile) paintCell(cv, sheets(CLOTHES.index, 4), ...tile);
+      if (tile) paintCell(cv, ...cellOf(tile));
       else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
     });
     shown += next.length;
@@ -136,14 +156,26 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     more();
   };
 
+  /** Shows the look, with the previewed piece on: on the avatar in play, in the portrait in the onboarding. */
   const stageLook = () => {
-    const L = look();
-    stage.setLook(preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L, preview ? pieceName(PIECE[preview[0]], preview[1]) : '');
-    if (preview) stage.tagEl.insertAdjacentHTML('beforeend', icon('x', 'sm'));
+    const L = look(), shownLook = preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L;
+    if (onboard) return put(portrait, 'look:' + JSON.stringify({ ...shownLook, name: '' }), () => avatarShot(shownLook, 'outfit'), big);
+    ctl.tag.hidden = !preview;
+    ctl.tag.innerHTML = preview ? esc(pieceName(PIECE[preview[0]], preview[1])) + icon('x', 'sm') : '';
+    if (preview) {
+      base ??= L;
+      const k = JSON.stringify(shownLook.fit);
+      if (k !== peeked) wearLocal(shownLook);
+      peeked = k;
+    } else if (base) {
+      peeked = null;
+      base = null;
+      wearLocal(L);
+    }
   };
 
   const sync = () => {
-    if (!stage || el.hidden) return;
+    if (!thumbs || !open) return;
     const L = look(), fit = L.fit || {};
     stageLook();
     const s = owned().map((x) => x.u + ':' + x.w + (isWorn(fit, x) ? '*' : '')).join(',');
@@ -181,11 +213,17 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
   };
 
   const mount = () => {
-    stage = new Stage();
     thumbs = new Thumbs({ size: 144 });
+    big = new Thumbs({ size: 288, cap: 8 });
     grid = el.querySelector('.lk-grid');
     bar = el.querySelector('.lk-copies');
-    stage.mount(el.querySelector('.lk-stage'));
+    ctl = new LookControls({ device: el.closest('.ph-device'), light });
+    ctl.tag.addEventListener('click', () => {
+      preview = null;
+      sync();
+    });
+    el.querySelector('.lk-stage').innerHTML = '<canvas class="lk-portrait" width="288" height="288"></canvas>';
+    portrait = el.querySelector('.lk-portrait');
     for (const [key, colors] of Object.entries(SWATCHES)) {
       el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
     }
@@ -216,10 +254,6 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
       if (e.target.closest('.lk-owned')) {
         f.owned = !f.owned;
         return fill();
-      }
-      if (e.target.closest('.stage-tag')) {
-        preview = null;
-        return sync();
       }
       const off = e.target.closest('.cover');
       if (off) return update({ fit: takeOff(fit, off.dataset.off) });
@@ -265,20 +299,41 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
 
   return {
     id: 'look',
-    name: 'Look',
+    name: 'Closet',
     icon: ICONS.look,
-    color: '#ff9f0a',
     sync,
     render(root) { el = root; },
+    /** The pose the avatar holds while the app is up and it stands still. */
+    get pose() {
+      return open && !onboard ? ctl.pose : 'idle';
+    },
+    /** Builds the app, draws its avatar thumbnails and decodes a new player's first closet page now, behind the loader, so the first visit builds, draws and decodes none of them. */
+    async warm() {
+      await sheets(LOOK_FIRST.index).load('first');
+      if (!thumbs) mount();
+      const L = look();
+      big.prime('look:' + JSON.stringify({ ...L, name: '' }), () => avatarShot(L, 'outfit'));
+      warming = open = true;
+      try {
+        sync();
+      } finally {
+        warming = open = false;
+      }
+    },
     onOpen() {
-      if (!stage) mount();
+      if (!thumbs) mount();
+      open = true;
+      onboard = !!el.closest('.ph-look-slot');
       sync();
-      stage.show(true);
-      selfie(true);
+      if (onboard) return;
+      ctl.show(true);
+      selfie(ctl.frame);
     },
     onLeave() {
       preview = null;
-      stage.show(false);
+      if (!onboard) stageLook();
+      open = false;
+      ctl?.show(false);
       selfie(false);
     },
   };

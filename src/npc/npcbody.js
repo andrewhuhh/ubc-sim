@@ -123,7 +123,7 @@ function patch(shader, colors, paintTex) {
       .replace('#include <common>', '#include <common>\n' + PAINT_DECL)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nnpcSetup();\nobjectNormal = npcR * objectNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PAINT_VERT + '\n' + POSE)
-      .replace('#include <color_vertex>', '#include <color_vertex>\nint npcTop = ( int( aPose2.w + 0.5 ) >> 2 ) & 3;\nvColor.rgb = aRig.x < 0.5 ? instanceColor.rgb : aRig.x < 1.5 ? aPants : aRig.x < 2.5 ? aSkin : aRig.x < 3.5 ? aHair : aRig.x < 4.5 ? color.rgb : aRig.x < 5.5 ? instanceColor.rgb * 0.72 : npcTop == 0 ? aSkin : instanceColor.rgb;');
+      .replace('#include <color_vertex>', '#include <color_vertex>\nint npcTop = ( int( aPose2.w + 0.5 ) >> 2 ) & 3;\nbool npcSwim = ( int( aPose2.w + 0.5 ) & 256 ) != 0;\nvColor.rgb = aRig.x < 0.5 ? instanceColor.rgb : aRig.x < 1.5 ? aPants : aRig.x < 2.5 ? aSkin : aRig.x < 3.5 ? aHair : aRig.x < 4.5 ? color.rgb : aRig.x < 5.5 ? instanceColor.rgb * 0.72 : aRig.x < 6.5 ? ( npcTop == 0 ? aSkin : instanceColor.rgb ) : npcSwim ? aSkin : aRig.x < 7.5 ? instanceColor.rgb : aRig.x < 8.5 ? aPants : color.rgb;');
   } else {
     v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\nnpcSetup();\n' + POSE);
   }
@@ -167,7 +167,9 @@ const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y,
 function bodyGeometry() {
   const parts = [
     [cyl(0.16, 0.165, 0.16, 7, 0, 0.88, 0, 0.78), 1, 0],
-    [cyl(0.2, 0.16, 0.56, 7, 0, 1.2, 0, 0.7), 0, 1],
+    [cyl(0.183, 0.16, 0.3, 7, 0, 1.07, 0, 0.7), 7, 1],
+    [cyl(0.194, 0.183, 0.18, 7, 0, 1.31, 0, 0.7), 0, 1],
+    [cyl(0.2, 0.194, 0.08, 7, 0, 1.44, 0, 0.7), 7, 1],
     [cyl(0.048, 0.052, 0.1, 6, 0, 1.5, 0, 1, true), 2, 1],
     [new THREE.SphereGeometry(0.13, 8, 6).scale(1, 1.08, 1).translate(0, 1.64, 0), 2, 2],
     [new THREE.SphereGeometry(0.138, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.08, 1.05).rotateX(-0.55).translate(0, 1.64, 0), 3, 2],
@@ -184,13 +186,13 @@ function bodyGeometry() {
     parts.push(
       [box(0.03, 0.042, 0.025, 0.046 * s, 1.65, 0.122), 4, 2, '#1d1d22'],
       [box(0.035, 0.28, 0.02, 0.09 * s, 1.32, 0.135), 4, 1, '#2b2f36', 30],
-      [new THREE.SphereGeometry(0.058, 6, 4).translate(0.22 * s, 1.42, 0), 0, s > 0 ? 7 : 8],
-      [cyl(0.054, 0.048, 0.27, 6, 0.22 * s, 1.285, 0), 0, s > 0 ? 7 : 8],
+      [new THREE.SphereGeometry(0.058, 6, 4).translate(0.22 * s, 1.42, 0), 7, s > 0 ? 7 : 8],
+      [cyl(0.054, 0.048, 0.27, 6, 0.22 * s, 1.285, 0), 7, s > 0 ? 7 : 8],
       [cyl(0.046, 0.04, 0.24, 6, 0.22 * s, 1.03, 0), 6, s > 0 ? 9 : 10],
       [box(0.04, 0.085, 0.07, 0.22 * s, 0.865, 0), 2, s > 0 ? 9 : 10],
-      [cyl(0.078, 0.064, 0.4, 6, 0.09 * s, 0.67, 0), 1, s > 0 ? 3 : 4],
-      [cyl(0.062, 0.05, 0.4, 6, 0.09 * s, 0.27, 0), 1, s > 0 ? 5 : 6],
-      [box(0.11, 0.08, 0.25, 0.09 * s, 0.04, 0.04), 4, s > 0 ? 5 : 6, '#2a2b30'],
+      [cyl(0.078, 0.064, 0.4, 6, 0.09 * s, 0.67, 0), 8, s > 0 ? 3 : 4],
+      [cyl(0.062, 0.05, 0.4, 6, 0.09 * s, 0.27, 0), 8, s > 0 ? 5 : 6],
+      [box(0.11, 0.08, 0.25, 0.09 * s, 0.04, 0.04), 9, s > 0 ? 5 : 6, '#2a2b30'],
     );
   }
   return rigGeometry(parts);
@@ -286,8 +288,8 @@ function styleOf(look) {
   const flags = look.flags | 0;
   const a = h(1), b = h(2);
   const hair = flags & 1 ? (a < 0.55 ? 1 : a < 0.8 ? 2 : 3) : 0;
-  const top = b < 0.4 ? 0 : b < 0.75 ? 1 : 2;
-  return hair | (top << 2) | ((flags & 2) << 3) | (h(3) < 0.5 ? 64 : 0);
+  const top = look.swim || b < 0.4 ? 0 : b < 0.75 ? 1 : 2;
+  return hair | (top << 2) | ((flags & 2) << 3) | (h(3) < 0.5 ? 64 : 0) | (look.swim ? 256 : 0);
 }
 
 export function makeBodies(paint, max) {
@@ -306,6 +308,7 @@ export function makeBodies(paint, max) {
     patch(shader, true, paintTex);
   };
   mat.customProgramCacheKey = () => 'paint-npc';
+  mat.userData.instanced = 'color';
   const people = new THREE.InstancedMesh(geo, mat, max);
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = (shader) => patch(shader, false);

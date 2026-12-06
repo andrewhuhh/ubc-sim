@@ -3,11 +3,11 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
-import { blockedName } from './namefilter.js';
+import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
+import { nameVerdict } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -34,7 +34,15 @@ export async function call(method, path, body, headers = {}) {
   if (stamp > 0) serverClock.sample(sent, stamp, Date.now());
   else if (date) serverClock.sample(sent, date + 500, Date.now(), 500);
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
+  if (res.status === 403 && data?.error === 'banned' && account.online) location.reload();
   return { status: res.status, ok: res.ok && !!data, data };
+}
+
+/** A socket closed with BAN.kick: the account was banned, so the page reloads into the ban letter (ui/shell.js). */
+export function kicked(code) {
+  if (code !== BAN.kick) return false;
+  location.reload();
+  return true;
 }
 
 let profileTimer = 0, profileBody = null;
@@ -73,11 +81,18 @@ export function saveProfile(look) {
 /**
  * Asks the server for a new name. Resolves { ok, name } or { ok: false, error } with error bad_name, name_blocked,
  * name_cooldown (account.renameAt then says until when) or failed. dry only checks it. Offline the name stays on this device.
+ * A name the filter here refuses still goes to the server as a dry check, which keeps the record of refused names.
+ * Online, a staff look-alike is left to the server, which lets an admin account pick one.
  */
 export async function rename(raw, dry = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
-  if (placeholderName(name) || blockedName(name)) return { ok: false, error: 'name_blocked' };
+  if (placeholderName(name)) return { ok: false, error: 'name_blocked' };
+  const refused = nameVerdict(name);
+  if (refused && !(refused.rule === 'staff' && account.online)) {
+    if (account.online) call('PUT', '/profile', { name, dry: true }).catch(() => null);
+    return { ok: false, error: 'name_blocked' };
+  }
   if (!account.online) return { ok: true, name };
   const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
   if (!r?.ok) {
@@ -87,6 +102,17 @@ export async function rename(raw, dry = false) {
   if (dry) return { ok: true, name: r.data.name };
   named(r.data.account);
   return { ok: true, name: r.data.account.name };
+}
+
+/**
+ * Saves profile header extras ({ bio?, tint?, showcase? }, player/carddata.js). Resolves { ok, card } with the card as
+ * others now see it, or { ok: false, error }: bad_bio, bio_blocked, bio_cooldown, bad_tint, locked, bad_showcase,
+ * not_owned or failed.
+ */
+export async function saveCard(body) {
+  if (!account.online) return { ok: false, error: 'failed' };
+  const r = await call('PUT', '/profile', body).catch(() => null);
+  return r?.ok ? { ok: true, card: r.data.card } : { ok: false, error: r?.data?.error || 'failed' };
 }
 
 addEventListener('pagehide', () => { if (profileTimer) pushProfile(); });
@@ -109,7 +135,7 @@ export async function logout() {
   profileTimer = 0;
   profileBody = null;
   for (const k of ['look', 'profile', 'friendPins']) store.del(k);
-  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false });
+  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, chatOpenAt: 0 });
   return true;
 }
 
@@ -143,10 +169,16 @@ export function connect() {
 async function open() {
   try {
     await consumeLink();
-    const r = await call('POST', '/session');
+    const device = store.get('device', null);
+    const r = await call('POST', '/session', undefined, typeof device === 'string' ? { 'X-Device': device } : {});
+    if (typeof r.data?.device === 'string') store.set('device', r.data.device);
+    if (r.status === 403 && r.data?.error === 'banned') {
+      account.banned = r.data.ban || {};
+      return null;
+    }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
-    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0 });
+    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
     changed();
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {

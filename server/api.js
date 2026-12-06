@@ -1,7 +1,8 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
-import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout } from './session.js';
+import { HttpError, json, readJson, randomToken } from './http.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable } from './session.js';
 import { setName } from './names.js';
+import { setCard, cardOf } from './card.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
@@ -13,34 +14,62 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { postRtc, adminRtc } from './rtcstats.js';
+import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminAutoban, adminAutobanAct } from './autoban.js';
+import { isVpn } from './vpn.js';
+import { adminOffences } from './offences.js';
+import { postFeedback, adminFeedback } from './feedback.js';
+import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
 
-/** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
+/**
+ * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
+ * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
+ * issued without an IP hash (the account's sessions had none) takes this request's.
+ */
 async function session(request, env) {
   let s = await findSession(env, request);
+  const hash = await ipHash(env, request), asn = requestAsn(request), devices = deviceIds(request);
+  if (s?.ban) {
+    await env.DB.prepare('UPDATE bans SET ip_hash = coalesce(ip_hash, ?), device = coalesce(device, ?) WHERE id = ?').bind(ipBlockable(asn) ? hash : null, devices[0] || null, s.banId).run();
+    throw new HttpError(403, 'banned', { ban: s.ban });
+  }
   let accountId = s?.accountId;
-  if (accountId && !(await loadAccount(env, accountId))) s = accountId = null;
-  const created = !accountId;
+  let acct = accountId ? await loadAccount(env, accountId) : null;
+  if (!acct) s = accountId = null;
+  const onDevice = acct?.role === 'admin' ? null : await deviceBan(env, devices);
+  if (onDevice) throw new HttpError(403, 'banned', { ban: banInfo(onDevice) });
+  const created = !accountId, device = devices[0] || randomToken();
   if (created) {
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const banned = ipBlockable(asn) ? await ipBan(env, hash) : null;
+    if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
     if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
     accountId = await createGuest(env);
+    acct = await loadAccount(env, accountId);
   }
-  const cookie = await issueSession(env, accountId, s?.hash ?? null);
-  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
-  return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
+  const vpn = isVpn(request);
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };
+  const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
+  res.headers.append('Set-Cookie', deviceCookie(device));
+  return res;
 }
 
 /**
- * PUT /api/profile: { name?, look?, dry? }. A name goes through setName (filter and cooldown, server/names.js) before
- * the look is touched; { name, dry: true } only checks it and answers { name }. The look's fit keeps only pieces the
- * closet holds, with the closet's wear and seed.
+ * PUT /api/profile: { name?, look?, bio?, tint?, showcase?, dry? }. A name goes through setName (filter and cooldown,
+ * server/names.js) before the look is touched; { name, dry: true } only checks it and answers { name }. The look's fit
+ * keeps only pieces the closet holds, with the closet's wear and seed. bio, tint and showcase go through setCard
+ * (server/card.js), and the answer then carries the profile's { card } as others see it.
  */
 async function profile(request, env) {
   const { accountId } = await requireSession(env, request);
   const body = await readJson(request);
-  if (!('name' in body) && !('look' in body)) throw new HttpError(400, 'nothing_to_update');
+  const card = 'bio' in body || 'tint' in body || 'showcase' in body;
+  if (!('name' in body) && !('look' in body) && !card) throw new HttpError(400, 'nothing_to_update');
   if (body.dry === true) return json({ name: await setName(env, accountId, body.name, false) });
   if ('name' in body) await setName(env, accountId, body.name);
+  if (card) await setCard(env, accountId, body);
   const sets = [], args = [];
   if ('look' in body) {
     const look = cleanLook(body.look);
@@ -53,7 +82,7 @@ async function profile(request, env) {
     args.push(JSON.stringify(look));
   }
   if (sets.length) await env.DB.prepare('UPDATE accounts SET ' + sets.join(', ') + ', updated_at = ? WHERE id = ?').bind(...args, Date.now(), accountId).run();
-  return json({ account: await loadAccount(env, accountId) });
+  return json({ account: await loadAccount(env, accountId), ...(card ? { card: await cardOf(env, accountId) } : {}) });
 }
 
 const ROUTES = {
@@ -90,9 +119,29 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'POST /api/rtc': postRtc,
+  'GET /api/admin/rtc': adminRtc,
+  'GET /api/admin/bans': adminBans,
+  'POST /api/admin/bans': adminBan,
+  'GET /api/admin/players': adminPlayers,
+  'GET /api/admin/reports': adminReports,
+  'GET /api/admin/autoban': adminAutoban,
+  'POST /api/admin/autoban': adminAutobanAct,
+  'GET /api/admin/offences': adminOffences,
+  'GET /api/admin/queue': adminQueue,
+  'POST /api/admin/queue': adminQueueAct,
+  'GET /api/admin/audit': adminAudit,
+  'POST /api/admin/role': adminRole,
+  'POST /api/feedback': postFeedback,
+  'GET /api/admin/feedback': adminFeedback,
 };
 
-export async function handleApi(request, env) {
+/**
+ * Runs the route for a request. With the Worker's ctx, routes see an env whose defer(promise) hands work that must not
+ * hold up the answer (Discord alerts, server/alerts.js) to ctx.waitUntil.
+ */
+export async function handleApi(request, env, ctx) {
+  if (ctx?.waitUntil) env = Object.create(env, { defer: { value: (p) => ctx.waitUntil(p) } });
   const { pathname } = new URL(request.url);
   const path = pathname.replace(/\/+$/, '');
   const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path);

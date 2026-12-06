@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
+import { PRESENCE, BAN, SFU, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
+import { SfuLinks, sfuMode } from './sfu.js';
 
 const CONNS_MAX = 5000;
 const TABS_MAX = 6;
@@ -8,12 +9,22 @@ const BOUND = 1e5;
 const BURST = 20;
 const RATE = 5;
 const TOLD = new Set(['ok', 'no']);
+const ENDS = new Set(['no', 'busy', 'end']);
+const RING_KEEP = 60000;
+const SFU_OP = '["s",';
+const tabId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 // Who is online, for friends only. Every tab holds one WebSocket here (hibernation API) whatever region it plays
 // in, reports where it is about once a second, and hears where its friends are at most once a second. The Worker
 // calls changed() when a friendship changes and deliver() when a message arrives; call signals pass only between
 // friends. There is one instance (named 'global'); positions are a few bytes a second per player. Coin flip duels
 // between friends run here too (server/duel.js).
+//
+// A friend call on the calls' SFU (server/sfu.js): a ring with sfu: 1 is noted for the ringing tab, and an ok with
+// sfu: 1 from a callee tab makes the call between those two tabs. Each then sends ['s', id, ...] (the SFU messages)
+// and hears ['s', id, m]; Presence pulls each side's line into the other's session, and the call ends with an end, no
+// or busy signal from either side or when either tab closes. Rings and calls are stored (by each socket's tab id), so
+// they survive the object hibernating.
 export class Presence extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -22,23 +33,29 @@ export class Presence extends DurableObject {
     this.timer = null;
     this.conns = 0;
     this.duels = new Duels(this);
+    this.rings = new Map();
+    this.calls = new Map();
+    this.tabs = new Map();
+    this.sfu = sfuMode(env) ? new SfuLinks(env, { send: (ep, m) => this.text(ep.owner.ws, ['s', ep.owner.k.id, m]), group: (ep) => [ep.owner.k.a.ep, ep.owner.k.b.ep], tag: (ep) => ep.owner.code, keep: (ep) => this.keepCall(ep.owner.k) }) : null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.account) this.attach(ws, a);
     }
+    if (this.sfu) ctx.blockConcurrencyWhile(() => this.wake());
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   async fetch(request) {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-    const id = request.headers.get('X-Account'), code = request.headers.get('X-Code');
+    const id = request.headers.get('X-Account'), code = request.headers.get('X-Code'), mute = Number(request.headers.get('X-Mute')) || 0;
     if (!id || !code) return new Response('no account', { status: 400 });
     if (this.conns >= CONNS_MAX || (this.accts.get(id)?.conns.size ?? 0) >= TABS_MAX) return new Response('full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    const att = { account: id, code };
+    const att = { account: id, code, mute, tab: tabId() };
     server.serializeAttachment(att);
     const a = this.attach(server, att);
+    a.mute = mute;
     await this.load(a);
     this.snapshot(a, server);
     if (a.conns.size === 1) this.touch(a);
@@ -48,12 +65,13 @@ export class Presence extends DurableObject {
   attach(ws, att) {
     let a = this.accts.get(att.account);
     if (!a) {
-      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [] };
+      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [], mute: att.mute || 0 };
       this.accts.set(a.id, a);
     }
     a.conns.add(ws);
     this.conns++;
-    this.byWs.set(ws, { a, tokens: BURST, filled: Date.now() });
+    if (att.tab) this.tabs.set(att.tab, ws);
+    this.byWs.set(ws, { a, tab: att.tab || '', tokens: BURST, filled: Date.now() });
     return a;
   }
 
@@ -118,7 +136,7 @@ export class Presence extends DurableObject {
 
   async webSocketMessage(ws, data) {
     const c = this.byWs.get(ws);
-    if (!c || typeof data !== 'string' || data.length > PRESENCE.signalMax) return;
+    if (!c || typeof data !== 'string' || (data.length > PRESENCE.signalMax && (data.length > SFU.sdpMax + 256 || !data.startsWith(SFU_OP)))) return;
     const now = Date.now();
     c.tokens = Math.min(BURST, c.tokens + ((now - c.filled) / 1000) * RATE);
     c.filled = now;
@@ -142,14 +160,20 @@ export class Presence extends DurableObject {
       const code = cleanCode(m[1]);
       const signal = m[2];
       if (!code || !signal || typeof signal !== 'object' || Array.isArray(signal)) return;
+      if (muted(a, now)) return;
       for (const [id, fc] of a.friends || []) {
         if (fc !== code) continue;
         const f = this.accts.get(id);
-        if (!f?.conns.size || !f.friends?.has(a.id)) return;
+        if (!f?.conns.size || !f.friends?.has(a.id) || muted(f, now)) return;
         this.all(f, ['c', a.code, signal]);
         if (TOLD.has(signal.t)) this.all(a, ['c', code, { t: 'taken', id: signal.id }], ws);
+        if (this.sfu) this.sfuSignal(ws, a, f, signal);
         return;
       }
+    } else if (m[0] === 's') {
+      const k = this.calls.get(m[1]);
+      const side = k && (k.a.ws === ws ? k.a : k.b.ws === ws ? k.b : null);
+      if (side) this.sfu.message(side.ep, m.slice(2));
     } else if (m[0] === 'd') {
       if (!a.friends) await this.load(a);
       await this.duels.message(a, m);
@@ -160,8 +184,81 @@ export class Presence extends DurableObject {
     return this.duels.alarm();
   }
 
+  /** Brings back the stored rings and calls whose tabs are still connected, after hibernation. */
+  async wake() {
+    const now = Date.now();
+    for (const [key, r] of await this.ctx.storage.list({ prefix: 'ring:' })) {
+      const ws = this.tabs.get(r.tab);
+      if (ws && now - r.at < RING_KEEP) this.rings.set(key.slice(5), { ...r, ws });
+      else this.ctx.storage.delete(key).catch(() => {});
+    }
+    for (const [key, s] of await this.ctx.storage.list({ prefix: 'call:' })) {
+      const wa = this.tabs.get(s.a.tab), wb = this.tabs.get(s.b.tab);
+      if (!wa || !wb) {
+        this.ctx.storage.delete(key).catch(() => {});
+        continue;
+      }
+      const k = { id: s.id };
+      k.a = { k, ws: wa, tab: s.a.tab, code: s.a.code };
+      k.b = { k, ws: wb, tab: s.b.tab, code: s.b.code };
+      k.a.ep = this.sfu.open(k.a, s.a.snap);
+      k.b.ep = this.sfu.open(k.b, s.b.snap);
+      this.calls.set(k.id, k);
+    }
+  }
+
+  keepCall(k) {
+    if (this.calls.get(k.id) !== k) return;
+    const side = (x) => ({ tab: x.tab, code: x.code, snap: this.sfu.snap(x.ep) });
+    this.ctx.storage.put('call:' + k.id, { id: k.id, a: side(k.a), b: side(k.b) }).catch((err) => console.error('presence call', err));
+  }
+
+  /** Notes a ring on the SFU, makes the call when its callee answers ok on the SFU, and ends it on end, no or busy. */
+  sfuSignal(ws, a, f, s) {
+    const id = s.id;
+    if (typeof id !== 'string' || !/^[\w-]{1,32}$/.test(id)) return;
+    const now = Date.now();
+    for (const [rid, r] of this.rings) if (now - r.at > RING_KEEP) this.unring(rid);
+    if (s.t === 'ring' && s.sfu === 1 && !this.calls.has(id)) {
+      const tab = this.byWs.get(ws)?.tab;
+      if (!tab) return;
+      const r = { tab, from: a.id, code: a.code, to: f.id, at: now };
+      this.rings.set(id, { ...r, ws });
+      this.ctx.storage.put('ring:' + id, r).catch(() => {});
+    } else if (s.t === 'ok' && s.sfu === 1) {
+      const r = this.rings.get(id), tab = this.byWs.get(ws)?.tab;
+      if (!r || !tab || r.from !== f.id || r.to !== a.id || !f.conns.has(r.ws)) return;
+      this.unring(id);
+      const k = { id };
+      k.a = { k, ws: r.ws, tab: r.tab, code: r.code };
+      k.b = { k, ws, tab, code: a.code };
+      k.a.ep = this.sfu.open(k.a);
+      k.b.ep = this.sfu.open(k.b);
+      this.calls.set(id, k);
+      this.keepCall(k);
+    } else if (ENDS.has(s.t)) {
+      this.unring(id);
+      const k = this.calls.get(id);
+      if (k && [k.a.ws, k.b.ws].some((w) => a.conns.has(w))) this.hangUp(k);
+    }
+  }
+
+  unring(id) {
+    if (this.rings.delete(id)) this.ctx.storage.delete('ring:' + id).catch(() => {});
+  }
+
+  hangUp(k) {
+    this.calls.delete(k.id);
+    this.sfu.close(k.a.ep);
+    this.sfu.close(k.b.ep);
+    this.ctx.storage.delete('call:' + k.id).catch(() => {});
+  }
+
   drop(ws) {
+    for (const k of [...this.calls.values()]) if (k.a.ws === ws || k.b.ws === ws) this.hangUp(k);
+    for (const [rid, r] of this.rings) if (r.ws === ws) this.unring(rid);
     const c = this.byWs.get(ws);
+    if (c?.tab && this.tabs.get(c.tab) === ws) this.tabs.delete(c.tab);
     if (!c || !c.a.conns.delete(ws)) return;
     this.conns--;
     const a = c.a;
@@ -203,6 +300,63 @@ export class Presence extends DurableObject {
     if (a?.conns.size) this.all(a, ['m', message]);
   }
 
+  /**
+   * RPC from the Worker (server/bans.js): closes a banned account's tabs with BAN.kick and answers the room it was last
+   * in and every room any player is in now, so the ban can reach them all.
+   */
+  ban(id) {
+    const a = this.accts.get(id);
+    const seen = this.where(id);
+    for (const ws of [...(a?.conns || [])]) {
+      try { ws.close(BAN.kick, 'banned'); } catch {}
+      this.drop(ws);
+    }
+    return seen;
+  }
+
+  /**
+   * RPC from the Worker (server/bans.js): mutes (until ms, -1 permanent) or unmutes (0) the account's friend calls, and
+   * on a mute ends any call it is on at both ends ({ t: 'end', id: '*' }). Answers where(id).
+   */
+  mute(id, until) {
+    const a = this.accts.get(id);
+    if (a) {
+      a.mute = until;
+      for (const ws of a.conns) try { ws.serializeAttachment({ ...ws.deserializeAttachment(), mute: until }); } catch {}
+      if (until && a.friends) {
+        for (const [fid, code] of a.friends) {
+          const f = this.accts.get(fid);
+          if (!f?.conns.size) continue;
+          this.all(f, ['c', a.code, { t: 'end', id: '*' }]);
+          this.all(a, ['c', code, { t: 'end', id: '*' }]);
+        }
+      }
+      if (until && this.sfu) for (const k of [...this.calls.values()]) if ([k.a.ws, k.b.ws].some((w) => a.conns.has(w))) this.hangUp(k);
+    }
+    return this.where(id);
+  }
+
+  /** RPC from the Worker (server/bans.js): the room the account was last in and every room any player is in now. */
+  where(id) {
+    const room = this.accts.get(id)?.room ?? null;
+    const rooms = new Set();
+    for (const o of this.accts.values()) if (o.room) rooms.add(o.room);
+    return { room, rooms: [...rooms] };
+  }
+
+  /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */
+  near(a, b, r) {
+    const x = this.accts.get(a), y = this.accts.get(b);
+    if (!x?.conns.size || !y?.conns.size || !x.room || x.room !== y.room || x.room.startsWith('realm:')) return false;
+    return (x.x - y.x) ** 2 + (x.z - y.z) ** 2 <= r * r;
+  }
+
+  /** RPC from the Worker (server/autoban.js): a moderation notice for this account's tabs alone, ['!', notice]. */
+  tell(id, notice) {
+    const a = this.accts.get(id);
+    if (a?.conns.size) this.all(a, ['!', notice]);
+  }
+
   /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
   transfers(ids) {
     for (const id of ids) {
@@ -211,3 +365,6 @@ export class Presence extends DurableObject {
     }
   }
 }
+
+/** Whether account a is muted (server/bans.js) at now. */
+const muted = (a, now) => a.mute === -1 || a.mute > now;

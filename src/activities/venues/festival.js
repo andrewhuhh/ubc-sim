@@ -3,7 +3,7 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { POST } from '../../world/colliders.js';
 import { frame, merge, post, block, solid, canvasTex } from '../kit/clubkit.js';
 import { mapIcon } from '../../ui/maptiles.js';
-import { Cast, castLook } from '../../npc/cast.js';
+import { Cast, castLook, beachLook } from '../../npc/cast.js';
 import { hourNow, sunsetHour } from '../kit/venuekit.js';
 import { onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -32,8 +32,23 @@ const STALLS = [
   { x: -8.5, d: 4.6, sign: 'BUBBLE TEA', sub: 'taro · brown sugar', roof: ['#6b4fa0', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Jun', 23, '#6b4fa0', '#1d2430', ['Brown sugar milk tea, extra pearls?', 'Market night on the sand. Best sunset on campus.']] },
 ];
 const POLES = [-22, -13, -4, 5, 14, 23];
+/** The market's one stroller loops the sand on the sea side of the stalls and the light poles, clear of every counter. */
+const WALK = [[-22, 9.5], [12, 9.5], [12, 12], [-22, 12]];
+/** Sunbathers on the open sand between the market and the water (x along the market, d towards the sea, h from facing the sea): [x, d, h, act, name, seed, top, bottom, lines, towel]. Wreck Beach is clothing-optional; Ray and Lin keep their underwear on. */
+const BEACH = [
+  [-18, 20, 0, 'lie', 'Jade', 71, '#1f8a8a', '#1f8a8a', ['Wake me up for the sunset.', 'I came for one swim. That was three hours ago.'], '#e86a33'],
+  [-15.5, 21.5, 0.4, 'sit', 'Marco', 72, null, '#c8102e', ['Water is cold. Like, really cold. Go in anyway.', 'Somebody always brings a guitar down here. Not tonight, thankfully.'], '#f2a900'],
+  [-6, 24, -0.2, 'lie', 'Aiyana', 73, '#e86a5a', '#e86a5a', ['Best sunset on campus, and it is not close.'], '#0055b7'],
+  [-3, 19.5, -0.3, 'sit', 'Ben', 74, null, '#26304a', ['Five hundred steps down. I am not thinking about the way back up.', 'Watching the freighters line up out there.'], '#2e7d4f'],
+  [6.5, 22, 0.1, 'stretch', 'Lou', 75, null, '#f2a900', ['Beach yoga. Mostly just the lying down part.'], '#d4587b'],
+  [10, 25.5, 0.3, 'sit', 'Hana', 76, '#6b4fa0', '#6b4fa0', ['The tide comes right up to the logs at high water.', 'Night market after this. Donuts first.'], '#fbf7ee'],
+  [15, 21, 0, 'lie', 'Felix', 77, null, '#2e7d4f', ['Clouds look like poker chips from down here.'], '#6b4fa0'],
+  [-24, 25.5, 0.2, 'lie', 'Ray', 78, null, '#f1ece2', ['Clothing optional. I opted for a little.', 'Sunscreen everywhere. Trust me on that one.'], '#9fb8d6'],
+  [-22.5, 28, -0.4, 'sit', 'Lin', 79, '#2b2b30', '#2b2b30', ['First time at Wreck. Easing into it.', 'Nobody looks twice down here. That is the nice part.'], '#c8102e'],
+];
+/** How high a sitter's hips rest above the sand so the folded leg stays above the towel. */
+const SAND_SEAT = 0.12;
 const DETAIL_R = 70, FOCUS_TIME = 0.8, WANDER = 0.9;
-const NOBODY = new Set();
 const BULBS = ['#ffd58a', '#ffd58a', '#ffe7b0', '#ff9b6b', '#8fd0ff', '#ffd58a', '#b7ff9b'];
 
 export class Festival {
@@ -50,7 +65,7 @@ export class Festival {
     this.bulbMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.wireMat = new THREE.LineBasicMaterial({ color: '#2a2d33' });
     this.materials = [this.propMat, this.bulbMat, cardMaterial(null)];
-    this.cast = new Cast(ctx, 24);
+    this.cast = new Cast(ctx, 32);
     this.materials.push(...this.cast.materials);
     this.props = new THREE.Group();
     this.scene.add(this.props);
@@ -69,6 +84,7 @@ export class Festival {
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
     this.booths.push(this.pavilion(), this.liarsTable());
     this.dressing();
+    this.towels();
     this.mesh = new THREE.Mesh(merge(this.parts), this.propMat);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.scene.add(this.mesh);
@@ -225,6 +241,7 @@ export class Festival {
       parts.push([new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(st.x, y0 + 0.47, st.z), '#c8102e'], [new THREE.CylinderGeometry(0.035, 0.05, 0.47, 6).translate(st.x, y0 + 0.235, st.z), '#2a2d33']);
       return { a };
     });
+    b.places = b.seats.map(({ a }) => this.stool(f, y0, a, 1.85, 0.5));
     const dp = f.pt(0, -1.7);
     b.npc = this.cast.add({ name: 'Lena · poker dealer', x: dp.x, z: dp.z, heading: f.h, look: castLook(5, '#1f1f24', '#1d2024'), lines: ['Texas Hold\'em, blinds a quarter and fifty cents.', 'Sit down, buy in, and I will deal you in next hand.', 'No phones at the table. Okay, phones at the table.'] });
     return b;
@@ -260,6 +277,7 @@ export class Festival {
       parts.push([new THREE.CylinderGeometry(0.2, 0.18, 0.08, 12).translate(st.x, y0 + 0.47, st.z), wood], [new THREE.CylinderGeometry(0.05, 0.07, 0.47, 6).translate(st.x, y0 + 0.235, st.z), dark]);
       return { a };
     });
+    b.places = b.seats.map(({ a }) => this.stool(f, y0, a, 1.75, 0.51));
     const hp = f.pt(-2.6, 0.6);
     b.npc = this.cast.add({ name: "Kai · liar's dice", x: hp.x, z: hp.z, heading: f.h + Math.PI / 2, look: castLook(33, '#2e7d4f', '#26304a'), lines: ['Five dice each, ones are wild.', 'Everyone lies. The trick is when.', 'Last one with dice takes the pot.'] });
     return b;
@@ -331,22 +349,24 @@ export class Festival {
   crowd() {
     const { f, cast } = this;
     const at = (x, d, h, o) => { const p = f.pt(x, d); return cast.add({ x: p.x, z: p.z, heading: f.h + h, ...o }); };
-    at(-15.4, -0.9, Math.PI, { name: 'Dani', act: 'cheer', look: castLook(41, '#0055b7', '#26304a'), lines: ['Come on, dealer bust!', 'I am up two dollars. Retiring a legend.'] });
-    at(-6.2, -0.7, Math.PI, { name: 'Omar', act: 'stand', look: castLook(42, '#2e7d4f', '#3a3a40'), lines: ['Seventeen. It is always seventeen.', 'Red has come up four times. Black is due. That is not how it works, I know.'] });
-    at(-7.8, -1.0, Math.PI, { name: 'Grace', act: 'cheer', look: castLook(43, '#f2a900', '#1d2430'), lines: ['Zero again?!', 'The wheel is so pretty under the lights.'] });
-    at(2.9, -0.8, Math.PI, { name: 'Lucas', act: 'stand', look: castLook(44, '#9fb8d6', '#26304a'), lines: ['Fours. I only bet fours.', 'Chuck-a-luck is older than the university, apparently.'] });
-    at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights down at Wreck are the best part of term.'] });
-    at(-9, 2.7, 0, { name: 'Ethan', act: 'cheer', look: castLook(46, '#6b4fa0', '#3a3a40'), lines: ['Taro or brown sugar? Both. The answer is both.'] });
-    at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Lena deals a fast game.'] });
+    at(-21.5, -3, Math.PI / 2, { name: 'Grace', act: 'cheer', look: castLook(43, '#f2a900', '#1d2430'), lines: ['The wheel is so pretty under the lights.', 'Market nights down at Wreck are the best part of term.'] });
+    at(8.5, 5.8, 2.31, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Lena deals a fast game.'] });
     this.walkers = [
-      ['Sam', '#3d4f63', ['Heading to the poker table later.', 'I do one lap before I sit down to play. Sometimes three.', 'I can tell where the dice booth is with my eyes closed.']],
-      ['Noor', '#c8102e', ['Have you tried the bubble tea?', 'I always look at every food stand and then order the exact same thing.', 'Can you smell the donuts from here too?']],
       ['Theo', '#f1ece2', ['See how the bulbs line up from this end? I want that photo.', 'One more lap. Somebody blinked in the last shot.', 'Those little patches of light on the sand look like coins.']],
     ].map(([name, shirt, lines], k) => ({ n: at(0, 0, 0, { name, act: 'walk', speed: 1.2, look: castLook(50 + k, shirt, '#26304a'), lines }), u: k / 3 }));
+    for (const [x, d, h, act, name, seed, top, bottom, lines] of BEACH) at(x, d, h, { name, act, seat: SAND_SEAT, look: beachLook(seed, top, bottom), lines });
+  }
+
+  /** Beach towels under the sunbathers: a lying body stretches back from its feet, a sitter's legs reach forward. */
+  towels() {
+    for (const [x, d, h, act, , , , , , towel] of BEACH) {
+      const H = this.f.h + h, back = act === 'lie' ? -0.85 : 0.15, p = this.f.pt(x + Math.sin(h) * back, d + Math.cos(h) * back);
+      this.parts.push([new THREE.BoxGeometry(0.9, 0.025, 1.9).rotateY(H).translate(p.x, p.y, p.z), towel]);
+    }
   }
 
   walk(dt) {
-    const pts = [[-22, 0.4], [9, 0.4], [9, 2.4], [-22, 2.4]], per = 66;
+    const pts = WALK, per = WALK.reduce((a, p, j) => a + Math.hypot(WALK[(j + 1) % 4][0] - p[0], WALK[(j + 1) % 4][1] - p[1]), 0);
     for (const w of this.walkers) {
       w.u = (w.u + (dt * 1.2) / per) % 1;
       let s = w.u * per, i = 0;
@@ -432,8 +452,32 @@ export class Festival {
     return this.view.k > 0 ? this.view : null;
   }
 
-  get company() {
-    return this.active?.game.company?.() || NOBODY;
+  /** At a table: its rail open, or holding a seat at a booth the player is still beside. Other players' avatars hide meanwhile. */
+  get playing() {
+    return !!this.active || this.booths.some((b) => b.game.seat >= 0 && this.dist(b) < 5);
+  }
+
+  /** A stool's place: sitting on it facing the table's centre, and the point behind it to stand up to. */
+  stool(f, y0, a, r, top) {
+    const st = f.pt(Math.sin(a) * r, Math.cos(a) * r), rise = f.pt(Math.sin(a) * (r + 0.65), Math.cos(a) * (r + 0.65));
+    return { x: st.x, z: st.z, h: Math.atan2(f.o.x - st.x, f.o.z - st.z), y: y0 + top, ground: y0, rise: { x: rise.x, z: rise.z }, stool: true };
+  }
+
+  /** While the rail is open, puts the player at the place of the seat the server gave them (a stool, or a spot at the counter), so every client sees each player at their own seat; stands them up when the rail closes or the seat goes. */
+  perch() {
+    const seats = this.ctx.seats, b = this.active, i = b?.game.seat ?? -1, place = i >= 0 ? b.places?.[i] : null, key = place ? b.id + ':' + i : '';
+    if (seats?.seat?.table && seats.seat.table !== key) seats.stand();
+    if (key === this.perched) return;
+    this.perched = key;
+    if (!place) return;
+    const P = this.ctx.player;
+    if (place.stool) seats?.sit({ ...place, table: key });
+    else {
+      P.pos.set(place.x, place.ground, place.z);
+      P.vel.set(0, 0, 0);
+      P.heading = place.h;
+    }
+    this.seatAt.copy(P.pos);
   }
 
   frameTable(b) {
@@ -525,6 +569,7 @@ export class Festival {
     for (const b of this.booths) b.game.tick(dt);
     const near = this.near < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
     if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.seats ? 5 : 4.5))) this.close();
+    this.perch();
     const v = this.view;
     if (this.active) this.frameTable(this.active);
     v.k = Math.max(0, Math.min(1, v.k + (this.active ? dt : -dt) / FOCUS_TIME));

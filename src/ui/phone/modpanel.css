@@ -1,0 +1,15 @@
+.mp { display: flex; flex-direction: column; gap: var(--ui-gap-sm); padding-top: var(--ui-inset-sm); }
+.mp-tabs { position: sticky; top: 0; z-index: 1; }
+.mp-list { padding: 0 var(--ui-inset-sm); }
+.mp-item { gap: var(--ui-gap-xs); }
+.mp-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap-sm); }
+.mp-who, .mp-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mp-text b, .mp-who b { font-weight: var(--ui-w-bold); color: var(--ph-ink); }
+.mp-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-code { color: var(--ph-ink-2); font-size: var(--ui-t-xs); font-variant-numeric: tabular-nums; }
+.mp-lines { margin: 0; padding: var(--ui-inset-xs) var(--ui-inset-sm); list-style: none; border-left: var(--ui-bw-strong) solid var(--ui-gold-soft); color: var(--ph-ink); font-size: var(--ui-t-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+.mp-acts { display: flex; flex-wrap: wrap; flex: none; gap: var(--ui-gap-xs); }
+.mp-item.stack .mp-acts { flex: auto; }
+.mp-pager { display: flex; align-items: center; justify-content: center; gap: var(--ui-gap); padding: var(--ui-inset-xs) 0 var(--ui-inset); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.mp-why { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
+.mp-notes { font-style: italic; }

@@ -29,12 +29,17 @@ export const gameHour = () => gameNow().hour;
 export const keyChip = (id, label) => '<span class="vk-key" data-touch="' + K.code(id) + '" data-label="' + esc(label) + '">' + K.hint(id) + '<i>' + esc(label) + '</i></span>';
 
 export class Site {
-  constructor(ctx, match, f) {
+  /** origin [s, t, turn]: the venue's own frame inside the interior's, so a venue laid out in one place can sit in another. */
+  constructor(ctx, match, f, origin = null) {
     const it = ctx.interiors.find(match);
     this.ctx = ctx;
     this.it = it;
     this.f = f;
     this.o = it.frame;
+    if (origin) {
+      const [x, z] = at(it.frame, origin[0], origin[1]);
+      this.o = { ...it.frame, x, z, a: it.frame.a + origin[2] };
+    }
     this.ux = Math.cos(this.o.a);
     this.uz = Math.sin(this.o.a);
     this.y = it.y + (it.levels[f] ?? 0);

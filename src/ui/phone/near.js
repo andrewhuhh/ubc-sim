@@ -1,18 +1,20 @@
-// The Near me app (Tab): friends online, strangers in view (nearest first) and everyone else in your room from the
+// The Nearby app (Tab): friends online, strangers in view (nearest first) and everyone else in your room from the
 // region's player list (net/everyone.js), which the phone asks for as it comes out so it is usually here already.
-// Until it is, the summary's names and a few placeholder rows stand in. A row opens the player's profile.
+// Until it is, the summary's names and a few placeholder rows stand in. A row opens the player's profile; your own
+// row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
-import { RT } from '../../net/protocol.js';
-import { BUSY, status } from './people.js';
+import { RT, STAFF } from '../../net/protocol.js';
+import { BUSY, status, requestedBtn, confirmCancel, selfRow } from './people.js';
+import { account } from '../../net/account.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 const SKELETONS = 6;
 
-export function nearApp({ mp, social, list, people, profile, message, toast }) {
+export function nearApp({ mp, social, list, people, profile, message, toast, me }) {
   let el = null, timer = 0, html = '';
   const draw = () => {
     const net = mp.net;
@@ -32,10 +34,10 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
     const row = (p) => {
       const rel = social.relation(p.code), open = p.code && social.ready;
       const acts = !open ? '' :
-        (rel === 'friend' ? '' : rel === 'outgoing' ? btn('add', p.code, 'Requested', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
+        (rel === 'friend' ? '' : rel === 'outgoing' ? requestedBtn(p.code, ' sm', ' data-code="' + esc(p.code) + '"') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && STAFF.badge[account.roles.get(p.code)] ? ' <span class="ui-badge gold">' + STAFF.badge[account.roles.get(p.code)] + '</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const group = (title, rows, extra = '', n = rows.length) => (rows.length || extra ? '<h3 class="ui-h">' + title + ' · ' + n + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + extra + '</ul>' : '');
     const sum = list.summary, others = Math.max(sum?.n ?? 0, (net.population || 0) - 1);
@@ -43,8 +45,8 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
     const missing = list.live && !list.fresh ? Math.max(0, others - known) : 0;
     const names = (sum?.names || []).filter((n) => !all.some((p) => p.name === n));
     const skeleton = Array.from({ length: Math.min(missing, SKELETONS) }, (_, i) => '<li class="ui-row nm-skel" aria-hidden="true"><i class="face"></i><span class="fr-name">' + (names[i] ? '<b>' + esc(names[i]) + '</b>' : '<b><i></i></b>') + '<small><i></i></small></span></li>').join('');
-    const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
-      (all.length || skeleton ? group('Friends online', friends) + group('Nearby', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
+    const next = selfRow(me()) + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
+      (all.length || skeleton ? group('Friends online', friends) + group('Within ' + RT.view + ' m', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
         '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
     el.innerHTML = html = next;
@@ -53,20 +55,20 @@ export function nearApp({ mp, social, list, people, profile, message, toast }) {
   const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
   return {
     id: 'near',
-    name: 'Near me',
+    name: 'Nearby',
     icon: ICONS.near,
-    color: '#ff9f0a',
     render(root) {
       el = root;
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const code = b.dataset.code, act = b.dataset.act;
-        if (act === 'profile') return profile(code, { id: 'near', name: 'Near me' });
+        if (act === 'profile') return profile(code || null, { id: 'near', name: 'Nearby' });
         if (act === 'message') return message(code);
+        if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         b.disabled = true;
-        const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
-        if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
+        const err = await social.act(act === 'accept' || act === 'cancel' ? act : 'add', code);
+        if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : act === 'cancel' ? "Couldn't cancel the request" : "Couldn't send the request", 1800);
         redraw();
       });
       social.listen('friends', redraw);

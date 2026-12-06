@@ -1,0 +1,9 @@
+/* The report picker (src/ui/phone/reportpick.js). */
+.rp { display: flex; flex-direction: column; gap: var(--ui-gap-sm); }
+.rp-reasons { display: flex; flex-wrap: wrap; gap: var(--ui-gap-xs); }
+.rp-reasons .ui-btn { min-height: var(--ui-hit); border-color: var(--ui-line-soft); }
+.rp-reasons .ui-btn.on { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
+.rp-note { min-height: var(--ui-hit); }
+.rp-hint { color: var(--ui-red); font-size: var(--ui-t-xs); }
+.rp-hint:empty { display: none; }
+.rp-dialog .ui-dialog-head { padding-right: calc(var(--ui-pad) + var(--ui-x-size)); }

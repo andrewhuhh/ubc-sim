@@ -3,6 +3,7 @@ import { heightAt, baseOf } from '../world/terrain.js';
 import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
+import { soft } from '../world/drawn.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
@@ -30,15 +31,23 @@ import { prepareForestry, addForestry } from './forestry.js';
 export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
+import { prepareIkb, addIkb } from './ikb.js';
+import { prepareChan, addChan } from './chan.js';
 import { addNestPlaza } from './nestplaza.js';
+import { prepareUbcSign, addUbcSign } from './ubcsign.js';
+import { prepareSopron, addSopron } from './sopron.js';
+import { prepareTimeMachine, addTimeMachine } from './timemachine.js';
+import { prepareLookout, addLookout } from './lookout.js';
+import { addPoolCoping } from './poolcoping.js';
+import { prepareRoseGarden, addRoseGarden } from './rosegarden.js';
+import { deckAt } from '../interiors/places/rosegarden/plan.js';
 
-export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
+export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
 export const CLOCK = [-666.5, -757.4];
+const CLOCK_H = KINDS.clock.h;
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
-const LIBRARY_STONE = '#dfe0de';
-const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
 const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BOX_H = 14.5, ROOF_D = 4, ROOF_Y = 18.2;
 
@@ -74,6 +83,11 @@ addLandmarks.prepare = (data) => {
     return b;
   };
   plan = {};
+  prepareUbcSign(data);
+  prepareSopron(data);
+  prepareTimeMachine(data);
+  prepareLookout(data);
+  prepareRoseGarden(data);
 
   const towers = data.buildings.filter((b) => {
     const [x, z] = mean(b.p);
@@ -81,12 +95,12 @@ addLandmarks.prepare = (data) => {
   });
   if (towers.length) {
     const y = Math.min(...towers.map(baseOf));
-    for (const b of towers) Object.assign(b, { H: 32.5, m: 0, skip: true, y });
-    Object.assign(towers[0], { n: 'Ladner Clock Tower', lh: 34 });
+    for (const b of towers) Object.assign(b, { H: CLOCK_H - 0.2, m: 0, skip: true, y });
+    Object.assign(towers[0], { n: 'Ladner Clock Tower', lh: CLOCK_H + 1.3 });
     plan.clock = { ...obb(towers[0].p), y };
   } else {
     plan.clock = { x: CLOCK[0], z: CLOCK[1], a: -0.44, L: 4.6, W: 4.6 };
-    plan.clock.y = baseOf(add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), 32.5, { n: 'Ladner Clock Tower', lh: 34, skip: true }));
+    plan.clock.y = baseOf(add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), CLOCK_H - 0.2, { n: 'Ladner Clock Tower', lh: CLOCK_H + 1.3, skip: true }));
   }
 
   const koerner = byName('Walter C. Koerner Library');
@@ -104,17 +118,7 @@ addLandmarks.prepare = (data) => {
     plan.koerner = o;
   }
 
-  const ikb = byName('Irving K. Barber Learning Centre');
-  if (ikb) {
-    const o = facing(obb(ikb.p), CLOCK);
-    const y = baseOf(ikb);
-    const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
-    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
-    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
-    Object.assign(ikb, { lh: 26, finned: true });
-    plan.ikb = { o: { ...o, y }, front, p: ikb.p, H: ikb.H };
-  }
+  plan.ikb = prepareIkb(data, add, CLOCK);
 
   const iona = byName('Vancouver School of Economics');
   if (iona) {
@@ -150,13 +154,7 @@ addLandmarks.prepare = (data) => {
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
 
-  const chan = byName('Chan Centre for the Performing Arts');
-  if (chan) {
-    Object.assign(chan, { H: 9, st: 'modern', lh: CHAN_HALL.h + 2 });
-    const y = baseOf(chan);
-    add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true, y });
-    plan.chan = { ...CHAN_HALL, y, lobby: chan.p };
-  }
+  plan.chan = prepareChan(data, add);
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
@@ -189,6 +187,7 @@ addLandmarks.prepare = (data) => {
   if (rose) {
     plan.rose = obb(rose.p);
     plan.rose.y = heightAt(plan.rose.x, plan.rose.z);
+    plan.rose.p = rose.p;
   }
 
   prepareNitobe(data);
@@ -441,7 +440,7 @@ export function addLandmarks({ data, group, paint }) {
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
     wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
-    hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
+    hedge: soft(M('#466f37', { roughness: 0.95, flatShading: true })),
     soil: M('#5b4636', { roughness: 1 }),
     paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
@@ -473,23 +472,23 @@ export function addLandmarks({ data, group, paint }) {
     const o = plan.clock;
     const F = frameM(o);
     const D = merge(mats.darkConcrete), K = merge(mats.black);
-    D.add(box(4.6, 29.6, 4.6), F.clone().multiply(T(0, 14.8, 0)));
-    D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, 30.8, 0)));
+    D.add(box(4.6, CLOCK_H - 3.1, 4.6), F.clone().multiply(T(0, (CLOCK_H - 3.1) / 2, 0)));
+    D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, CLOCK_H - 1.9, 0)));
     D.add(box(5.5, 0.6, 5.5), F.clone().multiply(T(0, KINDS.clock.h - 0.3, 0)));
     addAnchor('clock', o.x, o.y, o.z);
     D.add(box(5.0, 0.5, 5.0), F.clone().multiply(T(0, 0.25, 0)));
     solid(o, 0, 0, 2.5, 2.5, o.y, o.y + 0.5);
-    solid(o, 0, 0, 2.75, 2.75, o.y + 29.5, o.y + 32.7);
+    solid(o, 0, 0, 2.75, 2.75, o.y + CLOCK_H - 3.2, o.y + CLOCK_H);
     const faces = [];
     for (let k = 0; k < 4; k++) {
       const ry = (k * Math.PI) / 2;
       const out = T(0, 0, 0, ry);
-      K.add(box(0.55, 18, 0.12), F.clone().multiply(out).multiply(T(0, 13, 2.31)));
-      K.add(box(3.0, 4.0, 0.12), F.clone().multiply(out).multiply(T(0, 27.0, 2.31)));
-      for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, 25.35 + j * 0.66, 2.3, 0, -0.5)));
-      D.add(box(0.5, 29.6, 0.5), F.clone().multiply(out).multiply(T(2.2, 14.8, 2.2)));
-      D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, 24.8, 2.35)));
-      const at = F.clone().multiply(out).multiply(T(0, 30.8, 2.56));
+      K.add(box(0.55, 18 + CLOCK_H - 32.7, 0.12), F.clone().multiply(out).multiply(T(0, 13 + (CLOCK_H - 32.7) / 2, 2.31)));
+      K.add(box(3.0, 4.0, 0.12), F.clone().multiply(out).multiply(T(0, CLOCK_H - 5.7, 2.31)));
+      for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, CLOCK_H - 7.35 + j * 0.66, 2.3, 0, -0.5)));
+      D.add(box(0.5, CLOCK_H - 3.1, 0.5), F.clone().multiply(out).multiply(T(2.2, (CLOCK_H - 3.1) / 2, 2.2)));
+      D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, CLOCK_H - 7.9, 2.35)));
+      const at = F.clone().multiply(out).multiply(T(0, CLOCK_H - 1.9, 2.56));
       const face = new THREE.Group();
       face.applyMatrix4(at);
       merge(clockFace).add(new THREE.CircleGeometry(1.05, 28), at);
@@ -549,116 +548,19 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
-  if (plan.ikb) {
-    const { o, front } = plan.ikb, F = frameM(o), z = front + 3;
-    const St = merge(M('#bfc1bf')), G = merge(mats.darkGlass), Pl = merge(M('#d3d4d1', { roughness: 0.95 }));
-    const arch = (w, sill, spring, apex) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(-w / 2, sill);
-      sh.lineTo(w / 2, sill);
-      sh.lineTo(w / 2, spring);
-      sh.quadraticCurveTo(w / 2, spring + (apex - spring) * 0.55, 0, apex);
-      sh.quadraticCurveTo(-w / 2, spring + (apex - spring) * 0.55, -w / 2, spring);
-      sh.closePath();
-      return sh;
-    };
-    const slab = (sh, d) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 6 });
-    St.add(slab(arch(5.2, 7.6, 13.6, 17.6), 0.22), F.clone().multiply(T(0, 0, z)));
-    G.add(slab(arch(4.2, 8.0, 13.6, 16.9), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
-    for (const s of [-1.05, 0, 1.05]) St.add(box(0.16, 8.4, 0.14), F.clone().multiply(T(s, 12.2, z + 0.34)));
-    for (const y of [10.4, 12.6]) St.add(box(4.2, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
-    St.add(new THREE.TorusGeometry(0.7, 0.09, 4, 16), F.clone().multiply(T(0, 15.1, z + 0.34)));
-    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 7.4, z + 0.15)));
-    St.add(slab(arch(4.2, 0.5, 3.4, 5.4), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
-    G.add(slab(arch(3.0, 0.5, 3.4, 4.7), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
-    Pl.add(box(12.1, 19, 0.12), F.clone().multiply(T(0, 9.5, z - 0.04)));
-    Pl.add(box(12.5, 0.5, 0.5), F.clone().multiply(T(0, 19.1, z + 0.1)));
-    const gable = new THREE.Shape([new THREE.Vector2(-6.3, 19), new THREE.Vector2(6.3, 19), new THREE.Vector2(0, 24.2)]);
-    St.add(slab(gable, 13.4), F.clone().multiply(T(0, 0, front - 10.2)));
-    solid(o, 0, front - 3.5, 6.3, 6.7, o.y + 19, o.y + 21.4);
-    for (const s of [-1, 1]) {
-      St.add(box(8.5, 0.4, 0.6), F.clone().multiply(T(s * 3.1, 21.75, z + 0.15, 0, 0, -s * 0.69)));
-      St.add(box(0.8, 2.0, 0.8), F.clone().multiply(T(s * 6.1, 19.8, z - 0.1)));
-      const bx = s * 16.5, bz = front + 2.5;
-      Pl.add(box(9.1, 15.5, 0.12), F.clone().multiply(T(bx, 7.75, bz + 0.06)));
-      Pl.add(box(9.5, 0.5, 0.5), F.clone().multiply(T(bx, 15.6, bz + 0.15)));
-      Pl.add(box(9.3, 0.3, 0.3), F.clone().multiply(T(bx, 7.4, bz + 0.15)));
-      for (const k of [-1, 1]) G.add(slab(arch(1.1, 9.0, 12.6, 13.6), 0.1), F.clone().multiply(T(s * 4.3 + k * 0.7, 0, z + 0.08)));
-      for (const [y0, y1, cols] of [[2.2, 6.4, 4], [8.2, 13.8, 5]]) {
-        const h = y1 - y0, w = 6.4;
-        St.add(box(w + 0.6, h + 0.6, 0.9), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.45)));
-        G.add(box(w, h, 0.1), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.92)));
-        for (let k = 1; k < cols; k++) St.add(box(0.16, h, 0.14), F.clone().multiply(T(bx - w / 2 + (k * w) / cols, y0 + h / 2, bz + 1.0)));
-        for (let k = 1; k < 3; k++) St.add(box(w, 0.16, 0.14), F.clone().multiply(T(bx, y0 + (k * h) / 3, bz + 1.0)));
-        solid(o, bx, bz + 0.45, w / 2 + 0.3, 0.45, o.y + y0 - 0.3, o.y + y1 + 0.3);
-      }
-    }
-    St.add(box(0.7, 1.8, 0.7), F.clone().multiply(T(0, 24.6, z - 0.1)));
-    const { p, H } = plan.ikb, [mx0, mz0] = mean(p), Bay = merge(mats.teal), Cap = merge(mats.metal);
-    for (let i = 0, n = p.length / 2; i < n; i++) {
-      const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
-      if (len < 14) continue;
-      const ux = dx / len, uz = dz / len, cx = ax + dx / 2, cz = az + dz / 2;
-      let nx = -uz, nz = ux;
-      if ((cx - mx0) * nx + (cz - mz0) * nz < 0) { nx = -nx; nz = -nz; }
-      const ry = Math.atan2(-uz, ux), cnt = Math.floor((len - 4) / 6.4);
-      for (let k = 0; k < cnt; k++) {
-        const u = -((cnt - 1) * 6.4) / 2 + k * 6.4, bx = cx + ux * u + nx * 0.7, bz = cz + uz * u + nz * 0.7;
-        const ls = (bx - o.x) * Math.cos(o.a) + (bz - o.z) * Math.sin(o.a), lt = -(bx - o.x) * Math.sin(o.a) + (bz - o.z) * Math.cos(o.a);
-        if (Math.abs(ls) < 24 && lt > front - 22) continue;
-        Bay.add(box(5.4, H - 1.4, 1.4), T(bx, o.y + 0.2 + (H - 1.4) / 2, bz, ry));
-        Cap.add(box(5.7, 0.35, 1.4), T(bx, o.y + H - 1.0, bz, ry));
-        for (const f of [-1, 1]) Cap.add(box(0.14, H - 1.4, 1.5), T(bx + ux * f * 2.7, o.y + 0.2 + (H - 1.4) / 2, bz + uz * f * 2.7, ry));
-        colliders.obb(bx, bz, ux, uz, 2.7, 0.7, o.y, o.y + H - 0.8, ARCH, 'landmark:ikb');
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      const d = 4.2 - k * 1.3, h = (k + 1) * 0.18;
-      St.add(box(10 - k * 0.6, h, d), F.clone().multiply(T(0, h / 2, z + d / 2)));
-      solid(o, 0, z + d / 2, 5 - k * 0.3, d / 2, o.y - 0.5, o.y + h);
-    }
-  }
+  if (plan.ikb) addIkb(plan.ikb, { M, mats, merge, box, frameM });
 
   const nest = plan.nest ? addNest(plan.nest, { M, mats, merge, box, T, group }) : null;
 
   addNestPlaza({ M, mats, merge, box, T });
+  addUbcSign({ M, merge, T });
+  addPoolCoping({ data, M, merge, box, T });
+  addSopron({ data, M, merge, box, T });
+  addTimeMachine({ data, M, merge, box, T });
+  addLookout({ data, M, merge, box, T });
+  addRoseGarden({ M, mats, merge, box, group, paint });
 
-  if (plan.chan) {
-    const { x, z, r, h, y } = plan.chan;
-    const shingles = canvasTex(256, 256, (g, w, hh) => {
-      g.fillStyle = '#c6cdd1';
-      g.fillRect(0, 0, w, hh);
-      const n = 8, c = w / n;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const v = 190 + ((i * 7 + j * 13 + i * j * 5) % 11) * 3;
-        g.fillStyle = 'rgb(' + v + ',' + (v + 6) + ',' + (v + 10) + ')';
-        g.beginPath();
-        g.moveTo(i * c + c / 2, j * c + 1);
-        g.lineTo(i * c + c - 1, j * c + c / 2);
-        g.lineTo(i * c + c / 2, j * c + c - 1);
-        g.lineTo(i * c + 1, j * c + c / 2);
-        g.fill();
-      }
-    }, [10, 3]);
-    const zinc = paint(new THREE.MeshStandardMaterial({ color: '#ffffff', map: shingles, roughness: 0.45, metalness: 0.15 }));
-    mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), zinc, T(x, y + h / 2, z));
-    mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 1.3, 64, 1, true), mats.glass, T(x, y + h + 0.65, z), { cast: false });
-    for (let i = 0; i < 32; i++) {
-      const a = ((i + 0.5) / 32) * Math.PI * 2;
-      colliders.obb(x + Math.cos(a) * (r + 0.3), z + Math.sin(a) * (r + 0.3), -Math.sin(a), Math.cos(a), (r + 0.3) * Math.sin(Math.PI / 32) + 0.05, 0.08, y + h, y + h + 1.3);
-    }
-    mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
-    const [lx, lz] = mean(plan.chan.lobby), da = Math.atan2(lz - z, lx - x), dr = r * 0.62;
-    const drum = [x + Math.cos(da) * r * 0.5, z + Math.sin(da) * r * 0.5];
-    merge(mats.concrete).add(new THREE.CylinderGeometry(dr, dr, 11, 40), T(drum[0], y + 5.5, drum[1]));
-    merge(mats.concrete).add(new THREE.CylinderGeometry(dr + 0.25, dr + 0.25, 0.6, 40), T(drum[0], y + 11.1, drum[1]));
-    colliders.cyl(drum[0], drum[1], dr + 0.25, y, y + 11.4, ARCH);
-    const fins = merge(mats.darkMetal);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      fins.add(box(0.25, 1.7, 1.2), T(x + Math.cos(a) * (r + 0.6), y + h + 0.6, z + Math.sin(a) * (r + 0.6), -a));
-    }
-  }
+  if (plan.chan) addChan(plan.chan, { M, mats, merge, mesh, paint, canvasTex });
 
   if (plan.moa) {
     const { o, s0, t0 } = plan.moa, F = frameM(o);
@@ -691,10 +593,28 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.rose) {
     const o = plan.rose, F = frameM(o);
     const { L, W } = o;
-    const rel = (s, t) => heightAt(...at(o, s, t)) - o.y;
+    // On the Rose Garden Parkade's lookout deck the garden stands on the deck, not on the terrain smoothed under it.
+    const rel = (s, t) => Math.max(heightAt(...at(o, s, t)), deckAt(...at(o, s, t))) - o.y;
     const span = (pts) => { const h = pts.map(([s, t]) => rel(s, t)); return [Math.min(...h), Math.max(...h)]; };
     const pave = new THREE.PlaneGeometry(L - 2, W - 2, Math.ceil((L - 2) / 1.5), Math.ceil((W - 2) / 1.5)).rotateX(-Math.PI / 2);
     const pp = pave.attributes.position;
+    // The paving ends at the garden's outline, not its oriented box, so it stays off the plaza over the parkade.
+    const c = Math.cos(o.a), n = Math.sin(o.a), outline = o.p, near = (x, z) => {
+      let best = null;
+      for (let i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
+        const ax = outline[j], az = outline[j + 1], dx = outline[i] - ax, dz = outline[i + 1] - az, f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        const px = ax + dx * f, pz = az + dz * f, d = (px - x) ** 2 + (pz - z) ** 2;
+        if (!best || d < best[2]) best = [px, pz, d];
+      }
+      return best;
+    };
+    for (let i = 0; i < pp.count; i++) {
+      const [x, z] = at(o, pp.getX(i), pp.getZ(i));
+      if (inside(outline, x, z)) continue;
+      const [px, pz] = near(x, z), dx = px - o.x, dz = pz - o.z;
+      pp.setX(i, c * dx + n * dz);
+      pp.setZ(i, -n * dx + c * dz);
+    }
     for (let i = 0; i < pp.count; i++) pp.setY(i, rel(pp.getX(i), pp.getZ(i)) + 0.095);
     pave.computeVertexNormals();
     mesh(pave, mats.paving, F, { cast: false });
@@ -749,12 +669,12 @@ export function addLandmarks({ data, group, paint }) {
     arch.add(new THREE.ConeGeometry(0.06, 0.45, 6), F.clone().multiply(T(0, top + 1.75, 0)));
     for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; colliders.cyl(...at(o, Math.cos(a) * GR, Math.sin(a) * GR), 0.12, o.y + ay, o.y + top, POST); }
     const colors = ['#c2253d', '#e0577a', '#f2a0b5', '#f6efe6', '#e8743b', '#a8122c', '#f7c948'].map((c) => new THREE.Color(c));
-    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), M('#3f5f32', { flatShading: true, roughness: 0.95 }), bushes.length);
+    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), soft(M('#3f5f32', { flatShading: true, roughness: 0.95 })), bushes.length);
     bushes.forEach((p, i) => bm.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3(1, 0.85, 1))));
     bm.computeBoundingSphere();
     bm.castShadow = bm.receiveShadow = true;
     group.add(bm);
-    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), M('#ffffff', { flatShading: true }), roses.length);
+    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), soft(M('#ffffff', { flatShading: true })), roses.length);
     const m4 = new THREE.Matrix4();
     roses.forEach((p, i) => {
       rm.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
@@ -768,7 +688,7 @@ export function addLandmarks({ data, group, paint }) {
   const flagFor = (p) => (p.n === 'Canada' ? 'canada' : p.n === 'British Columbia' ? 'bc' : FLAG_AT.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1.5)?.[2] || 'ubc');
   const flagMats = new Map();
   const flagMat = (kind) => {
-    if (!flagMats.has(kind)) flagMats.set(kind, flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide })));
+    if (!flagMats.has(kind)) flagMats.set(kind, soft(flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide }))));
     return flagMats.get(kind);
   };
   const flagDepth = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));

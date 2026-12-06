@@ -6,6 +6,8 @@ export const SPLAT_COLORS = ['#ff2d6f', '#ffd400', '#00c8ff', '#6dff2e', '#ff7a0
 const VERT = [
   'attribute vec3 aColor;',
   'attribute vec3 aInfo;',
+  'attribute vec2 aLife;',
+  'uniform float uTime;',
   'uniform float uHead;',
   'uniform float uCap;',
   'uniform float uFade;',
@@ -23,6 +25,7 @@ const VERT = [
   '  vSeed = aInfo.x;',
   '  vStretch = clamp( length( instanceMatrix[ 0 ].xyz ) / max( length( instanceMatrix[ 1 ].xyz ), 1e-4 ), 1.0, 2.0 );',
   '  vAlpha = clamp( ( uCap - ( uHead - aInfo.y ) ) / uFade, 0.0, 1.0 ) * uPaintShow;',
+  '  if ( aLife.y > 0.0 ) vAlpha *= clamp( ( aLife.x + aLife.y - uTime ) / ( aLife.y * 0.3 ), 0.0, 1.0 );',
   '  vec4 mv = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );',
   '  mv.xyz -= normalize( mv.xyz ) * min( aInfo.z, length( mv.xyz ) * 0.5 );',
   '  gl_Position = projectionMatrix * mv;',
@@ -81,6 +84,7 @@ const FRAG = [
 ].join('\n');
 
 const Z = new THREE.Vector3(0, 0, 1);
+const now = () => (performance.now() / 1000) % 100000;
 const VEIL_TIME = 0.4;
 const ALL = new Set();
 
@@ -96,10 +100,13 @@ export class Splats {
     const geo = new THREE.PlaneGeometry(1, 1);
     this.color = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     this.info = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    this.life = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
     geo.setAttribute('aColor', this.color);
     geo.setAttribute('aInfo', this.info);
-    this.uniforms = { uHead: { value: 0 }, uCap: { value: cap }, uFade: { value: Math.round(cap * 0.15) }, uLight: { value: 1 }, uPaintShow: PAINT_SHOW };
+    geo.setAttribute('aLife', this.life);
+    this.uniforms = { uHead: { value: 0 }, uCap: { value: cap }, uFade: { value: Math.round(cap * 0.15) }, uLight: { value: 1 }, uTime: { value: 0 }, uPaintShow: PAINT_SHOW };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    mat.userData.instanced = true;
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -119,8 +126,11 @@ export class Splats {
     this.mesh.setMatrixAt(slot, this.m4);
   }
 
-  /** `frame`, when given, returns the current world matrix of the thing that was hit, and the splat moves with it. */
-  add(point, normal, color, size, { along = Z, bias = 0.03, frame = null } = {}) {
+  /**
+   * `frame`, when given, returns the current world matrix of the thing that was hit, and the splat moves with it. `life`
+   * (seconds), when given, fades the mark out over its last 30%; without it a mark lasts until newer ones push it out.
+   */
+  add(point, normal, color, size, { along = Z, bias = 0.03, frame = null, life = 0 } = {}) {
     const slot = this.head % this.cap;
     const [x, y, p, n] = this.v;
     n.copy(normal).normalize();
@@ -138,7 +148,8 @@ export class Splats {
     this.c.set(color);
     this.color.setXYZ(slot, this.c.r, this.c.g, this.c.b);
     this.info.setXYZ(slot, Math.random(), this.head, bias);
-    this.color.needsUpdate = this.info.needsUpdate = true;
+    this.life.setXY(slot, now(), life);
+    this.color.needsUpdate = this.info.needsUpdate = this.life.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.head++;
     this.mesh.count = Math.min(this.head, this.cap);
@@ -154,6 +165,7 @@ export class Splats {
 
   update(light) {
     this.uniforms.uLight.value = light;
+    this.uniforms.uTime.value = now();
     for (const [slot, s] of this.stuck) this.mesh.setMatrixAt(slot, this.m4.multiplyMatrices(s.frame(), s.local));
     if (this.stuck.size) this.mesh.instanceMatrix.needsUpdate = true;
   }

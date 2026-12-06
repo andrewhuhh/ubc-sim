@@ -32,14 +32,8 @@ export class Physics {
     this.scoped = false;
     this.colliders = colliders;
     for (const d of data.buildings) {
-      let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
-      for (let i = 0; i < d.p.length; i += 2) {
-        minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
-        minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
-      }
-      const y = baseOf(d);
-      const b = { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
-      if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, y + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + y : v))));
+      const b = this.record(d), { minx, minz, maxx, maxz } = b;
+      if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, baseOf(d) + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + baseOf(d) : v))));
       this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
         for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
@@ -49,6 +43,19 @@ export class Physics {
         }
       }
     }
+    // Underground structures (data.under, the Rose Garden Parkade): no shell above ground, so they stay out of the grid
+    // (no wall, roof or solid for anything on the surface); only their interior (Interiors) opens them.
+    for (const d of data.under || []) this.list.push({ ...this.record(d), top: baseOf(d), m: baseOf(d), under: true });
+  }
+
+  record(d) {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (let i = 0; i < d.p.length; i += 2) {
+      minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
+      minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
+    }
+    const y = baseOf(d);
+    return { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
   }
 
   /**
@@ -172,20 +179,25 @@ export class Physics {
   resolve(pos, r, height, pass = null) {
     let hit = null;
     const sx = pos.x, sz = pos.z;
-    // A closed building pushes anyone out. An open one (its interior streamed in) keeps its outer wall against whoever
-    // started this step outside it or still on its threshold, except across a door; further in, the interior's own walls
-    // take over.
+    // A closed building pushes anyone out. An open one (its interior streamed in) keeps its outer wall, except across a
+    // door, on the side the step started: whoever started outside stays out, whoever started inside on its threshold
+    // stays in; further in, the interior's own walls take over. Inside an open building its interior rules, so a closed
+    // neighbour whose footprint overlaps it doesn't throw the walker out to its own nearest wall.
+    const host = this.openAt(sx, sz, pos.y);
     const wall = (b) => {
       if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
-      if (b.open && this.contains(b, sx, sz) && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
+      if (host && !b.open && this.contains(host, pos.x, pos.z)) return false;
+      const keep = !!b.open && this.contains(b, sx, sz);
+      if (keep && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
       const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
       const inside = this.contains(b, pos.x, pos.z);
-      if (!inside && d2 >= r * r) return false;
+      if (inside === keep && d2 >= r * r) return false;
       if (b.open && this.doorway(b, cx, cz, pos.y)) return false;
       const d = Math.sqrt(d2);
       if (d < 1e-6) return false;
-      const nx = inside ? (cx - pos.x) / d : (pos.x - cx) / d;
-      const nz = inside ? (cz - pos.z) / d : (pos.z - cz) / d;
+      const k = inside === keep ? 1 : -1;
+      const nx = (k * (pos.x - cx)) / d;
+      const nz = (k * (pos.z - cz)) / d;
       pos.x = cx + nx * r;
       pos.z = cz + nz * r;
       hit = { b, nx, nz };
@@ -206,10 +218,17 @@ export class Physics {
     return hit;
   }
 
-  /** Whether a point on an open building's wall lies in one of its doors (an open building keeps its outer wall). */
+  /** The open building whose footprint holds (x, z) below its roof, or null. */
+  openAt(x, z, y) {
+    let hit = null;
+    this.query(x, z, x, z, (b) => { if (!hit && b.open && y < b.top - STEP && this.contains(b, x, z)) hit = b; });
+    return hit;
+  }
+
+  /** Whether a point on an open building's wall lies in one of its doors (an open building keeps its outer wall); a wing's portal opens only from its floor up. */
   doorway(b, x, z, y) {
     for (const d of b.doors || []) {
-      if (y < d.y + d.h && Math.abs((x - d.x) * d.ex + (z - d.z) * d.ez) < d.w / 2 && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 0.5) return true;
+      if (y < d.y + d.h && (!d.portal || y > d.y - 0.5) && Math.abs((x - d.x) * d.ex + (z - d.z) * d.ez) < d.w / 2 && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 0.5) return true;
     }
     return false;
   }
@@ -224,19 +243,19 @@ export class Physics {
     return near;
   }
 
-  /** The terrain's height at (x, z), lower where an open interior digs a basement into it. */
-  terrainAt(x, z) {
+  /** The terrain's height at (x, z), lower where an open interior digs a basement into it (for a body at y, under a lid: an underground interior's roof). */
+  terrainAt(x, z, y) {
     if (this.scoped) return -Infinity;
     let h = heightAt(x, z);
     for (const e of this.extra) {
-      const d = e.dug?.(x, z);
+      const d = e.dug?.(x, z, y);
       if (d != null && d < h) h = d;
     }
     return h;
   }
 
   solidAt(x, y, z) {
-    if (y < this.terrainAt(x, z) + 0.2) return true;
+    if (y < this.terrainAt(x, z, y) + 0.2) return true;
     const cell = !this.scoped && this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (cell) {
       for (const bd of cell) {

@@ -9,6 +9,7 @@ import { HERO } from './posedata.js';
 import { EMOTE } from './emotedata.js';
 
 const HM = new THREE.Matrix4();
+const RIM = new THREE.Color();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
@@ -174,8 +175,8 @@ export class Avatar {
     this.setLook(look);
   }
 
-  paint(rest, color, size = 1) {
-    this.marks.add(rest, color, size);
+  paint(rest, color, size = 1, life) {
+    this.marks.add(rest, color, size, life);
   }
 
   ray(a, b) {
@@ -241,7 +242,7 @@ export class Avatar {
     this.rig(L.build === 'slim');
     this.marks ??= new PaintMarks(6);
     this.marks.clear();
-    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 } };
+    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uBodyShow: { value: 1 }, uFightRim: { value: new THREE.Vector4() } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
     this.material ??= avatarMaterial(this.paintUniforms);
@@ -281,6 +282,11 @@ export class Avatar {
 
   hide(mask) {
     this.paintUniforms.uBodyHide.value = mask;
+  }
+
+  /** Dithers the whole body out in the colour pass (0 hidden, 1 whole), for the first-person body through flips; the shadow stays. */
+  show(a) {
+    this.paintUniforms.uBodyShow.value = a;
   }
 
   fade(a) {
@@ -1131,6 +1137,14 @@ export class Avatar {
   }
 
   /** Spawn protection: a pulsing shell around the body for `s` seconds that everyone sees. */
+  /** A seasonal rim light on the body (a ball fight): colour and strength 0 to 1, 0 off. */
+  rim(color, strength) {
+    const u = this.paintUniforms?.uFightRim.value;
+    if (!u) return;
+    if (strength > 0) RIM.set(color);
+    u.set(RIM.r, RIM.g, RIM.b, Math.max(0, strength));
+  }
+
   shield(s) {
     this.guardT = s;
     if (this.guardMesh) return;
