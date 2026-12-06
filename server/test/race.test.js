@@ -37,10 +37,10 @@ async function start(route, n) {
   const room = 'grid-' + crypto.randomUUID().slice(0, 8);
   const list = [];
   for (let i = 0; i < n; i++) list.push(await racer(room, route, 'p' + i));
-  await until(() => list.every((r) => r.msgs.some((m) => m[0] === 'lobby' && m[1].members.length === n)));
+  const lobby = await until(() => list[0].msgs.findLast((m) => m[0] === 'lobby' && m[1].members.length === n));
   for (const r of list) r.send(['ready', true]);
   const gos = await Promise.all(list.map((r) => r.go()));
-  return { list, gos };
+  return { list, gos, order: lobby[1].members.map((m) => m[0]) };
 }
 
 const dot = (a, L) => (a[0] - L.x) * Math.sin(L.heading) + (a[1] - L.z) * Math.cos(L.heading);
@@ -81,11 +81,12 @@ describe('race starting grid', () => {
 describe('race go', () => {
   it('tells every entrant the mode and a distinct server-assigned slot in lobby order', async () => {
     for (const [route, n] of [['stairs', 1], ['stairs', 2], ['skyline', 6]]) {
-      const { list, gos } = await start(route, n);
+      const { list, gos, order } = await start(route, n);
       const want = gridSlots(route, n);
       for (const g of gos) {
         expect(g[1].fun).toBe(course(route).fun);
-        expect(g[1].racers.map((r) => r[0])).toEqual(list.map((r) => r.me));
+        expect(g[1].racers.map((r) => r[0])).toEqual(order);
+        expect([...order].sort()).toEqual(list.map((r) => r.me).sort());
         expect(g[1].racers.map((r) => r[3])).toEqual(want);
       }
       for (const r of list) r.ws.close(1000);
@@ -94,7 +95,7 @@ describe('race go', () => {
 
   it('ignores positions away from the slot until the go', async () => {
     const { list: [a, b], gos } = await start('stairs', 2);
-    const [x, z, h] = gos[0][1].racers[0][3];
+    const [x, z, h] = gos[0][1].racers.find((r) => r[0] === a.me)[3];
     expect(Date.now()).toBeLessThan(gos[0][1].at);
     a.send(['p', x + HOLD + 2, 10, z, h, Date.now(), 0]);
     a.send(['p', x + 0.5, 10, z, h, Date.now() + 1, 0]);
@@ -107,7 +108,7 @@ describe('race go', () => {
 
   it('ignores positions sent in the other mode', async () => {
     const { list: [a, b], gos } = await start('skyline', 2);
-    const [x, z, h] = gos[0][1].racers[0][3];
+    const [x, z, h] = gos[0][1].racers.find((r) => r[0] === a.me)[3];
     await until(() => Date.now() > gos[0][1].at + 20);
     const seen = () => b.msgs.filter((m) => m[0] === 'p' && m[1] === a.me);
     a.send(['p', x + 0.5, 150, z, h, Date.now(), 0]);
