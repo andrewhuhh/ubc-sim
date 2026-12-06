@@ -9,11 +9,11 @@
 //
 // To a client: { t: 'state', id, lead, members: [[code, name, on]], call: [[code, tid]], you } (id null when not in a
 // party; you is the receiving tab's tid; a seat on the SFU is [code, tid, 1]), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
-// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'unsent', 'muted'), { t: 'say', from: [code, name], text } and
+// ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'muted'), { t: 'say', from: [code, name], text } and
 // { t: 'sig', from: tid, s }, { t: 'sfu', ... } (server/sfu.js) and { t: 'ping', from: code, p: [x, y, z], k: type }.
 import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
-import { hasSlur } from '../src/net/chatfilter.js';
-import { chatEvaded } from './offences.js';
+import { sillyLine } from '../src/net/silly.js';
+import { chatOffence } from './offences.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 
 const KEY = 'parties';
@@ -303,19 +303,18 @@ export class Parties {
     if (m) this.remove(p, m.account, { t: 'note', why: 'kicked' });
   }
 
-  /** Party chat: the room chat's checks, sent to the other members' tabs and never stored. */
+  /** Party chat: the room chat's checks, sent to the other members' tabs and never stored. A replaced line (a slur or harassment) goes to the sender's tab too. */
   say(c, p, text, now) {
     if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
     if (muted(c, now)) return this.note(c, 'muted');
-    if (hasSlur(text)) {
-      const logged = chatEvaded(this.host.env, c, c.account, 'party', text, now);
-      if (logged) this.host.ctx.waitUntil?.(logged);
-      else this.host.offend(c, 'slur', { where: 'party' });
-      return this.note(c, 'unsent');
+    const caught = chatOffence(this.host.env, c, c.account, 'party', text, p.members.filter((m) => m.account !== c.account).map((m) => m.name), now);
+    if (caught) {
+      this.host.ctx.waitUntil?.(caught);
+      text = c.silly = sillyLine(c.silly);
     }
     const out = { t: 'say', from: [c.code, c.name], text };
-    for (const m of p.members) this.tell(m.account, out, c);
+    for (const m of p.members) this.tell(m.account, out, caught ? null : c);
   }
 
   /** Takes a seat in the party call for this tab (one tab per account), on the SFU when asked and on, or gives it up. A muted account can't take one. */

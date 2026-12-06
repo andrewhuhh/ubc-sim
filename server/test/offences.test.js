@@ -192,10 +192,10 @@ describe('chat evasion offences', () => {
   it('records a disguised slur in room chat once per minute with a count, and never a plain one', async () => {
     const a = await player('evasion-room', 'Dee');
     a.say('you nigger');
-    await until(() => a.text.filter((m) => m[1]?.[1] === 'unsent').length === 1);
+    await until(() => a.text.filter((m) => ['said', 'limit'].includes(m[1]?.[1])).length === 1);
     a.say('you n1gger');
     a.say('n i g g e r');
-    await until(() => a.text.filter((m) => m[1]?.[1] === 'unsent').length === 3);
+    await until(() => a.text.filter((m) => ['said', 'limit'].includes(m[1]?.[1])).length === 3);
     const got = await until(() => offences(a.c.id, 'chat_evasion').then((r) => r.length && r));
     expect(got).toEqual([{ v: 1, why: 'normalised', rule: 'slur', where: 'room', text: 'you n1gger', n: 1 }]);
     a.ws.close();
@@ -204,9 +204,9 @@ describe('chat evasion offences', () => {
   it('records a disguised slur in a direct message', async () => {
     const a = await guest('Eve'), b = await guest('Fay');
     const code = (await b.call('GET', '/api/friends')).data.code;
-    expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'k1ke' } })).status).toBe(422);
+    expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'k1ke' } })).status).toBe(403);
     expect(await liftAutoBan(a.id)).toBe(true);
-    expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'kike' } })).status).toBe(422);
+    expect((await a.call('POST', '/api/messages', { body: { to: code, body: 'kike' } })).status).toBe(403);
     expect(await offences(a.id, 'chat_evasion')).toEqual([{ v: 1, why: 'normalised', rule: 'slur', where: 'dm', text: 'k1ke', n: 1 }]);
   });
 

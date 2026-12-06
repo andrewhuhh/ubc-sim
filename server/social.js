@@ -1,6 +1,6 @@
 import { reportAlert } from './alerts.js';
 import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
-import { hasSlur } from '../src/net/chatfilter.js';
+import { sillyLine } from '../src/net/silly.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { guardMessage } from './chatguard.js';
@@ -8,7 +8,7 @@ import { offend } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { worthOf, stored, economyOf } from './save.js';
 import { statsOf } from './stats.js';
-import { chatEvaded } from './offences.js';
+import { chatOffence } from './offences.js';
 import { recordsOf, cardOf } from './card.js';
 
 const HOUR = 3600 * 1000;
@@ -178,20 +178,21 @@ export async function getMessages(request, env) {
   return json({ code: myCode, threads });
 }
 
-/** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
+/** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery; a slur or harassment is stored and delivered as a generated line (net/silly.js). */
 export async function postMessage(request, env) {
   const { accountId: me, mute, vpn } = await requireSession(env, request);
   if (mute === -1 || mute > Date.now()) throw new HttpError(403, 'muted');
   const body = await readJson(request);
-  const text = cleanMessage(body?.body);
+  let text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
-  if (hasSlur(text)) {
-    await (chatEvaded(env, {}, me, 'dm', text) ?? offend(env, me, 'slur', { detail: { where: 'dm' } }));
-    throw new HttpError(422, 'not_sent');
-  }
   const myCode = await ensureCode(env, me);
   const them = await byCode(env, body.to);
   if (them.id === me) throw new HttpError(400, 'self');
+  const caught = chatOffence(env, {}, me, 'dm', text, [them.name]);
+  if (caught) {
+    await caught;
+    text = sillyLine(await env.DB.prepare('SELECT body FROM messages WHERE from_id = ? ORDER BY id DESC LIMIT 1').bind(me).first('body'));
+  }
   if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
   const now = Date.now();
   if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) {

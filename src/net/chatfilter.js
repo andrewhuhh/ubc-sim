@@ -2,8 +2,9 @@
 // masks profanity in what other players say unless the Unfiltered chat setting is on.
 // Matching is per word: a word counts only as a whole (the WHOLE lists) or, for a few stems that never sit inside an
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
-// Words are read through net/textfold.js, the folding the name filter uses too.
-import { foldChar, plainWords, loose } from './textfold.js';
+// Words are read through net/textfold.js, the folding the name filter uses too. The harass rule reads whole phrases
+// (bullying and harassment aimed at someone); a line with a slur or a harass hit is replaced on the server.
+import { foldChar, foldWord, plainWords, loose, squeeze } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
 export const SLURS = {
@@ -103,3 +104,102 @@ export function maskProfanity(text) {
   }
   return out;
 }
+
+const FILL = '(?:(?:so|such|really|very|just|literally|actually|totally|kinda|super|the most|most|fucking|fking|absolutely|absolute|complete|completely|total|actual|big|little|a|an) )*';
+const INSULT = '(?:ugly|fat|stupid|dumb|retarded|worthless|useless|pathetic|disgusting|hideous|trash|garbage|loser|idiot|moron|failure|braindead|brain dead|subhuman|waste of space|waste of oxygen|waste of air)';
+const NOUN = '(?:loser|idiot|moron|failure|waste of space|waste of oxygen|piece of trash|piece of garbage)';
+const NOT = '(?<!(?:^| )(?:dont|do not|never|not|wont|didnt|shouldnt|cant|can not|cannot))';
+const END = '(?= |$)';
+const YOURSELF = '(?:yourself|urself|your self|ur self|yourselves|youself|yoself|yaself)';
+const TAIL = '(?=$| (?:irl|in real life|for real|fr|i swear|and your family|and ur family))';
+
+/** Phrases by kind: self-harm incitement, insults aimed at "you", sexual remarks aimed at someone, threats. */
+const HARASS = {
+  selfharm: [
+    '(?:^| )kys' + END,
+    NOT + '(?:^| )(?:kil|neck|hang|unalive|end) ' + YOURSELF + END,
+    '(?:^| )(?:kilyourself|neckyourself|hangyourself|unaliveyourself)' + END,
+    '(?<!(?:^| )(?:gonna|going to|to|ill|i|lets|wanna|gotta|will|wont|dont|imma|might|should|can|could|would|must|we|they|he|she|and|or))(?:^| )go die' + END,
+    '(?:^| )drink (?:some )?bleach' + END,
+    '(?:^| )(?:i )?hope (?:you|u) die' + END,
+    '(?:^| )(?:you|u) should (?:just )?die' + END,
+  ],
+  threat: [
+    '(?:^| )(?:ill|i will|i wil|im gonna|im going to|imma|i am going to|i am gonna) (?:kill|find|hunt down|track down|hurt|beat up|stab|shoot|choke) (?:you|u|ya)' + TAIL,
+    '(?:^| )(?:ill|i will|i wil|im gonna|im going to|imma|i am going to|i am gonna) (?:dox|doxx|rape|murder|strangle|kidnap) (?:you|u|ya)' + END,
+    '(?:^| )i know where (?:you|u) (?:live|lives|sleep)' + END,
+    '(?:^| )i (?:know|have|got) (?:your|ur) (?:address|home address|ip|ip address)' + END,
+  ],
+  insult: [
+    '(?:^| )(?:youre|you are|u are|u r|you r|ure) ' + FILL + INSULT + END,
+    '(?:^| )(?:ur|your|yur) ' + FILL + INSULT + '$',
+    '(?:^| )(?:you|u) ' + FILL + NOUN + END,
+    '(?:^| )(?:nobody|no one|noone|no body) (?:likes|loves|cares about|wants) (?:you|u)' + END,
+    '(?:^| )(?:everyone|everybody|every one|evryone) (?:hates|hate) (?:you|u)' + END,
+  ],
+  sexual: [
+    '(?:^| )send (?:me )?(?:your |ur |some )?(?:nudes|noods|nudies|nude pics|nude)' + END,
+    '(?:^| )(?:rape|molest|grope|finger|fondle|lick|spank) (?:you|u|ya)' + END,
+    '(?:^| )(?:eat|suck) (?:you|u) out' + END,
+    '(?:^| )(?:wanna|want to|lets|let me|gonna|imma) (?:fuck|have sex with|sleep with|hook up with) (?:you|u|ya)' + END,
+    '(?:^| )show me (?:your|ur) (?:boobs|tits|titties|body|pussy|dick|cock|ass|butt|nudes)' + END,
+    '(?:^| )(?:touch|grab|lick|squeeze|feel) (?:your|ur) (?:boobs|tits|titties|ass|butt|pussy|dick|cock|thighs|body)' + END,
+    '(?:^| )(?:jerk off|jerking off|cum|cumming) (?:to|on) (?:you|u|ur|your)' + END,
+    '(?:^| )sit on (?:my|your|ur) face' + END,
+  ],
+};
+/** How a name aims an insult: "<name> is so ugly". */
+const NAMED = '^ (?:is|s) ' + FILL + INSULT + END;
+
+/** Regex sources are written in plain words and squeezed like the readings, so repeated letters never dodge a phrase. */
+const squeezed = (src) => src.replace(/[a-z]+/g, squeeze);
+const HARASS_RE = Object.entries(HARASS).flatMap(([kind, list]) => list.map((src) => [kind, new RegExp(squeezed(src))]));
+const NAMED_RE = new RegExp(squeezed(NAMED));
+
+/** The readings of a line, word by word and squeezed: folded both ways (and with runs of single letters read together), or plain. */
+function readings(text, plain) {
+  if (plain) return [String(text).normalize('NFC').toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z]+/).filter(Boolean).map(squeeze).join(' ')];
+  const out = new Set();
+  const tokens = String(text).split(/\s+/);
+  for (const ell of ['i', 'l']) {
+    const ws = tokens.map((t) => squeeze(foldWord(t, ell))).filter(Boolean);
+    out.add(ws.join(' '));
+    const merged = [];
+    for (const w of ws) {
+      if (w.length === 1 && merged.length && merged.at(-1).single) merged.at(-1).w += w;
+      else merged.push({ w, single: w.length === 1 });
+    }
+    out.add(merged.map((m) => squeeze(m.w)).join(' '));
+  }
+  return [...out];
+}
+
+
+const nameKeys = (names) => (Array.isArray(names) ? names : []).map((n) => String(n ?? '').split(/\s+/).map((w) => foldWord(w)).filter(Boolean).join(' '))
+  .filter((n) => n.length >= 3).map((n) => n.split(' ').map(squeeze).join(' '));
+
+function harassIn(lines, names) {
+  for (const line of lines) {
+    for (const [kind, re] of HARASS_RE) if (re.test(line)) return kind;
+    for (const n of names) {
+      const at = line.indexOf(n);
+      if (at >= 0 && (at === 0 || line[at - 1] === ' ') && NAMED_RE.test(line.slice(at + n.length))) return 'insult';
+    }
+  }
+  return null;
+}
+
+/**
+ * Bullying and harassment in a chat line: 'selfharm' | 'insult' | 'sexual' | 'threat', or null. An insult counts only
+ * aimed at someone: at "you", or at one of `names` (the players who can read the line). Disguised spellings count.
+ */
+export function harass(text, names = []) {
+  if (typeof text !== 'string' || !text) return null;
+  return harassIn(readings(text), nameKeys(names));
+}
+
+/** True when the line is harassment only in disguise: the plain reading (no folding) carries none. */
+export const harassEvasion = (text, names = []) => !!harass(text, names) && !harassIn(readings(text, true), nameKeys(names));
+
+/** Whether the server replaces this line with a generated one (server/region.js chat): a slur or harassment. */
+export const replaced = (text, names) => hasSlur(text) || !!harass(text, names);

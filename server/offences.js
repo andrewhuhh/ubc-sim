@@ -2,7 +2,7 @@
 // separators; src/net/textfold.js), and accounts that keep trying refused names. Detection lives here; every offence
 // goes through recordOffence, which logs it to anomalies for tools/mod-admin.mjs until the autoban ladder scores it.
 import { logAnomaly } from './save.js';
-import { slurEvasion } from '../src/net/chatfilter.js';
+import { hasSlur, slurEvasion, harass, harassEvasion } from '../src/net/chatfilter.js';
 import { json } from './http.js';
 import { requireAdmin } from './staff.js';
 import { offend } from './autoban.js';
@@ -43,20 +43,34 @@ export async function nameRefused(env, accountId, name, verdict, now = Date.now(
   }
 }
 
+const EVADES = { slur: (text) => slurEvasion(text), harass: (text, names) => harassEvasion(text, names) };
+
 /**
- * Checks a chat line the filter dropped for a disguised slur and records a chat_evasion offence, at most one per
- * EVASION.chatEvery per holder (a connection, or anything that lives as long as the sender), carrying how many
- * evasive lines it covers. Returns the logging promise, or null when there is nothing to record.
+ * Checks a chat line the filter caught for a disguised slur (or, with rule 'harass', disguised harassment) and records
+ * a chat_evasion offence, at most one per EVASION.chatEvery per holder (a connection, or anything that lives as long as
+ * the sender), carrying how many evasive lines it covers. Returns the logging promise, or null when there is nothing to record.
  */
-export function chatEvaded(env, holder, accountId, where, text, now = Date.now()) {
-  if (!accountId || !slurEvasion(text)) return null;
+export function chatEvaded(env, holder, accountId, where, text, now = Date.now(), rule = 'slur', names = []) {
+  if (!accountId || !EVADES[rule](text, names)) return null;
   const e = (holder.evasion ||= { n: 0, at: -Infinity });
   e.n++;
   if (now - e.at < EVASION.chatEvery) return null;
   const n = e.n;
   e.at = now;
   e.n = 0;
-  return recordOffence(env, accountId, { kind: 'chat_evasion', detail: { why: 'normalised', rule: 'slur', where, text: clip(text), n } }, now);
+  return recordOffence(env, accountId, { kind: 'chat_evasion', detail: { why: 'normalised', rule, where, text: clip(text), n } }, now);
+}
+
+/**
+ * A chat line the server replaces with a generated one (net/chatfilter.js replaced): records its offence, a slur or a
+ * 'harass' one (detail.cat, and the clipped text for review), or the evasion of either. names are the players who can
+ * read the line (a harass insult can aim at one). Returns the logging promise, or null for a line that stays.
+ */
+export function chatOffence(env, holder, accountId, where, text, names = [], now = Date.now()) {
+  if (hasSlur(text)) return chatEvaded(env, holder, accountId, where, text, now) ?? offend(env, accountId, 'slur', { detail: { where } }, now);
+  const cat = harass(text, names);
+  if (!cat) return null;
+  return chatEvaded(env, holder, accountId, where, text, now, 'harass', names) ?? offend(env, accountId, 'harass', { detail: { where, cat, text: clip(text) } }, now);
 }
 
 /** GET /api/admin/offences?days=7: evasion offences, newest first, with the player's current name and code. */

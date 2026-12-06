@@ -18,8 +18,8 @@ const MINUTE = 60e3, HOUR = 3600e3, DAY = 86400e3;
 export const LADDER = {
   halfLife: 12 * HOUR,
   lookback: 7 * DAY,
-  /** Points per offence kind; evasion by the rule it dodged. An evasion of a slur or hate rule goes straight to the ban step. */
-  points: { slur: 4, flood: 1, dup: 1, evasion: { slur: 'ban', hate: 'ban', sexual: 3, staff: 3, profanity: 1 } },
+  /** Points per offence kind; harassment by its kind (detail.cat), evasion by the rule it dodged. An evasion of a slur or hate rule goes straight to the ban step. */
+  points: { slur: 4, harass: { selfharm: 4, threat: 4, insult: 3, sexual: 3 }, flood: 1, dup: 1, evasion: { slur: 'ban', hate: 'ban', harass: 4, sexual: 3, staff: 3, profanity: 1 } },
   /** Flood and repeat offences count at most once per this, per account. */
   every: MINUTE,
   /** Each distinct player past the new-player window who reported the account within `window` adds `each` points. */
@@ -44,7 +44,7 @@ const stepFor = (score) => LADDER.steps.reduce((n, s, i) => (score >= s.at ? i :
 const REASON = { warn: 'Automatic warning', mute: 'Automatic chat mute', ban: 'Automatic ban for chat abuse', review: 'Automatic ban for chat abuse, pending review' };
 
 /**
- * Records an offence and climbs the ladder. kind: 'slur' | 'flood' | 'dup' | 'chat_evasion' | 'name_evasion' (detail.rule
+ * Records an offence and climbs the ladder. kind: 'slur' | 'harass' (detail.cat) | 'flood' | 'dup' | 'chat_evasion' | 'name_evasion' (detail.rule
  * names the rule dodged) | 'report' (by: the reporter). Returns the step taken ({ id, action, ms }) or null. Never throws:
  * a failure is logged and the request that found the offence carries on. Durable Objects pass it to waitUntil.
  */
@@ -62,7 +62,8 @@ async function record(env, accountId, kind, { detail = {}, by = null } = {}, now
     const p = LADDER.points.evasion[detail?.rule] ?? 1;
     if (p === 'ban') force = BAN_STEP;
     else points = p;
-  } else if (Object.hasOwn(LADDER.points, kind) && typeof LADDER.points[kind] === 'number') points = LADDER.points[kind];
+  } else if (kind === 'harass') points = LADDER.points.harass[detail?.cat] ?? LADDER.points.harass.insult;
+  else if (Object.hasOwn(LADDER.points, kind) && typeof LADDER.points[kind] === 'number') points = LADDER.points[kind];
   else return null;
   if (kind === 'flood' || kind === 'dup') {
     const recent = await env.DB.prepare('SELECT 1 FROM offences WHERE account_id = ? AND kind = ? AND at > ? LIMIT 1').bind(accountId, kind, now - LADDER.every).first();

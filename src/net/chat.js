@@ -3,7 +3,8 @@ import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
-import { hasSlur, slurEvasion, hasLink, sameKey } from './chatfilter.js';
+import { replaced, hasLink, sameKey } from './chatfilter.js';
+import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
@@ -99,7 +100,7 @@ export class Chat {
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
     });
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
-    net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('said', (data, id) => { if (id == null) this.said(data); });
     net.on('limit', (data, id) => { if (id == null && data && LIMITS[data.why]) this.limited(data); });
     net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
@@ -170,14 +171,8 @@ export class Chat {
     const cmd = /^\/(\w+)\s+(.+)$/.exec(text);
     const fn = cmd && this.commands?.get(cmd[1].toLowerCase());
     if (fn) {
-      if (hasSlur(cmd[2])) this.system('Message not sent');
-      else if (take(this.mine)) fn(cmd[2]);
+      if (take(this.mine)) fn(cmd[2]);
       else return this.system('Slow down a little, one message a second');
-      return this.close();
-    }
-    if (hasSlur(text)) {
-      if (this.net.kind === 'relay' && slurEvasion(text)) this.net.send('chat', text);
-      else this.system('Message not sent');
       return this.close();
     }
     if (!take(this.mine)) {
@@ -188,10 +183,35 @@ export class Chat {
     if (held) return this.limited(held);
     this.said = [...this.said.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
     this.saidAt = performance.now();
-    this.net.send('chat', text);
-    this.add(this.name(), text, 'self');
-    this.players.say(null, text);
+    if (!replaced(text)) {
+      this.net.send('chat', text);
+      this.lastSelf = this.add(this.name(), text, 'self');
+      this.players.say(null, text);
+    } else if (this.net.kind === 'relay') {
+      this.net.send('chat', text);
+      this.awaiting = (this.awaiting || 0) + 1;
+    } else {
+      const line = (this.silly = sillyLine(this.silly));
+      this.net.send('chat', line);
+      this.add(this.name(), line, 'self');
+      this.players.say(null, line);
+    }
     this.close();
+  }
+
+  /**
+   * The server replaced your last line (a slur or harassment, server/region.js chat) with a generated one: it shows as
+   * your line, or replaces the one already shown when the client didn't expect it (an insult aimed at a player's name).
+   */
+  said(data) {
+    const line = cleanText(data);
+    if (!line) return;
+    if (this.awaiting > 0) {
+      this.awaiting--;
+      this.add(this.name(), line, 'self');
+    } else if (this.lastSelf?.lastChild) this.lastSelf.lastChild.textContent = line;
+    else return;
+    this.players.say(null, line);
   }
 
   /** The region's limits on a room line (server/region.js limit), checked before sending so a dropped line never shows as sent. */
@@ -269,6 +289,7 @@ export class Chat {
     }
     li.append(text);
     this.push(li);
+    return li;
   }
 
   /** A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour) or { text, color } (bold in that colour). */

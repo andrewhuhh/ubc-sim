@@ -2,9 +2,10 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
-import { liftBan } from '../bans.js';
+import { liftBan, muteAccount } from '../bans.js';
 import { SESSION_COOKIE, RT, CHAT, regionName, safeText } from '../../src/net/protocol.js';
-import { hasSlur, maskProfanity, slurEvasion } from '../../src/net/chatfilter.js';
+import { hasSlur, maskProfanity, slurEvasion, hasLink, harass, harassEvasion } from '../../src/net/chatfilter.js';
+import { sillyLine, sillyLines, SILLY_WORDS } from '../../src/net/silly.js';
 import { nameVerdict } from '../../src/net/namefilter.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -18,6 +19,7 @@ const until = async (fn, ms = 2000) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
+const SILLY = new Set(sillyLines());
 
 async function account(name) {
   const c = client(ORIGIN);
@@ -39,6 +41,7 @@ async function player(room, name) {
   p.send = (msg) => ws.send(JSON.stringify([0, msg]));
   p.say = (text) => p.send(['e', 'chat', text]);
   p.heard = () => p.text.filter((m) => m[1]?.[1] === 'chat').map((m) => m[1][2]);
+  p.said = () => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'said').map((m) => m[1][2]);
   p.send(['h', 'id-' + name, name, { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]);
   return p;
 }
@@ -112,6 +115,47 @@ describe('emoticons', () => {
   });
 });
 
+describe('harassment and generated lines', () => {
+  const cases = {
+    selfharm: ['kys', 'k y s', 'just kill yourself', 'kill urself', 'neck yourself', 'go die', 'unalive yourself', 'drink bleach', 'hope u die'],
+    insult: ["you're ugly", 'youre so fat', 'you are a worthless loser', 'u r stupid', 'ur ugly', 'you idiot', 'nobody likes you', 'everyone hates you', "y0u're ug1y", 'Ann is so ugly'],
+    sexual: ['send nudes', 'send me nudes', 'wanna fuck you', 'show me your boobs', 'sit on my face'],
+    threat: ["i'll kill you", 'i will find you', "i'll dox you", 'i will rape you', 'i know where you live', "I'll kill you irl"],
+  };
+  it('catches each kind, plainly and in disguise', () => {
+    for (const [kind, lines] of Object.entries(cases)) for (const t of lines) expect(harass(t, ['Ann']), t).toBe(kind);
+    expect(harassEvasion('kys')).toBe(false);
+    expect(harassEvasion('k y s')).toBe(true);
+    expect(harassEvasion("y0u're ug1y")).toBe(true);
+    expect(harassEvasion("you're ugly")).toBe(false);
+  });
+
+  it('leaves lines that aim at no one', () => {
+    for (const t of ["that's stupid", "I'm so fat after lunch", 'kill the boss', "i'll kill you in the race", "i'll find you at the bus stop", "don't kill yourself on that jump",
+      'gonna go die in the fight lol', 'your stupid car is fast', "you're not ugly", 'are you stupid?', 'skill yourself up', 'everyone loves you', 'Bo is so ugly', 'the fat cat', 'kill it'])
+      expect(harass(t, ['Ann']), t).toBe(null);
+  });
+
+  it('generates hundreds of clean lines and never the same twice in a row', () => {
+    const all = [...SILLY];
+    expect(all.length).toBeGreaterThan(500);
+    for (const l of all) {
+      expect(hasSlur(l) || !!harass(l, ['Ann']) || hasLink(l), l).toBe(false);
+      expect(maskProfanity(l), l).toBe(l);
+      expect([...l].length).toBeLessThanOrEqual(CHAT.max);
+    }
+    for (const w of Object.values(SILLY_WORDS).flat()) expect(maskProfanity(w) === w && !hasSlur(w), w).toBe(true);
+    let last = null;
+    for (let i = 0; i < 500; i++) {
+      const l = sillyLine(last);
+      expect(l).not.toBe(last);
+      last = l;
+    }
+    const stuck = () => 0;
+    expect(sillyLine(sillyLine(null, stuck), stuck)).not.toBe(sillyLine(null, stuck));
+  });
+});
+
 describe('room chat limits', () => {
   it('relays a line with the sender code and drops one over CHAT.max', async () => {
     const [a, b] = await pair('chat-len');
@@ -131,17 +175,64 @@ describe('room chat limits', () => {
     expect(b.heard()).not.toContain('done');
   });
 
-  it('drops a slur and tells only the sender', async () => {
+  it('replaces a slur line with a generated one for everyone, the sender too, and records the offence', async () => {
     const [a, b] = await pair('chat-slur');
-    a.say('you n1gg3r');
+    a.say('you nigger');
     a.say('ok then');
+    await until(() => b.heard().length === 2);
+    const [line, plain] = b.heard();
+    expect(SILLY.has(line)).toBe(true);
+    expect(plain).toBe('ok then');
+    expect(a.said()).toEqual([line]);
+    expect(b.said()).toEqual([]);
+    expect(a.text.some((m) => m[1]?.[1] === 'unsent')).toBe(false);
+    await until(() => env.DB.prepare("SELECT 1 FROM offences WHERE account_id = ? AND kind = 'slur'").bind(a.c.id).first());
+  });
+
+  it('replaces the disguised form too, as an evasion offence', async () => {
+    const [a, b] = await pair('chat-slur-evasion');
+    a.say('you n1gg3r');
     await until(() => b.heard().length);
-    expect(b.heard()).toEqual(['ok then']);
-    expect(a.text.some((m) => m[0] === 0 && m[1]?.[1] === 'unsent')).toBe(true);
-    expect(b.text.some((m) => m[1]?.[1] === 'unsent')).toBe(false);
-    b.send(['e', 'unsent']);
+    expect(SILLY.has(b.heard()[0])).toBe(true);
+    expect(a.said()).toEqual(b.heard());
+    const row = await until(() => env.DB.prepare("SELECT detail FROM offences WHERE account_id = ? AND kind = 'chat_evasion'").bind(a.c.id).first());
+    expect(JSON.parse(row.detail)).toMatchObject({ rule: 'slur', where: 'room' });
+  });
+
+  it('replaces harassment, aimed at you or at a player in the room, and scores it by kind', async () => {
+    const [a, b] = await pair('chat-harass');
+    a.say("that's stupid");
+    a.say("you're so ugly");
+    await until(() => b.heard().length === 2);
+    b.say('Ann is a loser');
+    await until(() => a.heard().length === 1);
+    const [plain, one] = b.heard(), [two] = a.heard();
+    expect(plain).toBe("that's stupid");
+    expect(SILLY.has(one) && SILLY.has(two)).toBe(true);
+    expect(a.said()).toEqual([one]);
+    expect(b.said()).toEqual([two]);
+    const harassed = (p) => until(() => env.DB.prepare("SELECT points, detail FROM offences WHERE account_id = ? AND kind = 'harass'").bind(p.c.id).first());
+    for (const [p, text] of [[a, "you're so ugly"], [b, 'Ann is a loser']]) {
+      const row = await harassed(p);
+      expect([row.points, JSON.parse(row.detail).cat, JSON.parse(row.detail).text]).toEqual([3, 'insult', text]);
+    }
+    const [c, d] = await pair('chat-harass-kys');
+    c.say('kys');
+    await until(() => d.heard().length);
+    expect(SILLY.has(d.heard()[0])).toBe(true);
+    const kys = await until(() => env.DB.prepare("SELECT points, detail FROM offences WHERE account_id = ? AND kind = 'harass'").bind(c.c.id).first());
+    expect([kys.points, JSON.parse(kys.detail).cat]).toEqual([4, 'selfharm']);
+  });
+
+  it("drops a muted player's slur line with no replacement", async () => {
+    const [a, b] = await pair('chat-slur-muted');
+    await muteAccount(env, a.c.id, { ms: 3600000, reason: 'test' });
+    await runInDurableObject(region('chat-slur-muted'), (r) => { for (const o of r.conns.values()) if (o.account === a.c.id) o.mute = Date.now() + 3600000; });
+    a.say('you nigger');
+    await until(() => a.text.find((m) => m[1]?.[1] === 'muted'));
     await sleep(100);
-    expect(a.text.filter((m) => m[1]?.[1] === 'unsent').length).toBe(1);
+    expect(b.heard()).toEqual([]);
+    expect(a.said()).toEqual([]);
   });
 
   it('counts chat per room and hour without the text', async () => {
@@ -149,7 +240,7 @@ describe('room chat limits', () => {
     a.say('one');
     a.say('two');
     a.say('you f a g');
-    await until(() => b.heard().length === 2);
+    await until(() => b.heard().length === 3);
     await runInDurableObject(region('chat-count'), (r) => r.flushChat());
     const row = await env.DB.prepare('SELECT * FROM chat_counts WHERE room = ?').bind('chat-count').first();
     expect(row).toMatchObject({ sent: 2, dropped: 1 });
@@ -159,14 +250,22 @@ describe('room chat limits', () => {
 });
 
 describe('direct messages', () => {
-  it('refuse a slur and store nothing', async () => {
+  it('store and deliver a generated line in place of a slur or harassment', async () => {
     const a = await account('Ann'), b = await account('Bo');
     const r = await a.call('POST', '/api/messages', { body: { to: b.code, body: 'k1ke' } });
-    expect(r.status).toBe(422);
-    expect(r.data.error).toBe('not_sent');
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE from_id = ?').bind(a.id).first('n')).toBe(0);
+    expect(r.status).toBe(201);
+    expect(SILLY.has(r.data.message.body)).toBe(true);
+    const bodies = () => env.DB.prepare('SELECT body FROM messages WHERE from_id = ? ORDER BY id').bind(a.id).all().then((x) => x.results.map((m) => m.body));
+    expect(await bodies()).toEqual([r.data.message.body]);
     await liftBan(env, a.id);
+    const h = await b.call('POST', '/api/messages', { body: { to: a.code, body: 'Ann is so fat' } });
+    expect(SILLY.has(h.data.message.body)).toBe(true);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM offences WHERE account_id = ? AND kind = 'harass'").bind(b.id).first('n')).toBe(1);
+    const again = await a.call('POST', '/api/messages', { body: { to: b.code, body: 'you are worthless' } });
+    expect(SILLY.has(again.data.message.body)).toBe(true);
+    expect(again.data.message.body).not.toBe(r.data.message.body);
     expect((await a.call('POST', '/api/messages', { body: { to: b.code, body: 'what the fuck' } })).status).toBe(201);
+    expect((await bodies()).at(-1)).toBe('what the fuck');
   });
 });
 

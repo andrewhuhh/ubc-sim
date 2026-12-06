@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU } from '../src/net/protocol.js';
-import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
+import { hasLink, sameKey } from '../src/net/chatfilter.js';
+import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
 import { PERK_TOP } from '../src/player/outfitdata.js';
@@ -13,7 +14,7 @@ import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
 import { Fights } from './fight.js';
 import { offend } from './autoban.js';
-import { chatEvaded } from './offences.js';
+import { chatOffence } from './offences.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -253,7 +254,7 @@ export class Region extends DurableObject {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'unsent' || msg[1] === 'muted')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
@@ -276,10 +277,11 @@ export class Region extends DurableObject {
 
   /**
    * A room chat line: dropped when it is not a string, runs over CHAT.max or the account's bucket (shared by its tabs),
-   * and dropped with an 'unsent' notice to the sender alone when it carries a slur, or a 'muted' one (with the mute's
-   * end, -1 permanent) while the account is muted (server/bans.js). A repeat of one of the account's last lines, and
+   * and with a 'muted' notice (with the mute's end, -1 permanent) while the account is muted (server/bans.js). A line
+   * with a slur or harassment is an offence (server/offences.js chatOffence) and goes out as a generated line
+   * (net/silly.js), to the sender too as ['e', 'said', line]. A repeat of one of the account's last lines, and
    * from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
-   * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text.
+   * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text; a replaced line counts as dropped.
    */
   chat(c, msg, now) {
     if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
@@ -295,13 +297,8 @@ export class Region extends DurableObject {
       this.offend(c, 'flood', { where: 'room' });
       return this.countChat(now, false);
     }
-    if (hasSlur(text)) {
-      this.text(c, [0, ['e', 'unsent']]);
-      const logged = chatEvaded(this.env, c, c.account, 'room', text, now);
-      if (logged) this.ctx.waitUntil?.(logged);
-      else this.offend(c, 'slur', { where: 'room' });
-      return this.countChat(now, false);
-    }
+    const caught = chatOffence(this.env, c, c.account, 'room', text, [...this.conns.values()].filter((o) => o !== c && o.hello).map((o) => o.name), now);
+    if (caught) this.ctx.waitUntil?.(caught);
     const why = this.limit(c, t, text, now);
     if (why) {
       this.text(c, [0, ['e', 'limit', why]]);
@@ -310,8 +307,10 @@ export class Region extends DurableObject {
     }
     t.said = [...t.said.filter((s) => now - s.at < DUP.ms), { key: sameKey(text), at: now }].slice(-DUP.lines);
     t.at = now;
-    this.countChat(now, true);
-    const out = JSON.stringify([c.tid, ['e', 'chat', text], [c.id, c.name, c.code]]);
+    this.countChat(now, !caught);
+    const line = caught ? (t.silly = sillyLine(t.silly)) : text;
+    if (caught) this.text(c, [0, ['e', 'said', line]]);
+    const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code]]);
     for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, out);
   }
 
