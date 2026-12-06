@@ -105,6 +105,7 @@ node tools/capture.mjs ui=onboard --viewport 1280x900 --dpr 2   # at devicePixel
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=halo` | The ball fight's arcs around the charge ring: calm, under fire, rested (dim), a KO with its callout, and the gold ticks of a basket made |
 | `ui=charge` | The charge ring around the crosshair at a few fills (with a mark, on the mark, full, the gold flash) and the ball fight's out-of-zone countdown |
+| `ui=tips[&arg=paper\|phone\|hud][&touch=1]` | A first-time guided tip on each host surface: the inventory's paper (the real locks tip, with the locked fish's page open on a narrow screen), the phone screen, or the bare nudge and a toast over a sky |
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
@@ -113,6 +114,8 @@ node tools/capture.mjs ui=onboard --viewport 1280x900 --dpr 2   # at devicePixel
 | `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack); `backflip`, `tumble`, `roll`, `jump` step a scripted move through the whole `CameraRig.update` and draw a strip of frames, and the run logs the camera's angular velocity and eye speed (max, p95) |
 
 Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL`, `PROPS` or `PLACES` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.
+
+`node tools/contrast-audit.mjs [target ...] [--all] [--md file]` mounts every `ui=` target but `racegrid` on desktop (1280 × 800) and phone (390 × 844, `touch=1`) and lists each text element under WCAG AA: 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold). It shoots the page twice, once with every glyph transparent, and measures each text colour against the pixels under its glyphs, so gradients, glows, halos and text shadows count; text over an image or canvas, disabled controls and covered text are skipped. It takes about 70 s and needs Chromium, so it is a manual check, not part of verify: run it after changing colours or a surface's tokens.
 
 ## Deploying
 
