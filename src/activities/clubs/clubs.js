@@ -1,10 +1,5 @@
 import { Archery } from './archery.js';
 import { Cairn } from './cairn.js';
-import { DanceClub } from '../venues/danceclub.js';
-import { BlueChip } from '../venues/bluechip.js';
-import { Bookstore } from '../venues/bookstore.js';
-import { DANCE, BLUECHIP, VENUES_OPEN } from '../venues/venuedata.js';
-import { money } from '../../economy/wallet.js';
 import { ARCHERY, CAIRN } from './clubdata.js';
 import { recVenues } from '../rec/recvenues.js';
 import { ClubUI, ClubSound, isTyping, ground } from '../kit/clubkit.js';
@@ -24,7 +19,6 @@ export class Clubs {
     this.list.push(...recVenues(ctx, this.ui));
     this.festival = new Festival(ctx);
     this.list.push(this.festival);
-    if (VENUES_OPEN) this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {
@@ -89,8 +83,6 @@ export class Clubs {
     this.heard.set(id, now);
     if (d.c === 'archery' && s <= 150) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' with ' + ARCHERY.name);
     else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
-    else if (d.c === 'dance' && s < 100000) this.ctx.chat?.system(peer.name + ' danced a ' + Math.round(s) + ' cha-cha with the ' + DANCE.name);
-    else if (d.c === 'bluechip' && s < 100000) this.ctx.chat?.system(peer.name + ' made ' + money(s) + ' in tips at ' + BLUECHIP.name);
   }
 
   update(dt) {

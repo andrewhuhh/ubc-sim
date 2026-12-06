@@ -56,6 +56,11 @@ export const COMPASS = { id: 'compass', load: 315 };
  * (`shop`) for `cents` each, holding at most `max`. Pinning one spends it; taking it down gives nothing back.
  */
 export const POSTER = { cents: 400, start: 2, max: 20, shop: 'bookstore' };
+/**
+ * UBC merch at the UBC Bookstore, in cents by item id: each is bought once (the `buy` act, economy/actions.js) and kept
+ * in the wallet's `owned`.
+ */
+export const MERCH = { cap: 1200, toque: 1000, scarf: 1400, hoodie: 3000 };
 
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);

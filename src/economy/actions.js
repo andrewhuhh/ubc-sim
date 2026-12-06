@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
 import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
@@ -17,7 +17,6 @@ import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
-import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
@@ -82,7 +81,6 @@ export function shinyOdds(rod, sk) {
 }
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
-const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
@@ -329,13 +327,13 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c };
     }
     case 'buy': {
-      const it = BOOK[a.id];
-      if (!it) return { ok: false, err: 'bad_item' };
-      if (w.owned.includes(it.id)) return { ok: false, err: 'owned' };
-      if (it.price > w.cents) return { ok: false, err: 'funds' };
-      w.cents -= it.price;
-      w.owned.push(it.id);
-      return { ok: true, c: it.price };
+      const c = Object.hasOwn(MERCH, a.id) ? MERCH[a.id] : null;
+      if (!c) return { ok: false, err: 'bad_item' };
+      if (w.owned.includes(a.id)) return { ok: false, err: 'owned' };
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= c;
+      w.owned.push(a.id);
+      return { ok: true, c };
     }
     case 'fare': {
       if (w.pass > now) return { ok: true, c: 0, free: true, until: w.pass };
@@ -764,7 +762,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   const s = fresh();
   const w = src?.wallet;
   s.wallet.cents = Math.max(0, Math.min(cap, Math.round(Number(w?.cents) || 0)));
-  s.wallet.owned = Array.isArray(w?.owned) ? [...new Set(w.owned.filter((id) => BOOK[id] || ROD[id]))] : [];
+  s.wallet.owned = Array.isArray(w?.owned) ? [...new Set(w.owned.filter((id) => Object.hasOwn(MERCH, id) || ROD[id]))] : [];
   if (Number.isSafeInteger(w?.pass) && w.pass > 0) s.wallet.pass = w.pass;
   if (Number.isInteger(w?.posters)) s.wallet.posters = Math.max(0, Math.min(POSTER.max, w.posters));
   const items = Array.isArray(src?.backpack?.items) ? src.backpack.items : [];

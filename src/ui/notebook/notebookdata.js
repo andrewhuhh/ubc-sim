@@ -245,18 +245,6 @@ export const ACTIVITIES = [
     stamps: [{ id: 'swim1', label: 'Polar dip', got: (S) => n(S, 'swim.m') > 10 }, { id: 'swim1k', label: 'Swim 1 km', got: (S) => n(S, 'swim.m') >= 1000 }],
   },
   {
-    id: 'dance', name: 'Dance club', sketch: 'dance', interiors: true, where: 'The Nest, level 2.',
-    rumour: 'Music thumping somewhere in the Nest.', did: (S) => S.dance.score != null,
-    bests: (S) => [S.dance.score != null && ['Best set', S.dance.score + (S.dance.grade ? ', grade ' + S.dance.grade : '')]],
-    stamps: [{ id: 'dance1', label: 'Hit the floor', got: (S) => S.dance.score != null }],
-  },
-  {
-    id: 'bluechip', name: 'Blue Chip Cookies', sketch: 'cookie', interiors: true, where: 'The Nest, level 1. Work a counter shift.',
-    rumour: 'Blue Chip is always short-staffed.', did: (S) => S.bluechip.tips != null,
-    bests: (S) => [S.bluechip.served && ['Best shift', S.bluechip.served + ' served']],
-    stamps: [{ id: 'chip1', label: 'Work a shift', got: (S) => S.bluechip.tips != null }],
-  },
-  {
     id: 'camera', name: 'Photography', sketch: 'camera', where: 'Anywhere. Your phone has a camera.',
     rumour: 'Your phone has a decent camera.', did: (S) => n(S, 'photo.n') > 0,
     bests: (S) => [sites(S) > 0 && ['Activity sites photographed', sites(S) + ' of 10']],

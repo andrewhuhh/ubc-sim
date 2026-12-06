@@ -4,11 +4,10 @@ import { client } from './helpers.js';
 import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
-import { CONDITION, price } from '../../src/economy/prices.js';
+import { CONDITION, MERCH, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { SLOTS, windowOf, orderAt, payOf, pickFor, satisfies, keyOf } from '../../src/activities/farm/orders.js';
-import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
 import { DAY_MS, weatherAt, rainedBetween } from '../../src/core/gametime.js';
 
@@ -158,8 +157,7 @@ describe('POST /api/econ', () => {
 
   it('buys Bookstore items at the listed price, once, and never on credit', async () => {
     const c = await signedIn();
-    const cap = BOOKSTORE.items.find((it) => it.id === 'cap');
-    const r = await send(c, [{ t: 'buy', id: 'cap' }, { t: 'earn', src: 'bluechip', c: cap.price }, { t: 'buy', id: 'cap' }, { t: 'buy', id: 'cap' }, { t: 'spend', c: 1e6 }]);
+    const r = await send(c, [{ t: 'buy', id: 'cap' }, { t: 'earn', src: 'bluechip', c: MERCH.cap }, { t: 'buy', id: 'cap' }, { t: 'buy', id: 'cap' }, { t: 'spend', c: 1e6 }]);
     expect(r.data.results.map((x) => x.err ?? 'ok')).toEqual(['funds', 'ok', 'ok', 'owned', 'funds']);
     expect(await wallet(c)).toEqual({ cents: 0, owned: ['cap'] });
   });
