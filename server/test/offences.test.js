@@ -58,6 +58,15 @@ describe('display-name rules', () => {
       'Women are trash', 'Death to Sikhs', 'Hindus must die', 'Heil Hitler', 'Nazi', 'h\u0430te ch\u0456nese']) expect(rule(n), n).toBe('hate');
   });
 
+  it('refuses racist puns as names, joined, split or disguised, but not Rays', () => {
+    for (const n of ['Raycist', 'RAYSIST', 'Raaaycist', 'xXRayCistXx', 'Racist', 'rasist', 'Racists', 'Ray-Cist', 'ray cist', 'Ray Sist', 'R4yc1st', 'r\u0430ycist'])
+      expect(rule(n), n).toBe('hate');
+    for (const n of ['Ray-Cist', 'ray cist', 'R4yc1st']) expect(nameVerdict(n).evasion, n).toBe(true);
+    for (const n of ['Raycist', 'Racist']) expect(nameVerdict(n).evasion, n).toBe(false);
+    for (const t of ["that's racist", 'not a racist bone', 'lol raycist']) expect(hasSlur(t), t).toBe(false);
+    for (const n of ['Ray', 'Raymond', 'Ray Cisneros', 'Ray Charles', 'Ray Cistern', 'Clara Cistern', 'Horacio', 'Bracist']) expect(rule(n), n).toBe(null);
+  });
+
   it('refuses sexual names', () => {
     for (const n of ['porn star', 'Big Boobs', 'sexy girl', 'hentai', 'hornyboi', 'r4pist', 'dіck', 'OnlyFans Link']) expect(rule(n), n).toBe('sexual');
   });

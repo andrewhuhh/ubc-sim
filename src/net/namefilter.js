@@ -6,7 +6,8 @@ import { foldWord, plainWords, loose } from './textfold.js';
 export { LEET } from './textfold.js';
 
 // Each rule: words matched anywhere inside a word (once the ALLOWED words are taken out) and words matched only whole,
-// because they hide inside ordinary ones (class, Dickson, Hancock, title, analysis, grape, therapist, thorny).
+// because they hide inside ordinary ones (class, Dickson, Hancock, title, analysis, grape, therapist, thorny), and words
+// also matched across the name's words run together ("Ray Cist"), for puns split on purpose.
 const RULES = {
   slur: {
     any: ['nigger', 'nigga', 'faggot', 'retard', 'tranny', 'kike', 'wetback', 'raghead', 'towelhead', 'zipperhead', 'golliwog', 'jigaboo', 'porchmonkey', 'sandnigger', 'ngger', 'nggr', 'foid'],
@@ -14,8 +15,9 @@ const RULES = {
       'beaner', 'beaners', 'darkie', 'kyke', 'trannies', 'shemale'],
   },
   hate: {
-    any: ['nazi', 'hitler', 'siegheil', 'heilhitler', 'whitepower', 'whitepride', 'kukluxklan', 'gaschamber', 'ethniccleans', 'genocide'],
-    whole: ['kkk'],
+    any: ['nazi', 'hitler', 'siegheil', 'heilhitler', 'whitepower', 'whitepride', 'kukluxklan', 'gaschamber', 'ethniccleans', 'genocide', 'raycist', 'raysist'],
+    whole: ['kkk', 'racist', 'racists', 'rasist', 'rasists'],
+    joined: ['raycist', 'raysist'],
   },
   sexual: {
     any: ['porn', 'blowjob', 'handjob', 'jizz', 'penis', 'vagina', 'dildo', 'pedo', 'paedo', 'clit', 'queef', 'jackoff', 'jerkoff', 'hentai', 'orgasm', 'onlyfans',
@@ -32,7 +34,7 @@ const RULES = {
 };
 // Ordinary words and place names that hold an `any` word.
 const ALLOWED = ['scunthorpe', 'shiitake', 'shitake', 'penistone', 'pedometer', 'pedestrian', 'pedal', 'pedicure', 'torpedo', 'encyclopedia', 'speedo', 'expedition',
-  'heraclitus', 'clitheroe', 'nazir', 'ashkenazi', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'cockpit', 'peacock', 'shitzu', 'mishit', 'wankel', 'thorny'];
+  'heraclitus', 'clitheroe', 'nazir', 'ashkenazi', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'cockpit', 'peacock', 'shitzu', 'mishit', 'wankel', 'thorny', 'cistern'];
 
 // Groups that a hateful name aims at: faiths, peoples, nationalities, genders and sexualities.
 const GROUPS = ['hindu', 'muslim', 'moslem', 'islam', 'jew', 'jewish', 'christian', 'catholic', 'sikh', 'buddhist', 'mormon', 'atheist', 'black', 'blackpeople', 'white',
@@ -64,7 +66,8 @@ const STAFF_ALLOWED = /b+a+d+m+i+n+t+o+n+/g;
 // The game's owner by his first name alone (or with "the", "real", "official"); other Andrews with a surname pass.
 const OWNER = /^(?:t+h+e+|r+e+a+l+|o+f+f+i+c+i+a+l+|i+m+)*a+n+d+r+e+w+(?:h+|d+e+v+)?$/;
 
-const compile = (r) => ({ any: new RegExp(r.any.map(loose).join('|')), whole: new RegExp('^(?:' + r.whole.map(loose).join('|') + ')$') });
+const compile = (r) => ({ any: new RegExp(r.any.map(loose).join('|')), whole: new RegExp('^(?:' + r.whole.map(loose).join('|') + ')$'),
+  joined: r.joined && new RegExp(r.joined.map(loose).join('|')) });
 const LISTS = Object.entries(RULES).map(([rule, r]) => [rule, compile(r)]);
 const ALLOWED_RE = new RegExp(ALLOWED.map(loose).join('|'), 'g');
 
@@ -87,6 +90,7 @@ function readings(name, ell) {
 function judge({ words, joined, spaced }, staff, plain = false) {
   for (const [rule, re] of LISTS) {
     if (words.some((w) => re.whole.test(w) || re.any.test(w.replace(ALLOWED_RE, ' ')))) return rule;
+    if (!plain && re.joined?.test(joined.replace(ALLOWED_RE, ' '))) return rule;
     if (rule !== 'slur') continue;
     if (!plain && re.any.test(joined.replace(ALLOWED_RE, ' '))) return rule;
     if (HATE_PHRASE.test(spaced) || (!plain && HATE_PHRASE.test(joined))) return 'hate';
