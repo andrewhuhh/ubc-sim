@@ -228,7 +228,7 @@ export class Interiors {
     if (this.entries.has(rec)) return this.entries.get(rec);
     const i = this.byRec.get(rec), b = this.data.buildings[i];
     let e = null;
-    const ok = b && !b.skip && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
+    const ok = b && !b.skip && !b.wingOf && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
     if (ok) {
       const name = b.n || (b.k === 'parking' ? 'Parkade' : 'Building');
       e = { id: b.id ?? i, b, rec, name, type: typeOf(b), seed: ((b.id ?? i) * 7919 + 17) >>> 0 };
@@ -244,6 +244,10 @@ export class Interiors {
     if (e.frame) return e;
     const { b, rec } = e, o = frameOf(b.p);
     e.frame = o;
+    if (b.wings) {
+      e.p = b.ip;
+      e.wings = b.wings.map((w) => this.physics.list.find((r) => r.src === w)).filter(Boolean);
+    }
     e.walled = (d) => this.walled(rec, d);
     const base = baseOf(b);
     e.H = b.H;
@@ -350,7 +354,8 @@ export class Interiors {
       e.build(room, e);
       e.levels = room.levels;
       this.frames(room);
-      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
+      const portals = this.portals(e, room);
+      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut)], spots: room.spots, y: room.y };
     });
     if (kept) {
       st.room.settle();
@@ -392,7 +397,11 @@ export class Interiors {
     st.group.add(st.panels);
     this.scene.add(st.group);
     e.rec.open = true;
-    e.rec.doors = st.doors;
+    e.rec.doors = [...st.doors, ...st.portals];
+    for (const w of e.wings || []) {
+      w.open = true;
+      w.doors = st.portals;
+    }
     st.knocked = new Set();
     this.clearDoors(st);
     e.spots = st.spots;
@@ -400,6 +409,35 @@ export class Interiors {
     this.posePanels(st, 0);
     this.updateCuts();
     for (const fn of this.listeners.open) fn(e, st);
+  }
+
+  /**
+   * Wings: a footprint part a building's interior spreads into (b.wings, with b.ip the joined footprint), kept as its
+   * own building for a lower roof. Every edge the wing shares with the building is a full-height opening from the
+   * lowest level to the wing's roof: a hole in both shells, and a doorway in both buildings' outer walls (physics) that
+   * reaches a door's height above the wing's roof, so the layout's own walls decide where its top floor opens onto it.
+   */
+  portals(e, room) {
+    const out = [], p = e.b.p, y0 = room.y + room.levels[0] - 1;
+    const onMain = (x, z) => {
+      for (let i = 0; i < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[(i + 2) % p.length], bz = p[(i + 3) % p.length], dx = bx - ax, dz = bz - az;
+        const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        if (Math.hypot(ax + dx * f - x, az + dz * f - z) < 0.3) return true;
+      }
+      return false;
+    };
+    for (const w of e.wings || []) {
+      const q = w.src.p, h = w.top - y0;
+      for (let i = 0; i < q.length; i += 2) {
+        const ax = q[i], az = q[i + 1], bx = q[(i + 2) % q.length], bz = q[(i + 3) % q.length], len = Math.hypot(bx - ax, bz - az);
+        const x = (ax + bx) / 2, z = (az + bz) / 2;
+        if (len < 0.5 || !onMain(x, z)) continue;
+        const ex = (bx - ax) / len, ez = (bz - az) / len;
+        out.push({ portal: true, x, z, ex, ez, nx: ez, nz: -ex, y: y0, h: h + DOOR.h, w: len + 0.6, cut: { x, y: y0 + h / 2, z, ux: ex, uz: ez, hs: len / 2 + 0.3, hy: h / 2 - 0.05, ht: 0.7 } });
+      }
+    }
+    return out;
   }
 
   /** Keeps a closed interior's meshes for the next visit, the latest KEEP of them. */
@@ -488,6 +526,10 @@ export class Interiors {
     this.keep(st.e.id, st.group);
     st.e.rec.open = false;
     st.e.rec.doors = null;
+    for (const w of st.e.wings || []) {
+      w.open = false;
+      w.doors = null;
+    }
     st.e.spots = null;
     this.open.delete(st.e.rec);
     if (this.inside === st.e) this.inside = null;

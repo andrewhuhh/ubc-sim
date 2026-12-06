@@ -8,11 +8,14 @@ import { libraryMaterial } from '../buildings/materials.js';
 // wing's north corner, u runs south-south-east along the west facade, v east-north-east across the building.
 const O = [-432.1, -700.1], U = [0.472, 0.881], V = [0.881, -0.472];
 const AREA = [-441, -700, -392, -736, -322, -620, -398, -612];
-const TOP = 16, BOX = 3.6, FLOOR = 3.6, LIFT = 4.4;
+const TOP = 22, BOX = 3.6, FLOOR = 3.6, LIFT = 4.4;
+/** Storey heights above the Level 1 doors, from the 2012 DIALOG + B+H permit set (sheet A500: L1 87.50, L2 93.60, L4
+ *  102.20, roof deck 106.50 m): the overhang's soffit under Level 2, and the south-west block's roof, the Level 4 garden. */
+const L2 = 6.1, L4 = 14.7;
 const WING = { u0: 3.9, u1: 53.1, v0: -1.8, v1: 26.6, teeth: 11, rise: 2.7 };
 const MAIN = { u0: 4, u1: 69.5, v0: 27.5, v1: 44.5 };
 const EDGE_V = 48;
-const GARDEN = { u: 66.9, v: 10.4, ru: 12.3, rv: 9.3 };
+const GARDEN = { u: 62.7, v: 13.1, ru: 14, rv: 10.5 };
 const GROUP = 'nest';
 
 const L = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];
@@ -29,6 +32,38 @@ function inside(flat, x, z) {
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) s = !s;
   }
   return s;
+}
+
+/** The outline of two footprints that share a run of edges: a's own edges, then b's, with the shared run and any
+ *  doubling back along a common edge dropped. */
+function joinRings(a, b) {
+  const A = [], B = [];
+  for (let i = 0; i < a.length; i += 2) A.push([a[i], a[i + 1]]);
+  for (let i = 0; i < b.length; i += 2) B.push([b[i], b[i + 1]]);
+  const at = (L, p) => L.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05);
+  const n = A.length, shared = A.map((p) => at(B, p) >= 0);
+  let i0 = shared.findIndex((v, i) => v && !shared[(i + n - 1) % n]);
+  if (i0 < 0) return a.slice();
+  let i1 = i0;
+  while (shared[(i1 + 1) % n]) i1 = (i1 + 1) % n;
+  const out = [];
+  for (let k = i1; k !== i0; k = (k + 1) % n) out.push(A[k]);
+  out.push(A[i0]);
+  const m = B.length, j0 = at(B, A[i0]), j1 = at(B, A[i1]), step = shared[(i0 + 1) % n] && at(B, A[(i0 + 1) % n]) === (j0 + 1) % m ? -1 : 1;
+  for (let k = (j0 + step + m) % m; k !== j1; k = (k + step + m) % m) out.push(B[k]);
+  for (let again = true; again;) {
+    again = false;
+    for (let k = 0; k < out.length; k++) {
+      const p = out[(k + out.length - 1) % out.length], q = out[k], r = out[(k + 1) % out.length];
+      const ux = q[0] - p[0], uz = q[1] - p[1], vx = r[0] - q[0], vz = r[1] - q[1];
+      if (Math.abs(ux * vz - uz * vx) < 0.05 * Math.hypot(ux, uz) * Math.hypot(vx, vz) && ux * vx + uz * vz < 0) {
+        out.splice(k, 1);
+        again = true;
+        break;
+      }
+    }
+  }
+  return out.flat();
 }
 
 /** Picks the Nest's OSM parts by role and sets their heights so the base, the overhangs and the roof agree. */
@@ -51,10 +86,13 @@ export function prepareNest(data) {
     const x = mx + Math.cos(k * 2.4) * Math.sqrt(k) * 4.5, z = mz + Math.sin(k * 2.4) * Math.sqrt(k) * 4.5;
     if (inside(main.p, x, z)) door = Math.max(door, heightAt(x, z));
   }
-  if (upper) Object.assign(upper, { H: top - baseOf(upper), m: Math.max(upper.m || 0, door + GROUND + FLOOR + 0.1 - baseOf(upper)), skip: true });
-  const gy = garden ? baseOf(garden) : y;
-  if (garden) Object.assign(garden, { H: 13, st: 'modern', c: '#64605f', bare: true });
-  return { main, upper, garden, y, top, gy: gy + 13 };
+  if (upper) Object.assign(upper, { H: top - baseOf(upper), m: Math.max(upper.m || 0, door + GROUND + L2 - 0.35 - baseOf(upper)), skip: true });
+  const gy = door + GROUND + L4;
+  if (garden) {
+    Object.assign(garden, { H: gy - baseOf(garden), st: 'modern', c: '#64605f', bare: true, wingOf: main });
+    Object.assign(main, { wings: [garden], ip: joinRings(main.p, garden.p) });
+  }
+  return { main, upper, garden, y, top, gy };
 }
 
 const ringEdges = (p) => {
