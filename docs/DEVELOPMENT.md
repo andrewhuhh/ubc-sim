@@ -96,9 +96,9 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | --- | --- |
 | `ui=inventory` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles |
 | `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
-| `ui=phone[&arg=me\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
-| `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
+| `ui=phone[&arg=me\|edit\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
+| `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |

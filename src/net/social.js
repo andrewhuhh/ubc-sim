@@ -101,10 +101,10 @@ export class Social {
     if (r?.ok) this.apply(r.data);
   }
 
-  /** A player's card from GET /api/player: { races, fish } for anyone, plus { wallet, flip } for a friend; null when it can't be had. Kept for a minute. */
-  async player(code) {
+  /** A player's card from GET /api/player: { races, fish, bio, tint, showcase } for anyone, plus { wallet, flip } for a friend; null when it can't be had. Kept for a minute unless fresh. */
+  async player(code, fresh = false) {
     const hit = (this.cards ||= new Map()).get(code);
-    if (hit && performance.now() - hit.at < 60000) return hit.card;
+    if (!fresh && hit && performance.now() - hit.at < 60000) return hit.card;
     const r = await call('GET', '/player?code=' + encodeURIComponent(code)).catch(() => null);
     const card = r?.ok ? r.data : null;
     this.cards.set(code, { card, at: performance.now() });
