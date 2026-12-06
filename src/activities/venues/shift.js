@@ -116,6 +116,7 @@ export class Shift {
     this.ctx.player.heading = till.heading;
     if (this.ctx.cam) this.ctx.cam.yaw = till.heading + Math.PI;
     this.ui.hideCard();
+    this.ctx.tips?.show('shift');
     this.ctx.toast(rush ? this.V.rushName + '! Here they come.' : 'Apron on. Customers are coming.', 2200);
   }
 

@@ -8,7 +8,7 @@ export const FESTIVAL_PLACES = [
 ];
 
 /** The rebuilt venues: each runs on the spots its interior's layout tags with its id (activities/kit/socialkit.js Site). */
-export const VENUES_OPEN = false;
+export const VENUES_OPEN = true;
 
 /**
  * Blue Chip Cafe, the AMS's cookie and coffee counter in the Nest's south-west pod since June 2024 (places/nest/level1.js):
