@@ -51,7 +51,7 @@ export class Clubs {
       const talk = c.cast?.nearest ?? c.crew?.near;
       const who = c.booth?.npc ?? (talk?.name && prompt.includes(talk.name) ? talk : null);
       const person = typeof who?.x === 'number' ? who : null;
-      return { key: person ?? c, prompt, act: () => c.press(), person };
+      return { key: person ?? c, prompt, act: () => c.press(), person, counter: !!c.booth };
     }
     return null;
   }
