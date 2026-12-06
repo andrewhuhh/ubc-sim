@@ -410,23 +410,23 @@ export class Interiors {
   /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step. */
   frames(room) {
     for (const d of room.doors) {
-      const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es;
+      const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es, y = d.y - room.y;
       if (d.frame) {
         for (const side of [-1, 1]) {
           const u = side * (d.w / 2 + 0.06);
-          room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, 0, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot, outside: true });
+          room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, y, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot, outside: true });
         }
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
+        room.box(d.s + ns * 0.2, d.t + nt * 0.2, y + d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
+        room.box(d.s + ns * 0.2, d.t + nt * 0.2, y - 0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
       }
       // Steps down to the outside ground, as many treads as the drop at their foot needs, wrapping round the sides.
-      const rise = stepRise(d, room.y);
+      const rise = d.steps === false ? 0 : stepRise(d, d.y);
       if (rise > 0.05 && rise < TREAD.max) {
         const n = Math.ceil(rise / TREAD.rise);
         for (let k = 0; k < n; k++) {
           const top = (-rise * k) / n, out = 0.65 + (TREAD.run * k) / 2, w = d.w + 0.8 + TREAD.run * 2 * k, dep = 1.3 + TREAD.run * k;
-          room.box(d.s - ns * out, d.t - nt * out, -rise - 0.3, w, top + rise + 0.3, dep, COLORS.concrete, { rot, outside: true });
-          room.solid(d.s - ns * out, d.t - nt * out, -rise - 0.3, top, w, dep, rot, ARCH, true);
+          room.box(d.s - ns * out, d.t - nt * out, y - rise - 0.3, w, top + rise + 0.3, dep, COLORS.concrete, { rot, outside: true });
+          room.solid(d.s - ns * out, d.t - nt * out, y - rise - 0.3, y + top, w, dep, rot, ARCH, true);
         }
       }
     }
@@ -443,7 +443,7 @@ export class Interiors {
       for (const side of [-1, 1]) {
         if (!d.panels) { st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.makeScale(0, 0, 0)); continue; }
         const u = side * (d.w / 4 + k * d.w * 0.45);
-        p.set(d.s + d.es * u + ns * 0.05, d.h / 2, d.t + d.et * u + nt * 0.05);
+        p.set(d.s + d.es * u + ns * 0.05, d.y - st.y + d.h / 2, d.t + d.et * u + nt * 0.05);
         sc.set(d.w / 2, d.h, 0.04);
         st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.compose(p, q, sc));
       }

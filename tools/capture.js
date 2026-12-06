@@ -317,6 +317,96 @@ async function firstPerson(spec) {
   await draw(out, scene, camera, LIGHTS.day);
 }
 
+/**
+ * Interiors (?interior=<place>[@<view>]): a place layout run the way Interiors.openEntry runs it, against a stand-in
+ * entry for its building (its layout file and the kits, not the world; footprint, frame, door level and roof as the game prepares them, copied from campus data),
+ * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level> cuts the building
+ * just under the next level and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
+ * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>] stands a camera 1.6 m above that floor.
+ */
+const PLACES = {
+  ikb: {
+    file: 'places/ikb', name: 'Irving K. Barber Learning Centre', id: 2116, H: 14.6, y: 87.04, roof: 100.65,
+    frame: { x: -604.0866, z: -784.0276, a: 1.0571364, L: 137.3079, W: 59.312 },
+    p: [-650.2, -825.7, -624.4, -780, -633.1, -775.1, -616.2, -745.2, -605.6, -751.1, -604.7, -749.4, -603.4, -750.1, -601.2, -746.2, -606.1, -743.5, -605, -741.5, -606, -740.9, -596.8, -724.4, -595.1, -725.3, -588.8, -714.1, -551.8, -734.7, -553.4, -737.5, -546.1, -741.6, -607.2, -849.9, -621.5, -842, -626.1, -850.3, -643, -840.9, -638.2, -832.4],
+    doors: [[-588.8, -714.1], [-554.7, -733.1]],
+    shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
+  },
+};
+
+async function interior(spec) {
+  const [id, view = 'plan:0'] = spec.split('@'), P = PLACES[id];
+  if (!P) throw new Error('interiors: ' + Object.keys(PLACES).join(', '));
+  const [{ Room }, { layoutFor }] = await Promise.all([import('../src/interiors/room.js'), import('../src/interiors/templates.js')]);
+  await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
+  const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
+  const entry = { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
+  if (P.shops) {
+    const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
+    const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
+    useStorefronts({ fronts: [], indoor });
+  }
+  const build = layoutFor(entry, () => false);
+  if (!build) throw new Error('no layout for ' + P.name);
+  const vc = { vertexColors: true, side: THREE.DoubleSide };
+  const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), panel: new THREE.MeshLambertMaterial() };
+  const room = new Room(entry, { materials, group: 'capture' });
+  build(room, entry);
+  const group = room.finish();
+  group.position.set(0, 0, 0);
+  group.rotation.set(0, 0, 0);
+  const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#f4f2ee');
+  scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
+  const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w + 'px', height: h + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  let cam;
+  if (kind === 'eye') {
+    const [s, t, , yaw = 0, pitch = 0] = nums, y = room.ly(level) + 1.6, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+    cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 400);
+    cam.position.set(s, y, t);
+    cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
+  } else {
+    const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
+    const span = Math.max(room.o.L, (room.o.W * w) / h) / 2 + 2;
+    if (kind === 'plan') {
+      cam = new THREE.OrthographicCamera(-span, span, (span * h) / w, (-span * h) / w, 0.1, 400);
+      cam.up.set(0, 0, -1);
+      cam.position.set(0, 200, 0);
+      cam.lookAt(0, 0, 0);
+      for (const lb of room.labels.filter((l) => l.level === level)) {
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = 512;
+        c.height = 64;
+        g.font = '600 30px sans-serif';
+        g.fillStyle = 'rgba(255,255,255,0.75)';
+        const tw = Math.min(508, g.measureText(lb.name).width + 12);
+        g.fillRect((512 - tw) / 2, 12, tw, 40);
+        g.fillStyle = '#1b2a6b';
+        g.textAlign = 'center';
+        g.fillText(lb.name, 256, 43);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+        const [s0, s1, t0, t1] = lb.rect;
+        sp.position.set((s0 + s1) / 2, room.ly(level) + 3, (t0 + t1) / 2);
+        sp.scale.set(16, 2, 1);
+        scene.add(sp);
+      }
+    } else {
+      cam = new THREE.PerspectiveCamera(32, w / h, 1, 600);
+      cam.position.set(0, room.ly(level) + span * 1.9, span * 1.6);
+      cam.lookAt(0, room.ly(level), 0);
+    }
+  }
+  renderer.setSize(w, h, false);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 async function model(spec) {
@@ -342,7 +432,8 @@ try {
     await UI[q.get('ui')](q.get('arg'));
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) await firstPerson(q.get('fp'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> or ?fp=<' + Object.keys(FP).join('|') + '>');
+  else if (q.has('interior')) await interior(q.get('interior'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> or ?interior=<' + Object.keys(PLACES).join('|') + '>[@view]');
   window.capture = { ok: true };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
