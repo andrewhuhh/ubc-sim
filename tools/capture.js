@@ -243,7 +243,6 @@ const UI = {
     g.font = '12px system-ui, sans-serif';
     g.fillText('5 m', 16 + 5 * k, H - 9);
   },
-  /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** Settings, Display with the preset switched from the boot tier (High) to arg (Medium by default; `arg=advanced` opens Advanced too). */
   async display(arg) {
     localStorage.clear();
@@ -271,6 +270,31 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
+  async controls(arg) {
+    localStorage.clear();
+    const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    const [{ Phone }, { settingsApp }, { ControlsPanel }, { lookSettings }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/settings.js'), import('../src/ui/controls.js'), import('../src/ui/looksettings.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.append(doc.querySelector('#phone > [data-app="settings"]'));
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(settingsApp({ sync: noop }));
+    phone.openApp('settings');
+    root.querySelector('[data-tab="controls"]').click();
+    new ControlsPanel(root.querySelector('#keybinds'));
+    const settings = arg ? { lookSens: +arg, touchSens: +arg, invertY: true } : { lookSens: 1, touchSens: 1, invertY: false };
+    const sync = lookSettings(root, { settings, set: (k, v) => { settings[k] = v; sync(); }, touch: TOUCH });
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   async apps(arg = 'home') {
     localStorage.clear();
     const [{ Phone }, { ICONS }, { icon }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/icons.js'), import('../src/ui/kit/icons.js')]);

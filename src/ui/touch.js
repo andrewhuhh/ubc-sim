@@ -6,7 +6,6 @@ const R = 56;
 const DEAD = 0.12;
 const SPRINT = 1.2;
 const LOOK = 0.0055;
-const SENS_KEY = 'ubcsim.touchLook';
 const svg = (d, extra = '') => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + extra + '>' + d + '</svg>';
 const ICONS = {
   jump: svg('<path d="M12 19V6M6 11l6-6 6 6"/>', ' class="t-up"') + svg('<path d="M6 3v11a4 4 0 0 0 8 0v-2M6 3l12 4M18 7v6"/><circle cx="18" cy="15" r="2"/>', ' class="t-fish"'),
@@ -34,7 +33,6 @@ export class TouchControls {
     this.stick = null;
     this.looks = new Map();
     this.ctxKey = null;
-    this.sens = Math.max(0.4, Math.min(2.5, Number(localStorage.getItem(SENS_KEY)) || 1));
     document.body.classList.add('touch');
     document.documentElement.classList.add('touch');
     this.build();
@@ -109,17 +107,9 @@ export class TouchControls {
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Hold fire to wind up a throw, tap aim to swing') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
-      '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
+      '</ul>',
     ].join('');
     pane.prepend(guide);
-    const input = guide.querySelector('#t-sens'), label = guide.querySelector('#t-sens-val');
-    const show = () => { input.value = Math.round(this.sens * 100); label.textContent = Math.round(this.sens * 100) + '%'; };
-    show();
-    input.addEventListener('input', () => {
-      this.sens = Number(input.value) / 100;
-      try { localStorage.setItem(SENS_KEY, String(this.sens)); } catch {}
-      show();
-    });
   }
 
   key(code, type = 'tap') {
@@ -298,7 +288,7 @@ export class TouchControls {
     const dx = e.clientX - l.x, dy = e.clientY - l.y;
     l.x = e.clientX;
     l.y = e.clientY;
-    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens);
+    if (this.playing()) this.ctx.look(dx, dy, LOOK);
   }
 
   pointerEnd(e) {
