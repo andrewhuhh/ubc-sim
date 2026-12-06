@@ -3,13 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { joinWorld } from '../src/world/tiledata.js';
+import { joinWorld, SOURCES } from '../src/world/tiledata.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 execFileSync(process.execPath, [path.join(ROOT, 'tools/bake-world.mjs')], { stdio: 'inherit' });
-const DISTRICTS = { ubc: { campus: 'data/campus.json', lots: 'data/lots.json' } };
 let bad = 0;
-for (const [name, files] of Object.entries(DISTRICTS)) {
+for (const [name, files] of Object.entries(SOURCES)) {
   const dir = path.join(ROOT, 'data/world', name);
   const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
   const tiles = Object.values(index.tiles).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));

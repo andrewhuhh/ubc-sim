@@ -8,13 +8,15 @@
 // index.html loads and modulepreloads, and the game (main.js and the rest) in chunks the shell imports after the name
 // step, which index.html only prefetches (HTTP, no parse) along with three.js. It copies three.js and every data file to
 // h/<name>.<hash>, named by content and served immutable, so a deploy only re-downloads what changed, preloads the
-// campus data, and carries the data names for fetchRelease (src/core/loading.js).
+// UBC tile index, its tiles and the terrain, and carries the data names for fetchRelease (src/core/loading.js). The
+// source data the tiles are cut from (SOURCES in world/tiledata.js) is not hashed: the client never loads it.
 // Each module worker in WORKERS is bundled on its own to h/ and listed by source path for releaseUrl. Baked world chunks
 // (data/world/<district>/c/, tools/bake-chunks.mjs) are not listed: their chunks.json is rewritten to name the hashed files.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SOURCES } from '../src/world/tiledata.js';
 
 export const PINNED = ['src', 'data', 'assets', 'vendor', 'style.css', 'ui.css', 'touch.css'];
 const BASE = /\n\s*<base href="\/r\/[^"]*">/;
@@ -22,7 +24,7 @@ const CHARSET = '<meta charset="utf-8">';
 const ENTRY = '<script type="module" src="src/ui/shell.js"';
 const THREE = '"three": "./vendor/three.module.min.js"';
 const RELEASE = /\n\s*<!--release-->[\s\S]*?<!--\/release-->/;
-const PRELOAD = ['data/campus.json', 'data/lots.json', 'data/terrain.bin'];
+const PRELOAD = ['data/world/ubc/index.json', 'data/terrain.bin'];
 const WORKERS = ['src/core/bootworker.js'];
 
 export function unpin(root) {
@@ -45,6 +47,12 @@ function hashed(root, rel, buf) {
 }
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+/** The UBC tile files the index lists, preloaded with it so the tiles don't wait for the index. */
+function ubcTiles(root) {
+  const dir = 'data/world/ubc/', index = path.join(root, dir, 'index.json');
+  return fs.existsSync(index) ? Object.values(JSON.parse(fs.readFileSync(index, 'utf8')).tiles).map((f) => dir + f) : [];
+}
 
 export async function hashRelease(root) {
   const html = path.join(root, 'index.html'), src = fs.readFileSync(html, 'utf8');
@@ -80,7 +88,8 @@ export async function hashRelease(root) {
   }
   const three = hashed(root, 'three.module.min.js', fs.readFileSync(path.join(root, 'vendor/three.module.min.js')));
   const files = {}, chunks = {}, CHUNK = /^data\/world\/[^/]+\/c\//;
-  const all = walk(path.join(root, 'data')).map((f) => path.relative(root, f).split(path.sep).join('/'));
+  const sources = new Set(Object.values(SOURCES).flatMap((s) => Object.values(s)));
+  const all = walk(path.join(root, 'data')).map((f) => path.relative(root, f).split(path.sep).join('/')).filter((r) => !sources.has(r));
   for (const rel of all.filter((r) => CHUNK.test(r))) chunks[rel] = hashed(root, rel, fs.readFileSync(path.join(root, rel)));
   for (const rel of all.filter((r) => !CHUNK.test(r))) {
     let buf = fs.readFileSync(path.join(root, rel));
@@ -95,7 +104,7 @@ export async function hashRelease(root) {
     '<script type="application/json" id="release-workers">' + JSON.stringify(workers) + '</script>',
     ...now.map((u) => '<link rel="modulepreload" href="' + u + '">'),
     ...[...later, three].map((u) => '<link rel="prefetch" href="' + u + '">'),
-    ...PRELOAD.filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
+    ...[...PRELOAD, ...ubcTiles(root)].filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
   ];
   fs.writeFileSync(html, src.replace(ENTRY, '<script type="module" src="' + main + '"').replace(THREE, '"three": "' + three + '"')
     .replace(/(<script type="importmap">[\s\S]*?<\/script>)/, '$1\n  <!--release-->' + tags.join('') + '<!--/release-->'));

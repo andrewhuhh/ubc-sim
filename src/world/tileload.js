@@ -1,30 +1,23 @@
+// The world's data as the client loads it: the district's tile index and its 512 m tiles (tools/bake-world.mjs,
+// docs/STREAMING.md), put back together into the campus and lots objects the builders read.
 import { joinWorld } from './tiledata.js';
-import { fetchJSON, fetchRelease, setProgress } from '../core/loading.js';
+import { fetchRelease, setProgress } from '../core/loading.js';
 
-const TILES = new URLSearchParams(location.search).get('tiles') === '1';
-
-async function fromTiles(base, from, to) {
-  const index = await (await fetchRelease(base + 'index.json')).json();
+/** [campus, lots] for the district, from data/world/<district>/ (lots is null where the district has none). */
+export async function loadWorldData(district, from, to) {
+  const base = district.world;
+  const res = await fetchRelease(base + 'index.json');
+  if (!res.ok) throw new Error(base + 'index.json ' + res.status + ': bake the world tiles first (node tools/bake-world.mjs)');
+  const index = await res.json();
   const files = Object.values(index.tiles);
   let done = 0;
   const tiles = await Promise.all(files.map(async (f) => {
-    const res = await fetchRelease(base + f);
-    if (!res.ok) throw new Error(base + f + ' ' + res.status);
-    const t = await res.json();
+    const r = await fetchRelease(base + f);
+    if (!r.ok) throw new Error(base + f + ' ' + r.status);
+    const t = await r.json();
     setProgress(from + (to - from) * (++done / files.length));
     return t;
   }));
   const out = joinWorld(index.rest, index.counts, tiles);
   return [out.campus, out.lots ?? null];
-}
-
-export async function loadWorldData(district, from, to) {
-  if (TILES && district.world) {
-    try {
-      return await fromTiles(district.world, from, to);
-    } catch (e) {
-      console.warn('tiles: falling back to ' + district.data, e);
-    }
-  }
-  return Promise.all([fetchJSON(district.data, from, to), district.lots && fetchRelease(district.lots).then((r) => r.json()).catch(() => null)]);
 }

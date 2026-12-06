@@ -36,26 +36,6 @@ export async function fetchRelease(url, optional = false) {
   throw Object.assign(new Error(url + ': this page\'s release was replaced'), { gone: true });
 }
 
-export async function fetchJSON(url, from, to) {
-  const res = await fetchRelease(url);
-  const length = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || !length) return res.json();
-  const total = res.headers.get('content-encoding') ? length * 3.5 : length;
-  const reader = res.body.getReader(), chunks = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    setProgress(from + (to - from) * Math.min(0.98, got / total));
-  }
-  const bytes = new Uint8Array(got);
-  let at = 0;
-  for (const c of chunks) { bytes.set(c, at); at += c.length; }
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
 export function takeResume() {
   try {
     const v = JSON.parse(sessionStorage.getItem(RESUME_KEY));

@@ -12,7 +12,7 @@ npm run dev                # wrangler dev: the game and /api on http://localhost
 
 `wrangler dev` runs the Worker (`server/`) with its D1 database and Durable Objects, so accounts, saves, multiplayer, the casino and races all work. Sign-in emails aren't sent: each is logged, with its link, under `.wrangler/tmp/email/`. `TURN_KEY_ID` and `TURN_KEY_TOKEN` in `.dev.vars` give voice chat TURN relays; without them it uses STUN only.
 
-A plain static server (`python3 -m http.server 8000`) runs the game without the API. Every API call fails soft, so the game saves to the browser and multiplayer stays offline; `?net=local` connects tabs of the same browser instead.
+A plain static server (`python3 -m http.server 8000`) runs the game without the API, after `node tools/bake-world.mjs` has cut the map into the tiles the client loads (`data/world/`, gitignored; rerun it after rebuilding the map data). `wrangler dev` bakes them itself. Every API call fails soft, so the game saves to the browser and multiplayer stays offline; `?net=local` connects tabs of the same browser instead.
 
 ### URL parameters
 
@@ -23,7 +23,7 @@ A plain static server (`python3 -m http.server 8000`) runs the game without the 
 | `?district=downtown` | Open downtown (only while `DOWNTOWN_OPEN` is on) |
 | `?touch=1` / `?touch=0` | Force touch controls on or off |
 | `?quality=<tier>` | Pin a graphics preset with no overrides; with `?perf=boot` or `?perf=bench` for profiling ([PERF.md](PERF.md)) |
-| `?tiles=1` | Load the baked world tiles in `data/world/` ([STREAMING.md](STREAMING.md)) |
+| `?tiles=1` | Build the ground mesh and full-resolution cover only near the player ([STREAMING.md](STREAMING.md)) |
 | `?backdrop=live` | Render the title backdrop live instead of the still |
 | `?fishseed=<n>` | Seed fishing's random rolls |
 
@@ -62,7 +62,7 @@ Every HUD and menu surface uses the kit: tokens in `src/ui/kit/tokens.css`, comp
 
 ## Downtown
 
-Downtown Vancouver is a second district behind the 99 B-Line stop at UBC Exchange, switched off by `DOWNTOWN_OPEN` in `src/core/district.js`. While it's off, the stop says the service is suspended and `?district=downtown` opens UBC. Each district is its own world (`data/campus.json` and `data/terrain.bin`, or `data/downtown.json` and `data/downtown-terrain.bin`) loaded on a fresh page, with its own multiplayer room and none of the UBC-only content. Rebuild it with `DISTRICT=downtown` in front of the commands below.
+Downtown Vancouver is a second district behind the 99 B-Line stop at UBC Exchange, switched off by `DOWNTOWN_OPEN` in `src/core/district.js`. While it's off, the stop says the service is suspended and `?district=downtown` opens UBC. Each district is its own world (`data/campus.json` and `data/terrain.bin`, or `data/downtown.json` and `data/downtown-terrain.bin`, the JSON loaded as the tiles `tools/bake-world.mjs` cuts it into) loaded on a fresh page, with its own multiplayer room and none of the UBC-only content. Rebuild it with `DISTRICT=downtown` in front of the commands below.
 
 ## Rebuilding the map data
 
@@ -123,10 +123,10 @@ Models render through the dressing room's studio lights and framing (`render/dre
 Every push to `main` deploys through Cloudflare Workers Builds, and every PR branch gets a preview (removed by `.github/workflows/preview-cleanup.yml`). `wrangler.jsonc` serves the repo root as static assets (`.assetsignore` leaves out tools, server code, `node_modules` and the README) and runs the Worker only for `/api/*`, so the game still loads when the API is down. Its build command runs, in order:
 
 1. `tools/stamp-version.mjs` writes `version.json`, which clients poll to notice a new build.
-2. `tools/bake-world.mjs` splits each district into 512 m tiles under `data/world/`.
+2. `tools/bake-world.mjs` splits each district into 512 m tiles under `data/world/`, the only form of the map data the client loads.
 3. `tools/bake-terrain.mjs` stores which terrain mesh triangles split at each preset's `terrainError` under `data/world/split/`, so boot skips that pass (the game computes it when a file is missing or stale).
 4. `tools/bake-map.mjs` bakes the map tile pyramid.
-5. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. Module workers (`src/core/bootworker.js`) are bundled on their own the same way. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
+5. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` (but not the source JSON the tiles are cut from) to content-hashed names under `h/`, so a deploy only re-downloads what changed. Module workers (`src/core/bootworker.js`) are bundled on their own the same way. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
 
 The thumbnail sheets under `data/thumbs/` (Parcels, the inventory's clothing and item tiles at 128 px and 288 px, and a new player's first Look closet page) are not baked here (Workers Builds has no browser to draw them): `node tools/bake-thumbs.mjs` draws them in headless Chromium and they are committed, so step 4 hashes them with the rest of `data/`. A sheet goes stale when the catalog or the drawing code changes (`tools/thumbsets.mjs`); the bake redraws only stale sheets (a garment or render change redraws all 35 clothing sheets at both sizes, about 40 min on software GL).
 
