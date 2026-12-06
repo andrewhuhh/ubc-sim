@@ -6,6 +6,9 @@ import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { tag } from './props.js';
+import { bake } from './bake.js';
+
+export { bake };
 
 const RANGE = 150;
 const COLORS = {
@@ -18,26 +21,6 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const at = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
-
-export function bake(parts) {
-  const pos = [], nrm = [], col = [];
-  for (const [geo, m, c] of parts) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    g.applyMatrix4(m);
-    const p = g.attributes.position.array, n = g.attributes.normal.array;
-    for (let i = 0; i < p.length; i += 3) {
-      pos.push(p[i], p[i + 1], p[i + 2]);
-      nrm.push(n[i], n[i + 1], n[i + 2]);
-      col.push(c.r, c.g, c.b);
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  out.computeBoundingSphere();
-  return out;
-}
 
 function benchFrame(parts, x, back) {
   parts.push([box(0.06, 0.58, 0.06), at(x, 0.14, 0.17), C.iron]);

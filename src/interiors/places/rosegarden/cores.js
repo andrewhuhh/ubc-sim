@@ -57,7 +57,7 @@ export function cores(room) {
       }
       room.box(door, west, room.ly(i) + 2.3, 1.9, top - 0.45 - 2.3, 0.1, C.frame, { solid: true });
       room.box((north + south) / 2, west + 0.025, room.ly(i) + top - 0.45, len, 0.45, 0.15, C.fascia, { solid: true });
-      sign(room, i, (north + south) / 2, west + 0.13, 0, 1, 'WELCOME TO CHAN CENTRE', { under: 0, both: false, px: 0.05 });
+      sign(room, i, door + 0.4, west + 0.13, 0, 1, 'WELCOME TO CHAN CENTRE', { under: 0, both: false, px: 0.05 });
       payStation(room, i, 5.4, -23.0, 0, -1);
       room.cyl(5.4, -22.2, room.ly(i), 0.08, 1.0, C.bollard, { solid: true });
     } else {
