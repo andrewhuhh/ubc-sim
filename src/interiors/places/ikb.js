@@ -4,6 +4,7 @@ import { bake } from '../kits/place.js';
 import { box as kbox, cyl as kcyl, legs, registerKit } from '../kits/parts.js';
 import { indoorShops } from '../types/shops.js';
 import { fitShop } from '../shopfit.js';
+import { IKB_H } from '../../landmarks/ikb.js';
 
 // Irving K. Barber Learning Centre, laid out from UBC's official floor maps (IKBLC accessibility guide, 2020 edition,
 // vectorised and registered on the OSM footprint) and the 2023-2026 room program (UBC Library, Learning Commons,
@@ -25,6 +26,47 @@ const C = {
 };
 
 registerKit({
+  ikbLongTable: {
+    foot: [3.6, 1.1, 0.76],
+    build(L) {
+      kbox(L, 3.6, 0.05, 1.1, 0, 0.72, 0, C.charcoal);
+      kbox(L, 3.5, 0.06, 1.0, 0, 0.66, 0, C.oak);
+      for (const x of [-1.6, 1.6]) kbox(L, 0.12, 0.66, 0.9, x, 0, 0, C.oak);
+      for (const x of [-1.2, 0, 1.2]) {
+        kcyl(L, 0.02, 0.02, 0.32, x, 0.77, 0, C.steel);
+        kcyl(L, 0.05, 0.16, 0.12, x, 1.06, 0, '#f4f1e8');
+      }
+    },
+  },
+  ikbMacRow: {
+    foot: [3.6, 0.9, 0.76],
+    build(L) {
+      kbox(L, 3.6, 0.05, 0.9, 0, 0.72, 0, '#d8d4c8');
+      legs(L, 3.6, 0.9, 0.72, C.steel);
+      for (const x of [-1.2, 0, 1.2]) {
+        kbox(L, 0.62, 0.42, 0.03, x, 0.95, -0.2, '#d9dbdd');
+        kbox(L, 0.56, 0.32, 0.01, x, 1.0, -0.18, '#30363e');
+        kbox(L, 0.06, 0.2, 0.06, x, 0.77, -0.24, '#d9dbdd');
+      }
+    },
+  },
+  ikbClubChair: {
+    foot: [0.85, 0.85, 0.8],
+    build(L) {
+      kbox(L, 0.85, 0.42, 0.8, 0, 0, 0, '#6b3e22');
+      kbox(L, 0.85, 0.4, 0.18, 0, 0.42, -0.31, '#5e341c');
+      for (const x of [-0.36, 0.36]) kbox(L, 0.14, 0.24, 0.8, x, 0.42, 0, '#5e341c');
+    },
+  },
+  ikbSlatChair: {
+    foot: [0.5, 0.5, 0.95],
+    build(L) {
+      kbox(L, 0.48, 0.05, 0.46, 0, 0.44, 0, C.oak);
+      legs(L, 0.48, 0.46, 0.44, C.oak);
+      for (const x of [-0.16, 0, 0.16]) kbox(L, 0.06, 0.48, 0.03, x, 0.48, -0.21, C.oak);
+      kbox(L, 0.48, 0.06, 0.04, 0, 0.92, -0.21, C.oak);
+    },
+  },
   ikbRoundTable: {
     foot: [1.5, 1.5, 0.75],
     build(L) {
@@ -46,6 +88,27 @@ registerKit({
       kbox(L, 0.44, 0.04, 0.42, 0, 0.44, 0, '#1f2124');
       legs(L, 0.44, 0.42, 0.44, '#1f2124', 0.025);
       kbox(L, 0.44, 0.4, 0.04, 0, 0.48, -0.19, '#1f2124');
+    },
+  },
+  ikbCarrel: {
+    foot: [1.0, 0.8, 1.4],
+    build(L) {
+      kbox(L, 1.0, 0.04, 0.7, 0, 0.72, 0.05, C.maple);
+      for (const x of [-0.49, 0.49]) kbox(L, 0.03, 1.4, 0.8, x, 0, 0, C.maple);
+      kbox(L, 1.0, 0.68, 0.03, 0, 0.72, -0.38, C.maple);
+      kbox(L, 0.44, 0.04, 0.42, 0, 0.44, 0.55, '#1f2124');
+    },
+  },
+  ikbStack: {
+    foot: [2.7, 0.6, 2.1],
+    build(L) {
+      kbox(L, 2.7, 2.1, 0.04, 0, 0, 0, C.steel);
+      for (const x of [-1.33, 1.33]) kbox(L, 0.05, 2.1, 0.6, x, 0, 0, '#8a2a2a');
+      const books = ['#7a3a2a', '#2f4f6f', '#c8b07a', '#3f5f3f', '#8a7a6a', '#5a2a4a'];
+      for (let r = 0; r < 6; r++) {
+        kbox(L, 2.6, 0.02, 0.58, 0, 0.08 + r * 0.34, 0, C.steel);
+        for (const z of [-0.15, 0.15]) kbox(L, 2.5, 0.26, 0.22, 0, 0.1 + r * 0.34, z, books[(r + (z > 0 ? 3 : 0)) % books.length]);
+      }
     },
   },
   ikbLantern: {
@@ -449,4 +512,234 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (let s = -50; s < -18; s += 4) bake(room, 'officeDesk', s, 14, L2);
   label(L2, [-14.2, CORE.s0, -17.4, 19.4], 'Circulation');
   room.box(-10.5, -14.2, ly(L2), 4.0, 1.05, 0.8, C.cherry, { solid: true });
+
+  // ================= Level 3 =================
+  // The Library Entrance: Qualicum Reading Room 305 (the Chapman Learning Commons Help Desk, writing centre, piano,
+  // round shared desks and long window desks), the Learning Lounge strip and the Writing Pavilion by the lifts.
+  const q305 = [0.8, 21.2, -29.66, -17.8];
+  label(L3, [CORE.s0, 21.2, -17.8, CORE.back], 'Library Entrance');
+  label(L3, q305, 'Qualicum Reading Room 305');
+  label(L3, [CORE.s0, 0.8, -29.66, -17.8], 'Learning Lounge');
+  W.line(L3, 0.8, -29.66, 0.8, -21, { color: C.cherry });
+  for (const [s, t] of [[4.5, -22.4], [9.8, -22.4], [15, -22.4]]) { bake(room, 'ikbRoundTable', s, t, L3); for (const a of [0, 1.57, 3.14, 4.71]) bake(room, 'ikbBlackChair', s + Math.cos(a) * 1.05, t + Math.sin(a) * 1.05, L3, { rot: -a - Math.PI / 2 }); room.spot('table', s, t, L3); }
+  for (let s = 3; s < 19; s += 3.8) { bake(room, 'barCounter', s, -28.9, L3); bake(room, 'stool', s - 0.6, -28.2, L3); bake(room, 'stool', s + 0.6, -28.2, L3); room.spot('seat', s, -28.2, L3, { heading: Math.PI }); }
+  bake(room, 'piano', 18.8, -19.4, L3);
+  for (let t = -28; t < -19; t += 2.2) { bake(room, 'loungeChair', -4.6, t, L3, { rot: Math.PI / 2 }); room.spot('seat', -4.6, t, L3); }
+  rm(L3, [16.1, 21.2, -29.66, -23.4], 'Writing Pavilion', { doors: { t1: [[18.6, 1.4]] } });
+  room.box(1.2, -10, ly(L3), 0.9, 1.05, 4.6, '#1f2328', { solid: true });
+  room.box(1.2, -10, ly(L3) + 1.05, 0.95, 0.04, 4.65, '#2a2e33');
+  for (let t = -12.2; t < -7.6; t += 0.18) room.box(0.45, t, ly(L3), 0.06, top(L3) - ly(L3), 0.1, C.maple);
+  sign(L3, 1.8, -12.8, 'Help Desk');
+  label(L3, [-1.5, 3.5, -13, -7], 'Chapman Learning Commons Help Desk');
+  lights(L3, [CORE.s0, 21.2, -29.66, CORE.back], 6.5);
+  // The Chapman Learning Commons (300), the 1925 Concourse: 100 x 50 ft, stone-finished walls about 40 ft high, exposed
+  // dark trusses to a ridge about 60 ft up, the 25 university-crest clerestory windows, a checkerboard stone aisle,
+  // long oak tables with desk lamps, iMac rows and leather club chairs, wrought-iron lanterns.
+  const ch = [CORE.s0 + 0.55, CORE.s1 - 0.55, CORE.back + 0.4, CORE.range - 0.4];
+  label(L3, [CORE.s0, CORE.s1, CORE.back, CORE.range], 'Chapman Learning Commons 300');
+  label(L4, [CORE.s0, CORE.s1, CORE.back, CORE.range], 'Chapman Learning Commons 300');
+  room.void(L4, [CORE.s0 + 0.3, CORE.s1 - 0.3, CORE.back + 0.3, CORE.range - 0.3]);
+  room.void(LEVELS.length, [CORE.s0 + 0.3, CORE.s1 - 0.3, CORE.back + 0.3, CORE.range - 0.3]);
+  fin(L3, ch, '#8b8d8c');
+  for (let k = 0; k < 26; k++) for (let j = 0; j < 3; j++) room.box(ch[0] + 2 + k * 1.15, 5.6 + j * 1.15, ly(L3) + 0.02, 0.8, 0.012, 0.8, ['#1e1e1e', '#8a8a86', '#efece4'][(k + j) % 3], { rot: Math.PI / 4 });
+  const wallTop = IKB_H.walls, ridge = IKB_H.ridge, halfT = (ch[3] - ch[2]) / 2, mt = (ch[2] + ch[3]) / 2;
+  for (const t of [ch[2] - 0.15, ch[3] + 0.15]) {
+    room.box((ch[0] + ch[1]) / 2, t, ly(L3), ch[1] - ch[0], 3.0, 0.3, C.stone);
+    room.box((ch[0] + ch[1]) / 2, t, ly(L3) + 3.0, ch[1] - ch[0], 0.2, 0.4, '#c4b48e');
+    room.box((ch[0] + ch[1]) / 2, t, ly(L3) + 3.2, ch[1] - ch[0], wallTop - ly(L3) - 3.2, 0.3, C.plaster, { above: true });
+    room.box((ch[0] + ch[1]) / 2, t, wallTop - 0.6, ch[1] - ch[0], 0.6, 0.45, '#6a4a2e', { above: true });
+    for (let k = 0; k < 13; k++) {
+      const s = ch[0] + 1.3 + k * ((ch[1] - ch[0] - 2.6) / 12), side = t < mt ? 1 : -1;
+      room.box(s, t + side * 0.17, wallTop - 4.6, 1.3, 3.2, 0.04, k % 6 === 0 ? '#e0b24a' : '#f2d898', { mat: 'glow', above: true });
+      room.box(s, t + side * 0.18, wallTop - 3.0, 0.5, 0.5, 0.03, ['#2f5a9a', '#9a2f2f', '#2f7a4a', '#c8a03a'][k % 4], { mat: 'glow', above: true });
+    }
+    for (let k = 0; k < 7; k++) {
+      const s = ch[0] + 2 + k * ((ch[1] - ch[0] - 4) / 6);
+      room.box(s, t + (t < mt ? 0.16 : -0.16), ly(L3), 1.6, 2.6, 0.05, '#4a3a2a');
+      room.box(s, t + (t < mt ? 0.17 : -0.17), ly(L3) + 2.6, 1.1, 0.5, 0.05, '#4a3a2a');
+    }
+  }
+  for (const s of [ch[0] - 0.15, ch[1] + 0.15]) {
+    room.box(s, mt, ly(L3), 0.3, wallTop - ly(L3), ch[3] - ch[2], C.plaster, { above: true });
+    room.box(s + (s < 10 ? 0.16 : -0.16), mt, ly(L3) + 6, 0.04, wallTop - ly(L3) - 4, 4.2, '#e8b860', { mat: 'glow', above: true });
+    const gab = new THREE.Shape([new THREE.Vector2(-halfT, 0), new THREE.Vector2(halfT, 0), new THREE.Vector2(0, ridge - wallTop)]);
+    room.free.add(room.add(() => new THREE.ExtrudeGeometry(gab, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0), C.plaster, s, wallTop, mt));
+  }
+  const pitch = Math.atan2(ridge - wallTop, halfT), slope = Math.hypot(ridge - wallTop, halfT);
+  for (const side of [-1, 1]) {
+    room.free.add(room.add(() => new THREE.BoxGeometry(ch[1] - ch[0], 0.08, slope).rotateX(side * pitch), '#efe6d2', (ch[0] + ch[1]) / 2, (wallTop + ridge) / 2 - 0.1, mt + side * (halfT / 2)));
+  }
+  for (let k = 0; k < 9; k++) {
+    const s = ch[0] + 1.6 + k * ((ch[1] - ch[0] - 3.2) / 8);
+    room.box(s, mt, wallTop - 0.5, 0.35, 0.4, ch[3] - ch[2], C.truss, { above: true });
+    for (const side of [-1, 1]) room.free.add(room.add(() => new THREE.BoxGeometry(0.3, 0.45, slope).rotateX(side * pitch), C.truss, s, (wallTop + ridge) / 2 - 0.35, mt + side * (halfT / 2)));
+    room.box(s, mt, wallTop, 0.25, ridge - wallTop - 0.4, 0.25, C.truss, { above: true });
+    for (const side of [-1, 1]) room.free.add(room.add(() => new THREE.TorusGeometry(2.6, 0.12, 4, 12, Math.PI / 2).rotateY(Math.PI / 2).rotateX(side > 0 ? 0 : Math.PI / 2), C.truss, s, wallTop - 0.4, mt + side * 0.1));
+    for (const t of [mt - 3.5, mt + 3.5]) bake(room, 'ikbLantern', s, t, L3, { y: 6.2, solid: false });
+  }
+  for (const t of [1.2, 3.6, 9.4, 11.8]) for (const s of [-1.8, 3.4, 18.6, 23.8]) { bake(room, 'ikbLongTable', s, t, L3); for (const ds of [-1.2, 0, 1.2]) { bake(room, 'ikbSlatChair', s + ds, t - 0.85, L3); bake(room, 'ikbSlatChair', s + ds, t + 0.85, L3, { rot: Math.PI }); } room.spot('table', s, t, L3); }
+  for (const t of [1.2, 3.6]) { bake(room, 'ikbMacRow', 11, t, L3); bake(room, 'ikbMacRow', 11, t + 1.2, L3, { rot: Math.PI }); room.spot('seat', 11, t - 0.7, L3); }
+  for (const [s, t] of [[9.4, 9.0], [12.6, 9.0], [9.4, 10.8], [12.6, 10.8]]) { bake(room, 'ikbClubChair', s, t, L3, { rot: s < 11 ? -Math.PI / 2 : Math.PI / 2 }); room.spot('seat', s, t, L3); }
+  room.box(11, 9.9, ly(L3), 0.7, 0.5, 0.7, '#4a4644');
+  for (const [s0, s1] of [[4.9, 8.3], [13.9, 17.2]]) {
+    for (const s of [s0 - 0.1, s1 + 0.1]) room.box(s, 12.4, ly(L3), 0.2, 1.0, 1.8, C.plaster, { solid: true });
+    room.box((s0 + s1) / 2, 11.4, ly(L3), s1 - s0 + 0.4, 1.0, 0.2, C.plaster, { solid: true });
+  }
+  for (const [s, t] of [[2, 6], [20, 6], [2, 8], [20, 8]]) room.light(s, t, L3, { power: 0.5, range: 12, w: 0.4, d: 0.4, color: '#ffd9a0', drop: -8.5 });
+  // Peña (301) and Dodson (302): the 1925 side reading rooms, double height to dark trusses, tall Main Mall windows.
+  const pena = [CORE.s0, CORE.hall[0], CORE.range, 29.66], dodson = [CORE.hall[1], CORE.s1, CORE.range, 29.66];
+  for (const [r, name, tables] of [[pena, 'Peña Room 301', 'round'], [dodson, 'Dodson Room 302', 'long']]) {
+    const [s0, s1, t0, t1] = r, sm = (s0 + s1) / 2, inner = s0 < 10 ? s1 - 0.25 : s0 + 0.25;
+    label(L3, r, name);
+    label(L4, r, name);
+    room.void(L4, [s0 + 0.3, s1 - 0.3, t0 + 0.3, t1 - 0.3]);
+    W.line(L3, inner, t0 + 0.25, inner, t1 - 0.3, { color: '#e6dccb', h: 7.0 });
+    W.line(L3, s0 + 0.3, t0 + 0.25, s1 - 0.3, t0 + 0.25, { color: '#e6dccb', h: 7.0, gaps: [[sm, 2.4]] });
+    fin(L3, [s0 + 0.4, s1 - 0.4, t0 + 0.4, t1 - 0.4], C.blueGrey);
+    room.box(sm, (t0 + t1) / 2, ly(L3) + 7.0, s1 - s0 - 0.6, 0.12, t1 - t0 - 0.6, '#efe9dc');
+    for (let t = t0 + 2; t < t1 - 1; t += 3) {
+      room.box(sm, t, ly(L3) + 5.2, s1 - s0 - 0.7, 0.3, 0.25, C.truss);
+      room.box(sm, t, ly(L3) + 5.5, 0.2, 1.5, 0.2, C.truss);
+      room.box(sm, t, ly(L3) + 5.3, (s1 - s0) * 0.45, 0.06, 0.18, '#a8443a');
+    }
+    room.box(sm, t1 - 0.36, ly(L3) + 1.0, s1 - s0 - 4.6, 5.8, 0.05, '#cfe0e8', { mat: 'glass' });
+    for (const s of [s0 + 1.2, s1 - 1.2]) room.box(s, t1 - 0.4, ly(L3), 1.0, 6.6, 0.1, '#3a2a2a');
+    for (const t of [t0 + 4, t1 - 5]) bake(room, 'ikbLantern', sm, t, L3, { y: 3.6, solid: false });
+    if (tables === 'round') for (const [s, t] of [[-2.8, 18.4], [1.6, 18.4], [-2.8, 22.6], [1.6, 22.6]]) { bake(room, 'roundTable', s, t, L3, { color: C.cherry }); room.spot('table', s, t, L3); }
+    else for (const t of [17.6, 20.2, 22.8]) for (const s of [19.6, 25.2]) { bake(room, 'studyTable', s, t, L3, { color: C.cherry }); room.spot('table', s, t, L3); }
+    if (tables === 'long') for (let t = 16.4; t < 27; t += 2.4) bake(room, 'tubChairBlue', s1 - 0.9, t, L3, { rot: -Math.PI / 2 });
+    bake(room, 'lectern', sm, t1 - 2.2, L3, { rot: Math.PI });
+    room.light(sm, (t0 + t1) / 2, L3, { power: 0.4, range: 9, w: 0.4, d: 0.4, color: '#ffd9a0', drop: -2.8 });
+  }
+  room.void(L3, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, 19.4, 29.3]);
+  room.void(L4, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, CORE.range + 0.3, 29.3]);
+  ring(L3, [8.3, 13.9, CORE.range, 19.4], ['t0']);
+  label(L3, [8.3, 13.9, CORE.range, 19.4], 'Heritage stair landing');
+  room.box(11.1, 29.3, ly(L2) + 5.0, 4.0, 7.6, 0.05, '#e8c070', { mat: 'glow' });
+  for (let k = 0; k < 9; k++) room.box(9.2 + (k % 3) * 1.3, 29.25, ly(L2) + 6.0 + Math.floor(k / 3) * 2.2, 0.8, 1.2, 0.03, k === 4 ? '#c8362f' : ['#2f5a9a', '#9a2f2f', '#2f7a4a', '#c8a03a'][k % 4], { mat: 'glow' });
+  // The North Wing, Levels 3 and 4: the Music, Art and Architecture Library (red-ended stacks, window bars, carrels),
+  // Circulation and Research Help at its door, Digital Media rooms, group rooms 315-318 and the Ridington Room.
+  label(L3, [-53.4, CORE.s0, -29.66, 19.7], 'Music, Art and Architecture Library');
+  label(L4, [-53.4, CORE.s0, -29.66, 19.7], 'Music, Art and Architecture Library');
+  W.line(L3, CORE.s0 - 0.25, -29.4, CORE.s0 - 0.25, CORE.back, { color: C.white, gaps: [[-10, 2.4]] });
+  W.line(L4, CORE.s0 - 0.25, -29.4, CORE.s0 - 0.25, CORE.back, { color: C.white });
+  for (const f of [L3, L4]) W.line(f, CORE.s0 - 0.25, CORE.back, CORE.s0 - 0.25, 19.4, { color: C.white });
+  room.box(-9.2, -8.6, ly(L3), 0.8, 1.05, 4.2, C.cherry, { solid: true });
+  sign(L3, -8.6, -11.2, 'Circulation Services');
+  sign(L3, -8.6, -5.8, 'Research Help');
+  label(L3, [-14, CORE.s0, -13, -4], 'Circulation Services and Research Help');
+  for (const f of [L3, L4]) {
+    for (const [a, b, n] of [[-58.8, -50, 318], [-47.3, -41.2, 317], [-38.2, -32.3, 316], [-29.4, -23.4, 315]]) {
+      const k = n + (f === L4 ? 100 : 0);
+      rm(f, [a, b, -29.66, -24.6], (f === L4 && (k === 417) ? 'Graduate Reading Room 417' : 'Group study room ' + k), { doors: { t1: [[(a + b) / 2, 1.2]] } });
+      room.box(b - 0.2, -27.1, ly(f), 0.2, top(f) - ly(f) - 0.1, 4.6, '#c8622c');
+      bake(room, 'ikbRoundTable', (a + b) / 2, -27.2, f);
+      room.spot('table', (a + b) / 2, -27.2, f);
+    }
+    for (let s = -50; s < -12; s += 3.4) for (let t = -20.6; t < 14; t += 1.7) {
+      if ((s > -30 && s < -19 && t > -3 && t < 12.5 && f === L3) || (s > -18 && t < -3)) continue;
+      bake(room, 'ikbStack', s, t, f);
+    }
+    for (let s = -52; s < -8; s += 2.2) { bake(room, 'barCounter', s, 18.8, f); bake(room, 'stool', s, 18.0, f); room.spot('seat', s, 18.0, f, { heading: 0 }); }
+    lights(f, [-53.4, CORE.s0, -29.66, 19.7], 6);
+  }
+  for (const [t0, t1, n] of [[-1.6, 2.2, 'Digital Media Room 323'], [2.2, 6, 'Digital Media Room 324'], [6, 9.6, 'Digital Media Room 325'], [9.6, 12.4, 'DIY Media Studio 326']]) {
+    rm(L3, [-29.4, -20.2, t0, t1], n, { doors: { s1: [[(t0 + t1) / 2, 1]] } });
+    room.box(-29.1, (t0 + t1) / 2, ly(L3) + 1.0, 0.05, 0.8, 1.6, '#1c2024');
+  }
+  rm(L3, [-12.8, CORE.s0, 2, 14], 'Room 314', { doors: { s0: [[8, 1.4]] } });
+  rm(L3, [-58.8, -53.4, 13.4, 19.7], 'Room 322', { doors: { s1: [[16.5, 1]] } });
+  rm(L4, [-58.8, -53.4, 13.4, 19.7], 'Graduate Reading Room 422', { doors: { s1: [[16.5, 1]] } });
+  rm(L4, [-30, -14, -2, 12], 'Research Librarians Office 414', { doors: { s1: [[5, 1.4]] } });
+  // The Ridington Room (2005): a double-height reading room in the North Wing's bay, gilt-framed portraits of UBC's
+  // presidents and chancellors on a grey concrete wall, a spiral stair to the Level 4 mezzanine, John Nutter's
+  // compass-etched glass panels by the window wall, oak tables with slat armchairs and lamps.
+  const rid = [-68.6, -53.4, -13.4, 5.95];
+  label(L3, rid, 'Ridington Room 321');
+  label(L4, [-59, -53.4, -13.4, 5.95], 'Ridington Room mezzanine');
+  W.line(L3, -53.4, -13.4, -53.4, 5.2, { color: '#a7a6a2', gaps: [[-4, 2.4]] });
+  W.line(L4, -53.4, -13.4, -53.4, 5.2, { color: '#a7a6a2', gaps: [[-4, 2.4]] });
+  room.void(L4, [-68.4, -59, -13.2, 5.8]);
+  rail(L4, -59, -13.2, -59, 5.8);
+  fin(L3, [-68.3, -53.6, -13.1, 5.7], '#bdb3a0');
+  for (let t = -11.5; t < 5; t += 2.3) for (const y of [1.6, 3.4]) {
+    room.box(-53.6, t, ly(L3) + y, 0.06, 1.2, 0.95, '#b08a3a');
+    room.box(-53.64, t, ly(L3) + y + 0.1, 0.03, 1.0, 0.75, ['#5a3a2a', '#3a3a4a', '#4a3a2a', '#6a4a3a'][Math.round(t + y) & 3]);
+  }
+  room.box(-61, -13.1, ly(L3), 15, top(L4) - ly(L3), 0.12, C.cherry);
+  room.box(-60.8, -4, top(L4) - 0.1, 15, 0.08, 19, C.maple);
+  for (const t of [-8.5, -2, 3.8]) { bake(room, 'readingTable', -63, t, L3); for (const ds of [-1, 0, 1]) bake(room, 'ikbSlatChair', -63 + ds, t - 0.9, L3); room.spot('table', -63, t, L3); }
+  for (const t of [-11, -6, -1, 4]) { bake(room, 'armchair', -67.6, t, L3, { rot: -Math.PI / 2, color: '#8a8c8e' }); room.spot('seat', -67.6, t, L3); }
+  const spiral = { s: -61.8, t: -10.5 };
+  room.cyl(spiral.s, spiral.t, ly(L3), 0.08, LEVELS[3] - LEVELS[2] + 1, C.steel, { solid: true });
+  for (let k = 0; k < 22; k++) {
+    const a = k * 0.42, y = (k + 1) * ((LEVELS[3] - LEVELS[2]) / 22);
+    room.box(spiral.s + Math.cos(a) * 0.65, spiral.t + Math.sin(a) * 0.65, ly(L3) + y - 0.05, 1.2, 0.05, 0.38, C.maple, { rot: -a });
+    room.box(spiral.s + Math.cos(a) * 1.25, spiral.t + Math.sin(a) * 1.25, ly(L3) + y, 0.03, 1.0, 0.03, C.steel);
+  }
+  for (let k = 0; k < 45; k++) room.box(-67.9 + (k % 3) * 0.5, -12 + (k * 0.38), ly(L3) + 2.2 + (k % 5) * 0.4, 0.02, 2.5 + (k % 4) * 0.6, 0.22, k % 3 ? '#cfe0f0' : '#8a7ac8', { mat: 'glass' });
+  for (let t = -12; t < 5; t += 1.4) bake(room, 'ikbCarrel', -56.2, t, L4, { rot: Math.PI / 2 });
+  for (const f of [L3, L4]) room.light(-61, -4, f, { power: 0.5, range: 12 });
+
+  // ---------- South Wing, Levels 3 and 4 ----------
+  label(L3, [27.4, 68.2, -18.4, -14.2], 'South Wing corridor');
+  W.line(L3, 27.4, -18.4, 58.8, -18.4, { gaps: [[33, 1.6], [45, 1.6], [52, 1.6]] });
+  rm(L3, [27.4, 38.8, -29.66, -18.4], 'Washrooms');
+  rm(L3, [38.8, 56.6, -29.66, -18.4], 'Room 355', { doors: { t1: [[45, 1.6], [52, 1.6]] } });
+  for (let s = 41; s < 55; s += 3.4) { bake(room, 'tableSet', s, -24, L3); room.spot('table', s, -24, L3); }
+  // Gateway Programs (Arts One, Science One, Coordinated Arts and Science, 379) and its offices and seminar rooms.
+  const gw = [28.4, 68.2, -14.2, 14.6];
+  label(L3, gw, 'Gateway Programs 379');
+  W.line(L3, 28.4, -14.2, 68.2, -14.2, { gaps: [[33, 1.8], [50, 1.8], [60, 1.8]] });
+  W.line(L3, 28.4, -14.2, 28.4, 19.4, { gaps: [[-10, 1.6], [8, 1.6]] });
+  for (const [r, n] of [[[34.2, 38.4, -13.6, -8], 'Seminar room 361'], [[38.4, 42.2, -13.6, -8], 'Office 362'], [[42.2, 46.2, -13.6, -8], 'Office 371'], [[34.2, 38.4, -1.2, 4.2], 'Office 366'], [[38.4, 46.2, -1.2, 4.2], 'Seminar room 374'], [[51.2, 58.6, -10, -4.4], 'Office 377'], [[37, 46.2, 6.6, 14.6], 'Room 384'], [[48.8, 54.6, 6.6, 14.6], 'Office 381']]) {
+    rm(L3, r, n, { doors: { t1: [[(r[0] + r[1]) / 2, 1]] } });
+    bake(room, 'officeDesk', (r[0] + r[1]) / 2, (r[2] + r[3]) / 2, L3);
+  }
+  for (let s = 48; s < 66; s += 3.8) for (const t of [0, 3.4]) { bake(room, 'tableSet', s, t, L3); room.spot('table', s, t, L3); }
+  label(L3, [28.4, 59.8, 14.6, 21.2], 'Room 385');
+  lights(L3, [27.4, 68.2, -29.66, 21], 6.5);
+  // Level 4: the Golden Jubilee Room (400) on top of the glass box over the East Mall entrance (gold swirl carpet,
+  // white tables, the bronze book plaque the Queen unveiled in 2002), the School of Information, the silent Musqueam
+  // Reading Room (455, McGary Point's weavings) and the Nass Reading Room (459) with Hazelton and Wells classrooms.
+  const gj = [CORE.s0, 27.4, -29.66, CORE.back];
+  label(L4, gj, 'Golden Jubilee Room 400');
+  fin(L4, [-6.2, 27.2, -29.4, -14.2], C.gold);
+  fin(L4, [-6.2, 4.6, -14.2, -2.2], C.gold);
+  for (const [s, t] of [[-2.4, -24.8], [2.4, -24.8], [7.2, -24.8], [12, -24.8], [-2.4, -19.6], [2.4, -19.6], [7.2, -19.6], [12, -19.6], [-2.4, -9.2], [-2.4, -5]]) {
+    bake(room, 'ikbRoundTable', s, t, L4);
+    for (const a of [0.4, 2.0, 3.6, 5.2]) bake(room, 'ikbBlackChair', s + Math.cos(a) * 1.05, t + Math.sin(a) * 1.05, L4, { rot: -a - Math.PI / 2 });
+    room.spot('table', s, t, L4);
+  }
+  for (let s = 16.5; s < 21; s += 1.2) { bake(room, 'barCounter', s, -29.1, L4); room.spot('seat', s, -28.3, L4, { heading: Math.PI }); }
+  room.box(24.4, -23.6, ly(L4) + 1.2, 1.6, 0.4, 0.04, '#5a5f66');
+  room.box(24.4, -21.4, ly(L4), 1.2, 0.9, 0.6, C.maple, { solid: true });
+  room.box(24.4, -21.4, ly(L4) + 0.9, 0.7, 0.1, 0.5, '#5a3e22');
+  for (let k = 0; k < 24; k++) room.box(16.6 + (k % 8) * 0.42, -23.55, ly(L4) + 1.0 + Math.floor(k / 8) * 0.42, 0.36, 0.36, 0.03, ['#9ccab8', '#c8e0d8', '#7ab0a0'][k % 3], { mat: 'glass' });
+  for (const [s, t] of [[-1, -16], [9, -16], [18, -16]]) column(L4, s, t, null, 0.5);
+  label(L4, [16.8, 27.4, -4.6, CORE.back], 'School of Information entrance');
+  lights(L4, gj, 7);
+  label(L4, [27.4, 68.2, -18.4, -14.2], 'South Wing corridor');
+  W.line(L4, 27.4, -18.4, 58.8, -18.4, { gaps: [[33, 1.6], [45, 1.6]] });
+  rm(L4, [27.4, 34.2, -29.66, -18.4], 'Washrooms');
+  const mus = [34.2, 56.6, -29.66, -18.4];
+  rm(L4, mus, 'Musqueam Reading Room 455', { doors: { t1: [[45, 1.6]] } });
+  for (let s = 36.5; s < 55; s += 4.2) { bake(room, 'longTable', s, -25.4, L4); room.spot('table', s, -25.4, L4); }
+  for (let s = 36; s < 55; s += 1.2) { bake(room, 'ikbCarrel', s, -19.4, L4, { rot: Math.PI }); }
+  for (const s of [38, 45.4, 52.8]) { room.box(s, -29.2, ly(L4) + 1.0, 1.4, 2.2, 0.04, '#9a9fa4'); room.box(s, -29.15, ly(L4) + 1.15, 1.1, 1.9, 0.03, '#d8d0c0'); for (let k = 0; k < 5; k++) room.box(s, -29.12, ly(L4) + 1.4 + k * 0.32, 1.1, 0.08, 0.02, ['#5a4a3a', '#2f2f32', '#8a7a62'][k % 3]); }
+  rm(L4, [28.4, 53, -14.2, -6.4], 'School of Information 470', { doors: { s0: [[-10, 1.6]] } });
+  for (let s = 31; s < 52; s += 3.4) bake(room, 'officeDesk', s, -10.3, L4);
+  rm(L4, [53, 58, -14.2, -6.4], 'Hazelton Classroom 460', { doors: { s0: [[-8, 1]] } });
+  rm(L4, [52.6, 58, -3.2, 8.8], 'Wells Classroom 461', { doors: { s0: [[2.8, 1]] } });
+  const nass = [58, 68.2, -14.2, 19.4];
+  W.line(L4, 58, -14.2, 58, 19.4, { color: C.maroon, gaps: [[-10, 1.8], [12, 1.8]] });
+  label(L4, nass, 'Nass Reading Room 459');
+  for (let t = -12; t < 9; t += 1.1) for (const s of [60.2, 63.2]) bake(room, 'ikbCarrel', s, t, L4, { rot: -Math.PI / 2 });
+  for (let t = -12; t < 18; t += 1.0) { bake(room, 'stool', 67.4, t, L4); room.spot('seat', 67.4, t, L4, { heading: -Math.PI / 2 }); }
+  for (const t of [12.2, 15.6]) { bake(room, 'diningTable', 62, t, L4); room.spot('table', 62, t, L4); }
+  for (const [r, n] of [[[29.6, 34.2, -3, 2], 'Office 473'], [[36, 39.6, -3, 2], 'Office 478'], [[41.2, 48.4, -3, 2], 'Group study rooms 483-489'], [[50, 52.6, -3, 2], 'Office 495'], [[29.6, 34.2, 4, 12], 'Terrace Lab'], [[36, 46.4, 13.6, 19.8], 'Room 490'], [[36, 39.6, 4, 12], 'Room 480']]) {
+    rm(L4, r, n, { doors: { t0: [[(r[0] + r[1]) / 2, 1]] } });
+    bake(room, 'officeDesk', (r[0] + r[1]) / 2, (r[2] + r[3]) / 2, L4);
+  }
+  lights(L4, [27.4, 68.2, -29.66, 21], 6.5);
 });
