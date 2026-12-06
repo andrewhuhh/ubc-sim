@@ -3,7 +3,7 @@ import { POST } from '../../world/colliders.js';
 import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
 import { NAME, LEVELS, NAMES, L, SPLIT, PORTAL, PED, LOBBY, NE_STAIR, LIFT, W_CORE } from './rosegarden/plan.js';
 import { C, wallRun, words, disc, guard } from './rosegarden/kit.js';
-import { cores, ceil, payStation, sign } from './rosegarden/cores.js';
+import { cores, ceil, payStation, sign, crossWalls } from './rosegarden/cores.js';
 
 // The Rose Garden Parkade (1994): five underground levels under the Rose Garden and Flagpole Plaza, Level 3 at the
 // NW Marine Drive portal, Levels 1 and 2 below it and Levels 4 and 5 only under the plaza (plan.js and its dossier).
@@ -132,15 +132,19 @@ override({ name: NAME }, (room) => {
         const u0 = (W_CORE[0] - p[0]) * es, u1 = (W_CORE[1] - p[0]) * es;
         gaps.push([(u0 + u1) / 2, Math.abs(u1 - u0) - 0.2, top]);
       }
+      const breaks = Math.abs(es) < 0.9 ? [] : crossWalls(i).filter(([c, a, b]) => p[1] > a - 0.5 && p[1] < b + 0.5 && (c - p[0]) * (c - q[0]) < 0).map(([c]) => {
+        const u = (c - p[0]) / es, h = 0.1 / Math.abs(es);
+        return [u - h, u + h];
+      });
       const mural = i === L.L4 && Math.abs(et) > 0.9 && Math.abs(p[0] - (SPLIT + 0.35)) < 0.1;
-      wallRun(room, i, ...p, ...q, { y1: top - y, gaps, trim: [trimAt(k), trimAt(k + 1)], finish: mural ? { color: C.teal, top: top - y } : undefined });
+      wallRun(room, i, ...p, ...q, { y1: top - y, gaps, trim: [trimAt(k), trimAt(k + 1)], breaks, finish: mural ? { color: C.teal, top: top - y } : undefined });
       if (mural) {
         const cols = [C.orange, C.red, C.yellow, C.salmon];
         const t0 = Math.min(p[1], q[1]) + 1.4, t1 = Math.max(p[1], q[1]) - 1.4;
         let m = 0;
         for (let t = t0; t < t1; t += 2.3 + r() * 0.8, m++) {
           const rad = 0.6 + r() * 0.4;
-          disc(room, p[0] + 0.11, y + rad + 0.25 + r() * Math.max(0, top - y - 2 * rad - 0.5), t, rad, cols[m % 4], 1);
+          disc(room, p[0] + 0.1015, y + rad + 0.25 + r() * Math.max(0, top - y - 2 * rad - 0.5), t, rad, cols[m % 4], 1);
         }
         // Galvanized pipe guardrail in front of it, red and white delineators on the curb line.
         const gs = p[0] + 0.75, gl = t1 - t0 + 2;
@@ -190,16 +194,16 @@ override({ name: NAME }, (room) => {
       const ev = i === L.L5 && (row.t[0] === -14.8 || row.t[0] === -9.6) && sc > LOBBY[1] + 0.5 && sc < LOBBY[1] + 0.5 + 5 * BAY;
       if (accessible) {
         room.box(sc, tm, y, 1.1, 0.012, 1.1, C.blue);
-        room.box(sc, tm - 0.1, y + 0.012, 0.12, 0.004, 0.42, C.white);
-        room.box(sc - 0.12, tm + 0.12, y + 0.012, 0.36, 0.004, 0.1, C.white);
-        room.cyl(sc, tm + 0.25, y + 0.012, 0.08, 0.004, C.white, { seg: 10 });
+        room.box(sc, tm - 0.1, y, 0.12, 0.016, 0.42, C.white);
+        room.box(sc - 0.12, tm + 0.12, y, 0.36, 0.016, 0.1, C.white);
+        room.cyl(sc, tm + 0.25, y, 0.08, 0.016, C.white, { seg: 10 });
       }
       if (ev && row.t[0] === -14.8) {
         // One dual-port pedestal on the line between the back-to-back rows serves the stall on either side.
         room.box(sc, -9.6, y, 0.3, 1.35, 0.25, C.ev, { solid: true });
         for (const side of [-1, 1]) {
           room.box(sc, -9.6 + side * 0.13, y + 1.0, 0.18, 0.24, 0.01, C.black);
-          room.box(sc, -9.6 + side * 0.16, y + 0.7, 0.16, 0.16, 0.05, C.white);
+          room.box(sc, -9.6 + side * 0.15, y + 0.7, 0.16, 0.16, 0.05, C.white);
         }
       }
       if (ev) room.box(sc, back + row.face * 1.6, y, 0.12, 0.012, 1.2, C.ev);
@@ -241,19 +245,19 @@ override({ name: NAME }, (room) => {
       let pipe = null;
       for (let j = 0; j * GRID < BAYS; j++) {
         const s = S0 + (j * GRID + 1.5) * BAY;
-        if (free(s, tm, 0.6)) room.light(s, tm, i, { power: j % 2 ? 0 : 0.3, range: 11, w: 1.2, d: 0.16, drop: (i === L.L5 ? 0.3 : 0) + 0.02 });
+        if (free(s, tm, 0.6)) room.light(s, tm, i, { power: j % 2 ? 0 : 0.3, range: 11, w: 1.2, d: 0.16, drop: i === L.L5 ? 0.25 : 0 });
       }
       for (let s = -50; s <= 52; s += 0.5) {
         const ok = free(s, tm + 1.2, 0.3);
         if (ok) pipe ??= s;
         if ((!ok || s >= 52) && pipe != null) {
-          if (s - pipe > 2) room.box((pipe + s) / 2, tm + 1.2, top - 0.15, s - pipe, 0.1, 0.1, C.pipe);
+          if (s - pipe > 2) room.box((pipe + s) / 2, tm + 1.2, top - 0.5, s - pipe, 0.1, 0.1, C.pipe);
           pipe = null;
         }
       }
     }
     for (const sx of i <= L.L3 ? [-48.1, 47.9] : [0.9, 47.9]) {
-      for (let t = -24; t <= 25; t += 7) if (free(sx, t, 0.6)) room.light(sx, t, i, { power: 0.2, range: 10, w: 1.2, d: 0.16, drop: (i === L.L5 ? 0.3 : 0) + 0.02 });
+      for (let t = -24; t <= 25; t += 7) if (free(sx, t, 0.6)) room.light(sx, t, i, { power: 0.2, range: 10, w: 1.2, d: 0.16, drop: i === L.L5 ? 0.25 : 0 });
     }
 
     // Level signs where the ramps arrive, and on Level 3 the pay station by the east pedestrian door, its "PAY BY

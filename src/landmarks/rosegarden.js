@@ -211,7 +211,7 @@ export function addRoseGarden({ M, mats, merge, box, group, paint }) {
     const shape = new THREE.Shape(pairs(poly).map(([s, t]) => new THREE.Vector2(s, t)));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, y1, 0);
     mat.deck.add(geo, F);
-    for (const [s0, s1, t0, t1] of cover(poly)) solid((s0 + s1) / 2, (t0 + t1) / 2, (s1 - s0) / 2, (t1 - t0) / 2, y1 - 0.3, y1, 0, RIM);
+    for (const [s0, s1, t0, t1] of cover(poly)) solid((s0 + s1) / 2, (t0 + t1) / 2, (s1 - s0) / 2, (t1 - t0) / 2, y1 - 0.3, y1);
   }
 
   // The plaza's edges where the ground falls away from it, each with a black picket railing: the stone retaining wall to

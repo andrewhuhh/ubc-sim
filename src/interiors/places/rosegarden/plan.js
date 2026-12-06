@@ -42,7 +42,7 @@ export const SLAB = 0.3;
 /** NE core (UBC GIS MainAccessible entrance and OSM elevator 14317033091, by the Chan Centre doors): the lobby on every level, the lift and the stair. */
 export const LOBBY = [4.32, 14.2, -31.5, -21.4];
 /** The lift shaft (Dover hydraulic, stops 1 to 6), its doors on the shaft's -s face, and where a rider stands to call it. */
-export const LIFT = [10.0, 11.95, -31.15, -29.02];
+export const LIFT = [10.0, 11.84, -31.115, -29.02];
 export const LIFT_AT = [9.2, -30.1];
 /** The NE stair: a switchback between every level, its flights along s (inferred; only its position is sourced). */
 export const NE_STAIR = [8.8, 14.05, -26.6, -21.55];

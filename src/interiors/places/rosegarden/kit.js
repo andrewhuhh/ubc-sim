@@ -16,9 +16,9 @@ export const C = {
  * A wall from (s0, t0) to (s1, t1) on level i, y0 to y1 above the level's floor, solid between its gaps ([u, w, h]: cut
  * to h, a lintel over them). finish: a painted band flush on the face to its left (sides 1), right (-1) or both, from
  * the floor to the finish's top (the charcoal dado to 1.2 m by default), trimmed at the ends by trim (where the next
- * wall's face meets it).
+ * wall's face meets it; one [start, end] per side, or one for all) and broken over breaks ([u0, u1]: where a wall meets this one end on).
  */
-export function wallRun(room, i, s0, t0, s1, t1, { y0 = 0, y1, gaps = [], color = C.wall, thick = 0.2, finish = { color: C.dado, top: 1.2 }, sides = [1], trim = [0.1, 0.1] } = {}) {
+export function wallRun(room, i, s0, t0, s1, t1, { y0 = 0, y1, gaps = [], color = C.wall, thick = 0.2, finish = { color: C.dado, top: 1.2 }, sides = [1], trim = [0.1, 0.1], breaks = [] } = {}) {
   const len = Math.hypot(s1 - s0, t1 - t0);
   if (len < 0.05) return;
   const es = (s1 - s0) / len, et = (t1 - t0) / len, rot = Math.atan2(-et, es), base = room.ly(i);
@@ -28,16 +28,16 @@ export function wallRun(room, i, s0, t0, s1, t1, { y0 = 0, y1, gaps = [], color 
     room.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, base + (a + b) / 2, t0 + et * um, rot);
     room.solid(s0 + es * um, t0 + et * um, base + a, base + b, u1 - u0, thick, rot);
   };
-  const band = (u0, u1) => {
-    u0 = Math.max(u0, trim[0]);
-    u1 = Math.min(u1, len - trim[1]);
+  const band = (u0, u1, side) => {
+    const tr = Array.isArray(trim[0]) ? trim[sides.indexOf(side)] : trim;
+    u0 = Math.max(u0, tr[0]);
+    u1 = Math.min(u1, len - tr[1]);
+    const br = breaks.find(([a, b]) => a < u1 && b > u0);
+    if (br) return (band(u0, br[0], side), band(br[1], u1, side));
     const top = Math.min(finish?.top ?? 0, y1);
     if (!finish || u1 - u0 < 0.05 || top - y0 < 0.02) return;
-    const um = (u0 + u1) / 2;
-    for (const side of sides) {
-      const o = side * (thick / 2 + 0.005);
-      room.boxGeo(u1 - u0, top - y0, 0.01, finish.color, s0 + es * um - et * o, base + (y0 + top) / 2, t0 + et * um + es * o, rot);
-    }
+    const um = (u0 + u1) / 2, o = side * (thick / 2 + 0.005);
+    room.boxGeo(u1 - u0, top - y0, 0.01, finish.color, s0 + es * um - et * o, base + (y0 + top) / 2, t0 + et * um + es * o, rot);
   };
   const cut = gaps.map(([u, w, h]) => [u - w / 2, u + w / 2, h]).sort((p, q) => p[0] - q[0]);
   let u = -thick / 2;
@@ -45,7 +45,7 @@ export function wallRun(room, i, s0, t0, s1, t1, { y0 = 0, y1, gaps = [], color 
     const b = Math.min(g0, len + thick / 2);
     if (b > u) {
       piece(u, b, y0, y1);
-      band(u, b);
+      for (const side of sides) band(u, b, side);
     }
     if (g1 > g0 && h < y1) piece(g0, g1, Math.max(h, y0), y1);
     u = Math.max(u, g1);
@@ -63,7 +63,7 @@ export function flight(room, rect, y0, y1, dir, color = C.stair) {
   const [s0, s1, t0, t1] = rect, along = dir[1] === 's', sign = dir[0] === '+' ? 1 : -1;
   const L = along ? s1 - s0 : t1 - t0, W = along ? t1 - t0 : s1 - s0, n = Math.max(2, Math.round((y1 - y0) / 0.18));
   for (let k = 0; k < n; k++) {
-    const f = (k + 0.5) / n, top = y0 + ((k + 1) / n) * (y1 - y0), bot = Math.max(y0, top - 0.35);
+    const f = (k + 0.5) / n, top = y0 + ((k + 1) / n) * (y1 - y0), bot = top - 0.35 < y0 + 0.07 ? y0 : top - 0.35;
     const u = sign > 0 ? (along ? s0 : t0) + f * L : (along ? s1 : t1) - f * L;
     if (along) room.boxGeo(L / n + 0.01, top - bot, W, color, u, (top + bot) / 2, (t0 + t1) / 2);
     else room.boxGeo(W, top - bot, L / n + 0.01, color, (s0 + s1) / 2, (top + bot) / 2, u);
