@@ -466,6 +466,7 @@ describe('realtime regions', () => {
     it('relays nothing while fights are switched off', async () => {
       const room = 'test-' + crypto.randomUUID().slice(0, 8);
       const a = await player(room, NEST.x, NEST.z, 'Ann');
+      await runInDurableObject(region(room), (r) => { r.fightsOpen = false; });
       const b = await player(room, NEST.x + 30, NEST.z, 'Bo');
       await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
       a.send(0, ['e', 'bf', { on: 1 }]);
