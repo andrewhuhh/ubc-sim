@@ -395,7 +395,11 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
         o.instanceColor = colors;
       } else if (slice.kind === 'pair') o.material = slice.material;
     }
-    renderer.render(scene, camera);
+    try {
+      renderer.render(scene, camera);
+    } catch (e) {
+      console.warn('[warm] draw failed (' + slice.kind + '): ' + e.message + ' in ' + slice.objects.map((o) => o.material?.type + ':' + (o.material?.name || o.name || o.parent?.name)).slice(0, 4).join(', '));
+    }
     for (const [o, material, count, color] of kept) {
       o.layers.mask = 0;
       o.material = material;
