@@ -303,6 +303,38 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The poster editor: a self-overlapping stroke at 30% opacity and one at full, with the colour wheel open (wheel) or shut. */
+  async editor(arg) {
+    const { openPosterEditor } = await import('../src/ui/posters/editor.js');
+    openPosterEditor();
+    await new Promise((done) => setTimeout(done, 400));
+    const pe = document.querySelector('.pe'), $ = (s) => pe.querySelector(s), canvas = $('canvas');
+    canvas.setPointerCapture = () => {};
+    const set = (el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const stroke = (pts) => {
+      const r = canvas.getBoundingClientRect(), at = ([x, y]) => ({ pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: r.left + x * r.width / 384, clientY: r.top + y * r.height / 512 });
+      canvas.dispatchEvent(new PointerEvent('pointerdown', at(pts[0])));
+      for (const p of pts.slice(1)) canvas.dispatchEvent(new PointerEvent('pointermove', at(p)));
+      canvas.dispatchEvent(new PointerEvent('pointerup', at(pts[pts.length - 1])));
+    };
+    const zigzag = (y0) => Array.from({ length: 40 }, (_, i) => [40 + i * 7.5, y0 + (i % 2 ? 50 : 0) + Math.sin(i / 3) * 20]);
+    set($('.pe-hex'), '#2f6fd6');
+    set($('.pe-size'), '28');
+    set($('.pe-alpha'), '30');
+    stroke(zigzag(60));
+    stroke([[60, 120], [320, 40], [330, 160], [60, 60]]);
+    set($('.pe-hex'), 'b83b2b');
+    set($('.pe-size'), '12');
+    set($('.pe-alpha'), '100');
+    stroke(zigzag(190));
+    set($('.pe-hex'), 'e0a');
+    if (arg === 'wheel') $('.pe-wheel').click();
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
