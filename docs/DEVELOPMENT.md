@@ -88,6 +88,7 @@ Don't load the full map to test or show a change (docs/CONSTITUTION.md, Testing 
 npx playwright install chromium          # once
 node tools/capture.mjs --examples        # the examples below, into captures/ (gitignored)
 node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --out /tmp/shots --viewport 390x844
+node tools/capture.mjs ui=onboard --viewport 1280x900 --dpr 2   # at devicePixelRatio 2
 ```
 
 `tools/capture.html` mounts one target on a blank page with the kit tokens and the game's stylesheets, importing only what that target needs; `tools/capture.mjs` serves the repo, loads it in headless Chromium under software GL and writes a PNG per target in a few seconds. A capture fails when the page requests the world build, `main.js`, campus, district or lot data, terrain or baked world tiles (`FORBIDDEN`), or throws while mounting. The page also opens from the Static server at `/tools/capture.html?ui=inventory`.
@@ -97,6 +98,7 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | `ui=inventory[&arg=key\|expired]` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles; `key` or `expired` adds a Brock Commons lease whose key the save cleaner backfills, open on its detail page |
 | `ui=display[&arg=<tier>\|advanced]` | Settings, Display with the preset switched from the boot tier (High) to Medium or `<tier>`, showing the Applies on reload row; `advanced` also opens Advanced with its On reload tags |
 | `ui=controls[&arg=<sens>][&touch=1]` | Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity on touch, and Invert Y) over the key bindings; `<sens>` sets the sensitivity and turns Invert Y on |
+| `ui=onboard[&arg=clock\|chan\|fountain]` | The loader phone's first onboarding step over that title shot's wallpaper; pair with `--dpr 2` to check it at retina density |
 | `ui=apps[&arg=home\|posters]` | The phone home grid with every app tile, or the Posters app (stock, 4 of 4 up, three drafts) |
 | `ui=phone[&arg=me\|edit\|other\|friend\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
