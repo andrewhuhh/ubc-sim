@@ -242,7 +242,7 @@ export class Avatar {
     this.rig(L.build === 'slim');
     this.marks ??= new PaintMarks(6);
     this.marks.clear();
-    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uFightRim: { value: new THREE.Vector4() } };
+    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uBodyShow: { value: 1 }, uFightRim: { value: new THREE.Vector4() } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
     this.material ??= avatarMaterial(this.paintUniforms);
@@ -282,6 +282,11 @@ export class Avatar {
 
   hide(mask) {
     this.paintUniforms.uBodyHide.value = mask;
+  }
+
+  /** Dithers the whole body out in the colour pass (0 hidden, 1 whole), for the first-person body through flips; the shadow stays. */
+  show(a) {
+    this.paintUniforms.uBodyShow.value = a;
   }
 
   fade(a) {

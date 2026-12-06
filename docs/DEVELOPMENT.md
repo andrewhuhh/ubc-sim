@@ -107,7 +107,7 @@ node tools/capture.mjs ui=inventory model=piece:tidewater.hoodie.solid.kelp --ou
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
 | `interior=<place>@plan:<level>\|iso:<level>\|eye:<s>,<t>,<level>,<yaw>[,<pitch>]` | A place layout (`PLACES` in `tools/capture.js`: `ikb`, `nest`) built against a stand-in entry copied from campus data, with its indoor shops: a plan cut under the next floor with room labels, the same cut at an angle, or a camera 1.6 m over a floor |
-| `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack) |
+| `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack); `backflip`, `tumble`, `roll`, `jump` step a scripted move through the whole `CameraRig.update` and draw a strip of frames, and the run logs the camera's angular velocity and eye speed (max, p95) |
 
 Models render through the dressing room's studio lights and framing (`render/dressroom.js`) on a neutral backdrop; `--size` sets the shot's pixels (512 by default). A new target is an entry in `UI`, `MODEL`, `PROPS` or `PLACES` in `tools/capture.js`: it may seed `localStorage` and import modules, but never the world.
 
