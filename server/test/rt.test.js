@@ -537,6 +537,26 @@ describe('realtime regions', () => {
       for (const p of [a, b]) p.ws.close(1000);
     }, 30000);
 
+    it('tells the thrower of its own hit as from the region, which a client takes, and the target of its knockout once, with its respawn point', async () => {
+      const { a, b } = await pair();
+      await join(a);
+      await join(b);
+      const tagged = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => [m[0], m[1][2]]);
+      for (let i = 1; i <= 3; i++) throwAt(a, 'ann:' + i);
+      await until(() => ev(b, 'shot').length >= 3);
+      await wait(400);
+      hit(a, 'id-Bo', 'ann:1');
+      expect(await until(() => tagged(a, 'hit')[0])).toMatchObject([0, { from: 'id-Ann', target: 'id-Bo', pips: 2, v: 1 }]);
+      expect(await until(() => tagged(b, 'hit')[0])).toMatchObject([a.tid, { from: 'id-Ann', target: 'id-Bo', pips: 2 }]);
+      hit(a, 'id-Bo', 'ann:2');
+      hit(a, 'id-Bo', 'ann:3');
+      await until(() => ev(b, 'out').length);
+      await wait(150);
+      expect(tagged(b, 'out')).toEqual([[0, expect.objectContaining({ from: 'id-Bo', by: 'id-Ann', at: expect.any(Array) })]]);
+      expect(tagged(a, 'out')).toEqual([[b.tid, expect.not.objectContaining({ at: expect.anything() })]]);
+      for (const p of [a, b]) p.ws.close(1000);
+    });
+
     it('swings only at arm\'s length', async () => {
       const { a, b } = await pair();
       await join(a);

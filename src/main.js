@@ -2070,7 +2070,7 @@ function frame(now) {
   if (warmed && !realm.inside) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
-    frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
+    if (state !== 'intro' || !intro.idle) frameBench.draw(() => post.render(scene, camera), state === 'play' && windowFocused);
     prof.lap('render');
     photo.capture();
     prof.lap('photo capture');
@@ -2120,6 +2120,7 @@ setStatus('Almost ready…');
 setProgress(0.95);
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) })]));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
