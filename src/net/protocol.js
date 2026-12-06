@@ -84,7 +84,7 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
- * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
+ * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'helper' | 'mod' | 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: Record<string, [string, number]>, writesFloor?: number }} SaveState
@@ -407,6 +407,36 @@ export const BAN = {
   kick: 4003, ipDays: 7, reasonMax: 300, kickRetryMs: 3600000,
   mutes: [900000, 3600000, 86400000, 604800000], timeouts: [900000, 3600000, 86400000, 604800000],
 };
+/**
+ * Staff roles, lowest first (accounts.role; server/staff.js enforces every call, the client only hides what a role
+ * can't do). `can[role]`: what each role may do. mute and timeout carry the longest length allowed in ms (true: any,
+ * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
+ * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
+ * the audit log in the Mod app; roles: promote and demote; admin: every other admin route. A role acts only on
+ * players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it, actions are refused and
+ * the alert channel told. `badge[role]`: the badge by a staff name.
+ */
+export const STAFF = {
+  roles: ['helper', 'mod', 'admin'],
+  can: {
+    helper: { mute: 3600000, reports: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+  },
+  caps: { helper: 20, mod: 40, admin: null },
+  badge: { helper: 'Helper', mod: 'Mod', admin: 'Dev' },
+  page: 20,
+};
+/** A role's rank in STAFF.roles: -1 for a player. */
+export const staffRank = (role) => STAFF.roles.indexOf(role);
+/** Whether `role` may `perm`, and for mute or timeout, for `ms` (null: permanent). */
+export function staffCan(role, perm, ms) {
+  const v = STAFF.can[role]?.[perm];
+  if (!v) return false;
+  if (v === true || ms === undefined) return true;
+  return ms != null && ms <= v;
+}
+
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**

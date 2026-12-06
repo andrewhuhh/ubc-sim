@@ -5,8 +5,8 @@
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
-import { RT } from '../../net/protocol.js';
-import { BUSY, status, requestedBtn, confirmCancel } from './people.js';
+import { RT, STAFF } from '../../net/protocol.js';
+import { BUSY, status, requestedBtn, confirmCancel, selfRow } from './people.js';
 import { account } from '../../net/account.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -37,7 +37,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me 
         (rel === 'friend' ? '' : rel === 'outgoing' ? requestedBtn(p.code, ' sm', ' data-code="' + esc(p.code) + '"') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && account.staff.has(p.code) ? ' <span class="ui-badge gold">Dev</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && STAFF.badge[account.roles.get(p.code)] ? ' <span class="ui-badge gold">' + STAFF.badge[account.roles.get(p.code)] + '</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const group = (title, rows, extra = '', n = rows.length) => (rows.length || extra ? '<h3 class="ui-h">' + title + ' · ' + n + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + extra + '</ul>' : '');
     const sum = list.summary, others = Math.max(sum?.n ?? 0, (net.population || 0) - 1);
@@ -45,8 +45,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me 
     const missing = list.live && !list.fresh ? Math.max(0, others - known) : 0;
     const names = (sum?.names || []).filter((n) => !all.some((p) => p.name === n));
     const skeleton = Array.from({ length: Math.min(missing, SKELETONS) }, (_, i) => '<li class="ui-row nm-skel" aria-hidden="true"><i class="face"></i><span class="fr-name">' + (names[i] ? '<b>' + esc(names[i]) + '</b>' : '<b><i></i></b>') + '<small><i></i></small></span></li>').join('');
-    const L = me(), mine = '<ul class="ui-group fr-list"><li class="ui-row nm-open nm-me" data-act="profile">' + face(L, L?.name) + '<span class="fr-name"><b>' + esc(L?.name || 'Player') + '</b><small>You</small></span></li></ul>';
-    const next = mine + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
+    const next = selfRow(me()) + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
       (all.length || skeleton ? group('Friends online', friends) + group('Nearby', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
         '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;

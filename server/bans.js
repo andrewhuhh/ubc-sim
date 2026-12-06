@@ -8,11 +8,12 @@
 // calls it from server code): it closes the account's live sockets with BAN.kick, hides its live posters (status
 // 'banned', restored on unban) and, unless quiet, posts a system line from net/banlines.js to every room the
 // Presence object knows of.
-import { BAN, HOME_ROOM, unitRoom, regionName, raceName, cleanCode } from '../src/net/protocol.js';
+import { BAN, STAFF, HOME_ROOM, unitRoom, regionName, raceName } from '../src/net/protocol.js';
 import { BAN_LINES } from '../src/net/banlines.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { HttpError, json, readJson } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireRole, requireAdmin, guard, audit, target } from './staff.js';
+import { staffAlert } from './alerts.js';
 import { activeBan, ipBlockable } from './session.js';
 import { presence } from './social.js';
 
@@ -147,53 +148,77 @@ export async function retryKicks(env, now = Date.now()) {
   return results.length;
 }
 
-/** An account by friend code or account id, or a 404. */
-async function target(env, body) {
-  const code = cleanCode(body?.code);
-  const row = code ? await env.DB.prepare('SELECT id FROM accounts WHERE code = ?').bind(code).first()
-    : typeof body?.id === 'string' && body.id.length <= 64 ? await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(body.id).first() : null;
-  if (!row) throw new HttpError(404, 'not_found');
-  return row.id;
-}
-
-/** GET /api/admin/bans: active bans, then the latest lifted or expired ones, newest first. */
+/**
+ * GET /api/admin/bans[?page=&active=1]: bans, mutes and timeouts, active first, then the latest lifted or expired ones,
+ * newest first; with page, STAFF.page a page and `more` when another follows; active=1 keeps only active ones.
+ */
 export async function adminBans(request, env, now = Date.now()) {
-  await requireAdmin(request, env);
+  await requireRole(request, env, 'active');
+  const q = new URL(request.url).searchParams;
+  const paged = q.has('page'), n = Math.max(0, Math.min(1000, Math.floor(Number(q.get('page')) || 0)));
+  const size = paged ? STAFF.page : 200;
   const { results } = await env.DB.prepare(
-    'SELECT b.id, b.kind, b.actor, b.account_id, a.name, a.code, b.reason, b.issued_at, b.expires_at, b.lifted_at, (b.lifted_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > ?)) AS active ' +
-      'FROM bans b JOIN accounts a ON a.id = b.account_id ORDER BY active DESC, b.issued_at DESC LIMIT 200',
-  ).bind(now).all();
-  return json({ bans: results.map((b) => ({ ...b, active: !!b.active })) });
+    'SELECT * FROM (SELECT b.id, b.kind, b.actor, b.account_id, a.name, a.code, b.reason, b.issued_at, b.expires_at, b.lifted_at, (b.lifted_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > ?)) AS active ' +
+      'FROM bans b JOIN accounts a ON a.id = b.account_id)' + (q.get('active') === '1' ? ' WHERE active' : '') + ' ORDER BY active DESC, issued_at DESC LIMIT ? OFFSET ?',
+  ).bind(now, size + 1, n * size).all();
+  const bans = results.slice(0, size).map((b) => ({ ...b, active: !!b.active }));
+  return json(paged ? { bans, page: n, more: results.length > size } : { bans });
 }
 
 /**
  * POST /api/admin/bans: { action: 'ban', code | id, ms?, reason?, quiet? }, { action: 'timeout', code | id, ms, reason? }
  * (a quiet ban for ms), { action: 'mute', code | id, ms?, reason? }, { action: 'unban' | 'unmute', code | id }, or { action: 'kick', code | id, quiet? } to close a banned account's
- * sockets again (and announce it unless quiet) when the ban answered kicked: false.
+ * sockets again (and announce it unless quiet) when the ban answered kicked: false. Each is checked against the actor's
+ * role (server/staff.js guard: a permanent or announced ban and lifting one takes 'ban'/'unban', a timeout 'timeout',
+ * lifting it and a mute 'lift'), logged, and a ban or timeout alerted to Discord.
  */
-export async function adminBan(request, env) {
-  const actor = await requireAdmin(request, env);
+export async function adminBan(request, env, now = Date.now()) {
+  const actor = await requireRole(request, env);
   const body = await readJson(request);
-  const id = await target(env, body);
-  if (id === actor) throw new HttpError(400, 'self');
-  if (['ban', 'timeout', 'mute'].includes(body.action) && (await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(id).first())?.role === 'admin') throw new HttpError(400, 'staff');
-  console.log('admin', body.action, id, 'by', actor);
-  if (body.action === 'ban') return json({ ban: await banAccount(env, id, { ms: body.ms ?? null, reason: body.reason, quiet: body.quiet === true, actor }) }, 201);
+  const acct = await target(env, body), id = acct.id;
+  const ms = body.ms ?? null;
+  if (body.action === 'ban') {
+    await guard(env, actor, 'ban', acct, {}, now);
+    const ban = await banAccount(env, id, { ms, reason: body.reason, quiet: body.quiet === true, actor: actor.id }, now);
+    await audit(env, actor, 'ban', id, { ms, reason: ban.reason }, now);
+    await staffAlert(env, acct, actor, { action: 'ban', ms, reason: ban.reason });
+    return json({ ban }, 201);
+  }
   if (body.action === 'timeout') {
     if (!Number.isSafeInteger(body.ms) || body.ms <= 0) throw new HttpError(400, 'bad_duration');
-    return json({ ban: await banAccount(env, id, { ms: body.ms, reason: body.reason, quiet: true, actor }) }, 201);
+    await guard(env, actor, 'timeout', acct, { ms }, now);
+    const ban = await banAccount(env, id, { ms, reason: body.reason, quiet: true, actor: actor.id }, now);
+    await audit(env, actor, 'timeout', id, { ms, reason: ban.reason }, now);
+    await staffAlert(env, acct, actor, { action: 'timeout', ms, reason: ban.reason });
+    return json({ ban }, 201);
   }
-  if (body.action === 'unban') return json({ lifted: await liftBan(env, id) });
-  if (body.action === 'mute') return json({ mute: await muteAccount(env, id, { ms: body.ms ?? null, reason: body.reason, actor }) }, 201);
+  if (body.action === 'mute') {
+    await guard(env, actor, 'mute', acct, { ms }, now);
+    const mute = await muteAccount(env, id, { ms, reason: body.reason, actor: actor.id }, now);
+    await audit(env, actor, 'mute', id, { ms, reason: mute.reason }, now);
+    return json({ mute }, 201);
+  }
+  if (body.action === 'unban') {
+    const ban = await activeBan(env, id);
+    await guard(env, actor, ban && ban.expires_at != null ? 'lift' : 'unban', acct, { action: 'unban' }, now);
+    const lifted = await liftBan(env, id, now);
+    if (lifted) await audit(env, actor, 'unban', id, {}, now);
+    return json({ lifted });
+  }
+  if (body.action === 'unmute') {
+    await guard(env, actor, 'lift', acct, { action: 'unmute' }, now);
+    const lifted = await liftMute(env, id, now);
+    if (lifted) await audit(env, actor, 'unmute', id, {}, now);
+    return json({ lifted });
+  }
   if (body.action === 'kick') {
-    const acct = await env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(id).first();
+    await guard(env, actor, 'ban', acct, { action: 'kick' }, now);
     const ban = await activeBan(env, id);
     if (!ban) throw new HttpError(409, 'not_banned');
     const kicked = await enforce(env, id, body.quiet === true ? null : notice(acct));
     if (kicked) await env.DB.prepare('UPDATE bans SET kick = NULL WHERE id = ?').bind(ban.id).run();
     return json({ kicked });
   }
-  if (body.action === 'unmute') return json({ lifted: await liftMute(env, id) });
   throw new HttpError(400, 'bad_action');
 }
 
@@ -224,7 +249,7 @@ export async function adminPlayers(request, env, now = Date.now()) {
 
 /** GET /api/admin/reports?days=7: chat reports, newest first, with the reporter and the reported player and their lines. */
 export async function adminReports(request, env, now = Date.now()) {
-  await requireAdmin(request, env);
+  await requireRole(request, env, 'reports');
   const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || 7));
   const { results } = await env.DB.prepare(
     "SELECT n.id, n.at, n.detail, a.name AS by_name, a.code AS by_code FROM anomalies n JOIN accounts a ON a.id = n.account_id WHERE n.kind = 'chat_report' AND n.at > ? ORDER BY n.at DESC LIMIT 100",

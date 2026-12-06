@@ -1,4 +1,4 @@
 ---
 type: added
 ---
-Your own row at the top of Near me opens your profile: portrait, name, friend code, records and Edit look.
+My profile: your own row atop Near me and Friends, and a My profile app, open your profile with your portrait, friend code, records and Edit look.

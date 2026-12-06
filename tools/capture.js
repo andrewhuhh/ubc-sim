@@ -23,11 +23,11 @@ const UI = {
     inv.show(true);
     await frames(4);
   },
-  /** The phone open on Near me (arg near, a busy room), your profile (me) or a stranger's (other), with stand-in players. */
+  /** The phone open on Near me (no arg, a busy room), your profile (me), a stranger's (other), Friends (friends) or the home screen (home), with stand-in players. */
   async phone(arg) {
     localStorage.clear();
-    const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
-      import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
+    const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }, { friendsApp }, { ICONS }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
+      import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js'), import('../src/ui/phone/friends.js'), import('../src/ui/phone/icons.js')]);
     let seed = 7;
     const rng = () => ((seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296;
     const NAMES = ['Thunderbird_22', 'maya.k', 'Koerner Ghost', 'Arjun', 'wreckbeach', 'Sophie L', 'nitobe_fan', 'Jordan', 'Bus 99 Survivor', 'Priya', 'Owen', 'Lena', 'Kai', 'Imogen', 'Dev', 'Aiyana', 'Mateo', 'Hana', 'Tomas', 'Rin'];
@@ -39,6 +39,7 @@ const UI = {
     const social = {
       code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
       online: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { room: 'ubc', x: p.x, z: p.z }])), incoming: [], outgoing: [], blocked: [],
+      isFriend: (c) => friendSet.has(c),
       relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
@@ -57,9 +58,12 @@ const UI = {
     const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
     phone.addApp(profile);
     phone.addApp(nearApp({ mp, social, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
+    phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
+    phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, color: '#5e5ce6', onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
     for (const fn of listeners) fn();
     root.classList.add('held-in');
-    phone.openApp('near');
+    if (arg === 'home') phone.home();
+    else phone.openApp(arg === 'friends' ? 'friends' : 'near');
     if (arg === 'me' || arg === 'other') {
       await frames(2);
       root.querySelector(arg === 'me' ? '.nm-me' : '[data-act="profile"][data-code="CODE004"]').click();

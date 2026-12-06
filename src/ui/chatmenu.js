@@ -1,10 +1,10 @@
 // The menu a player's name in room chat opens (net/chat.js onName): the same actions as Near me and their profile,
-// through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get the profile's
-// Mute, Timeout and Ban instead (phone/modacts.js). Chat stays open and focused while it is up; Esc closes the menu
+// through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get
+// the moderation buttons their role allows instead, for players ranked below them (phone/modacts.js). Chat stays open and focused while it is up; Esc closes the menu
 // first, then chat.
 import { pushEsc, popEsc } from '../core/escape.js';
 import { safetyButtons, safetyAct } from './phone/safetyacts.js';
-import { modActs, isStaff } from './phone/modacts.js';
+import { modActs } from './phone/modacts.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -28,7 +28,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
     const friend = !ready || rel === 'friend' || rel === 'blocked' ? '' : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend');
     el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' +
       '<div class="cm-row">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
-      '<div class="cm-row">' + (isStaff() ? mod.buttons(code, btn) : safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls))) + '</div>';
+      '<div class="cm-row">' + (mod.can(code) ? mod.buttons(code, btn) : safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls))) + '</div>';
   };
 
   const place = (anchor) => {
@@ -80,7 +80,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
       chat.close();
       return act === 'profile' ? profile(code) : message(code);
     }
-    const done = isStaff() ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
+    const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
     if (done === 'done') return close();
     if (done) {
       draw();

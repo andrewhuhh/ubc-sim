@@ -109,7 +109,7 @@ export async function loadAccount(env, id, vpn = false) {
   return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn), ...(row.role ? { role: row.role } : {}) };
 }
 
-/** The friend codes of staff accounts (accounts.role 'admin'), which every client badges as Dev. */
+/** The friend codes of admin accounts, which clients before staff roles badge as Dev (current ones read the roles from server/staff.js staffRoles). */
 export async function staffCodes(env) {
   const { results } = await env.DB.prepare("SELECT code FROM accounts WHERE role = 'admin' AND code IS NOT NULL").all();
   return results.map((r) => r.code);

@@ -10,7 +10,7 @@ import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
 import { status, requestedBtn, confirmCancel } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
-import { modActs, isStaff } from './modacts.js';
+import { modActs } from './modacts.js';
 import { account } from '../../net/account.js';
 import { fmtKg } from '../../economy/prices.js';
 import { lapClock } from '../../core/realtime.js';
@@ -89,7 +89,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     ].filter((r) => r && r[0]);
     const records = recList(recs);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
-      (friend ? btn('remove', 'Remove', ' ghost') : '') + (isStaff() ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra)) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
+      (friend ? btn('remove', 'Remove', ' ghost') : '') + (mod.can(code) ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true }) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
     const next = head({ look, name, code, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
@@ -189,7 +189,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
           return note ? null : done();
         }
         b.disabled = true;
-        if (isStaff() && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent))) return redraw();
+        if (mod.can(code) && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent, b.dataset.role))) return redraw();
         if (!(await safetyAct(act, code, { safety, social, toast }))) {
           const err = await social.act(act, code);
           if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);

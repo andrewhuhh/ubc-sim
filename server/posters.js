@@ -1,7 +1,8 @@
 import { POSTERS, posterTile, CHAT } from '../src/net/protocol.js';
 import { POSTERS_OPEN } from '../src/core/flags.js';
-import { HttpError, json, readJson, sha256 } from './http.js';
+import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession } from './session.js';
+import { requireAdmin } from './staff.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { whereIs } from './news.js';
 import { postersOf } from '../src/economy/actions.js';
@@ -207,24 +208,6 @@ async function report(request, env, id, now = Date.now()) {
     ]);
   }
   return json({ ok: true }, 201);
-}
-
-/**
- * Admin calls need `Authorization: Bearer <ADMIN_KEY>` (scripts) or the session of an account whose role is 'admin'
- * (accounts.role, set in D1 only). A wrong key, or no key and no session, finds nothing (404); any other session gets
- * 403. Resolves with the actor that bans and logs record: 'key', or the admin's account id.
- */
-export async function requireAdmin(request, env) {
-  const key = env.ADMIN_KEY, got = /^Bearer (.{16,200})$/.exec(request.headers.get('Authorization') || '')?.[1];
-  if (got) {
-    if (!key || (await sha256(got)) !== (await sha256(key))) throw new HttpError(404, 'not_found');
-    return 'key';
-  }
-  const s = await findSession(env, request);
-  if (!s) throw new HttpError(404, 'not_found');
-  const row = !s.ban && (await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(s.accountId).first());
-  if (row?.role !== 'admin') throw new HttpError(403, 'forbidden');
-  return s.accountId;
 }
 
 /** GET /api/admin/posters: every poster with a report or hidden, worst first, with its owner and its reports. */
