@@ -13,7 +13,9 @@
 // frame time the same way, so slow software-GL frames don't shorten a walk.
 // Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
 // and fails unless the inventory's Notebook tile draws the book, then opens Nearby and Parcels and fails if the page
-// made more than the world's one WebGL context.
+// made more than the world's one WebGL context, then opens the phone and every app on it, the map, the tips guidebook
+// and feedback. Any WebGL program linked after play began fails the boot (the warm-up behind the loader must build
+// them all; the game's '[shader] compiled in play' warning names each one's owner), and so does a failed warm-up draw.
 // Every WebGL program is linked under watch: drawing with a program whose shaders failed to compile or link (a GLSL
 // error, such as two chunks declaring one uniform), or a THREE.WebGLProgram / 'ERROR: 0:n' line in the console, fails
 // the boot, and so does reaching play without a linked avatar program (the body paint shader, render/bodypaint.js).
@@ -21,6 +23,7 @@
 // (core/perf.js precompile and material.userData.instanced).
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--quality low] [--hour 12] [--timeout 300]
+// --quality and --hour replace the boot's ?quality=low and noon (?time=12).
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
 // and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -202,6 +205,7 @@ async function open(name, spot) {
   page.on('console', (m) => {
     note(tag + '[' + m.type() + '] ' + m.text());
     if (m.text().startsWith('[boot-test] unhandledrejection')) fail(name + ': ' + m.text().slice(12));
+    else if (m.text().startsWith('[warm] ')) fail(name + ': ' + m.text());
     else if (m.type() === 'error' && /THREE\.WebGLProgram|\bERROR: \d+:\d+/.test(m.text())) fail(name + ': shader error in the console: ' + m.text().replace(/\s+/g, ' ').slice(0, 300));
   });
   page.on('pageerror', (e) => { note(tag + '[pageerror] ' + (e.stack || e.message)); fail(name + ': page error: ' + e.message); });
@@ -429,19 +433,21 @@ async function contexts(b) {
   if (made.length > 1) fail(b.name + ': ' + made.length + ' WebGL contexts (want 1, the world\'s): ' + made.slice(1).join('; '));
 }
 
-/** Opens the phone (N) and every app on it, then the map (M), the tips guidebook (/) and feedback (F8), a few seconds each. */
+/** Opens the phone (N, or its HUD button on touch) and every app on it, then on desktop the map (M), the tips guidebook (/) and feedback (F8), a few seconds each. */
 async function apps(b) {
   const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
-  await press('KeyN');
-  if (!(await until(b, 'the phone comes up (N)', () => b.page.evaluate(() => document.getElementById('phone')?.classList.contains('held-in')), 60000))) return;
+  const toggle = () => (PHONE ? b.page.evaluate(() => document.getElementById('phone-btn').click()) : press('KeyN'));
+  await toggle();
+  if (!(await until(b, 'the phone comes up', () => b.page.evaluate(() => document.getElementById('phone')?.classList.contains('held-in')), 60000))) return;
   const ids = await b.page.evaluate(() => [...document.querySelectorAll('#phone .ph-home [data-open]:not([hidden])')].map((el) => el.dataset.open));
   for (const id of ids) {
     await b.page.evaluate((id) => document.querySelector('#phone .ph-home [data-open="' + id + '"]').click(), id);
     await b.page.waitForTimeout(2500);
   }
   say(b.name + ': opened ' + ids.length + ' phone apps: ' + ids.join(' '));
-  await press('KeyN');
+  await toggle();
   await b.page.waitForTimeout(1000);
+  if (PHONE) return;
   for (const code of ['KeyM', 'Slash', 'F8']) {
     await press(code);
     await b.page.waitForTimeout(2500);
