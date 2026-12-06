@@ -2,7 +2,7 @@
 // admin query counts them by outcome and path, so failures behind NATs and TURN use are visible. Rate-limited per IP
 // (PERF_LIMIT); nothing that names a player or an address is stored.
 import { HttpError, json, readJson } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireAdmin } from './staff.js';
 
 export const RTC = { maxEntries: 20, maxMs: 600000, keepDays: 30, prune: 0.02 };
 const DEVS = new Set(['desktop', 'touch']);

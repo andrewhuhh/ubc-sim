@@ -200,6 +200,15 @@ export class Phone {
     if (this.screen === 'home') this.layout();
   }
 
+  /** Shows or hides an app's home screen tile (an app only some accounts get), leaving the home screen if it was open. */
+  showApp(id, on) {
+    const app = this.apps.get(id);
+    if (!app || app.tile.hidden === !on) return;
+    app.tile.hidden = !on;
+    if (!on && this.app === id) this.home();
+    if (this.screen === 'home') this.layout();
+  }
+
   /** Moves an app's tile to the end of the home screen order. */
   moveApp(id) {
     this.order = [...this.order.filter((x) => x !== id), id];

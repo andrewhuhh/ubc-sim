@@ -1,6 +1,6 @@
 // Player names: one place that cleans, filters and rate-limits them. Every name other players see comes from
 // accounts.name, which only setName writes. The cooldown is per account (a guest is an account too).
-import { NAME_MAX, placeholderName, safeText } from '../src/net/protocol.js';
+import { NAME_MAX, placeholderName, safeText, staffRank } from '../src/net/protocol.js';
 import { blockedName, nameVerdict } from '../src/net/namefilter.js';
 import { HttpError } from './http.js';
 import { nameRefused } from './offences.js';
@@ -27,7 +27,7 @@ export function renameAt(row, now = Date.now()) {
 /**
  * Sets the account's name, the only write to accounts.name, and returns it. Throws 400 bad_name (empty, too long),
  * 400 name_blocked (the filter; the refusal is logged and a disguised one is an offence, server/offences.js) or 429 name_cooldown with retryAt. The same name again is a no-op that never starts
- * the cooldown. The staff rule skips an account whose role is 'admin' (accounts.role). With write false it only checks, for the onboarding, whose pick is saved when the player starts.
+ * the cooldown. The staff rule skips staff accounts (accounts.role, STAFF in net/protocol.js). With write false it only checks, for the onboarding, whose pick is saved when the player starts.
  */
 export async function setName(env, accountId, raw, write = true, now = Date.now()) {
   const name = displayName(raw);
@@ -38,7 +38,7 @@ export async function setName(env, accountId, raw, write = true, now = Date.now(
     if (!row) throw new HttpError(401, 'no_session');
     if (row.name === name) return name;
     if (!i) {
-      const verdict = nameVerdict(name, { staff: row.role !== 'admin' });
+      const verdict = nameVerdict(name, { staff: staffRank(row.role) < 0 });
       if (verdict) {
         await nameRefused(env, accountId, name, verdict, now);
         throw new HttpError(400, 'name_blocked');

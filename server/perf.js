@@ -1,7 +1,7 @@
 // Long-frame telemetry: sampled game sessions post the frames they lost (src/core/longframes.js), and an admin query
 // sums them by cause. Rate-limited per IP (PERF_LIMIT); nothing that names a player is stored.
 import { HttpError, json, readJson } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireAdmin } from './staff.js';
 
 export const PERF = { maxEntries: 20, minMs: 200, maxMs: 60000, keepDays: 30, prune: 0.02 };
 const TEXT = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,80}$/;

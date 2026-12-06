@@ -4,7 +4,7 @@
 import { logAnomaly } from './save.js';
 import { slurEvasion } from '../src/net/chatfilter.js';
 import { json } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireAdmin } from './staff.js';
 import { offend } from './autoban.js';
 
 /** retries: distinct refused names within window that make a 'retries' offence (again at each multiple); chatEvery: least ms between chat offences per connection. */

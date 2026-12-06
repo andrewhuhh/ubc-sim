@@ -183,6 +183,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
+import { modPanelApp } from './ui/phone/modpanel.js';
 import { flipApp } from './ui/phone/flip.js';
 import { bankApp } from './ui/phone/bank.js';
 import { Transfers } from './net/transfers.js';
@@ -1420,6 +1421,7 @@ const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(
 phone.addApp(flipScreen);
 const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id) });
 phone.addApp(profile);
+phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
   profile.show({ code: p.code, name: p.name, look: p.look }, from);
   if (from) phone.openApp('profile');
