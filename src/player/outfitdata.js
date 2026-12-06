@@ -1,4 +1,4 @@
-// Outfits for the Look app's wardrobe. Pure data: net.js, protocol checks and tools can load it.
+// Outfits for the Closet app's wardrobe. Pure data: net.js, protocol checks and tools can load it.
 // An outfit with `unlock` is earned from a record in fun mode: `stat` is a key of the traverse bests
 // (funbest: air in seconds, speed in m/s) and `at` the value that unlocks it. `perk` is the outfit's movement passive
 // while worn (player/traverse.js), off in competitive modes: `top` multiplies walk and sprint speed, `air` the air control.

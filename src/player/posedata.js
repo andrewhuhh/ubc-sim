@@ -1,4 +1,4 @@
-// The poses a look can hold: the Look app's avatar (ui/phone/lookctl.js) and the camera mode's avatar.
+// The poses a look can hold: the Closet app's avatar (ui/phone/lookctl.js) and the camera mode's avatar.
 // Pure data, so peers and tools can read it.
 
 export const POSES = { idle: 'Idle', walk: 'Walk', run: 'Run', sit: 'Sit', hero: 'Hero', wave: 'Wave' };

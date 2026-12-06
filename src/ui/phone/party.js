@@ -53,7 +53,6 @@ export function partyApp({ party, call, net, social, player, me, look }) {
     id: 'party',
     name: 'Party',
     icon: ICONS.party,
-    color: '#af52de',
     draw,
     render(root) {
       el = root;

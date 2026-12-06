@@ -15,7 +15,7 @@ What UBC Simulator is for and the rules every player-facing change answers to. R
 UI lives in the world or on things in it. A HUD element is the fallback, used only where the diegetic version would fail.
 
 - Menus are objects the player holds or meets: the phone, the notebook, signs, speech bubbles over players.
-- The Look app dresses your real avatar, framed beside the phone as a selfie, not a separate preview model.
+- The Closet app dresses your real avatar, framed beside the phone as a selfie, not a separate preview model.
 - No explainer text. A complex mechanic gets one guided tip the first time a player meets it (docs/TUTORIALS.md); labels stay short.
 
 ### 2. Good UX under the worst congestion, on the slowest device
