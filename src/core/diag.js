@@ -1,5 +1,7 @@
 const MAX = 800;
 const HITCH = 50;
+/** Hitches kept for core/longframes.js, which matches them at its flush up to a minute later: at the 5 fps of a slow menu that's 300 frames. */
+const RECENT = 600;
 const SPAN = 10000;
 const RING = 2400;
 const short = (v) => {
@@ -141,7 +143,7 @@ export const prof = {
     if (this.made.length) data.made = this.made.slice(0, 4);
     if (this.tex || this.buf) data.upload = { tex: this.tex, buf: this.buf };
     this.recent.push({ at: this.start, ...data });
-    if (this.recent.length > 32) this.recent.shift();
+    if (this.recent.length > RECENT) this.recent.shift();
     const why = top.length ? top.slice(0, 3).map(([n, ms]) => n + ' ' + ms).join(', ') : 'frame ' + work + ' ms';
     note('hitch', Math.round(gap) + ' ms frame: ' + why + (data.shaders ? ', +' + data.shaders + ' shaders' : '') + (data.outside > work ? ', ' + data.outside + ' ms outside the frame (GPU, GC or browser)' : ''), data);
   },

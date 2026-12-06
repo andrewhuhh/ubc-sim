@@ -26,7 +26,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
     if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
     const heap = performance.memory?.usedJSHeapSize;
     queue.push({ start, own: own + (heap ? ' heap ' + Math.round(heap / 1048576) + 'MB' : ''), ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || (s?.sourceCharPosition >= 0 ? '@' + s.sourceCharPosition : '')).slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
-    if (queue.length >= BATCH) flush();
+    if (queue.length === BATCH) setTimeout(flush, 1000);
   };
   const laps = (f) => {
     if (f.script === 'jank') return delete f.start;
@@ -52,9 +52,10 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
         if (e.duration < MIN_MS) continue;
-        const top = [...e.scripts].sort((a, b) => b.duration - a.duration)[0];
+        const [top, next] = [...e.scripts].sort((a, b) => b.duration - a.duration);
         const js = e.scripts.reduce((t, s) => t + s.duration, 0), sl = e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0;
-        add(e.duration, e.blockingDuration, top, e.startTime, 'js ' + Math.round(js) + ' sl ' + Math.round(sl));
+        const also = next?.duration >= 100 ? ' and ' + (next.sourceFunctionName || next.invoker || '?').replace(/[^\w.:$@]/g, '').slice(0, 16) + ' ' + Math.round(next.duration) : '';
+        add(e.duration, e.blockingDuration, top, e.startTime, 'js ' + Math.round(js) + also + ' sl ' + Math.round(sl));
       }
     }).observe({ type: 'long-animation-frame' });
   } else {
@@ -79,7 +80,7 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, span = (
       laps: ('frames ' + r.frames + ' work ' + Math.round(r.work) + (top.length ? ': ' + top.map(([n, v]) => n + ' ' + Math.round(v)).join(', ') : '') + (r.shaders ? ' +' + r.shaders + ' programs' : '')).slice(0, 80),
       gl: ((r.made.length ? r.made.join(' ') + ' ' : '') + (r.tex || r.buf ? 'tex ' + mb(r.tex) + ' buf ' + mb(r.buf) : '')).trim().slice(0, 160),
     });
-    if (queue.length >= BATCH) flush();
+    if (queue.length === BATCH) setTimeout(flush, 1000);
   };
   setInterval(() => {
     const w = span(), now = performance.now(), st = state();
