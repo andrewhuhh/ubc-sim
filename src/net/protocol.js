@@ -502,7 +502,7 @@ export function cleanMessage(v) {
 
 // Presence (/api/presence): one WebSocket per tab to the global Presence Durable Object, for friends only.
 // Client to server: ['p', room, x, z, away] where it is (room null when multiplayer is off), at about 1 Hz;
-// ['c', code, signal] a call signal for a friend; ['l', metres] web-sling distance since the last report (SLING).
+// ['c', code, signal] a call signal for a friend.
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
 // ['c', code, signal] a call signal from a friend.
@@ -517,14 +517,6 @@ export const PRESENCE = {
   tick: 1000,
   signalMax: 8192,
 };
-
-/**
- * Web-sling distance for the profile's Stats: the client adds up the metres it travels while slinging and sends
- * ['l', metres] over the Presence socket at most every `every` ms. The server credits at most `rate` m/s (the swing
- * boost's ceiling, movedata.js BOOST.zero) of the account's time since its last credited report or since it came
- * online, and never more than `window` ms of it in one report, so a report beyond what slinging could cover is cut.
- */
-export const SLING = { every: 30000, rate: 40, window: 120000 };
 
 /** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends, and how long the toss animates (the room news waits for it). */
 export const DUEL = { min: 100, answer: 20000, cool: 10000, reveal: 2500 };

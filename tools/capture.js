@@ -48,7 +48,7 @@ const UI = {
     const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
     const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
     const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
-      stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', sling: 48210, races: [23, 17, 6],
+      stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', races: [23, 17, 6],
         casino: [['bj', 64, 29, 18450, 12000], ['roulette', 41, 12, -9200, 7000], ['flip', 7, 4, 2500, 2500], ['liars', 3, 1, -400, 1200]] } };
     const listeners = [];
     const social = {
@@ -59,7 +59,7 @@ const UI = {
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
       player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
-        stats: { fish: [96, 31, 8, 1, 0, 0], rod: 'starter', spot: 'nitobe', sling: 640, races: [5, 4, 1], ...(friendSet.has(c) ? { casino: [['dice', 12, 5, 800, 600], ['flip', 2, 0, -400, 0]] } : {}) } }),
+        stats: { fish: [96, 31, 8, 1, 0, 0], rod: 'starter', spot: 'nitobe', races: [5, 4, 1], ...(friendSet.has(c) ? { casino: [['dice', 12, 5, 800, 600], ['flip', 2, 0, -400, 0]] } : {}) } }),
     };
     account.staff = new Set(['ME7Q4KX']);
     const peers = new Map(players.slice(0, 8).map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z, mode: p.mode } }]));

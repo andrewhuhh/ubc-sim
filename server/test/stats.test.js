@@ -1,12 +1,9 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
-import worker from '../index.js';
 import { client, established } from './helpers.js';
-import { SESSION_COOKIE, PRESENCE, SLING } from '../../src/net/protocol.js';
 import { BY_ID, recordable } from '../../src/activities/fishing/fishloot.js';
 
 const ITEMS = Object.values(BY_ID);
-import { presence } from '../social.js';
 import { bump, countCatches, countRound } from '../stats.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -65,44 +62,14 @@ describe('player stats counters', () => {
   });
 });
 
-describe('web-sling distance', () => {
-  it('credits at most SLING.rate m/s of the time since the last report, and SLING.window of it at once', async () => {
-    const a = await player('Ann');
-    const res = await worker.fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + a.jar.token } }), env);
-    const ws = res.webSocket;
-    ws.accept();
-    const back = (ms) => runInDurableObject(presence(env), (p) => { [...p.accts.values()].find((x) => x.id === a.id).slung = Date.now() - ms; });
-    const send = async (m) => {
-      ws.send(JSON.stringify(['l', m]));
-      await sleep(80);
-    };
-    await back(10000);
-    await send(150);
-    expect(await stat(a.id, 'sling')).toBe(150);
-    await back(10000);
-    await send(1e6);
-    expect(await stat(a.id, 'sling')).toBe(150 + SLING.rate * 10);
-    await send(1e6);
-    expect(await stat(a.id, 'sling')).toBeLessThan(150 + SLING.rate * 11);
-    const was = await stat(a.id, 'sling');
-    await back(3600000);
-    await send(1e9);
-    expect(await stat(a.id, 'sling')).toBe(was + (SLING.rate * SLING.window) / 1000);
-    await send(-5);
-    await send('x');
-    expect(await stat(a.id, 'sling')).toBe(was + (SLING.rate * SLING.window) / 1000);
-    ws.close(1000);
-  });
-});
-
 describe('profile stats on GET /api/player', () => {
-  it('shows fishing, sling and races to anyone and the casino only to friends and yourself', async () => {
+  it('shows fishing and races to anyone and the casino only to friends and yourself', async () => {
     const a = await player('Ann'), b = await player('Bo'), c = await player('Cy');
     const byTier = (t) => ITEMS.find((it) => recordable(it) && it.tier === t);
     const junk = ITEMS.find((it) => it.kind === 'junk');
     const book = { v: 1, total: 13, species: { [byTier(0).id]: { n: 7 }, [byTier(2).id]: { n: 3 }, [byTier(4).id]: { n: 1 }, [junk.id]: { n: 2 } } };
     await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?)').bind(b.id, JSON.stringify({ v: 2, sections: { fishing: { v: 1, keys: { fishbook: book } } } }), Date.now()).run();
-    await bump(env, b.id, { 'zone:tower': 4, 'zone:spanish': 9, 'rod:starter': 2, 'rod:jig': 11, sling: 4321, race: 6, 'race:vs': 4, 'race:win': 3, 'cas:bj:n': 5, 'cas:bj:w': 2, 'cas:bj:net': -700 }, { 'cas:bj:best': 900 });
+    await bump(env, b.id, { 'zone:tower': 4, 'zone:spanish': 9, 'rod:starter': 2, 'rod:jig': 11, race: 6, 'race:vs': 4, 'race:win': 3, 'cas:bj:n': 5, 'cas:bj:w': 2, 'cas:bj:net': -700 }, { 'cas:bj:best': 900 });
     await env.DB.batch([
       env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(b.id, 'duel:x1:a', -2000, 1),
       env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(b.id, 'duel:x1:w', 4000, 1),
@@ -110,12 +77,12 @@ describe('profile stats on GET /api/player', () => {
       env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(b.id, 'duel:x3:a', -300, 1),
       env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, ?, ?)').bind(b.id, 'duel:x3:r', 300, 1),
     ]);
-    const open = { fish: [7, 0, 3, 0, 1, 0], rod: 'jig', spot: 'spanish', sling: 4321, races: [6, 4, 3] };
+    const open = { fish: [7, 0, 3, 0, 1, 0], rod: 'jig', spot: 'spanish', races: [6, 4, 3] };
     expect((await card(c, b.code)).stats).toEqual(open);
     await befriend(a, b);
     const casino = [['bj', 5, 2, -700, 900], ['flip', 2, 1, 1500, 2000]];
     expect((await card(a, b.code)).stats).toEqual({ ...open, casino });
     expect((await card(b, b.code)).stats).toEqual({ ...open, casino });
-    expect((await card(a, c.code)).stats).toEqual({ fish: [0, 0, 0, 0, 0, 0], rod: null, spot: null, sling: 0, races: [0, 0, 0] });
+    expect((await card(a, c.code)).stats).toEqual({ fish: [0, 0, 0, 0, 0, 0], rod: null, spot: null, races: [0, 0, 0] });
   });
 });

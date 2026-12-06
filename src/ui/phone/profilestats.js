@@ -1,4 +1,4 @@
-// The profile's Stats (ui/phone/profile.js): fishing, web-sling distance, races and the casino, drawn from the
+// The profile's Stats (ui/phone/profile.js): fishing, races and the casino, drawn from the
 // `stats` GET /api/player sends with the records (server/stats.js statsOf). Casino rows come only for you and friends.
 import { TIERS, TIER_COLORS } from '../../activities/fishing/fishloot.js';
 import { ZONES } from '../../activities/fishing/fishzones.js';
@@ -14,7 +14,6 @@ document.head.append(styles);
 const GAMES = { ...NEWS.games, race: 'Derby' };
 const NUM = new Intl.NumberFormat('en-US');
 const pct = (n, of) => Math.round((100 * n) / of) + '%';
-const dist = (m) => (m < 1000 ? NUM.format(m) + ' m' : (m / 1000).toFixed(m < 1e5 ? 1 : 0) + ' km');
 const row = (k, v) => '<li class="ui-row"><span>' + k + '</span><b>' + v + '</b></li>';
 
 /** The fish row: total, then a bar and pips by rarity tier (TIERS), only the tiers caught. */
@@ -47,7 +46,6 @@ export function statsSection(stats) {
   const rows = (stats.fish ? fishRows(stats.fish) : '') +
     (stats.rod ? row('Favourite rod', stats.rod === 'starter' ? 'Starter Rod' : ROD[stats.rod]?.short || '') : '') +
     (ZONES[stats.spot] ? row('Favourite spot', ZONES[stats.spot].name) : '') +
-    (stats.sling > 0 ? row('Web-sling distance', dist(stats.sling)) : '') +
     (races ? row('Races', NUM.format(races)) : '') +
     (vs ? row('Race wins', NUM.format(wins) + ' · ' + pct(wins, vs)) : '');
   return (rows ? '<h3 class="ui-h">Stats</h3><ul class="ui-group pf-recs pst">' + rows + '</ul>' : '') + casinoRows(stats.casino);

@@ -56,7 +56,7 @@ const top = (rows, prefix) => {
 };
 
 /**
- * The profile's stats for an account: { fish: [count per TIERS tier], rod, spot, sling, races: [entered, vs, wins] },
+ * The profile's stats for an account: { fish: [count per TIERS tier], rod, spot, races: [entered, vs, wins] },
  * plus `casino` [[game, rounds, wins, net, best]] (coin flips from table_moves, so from their start) when `money`.
  * `book` is the save's fishbook, which has counted every catch since the first. Counters are absent before 0028.
  */
@@ -68,7 +68,7 @@ export async function statsOf(env, accountId, book, money) {
   }
   const rows = await env.DB.prepare('SELECT stat, n FROM player_stats WHERE account_id = ?').bind(accountId).all().then((r) => r.results, () => []);
   const get = (k) => rows.find((r) => r.stat === k)?.n || 0;
-  const out = { fish, rod: top(rows, 'rod:'), spot: top(rows, 'zone:'), sling: get('sling'), races: [get('race'), get('race:vs'), get('race:win')] };
+  const out = { fish, rod: top(rows, 'rod:'), spot: top(rows, 'zone:'), races: [get('race'), get('race:vs'), get('race:win')] };
   if (!money) return out;
   const casino = Object.keys(NEWS.games).filter((g) => g !== 'flip').map((g) => [g, get('cas:' + g + ':n'), get('cas:' + g + ':w'), get('cas:' + g + ':net'), get('cas:' + g + ':best')]);
   const f = await env.DB.prepare(`SELECT

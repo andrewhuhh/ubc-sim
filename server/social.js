@@ -251,7 +251,7 @@ export async function postReport(request, env) {
  * [route, ms] and spot records held as [zone, kind, item, kg, shiny], and their highest net worth (`peak`, cents). An
  * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
  * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
- * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing, web-sling distance and races for
+ * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing and races for
  * anyone, the casino games too for a friend. A block either way answers not_found.
  */
 export async function getPlayer(request, env) {
