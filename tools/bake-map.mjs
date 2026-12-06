@@ -17,6 +17,7 @@ const { planStreets } = await import('../src/world/streets.js');
 const { addLandmarks } = await import('../src/landmarks/landmarks.js');
 const { drawMap, MAP_WATER } = await import('../src/ui/map.js');
 const { DISTRICTS } = await import('../src/core/district.js');
+const { SOURCES } = await import('../src/world/tiledata.js');
 const { MAP_SCALE, MAP_TILE, MAP_LEVELS, MAP_FAR_LEVEL, levelScale, tileSpan, tileKey } = await import('../src/ui/maptiles.js');
 
 const hash = (b) => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
@@ -25,8 +26,9 @@ for (const [name, d] of Object.entries(DISTRICTS)) {
   if (!d.map) continue;
   const t0 = Date.now();
   await loadTerrain(d.terrain);
-  const data = JSON.parse(fs.readFileSync(path.join(ROOT, d.data), 'utf8'));
-  data.lots = d.lots ? JSON.parse(fs.readFileSync(path.join(ROOT, d.lots), 'utf8')) : null;
+  const src = SOURCES[name];
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, src.campus), 'utf8'));
+  data.lots = src.lots ? JSON.parse(fs.readFileSync(path.join(ROOT, src.lots), 'utf8')) : null;
   const ubc = name === 'ubc';
   plantRealTrees(data);
   if (ubc) prepareFarm(data);
