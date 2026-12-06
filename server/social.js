@@ -11,6 +11,7 @@ import { worthOf, stored, economyOf } from './save.js';
 import { statsOf } from './stats.js';
 import { chatOffence } from './offences.js';
 import { recordsOf, cardOf } from './card.js';
+import { serverMilestone } from './funnel.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -76,12 +77,14 @@ async function listing(env, me) {
   };
 }
 
-function befriend(env, a, b, now) {
-  return [
+/** Makes a and b friends, and marks the funnel's first friend for either one still in it (server/funnel.js). */
+async function befriend(env, a, b, now) {
+  await env.DB.batch([
     env.DB.prepare('INSERT OR IGNORE INTO friends (account_id, friend_id, created_at) VALUES (?, ?, ?)').bind(a, b, now),
     env.DB.prepare('INSERT OR IGNORE INTO friends (account_id, friend_id, created_at) VALUES (?, ?, ?)').bind(b, a, now),
     env.DB.prepare('DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)').bind(a, b, b, a),
-  ];
+  ]);
+  await serverMilestone(env, [a, b], 'friend', now);
 }
 
 const count = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).first('n');
@@ -94,7 +97,7 @@ const ACTIONS = {
     if (await areFriends(env, me, them.id)) return false;
     if ((await count(env, 'SELECT COUNT(*) AS n FROM friends WHERE account_id = ?', me)) >= SOCIAL.friendsMax) throw new HttpError(409, 'friends_full');
     if (await requested(env, them.id, me)) {
-      await env.DB.batch(befriend(env, me, them.id, now));
+      await befriend(env, me, them.id, now);
       return true;
     }
     if (await requested(env, me, them.id)) return false;
@@ -105,7 +108,7 @@ const ACTIONS = {
   },
   async accept(env, me, them, now) {
     if (!(await requested(env, them.id, me))) throw new HttpError(404, 'no_request');
-    await env.DB.batch(befriend(env, me, them.id, now));
+    await befriend(env, me, them.id, now);
     return true;
   },
   async decline(env, me, them) {

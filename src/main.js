@@ -140,6 +140,7 @@ import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
+import { trackFunnel, funnelLoaded } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_POSTERS } from './activities/absent.js';
@@ -239,6 +240,7 @@ mouseKeys();
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
 const remoteLook = connect();
+trackFunnel(remoteLook);
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
 let draft = { ...(savedLook || randomLook()), name: shellName() || savedLook?.name || '' };
@@ -2128,6 +2130,10 @@ post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
+funnelLoaded({
+  where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
+  probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, party: !!party.id, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
+});
 intro.ready(QUALITY.level > 0);
 if (state === 'intro') phone.rise();
 if (devQuery.has('autostart')) start(true);
