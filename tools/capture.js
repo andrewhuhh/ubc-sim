@@ -30,6 +30,34 @@ const UI = {
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
+  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
+  async rods(arg) {
+    localStorage.clear();
+    const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
+    const [{ ROD, RODS }, { rodCard, RodPeek }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js')]);
+    document.body.style.background = '#47617a';
+    const hud = Object.assign(document.createElement('div'), { id: 'hud' });
+    document.body.append(hud);
+    if (arg === 'swap') {
+      const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
+      const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
+      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short }))].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
+      swap.show(list, list.findIndex((r) => r.id === id), () => {});
+    } else if (arg === 'tools') {
+      const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+      store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
+      const { Inventory } = await import('../src/ui/inventory/inventory.js');
+      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), use() {} }))];
+      const inv = new Inventory({ model: () => null, close() {}, tools });
+      document.body.append(inv.root);
+      inv.root.hidden = false;
+      inv.show(true);
+      inv.pick(inv.groups.find((g) => g.key === 'tool:rod-' + id));
+    } else {
+      new RodPeek(hud).show(ROD[id]);
+    }
+    await frames(4);
+  },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -477,6 +505,31 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  async guide(arg) {
+    localStorage.clear();
+    const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
+    phone.openApp('tips', arg || undefined);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The desktop HUD buttons from index.html (#hud-btns) with their live key chips, over a sky. */
+  async hudbtns() {
+    localStorage.clear();
+    const [{ refresh }, html] = await Promise.all([import('../src/core/bindings.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    for (const el of [...hud.children]) if (el.id !== 'hud-btns') el.remove();
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    refresh(hud);
+    await frames(4);
+  },
   async controls(arg) {
     localStorage.clear();
     const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
@@ -934,6 +987,23 @@ const UI = {
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
+    await frames(4);
+  },
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  async chatjoin() {
+    const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.body.classList.add('touch');
+    }
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat" class="open"><ol id="chat-log"></ol><input id="chat-input" hidden></div></div>');
+    const chat = new Chat({ net: { on() {} }, players: {}, safety: { onMute() {} }, enabled: true, name: () => 'Ann' });
+    const mp = Object.assign(Object.create(Multiplayer.prototype), { chat, announce: true, joined() {}, players: { isFriend: (code) => code === 'FRIEND2' } });
+    const side = (...w) => ({ n: w.length, names: w });
+    const first = [['Priya', 'PRIYA23']], burst = [['N1', 'NEWAAA2'], ['N2', 'NEWBBB2'], ['N3', 'NEWCCC2'], ['N4', 'NEWDDD2']];
+    mp.rosterNews({ join: side(['Theo', 'FRIEND2'], ...first, ['Mina', 'OTHER23']), leave: null, first: side(...first) });
+    mp.rosterNews({ join: side(...burst), leave: null, first: side(...burst) });
+    mp.rosterNews({ join: side(['Koa', 'KOAKOA2']), leave: side(['Mina', 'OTHER23']) });
     await frames(4);
   },
 };
@@ -1662,7 +1732,9 @@ async function home(spec) {
     import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/homedata.js'), import('../src/ui/map.js'),
   ]);
   const { Beam } = await import('../src/activities/races/beam.js');
-  if (spec !== 'door') throw new Error('home views: door');
+  if (spec === 'channel' || spec === 'arrive') return rapture(spec);
+  if (spec === 'bar') return recallBar();
+  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar');
   const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
@@ -1713,6 +1785,125 @@ async function home(spec) {
   map.draw();
   await frames(2);
   return { compiled };
+}
+
+/**
+ * The home key's recall (?home=channel|arrive): two players on a plaza under the recall's column of light
+ * (activities/residences/rapture.js): `channel` is the player 5 s into the 6 s channel, lifting, beside a peer just
+ * starting; `arrive` is the player coming down 0.4 s into an arrival beside a peer landing just ahead of them. The
+ * avatars and the column's material are drawn first, as the warm-up does, and the capture fails if the effect then
+ * compiles a program. It also builds Brock Commons' room as recall.js does during the channel (roomlook.js
+ * fineRoomSteps a slice at a time within units.js PREP_MS) and reports the frames it took, its longest frame and its longest slice.
+ */
+async function rapture(spec) {
+  const [{ Rapture }, { Avatar }, { DEFAULT_LOOK }, { UNIT_PLANS }, { fineRoomSteps, roomMaterials }] = await Promise.all([
+    import('../src/activities/residences/rapture.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+    import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#7f98b4');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#5d564c', 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#8d8a80', roughness: 1 })));
+  const me = new Avatar({ ...DEFAULT_LOOK, name: 'Me' }), peer = new Avatar({ ...DEFAULT_LOOK, name: 'Mina', topColor: '#c8102e' });
+  for (const [a, x] of [[me, -0.9], [peer, 1.3]]) {
+    a.setVisible(true);
+    a.tag.visible = false;
+    a.root.position.set(x, 0, 0);
+    a.root.rotation.y = 0.35;
+    scene.add(a.root);
+  }
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 2000);
+  cam.position.set(0.4, 1.8, 7.4);
+  cam.lookAt(0.2, 1.7, 0);
+  const fx = new Rapture({ scene, net: null, self: () => me, avatarOf: (id) => (id === 'mina' ? peer : null) });
+  const warm = fx.materials.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.6, 3));
+  scene.add(...warm);
+  const dt = 1 / 60, pose = () => {
+    for (const a of [me, peer]) {
+      a.root.position.y = 0;
+      a.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+      a.root.updateMatrixWorld(true);
+    }
+  };
+  for (let i = 0; i < 4; i++) {
+    pose();
+    renderer.render(scene, cam);
+  }
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length;
+  const run = (s) => {
+    for (let t = 0; t < s; t += dt) {
+      pose();
+      fx.update(dt);
+    }
+  };
+  if (spec === 'channel') {
+    fx.play('me', 'c');
+    run(4.4);
+    fx.play('mina', 'c', false);
+    run(0.6);
+  } else {
+    fx.play('mina', 'a', false);
+    run(0.05);
+    fx.play('me', 'a');
+    run(0.4);
+  }
+  me.root.updateMatrixWorld(true);
+  peer.root.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the recall effect compiled ' + compiled + ' programs the warm-up missed');
+  roomMaterials();
+  const P = UNIT_PLANS.brock, it = fineRoomSteps(P, P.wall), PREP_MS = 1.5;
+  let n = 0, slice = 0, frame = 0, total = 0, done = false;
+  while (!done) {
+    await frames(1);
+    n++;
+    const t0 = performance.now();
+    while (performance.now() - t0 < PREP_MS) {
+      const s0 = performance.now(), r = it.next(), d = performance.now() - s0;
+      slice = Math.max(slice, d);
+      if ((done = r.done)) break;
+    }
+    const f = performance.now() - t0;
+    frame = Math.max(frame, f);
+    total += f;
+  }
+  stage.classList.add('model');
+  stage.append(out);
+  return { compiled, lift: +(me.root.position.y).toFixed(2), prep: { frames: n, maxFrameMs: +frame.toFixed(2), maxSliceMs: +slice.toFixed(2), totalMs: Math.round(total) } };
+}
+
+/**
+ * The top bar's house button (?home=bar) on a live key, ready and cooling down, and the channel's countdown pill 2.5 s
+ * in, as residences/recall.js draws them over a stand-in HUD.
+ */
+async function recallBar() {
+  const { Recall } = await import('../src/activities/residences/recall.js');
+  document.body.insertAdjacentHTML('beforeend', '<div id="hud" style="position:fixed;inset:0;background:linear-gradient(#9fb6c9,#6f8597)"><div id="hud-btns"></div></div>');
+  const hud = document.getElementById('hud'), bar = document.getElementById('hud-btns');
+  bar.insertAdjacentHTML('beforeend', '<button class="hud-btn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="10" height="18" rx="2"/></svg></button>');
+  const units = { inside: false, glowing: true, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+  const make = (wait) => {
+    const r = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar });
+    Object.defineProperty(r, 'unit', { get: () => ({ id: 'brock' }) });
+    Object.defineProperty(r, 'cooling', { get: () => wait });
+    return r;
+  };
+  const ready = make(0), cooling = make(204000);
+  ready.start();
+  ready.update(2.5);
+  cooling.update(0);
+  await frames(2);
 }
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
