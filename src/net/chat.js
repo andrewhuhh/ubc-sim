@@ -7,6 +7,7 @@ import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
+import { ZONES as FIGHT_ZONES, callParts } from '../activities/ballfight/fightdata.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 120;
@@ -133,7 +134,7 @@ export class Chat {
       }
     });
     this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
-    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who, [data-go]') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
     this.pinned = true;
     this.log.addEventListener('scroll', () => { if (this.isOpen) this.pinned = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < PIN_SLACK; });
     if (TOUCH) {
@@ -145,6 +146,9 @@ export class Chat {
     this.log.addEventListener('click', (e) => {
       const who = e.target.closest('.who');
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
+      const go = e.target.closest('[data-go]');
+      const zone = go && FIGHT_ZONES[go.dataset.v];
+      if (go) this.onGo?.(go.dataset.go, go.dataset.go === 'at' ? zone && { name: zone.name, x: zone.x, z: zone.z } : go.dataset.v);
     });
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('said', (data, id) => { if (id == null) this.said(data); });
@@ -436,6 +440,33 @@ export class Chat {
     if (!text || !code || this.safety.isMuted(code)) return;
     this.safety.hear(code, text);
     this.add(name, this.safety.show(text), 'peer', code, code, 'global');
+  }
+
+  /**
+   * A ball fight call from Presence (['gf', { code, name, z, ball, line }], server/presence.js fightCall), the server's
+   * line in Global: its name opens the caller's profile and its place tracks the zone, both through onGo(kind, value)
+   * with kind 'who' (value the friend code) or 'at' (value the zone's { name, x, z }).
+   */
+  fightCall(d) {
+    const place = FIGHT_ZONES[d?.z];
+    if (!this.enabled || !place || typeof d.code !== 'string' || this.safety.isMuted(d.code)) return;
+    const name = cleanText(d.name).slice(0, 18) || 'Player', ball = cleanText(d.ball).slice(0, 24);
+    if (!ball) return;
+    const [pre, , mid, , post] = callParts(name, place.name, ball);
+    const li = document.createElement('li');
+    li.className = 'system call';
+    li.dataset.ch = 'global';
+    li.dataset.code = d.code;
+    const link = (text, go, v) => {
+      const b = document.createElement('b');
+      b.className = 'go ' + go;
+      b.textContent = text;
+      b.dataset.go = go;
+      b.dataset.v = v;
+      return b;
+    };
+    li.append(pre, link(name, 'who', d.code), mid, link(place.name, 'at', String(d.z)), post);
+    this.push(li);
   }
 
   /** A party line, yours (self) or a member's, in the Party channel. */

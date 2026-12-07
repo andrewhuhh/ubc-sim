@@ -22,7 +22,7 @@ const OUT = path.resolve(opt('out', path.join(ROOT, 'captures'))), SIZE = +opt('
 const [VW, VH] = opt('viewport', '1280x800').split('x').map(Number), DPR = +opt('dpr', 1), UA = opt('ua', undefined);
 const targets = [...args.filter((a, i) => !a.startsWith('--') && !['--out', '--size', '--viewport', '--dpr', '--ua'].includes(args[i - 1])), ...(args.includes('--examples') ? EXAMPLES : [])];
 if (!targets.length) {
-  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look] | interior=place[@view] | unit=id[@view]> [...] [--out dir] [--viewport WxH] [--dpr n] [--size px] [--ua agent] [--examples]');
+  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look] | interior=place[@view] | unit=id[@view] | home=door> [...] [--out dir] [--viewport WxH] [--dpr n] [--size px] [--ua agent] [--examples]');
   process.exit(2);
 }
 
@@ -38,7 +38,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit|home)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
