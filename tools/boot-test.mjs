@@ -137,40 +137,57 @@ async function open(name, spot) {
     for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
       if (!C) continue;
       const P = C.prototype, source = new WeakMap(), attached = new WeakMap();
-      const { shaderSource, attachShader, linkProgram, useProgram } = P, broken = new WeakMap();
+      const { shaderSource, attachShader, linkProgram, useProgram, deleteProgram } = P, broken = new WeakMap();
       P.shaderSource = function (sh, text) { source.set(sh, text); return shaderSource.call(this, sh, text); };
       P.attachShader = function (prog, sh) {
         if (!attached.has(prog)) attached.set(prog, []);
         attached.get(prog).push(sh);
         return attachShader.call(this, prog, sh);
       };
-      P.linkProgram = function (prog) {
-        linkProgram.call(this, prog);
-        const shaders = attached.get(prog) || [];
+      // Link status is read when a program is first used or deleted, or at the summary, never right after linkProgram:
+      // reading it there would wait for every link in turn and hide KHR_parallel_shader_compile from the boot's times.
+      const pending = new Map();
+      const settle = (gl, prog) => {
+        const shaders = pending.get(prog);
+        pending.delete(prog);
         const body = shaders.some((sh) => (source.get(sh) || '').includes('bodySplat('));
-        if (this.getProgramParameter(prog, this.LINK_STATUS)) {
+        if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
           window.__bootShaders.linked++;
-          if (keep && document.body?.classList.contains('intro')) {
-            const text = shaders.map((sh) => source.get(sh) || '');
-            window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1] });
-          }
-          if (document.body && !document.body.classList.contains('intro')) {
-            const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
-            window.__bootShaders.late.push((name ? name[1] : '?') + ' on ' + (this.canvas.id ? '#' + this.canvas.id : this.canvas.className ? '.' + this.canvas.className.split(' ')[0] : 'a canvas'));
-          }
           if (body) window.__bootShaders.body++;
           return;
         }
         const logs = shaders.map((sh) => {
-          const log = this.getShaderInfoLog(sh), line = /ERROR: \d+:(\d+)/.exec(log || '');
+          const log = gl.getShaderInfoLog(sh), line = /ERROR: \d+:(\d+)/.exec(log || '');
           const at = line && (source.get(sh) || '').split('\n')[line[1] - 1];
           return log && (at ? 'at `' + at.trim().slice(0, 120) + '`: ' : '') + log;
-        }).concat(this.getProgramInfoLog(prog)).filter(Boolean);
+        }).concat(gl.getProgramInfoLog(prog)).filter(Boolean);
         const why = (body ? 'avatar program: ' : '') + logs.join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
         broken.set(prog, why);
         window.__bootShaders.failed.push(why);
       };
+      (window.__bootSettle ||= []).push(() => {
+        for (const [prog, shaders] of pending) if (shaders.gl) settle(shaders.gl, prog);
+      });
+      P.linkProgram = function (prog) {
+        linkProgram.call(this, prog);
+        const shaders = [...(attached.get(prog) || [])];
+        shaders.gl = this;
+        pending.set(prog, shaders);
+        if (keep && document.body?.classList.contains('intro')) {
+          const text = shaders.map((sh) => source.get(sh) || '');
+          window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1] });
+        }
+        if (document.body && !document.body.classList.contains('intro')) {
+          const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
+          window.__bootShaders.late.push((name ? name[1] : '?') + ' on ' + (this.canvas.id ? '#' + this.canvas.id : this.canvas.className ? '.' + this.canvas.className.split(' ')[0] : 'a canvas'));
+        }
+      };
+      P.deleteProgram = function (prog) {
+        if (prog && pending.has(prog)) settle(this, prog);
+        return deleteProgram.call(this, prog);
+      };
       P.useProgram = function (prog) {
+        if (prog && pending.has(prog)) settle(this, prog);
         if (prog && broken.has(prog)) {
           window.__bootShaders.drawn.push(broken.get(prog));
           broken.delete(prog);
@@ -358,7 +375,7 @@ async function boot(name, spot) {
       if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
     }
   }
-  const gl = await b.page.evaluate(() => ({ ...window.__bootShaders, play: !document.body.classList.contains('intro') })).catch(() => null);
+  const gl = await b.page.evaluate(() => (window.__bootSettle.forEach((f) => f()), { ...window.__bootShaders, play: !document.body.classList.contains('intro') })).catch(() => null);
   if (gl) {
     say(name + ': ' + gl.linked + ' WebGL programs linked (' + gl.body + ' avatar), ' + gl.failed.length + ' failed, ' + gl.drawn.length + ' of them drawn with');
     for (const f of gl.drawn.slice(0, 3)) fail(name + ': drew with a WebGL program that failed to compile or link: ' + f);
