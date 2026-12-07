@@ -94,7 +94,7 @@ body.touch [data-pane='controls'] > :not(.t-guide, .look-prefs) { display: none;
 /* HUD placement on touch screens: the bottom corners belong to the thumbs */
 body.touch #prompt { display: none; }
 body.touch #hud-btns { top: var(--st); right: var(--sr); }
-body.touch :is(#tips-btn, #parcels-btn, #feedback-btn, #home-btn, .ph-feedback kbd) { display: none; }
+body.touch :is(#tips-btn, #parcels-btn, #feedback-btn, #home-btn, #decor-btn, .ph-feedback kbd) { display: none; }
 body.touch .hud-btn { width: calc(var(--ui-s6) + var(--ui-s3)); height: calc(var(--ui-s6) + var(--ui-s3)); }
 body.touch #credits { right: var(--sr); bottom: var(--ui-s1); }
 body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: calc(100vw - var(--t-side) - var(--ui-minimap-touch) - var(--sl) - var(--ui-s2)); }
@@ -140,7 +140,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 
 @media (orientation: portrait) {
   .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
-  body.touch :is(#fish-card, #fungi-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
+  body.touch :is(.find-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
   #touch.pb .t-ctx, #touch.fight .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
 @media (orientation: landscape) {

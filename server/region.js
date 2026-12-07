@@ -8,6 +8,7 @@ import { PERK_TOP } from '../src/player/outfitdata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
+import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
@@ -603,7 +604,7 @@ export class Region extends DurableObject {
    * can call it. { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others) or { kind: 'derby', account, id, kg }
-   * (a derby lead taken from another player, server/derby.js), announced only while the player is connected here, and
+   * (a derby lead taken from another player, server/derby.js) or { kind: 'forage', account, id, kg } (a Rare or better mushroom, server/news.js forageEvent), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
    * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and so does a ball fight round's paid win
@@ -647,6 +648,8 @@ export class Region extends DurableObject {
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
+    } else if (e.kind === 'forage' && RARITY[FUNGI[e.id]?.tier] >= ROOM_NEWS.minTier) {
+      item = { k: 'forage', id: e.id, ...(e.kg > 0 && e.kg < 100 ? { kg: Math.round(e.kg * 1000) / 1000 } : {}) };
     } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
       item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };
     } else if (e.kind === 'record' && e.rec === 'rich' && Number.isSafeInteger(e.v) && e.v > 0) {
@@ -962,7 +965,7 @@ export class Region extends DurableObject {
 }
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
-const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : it.k === 'derby' ? it.kg : 0);
+const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : it.k === 'forage' ? RARITY[FUNGI[it.id]?.tier] ?? 0 : it.k === 'derby' ? it.kg : 0);
 
 /** Whether c's account is muted (server/bans.js) at now. */
 const muted = (c, now) => c.mute === -1 || c.mute > now;

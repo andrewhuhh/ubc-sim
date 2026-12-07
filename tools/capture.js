@@ -1045,6 +1045,27 @@ const UI = {
     map.draw();
     await frames(2);
   },
+  /**
+   * The found nudge (ui/kit/findcard.js) as fishing's catch card and foraging's find card show it, one above the other on a
+   * sky backdrop: arg 'common' (a coho beside an oyster mushroom), 'rare' (default: a chinook beside a first-find
+   * chanterelle), 'top' (a shiny sturgeon beside the Thunderbird's Nest) or 'toxic' (a lost line beside a fly agaric).
+   */
+  async findcard(arg = 'rare') {
+    localStorage.clear();
+    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    const hud = () => {
+      const h = Object.assign(document.createElement('div'), { id: 'hud' });
+      h.style.cssText = 'position:relative;width:100vw;height:50vh';
+      stage.append(h);
+      return h;
+    };
+    const [[fid, kg, shiny, lost], [mid, mkg, best]] = { common: [['coho', 3.4], ['oyster', 0.8, '']], rare: [['chinook', 11.2], ['chanterelle', 1.4, 'First find']], top: [['sturgeon', 182, 1], ['thunderbird', 5.2, 'First find']], toxic: [['coho', 0, 0, 1], ['amanita', 0.9, 'Heaviest yet']] }[arg];
+    new FindCard(hud(), 'fish-card').show(catchFind({ item: FISH[fid], kg, cm: kg ? Math.round(40 + kg * 6) : 0, shiny: !!shiny }, !lost, false, true));
+    new FindCard(hud(), 'fungi-card').show(fungiFind(FUNGI[mid], mkg, best));
+    await new Promise((done) => setTimeout(done, 500));
+    await frames(4);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -1069,6 +1090,8 @@ const UI = {
       { k: 'fish', id: 'coho', kg: 2.9, ...theo },
       { k: 'fish', id: 'coho', shiny: true, kg: 3.1, ...mina },
       { k: 'fish', id: 'sturgeon', amb: 1, shiny: true, ...mina },
+      { k: 'forage', id: 'chanterelle', kg: 1.4, ...mina },
+      { k: 'forage', id: 'thunderbird', kg: 5.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
     await frames(4);
   },
@@ -1892,7 +1915,8 @@ async function home(spec) {
   const { Beam } = await import('../src/activities/races/beam.js');
   if (spec === 'channel' || spec === 'arrive') return rapture(spec);
   if (spec === 'bar') return recallBar();
-  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar');
+  if (spec.startsWith('furnish')) return furnishBar(spec.split('@')[1] || '');
+  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar, furnish[@on|@touch]');
   const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
@@ -2062,6 +2086,39 @@ async function recallBar() {
   ready.update(2.5);
   cooling.update(0);
   await frames(2);
+}
+
+/**
+ * The decor button (?home=furnish) inside your own room with its live key, after the house button (disabled at home) on
+ * the real top bar from index.html, as residences/furnish.js draws it; `@on` while decorating, `@touch` in the touch side
+ * column (ui/touch.js; shoot with a phone viewport, e.g. --viewport 844x390). No renderer is made, so nothing compiles.
+ */
+async function furnishBar(view) {
+  const [{ Recall }, { Furnish }, html] = await Promise.all([import('../src/activities/residences/recall.js'), import('../src/activities/residences/furnish.js'), fetch('index.html').then((r) => r.text())]);
+  const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+  hud.hidden = false;
+  document.body.append(hud);
+  document.body.style.background = 'linear-gradient(#c9b79c, #b9a588 58%, #8a6f52 58%, #7a6146)';
+  const units = { inside: true, keyed: true, glowing: false, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+  const decor = { editing: view === 'on', start() { this.editing = true; }, stop() { this.editing = false; } };
+  const recall = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar: document.getElementById('hud-btns') });
+  Object.defineProperty(recall, 'unit', { get: () => ({ id: 'brock' }) });
+  Object.defineProperty(recall, 'cooling', { get: () => 0 });
+  const furnish = new Furnish({ units, decor, playing: () => true, bar: document.getElementById('hud-btns'), after: recall.btn });
+  recall.update(0);
+  furnish.update();
+  if (view === 'touch') {
+    const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+    const t = new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' } }, look() {}, openMap() {}, phoneOut: none, putAway() {}, recall, recallHidden: () => units.inside, furnish,
+    });
+    t.update();
+  }
+  await frames(4);
+  const btn = document.getElementById('decor-btn');
+  if (view !== 'touch' && (btn.hidden || btn.previousElementSibling !== recall.btn)) throw new Error('the decor button is not shown after the house button');
+  return { shown: view === 'touch' ? !document.querySelector('#touch [data-act="decor"]').hidden : !btn.hidden, on: decor.editing, title: btn.title, programs: 0 };
 }
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });

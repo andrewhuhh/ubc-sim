@@ -15,6 +15,7 @@ const ICONS = {
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   home: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>'),
+  decor: svg('<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2M19 18v2"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   throw: svg('<circle cx="15" cy="12" r="5.5"/><path d="M2.5 9h5M2 12h5M2.5 15h5"/>'),
   swing: svg('<path d="M4 18a12 12 0 0 1 14-14"/><path d="M13.5 3.5 18 4l-.5 4.5"/><circle cx="16" cy="16" r="4"/>'),
@@ -59,7 +60,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('home', 'Go home'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('home', 'Go home'), btn('decor', 'Decorate'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -191,6 +192,7 @@ export class TouchControls {
         else if (tap[act]) this.key(K.code(tap[act]));
         else if (act === 'leave') ctx.fight.toggle();
         else if (act === 'home') ctx.recall?.toggle();
+        else if (act === 'decor') ctx.furnish?.toggle();
         else if (act === 'throw') this.throw(e);
         else if (act === 'swing') ctx.fight.swing();
         else if (act === 'fire') this.fire(e);
@@ -417,6 +419,8 @@ export class TouchControls {
     const home = this.ctx.recall;
     this.show('home', !armed && !!home?.unit && !home.going && !this.ctx.recallHidden?.());
     this.btns.home.classList.toggle('on', !!home?.channeling);
+    this.show('decor', !armed && !!this.ctx.furnish?.shown);
+    this.btns.decor.classList.toggle('on', !!this.ctx.furnish?.ctx.decor.editing);
     this.show('chat', !!this.ctx.chatty?.());
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
