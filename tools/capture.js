@@ -1516,7 +1516,7 @@ async function unit(spec) {
  * coloured by the game clock (roomlook.js roomSky) under a stand-in sky for the hour (the sun's strength drives the
  * daylight as the game's does), with the ceiling light switched off by `lights=0`. The game's light pool
  * (render/lightpool.js: a fixed set of real point lights, at the tier's count; pin one with &quality=) is in the scene
- * from the warm-up, its glow and floor-pool fills drawn there as the game's warm-up draws every scene object, as in play. `lamp` puts a floor lamp out where it fits nearest the room's middle, as units.js
+ * from the warm-up, its glow and floor-pool fills drawn there as the game's warm-up draws every scene object, as in play. `lamp` puts a floor lamp out at the free spot farthest from the room's middle, then moves it to the one nearest, as units.js
  * furnish draws it, with its emitter on or off. Every combination of the switch and the lamp is drawn in turn and the
  * capture fails if any compiles a program; it ends on the one asked for.
  */
@@ -1534,35 +1534,50 @@ async function lightRun(lit, { P, W, group, look, renderer, scene, cam, sun }) {
     import('../src/activities/residences/decordata.js'), import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/decorfit.js'),
     import('../src/activities/residences/roomlook.js'), import('../src/render/emitters.js'), import('../src/activities/kit/clubkit.js'), import('../src/core/quality.js'),
   ]);
-  const before = renderer.info.programs.length, K = group.scale.x, [, D] = P.size;
-  let emitter = null;
-  if (lit.lamp) {
-    const piece = DECOR_PIECE.floorlamp;
-    let at = null, best = Infinity;
-    for (let s = 0.25; s < W; s += 0.25) for (let t = 0.5; t < D; t += 0.25) {
-      const a = seat(piece, P, s, t, 0), d = Math.hypot(s - W / 2, t - D * 0.45);
-      if (a && !fits(P, [], piece, a) && d < best) [best, at] = [d, a];
-    }
-    const mesh = new THREE.Mesh(merge(pieceBoxes(piece, P, at).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), c])), decorMaterials().placed);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    group.updateMatrixWorld(true);
-    const [, , , , , y1] = extent(piece, P, at), p = new THREE.Vector3(at.s - W / 2, y1, -at.t).applyMatrix4(group.matrixWorld), floor = group.position.y;
-    emitter = addEmitter({ x: p.x, y: p.y, z: p.z, color: '#ffd9a0', power: 2 * piece.glow, range: 2.4 * K, floor, pool: 1.0 * K, rank: 1 });
-  }
-  const focus = cam.position.clone();
+  const K = group.scale.x, [, D] = P.size, focus = cam.position.clone(), programs = () => renderer.info.programs.length;
+  let emitter = null, mesh = null;
   const draw = (lights, lamp) => {
     look.update(sun.intensity, { ...lit.state, lights });
     if (emitter) emitter.on = lamp ? 1 : 0;
     for (let i = 0; i < 6; i++) lit.pool.update(0.25, 1, focus, cam);
     renderer.render(scene, cam);
   };
-  const want = [lit.state.lights, lit.lamp !== 'off'];
-  for (const lights of [true, false]) for (const lamp of [true, false]) draw(lights, lamp);
-  draw(...want);
-  const compiled = renderer.info.programs.length - before;
-  if (compiled) throw new Error('switching the lights compiled ' + compiled + ' programs');
-  return { hour: lit.state.hour, on: want[0], lamp: lit.lamp ? (want[1] ? 'on' : 'off') : null, slots: lit.pool.slots.length, tier: QUALITY.tier, compiled };
+  const put = (at) => {
+    const piece = DECOR_PIECE.floorlamp;
+    if (mesh) group.remove(mesh), mesh.geometry.dispose();
+    emitter?.remove();
+    mesh = new THREE.Mesh(merge(pieceBoxes(piece, P, at).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), c])), decorMaterials().placed);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    group.updateMatrixWorld(true);
+    const [, , , , , y1] = extent(piece, P, at), p = new THREE.Vector3(at.s - W / 2, y1, -at.t).applyMatrix4(group.matrixWorld);
+    emitter = addEmitter({ x: p.x, y: p.y, z: p.z, color: '#ffd9a0', power: 2 * piece.glow, range: 2.4 * K, floor: group.position.y, pool: 1.0 * K, rank: 1 });
+  };
+  const want = [lit.state.lights, lit.lamp !== 'off'], compiled = { place: 0, move: 0, toggle: 0 };
+  const phase = (k, fn) => {
+    const n = programs();
+    fn();
+    compiled[k] = programs() - n;
+  };
+  draw(true, false);
+  if (lit.lamp) {
+    const piece = DECOR_PIECE.floorlamp, spots = [];
+    for (let s = 0.25; s < W; s += 0.25) for (let t = 0.5; t < D; t += 0.25) {
+      const a = seat(piece, P, s, t, 0);
+      if (a && !fits(P, [], piece, a)) spots.push([Math.hypot(s - W / 2, t - D * 0.45), a]);
+    }
+    spots.sort((x, y) => x[0] - y[0]);
+    const far = spots.reduce((b, x) => (Math.hypot(x[1].s - spots[0][1].s, x[1].t - spots[0][1].t) > Math.hypot(b[1].s - spots[0][1].s, b[1].t - spots[0][1].t) ? x : b), spots[0]);
+    phase('place', () => (put(far[1]), draw(true, true), draw(false, true)));
+    phase('move', () => (put(spots[0][1]), draw(true, true), draw(false, true)));
+  }
+  phase('toggle', () => {
+    for (const lights of [true, false]) for (const lamp of [true, false]) draw(lights, lamp);
+    draw(...want);
+  });
+  const total = compiled.place + compiled.move + compiled.toggle;
+  if (total) throw new Error('placing, moving or switching the lamp and lights compiled programs: ' + JSON.stringify(compiled));
+  return { hour: lit.state.hour, on: want[0], lamp: lit.lamp ? (want[1] ? 'on' : 'off') : null, slots: lit.pool.slots.length, tier: QUALITY.tier, compiled: total, phases: compiled };
 }
 
 /**
