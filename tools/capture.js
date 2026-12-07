@@ -15,16 +15,19 @@ const UI = {
     localStorage.clear();
     const bag = [['catch', 'coho'], ['catch', 'herring'], ['catch', 'rockfish', 1], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
       .map(([k, id, shiny], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
+    const award = arg === 'award' || arg === 'badge';
+    if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
-    const home = arg ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
+    const home = arg && !award ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
     store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home });
     const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
     const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {} });
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
-    if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
+    if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
+    else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
   async feedback(kind) {
@@ -68,7 +71,8 @@ const UI = {
     localStorage.clear();
     const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
     const pieces = [['thunderbird.l.mascot'], ['thunderbird.x.aurora'], ['thunderbird.e.crest'], ['thunderbird.e.frosh'], ['tidewater.windbreaker.solid.kelp']].map(([id], i) => ({ u: 'piece00' + i, id, w: 0.08, s: 1, at: i }));
-    const bag = [{ k: 'catch', id: 'lingcod', kg: 6.2, u: 1, at: 1 }, { k: 'catch', id: 'chinook', kg: 9.4, shiny: true, u: 2, at: 2 }];
+    const awarded = String(arg).endsWith('.award');
+    const bag = [{ k: 'catch', id: 'lingcod', kg: 6.2, u: 1, at: 1 }, { k: 'catch', id: 'chinook', kg: 9.4, shiny: true, u: 2, at: 2 }, ...(awarded ? AWARD_ITEMS.map((e, i) => ({ ...e, u: 3 + i, at: 3 + i })) : [])];
     store.set('ledger.base', { ...fresh(), wallet: { cents: 9120, owned: [] }, closet: { v: 2, pieces }, backpack: { ...fresh().backpack, next: 3, items: bag } });
     const [{ Phone }, { nearApp }, { profileApp }, { starterLook }, { account }, { friendsApp }, { ICONS }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/near.js'),
       import('../src/ui/phone/profile.js'), import('../src/player/look.js'), import('../src/net/account.js'), import('../src/ui/phone/friends.js'), import('../src/ui/phone/icons.js')]);
@@ -79,7 +83,7 @@ const UI = {
     const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
     const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
     const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
-      bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 },
+      bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: awarded ? { ...AWARD_ITEMS[0], u: 3 } : { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 },
       stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', races: [23, 17, 6],
         casino: [['bj', 64, 29, 18450, 12000], ['roulette', 41, 12, -9200, 7000], ['flip', 7, 4, 2500, 2500], ['liars', 3, 1, -400, 1200]] } };
     const other = { bio: 'Fishing the Spanish Banks every weekend', tint: 'tidewater', showcase: { k: 'catch', u: 4, id: 'chinook', kg: 9.4, shiny: true } };
@@ -391,6 +395,42 @@ const UI = {
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request.
    */
+  /**
+   * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
+   * rows marked, one of yours below the top 3) or over; tip is live with the first-open nudge; note is the login
+   * notice on the phone's banner, hud the same on the HUD toast with the phone away.
+   */
+  async derby(arg = 'live') {
+    localStorage.clear();
+    const phase = ['soon', 'over'].includes(arg) ? arg : 'live', hud = arg === 'hud';
+    await fakeEvents(phase === 'live' && (arg === 'note' || hud) ? 'soon' : phase);
+    const [{ Phone }, { Notices }, { derbyApp, greetDerby }, { Tips }, { fillToast }, { autoclose }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'),
+      import('../src/ui/phone/derby.js'), import('../src/ui/tips.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    const el = document.getElementById('toast');
+    const toast = (text, ms = 2600, intent) => {
+      fillToast(el, text, intent);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    };
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.hidden = hud;
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => !hud, putAway: noop, buzz: noop, play: noop });
+    phone.addApp(derbyApp({ tips: arg === 'tip' ? new Tips(noop) : null }));
+    if (arg === 'note' || hud) {
+      phone.home();
+      greetDerby((n) => new Notices({ phone, el, toast, out: () => !hud, open: noop }).post(n));
+    } else phone.openApp('derby');
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(6);
+  },
   async notes(arg = 'hud') {
     localStorage.clear();
     const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
@@ -534,6 +574,16 @@ const MODEL = {
 
 /** World props: builders run against a stand-in for their world context, then re-centred on the origin. */
 const PROPS = {
+  /** A derby's poster stand and a fishing sign post with its countdown placard (activities/events/derbyprops.js), the derby 2 d out. */
+  async derby() {
+    await fakeEvents('soon');
+    const { DerbyProps } = await import('../src/activities/events/derbyprops.js');
+    const group = new THREE.Group(), post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.02, 0.09).translate(0, 0.51, 0), new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: 0.8 }));
+    post.position.set(0.9, 0, 0.4);
+    group.add(post);
+    new DerbyProps({ scene: group, ground: () => 0, signs: [{ x: 0.9, z: 0.4, face: 0 }], spots: [{ x: -0.8, z: -7 }], open: () => true });
+    return { object: group, view: { yaw: 0.35, elev: 0.12, pad: 1.1 } };
+  },
   async ubcsign() {
     const [{ addUbcSign, UBC_SIGN }, { Merge, T }] = await Promise.all([import('../src/landmarks/ubcsign.js'), import('../src/landmarks/shapes.js')]);
     const merges = new Map(), group = new THREE.Group();
@@ -996,6 +1046,38 @@ async function unit(spec) {
   stage.classList.add('model');
   stage.append(out);
   return { scale: K, compiled, buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+/** A derby's awards as the server gives them (server/derby.js awards): a Chinook trophy and the badge. */
+const AWARD_ITEMS = [
+  { k: 'award', id: 'trophy', ev: 'derby26', t: "Exam Break Derby '26", d: Date.UTC(2026, 11, 14), sp: 'chinook', kg: 11.4 },
+  { k: 'award', id: 'badge', ev: 'derby26', t: "Exam Break Derby '26", d: Date.UTC(2026, 11, 14) },
+];
+
+/** Answers the events routes (server/events.js) for a stand-in derby at phase (soon, live or over), on a server clock set to match, and loads the list. */
+async function fakeEvents(phase) {
+  const { EVENTS, titleOf, endOf } = await import('../src/activities/events/eventdata.js');
+  const d = EVENTS[0], start = d.start, end = endOf(d);
+  const now = phase === 'soon' ? start - (2 * 86400e3 + 4 * 3600e3 + 10 * 60e3) : phase === 'live' ? start + 12 * 60e3 + 50e3 : end + 3600e3;
+  const ev = { id: d.id, kind: d.kind, name: d.name, title: titleOf(d), start, end, state: phase };
+  const row = (name, kg, me = false, shiny = false) => ({ name, kg, shiny, me });
+  const board = phase === 'soon' ? { n: 0, catches: 0, species: [], mine: { catches: 0, best: [] } } : {
+    n: 14, catches: 63, mine: { catches: 9, best: [['chinook', 9.8, 2], ['coho', 4.1, 1], ['herring', 0.31, 5]] },
+    species: [
+      { id: 'chinook', rows: [row('maya.k', 11.4), row('Andrew', 9.8, true, true), row('Koerner Ghost', 7.2)] },
+      { id: 'lingcod', rows: [row('wreckbeach', 8.6), row('Priya', 6.1)] },
+      { id: 'coho', rows: [row('Andrew', 4.1, true), row('Sophie L', 3.9), row('Bus 99 Survivor', 3.3)] },
+      { id: 'herring', rows: [row('nitobe_fan', 0.42), row('Jordan', 0.38), row('Kai', 0.35)] },
+    ],
+  };
+  const real = window.fetch;
+  window.fetch = async (url, o) => {
+    const u = new URL(url, location.href);
+    if (!u.pathname.startsWith('/api/events')) return real(url, o);
+    const body = u.pathname.endsWith('/board') ? { event: ev, now, board } : { now, events: [ev], note: true };
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+  };
+  await (await import('../src/net/events.js')).loadEvents();
 }
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });

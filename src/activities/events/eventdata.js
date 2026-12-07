@@ -31,6 +31,9 @@ export const EVENTS = [
   { id: 'derby26', kind: 'derby', name: 'Exam Break Derby', start: Date.UTC(2026, 11, 14, 0, 0), mins: 45 },
 ];
 
+/** Where a shown derby's poster stands go (activities/events/derbyprops.js): named places (world/places.js), each stand on open ground beside it. */
+export const POSTERS = ['Nest Outdoor Basketball Court', 'UBC Bookstore', 'Martha Piper Fountain'];
+
 /** Award items (economy/prices.js `award`, bound like a residence key): a trophy for each species' top catch, a badge for taking part. */
 export const AWARDS = [
   { id: 'trophy', name: 'Trophy' },
@@ -52,4 +55,10 @@ export function stateOf(ev, now) {
   const end = endOf(ev);
   if (now < ev.start - EVENT.announce || now >= end + EVENT.after) return null;
   return now < ev.start ? 'soon' : now < end ? 'live' : 'over';
+}
+
+/** A countdown in words: 2 d 4 h, 5 h 12 min, 34 min (rounded up to the minute, so it never reads 0 early). */
+export function countdown(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60e3)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d ? d + ' d' + (h % 24 ? ' ' + (h % 24) + ' h' : '') : h ? h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
 }

@@ -23,7 +23,8 @@ export const byRarity = (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a
  * wear band. It spans every theme's sheet, so it gets one small sheet of its own (sheet id `first`).
  */
 export const lookFirstKeys = () => CATALOG.map((p) => ({ id: p.id })).sort(byRarity).slice(0, LOOK_PAGE).map((x) => sheetKey(x.id, PIECE[x.id].chroma ? 0 : undefined));
-const LIVE = new Set(['photo', 'basket']);
+/** Kinds with no baked cell: photos and baskets are drawn live, event awards show an icon (ui/inventory/inventory.js). */
+const LIVE = new Set(['photo', 'basket', 'award']);
 
 /** The wear each band's tiles are drawn at: the middle of the band. */
 export const BAND_WEAR = WEAR.map((b, i) => +(((i ? WEAR[i - 1].max : 0) + b.max) / 2).toFixed(3));
