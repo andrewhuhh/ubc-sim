@@ -393,6 +393,8 @@ const UI = {
   /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
   async onboard(arg = 'clock') {
     localStorage.clear();
+    const wait = arg === 'wait';
+    if (wait) arg = 'clock';
     document.documentElement.dataset.shot = arg;
     const { Phone } = await import('../src/ui/phone/phone.js');
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -400,6 +402,11 @@ const UI = {
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.onboard(true);
+    if (wait) {
+      document.documentElement.style.setProperty('--load', '0.62');
+      phone.setStatus('Warming up…', false);
+      phone.go('play');
+    }
     await Promise.all([...document.querySelectorAll('.ph-screen')].flatMap((el) => [...getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)])
       .map(([, src]) => new Promise((done) => Object.assign(new Image(), { onload: done, onerror: done, src }))));
     await frames(4);

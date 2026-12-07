@@ -422,7 +422,11 @@ export class Phone {
     this.renderStep(0);
   }
 
-  /** Brings the phone up in the player's hand once the game is ready to play. */
+  get risen() {
+    return this.root.classList.contains('risen');
+  }
+
+  /** Brings the phone up in the player's hand: for a new player's onboarding while the warm-up still runs, else once the game is ready to play. */
   rise() {
     this.dress();
     this.root.classList.add('risen');
@@ -589,6 +593,9 @@ export class Phone {
     if (this.ready) return this.ctx.play();
     this.waiting = true;
     this.setStatus(this.status, false);
+    if (this.screen !== 'onboard') return;
+    for (const b of this.onboardEl.querySelectorAll('.ph-go')) b.textContent = 'Starting…';
+    if (!this.onboardEl.querySelector('.ph-wait')) this.onboardEl.querySelector('.ph-form')?.insertAdjacentHTML('beforeend', '<div class="ph-wait"><i></i></div>');
   }
 
   /** Leaves the current onboarding step forward once its pick is kept: the name must be typed and accepted, and fun mode is saved. */

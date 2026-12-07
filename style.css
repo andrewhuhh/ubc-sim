@@ -404,7 +404,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-edge .ph-fade { height: var(--ui-s5); }
 .ph-wait { display: none; height: var(--ui-s0); margin: var(--ui-s2) calc(var(--ui-s5) + var(--ui-s1)) 0; border-radius: var(--ui-r-xs); background: var(--ui-line-soft); overflow: hidden; }
 .ph-wait > i { display: block; width: calc(var(--load, 0) * 100%); height: 100%; border-radius: inherit; background: var(--ui-gold); transition: width var(--ui-dur-4) var(--ui-ease-in-out); }
-.ph-device.loading .ph-lock .ph-wait { display: block; }
+.ph-device.loading .ph-lock .ph-wait, .ph-device.loading .ph-onboard .ph-wait { display: block; }
 .ph-lock .ph-wait { margin: var(--ui-s3) var(--ui-s7) 0; background: rgba(255, 255, 255, 0.22); }
 .ph-lock .ph-wait > i { background: var(--ui-white); }
 .ph-title { margin: 0; color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-3xl) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: 0.01em; }
