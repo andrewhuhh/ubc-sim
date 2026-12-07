@@ -12,6 +12,7 @@ import { dialog } from './kit/overlay.js';
 import { icon } from './kit/icons.js';
 
 const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], ['other', 'message-square', 'Other'], ['kudos', 'thumbs-up', 'Kudos']];
+const FIXED = { bug: 'Fixed: the bug you reported', idea: 'Done: your idea', other: 'Fixed: what you reported' };
 const PLACEHOLDER = { kudos: 'Anything to add? (optional)' };
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 let panel = null;
@@ -133,4 +134,13 @@ export class Feedback {
     this.open = false;
     this.ctx.closed();
   }
+}
+
+/** The notice for one fixed item ({ kind, text }) of the player's. */
+export const fixedLine = (it) => (FIXED[it.kind] || FIXED.other) + (it.text ? ' (' + it.text + ')' : '') + '. Thanks!';
+
+/** The fixed notices (posted through Notices.post): one per item the server says was fixed and not yet told. Never rejects. */
+export async function greetFixed(post) {
+  const r = await call('POST', FEEDBACK.fixed).catch(() => null);
+  for (const it of r?.ok && Array.isArray(r.data.items) ? r.data.items : []) post({ icon: 'circle-check', label: fixedLine(it) });
 }

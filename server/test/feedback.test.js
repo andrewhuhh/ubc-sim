@@ -175,3 +175,133 @@ describe('GET /api/admin/feedback', () => {
     expect(r.data.items.every((i) => i.kind === 'idea')).toBe(true);
   });
 });
+
+const admin = client();
+const A = (method, path, body) => admin.call(method, path, { body, headers: ADMIN });
+let codes = 0;
+const code = () => 'TST-' + (1000 + codes++) + Math.floor(Math.random() * 90 + 10);
+const seed = async (text = 'A bug', { account = crypto.randomUUID(), kind = 'bug', at = Date.now() } = {}) =>
+  (await env.DB.prepare("INSERT INTO feedback (at, account_id, kind, text, ctx) VALUES (?, ?, ?, ?, '{}') RETURNING id").bind(at, account, kind, text).first()).id;
+
+describe('feedback status', () => {
+  it('starts new and lists the triage fields', async () => {
+    const id = await seed('fresh one');
+    const r = await A('GET', '/api/admin/feedback?status=new');
+    expect(r.status).toBe(200);
+    expect(r.data.items.find((i) => i.id === id)).toMatchObject({ status: 'new', issue: null, fixed_in: null, triaged_at: null, resolved_at: null, note: null });
+  });
+
+  it('marks one item and validates every field', async () => {
+    const id = await seed();
+    expect((await client().call('POST', '/api/admin/feedback/' + id, { body: { status: 'spam' } })).status).toBe(404);
+    expect((await A('POST', '/api/admin/feedback/' + id, { status: 'done' })).data.error).toBe('bad_status');
+    expect((await A('POST', '/api/admin/feedback/' + id, { issue: 'not an issue' })).data.error).toBe('bad_issue');
+    expect((await A('POST', '/api/admin/feedback/' + id, { fixed_in: 'main' })).data.error).toBe('bad_fixed_in');
+    expect((await A('POST', '/api/admin/feedback/' + id, { note: 'x'.repeat(501) })).data.error).toBe('bad_note');
+    expect((await A('POST', '/api/admin/feedback/' + id, { owner: 'me' })).data).toMatchObject({ error: 'bad_field', field: 'owner' });
+    expect((await A('POST', '/api/admin/feedback/' + id, {})).data.error).toBe('empty');
+    expect((await A('POST', '/api/admin/feedback/' + id, { status: 'duplicate' })).data.error).toBe('needs_issue');
+    expect((await A('POST', '/api/admin/feedback/99999999', { status: 'spam' })).status).toBe(404);
+    const issue = code();
+    const r = await A('POST', '/api/admin/feedback/' + id, { issue: issue.toLowerCase(), note: '  repro on  touch ' });
+    expect(r.status).toBe(200);
+    expect(r.data.item).toMatchObject({ id, status: 'triaged', issue, note: 'repro on touch', resolved_at: null });
+    expect(r.data.item.triaged_at).toBeGreaterThan(0);
+    const fixed = await A('POST', '/api/admin/feedback/' + id, { status: 'fixed', fixed_in: '720 ABCDEF1' });
+    expect(fixed.data.item).toMatchObject({ status: 'fixed', fixed_in: '#720 abcdef1', triaged_at: r.data.item.triaged_at });
+    expect(fixed.data.item.resolved_at).toBeGreaterThan(0);
+    const back = await A('POST', '/api/admin/feedback/' + id, { status: 'new', issue: null });
+    expect(back.data.item).toMatchObject({ status: 'new', issue: null, triaged_at: null, resolved_at: null });
+  });
+
+  it('filters by status, kind, issue and days', async () => {
+    const issue = code();
+    const [a, b, c, old] = [await seed('a'), await seed('b', { kind: 'idea' }), await seed('c'), await seed('old', { at: Date.now() - 40 * 864e5 })];
+    await A('POST', '/api/admin/feedback', { items: [{ id: a, issue }, { id: b, status: 'wontfix' }, { id: c, status: 'spam' }] });
+    const ids = async (q) => (await A('GET', '/api/admin/feedback?limit=500&' + q)).data.items.map((i) => i.id);
+    expect(await ids('status=open')).toContain(a);
+    expect(await ids('status=open')).not.toContain(b);
+    expect(await ids('status=new')).not.toContain(a);
+    expect(await ids('status=wontfix')).toEqual(expect.arrayContaining([b]));
+    expect(await ids('status=all&kind=idea')).toContain(b);
+    expect(await ids('kind=idea')).not.toContain(a);
+    expect(await ids('issue=' + issue)).toEqual([a]);
+    expect(await ids('days=30')).not.toContain(old);
+    expect(await ids('days=60')).toContain(old);
+    expect((await A('GET', '/api/admin/feedback?status=closed')).data.error).toBe('bad_status');
+    expect((await A('GET', '/api/admin/feedback?kind=rant')).data.error).toBe('bad_kind');
+  });
+
+  it('marks many in one call, all or none, and a second link to an issue is a duplicate', async () => {
+    const issue = code(), [a, b, c] = [await seed('x'), await seed('y'), await seed('z')];
+    const bad = await A('POST', '/api/admin/feedback', { items: [{ id: a, issue }, { id: b, status: 'nope' }] });
+    expect(bad.status).toBe(400);
+    expect((await row(a)).status).toBe('new');
+    expect((await A('POST', '/api/admin/feedback', { items: [{ id: a, status: 'spam' }, { id: a, status: 'new' }] })).data.error).toBe('repeated_id');
+    expect((await A('POST', '/api/admin/feedback', { items: [] })).data.error).toBe('bad_items');
+    expect((await A('POST', '/api/admin/feedback', { items: Array.from({ length: 101 }, (_, i) => ({ id: i + 1, status: 'spam' })) })).data.error).toBe('bad_items');
+    const r = await A('POST', '/api/admin/feedback', { items: [{ id: a, issue }, { id: b, issue }] });
+    expect(r.data.updated).toBe(2);
+    expect(r.data.items.map((i) => [i.id, i.status, i.issue])).toEqual([[a, 'triaged', issue], [b, 'duplicate', issue]]);
+    expect((await A('POST', '/api/admin/feedback/' + c, { issue })).data.item.status).toBe('duplicate');
+    expect((await A('POST', '/api/admin/feedback/' + c, { issue, status: 'triaged' })).data.item.status).toBe('triaged');
+  });
+
+  it('fixes every open item on an issue at once and groups by issue', async () => {
+    const issue = code(), p1 = crypto.randomUUID();
+    const [a, b, c, d] = [await seed('one', { account: p1 }), await seed('two', { account: p1 }), await seed('three'), await seed('four')];
+    await A('POST', '/api/admin/feedback', { items: [{ id: a, issue }, { id: b, issue }, { id: c, issue }, { id: d, issue, status: 'spam' }] });
+    const g = (await A('GET', '/api/admin/feedback?group=issue&issue=' + issue)).data.groups;
+    expect(g).toEqual([expect.objectContaining({ issue, n: 4, players: 3, open: 3, fixed: 0, ids: [a, b, c, d] })]);
+    expect((await A('POST', '/api/admin/feedback', { issue, set: { issue: 'X-1' } })).data).toMatchObject({ error: 'bad_field', field: 'issue' });
+    const r = await A('POST', '/api/admin/feedback', { issue, set: { status: 'fixed', fixed_in: '#721' } });
+    expect(r.data.updated).toBe(3);
+    expect(r.data.items.every((i) => i.status === 'fixed' && i.fixed_in === '#721')).toBe(true);
+    expect((await row(d)).status).toBe('spam');
+    const after = (await A('GET', '/api/admin/feedback?group=issue&status=all')).data.groups.find((x) => x.issue === issue);
+    expect(after).toMatchObject({ open: 0, fixed: 3 });
+    expect((await A('POST', '/api/admin/feedback', { issue, set: { status: 'fixed' } })).data.updated).toBe(0);
+  });
+});
+
+describe('POST /api/feedback/fixed', () => {
+  const ON = { FEEDBACK_NOTIFY: '1' };
+
+  it('tells the player once per fixed item, never for spam or wontfix', async () => {
+    hooked();
+    const c = await player('Fixed Fran', { FEEDBACK_WEBHOOK_URL: HOOK, ...ON });
+    const long = 'The bus clips straight through the Nest   when it turns left at night';
+    const [a, b, s, w] = [await seed(long, { account: c.id }), await seed('Doors stick', { account: c.id, kind: 'idea' }), await seed('spam', { account: c.id }), await seed('nah', { account: c.id })];
+    await A('POST', '/api/admin/feedback', { items: [{ id: s, status: 'spam' }, { id: w, status: 'wontfix' }, { id: b, status: 'triaged' }, { id: a, status: 'fixed', fixed_in: '#720' }] });
+    const first = await c.call('POST', '/api/feedback/fixed');
+    expect(first.status).toBe(200);
+    expect(first.data.items).toEqual([{ id: a, kind: 'bug', text: 'The bus clips straight through the Nest…' }]);
+    expect((await c.call('POST', '/api/feedback/fixed')).data.items).toEqual([]);
+    await A('POST', '/api/admin/feedback/' + a, { status: 'triaged' });
+    await A('POST', '/api/admin/feedback/' + a, { status: 'fixed' });
+    await A('POST', '/api/admin/feedback/' + b, { status: 'fixed' });
+    expect((await c.call('POST', '/api/feedback/fixed')).data.items).toEqual([{ id: b, kind: 'idea', text: 'Doors stick' }]);
+    expect((await c.call('POST', '/api/feedback/fixed')).data.items).toEqual([]);
+    expect((await row(s)).notified_at).toBeNull();
+    expect((await row(w)).notified_at).toBeNull();
+  });
+
+  it('is off without FEEDBACK_NOTIFY and leaves items untold', async () => {
+    hooked();
+    const off = await player('Quiet Quinn');
+    const id = await seed('fixed while off', { account: off.id });
+    await A('POST', '/api/admin/feedback/' + id, { status: 'fixed' });
+    expect((await off.call('POST', '/api/feedback/fixed')).data.items).toEqual([]);
+    expect((await row(id)).notified_at).toBeNull();
+    expect((await client().call('POST', '/api/feedback/fixed')).status).toBe(401);
+  });
+
+  it('skips fixes older than 30 days', async () => {
+    hooked();
+    const c = await player('Late Lee', { FEEDBACK_WEBHOOK_URL: HOOK, ...ON });
+    const id = await seed('ancient', { account: c.id });
+    await A('POST', '/api/admin/feedback/' + id, { status: 'fixed' });
+    await env.DB.prepare('UPDATE feedback SET resolved_at = resolved_at - ? WHERE id = ?').bind(31 * 864e5, id).run();
+    expect((await c.call('POST', '/api/feedback/fixed')).data.items).toEqual([]);
+  });
+});
