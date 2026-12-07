@@ -450,7 +450,8 @@ const UI = {
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
-   * identity question on the HUD toast and whotray that question in the tray under a friend request.
+   * identity question on the HUD toast and whotray that question in the tray under a friend request; fixed is the
+   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray.
    */
   /**
    * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
@@ -496,7 +497,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who';
+    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -535,7 +536,12 @@ const UI = {
       }
       notices.post(whoNote(FUNNEL.who, noop));
     }
-    else if (arg === 'stale') {
+    else if (arg === 'fixed' || arg === 'fixedtray') {
+      const real = window.fetch, items = [{ id: 1, kind: 'bug', text: 'The bus clips straight through the Nest…' }, { id: 2, kind: 'idea', text: 'Benches at Wreck Beach' }];
+      window.fetch = async (url, o) => (new URL(url, location.href).pathname === '/api/feedback/fixed' ? new Response(JSON.stringify({ items: arg === 'fixed' ? items.slice(0, 1) : items }), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
+      if (arg === 'fixedtray') phone.openTray(true);
+      await (await import('../src/ui/feedback.js')).greetFixed((n) => notices.post(n));
+    } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
       await notices.answer(notices.top.note, 0);

@@ -21,7 +21,7 @@ import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
-import { postFeedback, adminFeedback } from './feedback.js';
+import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
 import { adminDigest } from './digest.js';
@@ -148,6 +148,8 @@ const ROUTES = {
   'POST /api/admin/role': adminRole,
   'POST /api/feedback': postFeedback,
   'GET /api/admin/feedback': adminFeedback,
+  'POST /api/admin/feedback': adminMarkMany,
+  'POST /api/feedback/fixed': claimFixed,
   'POST /api/funnel': postFunnel,
   'GET /api/admin/funnel': adminFunnel,
   'POST /api/funnel/who': postWho,
@@ -162,7 +164,7 @@ export async function handleApi(request, env, ctx) {
   if (ctx?.waitUntil) env = Object.create(env, { defer: { value: (p) => ctx.waitUntil(p) } });
   const { pathname } = new URL(request.url);
   const path = pathname.replace(/\/+$/, '');
-  const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path);
+  const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path) || feedbackRoute(request.method, path);
   try {
     if (!route) throw new HttpError(404, 'not_found');
     const sent = request.headers.get('X-UBCSim-Protocol');

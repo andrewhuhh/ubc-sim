@@ -153,7 +153,7 @@ import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
 import { nameGate } from './ui/phone/namegate.js';
-import { Feedback } from './ui/feedback.js';
+import { Feedback, greetFixed } from './ui/feedback.js';
 import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, ungate, settle } from './ui/shell.js';
 import { onLoaderText } from './ui/loader.js';
@@ -2147,7 +2147,11 @@ if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
 if (devQuery.has('autostart')) start(true);
 if (benchFirst) benchOnce();
-remoteLook.then(() => { if (account.online) study.load(); });
+remoteLook.then(() => {
+  if (!account.online) return;
+  study.load();
+  greetFixed((n) => notices.post(n));
+});
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
 graphicsPanel = new GraphicsPanel({
   preset: $('opt-graphics'),
