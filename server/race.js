@@ -5,6 +5,7 @@ import { gridSlots, onSlot } from '../src/activities/races/grid.js';
 import { announce } from './news.js';
 import { recordRace } from './raceboard.js';
 import { countRace } from './stats.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const BURST = 90, RATE = 45;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -47,7 +48,7 @@ export class Race extends DurableObject {
     const h = request.headers;
     this.s ||= fresh(h.get('X-Room') || '', h.get('X-Route') || '');
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { id: crypto.randomUUID().slice(0, 8), account: h.get('X-Account') || '', name: decodeURIComponent(h.get('X-Name') || 'Player').slice(0, 18), pid: h.get('X-Pid') || '' };
+    const att = { id: crypto.randomUUID().slice(0, 8), account: h.get('X-Account') || '', name: (decodeURIComponent(h.get('X-Name') || '') || generatedName(h.get('X-Account'))).slice(0, 18), pid: h.get('X-Pid') || '' };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     const c = this.add(server, att);
@@ -57,7 +58,7 @@ export class Race extends DurableObject {
   }
 
   add(ws, a) {
-    const c = { ws, id: a.id, account: a.account || '', name: a.name || 'Player', pid: a.pid || '', tokens: BURST, filled: Date.now() };
+    const c = { ws, id: a.id, account: a.account || '', name: a.name || generatedName(a.account), pid: a.pid || '', tokens: BURST, filled: Date.now() };
     this.byWs.set(ws, c);
     return c;
   }

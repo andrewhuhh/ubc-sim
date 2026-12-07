@@ -20,6 +20,7 @@ import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -360,7 +361,7 @@ export class Region extends DurableObject {
     if (!c.account || now < c.open) return { why: 'global' };
     if (muted(c, now)) return { why: 'muted' };
     if (await activeBan(this.env, c.account, now).catch(() => null)) return { why: 'banned' };
-    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || 'Player', room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
+    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || generatedName(c.account || c.id), room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
     if (r?.line) this.logChat(c, 'global', r.line, 'ok', null, now);
     return r;
   }
@@ -514,6 +515,7 @@ export class Region extends DurableObject {
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
     if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
     c.pending.push(new Uint8Array(data, 1, size));

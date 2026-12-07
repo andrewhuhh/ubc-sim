@@ -2,6 +2,7 @@ import { RT, PRESENCE, CASINO, RACE, cleanRoom, mayJoin, regionName, raceName } 
 import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
+import { ensureName } from './names.js';
 import { ensureCode, presence } from './social.js';
 import { isVpn } from './vpn.js';
 import { firstEntry } from './funnel.js';
@@ -18,7 +19,7 @@ function upgrade(request) {
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const ICE_TTL = 24 * 3600;
 
-/** GET /api/rt?room=world: upgrades to a WebSocket held by the room's Region Durable Object (server/region.js), with the account's stored name. */
+/** GET /api/rt?room=world: upgrades to a WebSocket held by the room's Region Durable Object (server/region.js), with the account's stored name (a nameless account gets its generated one first, names.js ensureName). */
 export async function realtime(request, env) {
   const url = upgrade(request);
   const room = cleanRoom(url.searchParams.get('room'));
@@ -30,7 +31,7 @@ export async function realtime(request, env) {
   const acct = await loadAccount(env, accountId, vpn);
   const first = !room.startsWith('realm:') && (await firstEntry(env, accountId, vpn || !!s.mute));
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
@@ -40,7 +41,7 @@ export async function casinoSocket(request, env) {
   if (!room) throw new HttpError(400, 'bad_room');
   const { accountId } = await requireSession(env, request);
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
-  const name = (await loadAccount(env, accountId))?.name || 'Player';
+  const name = await ensureName(env, accountId, (await loadAccount(env, accountId))?.name);
   const stub = env.CASINO.get(env.CASINO.idFromName(room));
   return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
 }
@@ -54,7 +55,7 @@ export async function raceSocket(request, env) {
   if (!/^[\w-]{0,24}$/.test(pid)) throw new HttpError(400, 'bad_pid');
   const { accountId } = await requireSession(env, request);
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
-  const name = (await loadAccount(env, accountId))?.name || 'Player';
+  const name = await ensureName(env, accountId, (await loadAccount(env, accountId))?.name);
   const stub = env.RACE.get(env.RACE.idFromName(raceName(room, route)));
   return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid } }));
 }

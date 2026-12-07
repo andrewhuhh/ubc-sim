@@ -524,6 +524,14 @@ describe('realtime regions', () => {
       }
     };
     const hit = (p, target, shot) => p.send(0, ['e', 'hit', { target, shot, point: [NEST.x + 30, 1.2, NEST.z], dir: [1, 0, 0] }]);
+    /** Ends the Nest's countdown now (throws and hits count only once the round is live) and drops the round-start shields. */
+    const go = (room) => runInDurableObject(region(room), (r) => {
+      const z = ZONES.indexOf(NEST), round = r.fights.rounds.get(z);
+      round.ends = Date.now();
+      r.fights.sync(z, Date.now());
+      expect(round.ph).toBe('live');
+      for (const o of r.conns.values()) if (o.bf) o.bf.shield = 0;
+    });
 
     it('relays nothing while fights are switched off', async () => {
       const room = 'test-' + crypto.randomUUID().slice(0, 8);
@@ -566,9 +574,10 @@ describe('realtime regions', () => {
     });
 
     it('counts five charges, three pips to a knockout, and respawns at the farthest point behind a shield', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       await volley(a, 6);
       await until(() => ev(b, 'shot').length >= 5);
       expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:4', 'ann:5']);
@@ -588,13 +597,13 @@ describe('realtime regions', () => {
       expect(ev(a, 'out')[0].at).toBeUndefined();
 
       b.send(0, ['e', 'spawn', {}]);
-      expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: 3000, v: 1 });
+      expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: FIGHT.shield * 1000, v: 1 });
       await wait(FIGHT.reload * 1000);
       throwAt(a, 'ann:7');
       await until(() => ev(b, 'shot').length >= 6);
-      hit(a, 'id-Bo', 'ann:7');
       await wait(200);
-      expect(ev(b, 'hit').length).toBe(3);
+      hit(a, 'id-Bo', 'ann:7');
+      expect(await until(() => ev(b, 'hit')[3])).toMatchObject({ shot: 'ann:7', pips: 2 });
       const econ = (await b.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
       expect(econ).toBe(0);
       expect(ev(a, 'paid')).toEqual([]);
@@ -602,9 +611,10 @@ describe('realtime regions', () => {
     }, 30000);
 
     it('tells the thrower of its own hit as from the region, which a client takes, and the target of its knockout once, with its respawn point', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       const tagged = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => [m[0], m[1][2]]);
       await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
@@ -621,9 +631,10 @@ describe('realtime regions', () => {
     });
 
     it('posts no knockout to room news (the round result is the news line)', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
       for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
@@ -634,9 +645,10 @@ describe('realtime regions', () => {
     });
 
     it('swings only at arm\'s length', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       a.send(0, ['e', 'shot', { id: 'ann:s1', swing: 1 }]);
       await until(() => ev(b, 'shot').length);
       expect(ev(b, 'shot')[0]).toEqual({ id: 'ann:s1', from: 'id-Ann', swing: 1, v: 1 });
@@ -675,10 +687,11 @@ describe('realtime regions', () => {
 
     it('keeps a fighter in an interior within the zone in the fight, hitting and being hit (FIGHT.interiorsInBounds)', async () => {
       expect(FIGHT.interiorsInBounds).toBe(true);
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       b.send(0, ['e', 'bf', { inside: 1 }]);
       expect(await join(b)).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST) });
       await join(a);
+      await go(room);
       a.send(0, ['e', 'bf', { inside: 1 }]);
       throwAt(a, 'ann:1');
       await until(() => ev(b, 'shot').length);

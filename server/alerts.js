@@ -9,6 +9,7 @@ import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
 import { REPORT } from '../src/net/protocol.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const clip = (s) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -18,7 +19,7 @@ const clip = (s) => {
 export const safe = (s) => clip(maskProfanity(String(s ?? ''))).replace(/([\\*_~`|>#[\]()])/g, '\\$1').replace(/@/g, '@\u200b');
 /** "Name (CODE)", with a name the filter hides cut to its first letter. */
 export const who = (a) => {
-  const name = String(a?.name || 'Player');
+  const name = String(a?.name || generatedName(a?.id || a?.code));
   return (hiddenName(name) ? [...name][0] + '***' : safe(name)) + ' (' + (a?.code || '?') + ')';
 };
 const span = (ms) => (ms == null ? 'permanent' : ms % 86400e3 === 0 ? ms / 86400e3 + ' d' : ms % 3600e3 === 0 ? ms / 3600e3 + ' h' : Math.round(ms / 60e3) + ' min');

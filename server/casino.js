@@ -10,6 +10,7 @@ import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
 import { LiarsTable, LIARS_TABLE } from './liars.js';
 import { RACE_MIN, RACE_REVEAL, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
@@ -57,7 +58,7 @@ export class Casino extends DurableObject {
     const room = request.headers.get('X-Room') || '';
     if (room && room !== this.room) await this.ctx.storage.put('room', (this.room = room));
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { account: request.headers.get('X-Account') || '', name: decodeURIComponent(request.headers.get('X-Name') || 'Player'), subs: [] };
+    const att = { account: request.headers.get('X-Account') || '', name: decodeURIComponent(request.headers.get('X-Name') || '') || generatedName(request.headers.get('X-Account')), subs: [] };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     const c = this.add(server, att);
@@ -66,7 +67,7 @@ export class Casino extends DurableObject {
   }
 
   add(ws, a) {
-    const c = { ws, account: a.account || '', name: String(a.name || 'Player').slice(0, 18), subs: new Set(a.subs || []), at: new Set(a.at || []), pid: a.pid || '', bj: a.bj || null, seq: 0, tokens: BURST, filled: Date.now(), flags: {} };
+    const c = { ws, account: a.account || '', name: String(a.name || generatedName(a.account)).slice(0, 18), subs: new Set(a.subs || []), at: new Set(a.at || []), pid: a.pid || '', bj: a.bj || null, seq: 0, tokens: BURST, filled: Date.now(), flags: {} };
     this.byWs.set(ws, c);
     return c;
   }
