@@ -68,7 +68,7 @@ const showTile = (s) => {
 const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
 export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open, me }) {
-  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, card = null, mine = null, edit = null;
+  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, duelNext = false, card = null, mine = null, edit = null;
   const actions = [];
   const mod = modActs({ toast });
   /**
@@ -201,6 +201,10 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     el.innerHTML = html = next;
     paintFaces(el);
     paintThumbs(el);
+    if (duelNext && card) {
+      duelNext = false;
+      el.querySelector('.pf-duel')?.scrollIntoView({ block: 'center' });
+    }
   };
   const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
   const loadMine = (fresh = false) => {
@@ -229,7 +233,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     icon: ICONS.friends,
     hidden: true,
     redraw,
-    /** Shows this player ({ code, name, look }, or { self: true } for yours) the next time the app opens; back returns to `back` ({ id, name } of the app it came from), else home. */
+    /** Shows this player ({ code, name, look, wager? }, or { self: true } for yours) the next time the app opens, a wager filling in the coin flip stake; back returns to `back` ({ id, name } of the app it came from), else home. */
     show(person, back = null) {
       if (who?.self !== person.self || who?.code !== person.code) {
         note = '';
@@ -237,6 +241,8 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         edit = null;
         mod.reset();
       }
+      duelNext = person.wager >= DUEL.min;
+      if (duelNext) wager = person.wager;
       who = person;
       from = back;
       html = '';

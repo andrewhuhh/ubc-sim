@@ -62,6 +62,7 @@ import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
 import { chatMenu } from './ui/chatmenu.js';
+import { chatCommands } from './ui/chatcmds.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -1429,7 +1430,7 @@ phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
-  profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look }, from);
+  profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look, wager: p.wager }, from);
   if (from) phone.openApp('profile');
   else openPhone('profile');
 }
@@ -1457,6 +1458,7 @@ const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
+chatCommands({ chat: mp.chat, social, safety: mp.safety, net, people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
 transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {

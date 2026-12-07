@@ -1,0 +1,186 @@
+// Chat commands in real browsers (ui/chatcmds.js on the real Chat, net/chat.js, and core/escape.js), with stand-ins for
+// the network, social, the party, the Bank, the coin flip and the phone. Checks the key path: / shows the list, Tab
+// completes a command and a name, Enter runs it, Esc closes the list and then chat; arrows move the pick; a tap
+// completes on touch. Unknown commands and errors stay in the input with a short line; nothing slash-prefixed reaches
+// the room; /pay and /flip only open the Bank form and the profile filled in; names resolve by prefix, ask when
+// several match, and never reach a blocked player. Exits non-zero on a failure.
+// node tools/chatcmds-test.mjs [--browser chromium|webkit]
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, webkit } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const only = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : null;
+const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+
+const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/kit/tokens.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/src/ui/kit/kit.css"><link rel="stylesheet" href="/style.css"></head>
+<body><div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off"></div></div>
+<script type="module">
+import { Chat } from '/src/net/chat.js';
+import { chatCommands } from '/src/ui/chatcmds.js';
+const log = (window.calls = []);
+const on = {};
+const peer = (code, name) => ({ code, name, state: { x: 10, z: 0 } });
+const net = { kind: 'relay', status: 'online', on: (k, fn) => (on[k] = fn), send: (k, v) => log.push(['send', k, v]),
+  peers: new Map([[1, peer('LUCAS01', 'Lucas Chan')], [2, peer('SAMSAM1', 'Sam')], [3, peer('SAMSAM2', 'Sam')], [4, peer('BLOCKD1', 'Blocky')], [5, peer('MAYAMA1', 'Maya')]]) };
+const safety = { muted: new Set(), reported: new Set(), onMute() {}, isMuted: (c) => safety.muted.has(c), hear() {}, show: (t) => t, mute: (c) => safety.muted.add(c), report: async (c, why) => { log.push(['report', c, why]); return null; } };
+const friends = new Map([['LUCAS01', { code: 'LUCAS01', name: 'Lucas Chan' }]]);
+const social = { code: 'MEMEME1', ready: true, friends, incoming: [], threads: [], online: new Map([['LUCAS01', {}]]), listen() {},
+  relation: (c) => (c === 'BLOCKD1' ? 'blocked' : friends.has(c) ? 'friend' : null), isFriend: (c) => friends.has(c), name: (c) => friends.get(c)?.name || null,
+  act: async (a, c) => { log.push(['act', a, c]); return null; }, send: async (c, body) => { log.push(['dm', c, body]); return { message: {} }; } };
+const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Me', onClose: () => {}, tips: null });
+chat.command('p', (t) => (t ? void log.push(['party say', t]) : '/p <text>'));
+chatCommands({ chat, social, safety, net, people: { dist: (x, z) => Math.hypot(x, z) }, toast: (t) => log.push(['toast', t]), tips: { show: (id) => log.push(['tip', id]) },
+  party: { id: null, ready: true, canInvite: true, has: () => false, invite: (c) => log.push(['invite', c]), leave() {} },
+  flip: { refuse: () => null }, bank: { compose: (c, k, f) => log.push(['compose', c, k, f]) }, emotes: { ready: () => true, play: (id) => log.push(['emote', id]) },
+  call: (c) => log.push(['call', c]), ping: () => log.push(['ping']), profile: (p) => log.push(['profile', p]), phone: (a) => log.push(['phone', a]) });
+window.chat = chat;
+window.ready = true;
+</script></body></html>`;
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE);
+  const file = path.join(ROOT, path.normalize(decodeURIComponent(url.pathname)));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + server.address().port + '/';
+
+let failed = 0;
+const check = (ok, what) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
+
+async function run(type, launcher, touch) {
+  const browser = await launcher.launch();
+  const ctx = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch && type === 'chromium' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(false, type + ': page error ' + e.message));
+  await page.goto(BASE);
+  await page.waitForFunction(() => window.ready);
+  const tag = type + (touch ? ' touch' : '');
+  const input = page.locator('#chat-input');
+  const list = page.locator('.chat-cmds');
+  const val = () => input.inputValue();
+  const shown = () => list.isVisible();
+  const rows = () => page.locator('.chat-cmds .cc-row b').allTextContents();
+  const calls = () => page.evaluate(() => window.calls);
+  const isOpen = () => page.evaluate(() => window.chat.isOpen);
+  const lastLine = () => page.evaluate(() => document.querySelector('#chat-log li:last-child')?.textContent || '');
+  const fresh = async () => {
+    await page.evaluate(() => { window.chat.close(); window.chat.open(); window.chat.mine.n = window.chat.mine.cap; window.chat.said = []; window.calls.length = 0; });
+  };
+  const sent = async () => (await calls()).filter((c) => c[0] === 'send');
+
+  await fresh();
+  await input.type('/');
+  check(await shown(), tag + ': / shows the command list');
+  check((await rows()).includes('/msg') && (await rows()).includes('/pay'), tag + ': the list has /msg and /pay');
+  check((await page.locator('.chat-cmds .cc-args').first().textContent()).length > 0, tag + ': rows carry their usage');
+
+  if (!touch) {
+    await input.type('fri');
+    check(JSON.stringify(await rows()) === '["/friend"]', tag + ': typing filters the list');
+    await page.keyboard.press('Tab');
+    check((await val()) === '/friend ', tag + ': Tab completes the command');
+    check(await isOpen(), tag + ': Tab keeps chat open');
+    await input.type('luc');
+    await page.keyboard.press('Tab');
+    check((await val()) === '/friend Lucas Chan ', tag + ': Tab completes a name');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(50);
+    check((await calls()).some((c) => c[0] === 'act' && c[1] === 'add' && c[2] === 'LUCAS01') === false, tag + ': /friend on a friend sends nothing');
+    check((await isOpen()) && /Already friends/.test(await lastLine()), tag + ': /friend on a friend says so and stays open');
+    check(!(await sent()).length, tag + ': nothing reached the room');
+
+    await fresh();
+    await input.type('/friend maya');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(50);
+    check((await calls()).some((c) => c[0] === 'act' && c[1] === 'add' && c[2] === 'MAYAMA1'), tag + ': Enter runs /friend through social.act');
+    check(!(await isOpen()), tag + ': a command that ran closes chat');
+
+    await fresh();
+    await input.type('/');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    const second = await val();
+    check(second !== '/help' && second.startsWith('/'), tag + ': arrows move the pick (' + second.trim() + ')');
+
+    await fresh();
+    await input.type('/w');
+    check(await shown(), tag + ': list up before Esc');
+    await page.keyboard.press('Escape');
+    check(!(await shown()) && (await isOpen()), tag + ': Esc closes the list, chat stays open');
+    await page.keyboard.press('Escape');
+    check(!(await isOpen()), tag + ': the next Esc closes chat');
+    check(!(await sent()).length, tag + ': nothing reached the room');
+  } else {
+    await page.locator('.chat-cmds .cc-row', { hasText: '/profile' }).tap();
+    check((await val()) === '/profile ', tag + ': a tap completes the command');
+    check(await isOpen(), tag + ': the tap keeps chat open');
+    await input.type('ma');
+    await page.locator('.chat-cmds .cc-row', { hasText: 'Maya' }).tap();
+    check((await val()) === '/profile Maya ', tag + ': a tap completes a name');
+  }
+
+  const line = async (text) => {
+    await fresh();
+    await input.fill(text);
+    await input.press('Enter');
+    await page.waitForTimeout(50);
+    return { calls: await calls(), open: await isOpen(), line: await lastLine(), value: await val() };
+  };
+  let r = await line('/zzz hello');
+  check(r.open && /Unknown command \/zzz/.test(r.line) && r.value === '/zzz hello' && !r.calls.some((c) => c[0] === 'send'), tag + ': an unknown command errors inline, stays open and never reaches the room');
+  r = await line('/');
+  check(r.open && !r.calls.some((c) => c[0] === 'send'), tag + ': a bare / never reaches the room');
+  r = await line('/p');
+  check(r.open && !r.calls.some((c) => c[0] === 'send'), tag + ': /p with no text never reaches the room');
+  r = await line('hello all');
+  check(r.calls.some((c) => c[0] === 'send' && c[1] === 'chat' && c[2] === 'hello all'), tag + ': a plain line still reaches the room');
+
+  r = await line('/pay lucas 12.50 lunch');
+  check(r.calls.some((c) => c[0] === 'compose' && c[1] === 'LUCAS01' && c[3].c === 1250 && c[3].memo === 'lunch') && r.calls.some((c) => c[0] === 'phone' && c[1] === 'bank') && !r.open, tag + ': /pay opens the Bank form filled in');
+  r = await line('/pay maya 5');
+  check(r.open && /Friends only/.test(r.line) && !r.calls.some((c) => c[0] === 'compose'), tag + ': /pay to a non-friend errors');
+  r = await line('/flip lucas 5');
+  check(r.calls.some((c) => c[0] === 'profile' && c[1].code === 'LUCAS01' && c[1].wager === 500), tag + ': /flip opens the profile with the stake filled in');
+  r = await line('/msg lucas chan see you at the nest');
+  check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'LUCAS01' && c[2] === 'see you at the nest') && !r.calls.some((c) => c[0] === 'send'), tag + ': /msg sends a DM, not a room line');
+  r = await line('/msg sa hi');
+  check(r.open && /Which one/.test(r.line), tag + ': an ambiguous name asks');
+  await page.waitForTimeout(20);
+  check(JSON.stringify(await rows()) === '["Sam","Sam"]', tag + ': the pick list shows both');
+  r = await line('/msg blocky hi');
+  check(r.open && !r.calls.some((c) => c[0] === 'dm'), tag + ': a blocked player never resolves');
+  r = await line('/msg BLOCKD1 hi');
+  check(r.open && !r.calls.some((c) => c[0] === 'dm'), tag + ': a blocked friend code never resolves');
+  r = await line('/report maya spam');
+  await page.waitForTimeout(50);
+  check((await calls()).some((c) => c[0] === 'report' && c[1] === 'MAYAMA1' && c[2].reason === 'spam'), tag + ': /report sends with its reason');
+  r = await line('/report maya');
+  check(r.open && /Reason/.test(r.line) && !r.calls.some((c) => c[0] === 'report'), tag + ': /report needs a reason');
+  r = await line('/dance');
+  check(r.calls.some((c) => c[0] === 'emote' && c[1] === 'dance'), tag + ': /dance plays the emote');
+  r = await line('/party invite maya');
+  check(r.calls.some((c) => c[0] === 'invite' && c[1] === 'MAYAMA1'), tag + ': /party invite invites');
+  r = await line('/who');
+  check(/Within/.test(await page.evaluate(() => document.querySelector('#chat-log').textContent)) && !r.calls.some((c) => c[0] === 'send'), tag + ': /who lists without reaching the room');
+  r = await line('/ping');
+  await page.waitForTimeout(20);
+  check((await calls()).some((c) => c[0] === 'ping'), tag + ': /ping pings after chat closes');
+  await browser.close();
+}
+
+const browsers = [['chromium', chromium], ['webkit', webkit]].filter(([n]) => !only || n === only);
+for (const [name, launcher] of browsers) {
+  await run(name, launcher, false);
+  await run(name, launcher, true);
+}
+server.close();
+console.log(failed ? 'chatcmds-test: ' + failed + ' failed' : 'chatcmds-test: ok');
+process.exit(failed ? 1 : 0);
