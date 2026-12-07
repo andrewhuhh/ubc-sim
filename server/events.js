@@ -157,7 +157,8 @@ export async function adminEvents(request, env, now = Date.now()) {
 /**
  * The measurement for one event, per phase ('base', 'live', 'base_after', 'after'): players who started a session or
  * landed a counted catch there, how many were new (made in it) or returning, how many fished and the fish landed; plus
- * arrivals (accounts made, from inbound) per phase, and the event's own entries and catches. The digest compares
+ * arrivals (accounts made, from inbound) and peak concurrency (the hours it touches, summed over rooms, from the
+ * digest's concurrency table) per phase, and the event's own entries and catches. The digest compares
  * 'live' with 'base' (the same hours EVENT.baseline earlier) and 'after' with 'base_after'.
  */
 export async function eventStats(env, ev) {
@@ -173,6 +174,12 @@ export async function eventStats(env, ev) {
     const m = marks.results.find((r) => r.phase === p) || {};
     phases[p] = { from, to, players: m.players ?? 0, new: m.new ?? 0, returning: (m.players ?? 0) - (m.new ?? 0), fishers: m.fishers ?? 0, catches: m.catches ?? 0, arrivals: arr[i].results[0].n };
   });
+  try {
+    const conc = await env.DB.batch(Object.values(win).map(([a, b]) => env.DB.prepare('SELECT MAX(n) AS peak FROM (SELECT SUM(peak) AS n FROM concurrency WHERE hour >= ? AND hour < ? GROUP BY hour)').bind(Math.floor(a / 3600e3) * 3600e3, b)));
+    Object.keys(win).forEach((p, i) => { phases[p].peak = conc[i].results[0]?.peak ?? null; });
+  } catch (e) {
+    if (!noTable(e)) throw e;
+  }
   return { id: ev.id, entries: entries.results[0].n, catches: entries.results[0].catches, phases };
 }
 

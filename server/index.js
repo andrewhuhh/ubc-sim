@@ -30,9 +30,8 @@ export default {
   },
   /**
    * Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks) and feedback
-   * Discord didn't take (server/feedback.js), sends the report alerts held back for batching (server/alerts.js), and
-   * posts the daily digest once a day (server/digest.js), and
-   * runs timed events (server/events.js: Discord posts, settling, awards).
+   * Discord didn't take (server/feedback.js), sends the report alerts held back for batching (server/alerts.js),
+   * posts the daily digest once a day (server/digest.js) and runs timed events (server/events.js: Discord posts, settling, awards).
    */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
