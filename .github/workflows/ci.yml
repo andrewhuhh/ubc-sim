@@ -67,6 +67,8 @@ jobs:
         run: node tools/onboardkeys-test.mjs
       - name: Chat commands
         run: node tools/chatcmds-test.mjs
+      - name: Chat and Messages touch scrolling
+        run: node tools/chatscroll-test.mjs
 
   boot:
     name: boot (${{ matrix.view }})

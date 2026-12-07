@@ -21,13 +21,12 @@ export const LAYERS = [
   { id: 'foot', label: 'Out of a vehicle', in: 'world', off: 'driving' },
   { id: 'vehicle', label: 'Driving', in: 'world', on: 'driving' },
   { id: 'lobby', label: 'Race lobby', in: 'world', on: 'lobby' },
-  { id: 'race', label: 'Race', in: 'world', on: 'race' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
-  { id: 'study', label: 'Studying', on: 'study', solo: true },
+  { id: 'study', label: 'Studying', on: 'study', solo: true, keeps: ['leave'] },
   { id: 'wheel', label: 'Emote wheel', on: 'wheel', solo: true, keeps: ['emote', 'voice'] },
   { id: 'pingwheel', label: 'Ping wheel', on: 'pingwheel', solo: true, keeps: ['ping', 'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice'] },
-  { id: 'poster', label: 'Placing a poster', on: 'poster', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps'] },
-  { id: 'decor', label: 'Decorating', on: 'decor', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps'] },
+  { id: 'poster', label: 'Placing a poster', on: 'poster', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'] },
+  { id: 'decor', label: 'Decorating', on: 'decor', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'] },
   { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
@@ -45,6 +44,7 @@ export const ALL_ACTIONS = [
   { id: 'ping', label: 'Ping (hold for the wheel)', layer: 'world', keys: ['MouseMiddle'] },
   { id: 'track', label: 'Track / untrack', layer: 'world', keys: ['KeyG'] },
   { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', layer: 'always', keys: ['Alt'] },
+  { id: 'leave', label: 'Leave activity (hold)', layer: 'always', keys: ['Backspace'] },
   { id: 'hideUi', label: 'Hide UI', layer: 'always', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', layer: 'always', keys: ['Backquote'] },
   { id: 'forward', label: 'Forward', layer: 'world', keys: ['KeyW', 'ArrowUp'] },
@@ -76,7 +76,6 @@ export const ALL_ACTIONS = [
   { id: 'reload', label: 'Reload', layer: 'gear', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
   { id: 'aim', label: 'Aim', layer: 'gear', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['dismiss'] },
-  { id: 'abandon', label: 'Quit the race (hold)', layer: 'race', keys: ['Backspace'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat; hold to swap rods)', layer: 'fishing', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
   { id: 'cast', label: 'Cast / reel back (also left mouse)', layer: 'rod', keys: ['KeyV'] },
   { id: 'kick', label: 'Kick or shoot a ball (hold for more, also left mouse)', layer: 'foot', keys: [] },
@@ -189,7 +188,7 @@ const V1 = {
 };
 
 /** Actions renamed since a save was written: old id to new id. */
-const RENAMED = { sew: 'parcels' };
+const RENAMED = { sew: 'parcels', abandon: 'leave' };
 
 function v1Base(saved) {
   const base = Object.fromEntries(Object.keys(saved.keys).map((id) => [id, V1[id]]));

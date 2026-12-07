@@ -26,7 +26,7 @@ import { Podium } from './podium.js';
 
 /** The neutral instance colour (the skin shader colours the ball). */
 const WHITE = '#ffffff';
-const BALL = 1.8, AIM = RANGE, HAND = new THREE.Vector3(0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
+const BALL = 1.8, AIM = RANGE, HAND = new THREE.Vector3(-0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new Set(['ride', 'sit', 'drive', 'study']);
 const vec = (p) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -52,6 +52,7 @@ export class BallFight {
     this.knockcam = null;
     this.stowed = false;
     this.balls = new Balls(ctx.scene, (m) => skinMaterial(paintMaterial(m)));
+    this.heldBall = skinMaterial(new THREE.MeshStandardMaterial({ color: WHITE }));
     this.fx = new FightFx(ctx.scene);
     this.sfx = new FightSfx(ctx.sound);
     this.world = new WorldTrace(ctx);
@@ -242,7 +243,7 @@ export class BallFight {
     const id = this.selfId + ':' + ++this.shots;
     this.balls.spawn({ id, shot: id, shooter: this.selfId, local: true, pos: from.clone(), vel, color: WHITE, tint: this.skin.ball, g, drag: 0, size: BALL, life: FIGHT.life });
     this.net?.send('shot', { id, o: arr(from), dir: arr(vel.clone().normalize()) });
-    this.ctx.avatar.shoot();
+    this.ctx.avatar.throwBall();
     this.whoosh(from, 1);
   }
 
@@ -253,7 +254,7 @@ export class BallFight {
     const { camera, player: P } = this.ctx;
     const id = this.selfId + ':' + ++this.shots;
     this.net?.send('shot', { id, swing: 1 });
-    this.ctx.avatar.shoot();
+    this.ctx.avatar.throwBall('swing');
     this.lock = this.time + FIGHT.exitLock;
     this.shield = 0;
     const eye = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z), dir = camera.getWorldDirection(new THREE.Vector3());
@@ -310,10 +311,10 @@ export class BallFight {
     });
     net.on('shot', (d) => {
       if (!d || d.from === this.selfId || !vouched(d)) return;
-      if (d.swing) return this.players?.avatarOf?.(d.from)?.shoot();
+      if (d.swing) return this.players?.avatarOf?.(d.from)?.throwBall('swing');
       if (!finite(d.o) || !finite(d.dir)) return;
       const vel = vec(d.dir).normalize().multiplyScalar(FIGHT.speed);
-      this.players?.avatarOf?.(d.from)?.shoot();
+      this.players?.avatarOf?.(d.from)?.throwBall();
       this.balls.spawn({ id: d.id, shot: d.id, shooter: d.from, pos: vec(d.o), vel, color: WHITE, tint: this.skin.ball, g: FIGHT.gravity, drag: 0, size: BALL, life: FIGHT.life });
       this.whoosh(vec(d.o), 0.7);
     });
@@ -542,6 +543,7 @@ export class BallFight {
       this.ctx.avatar.rim(this.skin.rim, this.shield > this.time ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
       this.updateHud();
     }
+    this.ctx.avatar.holdBall(this.zone >= 0 && !this.down ? this.heldBall : null, this.ready() >= 0);
     this.ring.update(dt);
     this.hud.update(dt);
     this.round.update(this.time);
@@ -580,6 +582,7 @@ export class BallFight {
       f.pips = f.down ? 0 : this.regen(f);
       const shielded = f.shield > this.time;
       avatar.rim(this.skin.rim, shielded ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
+      avatar.holdBall(f.down ? null : this.heldBall);
       seen.add(id);
       if (Math.hypot(P.x - z.x, P.z - z.z) > z.r + FIGHT.labelReach || f.down || this.ctx.state() !== 'play') continue;
       side.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(-STACK.side);
@@ -602,7 +605,12 @@ export class BallFight {
       slot.el.style.transform = 'translate(' + (((proj.x + 1) / 2) * W).toFixed(1) + 'px,' + (((1 - proj.y) / 2) * H).toFixed(1) + 'px) translate(-100%,-50%)';
     }
     for (let i = used; i < pool.length; i++) pool[i].el.style.display = 'none';
-    for (const id of this.rimmed) if (!seen.has(id)) this.players?.avatarOf?.(id)?.rim(this.skin.rim, 0);
+    for (const id of this.rimmed) {
+      if (seen.has(id)) continue;
+      const avatar = this.players?.avatarOf?.(id);
+      avatar?.rim(this.skin.rim, 0);
+      avatar?.holdBall(null);
+    }
     this.rimmed = seen;
   }
 

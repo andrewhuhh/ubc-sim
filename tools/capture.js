@@ -168,6 +168,14 @@ const UI = {
     else if (view === 'flip') {
       profile.show({ code: players[0].code, name: players[0].name, look: players[0].look, wager: 1250 });
       phone.openApp('profile');
+    } else if (view === 'messages') {
+      const { messagesApp } = await import('../src/ui/phone/messages.js');
+      const thread = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, from: i % 3 ? players[0].code : social.code, to: i % 3 ? social.code : players[0].code, body: 'message ' + (i + 1) + ' about the derby at Spanish Banks', at: Date.UTC(2026, 11, 6, 12, i) }));
+      Object.assign(social, { threads: [], conversation: async () => thread, markRead() {} });
+      const dm = messagesApp({ social, safety: { show: (t) => t, reported: new Set() }, isOpen: () => true, toast() {} });
+      phone.addApp(dm);
+      phone.openApp('messages');
+      await dm.open(players[0].code);
     } else phone.openApp(view === 'friends' ? 'friends' : 'near');
     if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
       await frames(2);
@@ -316,6 +324,21 @@ const UI = {
       if (st.ko) hud.ko(st.ko);
       c.insertAdjacentHTML('beforeend', '<span class="ui-hudtext" style="position:absolute;left:10px;top:8px;font:700 13px var(--ui-font)">' + st.name + '</span>');
     }
+    await frames(4);
+  },
+  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`) or on foot (`foot`). Shoot with a phone viewport, e.g. --viewport 844x390. */
+  async touch(arg = 'fight') {
+    const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
+    const gear = arg === 'gear', fight = arg === 'fight', none = () => false;
+    const t = new TouchControls({
+      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    });
+    t.update();
     await frames(4);
   },
   /** The end of a ball fight round and the round's HUD. `podium` (default) is the results shot at Thunderbird Stadium in
@@ -784,7 +807,7 @@ const UI = {
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Local, Party and Global: open on
    * Local with unread counts and the first-time tip (default), closed with the unread chips (closed), on Party out of a
-   * party (noparty) or on Global with room news (global).
+   * party (noparty), on Global with room news (global) or open on Local after 40 more lines (long).
    */
   async chat(arg) {
     localStorage.clear();
@@ -798,6 +821,7 @@ const UI = {
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
+    window.chat = chat;
     chat.setScope(arg === 'noparty' ? 'party' : arg === 'global' ? 'global' : 'local');
     chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
     chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
@@ -806,6 +830,7 @@ const UI = {
     chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+    if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
     if (arg !== 'closed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
@@ -844,6 +869,22 @@ const UI = {
     await frames(4);
   },
   /** The fight-zone nudge (activities/ballfight/fightnudge.js) in the corner tip stack with its Track chip, from a spot west of the Nest, in a season's skin (arg: 0 spring .. 3 winter, default fall). */
+  /** The Leave activity nudge (ui/leave.js) under the prompt, the key held half way: arg archery (default), studying, or fight (held inside the exit lock). */
+  async leave(arg) {
+    arg ||= 'archery';
+    localStorage.clear();
+    const [{ LeaveNudge }, { bindings: K }] = await Promise.all([import('../src/ui/leave.js'), import('../src/core/bindings.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    const prompt = arg === 'archery' ? K.hint('interact') + ' Sign out' : '';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="prompt" class="ui-prompt bare"' + (prompt ? '' : ' hidden') + '>' + prompt + '</div><div id="leave" class="ui-hudtext race-quit" hidden></div></div>');
+    const it = { archery: { name: 'archery' }, studying: { name: 'studying' }, fight: { name: 'the ball fight', lock: () => 3.4 } }[arg];
+    const nudge = new LeaveNudge([() => ({ ...it, go() {} })]);
+    nudge.update(true, false);
+    nudge.update(true, true);
+    await new Promise((r) => setTimeout(r, 250));
+    nudge.update(true, true);
+    await frames(2);
+  },
   async fightnudge(arg) {
     localStorage.clear();
     const [{ FightNudge, nearestZone }, { SKINS }, { TrackOffer }] = await Promise.all([import('../src/activities/ballfight/fightnudge.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/ui/marks/track.js')]);
@@ -1046,6 +1087,8 @@ const FP = {
   tumble: { run: 'tumble', pitch: 0.8 },
   roll: { run: 'roll', pitch: 0.2 },
   jump: { run: 'jump', pitch: 0.2 },
+  throw: { run: 'throw', pitch: 0.15 },
+  throwside: { run: 'throw', pitch: 0.15, side: true },
 };
 /** Looks for first-person shots: the default look, or a high collar, a scarf, a wide hat and a backpack. */
 const FP_LOOK = {
@@ -1103,7 +1146,7 @@ async function firstPerson(spec) {
 }
 
 /**
- * Scripted first-person runs (fp=backflip|tumble|roll): the player's body driven through the real Tumble and the
+ * Scripted first-person runs (fp=backflip|tumble|roll|jump|throw): the player's body driven through the real Tumble and the
  * trick roll, the view through the whole CameraRig.update at 60 Hz. The shot is a strip of frames across the move; the
  * capture also reports the camera's angular velocity (deg/s, max and p95) over the run.
  */
@@ -1112,6 +1155,7 @@ async function fpRun(shot, avatar, scene) {
   const TURN = Math.PI * 2, dt = 1 / 60, ledge = shot.run === 'tumble' ? 8 : 0;
   if (ledge) scene.add(new THREE.Mesh(new THREE.BoxGeometry(6, ledge, 6).translate(0, ledge / 2, -2), new THREE.MeshStandardMaterial({ color: '#8b8f86', roughness: 1 })));
   const T = new Tumble(), tr = { flip: 0, kind: null, goal: 0 };
+  const ball = shot.run === 'throw' ? (await import('../src/activities/ballfight/fightlook.js')).skinMaterial(new THREE.MeshStandardMaterial({ color: '#ffffff' })) : null;
   const P = { pos: new THREE.Vector3(0, ledge, 0), vel: new THREE.Vector3(), heading: 0, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 7000);
   const cam = { yaw: Math.PI, pitch: shot.pitch, view: 0, fpView: true, ads: 0, shoulder: 1, lastMouse: 0 };
@@ -1145,6 +1189,11 @@ async function fpRun(shot, avatar, scene) {
       if (s.k === 0 && t >= 0.2) { P.vel.set(0, 9, 4); P.grounded = false; s.k = 1; }
       return { fwdIn: 1 };
     } },
+    throw: { dur: 1.3, at: [0.25, 0.32, 0.36, 0.42, 0.48, 0.56, 0.76, 1.28], step(t, s) {
+      avatar.holdBall(ball);
+      if (s.k < 4 && t >= 0.3 + 0.2 * s.k) { avatar.throwBall(); s.k++; }
+      return {};
+    } },
     roll: { dur: 1.6, at: [0.15, 1.2], step(t, s) {
       if (s.k === 0 && t >= 0.2) { tr.kind = 'roll'; tr.goal = TURN; s.k = 1; }
       P.vel.z = tr.kind === 'roll' ? 6 : Math.max(0, P.vel.z - 12 * dt);
@@ -1153,7 +1202,7 @@ async function fpRun(shot, avatar, scene) {
   }[shot.run];
   const W = 320, H = 180, N = 8, strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 2, className: 'shot wide' });
   const g = strip.getContext('2d'), tile = Object.assign(document.createElement('canvas'), { width: W, height: H });
-  const times = Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
+  const times = script.at.length === N ? script.at : Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
   const rates = [], whips = [], prev = new THREE.Quaternion(), rel = new THREE.Vector3(), last = new THREE.Vector3(), s = { k: 0 };
   let n = 0;
   stage.classList.add('model');
@@ -1183,6 +1232,11 @@ async function fpRun(shot, avatar, scene) {
     avatar.animate(dt, mode, hs, { flip: tr.flip, trick: tr.kind, tumble: T, vy: P.vel.y, vel: P.vel });
     avatar.root.updateMatrixWorld(true);
     rig.update(dt);
+    if (shot.side) {
+      avatar.hide(0);
+      camera.position.set(-1.5, 1.55, 1.1);
+      camera.lookAt(0, 1.3, 0.1);
+    }
     camera.updateMatrixWorld(true);
     if (i) rates.push(THREE.MathUtils.radToDeg(prev.angleTo(camera.quaternion)) / dt);
     prev.copy(camera.quaternion);

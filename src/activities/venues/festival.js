@@ -408,6 +408,10 @@ export class Festival {
     return n ? K.hint('interact') + ' Talk to ' + n.name : '';
   }
 
+  get leaving() {
+    return this.active ? { name: 'the table', go: this.leave, button: true } : null;
+  }
+
   press() {
     if (this.active) {
       this.close();

@@ -119,7 +119,7 @@ button:focus-visible, .ui-btn:focus-visible, .ui-switch:focus-visible, .ui-slide
   font: var(--ui-w-regular) var(--ui-t-md) var(--ui-font);
   outline: none;
 }
-.ui-input:focus, .ui-select:focus { border-color: var(--ui-gold-ink); box-shadow: 0 0 0 3px var(--ui-gold-soft); }
+.ui-input:focus, .ui-select:focus { border-color: var(--ui-gold-ink); box-shadow: var(--ui-ring); }
 .ui-select { appearance: none; padding-right: calc(var(--ui-inset-sm) + var(--ui-icon-sm) + var(--ui-gap-xs)); background-image: var(--ui-chevron); background-repeat: no-repeat; background-position: right var(--ui-inset-sm) center; background-size: var(--ui-icon-sm) var(--ui-icon-sm); cursor: pointer; }
 .ui-select option { background: var(--ui-raised); color: var(--ui-text); }
 
