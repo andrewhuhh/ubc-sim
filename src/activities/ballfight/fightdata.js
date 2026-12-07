@@ -7,24 +7,28 @@ export { ZONES, EXCLUDE };
 
 /**
  * Rules. `pips` hits knock a player out; health comes back one pip every `regenEvery` s from `regenAfter` s after the
- * last hit. Each of the `charges` balls reloads on its own `reload` s after it is thrown. A throw winds up over
- * `windup` s from a `lob` (m/s) to `full` power, which flies nearly flat (`gravity` times the world's); the swing
- * bonks within `reach` m. A ball meets a fighter it passes within `body` m of, up to `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again after
- * `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is refused for
- * `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player removed
- * from a fight can't rejoin for `rejoin` s. Peers' pips show within the zone's radius plus `labelReach` m, at
+ * last hit. Each of the `charges` balls reloads on its own `reload` s after it is thrown, and throws are at least
+ * `cadence` s apart. A click throws at once: the ball flies at `speed` m/s, falling at `gravity` times the world's, and
+ * is gone after `life` s; the swing bonks within `reach` m. A ball meets a fighter it passes within `body` m of, up to
+ * `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again
+ * after `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is
+ * refused for `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player
+ * removed from a fight can't rejoin for `rejoin` s. Peers' pips show within the zone's radius plus `labelReach` m, at
  * `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
  */
 export const FIGHT = {
   pips: 3, regenAfter: 5, regenEvery: 1.5,
-  charges: 5, reload: 2,
-  windup: 0.8, lob: 18, full: 60, gravity: 0.15, size: 0.11,
+  charges: 5, reload: 2, cadence: 0.2,
+  speed: 180, gravity: 0.1, life: 0.8, size: 0.11,
   reach: 2.4, body: 0.45, height: 1.8,
   knock: 1.6, downMax: 15, shield: 3,
   exitLock: 5, outside: 4, rejoin: 5,
   labelReach: 20, labelIdle: 0.6,
   markLife: 5,
 };
+
+/** How far a ball flies before it is gone, in metres. */
+export const RANGE = FIGHT.speed * FIGHT.life;
 
 /**
  * What a finished round pays (server/fightpay.js, PAYOUTS.fight), in cents by place: `big` with `bigAt` or more
@@ -41,11 +45,6 @@ export const PAY = {
   altMs: 30 * 24 * 3600e3, pairRounds: 2, pairMs: 24 * 3600e3,
   shoutRoomMs: 10 * 60e3, shoutWinnerMs: 3600e3,
 };
-
-/** Throw speed at a windup share k (0 a tap, 1 full). */
-export const throwSpeed = (k) => FIGHT.lob + (FIGHT.full - FIGHT.lob) * Math.max(0, Math.min(1, k));
-/** Gravity scale at a windup share k: a lob falls like any ball, a full throw nearly flat. */
-export const throwGravity = (k) => 1 + (FIGHT.gravity - 1) * Math.max(0, Math.min(1, k)) ** 2;
 
 const inRing = (p, x, z) => {
   let inside = false;

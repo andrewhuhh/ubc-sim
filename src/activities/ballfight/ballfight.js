@@ -7,21 +7,23 @@ import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
-import { FIGHT, ZONES, zoneAt, throwSpeed, throwGravity } from './fightdata.js';
+import { FIGHT, ZONES, RANGE, zoneAt } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
 import { FightHud } from './fighthud.js';
 
 // The seasonal ball fight, client side. Walk into a zone (fightdata.js) and the prompt offers the fight; P joins or
-// leaves (the region, server/fight.js, decides). In a fight: hold left mouse to wind up a throw over FIGHT.windup on the
-// charge ring (a tap lobs, full power flies nearly flat), right mouse swings at arm's length. Five charges reload on
-// their own; three pips of health come back after a lull. A knockout shows the knock screen and the killcam
-// (combat/killcam.js), then respawns at the zone point the region picked. Fighters wear a seasonal rim and show
-// their pips over their heads to anyone near the zone; everyone else sees the balls fly past and is never hit.
+// leaves (the region, server/fight.js, decides). A fight is always seen in first person (the camera rig forces it
+// while `active`, so the player's own view comes back on leaving). Left click throws at once, a fast nearly flat ball
+// with a streak in the season's colour, at most one every FIGHT.cadence s; right click swings at arm's length. Five
+// charges reload on their own; three pips of health come back after a lull. A hit never pushes you: movement stays
+// fluid. A knockout shows the first-person knock screen (knockcam.js), then respawns at the zone point the region
+// picked. Fighters wear a seasonal rim and show their pips over their heads to anyone near the zone; everyone else sees
+// the balls fly past and is never hit.
 
-/** Ball size (times the Balls base radius), metres per second a hit pushes the target, and the neutral instance colour (the skin shader colours the ball). */
-const STAGGER = 2.5, WHITE = '#ffffff';
-const BALL = 1.8, AIM = 120, HAND = new THREE.Vector3(0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
+/** The neutral instance colour (the skin shader colours the ball). */
+const WHITE = '#ffffff';
+const BALL = 1.8, AIM = RANGE, HAND = new THREE.Vector3(0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new Set(['ride', 'sit', 'drive', 'study']);
 const vec = (p) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -42,7 +44,7 @@ export class BallFight {
     this.time = 0;
     this.selfId = 'local';
     this.net = null;
-    this.killcam = null;
+    this.knockcam = null;
     this.stowed = false;
     this.balls = new Balls(ctx.scene, (m) => skinMaterial(paintMaterial(m)));
     this.fx = new FightFx(ctx.scene);
@@ -59,15 +61,12 @@ export class BallFight {
     this.lock = 0;
     this.outAt = 0;
     this.inside = 0;
-    this.winding = false;
-    this.wind = 0;
+    this.thrownAt = -1e9;
     this.swingAt = -1e9;
     this.shots = 0;
     this.asked = 0;
     this.fighters = new Map();
     this.rimmed = new Set();
-    this.hostiles = [];
-    this.hold = 0;
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
     this.bindInput();
@@ -127,19 +126,17 @@ export class BallFight {
   bindInput() {
     if (!BALLFIGHT_OPEN) return;
     const canvas = this.ctx.canvas;
-    const live = () => !this.stowed && this.ctx.state() === 'play' && !this.killcam?.active;
+    const live = () => !this.stowed && this.ctx.state() === 'play' && !this.knockcam?.active;
     addEventListener('keydown', (e) => {
       if (isTyping(e) || e.repeat || !live()) return;
       if (K.is(e, 'fight')) this.toggle();
     });
     canvas.addEventListener('mousedown', (e) => {
       if (this.zone < 0 || !live()) return;
-      if (e.button === 0) this.press();
+      if (e.button === 0) this.throw();
       if (e.button === 2) this.swing();
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.release(); });
     canvas.addEventListener('contextmenu', (e) => { if (this.zone >= 0) e.preventDefault(); });
-    addEventListener('blur', () => { this.winding = false; });
   }
 
   /** P: joins the fight of the zone you stand in, or leaves (refused inside the exit lock). */
@@ -184,26 +181,11 @@ export class BallFight {
 
   exit(why) {
     this.zone = -1;
-    this.winding = false;
     this.el.cross.hidden = true;
     this.hud.show(false);
     this.el.out.hidden = true;
     this.ctx.avatar.rim(this.skin.rim, 0);
     if (why === 'out') this.ctx.toast('Out of the fight', 1800);
-  }
-
-  press() {
-    if (this.down || this.zone < 0) return;
-    this.winding = true;
-    this.wind = 0;
-  }
-
-  release() {
-    if (!this.winding) return;
-    const k = Math.min(1, this.wind / FIGHT.windup);
-    this.winding = false;
-    this.ring.flash(k >= 1);
-    this.throw(k);
   }
 
   /** A charge ready now, or -1. */
@@ -219,8 +201,9 @@ export class BallFight {
     return out;
   }
 
-  /** Throws at windup share k toward what the camera looks at, compensating the drop, from one ready charge. */
-  throw(k) {
+  /** Left click: throws one ready charge at once toward what the crosshair is over, compensating the small drop. */
+  throw() {
+    if (this.down || this.zone < 0 || this.time - this.thrownAt < FIGHT.cadence) return;
     const i = this.ready();
     if (i < 0) {
       this.hud.empty();
@@ -228,27 +211,26 @@ export class BallFight {
     }
     const { camera, player: P } = this.ctx;
     this.charges[i] = this.time + FIGHT.reload;
+    this.thrownAt = this.time;
     this.shield = 0;
     this.lock = this.time + FIGHT.exitLock;
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const chest = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z);
     const eye = camera.position.clone().addScaledVector(dir, Math.max(0, chest.clone().sub(camera.position).dot(dir)));
     const hit = this.aimed(eye, eye.clone().addScaledVector(dir, AIM));
-    const aim = hit ? hit.point : eye.clone().addScaledVector(dir, AIM * (0.25 + 0.75 * k));
+    const aim = hit ? hit.point : eye.clone().addScaledVector(dir, AIM);
     const from = this.hand();
-    const speed = throwSpeed(k), g = throwGravity(k);
+    const speed = FIGHT.speed, g = FIGHT.gravity;
     const base = aim.clone().sub(from);
     const dist = base.length();
     base.divideScalar(dist || 1);
     const vel = base.multiplyScalar(speed);
     vel.y += 0.5 * GRAVITY * g * (dist / speed);
     const id = this.selfId + ':' + ++this.shots;
-    this.balls.spawn({ id, shot: id, shooter: this.selfId, local: true, pos: from.clone(), vel, color: WHITE, g, drag: 0, size: BALL });
-    const msg = { id, o: arr(from), dir: arr(vel.clone().normalize()), k: +k.toFixed(2) };
-    this.net?.send('shot', msg);
-    this.killcam?.shot(this.selfId, id, msg.o, arr(vel), null, this.skin.ball, g);
+    this.balls.spawn({ id, shot: id, shooter: this.selfId, local: true, pos: from.clone(), vel, color: WHITE, tint: this.skin.ball, g, drag: 0, size: BALL, life: FIGHT.life });
+    this.net?.send('shot', { id, o: arr(from), dir: arr(vel.clone().normalize()) });
     this.ctx.avatar.shoot();
-    this.whoosh(from, k);
+    this.whoosh(from, 1);
   }
 
   /** Right mouse: a bonk with the ball in hand at the first fighter within FIGHT.reach in front. */
@@ -311,14 +293,10 @@ export class BallFight {
       if (!d || d.from === this.selfId || !vouched(d)) return;
       if (d.swing) return this.players?.avatarOf?.(d.from)?.shoot();
       if (!finite(d.o) || !finite(d.dir)) return;
-      const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 0;
-      const vel = vec(d.dir).normalize().multiplyScalar(throwSpeed(k)), g = throwGravity(k);
-      const color = WHITE;
-      this.killcam?.shot(d.from, d.id, d.o, arr(vel), null, color, g);
+      const vel = vec(d.dir).normalize().multiplyScalar(FIGHT.speed);
       this.players?.avatarOf?.(d.from)?.shoot();
-      if (this.killcam?.active) return;
-      this.balls.spawn({ id: d.id, shot: d.id, shooter: d.from, pos: vec(d.o), vel, color, g, drag: 0, size: BALL });
-      this.whoosh(vec(d.o), k * 0.7);
+      this.balls.spawn({ id: d.id, shot: d.id, shooter: d.from, pos: vec(d.o), vel, color: WHITE, tint: this.skin.ball, g: FIGHT.gravity, drag: 0, size: BALL, life: FIGHT.life });
+      this.whoosh(vec(d.o), 0.7);
     });
     net.on('hit', (d) => {
       if (!d || !vouched(d) || typeof d.target !== 'string') return;
@@ -334,7 +312,7 @@ export class BallFight {
       }
       const pips = Number.isFinite(d.pips) ? d.pips : null;
       if (self) {
-        if (pips != null) this.hurt(pips, finite(d.dir) ? vec(d.dir) : null);
+        if (pips != null) this.hurt(pips);
         return;
       }
       const f = this.fighters.get(d.target);
@@ -391,14 +369,9 @@ export class BallFight {
     return ((since - FIGHT.regenAfter) % FIGHT.regenEvery) / FIGHT.regenEvery;
   }
 
-  /** Hit: the region's pip count, a flash on the lost pip, the season's tint at the screen edge and a stagger along \`dir\`. */
-  hurt(pips, dir = null) {
+  /** Hit: the region's pip count, a flash on the lost pip and the season's tint at the screen edge; no push, so movement stays fluid. */
+  hurt(pips) {
     if (this.down) return;
-    if (dir) {
-      const P = this.ctx.player, h = Math.hypot(dir.x, dir.z) || 1;
-      P.vel.x += (dir.x / h) * STAGGER;
-      P.vel.z += (dir.z / h) * STAGGER;
-    }
     this.base = this.pips = pips;
     this.hitAt = this.time;
     this.lock = this.time + FIGHT.exitLock;
@@ -411,13 +384,12 @@ export class BallFight {
     this.sfx.hit(this.skin.id, 1, 0);
   }
 
-  /** Knocked out: the body flops, the knock screen and the killcam run, then comeBack() respawns at `at`. */
+  /** Knocked out: the body flops and the knock screen runs, then comeBack() respawns at `at`. */
   knockOut(by, at) {
     this.down = true;
-    this.winding = false;
     this.spawnAt = at;
     this.ctx.avatar.flop(null);
-    if (!this.killcam?.knock(by, null)) this.comeBack();
+    if (!this.knockcam?.knock(by)) this.comeBack();
   }
 
   comeBack() {
@@ -529,21 +501,13 @@ export class BallFight {
       else if (!out) this.outAt = 0;
       if (!this.relay) this.pips = this.regen(this);
       else this.pips = this.regen({ base: this.base, hitAt: this.hitAt });
-      if (this.winding) {
-        if (this.down || this.ctx.state() !== 'play') this.winding = false;
-        else {
-          this.wind += dt;
-          this.ring.show(Math.min(1, this.wind / FIGHT.windup), null);
-        }
-      }
-      this.hold = this.ready() >= 0 && !this.down ? 1 : 0;
       this.ctx.avatar.rim(this.skin.rim, this.shield > this.time ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
       this.updateHud();
     }
     this.ring.update(dt);
     this.hud.update(dt);
     this.updatePeers();
-    if (!this.killcam?.active) this.balls.draw(alpha);
+    this.balls.draw(alpha);
     this.splats.update(0.35 + 0.65 * light);
     void cam;
   }
@@ -551,7 +515,7 @@ export class BallFight {
   updateHud() {
     const left = this.outAt ? Math.max(0, Math.ceil(FIGHT.outside - (this.time - this.outAt))) : 0;
     const shield = this.shield > this.time;
-    this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield, this.winding);
+    this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield, false);
     const key = left + '|' + shield;
     if (key === this.hudKey) return;
     this.hudKey = key;
@@ -604,8 +568,8 @@ export class BallFight {
     this.rimmed = seen;
   }
 
-  /** One fixed physics step for the balls in flight; the killcam replays its own. */
+  /** One fixed physics step for the balls in flight. */
   physics(dt) {
-    if (!this.killcam?.active) this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
+    this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
   }
 }

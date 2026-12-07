@@ -1,6 +1,6 @@
 // The ball fight's sounds by skin, on the game's sound graph (audio/audio.js grain and thump): a balloon bursts with a
 // slap and a spill of water, a leaf ball crackles, a snowball lands with a soft crunch, a petal puff with a breathy pop.
-// The throw is a short whoosh whose pitch rises with the windup. The skin passed in switches at the middle of the season blend.
+// The throw is a short whoosh. The skin passed in switches at the middle of the season blend.
 const ok = (s) => s?.ctx && s.ctx.state === 'running' && s.white && s.sfx && (s.live ? s.live() : true);
 
 export class FightSfx {

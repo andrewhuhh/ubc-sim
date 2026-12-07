@@ -118,7 +118,7 @@ import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
-import { Killcam } from './combat/killcam.js';
+import { KnockCam } from './activities/ballfight/knockcam.js';
 import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
@@ -214,7 +214,7 @@ import { Study } from './activities/study/study.js';
 bootMark('code');
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: BASE_FOV, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: BASE_FOV, aim: 'hold', volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || BASE_FOV));
 if (!settings.fov90) {
@@ -388,7 +388,7 @@ const SPAWNS = places.resolve(SPAWN_POINTS);
 const { waterAt, inWater, openGround } = groundQueries(data, physics);
 const spawnPoint = (list = SPAWNS) => pickSpawn(list, { x: busStops.hub.x, z: busStops.hub.z, label: busStops.hub.name }, physics, openGround);
 const feedback = new Feedback({
-  can: () => state === 'play' && phone.screen !== 'onboard' && !killcam.active,
+  can: () => state === 'play' && phone.screen !== 'onboard' && !knockcam.active,
   context: () => ({
     tier: resolvedTier(graphics),
     gpu: gpuName(renderer.getContext()),
@@ -422,7 +422,7 @@ const engaged = {
   paint: () => painter.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
+const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || knockcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
 let focusView = false;
 
 const busStops = new BusStops({
@@ -698,7 +698,7 @@ function start(onboarded = false) {
 }
 
 function openGuide(topic = tips.active) {
-  if (state !== 'play' || study.active || killcam.active || photo.active || mp.chat.isOpen) return;
+  if (state !== 'play' || study.active || knockcam.active || photo.active || mp.chat.isOpen) return;
   if (!held.open('phone')) return;
   if (busStops.open) busStops.close(true);
   tips.hide();
@@ -730,7 +730,7 @@ addEventListener('mouseup', (e) => {
   worldDown = null;
 });
 
-const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !busStops.open && !mp.chat.isOpen && !knockcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
   if (state !== 'play' || busStops.open || engaged.table() || held.active || document.pointerLockElement) return;
@@ -797,7 +797,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || killcam.active) return;
+  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || knockcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss() || tips.dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -834,6 +834,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
+    else if (fight.active) toast('First person in fights', 1200);
     else {
       setOption('view', nextView(VIEWS, cam.view, TOUCH));
     }
@@ -1024,7 +1025,7 @@ function step(dt) {
     return;
   }
   if (fishing.equipped && P.driving && !P.driving.idx && state === 'play' && !engaged.held() && (K.held(keys, 'forward') || K.held(keys, 'back') || Math.abs(touch?.move.y || 0) > 0.3)) fishing.toggle(false);
-  const playing = state === 'play' && !engaged.held() && !fishing.busy && !busStops.open && !killcam.active && !drone.on;
+  const playing = state === 'play' && !engaged.held() && !fishing.busy && !busStops.open && !knockcam.active && !drone.on;
   const steering = playing && !(P.driving && fishing.equipped);
   if (drone.on) jumpPressed = crouchPressed = false;
   const k = keys;
@@ -1102,7 +1103,7 @@ function step(dt) {
     }
     else trav.groundStep(dt, tx, tz, P.climbing ? 14 : steep ? 2 : feel.grip, P.climbing || steep ? null : trav.gait.walk * slope * feel.walk * push, P.sprinting);
     const face = parcels?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
-    if ((clubGear.active || fight.winding || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
+    if ((clubGear.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
     else if (face != null) P.heading = lerpAngle(P.heading, face, 1 - Math.exp(-10 * dt));
   }
@@ -1302,17 +1303,17 @@ handbook = new Notebook({ player: P, bike, sound, close: () => held.close(), nam
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
 Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
-const killcam = new Killcam({
-  scene, cam, player: P, avatar, fight, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
+const knockcam = new KnockCam({
+  cam, player: P, physics, net, settings,
   allowed: () => state === 'play' && !P.driving && !clubs.busy && !engaged.table() && !clubGear.loan,
   done: () => fight.comeBack(),
 });
-fight.killcam = killcam;
+fight.knockcam = knockcam;
 held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
   release: (obj) => { tips.hide(); if (!obj.free) keys.clear(); unlockPointer(); },
-  blocked: (obj) => (engaged.table() && !obj.free) || study.active || killcam.active || (state !== 'play' && !obj.anyState),
+  blocked: (obj) => (engaged.table() && !obj.free) || study.active || knockcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { clubGear.stowed = fight.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
@@ -1392,7 +1393,7 @@ whoAsk(remoteLook, { playing: () => state === 'play', free: () => atEase() && !n
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
-  busy: () => state !== 'play' || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || busStops.open || mp.chat.isOpen || knockcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z }),
   site: () => handbook.near(),
 });
@@ -1509,7 +1510,7 @@ phone.addApp({
   up: () => loadedGuide?.guideUp(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, knockcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
@@ -1715,7 +1716,6 @@ function syncMenu() {
   $('opt-announce').checked = settings.announce;
   $('opt-feed').checked = settings.feed;
   $('opt-aim').value = settings.aim;
-  $('opt-killcam').checked = settings.killcam;
   $('opt-speedfx').value = settings.speedFx;
   $('opt-shake').checked = settings.shake;
   $('opt-shake-amt').value = settings.shakeAmt;
@@ -1745,9 +1745,7 @@ $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.check
 $('opt-unfiltered').addEventListener('change', (e) => setOption('unfiltered', e.target.checked));
 $('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
 $('opt-feed').addEventListener('change', (e) => setOption('feed', e.target.checked));
-$('opt-killcam').closest('label').hidden = !BALLFIGHT_OPEN;
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
-$('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
 $('opt-shake').addEventListener('change', (e) => setOption('shake', e.target.checked));
 $('opt-shake-amt').addEventListener('input', (e) => setOption('shakeAmt', Number(e.target.value)));
@@ -1978,13 +1976,13 @@ function frame(now) {
   if (n && avatar.queued === posed) avatar.queued = avatar.last = null;
   if (avatar.queued) avatar.draw(dt, alpha);
   prof.lap('step');
-  killcam.update(dt);
-  prof.lap('killcam');
+  knockcam.update(dt);
+  prof.lap('knockcam');
   held.update(dt);
   study.update(dt);
   prof.lap('held');
   speedFx.update(dt, P.pos, {
-    on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
+    on: state === 'play' && !knockcam.active && !photo.active && !held.focus && !clubs.focus,
     level: settings.speedFx,
   });
   const ride = P.driving && cars.get(P.driving.it);
@@ -2001,9 +1999,9 @@ function frame(now) {
   trav.update(dt, camera);
   if (state === 'play') wardrobe.update(trav.bests);
   prof.lap('traverse');
-  const veil = focusView && !killcam.active;
+  const veil = focusView && !knockcam.active;
   veilPaint(dt, veil);
-  mp.players.veil = veil || (clubs.playing && !killcam.active);
+  mp.players.veil = veil || (clubs.playing && !knockcam.active);
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack(), flashlight.shining(P));
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
@@ -2148,7 +2146,7 @@ function frame(now) {
 }
 
 
-guardUpdates({ killcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+guardUpdates({ knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
 const loop = keepAlive(frame);
 requestAnimationFrame(loop);
 

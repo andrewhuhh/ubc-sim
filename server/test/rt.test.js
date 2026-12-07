@@ -5,6 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { ZONES } from '../../src/activities/ballfight/fightzones.js';
+import { FIGHT } from '../../src/activities/ballfight/fightdata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
@@ -491,7 +492,13 @@ describe('realtime regions', () => {
       p.send(0, ['e', 'bf', { on }]);
       return until(() => ev(p, 'bf').filter((d) => !d.from && !d.list)[n]);
     };
-    const throwAt = (p, id, k = 1) => p.send(0, ['e', 'shot', { id, o: [NEST.x, 1.5, NEST.z], dir: [1, 0, 0], k }]);
+    const throwAt = (p, id) => p.send(0, ['e', 'shot', { id, o: [NEST.x, 1.5, NEST.z], dir: [1, 0, 0] }]);
+    const volley = async (p, n) => {
+      for (let i = 1; i <= n; i++) {
+        throwAt(p, 'ann:' + i);
+        await wait(FIGHT.cadence * 1000 + 20);
+      }
+    };
     const hit = (p, target, shot) => p.send(0, ['e', 'hit', { target, shot, point: [NEST.x + 30, 1.2, NEST.z], dir: [1, 0, 0] }]);
 
     it('relays nothing while fights are switched off', async () => {
@@ -519,14 +526,14 @@ describe('realtime regions', () => {
       expect(await until(() => ev(b, 'bf').find((d) => d.from === 'id-Ann'))).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST) });
       throwAt(a, 'ann:1');
       await until(() => ev(b, 'shot').length);
-      expect(ev(b, 'shot')[0]).toMatchObject({ id: 'ann:1', from: 'id-Ann', k: 1, dir: [1, 0, 0], v: 1 });
+      expect(ev(b, 'shot')[0]).toMatchObject({ id: 'ann:1', from: 'id-Ann', dir: [1, 0, 0], v: 1 });
       await wait(400);
       hit(a, 'id-Bo', 'ann:1');
       await wait(200);
       expect(ev(b, 'hit')).toEqual([]);
       expect(ev(a, 'hit')).toEqual([]);
 
-      b.send(0, ['e', 'shot', { id: 'bo:1', o: [0, 1, 0], dir: [1, 0, 0], k: 1 }]);
+      b.send(0, ['e', 'shot', { id: 'bo:1', o: [0, 1, 0], dir: [1, 0, 0] }]);
       await wait(200);
       expect(ev(a, 'shot')).toEqual([]);
       const late = await player(room, NEST.x - 20, NEST.z, 'Late');
@@ -538,9 +545,8 @@ describe('realtime regions', () => {
       const { a, b } = await pair();
       await join(a);
       await join(b);
-      for (let i = 1; i <= 6; i++) throwAt(a, 'ann:' + i);
+      await volley(a, 6);
       await until(() => ev(b, 'shot').length >= 5);
-      await wait(400);
       expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:4', 'ann:5']);
       hit(a, 'id-Bo', 'ann:1');
       hit(a, 'id-Bo', 'ann:1');
@@ -559,7 +565,10 @@ describe('realtime regions', () => {
 
       b.send(0, ['e', 'spawn', {}]);
       expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: 3000, v: 1 });
-      hit(a, 'id-Bo', 'ann:4');
+      await wait(FIGHT.reload * 1000);
+      throwAt(a, 'ann:7');
+      await until(() => ev(b, 'shot').length >= 6);
+      hit(a, 'id-Bo', 'ann:7');
       await wait(200);
       expect(ev(b, 'hit').length).toBe(3);
       const econ = (await b.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
@@ -573,9 +582,8 @@ describe('realtime regions', () => {
       await join(a);
       await join(b);
       const tagged = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => [m[0], m[1][2]]);
-      for (let i = 1; i <= 3; i++) throwAt(a, 'ann:' + i);
+      await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
-      await wait(400);
       hit(a, 'id-Bo', 'ann:1');
       expect(await until(() => tagged(a, 'hit')[0])).toMatchObject([0, { from: 'id-Ann', target: 'id-Bo', pips: 2, v: 1 }]);
       expect(await until(() => tagged(b, 'hit')[0])).toMatchObject([a.tid, { from: 'id-Ann', target: 'id-Bo', pips: 2 }]);
@@ -592,9 +600,8 @@ describe('realtime regions', () => {
       const { room, a, b } = await pair();
       await join(a);
       await join(b);
-      for (let i = 1; i <= 3; i++) throwAt(a, 'ann:' + i);
+      await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
-      await wait(400);
       for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
       const ko = (p) => feed(p).flat().filter((it) => it.k === 'ko');
       expect(await until(() => ko(b)[0])).toMatchObject({ k: 'ko', name: 'Ann', who: 'Bo', z: ZONES.indexOf(NEST) });
