@@ -12,9 +12,6 @@ import { mezzanine } from './bookstore/mezz.js';
 // arcade. Laid out from OMB's 2012 development permit set and as-built plans (landmarks/bookstoredata.js; sources per
 // space in the Mapper drive, handoffs/UBCS-327/bookstore).
 
-/** Where the Bookstore's venue plays: the lobby on the entrance level, in the room's local frame. */
-export const BOOKSTORE_VENUE = { level: MAIN, area: P.lobby.slice() };
-
 override({ id: K.id }, (room, entry) => {
   room.levels = LEVELS.slice();
   room.names = ['Lower Level', 'Main Level', 'Mezzanine'];

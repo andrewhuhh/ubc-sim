@@ -132,8 +132,29 @@ export const CHOIR = {
   coach: { name: 'Grace', role: 'Choir director', lines: ['Take the podium. Down, left, right, up, and they follow your hands.', 'A fermata holds. Give the downbeat and wait.', 'The pick-up is a quick extra lift on the and of four.', 'This hall was built for voices. Listen to that ring.'] },
 };
 
+/**
+ * The UBC Bookstore's apparel lobby (building 5465, places/bookstore/main.js): pick a piece off its display and pay for it
+ * at the cash desk, then wear it or take it off at the display. Prices are in economy/prices.js MERCH; `wear` is the look
+ * a piece puts on and `off` the one taking it off restores.
+ */
+export const BOOKSTORE = {
+  id: 'bookstore', kind: 'merch', name: 'UBC Bookstore', place: { id: 5465 }, where: 'UBC Bookstore, main level',
+  items: [
+    { id: 'cap', name: 'Thunderbirds cap', wear: { hat: 'cap' }, off: { hat: 'none' } },
+    { id: 'toque', name: 'UBC toque', wear: { hat: 'toque' }, off: { hat: 'none' } },
+    { id: 'scarf', name: 'Blue and gold scarf', wear: { scarf: 'ubc' }, off: { scarf: 'none' } },
+    { id: 'hoodie', name: 'UBC crest hoodie', wear: { top: 'hoodie', topColor: '#002145', crest: 'ubc' }, off: { crest: 'none' } },
+  ],
+  staff: { name: 'Hiro', role: 'Bookstore staff', lines: ['Grab something off a display and bring it here.', 'The crest hoodie is our best seller, especially in first year.', 'Textbooks are downstairs, past the wide stair.', 'Short on your card? Blue Chip and DaBao are hiring.'] },
+  shoppers: {
+    apparel: ['Clara', 'Shopping', ['I need a cap for the Homecoming game.', 'Blue and gold everything. Go Birds!']],
+    books: ['Priya', 'Browsing', ['I came in for a pen and I\'m leaving with three novels.']],
+    textbooks: ['Ravi', 'Looking for a textbook', ['This MATH 100 textbook costs how much?!', 'I should have bought it used.']],
+  },
+};
+
 /** Every venue, built by kind (activities/venues/venues.js). */
-export const VENUES = [BLUECHIP, DABAO, DANCE, SPIN, CHOIR];
+export const VENUES = [BLUECHIP, DABAO, DANCE, SPIN, CHOIR, BOOKSTORE];
 
 /** Where the venues show in the place index (world/places.js), in world metres. */
 export const VENUE_PLACES = [
@@ -142,4 +163,5 @@ export const VENUE_PLACES = [
   { name: DABAO.name + ' · counter shift, IKB level 2', x: -588.2, z: -741.7, kind: 'shop' },
   { name: SPIN.name + ' · spin class, Life Building', x: -383.3, z: -791.5, kind: 'club' },
   { name: CHOIR.name + ' · rehearsal, Chan Centre', x: -766.5, z: -1022.3, kind: 'club' },
+  { name: BOOKSTORE.name + ' · UBC apparel', x: -436.9, z: -514.4, kind: 'shop' },
 ];

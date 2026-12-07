@@ -89,6 +89,9 @@ for (const V of VENUES.filter((v) => v.kind === 'shift')) {
 for (const id of Object.keys(MENU)) if (!VENUES.some((v) => v.id === id && v.kind === 'shift')) bad.push('MENU.' + id + ' matches no counter shift');
 if (!(Number.isInteger(WAGE) && WAGE > 0)) bad.push('WAGE is not a positive whole number of cents');
 for (const [id, c] of Object.entries(MERCH)) if (!(Number.isInteger(c) && c > 0)) bad.push('merch ' + id + ' has no price');
+const merch = VENUES.filter((v) => v.kind === 'merch').flatMap((v) => v.items.map((it) => it.id));
+for (const id of merch) if (!Object.hasOwn(MERCH, id)) bad.push('merch item ' + id + ' has no price in MERCH');
+for (const id of Object.keys(MERCH)) if (!merch.includes(id)) bad.push('MERCH.' + id + ' matches no merch venue item');
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);
