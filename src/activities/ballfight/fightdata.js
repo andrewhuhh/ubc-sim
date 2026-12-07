@@ -1,7 +1,8 @@
 // The seasonal ball fight as plain data: the rules, the zones (baked into fightzones.js by tools/fight-zones.mjs) and
 // the seasonal skins. The client (activities/ballfight/) and the Region Durable Object (server/region.js, which keeps
-// the score) both read it. Pure: imports only the baked zones.
+// the score) both read it. Pure: imports only the baked zones and the game clock.
 import { ZONES, EXCLUDE } from './fightzones.js';
+import { gameAt, SEASON_DAYS } from '../../core/gametime.js';
 
 export { ZONES, EXCLUDE };
 
@@ -13,8 +14,9 @@ export { ZONES, EXCLUDE };
  * `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again
  * after `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is
  * refused for `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player
- * removed from a fight can't rejoin for `rejoin` s. Peers' pips show within the zone's radius plus `labelReach` m, at
- * `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
+ * removed from a fight can't rejoin for `rejoin` s. With `interiorsInBounds` an interior inside the zone is part of it
+ * (joining, staying and fighting there); off, being in an interior counts as outside the zone. Peers' pips show within
+ * the zone's radius plus `labelReach` m, at `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
  */
 export const FIGHT = {
   pips: 3, regenAfter: 5, regenEvery: 1.5,
@@ -25,6 +27,7 @@ export const FIGHT = {
   exitLock: 5, outside: 4, rejoin: 5,
   labelReach: 20, labelIdle: 0.6,
   markLife: 5,
+  interiorsInBounds: true,
 };
 
 /**
@@ -118,3 +121,23 @@ export const skinAt = (y) => {
   const w = skinWeights(y);
   return SKINS[w.indexOf(Math.max(...w))];
 };
+
+/** The skin of the season at server time ms. */
+export const seasonSkin = (ms) => {
+  const g = gameAt(ms);
+  return skinAt((g.dayOfYear + g.hour / 24) / SEASON_DAYS);
+};
+
+/**
+ * Announce in Global (server/fight.js call, server/presence.js fightCall): before a round (waiting for a 2nd fighter or
+ * counting down) and with fewer than `full` fighters in the zone, a fighter may call others to it, once per `accountMs`
+ * per account and once per `zoneMs` per zone and room. The line is built on the server from the fighter's name, the
+ * zone and the season's ball.
+ */
+export const CALL = { accountMs: 5 * 60e3, zoneMs: 10 * 60e3, full: 8 };
+
+/** The announcement's parts: the name and the place are the two links in chat. */
+export const callParts = (name, place, ball) => ['Join ', name, ' at ', place, ' for a ' + ball + ' fight'];
+
+/** The announcement as one line. */
+export const callLine = (name, place, ball) => callParts(name, place, ball).join('');

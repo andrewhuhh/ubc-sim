@@ -14,6 +14,7 @@
 import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
 import { sillyLine } from '../src/net/silly.js';
 import { chatOffence } from './offences.js';
+import { verdictOf } from './chatlog.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 
 const KEY = 'parties';
@@ -304,16 +305,24 @@ export class Parties {
     if (m) this.remove(p, m.account, { t: 'note', why: 'kicked' });
   }
 
-  /** Party chat: the room chat's checks, sent to the other members' tabs and never stored. A replaced line (a slur or harassment) goes to the sender's tab too. */
+  /**
+   * Party chat: the room chat's checks, sent to the other members' tabs. A replaced line (a slur or harassment) goes to
+   * the sender's tab too. The line goes to the chat log (server/chatlog.js) as 'party:<id>' when sent, replaced, or
+   * dropped for a mute or a flood.
+   */
   say(c, p, text, now) {
     if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
-    if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return;
-    if (muted(c, now)) return this.note(c, 'muted');
-    const caught = chatOffence(this.host.env, c, c.account, 'party', text, p.members.filter((m) => m.account !== c.account).map((m) => m.name), now);
-    if (caught) {
-      this.host.ctx.waitUntil?.(caught);
-      text = c.silly = sillyLine(c.silly);
+    const log = (verdict, sent = null) => this.host.chatLog?.add(c, 'party:' + p.id, text, verdict, sent, now);
+    if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return log('dropped:flood');
+    if (muted(c, now)) {
+      log('dropped:muted');
+      return this.note(c, 'muted');
     }
+    const caught = chatOffence(this.host.env, c, c.account, 'party', text, p.members.filter((m) => m.account !== c.account).map((m) => m.name), now);
+    const said = caught ? (c.silly = sillyLine(c.silly)) : text;
+    if (caught) this.host.ctx.waitUntil?.(caught);
+    log(verdictOf(text, caught), caught ? said : null);
+    text = said;
     const out = { t: 'say', from: [c.code, c.name], text };
     for (const m of p.members) this.tell(m.account, out, caught ? null : c);
   }

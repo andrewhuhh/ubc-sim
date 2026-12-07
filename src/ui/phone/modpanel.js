@@ -1,5 +1,5 @@
 // The Mod app, on the home screen only for staff (account.role): the report queue (open chat reports grouped by player,
-// with the reasons given, the reporters' notes, their lines and the moderation buttons the role allows, then Resolve or Dismiss), active bans, mutes and
+// with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and the moderation buttons the role allows, then Resolve or Dismiss), active bans, mutes and
 // timeouts with Lift, recent autoban actions with Reverse and Confirm, and the audit log. Each tab shows only for a
 // role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js).
 import { STAFF, REPORT, staffCan } from '../../net/protocol.js';
@@ -17,6 +17,9 @@ const TABS = [['reports', 'Reports', 'reports'], ['active', 'Active', 'active'],
 const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.' };
 const KIND = { mute: 'Mute', ban: 'Ban', timeout: 'Timeout' };
 const AUTO = { warn: 'Warning', mute: 'Mute', ban: 'Ban', review: 'Review' };
+const VERDICT = { 'replaced:slur': 'slur, shown as', 'replaced:harass': 'harassment, shown as', 'dropped:muted': 'muted, not sent', 'dropped:flood': 'flood, not sent' };
+const logged = (l) => '<li>' + (l.room === 'global' ? '<span class="mp-code">Global</span> ' : l.room?.startsWith('party:') ? '<span class="mp-code">Party</span> ' : '') + esc(l.text) +
+  (VERDICT[l.verdict] ? ' <small class="mp-code">' + VERDICT[l.verdict] + (l.sent ? ' "' + esc(l.sent) + '"' : '') + '</small>' : '') + '</li>';
 
 /** "5m ago", "3h ago", "2d ago". */
 export function ago(t, now = Date.now()) {
@@ -55,7 +58,8 @@ export function modPanelApp({ toast }) {
     (p.banned ? ' · banned, ' + left(p.banned) : '') + (p.muted ? ' · muted, ' + left(p.muted) : '') + '</small>' +
     (p.reasons?.length ? '<small class="mp-why">' + p.reasons.map(([r, n]) => esc(REPORT.reasons[r] || r) + (n > 1 ? ' ×' + n : '')).join(', ') + '</small>' : '') +
     (p.notes?.length ? '<ul class="mp-lines mp-notes">' + p.notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
-    (p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
+    (p.log?.length ? '<ul class="mp-lines">' + p.log.map(logged).join('') + '</ul>'
+      : p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
     '<div class="mp-acts">' + (mod.can(p.code) ? mod.buttons(p.code, btn) : '') +
     (staffCan(account.role, 'resolve') ? btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') : '') + '</div></li>';
 
