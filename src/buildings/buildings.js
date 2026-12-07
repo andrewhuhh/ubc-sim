@@ -1055,7 +1055,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     mesh.frustumCulled = false;
     mesh.name = 'near:' + key;
     group.add(mesh);
-    return new NearPool(key, mesh, spec, NEAR_CAP[key] ?? 0);
+    return new NearPool(key, mesh, spec, NEAR_CAP[key] ?? 0, renderer.getContext?.() || null);
   });
 
   const startCell = (recs) => {
