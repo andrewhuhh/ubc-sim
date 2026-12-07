@@ -100,7 +100,6 @@ export class TouchControls {
     }
     this.buildGuide();
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
-    $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
   }
 
   buildGuide() {

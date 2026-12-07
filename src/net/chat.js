@@ -2,13 +2,17 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
+import { chatTab, stepScope } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
-const LINES = 40;
+const LINES = 120;
+const SCOPES = CHAT.scopes;
+const LABEL = { local: 'Local', party: 'Party', global: 'Global' };
+const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global: 'Everyone online' };
 const FADE = 8000;
 const BURST = CHAT.burst;
 const RATE = CHAT.rate;
@@ -20,7 +24,11 @@ const LIMITS = {
   slow: (l) => 'Slow mode: wait ' + Math.max(1, Math.ceil((l.wait || FRESH.slow) / 1000)) + ' s',
   long: () => 'New players: ' + FRESH.max + ' characters max',
   link: () => 'Links unlock soon',
+  party: () => 'Not in a party',
+  global: (l) => (l.wait ? 'Global: wait ' + Math.max(1, Math.ceil(l.wait / 1000)) + ' s' : 'Global opens after your first few minutes'),
 };
+/** The new-player limits, which bring up the tip that explains them. */
+const FRESH_WHY = new Set(['slow', 'long', 'link']);
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,6 +51,18 @@ function take(b) {
   if (b.n < 1) return false;
   b.n -= 1;
   return true;
+}
+
+/** Refills a { left, at } bucket of `burst` gaining one per `ms` and answers whether it holds a whole token. */
+function peek(b, burst, ms) {
+  const now = performance.now();
+  b.left = Math.min(burst, b.left + (now - b.at) / ms);
+  b.at = now;
+  return b.left >= 1;
+}
+
+function spend(b, burst, ms) {
+  if (peek(b, burst, ms)) b.left -= 1;
 }
 
 function hue(id) {
@@ -71,8 +91,11 @@ export function staffBadge(role) {
 export class Chat {
   constructor({ net, players, safety, enabled, name, onClose, tips }) {
     this.tips = tips;
-    this.said = [];
+    this.recent = [];
     this.saidAt = -Infinity;
+    this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'local';
+    this.unread = { local: 0, party: 0, global: 0 };
+    this.globalBucket = { left: CHAT.global.burst, at: performance.now() };
     this.net = net;
     this.safety = safety;
     this.players = players;
@@ -85,10 +108,17 @@ export class Chat {
     this.isOpen = false;
     this.mine = bucket(BURST, RATE);
     this.peers = new Map();
+    this.buildTabs();
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.isComposing || this.keys?.(e)) return;
-      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
+      if (e.isComposing) return;
+      const tab = chatTab(e, { value: this.input.value, completing: !!this.completing?.() });
+      if (tab && tab !== 'complete') {
+        e.preventDefault();
+        this.setScope(stepScope(SCOPES, this.scope, tab, this.inParty()));
+      } else if (this.keys?.(e)) {
+        return;
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
         e.preventDefault();
         this.submit();
       } else if (e.code === 'Escape') {
@@ -121,6 +151,71 @@ export class Chat {
     this.setEnabled(enabled);
   }
 
+  /**
+   * The channel tabs between the log and the input (shown while chat is open) and the unread chips under the log
+   * (while it is closed). A press on a tab keeps the input focused, so chat stays open.
+   */
+  buildTabs() {
+    this.tabs = document.createElement('div');
+    this.tabs.id = 'chat-tabs';
+    this.tabs.setAttribute('role', 'tablist');
+    this.tabs.innerHTML = SCOPES.map((sc) => '<button type="button" role="tab" class="chat-tab" data-scope="' + sc + '">' + LABEL[sc] + '<span class="chat-n" hidden></span></button>').join('')
+      + (TOUCH ? '' : '<kbd class="ui-key xs">Tab</kbd>');
+    this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
+    this.tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('.chat-tab');
+      if (b) this.setScope(b.dataset.scope);
+    });
+    this.noParty = document.createElement('div');
+    this.noParty.id = 'chat-noparty';
+    this.noParty.innerHTML = '<span>Not in a party</span><button type="button" class="ui-btn sm">Party app</button>';
+    this.noParty.addEventListener('pointerdown', (e) => e.preventDefault());
+    this.noParty.querySelector('button').addEventListener('click', () => {
+      this.close();
+      this.party?.open();
+    });
+    this.chips = document.createElement('p');
+    this.chips.id = 'chat-unread';
+    this.log.after(this.chips, this.tabs, this.noParty);
+    this.drawTabs();
+  }
+
+  /** Whether the Party channel can be picked: you are in a party (PartyHud sets this.party). */
+  inParty() {
+    return !!this.party?.has();
+  }
+
+  drawTabs() {
+    if (!this.tabs) return;
+    const party = this.inParty(), blocked = this.scope === 'party' && !party;
+    this.root.dataset.scope = this.scope;
+    for (const b of this.tabs.children) {
+      const sc = b.dataset.scope;
+      if (!sc) continue;
+      b.setAttribute('aria-selected', String(sc === this.scope));
+      b.classList.toggle('off', sc === 'party' && !party);
+      const n = b.lastChild;
+      n.hidden = !this.unread[sc];
+      n.textContent = this.unread[sc] > 9 ? '9+' : String(this.unread[sc]);
+    }
+    this.noParty.hidden = !blocked;
+    this.root.classList.toggle('noparty', blocked);
+    this.input.placeholder = HINT[this.scope];
+    const waiting = SCOPES.filter((sc) => sc !== this.scope && this.unread[sc]);
+    this.chips.innerHTML = waiting.map((sc) => '<span data-scope="' + sc + '">' + LABEL[sc] + ' ' + (this.unread[sc] > 9 ? '9+' : this.unread[sc]) + '</span>').join('');
+    this.chips.hidden = !waiting.length;
+  }
+
+  /** Picks the channel you talk in and read; kept between sessions. Party can be picked out of a party, showing why it can't send. */
+  setScope(scope) {
+    if (!SCOPES.includes(scope)) return;
+    this.scope = scope;
+    this.unread[scope] = 0;
+    store.set('chatscope', scope);
+    this.drawTabs();
+    this.log.scrollTop = this.log.scrollHeight;
+  }
+
   /** The first-time hint under the log: the live chat keys, until chat first opens. */
   drawCue() {
     if (!this.cue) return;
@@ -148,8 +243,11 @@ export class Chat {
       store.set('chatcue', 1);
     }
     unlockPointer();
+    this.unread[this.scope] = 0;
+    this.drawTabs();
     this.input.focus();
     this.log.scrollTop = this.log.scrollHeight;
+    this.tips?.show('chatscopes');
     return true;
   }
 
@@ -187,28 +285,43 @@ export class Chat {
     const text = cleanText(this.input.value);
     if (!text) return this.close();
     if (text.startsWith('/')) return this.run(text);
+    if (this.scope === 'party' && !this.inParty()) return this.limited({ why: 'party' });
     if (!take(this.mine)) {
       this.system('Slow down a little, one message a second');
       return;
     }
-    const held = this.check(text);
-    if (held) return this.limited(held);
-    this.said = [...this.said.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
+    if (this.send(text, this.scope)) this.close();
+  }
+
+  /**
+   * Sends a line to a channel after the client's copy of the server's limits, showing it as yours at once, or when it
+   * may be replaced (a slur), when the server answers with the line everyone saw. Local lines also go over your head.
+   * Answers false when a limit held it back.
+   */
+  send(text, scope) {
+    const held = this.check(text, scope);
+    if (held) {
+      this.limited(held);
+      return false;
+    }
+    if (scope === 'global') spend(this.globalBucket, CHAT.global.burst, CHAT.global.ms);
+    this.recent = [...this.recent.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
     this.saidAt = performance.now();
+    const out = scope === 'local' ? undefined : scope;
     if (!replaced(text)) {
-      this.net.send('chat', text);
-      this.lastSelf = this.add(this.name(), text, 'self');
-      this.players.say(null, text);
+      this.net.send('chat', text, undefined, out);
+      this.lastSelf = this.add(this.name(), text, 'self', null, null, scope);
+      if (scope === 'local') this.players.say(null, text);
     } else if (this.net.kind === 'relay') {
-      this.net.send('chat', text);
-      this.awaiting = (this.awaiting || 0) + 1;
+      this.net.send('chat', text, undefined, out);
+      (this.awaiting ||= []).push(scope);
     } else {
       const line = (this.silly = sillyLine(this.silly));
-      this.net.send('chat', line);
-      this.add(this.name(), line, 'self');
-      this.players.say(null, line);
+      this.net.send('chat', line, undefined, out);
+      this.add(this.name(), line, 'self', null, null, scope);
+      if (scope === 'local') this.players.say(null, line);
     }
-    this.close();
+    return true;
   }
 
   /**
@@ -218,19 +331,21 @@ export class Chat {
   said(data) {
     const line = cleanText(data);
     if (!line) return;
-    if (this.awaiting > 0) {
-      this.awaiting--;
-      this.add(this.name(), line, 'self');
-    } else if (this.lastSelf?.lastChild) this.lastSelf.lastChild.textContent = line;
+    const scope = this.awaiting?.length ? this.awaiting.shift() : null;
+    if (scope) this.lastSelf = this.add(this.name(), line, 'self', null, null, scope);
+    else if (this.lastSelf?.lastChild) this.lastSelf.lastChild.textContent = line;
     else return;
-    this.players.say(null, line);
+    if ((scope || this.lastSelf.dataset.ch) === 'local') this.players.say(null, line);
   }
 
   /** The region's limits on a room line (server/region.js limit), checked before sending so a dropped line never shows as sent. */
-  check(text) {
+  check(text, scope = 'local') {
     const now = performance.now(), key = sameKey(text);
-    if (key && this.said.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
-    if (!(account.chatOpenAt > serverNow())) return null;
+    if (key && this.recent.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
+    const fresh = account.chatOpenAt > serverNow();
+    if (scope === 'global' && fresh) return { why: 'global' };
+    if (scope === 'global' && !peek(this.globalBucket, CHAT.global.burst, CHAT.global.ms)) return { why: 'global', wait: (1 - this.globalBucket.left) * CHAT.global.ms };
+    if (!fresh) return null;
     if (now - this.saidAt < FRESH.slow) return { why: 'slow', wait: FRESH.slow - (now - this.saidAt) };
     if ([...text].length > FRESH.max) return { why: 'long' };
     if (hasLink(text)) return { why: 'link' };
@@ -240,7 +355,7 @@ export class Chat {
   /** A held-back line: one short system line, and the first time a new-player limit is met, the tip that explains them. */
   limited(l) {
     this.system(LIMITS[l.why](l));
-    if (l.why !== 'dup') this.tips?.show('newchat');
+    if (FRESH_WHY.has(l.why) || (l.why === 'global' && !l.wait)) this.tips?.show('newchat');
   }
 
   receive(data, id, peer) {
@@ -265,8 +380,23 @@ export class Chat {
     }
     this.safety.hear(code, text);
     const shown = this.safety.show(text);
-    this.add(peer.name, shown, 'peer', id, code);
+    this.add(peer.name, shown, 'peer', id, code, 'local');
     this.players.say(id, shown);
+  }
+
+  /** A global line from Presence (['g', [code, name], text]): the server already left out anyone the sender blocks or is blocked by. */
+  global(from, data) {
+    if (!this.enabled || !Array.isArray(from) || typeof data !== 'string') return;
+    const text = cleanText(data), code = typeof from[0] === 'string' ? from[0] : null, name = cleanText(from[1]).slice(0, 18) || 'Player';
+    if (!text || !code || this.safety.isMuted(code)) return;
+    this.safety.hear(code, text);
+    this.add(name, this.safety.show(text), 'peer', code, code, 'global');
+  }
+
+  /** A party line, yours (self) or a member's, in the Party channel. */
+  partyLine(name, text, code, self) {
+    if (self) this.lastSelf = this.add(name, text, 'self', null, null, 'party');
+    else this.add(name, text, 'peer', code, code, 'party');
   }
 
   /** A moderation notice from the server (server/autoban.js), for this player alone. */
@@ -274,17 +404,19 @@ export class Chat {
     if (n?.k === 'warn') this.system('Warning: keep chat respectful or you will be muted');
   }
 
+  /** A line for you alone (a limit, a mute, a big opening): shown in every channel. */
   system(text) {
-    if (this.enabled) this.add(null, cleanText(text), 'system');
+    if (this.enabled) this.add(null, cleanText(text), 'system', null, null, 'all');
   }
 
   /**
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
    * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
    */
-  add(name, text, kind, id, code) {
+  add(name, text, kind, id, code, ch = 'local') {
     const li = document.createElement('li');
-    li.className = kind;
+    li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + ch);
+    li.dataset.ch = ch;
     if (code) li.dataset.code = code;
     if (name) {
       const b = document.createElement('b');
@@ -304,11 +436,16 @@ export class Chat {
     return li;
   }
 
-  /** A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), YOU (the local player: "You", or "you" mid-line) or { text, color } (bold in that colour). */
-  notice(parts, kind = 'system') {
+  /**
+   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), YOU (the
+   * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
+   * joins ('roster') in Global, the rest in every channel.
+   */
+  notice(parts, kind = 'system', ch = kind === 'roster' ? 'global' : 'all') {
     if (!this.enabled) return;
     const li = document.createElement('li');
     li.className = kind;
+    li.dataset.ch = ch;
     for (const p of parts) {
       if (typeof p === 'string') li.append(p);
       else {
@@ -329,7 +466,13 @@ export class Chat {
     this.push(li);
   }
 
+  /** Adds a line; a player's line in another channel than the one shown counts as unread there. */
   push(li) {
+    const ch = li.dataset.ch;
+    if (li.classList.contains('peer') && ch !== this.scope && Object.hasOwn(this.unread, ch)) {
+      this.unread[ch]++;
+      this.drawTabs();
+    }
     this.log.append(li);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
     setTimeout(() => li.classList.add('old'), FADE);

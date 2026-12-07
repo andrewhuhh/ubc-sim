@@ -71,7 +71,7 @@ async function run(type, launcher, touch) {
   const isOpen = () => page.evaluate(() => window.chat.isOpen);
   const lastLine = () => page.evaluate(() => document.querySelector('#chat-log li:last-child')?.textContent || '');
   const fresh = async () => {
-    await page.evaluate(() => { window.chat.close(); window.chat.open(); window.chat.mine.n = window.chat.mine.cap; window.chat.said = []; window.calls.length = 0; });
+    await page.evaluate(() => { window.chat.close(); window.chat.open(); window.chat.mine.n = window.chat.mine.cap; window.chat.recent = []; window.calls.length = 0; });
   };
   const sent = async () => (await calls()).filter((c) => c[0] === 'send');
 
@@ -115,6 +115,10 @@ async function run(type, launcher, touch) {
     check(await shown(), tag + ': list up before Esc');
     await page.keyboard.press('Escape');
     check(!(await shown()) && (await isOpen()), tag + ': Esc closes the list, chat stays open');
+    const scope = await page.evaluate(() => window.chat.scope);
+    await page.keyboard.press('Tab');
+    check((await val()) === '/w' && (await page.evaluate(() => window.chat.scope)) !== scope && (await isOpen()), tag + ': with the list closed, Tab steps the chat channel instead');
+    await page.evaluate((s) => window.chat.setScope(s), scope);
     await page.keyboard.press('Escape');
     check(!(await isOpen()), tag + ': the next Esc closes chat');
     check(!(await sent()).length, tag + ': nothing reached the room');

@@ -313,6 +313,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), { k: 'derby', id, kg } (a derby lead taken), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
+// { k: 'issue', n, tally? } (server/tops.js: an issue or the midweek tally published) carries no player and goes to every room; { k: 'record', rec: 'rich', c }
+// or { k: 'record', rec: 'fish', id, kg } is an all-time record its holder just took.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
 // or that fight ended ('won' or 'lost'; a 'lost' has no id when its loser never caught one and it never breached); see server/news.js fabledEvent.
 // The room's player list (Nearby): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
@@ -348,6 +350,14 @@ export const RT = {
 };
 
 /** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss; a catch from tier minTier (Rare) up. */
+/**
+ * Server tops, the weekly newsletter (server/tops.js, net/newsletter.js). A week runs from one publish to the next:
+ * `day` (0 Sunday) at `hour` in `tz`, when the cron freezes the week into a numbered issue; the midweek tally lands
+ * `tallyDay` days later at the same hour. `top` places per board (everyone tied at a shown value is shown, up to `cap`
+ * rows); the Live view is rebuilt at most every `liveMs`. `path` is the API base.
+ */
+export const TOPS = { path: '/newsletter', tz: 'America/Vancouver', day: 0, hour: 18, tallyDay: 3, top: 3, cap: 20, liveMs: 5 * 60e3, past: 26 };
+
 export const NEWS = { minWin: 2000, minLoss: 10000, minTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
@@ -476,7 +486,14 @@ export function staffCan(role, perm, ms) {
   return ms != null && ms <= v;
 }
 
-export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+/**
+ * Chat channels (['e', 'chat', text, scope], scope one of CHAT.scopes, local when missing): a local line reaches the
+ * players within `local` metres of where the sender stood when it was sent (server/region.js), a party line the
+ * sender's party, a global line every player online in any room (server/presence.js). Global lines take their own
+ * bucket per account, `global.burst` then one per `global.ms`, on top of the room chat's, and a new player
+ * (CHAT_GUARD.fresh) reads Global but can't post to it.
+ */
+export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50, local: 50, scopes: ['local', 'party', 'global'], global: { burst: 2, ms: 10000 } };
 /**
  * Why a player is reported (POST /api/report `reason`, its label in the report picker, the Discord alert and the Mod
  * app), and the optional `note` of at most `noteMax` characters, required for `other`.

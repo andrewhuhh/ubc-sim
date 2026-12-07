@@ -15,8 +15,13 @@ import { Parties } from './party.js';
 import { Fights } from './fight.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
+import { presence } from './social.js';
 
 const GLOBAL = new Set(RT.global);
+const SCOPES = new Set(CHAT.scopes);
+const LOCAL2 = CHAT.local * CHAT.local;
+/** How long a sender's block list is trusted before it is read again (a block or unblock drops it at once). */
+const BLOCKS_MS = 60000;
 const FABLED_ST = new Set(['on', 'won', 'lost']);
 const HELLO_MAX = 1500;
 /** A party SFU message (an offer or answer) may pass RT.textMax, up to SFU.sdpMax. */
@@ -99,6 +104,7 @@ export class Region extends DurableObject {
     this.chatCount = null;
     this.conc = null;
     this.talk = new Map();
+    this.blocks = new Map();
     this.parties = new Parties(this);
     this.fights = new Fights(this);
     this.fightsOpen = BALLFIGHT_OPEN;
@@ -293,13 +299,21 @@ export class Region extends DurableObject {
    * (net/silly.js), to the sender too as ['e', 'said', line]. A repeat of one of the account's last lines, and
    * from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
    * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text; a replaced line counts as dropped.
+   * msg[3] is the line's scope (CHAT.scopes, local when missing): see deliver. A party line from someone in no party is
+   * dropped with limit 'party', a global line from a new player with limit 'global'.
    */
   chat(c, msg, now) {
     if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
     const text = safeText(msg[2]);
     if (!text) return this.countChat(now, false);
+    const scope = SCOPES.has(msg[3]) ? msg[3] : 'local';
     if (muted(c, now)) {
       this.text(c, [0, ['e', 'muted', c.mute]]);
+      return this.countChat(now, false);
+    }
+    const shut = scope === 'party' ? !this.parties.of.get(c.account) : scope === 'global' && now < c.open;
+    if (shut) {
+      this.text(c, [0, ['e', 'limit', { why: scope }]]);
       return this.countChat(now, false);
     }
     const t = this.talker(c, now);
@@ -321,8 +335,46 @@ export class Region extends DurableObject {
     this.countChat(now, !caught);
     const line = caught ? (t.silly = sillyLine(t.silly)) : text;
     if (caught) this.text(c, [0, ['e', 'said', line]]);
+    this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z });
+  }
+
+  /**
+   * Sends a chat line that passed every check to its scope only, never to an account that blocks the sender or that
+   * the sender blocks: local to the tabs here within CHAT.local metres of `at` (where the sender stood when it was
+   * sent; nobody when unknown), party to the other members' tabs as a party say, global to Presence, which fans it out
+   * to every room and holds the global bucket (a refusal comes back as limit 'global' with its wait).
+   */
+  async deliver(c, scope, line, at) {
+    if (scope === 'global') {
+      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, text: line }).catch((err) => (console.error('global chat', err), null));
+      if (r?.wait) this.text(c, [0, ['e', 'limit', { why: 'global', wait: r.wait }]]);
+      return;
+    }
+    const blocked = await this.blocked(c.account);
+    if (scope === 'party') {
+      const p = this.parties.of.get(c.account);
+      const out = { t: 'say', from: [c.code, c.name], text: line };
+      for (const m of p?.members || []) if (!blocked.has(m.account)) this.parties.tell(m.account, out, c);
+      return;
+    }
+    if (!at) return;
     const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code]]);
-    for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, out);
+    for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && !blocked.has(o.account)) this.send(o, out);
+  }
+
+  /** The accounts that block this one or that it blocks, held BLOCKS_MS and dropped early by blocksChanged. */
+  blocked(account) {
+    const now = Date.now(), hit = this.blocks.get(account);
+    if (hit && now - hit.at < BLOCKS_MS) return hit.set;
+    const set = account ? this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all()
+      .then((r) => new Set(r.results.map((b) => b.id)), () => new Set()) : Promise.resolve(new Set());
+    this.blocks.set(account, { at: now, set });
+    return set;
+  }
+
+  /** RPC from the Worker (server/social.js): a block between these accounts was made or lifted. */
+  blocksChanged(ids) {
+    for (const id of ids) this.blocks.delete(id);
   }
 
   /** The room chat state of the sender's account, shared by its tabs here: the flood bucket, the last lines and when it last spoke. */
@@ -510,6 +562,8 @@ export class Region extends DurableObject {
    * (a derby lead taken from another player, server/derby.js), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
+   * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and { kind: 'record', account, rec, v, id } (an all-time
+   * record, server/tops.js) is announced like a catch, only while its holder is connected here.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
@@ -517,6 +571,12 @@ export class Region extends DurableObject {
       const c = this.player(e.account, e.name);
       if (!c || FISH[e.id]?.tier !== 5 || !ZONES[e.zone] || !FABLED_ST.has(e.st)) return;
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', ...(e.anon && e.st === 'lost' ? {} : { id: e.id }), zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
+    if (e.kind === 'issue') {
+      if (!Number.isSafeInteger(e.n) || e.n < 0) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'issue', n: e.n, ...(e.tally ? { tally: 1 } : {}) }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }
@@ -537,6 +597,10 @@ export class Region extends DurableObject {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
     } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
       item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };
+    } else if (e.kind === 'record' && e.rec === 'rich' && Number.isSafeInteger(e.v) && e.v > 0) {
+      item = { k: 'record', rec: 'rich', c: e.v };
+    } else if (e.kind === 'record' && e.rec === 'fish' && FISH[e.id] && Number.isFinite(e.v) && e.v > 0 && e.v < 1000) {
+      item = { k: 'record', rec: 'fish', id: e.id, kg: Math.round(e.v * 100) / 100 };
     } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
       const t = e.whoAccount ? this.player(e.whoAccount) : null;
       item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };

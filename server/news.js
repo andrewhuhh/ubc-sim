@@ -7,7 +7,11 @@
 // { kind: 'race', account | name, route, ms, n }, and { kind: 'derby', account, id, kg } (a derby lead taken, server/derby.js). Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
 // ({ kind: 'fabled', account, id, zone, st }: 'on' when one takes a player's Legendary, 'won' or 'lost' when that fight ends).
+// The newsletter (server/tops.js) adds two: { kind: 'issue', n, tally? } when an issue or the midweek tally publishes,
+// sent to every room with a player in it (broadcast), and { kind: 'record', account, rec, v, id? } when an all-time
+// record changes hands (rec 'rich', v cents) or a bigger fish lands (rec 'fish', v kg, id the fish).
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
+import { presence } from './social.js';
 import { BY_ID as FISH, namedLoss } from '../src/activities/fishing/fishloot.js';
 
 /** A landed catch worth announcing (NEWS.minTier, Rare, to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
@@ -61,4 +65,17 @@ export async function announce(env, room, events) {
   } catch (err) {
     console.error('news', err);
   }
+}
+
+/** A broken all-time record for room news (server/tops.js): rec 'rich' (v cents) or 'fish' (v kg, id the fish). */
+export const recordEvent = (account, rec, v, id) => ({ kind: 'record', account, rec, v, ...(rec === 'fish' && id ? { id } : {}) });
+
+/** Rooms that always get a broadcast, whether or not Presence lists a player in them. */
+const BASE = ['world'];
+
+/** Sends one event to every shared room a player is in now (Presence), plus the base rooms; residence rooms are skipped. Never throws. */
+export async function broadcast(env, e) {
+  const seen = await presence(env).where('').catch(() => null);
+  const rooms = new Set([...BASE, ...(seen?.rooms || [])].filter((r) => cleanRoom(r) && !r.startsWith('realm:')));
+  await Promise.all([...rooms].map((room) => announce(env, room, [e])));
 }

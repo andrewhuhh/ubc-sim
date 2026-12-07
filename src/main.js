@@ -172,6 +172,9 @@ import { loadEvents } from './net/events.js';
 import { POSTERS } from './activities/events/eventdata.js';
 import { DerbyProps } from './activities/events/derbyprops.js';
 import { derbyApp, greetDerby } from './ui/phone/derby.js';
+import { loadNewsletter } from './net/newsletter.js';
+import { NewsBoard } from './activities/newsletter/board.js';
+import { newsletterApp, newsNotes, bindHidden } from './ui/phone/newsletter.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
@@ -1315,10 +1318,10 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound }) : NO_DECOR;
 units.resume(spawnAt);
-const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
+const openLocker = () => held.open('inventory', { still: true }) && (inventory.setTab('locker'), true);
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell, toast });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
@@ -1459,6 +1462,7 @@ phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
+social.listen('global', (from, text) => mp.chat.global(from, text));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
@@ -1475,6 +1479,8 @@ phone.addApp(studyApp({ study, close: () => held.close() }));
 if (residencesOn) phone.addApp(decorApp({ decor, units, close: () => held.close(), toast, sound }));
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
+phone.addApp(newsletterApp());
+bindHidden($('opt-tops'));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
@@ -1505,7 +1511,7 @@ const highlight = new Highlight(scene);
 const PLAYER_REACH = 3;
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const aim = { x: 0, z: -1 };
-let target = null;
+let target = null, newsBoard = null;
 
 function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
@@ -1543,6 +1549,8 @@ function resolveTarget() {
   if (poster) near.push(poster);
   const sign = fishing.signTarget(hint);
   if (sign) near.push(sign);
+  const news = newsBoard?.target(hint);
+  if (news) near.push(news);
   const lobby = lobbies.target(hint);
   if (lobby) near.push(lobby);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
@@ -1820,8 +1828,9 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
-await Promise.race([loadEvents(), new Promise((r) => setTimeout(r, 2500))]);
+await Promise.race([Promise.all([loadEvents(), loadNewsletter()]), new Promise((r) => setTimeout(r, 2500))]);
 new DerbyProps({ scene, ground: heightAt, signs: fishing.spotSigns, spots: places.resolve(POSTERS.map((n) => [n, n])), open: openGround });
+newsBoard = new NewsBoard({ scene, ground: heightAt, open: openGround, player: P, read: () => openPhone('news') });
 bootMark('systems');
 watchLongFrames({
   dev: TOUCH ? 'touch' : 'desktop',
@@ -2152,6 +2161,7 @@ funnelLoaded({
 intro.ready(QUALITY.level > 0);
 if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
+newsNotes((n) => notices.post(n));
 if (devQuery.has('autostart')) start(true);
 if (benchFirst) benchOnce();
 remoteLook.then(() => {
