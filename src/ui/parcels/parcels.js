@@ -815,7 +815,7 @@ export class Parcels {
     if (this.ready) this.ready.parcel.group.rotation.z = Math.sin(this.time * 9) * 0.05 * Math.max(0, Math.sin(this.time * 2.2)) ** 6;
     if (runs.length || this.many || this.fx.pool.some((e) => e.on)) this.fx.listen(this.ctx.camera);
     this.fx.update(dt, this.ctx.camera, this.time);
-    this.fx.applyShake(this.ctx.camera);
+    if (this.ctx.settings.shake) this.fx.applyShake(this.ctx.camera, this.ctx.settings.shakeAmt / 50);
     if (this.local && this.open) this.hint();
   }
 }

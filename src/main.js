@@ -62,6 +62,7 @@ import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
 import { chatMenu } from './ui/chatmenu.js';
+import { chatCommands } from './ui/chatcmds.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -208,7 +209,7 @@ import { Study } from './activities/study/study.js';
 bootMark('code');
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
@@ -219,6 +220,11 @@ const syncLook = lookSettings(document, { settings, set: setOption, touch: TOUCH
 settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
+if (!settings.shakeOff) {
+  settings.shake = false;
+  settings.shakeOff = true;
+  if (store.get('settings', null)) store.set('settings', settings);
+}
 if (!settings.fpsDisplay) {
   if (settings.fpsCap === 60) settings.fpsCap = 0;
   settings.fpsDisplay = true;
@@ -1320,7 +1326,7 @@ Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
-  scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
+  scene, camera, avatar, sound, toast, tips, net, settings, chat: mp.chat, players: mp.players,
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
@@ -1429,7 +1435,7 @@ phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
-  profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look }, from);
+  profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look, wager: p.wager }, from);
   if (from) phone.openApp('profile');
   else openPhone('profile');
 }
@@ -1458,6 +1464,7 @@ const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
+chatCommands({ chat: mp.chat, social, safety: mp.safety, net, people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
 transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {

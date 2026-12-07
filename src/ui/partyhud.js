@@ -39,6 +39,7 @@ export class PartyHud {
     });
     chat.party = { has: () => !!party.id, open: () => ctx.open() };
     chat.command('p', (text) => {
+      if (!text) return '/p <text>';
       if (!party.id) {
         chat.system('You are not in a party');
         return true;

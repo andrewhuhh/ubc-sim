@@ -65,6 +65,8 @@ jobs:
         run: node tools/chatmenu-test.mjs
       - name: Keys after the onboarding
         run: node tools/onboardkeys-test.mjs
+      - name: Chat commands
+        run: node tools/chatcmds-test.mjs
 
   boot:
     name: boot (${{ matrix.view }})
