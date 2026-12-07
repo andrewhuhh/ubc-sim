@@ -49,10 +49,9 @@ export const TIERS = {
 /**
  * window: how long a board lasts (ms); reach: metres from a stop that count, unless the stop sets `r`; fixMs: the oldest
  * region fix accepted; pickMs: from taking a job to picking it up; grace: added to every par; late: a drop up to this
- * many pars pays the late share, later expires; bus: the shortest leg (ms) that a bus ride may make faster than any
- * vehicle; coolMs: a dropped job's tier rests this long.
+ * many pars pays the late share, later expires; coolMs: a dropped job's tier rests this long.
  */
-export const RULES = { window: 15 * 60e3, reach: 12, fixMs: 5000, pickMs: 10 * 60e3, grace: 20e3, late: 2, bus: 15e3, coolMs: 3 * 60e3 };
+export const RULES = { window: 15 * 60e3, reach: 12, fixMs: 5000, pickMs: 10 * 60e3, grace: 20e3, late: 2, coolMs: 3 * 60e3 };
 
 export const STOPS = Object.fromEntries([...PICKUPS, ...DROPOFFS].map((s) => [s.id, s]));
 export const distOf = (a, b) => Math.round(Math.hypot(STOPS[a].at[0] - STOPS[b].at[0], STOPS[a].at[1] - STOPS[b].at[1]));

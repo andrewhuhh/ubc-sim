@@ -7,7 +7,7 @@ import { money } from '../../economy/format.js';
 
 const CHECK_S = 0.4, RETRY_S = 2;
 /** Refusals at a stop worth telling the player, once per job leg. */
-const STOP_ERRORS = { ambiguous: 'Close your other game tabs to deliver', room: 'Deliver in the room you picked up in', too_soon: 'Too fast for that delivery' };
+const STOP_ERRORS = { ambiguous: 'Close your other game tabs to deliver', room: 'Deliver in the room you picked up in', too_soon: 'Too fast for that delivery', early: 'Delivering…' };
 const ERRORS = { busy: 'Finish your current job first', gone: 'That job is gone', cooldown: 'Try again in a few minutes', cap: 'No more jobs today', offline: 'Offline', none: 'That job ran out of time' };
 
 export class Courier {

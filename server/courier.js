@@ -160,9 +160,9 @@ export async function getCourier(request, env, now = Date.now()) {
  * index), the tier not resting, and fewer than COURIER.max jobs today across the player's devices, open ones included
  * (counted in the insert itself, so two takes on linked accounts can't both pass).
  * pick: only where locate() places the player (never a room the request names). drop: on the pickup's connection
- * (locateDrop), or the one opened after it once it closed. A leg faster than FASTEST is refused (logged once per job)
- * unless that same connection rode the bus on it (an accepted announced travel from a stop to a stop, region-checked),
- * which still takes RULES.bus. A drop is marked done before it is paid, and paid once by key, so a payout lost to save contention is
+ * (locateDrop), or the one opened after it once it closed. Every leg takes at least its distance at FASTEST: a faster
+ * drop is refused, as `early` (not logged; the client retries) when that same connection rode the bus on the leg (an
+ * accepted announced travel from a stop to a stop), else as too_soon, logged once per job. A drop is marked done before it is paid, and paid once by key, so a payout lost to save contention is
  * paid on the next request. Answers { job } or, for a drop, { pay (owed: listed pay and tip), paid (credited, after
  * the meter and gear; null while pending), tip, late, job: null }.
  */
@@ -211,12 +211,10 @@ export async function postCourier(request, env, now = Date.now()) {
       if (!near(fix, job.to_id)) throw new HttpError(409, 'far');
       const leg = now - job.picked_at;
       if (leg < (job.dist / FASTEST) * 1000) {
-        const rode = fix.same && rodeBus(fix, job.picked_at);
-        if (!rode || leg < RULES.bus) {
-          const first = await env.DB.prepare('UPDATE deliveries SET flagged = 1 WHERE account_id = ? AND job = ? AND flagged = 0').bind(accountId, job.job).run();
-          if (first.meta.changes) await logAnomaly(env, accountId, { kind: 'courier', detail: { job: job.job, dist: job.dist, ms: leg, bus: rode } }, now);
-          throw new HttpError(409, 'too_soon');
-        }
+        if (fix.same && rodeBus(fix, job.picked_at)) throw new HttpError(409, 'early', { at: job.picked_at + Math.ceil((job.dist / FASTEST) * 1000) });
+        const first = await env.DB.prepare('UPDATE deliveries SET flagged = 1 WHERE account_id = ? AND job = ? AND flagged = 0').bind(accountId, job.job).run();
+        if (first.meta.changes) await logAnomaly(env, accountId, { kind: 'courier', detail: { job: job.job, dist: job.dist, ms: leg } }, now);
+        throw new HttpError(409, 'too_soon');
       }
       const late = leg > parOf(job.tier, job.dist);
       const day = await todayOf(env, accountId, now);

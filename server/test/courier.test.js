@@ -182,25 +182,28 @@ describe('courier speed', () => {
     expect((await call(c, postCourier, { body: { action: 'drop' }, now: car, fix: atStop(b.to, car) })).data.late).toBe(false);
   });
 
-  it('lets a region-accepted bus ride on the pickup connection beat any vehicle, never a fare counter or another hop', async () => {
+  it('holds every leg to its distance at FASTEST, bus or not, and waits out a real bus rider without flagging them', async () => {
     const c = await player();
     await env.DB.batch(COURSES.slice(0, 16).map((x) => env.DB.prepare('INSERT INTO credits (account_id, course, at) VALUES (?, ?, 1)').bind(c.id, x.id)));
     const b = boardOf(c.id, windowOf(T0)).find((x) => x.tier === 'far');
-    expect((b.dist / FASTEST) * 1000).toBeGreaterThan(RULES.bus);
+    const floor = Math.ceil((b.dist / FASTEST) * 1000);
     await picked(c, b);
-    const t = T0 + RULES.bus, there = atStop(b.to, t);
+    const t = T0 + floor - 1000, there = atStop(b.to, t);
     const [, ax, az] = BUS_STOPS[0], [, bx, bz] = BUS_STOPS[5];
     const ride = { fx: ax + 3, fz: az, x: bx, z: bz + 4, at: T0 + 5000 };
-    const drop = (fixes) => call(c, postCourier, { body: { action: 'drop' }, now: t, fixes });
+    const drop = (fixes, now = t) => call(c, postCourier, { body: { action: 'drop' }, now, fixes });
+    const early = await drop({ world: [conn(1, there, { hops: [ride] })] });
+    expect(early.data).toMatchObject({ error: 'early', at: T0 + floor });
+    expect((await drop({ world: [conn(1, there, { hops: [ride] })] })).data.error).toBe('early');
+    expect(await anomalies(c.id)).toBe(0);
     await bump(env, c.id, { bus: 3 });
     expect((await drop({ world: [conn(1, there)] })).data.error).toBe('too_soon');
     expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, at: T0 - 1000 }] })] })).data.error).toBe('too_soon');
     expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, fx: 2000, fz: 2000 }] })] })).data.error).toBe('too_soon');
     expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, x: 2000, z: 2000 }] })] })).data.error).toBe('too_soon');
-    expect((await drop({ world: [conn(9, there, { opened: T0 + 1000, hops: [ride] })] })).data.error).toBe('too_soon');
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t - 2000, fixes: { world: [conn(1, atStop(b.to, t - 2000), { hops: [ride] })] } })).data.error).toBe('too_soon');
     expect(await anomalies(c.id)).toBe(1);
-    expect((await drop({ world: [conn(1, there, { hops: [ride] })] })).status).toBe(200);
+    const ok = T0 + floor, at = atStop(b.to, ok);
+    expect((await drop({ world: [conn(1, at, { hops: [ride] })] }, ok)).status).toBe(200);
   });
 
   it('keeps its bus stop list in step with the campus data', () => {
