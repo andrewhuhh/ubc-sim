@@ -114,6 +114,7 @@ import { lookSettings } from './ui/looksettings.js';
 import { lookDelta, sensitivity } from './player/lookinput.js';
 import { Wildlife } from './world/wildlife.js';
 import { Seascape } from './world/seascape.js';
+import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
@@ -1865,6 +1866,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
+const aircraft = new Aircraft({ scene, sound, sky: sky.uniforms });
 await Promise.race([Promise.all([loadEvents(), loadNewsletter()]), new Promise((r) => setTimeout(r, 2500))]);
 new DerbyProps({ scene, ground: heightAt, signs: fishing.spotSigns, spots: places.resolve(POSTERS.map((n) => [n, n])), open: openGround });
 newsBoard = new NewsBoard({ scene, ground: heightAt, open: openGround, player: P, read: () => openPhone('news') });
@@ -1881,7 +1883,7 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
@@ -2095,6 +2097,8 @@ function frame(now) {
   prof.lap('wildlife');
   if (!realm.inside) seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });
   prof.lap('seascape');
+  if (!realm.inside) aircraft.update(dt, { now: serverClock.now(), camera, day: lit.day, weather: look, inside: interiors.inside });
+  prof.lap('aircraft');
   if (!realm.inside) {
     world.update(dt, now / 1000, hour, focus, kind, look);
     props.update(dt, focus);
@@ -2177,7 +2181,7 @@ function frame(now) {
 }
 
 
-guardUpdates({ knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+guardUpdates({ knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, aircraft, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
 const loop = keepAlive(frame);
 requestAnimationFrame(loop);
 
@@ -2190,6 +2194,7 @@ drawn = null;
 bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
 sound.prepare();
+aircraft.prepareSound();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]));
