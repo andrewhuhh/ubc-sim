@@ -592,7 +592,11 @@ export class Phone {
     if (what === 'back') return this.renderStep(this.step - 1);
     if (this.ready) return this.ctx.play();
     this.waiting = true;
-    if (this.screen === 'onboard') this.lockscreen();
+    if (this.screen === 'onboard') {
+      this.lockscreen();
+      const note = this.root.querySelector('.ph-note-card span');
+      if (note) note.textContent = 'Welcome.';
+    }
     this.setStatus(this.status, false);
   }
 
