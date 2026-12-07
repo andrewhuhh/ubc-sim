@@ -1,5 +1,6 @@
 import { QUALITY } from './quality.js';
 import { markStage } from './bootclock.js';
+import { crumbStep } from './bootcrumb.js';
 
 const MODE = new URLSearchParams(location.search).get('perf');
 const BOOT_PERF = MODE === 'boot' || MODE === 'bench';
@@ -13,6 +14,7 @@ const MB = (b) => Math.round(b / 1048576 * 10) / 10;
 const usedHeap = () => performance.memory?.usedJSHeapSize ?? null;
 
 export function bootMark(name, group) {
+  crumbStep(name);
   const at = performance.now();
   markStage(name, at);
   if (!BOOT_PERF) return;

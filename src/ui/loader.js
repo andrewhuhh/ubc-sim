@@ -9,7 +9,7 @@ import { resolvedTier } from '../core/quality.js';
 import { gpuProbe } from '../core/gpuprobe.js';
 import { devOf } from '../net/arrival.js';
 
-const TICK = 500, KEEP = 'boot';
+const TICK = 500, KEEP = 'bootTimes';
 /** What the loader says while each stage runs. */
 const SAYS = { code: 'Catching the 99…', start: 'Catching the 99…', data: 'Grabbing the campus map…', terrain: 'Laying out Point Grey…', world: 'Building campus…', interiors: 'Unlocking buildings…', systems: 'Opening the shops…', warm: 'Warming up…', frame: 'Warming up…', finish: 'Almost there…' };
 
@@ -99,6 +99,12 @@ export function onLoaderText(f) {
 
 /** The time left the loader first showed, in ms, or null before it showed one. */
 export const firstEstimate = () => first;
+
+/** Stops the loader where it is (the load failed and the shell says why). */
+export function stopLoader() {
+  clearInterval(timer);
+  if (etaEl) etaEl.textContent = '';
+}
 
 /** Starts the loader. Called once by the shell. */
 export function startLoader() {
