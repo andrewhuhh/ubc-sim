@@ -13,6 +13,10 @@
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
 // 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
 // knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
+//
+// Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
+// in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
+// fight_hours and fight_players in one batch when the hour turns (flush(), migration 0037).
 import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn, throwSpeed } from '../src/activities/ballfight/fightdata.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that); swings at most one per SWING ms. */
@@ -23,6 +27,8 @@ const TTL = 4000, REACH = 12, SPEED = 1.25, KEEP = 32;
 /** Movement modes that take a fighter out of the zone: riding, seated, driving, studying. */
 const AWAY = new Set([4, 6, 7, 8]);
 
+const HOUR = 3600000;
+
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
 const vec = (p) => (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p.map((v) => Math.round(v * 1000) / 1000) : null);
 
@@ -30,6 +36,80 @@ export class Fights {
   /** host: the Region ({ conns, text(c, m), send(c, data), fanout(c, out), flag(c, kind, detail), byId(id) }). */
   constructor(host) {
     this.host = host;
+    this.stats = null;
+    this.dirty = false;
+  }
+
+  /** The hour's stats, writing the last hour's first when it has turned. */
+  hour(now) {
+    const hour = Math.floor(now / HOUR) * HOUR;
+    if (this.stats && this.stats.hour !== hour) this.flush();
+    return (this.stats ||= { hour, zones: {}, people: {} });
+  }
+
+  /** Adds n to key in zone's hour row and, for an account, in its row for the zone. */
+  count(c, zone, key, n = 1, now = Date.now()) {
+    const z = ZONES[zone]?.id;
+    if (!z) return;
+    const h = this.hour(now);
+    const row = (h.zones[z] ||= { joins: 0, players: {}, throws: 0, swings: 0, hits: 0, kos: 0, peak: 0, longest: 0 });
+    if (key in row) row[key] += n;
+    if (c.account) {
+      const p = (h.people[c.account + '|' + z] ||= { joins: 0, throws: 0, swings: 0, hits: 0, kos: 0, downs: 0, ms: 0 });
+      p[key] += n;
+      if (key === 'joins') row.players[c.account] = 1;
+    }
+    this.dirty = true;
+    return row;
+  }
+
+  /** Ends c's session in its zone: its time in the fight and the zone's longest session. */
+  close(c, f, now) {
+    if (!f.since || f.zone < 0) return;
+    const ms = Math.max(0, now - f.since);
+    f.since = 0;
+    const row = this.count(c, f.zone, 'ms', ms, now);
+    if (row) row.longest = Math.max(row.longest, ms);
+  }
+
+  /** Keeps the held stats in storage when they changed since the last save (the region's minute alarm). */
+  save() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    return this.host.ctx.storage.put('fightStats', this.stats);
+  }
+
+  /** The room emptied: keeps the hour in storage and wakes the region when it turns, so a player back within the hour counts once. */
+  async idle() {
+    if (!this.stats) return;
+    await this.save();
+    const at = this.stats.hour + HOUR, storage = this.host.ctx.storage;
+    const cur = await storage.getAlarm();
+    if (cur == null || cur > at) await storage.setAlarm(at);
+  }
+
+  /** Adds the held hour to D1 in one batch and forgets it. */
+  flush() {
+    const h = this.stats;
+    this.dirty = false;
+    if (!h) return;
+    this.stats = null;
+    this.host.ctx.storage.delete('fightStats');
+    const room = this.host.room || '?', db = this.host.env.DB;
+    const rows = [];
+    for (const [z, r] of Object.entries(h.zones)) {
+      rows.push(db.prepare('INSERT INTO fight_hours (room, hour, zone, joins, players, throws, swings, hits, kos, peak, longest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (room, hour, zone) DO UPDATE SET joins = joins + excluded.joins, players = players + excluded.players, throws = throws + excluded.throws, swings = swings + excluded.swings, hits = hits + excluded.hits, kos = kos + excluded.kos, peak = max(peak, excluded.peak), longest = max(longest, excluded.longest)')
+        .bind(room, h.hour, z, r.joins, Object.keys(r.players).length, r.throws, r.swings, r.hits, r.kos, r.peak, r.longest));
+    }
+    for (const [k, p] of Object.entries(h.people)) {
+      const i = k.lastIndexOf('|'), account = k.slice(0, i), z = k.slice(i + 1);
+      rows.push(db.prepare('INSERT INTO fight_players (account_id, zone, joins, throws, swings, hits, kos, downs, ms) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) ON CONFLICT (account_id, zone) DO UPDATE SET joins = joins + excluded.joins, throws = throws + excluded.throws, swings = swings + excluded.swings, hits = hits + excluded.hits, kos = kos + excluded.kos, downs = downs + excluded.downs, ms = ms + excluded.ms')
+        .bind(account, z, p.joins, p.throws, p.swings, p.hits, p.kos, p.downs, Math.round(p.ms), account));
+    }
+    if (!rows.length) return;
+    const write = db.batch(rows).catch((err) => console.error('fight stats', err));
+    this.host.ctx.waitUntil?.(write);
+    return write;
   }
 
   /** A fighter's record, made on first use. */
@@ -78,7 +158,9 @@ export class Fights {
       if (now < f.rejoin) return this.reply(c, f, { why: 'cooldown' }, now);
       const zone = c.pos ? zoneAt(c.pos.x, c.pos.z) : -1;
       if (zone < 0 || f.inside) return this.reply(c, f, { why: 'zone' }, now);
-      Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, lock: 0, outAt: 0 });
+      Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, lock: 0, outAt: 0, since: now });
+      const row = this.count(c, zone, 'joins', 1, now);
+      if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
       this.reply(c, f, {}, now);
       return this.news(c, f);
     }
@@ -90,6 +172,7 @@ export class Fights {
   /** Takes c out of its fight; removed (why set) starts the rejoin cooldown. */
   leave(c, f, now, why) {
     if (f.timer) clearTimeout(f.timer);
+    this.close(c, f, now);
     Object.assign(f, { zone: -1, timer: null, outAt: 0, hp: null, down: 0, shield: 0, lock: 0 });
     f.shots.clear();
     if (why) f.rejoin = now + FIGHT.rejoin * 1000;
@@ -132,6 +215,7 @@ export class Fights {
       if (i < 0) return this.host.flag(c, 'ammo', { w: 'ball' });
       f.charges[i] = now + FIGHT.reload * SLACK * 1000;
     }
+    this.count(c, f.zone, d.swing ? 'swings' : 'throws', 1, now);
     f.shield = 0;
     f.lock = now + FIGHT.exitLock * 1000;
     const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 0;
@@ -166,6 +250,7 @@ export class Fights {
     hp.left -= 1;
     hp.at = now;
     hp.base = hp.left;
+    this.count(c, f.zone, 'hits', 1, now);
     const out = ['e', 'hit', { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), pips: Math.max(0, hp.left), ...(s.swing ? { swing: 1 } : {}), v: 1 }];
     this.both(c, t, c, out);
     if (hp.left <= 0) this.knock(t, c, now);
@@ -185,6 +270,8 @@ export class Fights {
   /** Knocks t out by s: everyone who sees either is told; t also hears its respawn point, the zone's farthest from s. */
   knock(t, s, now) {
     const g = t.bf;
+    this.count(s, g.zone, 'kos', 1, now);
+    this.count(t, g.zone, 'downs', 1, now);
     g.hp = null;
     g.down = now;
     g.spawn = farthestSpawn(ZONES[g.zone], s.pos);
@@ -224,6 +311,7 @@ export class Fights {
   drop(c) {
     if (!this.in(c)) return;
     if (c.bf.timer) clearTimeout(c.bf.timer);
+    this.close(c, c.bf, Date.now());
     c.bf.zone = -1;
     this.news(c, c.bf);
   }

@@ -105,6 +105,7 @@ export class Region extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
       this.conc = (await ctx.storage.get('conc')) ?? null;
+      this.fights.stats = (await ctx.storage.get('fightStats')) ?? null;
     });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -559,6 +560,8 @@ export class Region extends DurableObject {
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
+    if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
+    else await this.fights.save();
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     await this.arm();
@@ -824,6 +827,7 @@ export class Region extends DurableObject {
     if (!this.conns.size) {
       this.flushChat();
       this.flushConc();
+      this.ctx.waitUntil?.(this.fights.idle());
     }
     this.schedule();
   }
