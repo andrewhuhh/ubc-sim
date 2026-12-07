@@ -85,7 +85,10 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
  * Inbound and first-day funnel (server/funnel.js, net/funnel.js, net/arrival.js). POST /api/session carries where the
  * page came from, kept only for a new account. For `window` ms after sign-up the client then posts each milestone once,
  * in batches, as [key, age ms]: `steps` in funnel order, then 'act:<kind>' for each of `acts`. `quits` are the states
- * a first page session can end in; `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
+ * a first page session can end in ('inapp' at the open-in-your-browser screen, 'name' at the name step, 'loader' while
+ * the world loads); `fails` are the ways a load can fail before 'loaded' (the page killed mid-load and seen on the next
+ * load, a boot error, no WebGL 2, the WebGL context lost), sent from any page session and never overwritten by a quit;
+ * `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
  * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
  * question (ui/phone/whoask.js), posted once to `whoPath`.
@@ -95,14 +98,15 @@ export const FUNNEL = {
   window: 24 * 3600e3,
   steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
   acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors'],
-  quits: ['loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
+  quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
+  fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
   batch: 40,
   days: 30,
   devs: ['desktop', 'phone', 'tablet'],
   tiers: ['low', 'medium', 'high', 'ultra'],
   links: ['invite', 'room'],
-  apps: ['tiktok', 'instagram', 'facebook', 'snapchat'],
+  apps: ['tiktok', 'instagram', 'facebook', 'messenger', 'snapchat', 'linkedin', 'wechat', 'line', 'webview'],
   whoPath: '/funnel/who',
   who: ['student', 'alum', 'incoming', 'visiting', 'skip'],
 };

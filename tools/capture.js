@@ -337,6 +337,35 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /**
+   * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
+   * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
+   * 'hold' the note once the floor ran out too.
+   */
+  async loadgate(arg) {
+    arg ||= 'inapp';
+    localStorage.clear();
+    const html = await (await fetch('index.html')).text();
+    const start = html.indexOf('<div id="backdrop">'), end = html.indexOf('<script>', start);
+    document.body.insertAdjacentHTML('afterbegin', html.slice(start, end));
+    const root = document.documentElement, ua = navigator.userAgent;
+    root.dataset.shot = 'clock';
+    document.querySelector('#backdrop .bd-title > span').textContent = 'Ladner Clock Tower';
+    const img = document.querySelector('#backdrop .bd-pan img');
+    await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
+    img.classList.add('in');
+    const [{ inAppGate, lowMemory }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg === 'inapp') {
+      if (!appOf(ua)) throw new Error('not an in-app browser: ' + ua);
+      root.dataset.boot = 'inapp';
+      inAppGate(/\b(iPhone|iPad|iPod)\b/.test(ua));
+    } else {
+      root.dataset.boot = arg === 'hold' ? 'hold' : 'load';
+      document.documentElement.style.setProperty('--load', '0.3');
+      lowMemory(arg === 'hold');
+    }
+    await frames(4);
+  },
   /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
   async onboard(arg = 'clock') {
     localStorage.clear();
