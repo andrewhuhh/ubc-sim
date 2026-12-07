@@ -84,7 +84,7 @@ function* packed(e) {
     if (v > hi[k]) hi[k] = v;
     normal[i] = Math.round(Math.max(-1, Math.min(1, nn[i])) * 127);
     color[i] = Math.round(Math.max(-1, Math.min(1, c[i])) * 65535);
-    if ((i & 32767) === 32767) yield;
+    if ((i & 4095) === 4095) yield;
   }
   const box = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi));
   return { count: len / 3, sphere: box.getBoundingSphere(new THREE.Sphere()), attrs: [['position', position, 3, false], ['normal', normal, 3, true], ['color', color, 3, true]] };
