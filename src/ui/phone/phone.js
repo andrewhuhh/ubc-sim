@@ -608,9 +608,9 @@ export class Phone {
     this.renderStep(at + 1);
   }
 
-  /** Quick start: keeps the name, wears a random starter look and the default movement settings, and spawns. */
+  /** Quick start: keeps the name, wears a random starter look and the default movement settings, and spawns; pressed again while the game still loads, it keeps the first look. */
   async quick() {
-    if (this.step !== 0 || this.nameOnly || !(await this.commitName(true)) || this.step !== 0 || this.screen !== 'onboard') return;
+    if (this.waiting || this.step !== 0 || this.nameOnly || !(await this.commitName(true)) || this.waiting || this.step !== 0 || this.screen !== 'onboard') return;
     this.ctx.dressRandom();
     this.ctx.setFun(this.fun);
     this.go('play');
