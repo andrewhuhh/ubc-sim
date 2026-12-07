@@ -249,6 +249,11 @@ export class WreckBeach {
     return this.crew.prompt;
   }
 
+  get leaving() {
+    const r = this.run;
+    return r && r.phase !== 'done' ? { name: 'the climb', go: () => this.stop('Climb abandoned. The stairs win this round.') } : null;
+  }
+
   press() {
     if (!this.prompt) return false;
     const r = this.run;

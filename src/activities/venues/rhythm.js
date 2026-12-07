@@ -104,6 +104,10 @@ export class Rhythm {
     return c ? K.hint('interact') + ' Chat with ' + c.name : '';
   }
 
+  get leaving() {
+    return this.run ? { name: this.V.name, go: () => this.stop(this.V.text.left) } : null;
+  }
+
   press() {
     if (!this.prompt) return false;
     if (this.run) this.stop(this.V.text.left);

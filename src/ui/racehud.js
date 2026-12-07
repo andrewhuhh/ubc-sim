@@ -1,14 +1,14 @@
 // The HUD every race shares (activities/races/meets.js, lines.js, rec/stormwall.js): the lobby and result card at the
 // bottom middle (#race-card), the in-race counter (a large time over the next checkpoints and the splits) in the quest
 // tracker's slot (ui/tracker.js, which a race takes over), the big 3, 2, 1, GO of a countdown (#race-count), and
-// quitting: the held `abandon` key, or its hold button on touch (ui/touch.js reads #tracker's and #race-card's
+// quitting: the held `leave` key, or its hold button on touch (ui/touch.js reads #tracker's and #race-card's
 // data-quit). One race owns the HUD at a time: show(by, view) every frame while it has something to show, clear(by)
 // when it has nothing.
 import { bindings as K } from '../core/bindings.js';
 import { rows } from './tracker.js';
+import { LEAVE_HOLD } from './leave.js';
 
 const $ = (id) => document.getElementById(id);
-export const QUIT_HOLD = 800;
 
 const set = (el, key, v) => {
   if (el[key] !== v) el[key] = v;
@@ -43,7 +43,7 @@ export class RaceHud {
     this.countAt = setTimeout(() => { el.hidden = true; }, 950);
   }
 
-  /** Whether a race or lobby can be quit now: the `race` key layer's flag. */
+  /** Whether a race or lobby can be quit now: the race HUD then owns the `leave` key (ui/leave.js). */
   get live() {
     return !!this.quit;
   }
@@ -67,7 +67,7 @@ export class RaceHud {
       set($('rc-list'), 'innerHTML', rows(card.rows));
       set($('rc-foot'), 'innerHTML', card.foot || '');
     }
-    const q = quit ? K.hint('abandon') + ' Hold to quit' : '';
+    const q = quit ? K.hint('leave') + ' Hold to quit' : '';
     if (run) this.tracker.show('race', { name: run.name, value: run.time, rows: run.rows, foot: q });
     else this.tracker.clear('race');
     set($('rc-quit'), 'innerHTML', run ? '' : q);
@@ -93,12 +93,12 @@ export class RaceHud {
     this.card.hidden = true;
   }
 
-  /** Times the quit key held (`held`) for QUIT_HOLD real ms and then quits; the key must be let go before the next. */
+  /** Times the quit key held (`held`) for LEAVE_HOLD real ms and then quits; the key must be let go before the next. */
   update(held) {
     const now = performance.now();
     if (!this.quit || !held) this.held = null;
     else this.held ??= now;
-    const k = this.held == null ? 0 : Math.max(0, Math.min(1, (now - this.held) / QUIT_HOLD));
+    const k = this.held == null ? 0 : Math.max(0, Math.min(1, (now - this.held) / LEAVE_HOLD));
     for (const id of ['tk-foot', 'rc-quit']) $(id).style.setProperty('--hold', k.toFixed(3));
     if (k < 1) return;
     const q = this.quit;

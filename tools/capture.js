@@ -809,6 +809,22 @@ const UI = {
     await frames(4);
   },
   /** The fight-zone nudge (activities/ballfight/fightnudge.js) in the corner tip stack with its Track chip, from a spot west of the Nest, in a season's skin (arg: 0 spring .. 3 winter, default fall). */
+  /** The Leave activity nudge (ui/leave.js) under the prompt, the key held half way: arg archery (default), studying, or fight (held inside the exit lock). */
+  async leave(arg) {
+    arg ||= 'archery';
+    localStorage.clear();
+    const [{ LeaveNudge }, { bindings: K }] = await Promise.all([import('../src/ui/leave.js'), import('../src/core/bindings.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    const prompt = arg === 'archery' ? K.hint('interact') + ' Sign out' : '';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="prompt" class="ui-prompt bare"' + (prompt ? '' : ' hidden') + '>' + prompt + '</div><div id="leave" class="ui-hudtext race-quit" hidden></div></div>');
+    const it = { archery: { name: 'archery' }, studying: { name: 'studying' }, fight: { name: 'the ball fight', lock: () => 3.4 } }[arg];
+    const nudge = new LeaveNudge([() => ({ ...it, go() {} })]);
+    nudge.update(true, false);
+    nudge.update(true, true);
+    await new Promise((r) => setTimeout(r, 250));
+    nudge.update(true, true);
+    await frames(2);
+  },
   async fightnudge(arg) {
     localStorage.clear();
     const [{ FightNudge, nearestZone }, { SKINS }, { TrackOffer }] = await Promise.all([import('../src/activities/ballfight/fightnudge.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/ui/marks/track.js')]);

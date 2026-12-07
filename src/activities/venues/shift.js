@@ -102,6 +102,10 @@ export class Shift {
     return '';
   }
 
+  get leaving() {
+    return this.shift ? { name: 'the shift', go: () => this.finish() } : null;
+  }
+
   press() {
     if (!this.prompt) return false;
     if (this.shift) this.finish();

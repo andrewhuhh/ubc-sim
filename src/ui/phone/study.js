@@ -8,7 +8,7 @@ export function studyApp({ study, close }) {
     el.innerHTML = '<div class="ph-study"><div class="ui-seg">' + STUDY.mins.map((m) => '<button type="button" data-mins="' + m + '"' + (m === mins ? ' class="on"' : '') + '>' + m + ' min</button>').join('') + '</div>' +
       '<b class="ph-study-time">' + mins + ':00</b>' +
       (study.left <= 0 ? '<p class="ph-study-line">No reward today</p>' : '') +
-      '<p class="ph-study-line">You can\'t stop it early.</p>' +
+      '<p class="ph-study-line">Leaving early earns nothing.</p>' +
       '<button type="button" class="ph-go" data-start>Start</button>' +
       '<p class="ph-study-msg"' + (msg ? '' : ' hidden') + '>' + msg + '</p></div>';
   };

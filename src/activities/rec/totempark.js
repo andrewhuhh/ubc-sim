@@ -172,6 +172,17 @@ export class TotemPark {
     return this.crew.prompt;
   }
 
+  get leaving() {
+    const g = this.game;
+    return g && g.phase !== 'over' ? { name: 'ping-pong', go: () => this.forfeit() } : null;
+  }
+
+  forfeit() {
+    this.game = null;
+    this.ball.live = this.ball.loose = false;
+    this.crew.say(this.jordan, 'Forfeit? Bold.');
+  }
+
   press() {
     if (!this.prompt) return false;
     const g = this.game;
@@ -279,9 +290,7 @@ export class TotemPark {
     if (!g || g.phase === 'over') return;
     const [x, d] = this.local();
     if (Math.hypot(x - T.table[0], d - (T.table[1] - HALF - 1)) > 6) {
-      this.game = null;
-      b.live = b.loose = false;
-      this.crew.say(this.jordan, 'Forfeit? Bold.');
+      this.forfeit();
       return this.ctx.toast('You walked away from the table', 1600);
     }
     if (g.phase === 'serve') {

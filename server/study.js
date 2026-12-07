@@ -43,7 +43,8 @@ export async function getStudy(request, env, now = Date.now()) {
  * an earlier one that has run out is replaced). beat: the heartbeat the client sends every STUDY.beat ms; a gap over
  * STUDY.gap before the end forfeits the reward but the session runs on. finish: at or after the end, closes the session
  * and, unless it was forfeited or the day's STUDY.cap rewarded sessions are used, grants the boxes for its length (studydata.js)
- * into the backpack, all or none. Answers with the view, plus { reward, why } on finish.
+ * into the backpack, all or none. stop: before the end, closes the session with no reward. Answers with the view, plus
+ * { reward, why } on finish.
  */
 export async function postStudy(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -85,6 +86,12 @@ export async function postStudy(request, env, now = Date.now()) {
         }
       }
       return json({ ...view(await rowOf(env, accountId), now), reward, why: why ?? (full ? 'full' : null) });
+    }
+    case 'stop': {
+      if (!live) throw new HttpError(409, 'none');
+      if (now >= endOf(live)) throw new HttpError(409, 'ended', view(live, now));
+      await env.DB.prepare('UPDATE study SET active = 0, missed = 1 WHERE account_id = ? AND active = 1 AND started_at = ?').bind(accountId, live.started_at).run();
+      return json(view(await rowOf(env, accountId), now));
     }
   }
   throw new HttpError(400, 'bad_action');

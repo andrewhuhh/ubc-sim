@@ -210,6 +210,10 @@ export class Cairn {
     return a ? K.hint('interact') + ' ' + a[0] : '';
   }
 
+  get leaving() {
+    return this.job ? { name: 'the Cairn job', go: () => this.finish(false) } : null;
+  }
+
   press() {
     const a = this.action;
     if (!a) return false;

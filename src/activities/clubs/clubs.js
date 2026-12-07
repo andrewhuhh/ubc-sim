@@ -69,6 +69,15 @@ export class Clubs {
     return this.list.some((c) => c.loaned);
   }
 
+  /** The club activity the Leave activity action would end ({ name, go, button? }, ui/leave.js), or null. */
+  get leaving() {
+    for (const c of this.list) {
+      const l = c.leaving;
+      if (l) return l;
+    }
+    return null;
+  }
+
   /** Whether a timed venue run is on (a stat-free competitive mode, player/statdata.js STAT_FREE). */
   get competitive() {
     return this.list.some((c) => c.competitive);
