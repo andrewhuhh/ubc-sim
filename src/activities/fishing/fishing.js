@@ -436,7 +436,7 @@ export class Fishing {
         return 'Hold ' + castKeys() + ' to reel in';
       }
       case 'snag': return (this.castRod?.tackle?.rip ? 'Hold ' + castKeys() + ' in the red to rip free' : 'Sweep the view side to side to pull free') + ' · ' + K.hint('rod') + ' Cut line';
-      case 'bite': return castKeys();
+      case 'bite': return castKeys() + (TOUCH ? ' Hook' : '');
       case 'reel': return '';
       default: return '';
     }
