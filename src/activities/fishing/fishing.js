@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
+import { FindCard } from '../../ui/kit/findcard.js';
+import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
@@ -26,7 +27,6 @@ import { YOU } from '../../net/chat.js';
 import { LINE } from '../../economy/actions.js';
 import { items, room, FULL } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
-import { price, fabledBounty } from '../../economy/prices.js';
 import { money, owns } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
@@ -157,7 +157,6 @@ export class Fishing {
     this.touchSweep = 0;
     this.pressed = false;
     this.esc = () => this.toggle(false);
-    this.cardUntil = 0;
     this.catch = null;
     this.mg = null;
     this.clickClock = 0;
@@ -338,11 +337,12 @@ export class Fishing {
     };
     this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
+    this.card = new FindCard(hud, 'fish-card');
     this.el = {
       bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
       reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
-      card: dismissable(el('div', 'fish-card', '<div class="fc-text"><b class="fc-name"></b><span class="fc-sub"><span class="fc-size"></span><span class="fc-grade"></span></span></div><b class="fc-price"></b>')),
+      card: this.card.el,
     };
     const r = this.el.reel;
     Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
@@ -886,8 +886,7 @@ export class Fishing {
     g.className = 'fc-grade g' + r.g;
     g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
     g.classList.add('pop');
-    this.cardUntil = Math.max(this.cardUntil, performance.now() + 3500);
-    autoclose(el, this.cardUntil - performance.now());
+    this.card.hold(3500);
   }
 
   /** The rod finish picked in the notebook, while its species is mastered. */
@@ -1147,21 +1146,7 @@ export class Fishing {
 
   /** The catch card: a landed catch, or a lost one (`snap`: the line snapped), named only when `named` (namedLoss). */
   showCard(c, ok, snap = false, named = true) {
-    const it = c.item, el = this.el.card, shiny = ok && c.shiny, gone = snap ? 'Line snapped' : 'Got away';
-    el.style.setProperty('--tier', it.kind === 'junk' && (ok || named) ? '#c8955c' : TIER_COLORS[it.tier]);
-    el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' && (ok || named) ? ' junk' : '') + (shiny ? ' shiny' : '');
-    el.dataset.id = ok || named ? it.id : '';
-    el.querySelector('.fc-name').innerHTML = ok || named ? (shiny ? icon('sparkles', 'sm') + ' ' : '') + esc(it.name) : snap ? 'Line snapped' : 'It got away';
-    el.querySelector('.fc-size').textContent = ok ? [c.kg ? fmtKg(c.kg) : '', c.cm ? c.cm + ' cm' : ''].filter(Boolean).join(' · ') : named ? gone : '';
-    el.querySelector('.fc-grade').textContent = '';
-    el.querySelector('.fc-grade').className = 'fc-grade';
-    el.querySelector('.fc-price').textContent = !ok ? '' : it.fabled ? money(fabledBounty(it.id)) : it.release ? 'Photo ' + money(price({ k: 'photo', id: it.id, kg: c.kg, shiny: c.shiny })) : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
-    el.hidden = false;
-    el.classList.remove('pop');
-    void el.offsetWidth;
-    el.classList.add('pop');
-    this.cardUntil = performance.now() + (ok ? (shiny ? 7000 : 5000) : 3200);
-    autoclose(this.el.card, this.cardUntil - performance.now());
+    this.card.show(catchFind(c, ok, snap, named));
   }
 
 
@@ -1172,7 +1157,7 @@ export class Fishing {
     this.updateRings(dt);
     this.updateRemote(dt);
     this.frenzies?.update(dt);
-    if (!this.el.card.hidden && expired(this.el.card)) this.el.card.hidden = true;
+    this.card.update();
     this.board.update();
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;
@@ -1189,7 +1174,7 @@ export class Fishing {
     const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld || this.touchHeld);
     const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
-    if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;
+    if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.card.until - 4400) this.el.card.hidden = true;
     const run = playing ? dt : 0;
     this.t += run;
     const t = this.t;

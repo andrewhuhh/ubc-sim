@@ -172,6 +172,20 @@ assert.ok(clash('kick', 'rod') && clash('rod', 'kick') && clash('kick', 'aim') &
 assert.ok(!clash('rod', 'reload') && !clash('aim', 'cast') && !clash('kick', 'tableHit') && !clash('ready', 'tableHit'));
 assert.ok(!clash('kick', 'horn') && !clash('flashlight', 'rod') && !clash('horn', 'rod') && !clash('dismiss', 'ready'));
 assert.ok(!clash('studyClock', 'phone') && !clash('pose', 'rod') && clash('pose', 'jump'));
+// In your home reuses Call bike's B: the bike is never live in your own room, and Decorating keeps the key that ends it.
+assert.ok(!clash('furnish', 'bike') && !clash('furnish', 'tableDouble') && clash('furnish', 'view') && clash('furnish', 'recall'));
+{
+  const home = { home: true };
+  K.context(() => home);
+  assert.ok(K.is(down('KeyB'), 'furnish') && !K.is(down('KeyB'), 'bike'));
+  home.decor = true;
+  assert.ok(K.is(down('KeyB'), 'furnish') && !K.is(down('KeyF'), 'view'));
+  home.home = false;
+  home.decor = false;
+  assert.ok(!K.is(down('KeyB'), 'furnish') && K.is(down('KeyB'), 'bike'));
+  home.driving = true;
+  assert.ok(!K.is(down('KeyB'), 'furnish'));
+}
 mem.delete('ubcsim.keys');
 K = await boot();
 assert.deepEqual(K.users('KeyR', 'flashlight'), []);

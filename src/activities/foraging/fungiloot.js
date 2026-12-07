@@ -1,6 +1,9 @@
 /** Mushrooms respawn in windows of this many ms (from the epoch); a window that saw rain grows the rain set. */
 export const SPAWN_WINDOW = 6 * 60 * 60 * 1000;
 
+/** A mushroom tier's rarity on the fish scale (fishloot.js TIERS): Common, Uncommon, Rare, and Legendary for the one tier-3 find. */
+export const RARITY = [0, 1, 2, 4];
+
 export const FUNGI = [
   { id: 'shaggy', name: 'Shaggy mane', tier: 0, habitat: 'lawn', kg: [0.15, 1.8], weight: 7, rain: 1.8, seasons: { fall: 2.2, spring: 1.3 }, family: 'cap', cap: '#ebe7d8', stem: '#ded9c8', note: 'A quick-lived ink cap of lawns and disturbed ground.' },
   { id: 'turkey', name: 'Turkey tail', tier: 0, habitat: 'tree', kg: [0.08, 1.2], weight: 6, rain: 1.3, seasons: { fall: 1.6, winter: 1.3 }, family: 'shelf', cap: '#8d5c43', accent: '#d8b87a', note: 'Layered fans recycle fallen and aging wood.' },
@@ -16,3 +19,5 @@ export const FUNGI = [
   { id: 'thunderbird', name: "Thunderbird's Nest", tier: 3, habitat: 'cedar', kg: [2, 8], weight: 1, rainOnly: true, seasons: { fall: 2 }, family: 'nest', cap: '#172f55', accent: '#f2a900', note: 'One enormous, fictional bird’s-nest fungus. Not edible.' },
   { id: 'winecap', name: 'Wine cap', tier: 1, habitat: 'cultivated', kg: [0.18, 1.9], weight: 0, cultivated: true, family: 'cap', cap: '#7f2638', stem: '#e7ddc3', note: 'A burgundy-capped garden mushroom fruiting from tended soil.' },
 ];
+
+export const BY_ID = Object.fromEntries(FUNGI.map((it) => [it.id, it]));

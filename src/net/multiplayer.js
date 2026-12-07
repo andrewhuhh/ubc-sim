@@ -9,6 +9,7 @@ import { account, onAccount } from './account.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS, fmtKg } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
+import { BY_ID as FUNGI, RARITY } from '../activities/foraging/fungiloot.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
 import { COURSES } from '../activities/races/coursedata.js';
 import { ZONES as FIGHT_ZONES } from '../activities/ballfight/fightzones.js';
@@ -113,7 +114,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -154,6 +155,9 @@ export class Multiplayer {
       if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
+    } else if (it.k === 'forage' && FUNGI[it.id]) {
+      const f = FUNGI[it.id], a = f.tier === 3 ? ' found the ' : /^[aeiou]/i.test(f.name) ? ' found an ' : ' found a ';
+      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[RARITY[f.tier]] }].concat(it.kg > 0 && it.kg < 100 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'derby' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
       this.chat.notice([who, who === YOU ? ' lead the derby: ' : ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
