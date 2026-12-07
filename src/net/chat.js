@@ -2,7 +2,7 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { chatTab, stepScope } from '../core/chatkey.js';
+import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
@@ -12,8 +12,8 @@ const MAX_LEN = CHAT.max;
 const LINES = 120;
 /** How near the newest line (px) the open log counts as pinned to it, so new lines keep it scrolled down. */
 const PIN_SLACK = 8;
-const SCOPES = CHAT.scopes;
-const LABEL = { local: 'Local', party: 'Party', global: 'Global' };
+const SCOPES = CHAT_TABS;
+const LABEL = { local: 'Nearby', party: 'Party', global: 'Global' };
 const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global: 'Everyone online' };
 /** The placeholder's nudge to the command list; alone on touch, where the input is too narrow for the channel hint too. */
 const COMMANDS = '/ for commands';
@@ -99,7 +99,7 @@ export class Chat {
     this.tips = tips;
     this.recent = [];
     this.saidAt = -Infinity;
-    this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'local';
+    this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'global';
     this.unread = { local: 0, party: 0, global: 0 };
     this.globalBucket = { left: CHAT.global.burst, at: performance.now() };
     this.net = net;

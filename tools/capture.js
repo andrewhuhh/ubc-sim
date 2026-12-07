@@ -805,9 +805,9 @@ const UI = {
     await frames(4);
   },
   /**
-   * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Local, Party and Global: open on
-   * Local with unread counts and the first-time tip (default), closed with the unread chips (closed), on Party out of a
-   * party (noparty), on Global with room news (global) or open on Local after 40 more lines (long).
+   * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
+   * Global, the default, with unread counts and the first-time tip (no arg), closed with the unread chips (closed), on
+   * Party out of a party (noparty), on Nearby (nearby) or open on Nearby after 40 more lines (long).
    */
   async chat(arg) {
     localStorage.clear();
@@ -822,7 +822,8 @@ const UI = {
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
     window.chat = chat;
-    chat.setScope(arg === 'noparty' ? 'party' : arg === 'global' ? 'global' : 'local');
+    if (arg === 'noparty') chat.setScope('party');
+    else if (arg === 'nearby' || arg === 'long') chat.setScope('local');
     chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
     chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
     chat.receive('bring bait', 'p2', { name: 'Mika', code: 'MIKA234' });

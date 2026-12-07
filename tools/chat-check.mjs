@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { opensChat, chatTab, stepScope } = await import('../src/core/chatkey.js');
+const { opensChat, chatTab, stepScope, CHAT_TABS } = await import('../src/core/chatkey.js');
 const { CHAT } = await import('../src/net/protocol.js');
 
 const body = { tagName: 'BODY', closest: () => null };
@@ -42,15 +42,19 @@ const tabs = [
   ['another key', { key: 'Enter' }, {}, null],
 ];
 for (const [name, e, ctx, want] of tabs) assert.equal(chatTab(e, ctx), want, name);
-const S = CHAT.scopes;
-assert.deepEqual(S, ['local', 'party', 'global']);
-assert.equal(stepScope(S, 'local', 1, true), 'party', 'Local → Party in a party');
-assert.equal(stepScope(S, 'local', 1, false), 'global', 'Local → Global, skipping Party out of one');
-assert.equal(stepScope(S, 'global', 1, false), 'local', 'Global wraps to Local');
-assert.equal(stepScope(S, 'local', -1, true), 'global', 'Shift+Tab from Local wraps to Global');
-assert.equal(stepScope(S, 'party', 1, false), 'global', 'from Party picked out of a party, Tab moves on');
-assert.equal(stepScope(S, 'global', -1, false), 'local', 'Shift+Tab skips Party out of one');
-const chat = readFileSync('src/net/chat.js', 'utf8');
+const chat_src = () => readFileSync('src/net/chat.js', 'utf8');
+const S = CHAT_TABS;
+assert.deepEqual(S, ['global', 'party', 'local'], 'tabs run Global, Party, Nearby (scope local)');
+assert.deepEqual([...S].sort(), [...CHAT.scopes].sort(), 'the tabs are exactly the server scopes');
+assert.equal(stepScope(S, 'global', 1, true), 'party', 'Global → Party in a party');
+assert.equal(stepScope(S, 'global', 1, false), 'local', 'Global → Nearby, skipping Party out of one');
+assert.equal(stepScope(S, 'local', 1, false), 'global', 'Nearby wraps to Global');
+assert.equal(stepScope(S, 'global', -1, true), 'local', 'Shift+Tab from Global wraps to Nearby');
+assert.equal(stepScope(S, 'party', 1, false), 'local', 'from Party picked out of a party, Tab moves on');
+assert.equal(stepScope(S, 'local', -1, false), 'global', 'Shift+Tab skips Party out of one');
+assert.match(chat_src(), /: 'global';/, 'a player who never picked a tab starts on Global');
+assert.match(chat_src(), /local: 'Nearby'/, 'the local scope shows as Nearby');
+const chat = chat_src();
 assert.ok(/chatTab\(e, \{ value: this\.input\.value, completing: !!this\.completing\?\.\(\) \}\)/.test(chat), 'the chat input asks chatTab, with the command layer\'s completing()');
 assert.ok(chat.indexOf("e.stopPropagation();") < chat.indexOf('chatTab(e'), 'Tab in the chat input never reaches the Nearby key');
 

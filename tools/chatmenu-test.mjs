@@ -32,6 +32,7 @@ const safety = { muted: new Set(), reported: new Set(), onMute() {}, isMuted: (c
   mute: (c) => { log.push(['mute', c]); safety.muted.add(c); }, report: async (c, why) => { log.push(['report', c, why]); safety.reported.add(c); return null; } };
 let phoneUp = false;
 const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Me', onClose: () => { if (!phoneUp) log.push(['relock']); }, tips: null });
+chat.setScope('local');
 const social = { code: 'MEMEME1', ready: true, rel: '', relation: () => social.rel, act: async (a, c) => { log.push([a, c]); if (a === 'add') social.rel = 'outgoing'; return null; } };
 window.fetch = async (url, init) => { log.push(['fetch', String(url), init?.body ? JSON.parse(init.body) : null]); return new Response('{"ban":{},"mute":{}}', { status: 201, headers: { 'Content-Type': 'application/json' } }); };
 chatMenu({ chat, social, safety, toast: (t) => log.push(['toast', t]), profile: (c) => { phoneUp = true; log.push(['profile', c]); }, message: (c) => { phoneUp = true; log.push(['message', c]); } });

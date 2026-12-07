@@ -14,6 +14,9 @@ export function opensChat(e, playing) {
   return !((e.code === 'Enter' || e.code === 'NumpadEnter') && t?.closest?.('button, summary, a'));
 }
 
+/** The chat tabs in order (scope ids, CHAT.scopes): Global first, the default; the `local` scope shows as Nearby. */
+export const CHAT_TABS = ['global', 'party', 'local'];
+
 /**
  * What Tab does in the open chat input: 'complete' while a slash command's suggestions are showing (the command layer
  * takes it), else +1 or -1 (Shift) to move to the next or previous channel; null for any other key or a held repeat.
