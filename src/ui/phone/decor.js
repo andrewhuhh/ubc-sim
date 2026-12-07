@@ -4,7 +4,7 @@ import { UNIT_PLANS } from '../../activities/residences/unitplan.js';
 import { UNIT } from '../../activities/residences/homedata.js';
 import { decorPrice } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
-import { home, keyOpens, buyDecor } from '../../economy/home.js';
+import { home, keyOpens, buyDecor, setLamp } from '../../economy/home.js';
 import { onEconomy } from '../../net/ledger.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { icon } from '../kit/icons.js';
@@ -53,6 +53,14 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
   const buyBtn = (p, live, cls = 'ui-btn sm') => '<button type="button" class="' + cls + '" data-act="buy" data-id="' + p.id + '"' + (live ? '' : ' disabled') + '>' + money(decorPrice(p.id)) + '</button>';
   const placeBtn = (i, cls = 'ui-btn sm ph-decor-place') => '<button type="button" class="' + cls + '" data-act="place" data-i="' + i + '">Place</button>';
 
+  /** On and off for each of this lamp's pieces that is out, numbered when there are several. */
+  const lampBtns = (rows) => {
+    const out = rows.filter(([e]) => e.s != null);
+    if (!out.length) return '';
+    return '<div class="ph-decor-lamps">' + out.map(([e, i], n) => '<button type="button" class="ui-btn sm' + (e.o === 0 ? '' : ' on') + '" data-act="lamp" data-i="' + i + '" aria-pressed="' + (e.o !== 0) + '">'
+      + (out.length > 1 ? n + 1 + ' · ' : '') + (e.o === 0 ? 'Off' : 'On') + '</button>').join('') + '</div>';
+  };
+
   const list = (s) => '<div class="ph-decor">' + room(s)
     + '<div class="ui-tabs ph-decor-tabs">' + TABS.map(([id, name]) => '<button type="button" data-tab="' + id + '"' + (id === tab ? ' class="on"' : '') + '>' + name + '</button>').join('') + '</div>'
     + '<ul class="ph-decor-list">' + DECOR_PIECES.filter((p) => tab === 'all' || groupOf(p) === tab).map((p) => {
@@ -64,11 +72,12 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
   const page = (s, p) => {
     const rows = s.mine(p.id), i = units.inside && s.live ? packedOf(rows) : undefined;
     const facts = ['<span class="ph-decor-tag">' + sizeOf(p) + '</span>'];
-    if (p.glow) facts.push('<span class="ph-decor-tag">Lights the room</span>');
+    if (p.glow) facts.push('<span class="ph-decor-tag">Lamp</span>');
     if (p.kind === 'bed') facts.push('<span class="ph-decor-tag">Replaces your duvet</span>');
     if (s.live && p.kind !== 'bed') facts.push('<span class="ph-decor-tag fit" data-fit></span>');
     return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero"><canvas width="576" height="576" data-big="' + p.id + '"></canvas></div>'
       + '<div class="ph-decor-facts">' + tags(rows) + facts.join('') + '</div>'
+      + (p.glow && s.live ? lampBtns(rows) : '')
       + '<div class="ph-decor-acts">' + (i !== undefined ? placeBtn(i, 'ph-back') : '')
       + '<button type="button" class="ph-go" data-act="buy" data-id="' + p.id + '"' + (s.live ? '' : ' disabled') + '>' + (units.inside ? 'Try in room · ' : 'Buy · ') + money(decorPrice(p.id)) + '</button></div></div>';
   };
@@ -118,6 +127,12 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
         if (act === 'arrange' || act === 'place') {
           close();
           decor.start(act === 'place' ? +b.dataset.i : -1);
+          return;
+        }
+        if (act === 'lamp') {
+          const e = home().decor?.[+b.dataset.i], r = setLamp(+b.dataset.i, e?.o === 0);
+          if (!r.ok) return toast(ERR[r.err] || 'Can\'t switch that now', 2000);
+          sound?.tick?.();
           return;
         }
         if (act === 'home') {

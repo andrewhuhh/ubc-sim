@@ -5,6 +5,7 @@
 import { CASINO, cleanRoom } from './protocol.js';
 import { account, onAccount } from './account.js';
 import { sync } from './ledger.js';
+import { staffKicked, holdOpen } from './kick.js';
 import { serverClock } from '../core/realtime.js';
 
 const BACKOFF_MAX = 15000, PING_EVERY = 30000, PING_SOON = [1000, 3000, 8000], MOVED = new Set(['ok', 'paid', 'draw']);
@@ -26,7 +27,7 @@ function send(m) {
 
 function connect() {
   clearTimeout(retry);
-  if (ws || !room || !tables.size || !account.online) return;
+  if (ws || !room || !tables.size || !account.online || holdOpen(connect)) return;
   const opened = Date.now();
   const sock = (ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + CASINO.path + '?room=' + room));
   sock.onmessage = (e) => {
@@ -45,11 +46,12 @@ function connect() {
     if (MOVED.has(m[0]) && (m[0] !== 'draw' || m[4]?.stake)) sync();
     tables.get(m[1])?.fn(m);
   };
-  sock.onclose = () => {
+  sock.onclose = (e) => {
     if (ws !== sock) return;
     ws = null;
     up = false;
     for (const t of tables.values()) t.fn(['down']);
+    if (staffKicked(e.code, connect)) return;
     if (tables.size) retry = setTimeout(connect, (backoff = Math.min(BACKOFF_MAX, backoff * 2)));
   };
   sock.onerror = () => sock.close();
