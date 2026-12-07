@@ -10,7 +10,8 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Phone (Esc opens its settings) | N |
 | Map / minimap north-up | M / Y |
-| Tips guidebook | / |
+| Chat command (opens chat with / typed) | / |
+| Tips guidebook | F2 |
 | Nearby (players around you) | Tab |
 | Phone camera | O |
 | Voice chat with players within 40 m | Hold Q (toggle in Settings) |

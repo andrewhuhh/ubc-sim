@@ -491,7 +491,7 @@ async function contexts(b) {
   if (made.length > 1) fail(b.name + ': ' + made.length + ' WebGL contexts (want 1, the world\'s): ' + made.slice(1).join('; '));
 }
 
-/** Opens the phone (N, or its HUD button on touch) and every app on it, then on desktop the map (M), the tips guidebook (/) and feedback (F8), a few seconds each. */
+/** Opens the phone (N, or its HUD button on touch) and every app on it, then on desktop the map (M), the tips guidebook (F2) and feedback (F8), a few seconds each. */
 async function apps(b) {
   const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
   const toggle = () => (PHONE ? b.page.evaluate(() => document.getElementById('phone-btn').click()) : press('KeyN'));
@@ -506,7 +506,7 @@ async function apps(b) {
   await toggle();
   await b.page.waitForTimeout(1000);
   if (PHONE) return;
-  for (const code of ['KeyM', 'Slash', 'F8']) {
+  for (const code of ['KeyM', 'F2', 'F8']) {
     await press(code);
     await b.page.waitForTimeout(2500);
     await press(code === 'F8' ? 'Escape' : code);

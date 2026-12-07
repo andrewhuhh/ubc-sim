@@ -236,4 +236,43 @@ K = await boot();
 assert.deepEqual(K.bound('cast'), ['KeyV']);
 K.reset();
 
+// / became the chat command key and the Tips guidebook moved to F2, which nothing else uses in any layer. A save on the
+// old default follows once, with a notice; a custom Tips keeps its keys, and a custom / anywhere keeps / from the command.
+mem.delete('ubcsim.keys');
+K = await boot();
+assert.deepEqual(K.bound('tips'), ['F2']);
+assert.deepEqual(K.bound('command'), ['Slash']);
+assert.deepEqual(ACTIONS.filter((a) => a.keys.includes('F2')).map((a) => a.id), ['tips']);
+assert.deepEqual(K.users('F2', 'tips'), []);
+assert.deepEqual(K.users('Slash', 'command'), []);
+const beforeSlash = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), tips: ['Slash'] };
+delete beforeSlash.command;
+const slashSave = (keys) => mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeSlash, keys }));
+const slashBoot = async () => (await import('../src/core/bindings.js?' + ++n));
+slashSave({});
+notes = await slashBoot();
+assert.deepEqual(notes.bindings.bound('tips'), ['F2']);
+assert.deepEqual(notes.bindings.bound('command'), ['Slash']);
+assert.deepEqual(notes.notices, ['/ is now Chat command; Tips guidebook is F2.']);
+assert.deepEqual(saved().keys, {});
+notes = await slashBoot();
+assert.deepEqual(notes.notices, [], 'the move is announced once');
+slashSave({ tips: ['F3', null] });
+notes = await slashBoot();
+assert.deepEqual(notes.bindings.bound('tips'), ['F3']);
+assert.deepEqual(notes.bindings.bound('command'), ['Slash']);
+assert.deepEqual(notes.notices, []);
+slashSave({ tips: ['Slash', 'F3'] });
+notes = await slashBoot();
+assert.deepEqual(notes.bindings.bound('tips'), ['Slash', 'F3']);
+assert.deepEqual(notes.bindings.bound('command'), []);
+assert.deepEqual(notes.notices, ['Chat command is unbound because / is your Tips guidebook; set it in Settings.']);
+slashSave({ map: ['Slash', null] });
+notes = await slashBoot();
+assert.deepEqual(notes.bindings.bound('map'), ['Slash']);
+assert.deepEqual(notes.bindings.bound('command'), []);
+assert.deepEqual(notes.bindings.bound('tips'), ['F2']);
+assert.ok(notes.notices.includes('Chat command is unbound because / is your Map; set it in Settings.'));
+mem.delete('ubcsim.keys');
+
 console.log('bindings-check: ok');

@@ -477,6 +477,31 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  async guide(arg) {
+    localStorage.clear();
+    const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
+    phone.openApp('tips', arg || undefined);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The desktop HUD buttons from index.html (#hud-btns) with their live key chips, over a sky. */
+  async hudbtns() {
+    localStorage.clear();
+    const [{ refresh }, html] = await Promise.all([import('../src/core/bindings.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    for (const el of [...hud.children]) if (el.id !== 'hud-btns') el.remove();
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    refresh(hud);
+    await frames(4);
+  },
   async controls(arg) {
     localStorage.clear();
     const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
@@ -934,6 +959,23 @@ const UI = {
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
+    await frames(4);
+  },
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  async chatjoin() {
+    const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.body.classList.add('touch');
+    }
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat" class="open"><ol id="chat-log"></ol><input id="chat-input" hidden></div></div>');
+    const chat = new Chat({ net: { on() {} }, players: {}, safety: { onMute() {} }, enabled: true, name: () => 'Ann' });
+    const mp = Object.assign(Object.create(Multiplayer.prototype), { chat, announce: true, joined() {}, players: { isFriend: (code) => code === 'FRIEND2' } });
+    const side = (...w) => ({ n: w.length, names: w });
+    const first = [['Priya', 'PRIYA23']], burst = [['N1', 'NEWAAA2'], ['N2', 'NEWBBB2'], ['N3', 'NEWCCC2'], ['N4', 'NEWDDD2']];
+    mp.rosterNews({ join: side(['Theo', 'FRIEND2'], ...first, ['Mina', 'OTHER23']), leave: null, first: side(...first) });
+    mp.rosterNews({ join: side(...burst), leave: null, first: side(...burst) });
+    mp.rosterNews({ join: side(['Koa', 'KOAKOA2']), leave: side(['Mina', 'OTHER23']) });
     await frames(4);
   },
 };
