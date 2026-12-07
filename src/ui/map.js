@@ -303,6 +303,34 @@ function fightMask(g, [cx, cy], r, W, H, outline) {
   g.restore();
 }
 
+/** A fight zone before you join: a soft disc in the season's tint with a fading rim; label names it in the middle. */
+function fightZone(g, [cx, cy], r, tint, label) {
+  if (r < 2) return;
+  g.save();
+  const fill = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+  fill.addColorStop(0, tint + '14');
+  fill.addColorStop(0.8, tint + '33');
+  fill.addColorStop(1, tint + '66');
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fillStyle = fill;
+  g.fill();
+  g.strokeStyle = tint + 'b3';
+  g.lineWidth = 1.5;
+  g.stroke();
+  if (label && r >= 24) {
+    g.font = '600 11px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(0, 14, 36, 0.85)';
+    g.strokeText(label, cx, cy);
+    g.fillStyle = '#fbf7ee';
+    g.fillText(label, cx, cy);
+  }
+  g.restore();
+}
+
 export class Minimap {
   constructor(canvas, img) {
     this.cv = canvas;
@@ -339,6 +367,7 @@ export class Minimap {
     img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     playArea(g, img, toScreen, size, size);
+    for (const z of m.fightZones || []) fightZone(g, toScreen(z.x, z.z), z.r * this.k, z.tint);
     if (m.fight) fightMask(g, toScreen(m.fight.x, m.fight.z), m.fight.r * this.k, size, size);
     g.restore();
     const clampEdge = ([x, y]) => {
@@ -565,6 +594,7 @@ export class FullMap {
     g.restore();
     playArea(g, img, (x, z) => this.toScreen(x, z), W, H);
     const m = this.markers(), fz = m.fight;
+    for (const z of m.fightZones || []) fightZone(g, this.toScreen(z.x, z.z), z.r * v.k, z.tint, z.name);
     if (fz) fightMask(g, this.toScreen(fz.x, fz.z), fz.r * v.k, W, H, true);
     if (v.k >= 1.4) {
       g.font = '600 11px system-ui, sans-serif';

@@ -92,6 +92,17 @@ export class BallFight {
     return K.hint('fight') + ' Join ' + this.skin.name + ' fight';
   }
 
+  /** Every zone for the maps, tinted the season's rim; the one you fight in is left out (the maps grey around it instead). */
+  zones() {
+    if (!BALLFIGHT_OPEN) return [];
+    const key = this.zone + this.skin.id;
+    if (this.mapKey !== key) {
+      this.mapKey = key;
+      this.mapZones = ZONES.filter((z, i) => i !== this.zone).map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: this.skin.rim }));
+    }
+    return this.mapZones;
+  }
+
   buildHud() {
     const edge = document.createElement('div');
     edge.id = 'bf-edge';
@@ -119,7 +130,7 @@ export class BallFight {
     const live = () => !this.stowed && this.ctx.state() === 'play' && !this.killcam?.active;
     addEventListener('keydown', (e) => {
       if (isTyping(e) || e.repeat || !live()) return;
-      if (K.is(e, 'fight') || (this.zone < 0 && this.near >= 0 && K.is(e, 'weapon1'))) this.toggle();
+      if (K.is(e, 'fight')) this.toggle();
     });
     canvas.addEventListener('mousedown', (e) => {
       if (this.zone < 0 || !live()) return;
@@ -505,6 +516,7 @@ export class BallFight {
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.fx.update(dt);
     this.near = BALLFIGHT_OPEN ? zoneAt(P.pos.x, P.pos.z) : -1;
+    if (this.prompt && this.ctx.state() === 'play') this.ctx.tips?.show('fightjoin');
     if (this.zone >= 0) {
       const inside = this.ctx.inside?.() ? 1 : 0;
       if (inside !== this.inside) {
