@@ -7,7 +7,7 @@ import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
-import { FIGHT, ROUND, ZONES, RANGE, zoneAt } from './fightdata.js';
+import { FIGHT, ROUND, CALL, ZONES, RANGE, zoneAt } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
 import { FightHud, peerStack, setStack } from './fighthud.js';
@@ -314,7 +314,7 @@ export class BallFight {
     });
     net.on('bfcall', (d, from) => {
       if (!d || from || !vouched(d)) return;
-      if (d.ok || d.why === 'called') this.round.announced();
+      if (d.ok || d.why === 'called') this.round.announced(d.ok ? CALL.zoneMs : d.wait || 0);
       const min = Math.max(1, Math.ceil((d.wait || 0) / 60000));
       const line = d.ok ? '' : CALL_LINES[d.why]?.replace('{min}', min) ?? 'Can’t announce now';
       if (line) this.ctx.toast(line, 1800);

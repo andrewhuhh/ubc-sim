@@ -1,6 +1,6 @@
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
-import { ZONES, ROUND, CALL } from './fightdata.js';
+import { ZONES, ROUND } from './fightdata.js';
 
 // The round you fight in, as the region tells it (['e', 'bfr', ...], server/fightround.js board()): a strip at the
 // top centre with your place and KOs, the clock and the leader's KOs (the runner-up's while you lead); alone, a line
@@ -104,9 +104,9 @@ export class FightRound {
     return this.time < this.calledAt;
   }
 
-  /** You just called the zone: Announced until the zone's cooldown is over. */
-  announced() {
-    this.calledAt = this.time + CALL.zoneMs / 1000;
+  /** The zone was just called: Announced for the next `ms`. */
+  announced(ms) {
+    this.calledAt = this.time + ms / 1000;
     this.drawCall();
   }
 
