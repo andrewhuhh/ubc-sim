@@ -48,9 +48,10 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
   const painted = bucket(), meshed = bucket();
   for (const a of [...coverAreas, ...areas]) for (const k of tilesTouched(a.p)) into(painted, k).areas.push(a);
   for (const road of sorted) for (const k of tilesTouched(road.p, road.w)) into(painted, k).roads.push(road);
-  near.draw = (g2, tx2, tz2, s, i, j) => {
+  near.draw = (i, j) => {
     const t = painted.get(i + '_' + j);
-    if (t) paint(g2, tx2, tz2, s, t.areas, t.roads);
+    if (!t) return [];
+    return [...t.areas.map((a) => (g2, tx2, tz2, s) => paint(g2, tx2, tz2, s, [a], [])), ...t.roads.map((road) => (g2, tx2, tz2, s) => paint(g2, tx2, tz2, s, [], [road]))];
   };
   for (const a of flat) for (const k of tilesTouched(a.p)) into(meshed, k).areas.push(a);
   for (const road of roads) for (const k of tilesTouched(road.p, road.w)) into(meshed, k).roads.push(road);
