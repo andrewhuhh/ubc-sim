@@ -1,0 +1,29 @@
+name: scratch-bench
+on:
+  push:
+    branches: [scratch/shader-bench]
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [serial, parallel]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium
+      - run: node tools/shader-bench.mjs $(ls scratch/*.json.gz) --angle d3d11 --runs ${RUNS:-2} --mode ${{ matrix.mode }} --top 25 --out bench-${{ matrix.mode }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.mode }}
+          path: bench-*.json
