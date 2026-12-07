@@ -74,13 +74,13 @@ export async function syncCredits(env, accountId, now = Date.now()) {
   for (const id of fresh) done.push([id, now]);
   done.sort((a, b) => a[1] - b[1] || ORDER.get(a[0]) - ORDER.get(b[0]));
   const after = standing(done);
-  if (had && before.alumAt === null && after.alumAt !== null) await graduate(env, accountId, had.length ? now : 0);
+  if (had && before.alumAt === null && after.alumAt !== null) await graduate(env, accountId, had.length && (await revealedOf(env, accountId)) ? now : 0);
   return { ...after, done, fresh, facts };
 }
 
 /**
- * Marks the account graduated (accounts.grad_at, once) and, for a graduation earned now rather than found in its first
- * count (`at` 0), tells every room ({ kind: 'grad' }). Never throws.
+ * Marks the account graduated (accounts.grad_at, once) and, for a graduation earned now by a revealed account (not found
+ * in its first count or earned before reveal: `at` 0), tells every room ({ kind: 'grad' }). Never throws.
  */
 async function graduate(env, accountId, at) {
   try {

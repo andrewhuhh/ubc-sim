@@ -9,7 +9,8 @@ import { icon } from '../kit/icons.js';
 
 /** ubcsim.transcript: the standing this device last told the player about, { year, alum }. */
 const SEEN = 'transcript';
-const REFRESH_MS = 10 * 60e3, OPEN_MS = 30e3, PROGRESS = 6;
+/** The first refresh comes soon after boot: a return to play is recorded by the region once the game starts. */
+const FIRST_MS = 2 * 60e3, REFRESH_MS = 10 * 60e3, OPEN_MS = 30e3, PROGRESS = 6;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 function headHtml(t) {
@@ -49,8 +50,9 @@ export function transcriptApp({ phone, post }) {
     post(openNote({ icon: 'graduation-cap', label, open: ['transcript'] }));
   };
   const load = async () => {
+    clearTimeout(timer);
+    timer = setTimeout(load, at ? REFRESH_MS : FIRST_MS);
     at = Date.now();
-    timer ||= setInterval(load, REFRESH_MS);
     const t = await fetchTranscript();
     if (!t) return;
     data = t;

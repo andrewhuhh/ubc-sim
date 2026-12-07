@@ -190,6 +190,7 @@ export const GROUPS = {
   device: "coalesce(i.dev, '?')",
   who: "coalesce(i.who, '(not asked)')",
   day: "date(i.created_at / 1000, 'unixepoch')",
+  quest: "CASE WHEN NOT EXISTS (SELECT 1 FROM milestones x WHERE x.account_id = i.account_id AND x.key = 'm15') THEN 'below m15' WHEN EXISTS (SELECT 1 FROM deliveries d WHERE d.account_id = i.account_id AND d.took_at < i.created_at + 864e5) THEN 'm15, Courier on day 0' ELSE 'm15, no Courier on day 0' END",
   social: "CASE WHEN i.near_on = 1 THEN 'inviter in sight' WHEN i.link IS NOT NULL THEN 'link, inviter not seen' WHEN i.peers > 0 THEN 'others in sight' WHEN i.peers = 0 THEN 'alone' ELSE 'never played' END",
 };
 
@@ -210,7 +211,7 @@ SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
 FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
 
 /**
- * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who]: accounts made in the window, grouped (cohorts by
+ * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who|quest]: accounts made in the window, grouped (cohorts by
  * `by`, by sign-up day and by device), each milestone's reach and median minutes after sign-up, the quit points of
  * first sessions, the load failures by kind, browser and detail (`fails`), and how many distinct devices made them.
  * Returns count only accounts old enough: e1 for day 1, e7 for day 7, e30 for day 30.

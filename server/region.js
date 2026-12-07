@@ -23,6 +23,7 @@ import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
+import { STANDING, markPlay } from './standing.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -160,7 +161,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, first: a.first || 0, announced: a.announced || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -181,7 +182,10 @@ export class Region extends DurableObject {
     const first = !c.hello, claim = msg[2];
     this.setHello(c, msg);
     if (!c.announced) this.queueRoster(c, true, msg[7] === 1);
+    const playing = msg[7] === 1 && !c.played && !!c.account;
+    if (playing) c.played = 1;
     this.keep(c);
+    if (playing) this.ctx.waitUntil?.(markPlay(this.env, [c.account], true));
     if (first) {
       this.reviewSoon = true;
       this.schedule();
@@ -192,7 +196,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw, first: c.first, announced: c.announced }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw, first: c.first, announced: c.announced, played: c.played }); } catch {}
   }
 
   /**
@@ -724,6 +728,11 @@ export class Region extends DurableObject {
     else await this.fights.save();
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
+    if (now - (this.beatAt || 0) >= STANDING.beatMs) {
+      this.beatAt = now;
+      const ids = [...new Set([...this.conns.values()].filter((o) => o.played && o.account).map((o) => o.account))];
+      if (ids.length) await markPlay(this.env, ids, false, now);
+    }
     await this.arm();
   }
 
@@ -1000,6 +1009,7 @@ export class Region extends DurableObject {
     if (c.hello) this.queueRoster(c, false);
     this.parties.drop(c);
     this.fights.drop(c);
+    if (c.played && c.account) this.ctx.waitUntil?.(markPlay(this.env, [c.account], false));
     if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
     if (!this.conns.size) {
       this.flushChat();
