@@ -1,4 +1,4 @@
-// Boot stage telemetry (BOOT in src/net/protocol.js, net/bootbeacon.js, migration 0032): every page load posts its boot
+// Boot stage telemetry (BOOT in src/net/protocol.js, net/bootbeacon.js, migration 0033): every page load posts its boot
 // stages once it unlocks play, or the stage it was in when hidden or closed. GET /api/admin/boot gives the medians and
 // 90th percentiles per stage for each device class (or another grouping), with the loaded and loader-quit rates.
 import { BOOT, FUNNEL } from '../src/net/protocol.js';
