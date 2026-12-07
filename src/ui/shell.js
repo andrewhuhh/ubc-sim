@@ -16,6 +16,9 @@ import { crumbStart, crumbStep, crumbDone, crumbAt, lastCrash } from '../core/bo
 import { appOf } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory } from './loadgate.js';
+import { stageEnd } from '../core/bootclock.js';
+import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
+import { trackBoot, bootNamed } from '../net/bootbeacon.js';
 
 const root = document.documentElement;
 const form = document.getElementById('shell');
@@ -27,6 +30,9 @@ const LEAN = false;
 const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let picked = null, locked = true, noGL = false;
 crumbStart(store.get('lean', false));
+stageEnd('shell');
+startLoader();
+trackBoot({ estimate: firstEstimate, deviceNow });
 
 /** The name the shell settled on (typed, or the account's), or null when the saved look already had one. */
 export const shellName = () => picked;
@@ -93,6 +99,7 @@ function nameStep(carried) {
   if (carried && !placeholderName(carried)) return Promise.resolve(carried);
   if (!placeholderName(store.get('look', null)?.name)) return Promise.resolve(null);
   root.dataset.boot = 'name';
+  bootNamed();
   if (!TOUCH) input.focus({ preventScroll: true });
   return new Promise((done) => {
     let busy = false;
@@ -122,6 +129,7 @@ function nameStep(carried) {
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
 appStep().then(crashStep).then(nameStep).then((name) => {
+  stageEnd('name');
   picked = name;
   if (name) crumbStep('name', { name });
   input.disabled = go.disabled = true;
@@ -140,6 +148,7 @@ appStep().then(crashStep).then(nameStep).then((name) => {
   console.error(err);
   const kind = noGL || /webgl/i.test(String(err?.message)) ? 'nogl' : 'error';
   reportFail(kind, kind === 'nogl' ? crumbAt() : errorLine(err));
+  stopLoader();
   if (kind === 'nogl') {
     const stage = document.querySelector('#backdrop .bd-stage');
     if (stage) stage.textContent = 'WebGL 2 is off in this browser';

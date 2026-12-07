@@ -93,6 +93,17 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
  * question (ui/phone/whoask.js), posted once to `whoPath`.
  */
+/**
+ * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
+ * keepDays; a stage over maxMs is cut to it.
+ */
+export const BOOT = {
+  path: '/boot',
+  stages: ['shell', 'name', 'code', 'start', 'data', 'terrain', 'world', 'interiors', 'systems', 'warm', 'frame', 'finish'],
+  maxMs: 600000,
+  keepDays: 60,
+};
+
 export const FUNNEL = {
   path: '/funnel',
   window: 24 * 3600e3,

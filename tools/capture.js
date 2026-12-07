@@ -337,6 +337,26 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The title loader (index.html #backdrop, ui/loader.js) while a boot stage runs (default world), over a title shot. */
+  async loader(arg) {
+    arg ||= 'world';
+    localStorage.clear();
+    const html = await (await fetch('index.html')).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.body.prepend(doc.getElementById('backdrop'));
+    const root = document.documentElement, phone = matchMedia('(orientation: portrait)').matches;
+    Object.assign(root.dataset, { shot: 'clock', boot: 'load' });
+    document.querySelector('.bd-title > span').textContent = 'Ladner Clock Tower';
+    const img = document.querySelector('.bd-pan img');
+    await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (phone ? 'phone' : 'desktop') + '.webp' }));
+    img.classList.add('in');
+    const { STAGES, stageEnd } = await import('../src/core/bootclock.js');
+    const { startLoader } = await import('../src/ui/loader.js');
+    startLoader();
+    for (const s of STAGES.slice(0, STAGES.indexOf(arg))) stageEnd(s);
+    await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
   /**
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,

@@ -1,17 +1,13 @@
 import { allowLeave } from './keyguard.js';
 import { releaseGone } from './version.js';
+import { stageEnd, setPart } from './bootclock.js';
 const RESUME_KEY = 'ubcsim.resume';
 
-export function setProgress(p) {
-  document.documentElement.style.setProperty('--load', Math.min(1, p).toFixed(3));
-}
-
-export function setStage(text) {
-  const el = document.querySelector('#backdrop .bd-stage');
-  if (el) el.textContent = text;
-}
+/** How far the current boot stage (core/bootclock.js) is, 0 to 1, where a step can count its own work (tiles fetched). */
+export const setProgress = setPart;
 
 export function loaded() {
+  stageEnd('finish');
   document.getElementById('backdrop').classList.add('ready');
 }
 
