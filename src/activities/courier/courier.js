@@ -6,10 +6,12 @@ import { serverNow } from '../../net/account.js';
 import { money } from '../../economy/format.js';
 
 const CHECK_S = 0.4, RETRY_S = 2;
+/** Refusals at a stop worth telling the player, once per job leg. */
+const STOP_ERRORS = { ambiguous: 'Close your other game tabs to deliver', room: 'Deliver in the room you picked up in', too_soon: 'Too fast for that delivery' };
 const ERRORS = { busy: 'Finish your current job first', gone: 'That job is gone', cooldown: 'Try again in a few minutes', cap: 'No more jobs today', offline: 'Offline', none: 'That job ran out of time' };
 
 export class Courier {
-  /** ctx: { player, marks, toast, tips, room: () => room | null, sync: () => void (refetch the wallet), mark: (key) => void (funnel) } */
+  /** ctx: { player, marks, toast, tips, sync: () => void (refetch the wallet), mark: (key) => void (funnel) } */
   constructor(ctx) {
     this.ctx = ctx;
     this.data = null;
@@ -62,7 +64,7 @@ export class Courier {
   async take(id) {
     if (this.busy) return;
     this.busy = true;
-    const r = await courierAct('take', this.ctx.room(), id);
+    const r = await courierAct('take', id);
     this.busy = false;
     if (!r.ok) {
       this.ctx.toast(r.data?.error === 'locked' ? 'Opens in ' + ordinal(r.data.year) + ' year' : ERRORS[r.data?.error] || 'Try again', 1800);
@@ -78,7 +80,7 @@ export class Courier {
   async cancel() {
     if (this.busy || !this.job) return;
     this.busy = true;
-    await courierAct('cancel', this.ctx.room());
+    await courierAct('cancel');
     this.busy = false;
     this.clear(this.next);
     this.job = null;
@@ -106,10 +108,15 @@ export class Courier {
   async arrive() {
     const j = this.job, pick = j.state === 'taken';
     this.busy = true;
-    const r = await courierAct(pick ? 'pick' : 'drop', this.ctx.room());
+    const r = await courierAct(pick ? 'pick' : 'drop');
     this.busy = false;
     if (!r.ok) {
       this.wait = RETRY_S;
+      const say = STOP_ERRORS[r.data?.error];
+      if (say && this.said !== j.id + j.state + r.data.error) {
+        this.said = j.id + j.state + r.data.error;
+        this.ctx.toast(say, 2400);
+      }
       if (r.data?.error === 'none') {
         this.clear(this.next);
         this.job = null;
@@ -126,12 +133,19 @@ export class Courier {
     } else {
       this.job = null;
       this.clear(STOPS[j.to]);
-      this.ctx.toast((r.data.late ? 'Late · ' : 'Delivered · ') + money(r.data.paid) + (r.data.tip ? ' with tip' : ''), 2400);
+      this.ctx.toast(deliveredLine(r.data), 2600);
       this.ctx.sync();
       this.refresh();
     }
     this.emit();
   }
+}
+
+/** The drop toast: what was credited, and the owed pay beside it when the meter or gear changed it, or pending. */
+export function deliveredLine({ late, pay, paid, tip }) {
+  const head = (late ? 'Late · ' : 'Delivered · ');
+  if (paid == null) return head + money(pay) + ' pending';
+  return head + money(paid) + (paid !== pay ? ' of ' + money(pay) : tip ? ' with tip' : '');
 }
 
 export const ordinal = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');

@@ -8,7 +8,7 @@ export async function fetchCourier() {
 }
 
 /** POST /api/courier: { ok, status, data } with the server's error in data.error when refused. */
-export async function courierAct(action, room, id) {
-  const r = await call('POST', '/courier', { action, room, ...(id ? { id } : {}) }).catch(() => null);
+export async function courierAct(action, id) {
+  const r = await call('POST', '/courier', { action, ...(id ? { id } : {}) }).catch(() => null);
   return r || { ok: false, status: 0, data: { error: 'offline' } };
 }

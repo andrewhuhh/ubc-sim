@@ -896,7 +896,7 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-    const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, room: () => 'world', sync: noop, mark: noop });
+    const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop });
     await courier.refresh();
     phone.addApp(courierApp({ courier }));
     phone.openApp('courier');

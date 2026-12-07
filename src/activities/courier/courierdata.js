@@ -6,7 +6,7 @@
 export const PICKUPS = [
   { id: 'bluechip', name: 'Blue Chip Cafe', at: [-391.7, -644.9] },
   { id: 'bookstore', name: 'UBC Bookstore', at: [-448.7, -502.2] },
-  { id: 'gagemart', name: 'Gage Mini Mart', at: [-406.7, -987.8] },
+  { id: 'gagemart', name: 'Gage Mini Mart', at: [-420.7, -992.5] },
   { id: 'noodle', name: 'Grand Noodle Emporium', at: [-397.2, -712] },
   { id: 'mercante', name: 'Mercante', at: [-761.3, -356.9] },
   { id: 'loafe', name: 'Loafe', at: [-409.3, -584.3] },
@@ -33,7 +33,7 @@ export const DROPOFFS = [
   { id: 'moa', name: 'Museum of Anthropology', at: [-1107.7, -990.9], r: 45 },
   { id: 'rosegarden', name: 'Rose Garden', at: [-867.9, -976], r: 30 },
   { id: 'wargym', name: 'War Memorial Gym', at: [-247.5, -681.7], r: 40 },
-  { id: 'market', name: 'Night Market', at: [-1258, -112], r: 25 },
+  { id: 'market', name: 'Wreck Beach Night Market', at: [-1258, -112], r: 25 },
 ];
 
 /**
@@ -49,10 +49,10 @@ export const TIERS = {
 /**
  * window: how long a board lasts (ms); reach: metres from a stop that count, unless the stop sets `r`; fixMs: the oldest
  * region fix accepted; pickMs: from taking a job to picking it up; grace: added to every par; late: a drop up to this
- * many pars pays the late share, later expires; fastest: m/s no leg may beat (above every vehicle); coolMs: a dropped
- * job's tier rests this long.
+ * many pars pays the late share, later expires; bus: the shortest leg (ms) that a bus ride may make faster than any
+ * vehicle; coolMs: a dropped job's tier rests this long.
  */
-export const RULES = { window: 15 * 60e3, reach: 12, fixMs: 5000, pickMs: 10 * 60e3, grace: 20e3, late: 2, fastest: 45, coolMs: 3 * 60e3 };
+export const RULES = { window: 15 * 60e3, reach: 12, fixMs: 5000, pickMs: 10 * 60e3, grace: 20e3, late: 2, bus: 15e3, coolMs: 3 * 60e3 };
 
 export const STOPS = Object.fromEntries([...PICKUPS, ...DROPOFFS].map((s) => [s.id, s]));
 export const distOf = (a, b) => Math.round(Math.hypot(STOPS[a].at[0] - STOPS[b].at[0], STOPS[a].at[1] - STOPS[b].at[1]));

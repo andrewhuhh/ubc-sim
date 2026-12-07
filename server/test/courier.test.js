@@ -2,9 +2,13 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
-import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, parOf, tierOf } from '../../src/activities/courier/courierdata.js';
+import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, tierOf } from '../../src/activities/courier/courierdata.js';
 import { COURIER, courierPay } from '../../src/economy/prices.js';
-import { getCourier, postCourier, boardOf, windowOf } from '../courier.js';
+import { PAYOUTS } from '../../src/economy/actions.js';
+import { getCourier, postCourier, boardOf, windowOf, FASTEST } from '../courier.js';
+import { grantOnce } from '../econ.js';
+import { bump } from '../stats.js';
+import { COURSES } from '../../src/activities/transcript/transcriptdata.js';
 
 async function player() {
   const c = client();
@@ -12,26 +16,40 @@ async function player() {
   await established(c.id);
   return c;
 }
-/** Calls a courier handler as `c` at time `now`, with the region placing the player at `fix` ({ x, z, at }) or nowhere. */
-async function call(c, fn, { body, now, fix = null } = {}) {
-  const region = { idFromName: (n) => n, get: () => ({ where: async () => fix }) };
+/**
+ * Calls a courier handler as `c` at time `now`. The region places the player per `fixes` ({ room: [{ tid, x, z, at }] }),
+ * or with `fix` as one connection (tid 1) in the world room; the Presence object lists every room in `fixes`.
+ */
+async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [{ tid: 1, ...fix }] } : {} } = {}) {
+  const region = { idFromName: (n) => n, get: (name) => ({ fixes: async () => fixes[name.split('/')[0]] || [] }) };
+  const pres = { idFromName: (n) => n, get: () => ({ where: async () => ({ room: Object.keys(fixes)[0] || null, rooms: ['world', ...Object.keys(fixes)] }) }) };
   const req = new Request('https://ubcsim.test/api/courier', {
     method: body ? 'POST' : 'GET',
     headers: { Cookie: SESSION_COOKIE + '=' + c.jar.token, 'CF-Connecting-IP': 'fd00::c0', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify({ room: 'world', ...body }) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   try {
-    const res = await fn(req, { ...env, REGION: region }, now);
+    const res = await fn(req, { ...env, REGION: region, PRESENCE: pres }, now);
     return { status: res.status, data: await res.json() };
   } catch (e) {
-    return { status: e.status, data: { error: e.code ?? e.message, ...(e.extra || {}) } };
+    return { status: e.status, data: { error: e.message, ...(e.extra || {}) } };
   }
 }
 const atStop = (id, now) => ({ x: STOPS[id].at[0] + 1, z: STOPS[id].at[1], at: now - 500 });
 const T0 = Date.UTC(2026, 11, 7, 20, 0, 0);
-const near = (c, now = T0) => boardOf(c.id, windowOf(now)).find((b) => b.tier === 'near');
+const nears = (c, now = T0) => boardOf(c.id, windowOf(now)).filter((b) => b.tier === 'near');
+const near = (c, now = T0) => nears(c, now)[0];
 const stat = async (id, k) => (await env.DB.prepare('SELECT n FROM player_stats WHERE account_id = ? AND stat = ?').bind(id, k).first('n')) ?? 0;
 const wallet = async (c) => (await c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
+const row = (id, job) => env.DB.prepare('SELECT * FROM deliveries WHERE account_id = ? AND job = ?').bind(id, job).first();
+const anomalies = async (id) => (await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'courier'").bind(id).first('n')) || 0;
+const fill = (id, n, prefix, state = 'done') => env.DB.batch(Array.from({ length: n }, (_, i) => env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, pay, paid, day) VALUES (?, ?, 'near', 'a', 'b', 300, ?, ?, 0, 0, '2026-12-07')").bind(id, prefix + i, T0 - 1000, state)));
+
+/** Takes and picks up `b` for `c` at T0, in the world room as connection tid 1. */
+async function picked(c, b) {
+  await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
+  expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) })).data.job.state).toBe('picked');
+}
 
 describe('courier data', () => {
   it('has unique stops, pairs in every tier, and pay rising with tier', () => {
@@ -40,6 +58,22 @@ describe('courier data', () => {
     for (const [a, b] of PAIRS.mid) expect(tierOf(distOf(a, b))).toBe('mid');
     expect(courierPay('near', 500)).toBeLessThan(courierPay('mid', 1000));
     expect(courierPay('mid', 1500)).toBeLessThan(courierPay('far', 2000));
+  });
+
+  it('keeps the largest owed pay (far, full tip) under one PAYOUTS.courier payout, and never refuses a car', () => {
+    expect(Math.floor(courierPay('far', TIERS.far.max) * (1 + COURIER.tip))).toBeLessThanOrEqual(PAYOUTS.courier.max);
+    expect(FASTEST).toBeGreaterThanOrEqual(60);
+  });
+
+  it('puts Gage Mini Mart on its reachable doorstep inside the default reach, and names the Wreck Beach market', async () => {
+    expect(STOPS.gagemart).toMatchObject({ at: [-420.7, -992.5] });
+    expect(STOPS.gagemart.r).toBeUndefined();
+    expect(STOPS.market.name).toBe('Wreck Beach Night Market');
+    const c = await player(), w = windowOf(T0);
+    const job = Array.from({ length: 2000 }, (_, k) => boardOf(c.id, w + k)).flat().find((b) => b.tier === 'near' && b.from === 'gagemart');
+    const now = (+job.id.split('.')[0]) * RULES.window + 1000;
+    await call(c, postCourier, { body: { action: 'take', id: job.id }, now });
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now, fix: { x: -420.7, z: -992.5, at: now } })).data.job.state).toBe('picked');
   });
 
   it('rolls the same board for an account and window, and a new one next window', () => {
@@ -51,81 +85,180 @@ describe('courier data', () => {
 });
 
 describe('/api/courier', () => {
-  it('runs a job from take to an on-time drop, paid, counted and credited', async () => {
+  it('runs a job from take to an on-time drop, paid once, counted and credited', async () => {
     const c = await player(), b = near(c);
     const board = await call(c, getCourier, { now: T0 });
     expect(board.data.board.find((x) => x.tier === 'mid').lock).toBe(2);
-    expect(board.data.board.find((x) => x.id === b.id).lock).toBeUndefined();
     expect((await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 })).data.job.state).toBe('taken');
-    expect((await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 })).data.error).toBe('busy');
+    expect((await call(c, postCourier, { body: { action: 'take', id: nears(c)[1].id }, now: T0 })).data.error).toBe('busy');
     expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0 + 30e3, fix: atStop(b.to, T0 + 30e3) })).data.error).toBe('far');
     expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0 + 30e3, fix: { ...atStop(b.from, T0), at: T0 + 30e3 - RULES.fixMs - 1 } })).data.error).toBe('no_fix');
-    expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0 + 30e3 })).data.error).toBe('no_fix');
+    expect((await call(c, postCourier, { body: { action: 'pick', room: 'world' }, now: T0 + 30e3 })).data.error).toBe('no_fix');
     expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0 + 30e3, fix: atStop(b.from, T0 + 30e3) })).data.job.state).toBe('picked');
     const t = T0 + 30e3 + Math.round(b.par / 2);
     const before = await wallet(c);
     const drop = await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) });
     expect(drop.data).toMatchObject({ late: false, job: null });
     expect(drop.data.paid).toBe(drop.data.pay);
-    expect(drop.data.pay).toBeGreaterThanOrEqual(b.pay);
-    expect(drop.data.pay).toBeLessThanOrEqual(Math.floor(b.pay * (1 + COURIER.tip)));
+    expect(drop.data.pay).toBe(b.pay + drop.data.tip);
+    expect(drop.data.tip).toBeLessThanOrEqual(Math.floor(b.pay * COURIER.tip));
     expect((await wallet(c)) - before).toBe(drop.data.paid);
+    expect(await row(c.id, b.id)).toMatchObject({ state: 'done', pay: drop.data.pay, paid: drop.data.paid });
     expect([await stat(c.id, 'del'), await stat(c.id, 'del:near'), await stat(c.id, 'del:ontime')]).toEqual([1, 1, 1]);
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t + 1000, fix: atStop(b.to, t + 1000) })).data.error).toBe('none');
+    expect((await wallet(c)) - before).toBe(drop.data.paid);
     const after = await call(c, getCourier, { now: t });
     expect(after.data).toMatchObject({ today: 1, job: null });
     expect(after.data.board.find((x) => x.id === b.id).taken).toBe(true);
     expect((await c.call('GET', '/api/transcript')).data.done.map(([id]) => id)).toContain('comm101');
   });
 
-  it('refuses a drop faster than any vehicle, pays a late drop half with no tip, and expires a very late one', async () => {
+  it('holds one open job per account even when two takes race', async () => {
+    const c = await player(), [a, b] = nears(c);
+    const both = await Promise.all([a, b].map((x) => call(c, postCourier, { body: { action: 'take', id: x.id }, now: T0 })));
+    expect(both.filter((r) => r.status === 200).length).toBe(1);
+    expect(both.find((r) => r.status !== 200).data.error).toBe('busy');
+    await expect(env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day) VALUES (?, 'x', 'near', 'a', 'b', 1, 1, 'taken', 'd')").bind(c.id).run()).rejects.toThrow();
+  });
+});
+
+describe('courier position and identity', () => {
+  it('fails closed while two connections have fresh positions, in one room or two, and ignores a stale one', async () => {
     const c = await player(), b = near(c);
     await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
-    await call(c, postCourier, { body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) });
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: T0 + 1000, fix: atStop(b.to, T0 + 1000) })).data.error).toBe('too_soon');
+    const here = atStop(b.from, T0);
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0, fixes: { world: [{ tid: 1, ...here }, { tid: 2, ...here, x: 900 }] } })).data.error).toBe('ambiguous');
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0, fixes: { world: [{ tid: 1, ...here }], 'room-abc': [{ tid: 4, ...here }] } })).data.error).toBe('ambiguous');
+    const stale = { tid: 2, ...here, x: 900, at: T0 - RULES.fixMs - 1 };
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0, fixes: { world: [{ tid: 1, ...here }, stale] } })).data.job.state).toBe('picked');
+  });
+
+  it('places the player by the server, never by the room the request names', async () => {
+    const c = await player(), b = near(c);
+    await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
+    expect((await call(c, postCourier, { body: { action: 'pick', room: 'room-abc' }, now: T0, fixes: { 'room-abc': [] } })).data.error).toBe('no_fix');
+    expect((await call(c, postCourier, { body: { action: 'pick', room: 'room-zzz' }, now: T0, fix: atStop(b.from, T0) })).data.job.state).toBe('picked');
+    expect((await row(c.id, b.id)).room).toBe('world');
+  });
+
+  it('accepts a drop after a reconnect, but not from another room', async () => {
+    const c = await player(), b = near(c);
+    await picked(c, b);
+    const t = T0 + Math.round(b.par / 2);
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { 'room-abc': [{ tid: 1, ...atStop(b.to, t) }] } })).data.error).toBe('room');
+    const drop = await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [{ tid: 9, ...atStop(b.to, t) }] } });
+    expect(drop.data).toMatchObject({ late: false });
+    expect((await row(c.id, b.id)).conn).toBe('9');
+  });
+});
+
+describe('courier speed', () => {
+  it('lets a car-speed leg through and refuses a faster one, logging it once per job', async () => {
+    const c = await player(), b = nears(c).find((x) => x.dist > 400) || near(c);
+    await picked(c, b);
+    const tele = T0 + 1000;
+    for (let i = 0; i < 3; i++) expect((await call(c, postCourier, { body: { action: 'drop' }, now: tele + i, fix: atStop(b.to, tele + i) })).data.error).toBe('too_soon');
+    expect(await anomalies(c.id)).toBe(1);
+    const car = T0 + Math.ceil((b.dist / 55) * 1000);
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: car, fix: atStop(b.to, car) })).data.late).toBe(false);
+  });
+
+  it('lets a bus ride beat any vehicle on a long leg, but not in under RULES.bus', async () => {
+    const c = await player();
+    await env.DB.batch(COURSES.slice(0, 16).map((x) => env.DB.prepare('INSERT INTO credits (account_id, course, at) VALUES (?, ?, 1)').bind(c.id, x.id)));
+    const b = boardOf(c.id, windowOf(T0)).find((x) => x.tier === 'far');
+    expect((b.dist / FASTEST) * 1000).toBeGreaterThan(RULES.bus);
+    await picked(c, b);
+    const t = T0 + RULES.bus;
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).data.error).toBe('too_soon');
+    await bump(env, c.id, { bus: 1 });
+    const quick = T0 + RULES.bus - 1000;
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: quick, fix: atStop(b.to, quick) })).data.error).toBe('too_soon');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).status).toBe(200);
+  });
+
+  it('pays a late drop half with no tip, and expires a very late one or one never picked up', async () => {
+    const c = await player(), b = near(c);
+    await picked(c, b);
     const late = T0 + b.par + 1000;
     expect((await call(c, postCourier, { body: { action: 'drop' }, now: late, fix: atStop(b.to, late) })).data).toMatchObject({ late: true, tip: 0, pay: Math.round(b.pay * COURIER.late) });
 
     const d = await player(), e = near(d);
-    await call(d, postCourier, { body: { action: 'take', id: e.id }, now: T0 });
-    await call(d, postCourier, { body: { action: 'pick' }, now: T0, fix: atStop(e.from, T0) });
+    await picked(d, e);
     const gone = T0 + e.par * RULES.late + 1;
     expect((await call(d, postCourier, { body: { action: 'drop' }, now: gone, fix: atStop(e.to, gone) })).data.error).toBe('none');
-    expect((await env.DB.prepare('SELECT state FROM deliveries WHERE account_id = ?').bind(d.id).first('state'))).toBe('expired');
-  });
+    expect((await row(d.id, e.id)).state).toBe('expired');
 
+    const f = await player(), g = near(f);
+    await call(f, postCourier, { body: { action: 'take', id: g.id }, now: T0 });
+    expect((await call(f, getCourier, { now: T0 + RULES.pickMs + 1 })).data.job).toBeNull();
+  });
+});
+
+describe('courier caps and locks', () => {
   it('refuses locked tiers, stale or unknown jobs, and rests a tier after a cancel', async () => {
     const c = await player(), w = windowOf(T0);
     const mid = boardOf(c.id, w).find((x) => x.tier === 'mid');
     expect((await call(c, postCourier, { body: { action: 'take', id: mid.id }, now: T0 })).data).toMatchObject({ error: 'locked', year: 2 });
     expect((await call(c, postCourier, { body: { action: 'take', id: (w - 2) + '.near.0' }, now: T0 })).data.error).toBe('gone');
     expect((await call(c, postCourier, { body: { action: 'take', id: w + '.near.7' }, now: T0 })).data.error).toBe('gone');
-    const b = near(c);
+    const [b, other] = nears(c);
     await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
     expect((await call(c, postCourier, { body: { action: 'cancel' }, now: T0 + 1000 })).status).toBe(200);
-    const other = boardOf(c.id, w).filter((x) => x.tier === 'near')[1];
     expect((await call(c, postCourier, { body: { action: 'take', id: other.id }, now: T0 + 2000 })).data.error).toBe('cooldown');
     expect((await call(c, postCourier, { body: { action: 'take', id: other.id }, now: T0 + RULES.coolMs + 2000 })).status).toBe(200);
   });
 
-  it('expires a job never picked up', async () => {
-    const c = await player(), b = near(c);
-    await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
-    const g = await call(c, getCourier, { now: T0 + RULES.pickMs + 1 });
-    expect(g.data.job).toBeNull();
-  });
-
-  it('pays the after share past COURIER.full jobs a day and stops at COURIER.max', async () => {
-    const c = await player(), day = '2026-12-07';
-    const put = env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day) VALUES (?, ?, 'near', 'a', 'b', 300, ?, 'done', ?)");
-    await env.DB.batch(Array.from({ length: COURIER.full }, (_, i) => put.bind(c.id, 'old.' + i, T0 - 1000, day)));
+  it('pays the after share past COURIER.full finished jobs a day and stops at COURIER.max', async () => {
+    const c = await player();
+    await fill(c.id, COURIER.full, 'old.');
     const b = near(c);
-    await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 });
-    await call(c, postCourier, { body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) });
+    await picked(c, b);
     const t = T0 + b.par - 1000;
     const drop = (await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).data;
     expect(drop.pay).toBe(Math.round((b.pay + drop.tip) * COURIER.after));
-    await env.DB.batch(Array.from({ length: COURIER.max }, (_, i) => put.bind(c.id, 'more.' + i, T0 - 1000, day)));
-    const next = boardOf(c.id, windowOf(T0)).filter((x) => x.tier === 'near')[1];
-    expect((await call(c, postCourier, { body: { action: 'take', id: next.id }, now: t + 1000 })).data.error).toBe('cap');
+    await fill(c.id, COURIER.max - COURIER.full - 1, 'more.');
+    expect((await call(c, postCourier, { body: { action: 'take', id: nears(c)[1].id }, now: t + 1000 })).data.error).toBe('cap');
+  });
+
+  it('counts the caps across accounts on one device, open jobs reserved, but never across a shared IP alone', async () => {
+    const a = await player(), alt = await player(), stranger = await player();
+    await env.DB.prepare("UPDATE sessions SET device = 'dev-shared', ip_hash = 'ip1' WHERE account_id IN (?, ?)").bind(a.id, alt.id).run();
+    await env.DB.prepare("UPDATE sessions SET device = 'dev-other', ip_hash = 'ip1' WHERE account_id = ?").bind(stranger.id).run();
+    await fill(a.id, COURIER.max - 1, 'a.');
+    expect((await call(alt, postCourier, { body: { action: 'take', id: near(alt).id }, now: T0 })).status).toBe(200);
+    expect((await call(a, postCourier, { body: { action: 'take', id: near(a).id }, now: T0 })).data.error).toBe('cap');
+    expect((await call(stranger, postCourier, { body: { action: 'take', id: near(stranger).id }, now: T0 })).status).toBe(200);
+  });
+});
+
+describe('courier payouts', () => {
+  it('pays a finished job left unpaid by save contention on the next request, once', async () => {
+    const c = await player();
+    await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, pay, day) VALUES (?, 'lost.1', 'near', 'bluechip', 'totem', 500, ?, 'done', 420, '2026-12-07')").bind(c.id, T0).run();
+    const before = await wallet(c);
+    await call(c, getCourier, { now: T0 });
+    await call(c, getCourier, { now: T0 + 1000 });
+    expect((await wallet(c)) - before).toBe(420);
+    expect((await row(c.id, 'lost.1')).paid).toBe(420);
+  });
+
+  it('grants once per key, whatever retries', async () => {
+    const c = await player(), before = await wallet(c);
+    expect(await grantOnce(env, c.id, 'courier', 300, 'courier:k1', T0)).toBe(300);
+    expect(await grantOnce(env, c.id, 'courier', 300, 'courier:k1', T0)).toBe(300);
+    expect((await wallet(c)) - before).toBe(300);
+  });
+
+  it('shows the credited amount beside the owed pay when the meter clips it', async () => {
+    const c = await player();
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.max, 'courier:drain1', T0);
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.burst - PAYOUTS.courier.max, 'courier:drain2', T0);
+    const b = near(c);
+    await picked(c, b);
+    const t = T0 + Math.round(b.par / 2);
+    const drop = (await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).data;
+    expect(drop.paid).toBeLessThan(drop.pay);
+    expect((await row(c.id, b.id)).paid).toBe(drop.paid);
   });
 });

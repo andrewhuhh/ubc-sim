@@ -1510,7 +1510,7 @@ if (decorPhone) phone.addApp(decorPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
-const courier = new Courier({ player: P, marks, toast, tips, room: () => (net.status === 'off' ? null : net.room), sync: syncEconomy, mark: funnelMark });
+const courier = new Courier({ player: P, marks, toast, tips, sync: syncEconomy, mark: funnelMark });
 phone.addApp(courierApp({ courier }));
 courier.refresh();
 bindHidden($('opt-tops'));

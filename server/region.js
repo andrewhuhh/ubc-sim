@@ -689,6 +689,16 @@ export class Region extends DurableObject {
   }
 
   /**
+   * Every connection of an account the region has placed: [{ tid, x, z, mode, at }]. An RPC method for Courier
+   * (server/courier.js), which refuses a pickup or drop while more than one of them has a fresh position.
+   */
+  fixes(account) {
+    const out = [];
+    for (const o of this.conns.values()) if (account && o.account === account && o.pos && o.mv) out.push({ tid: o.tid, x: o.pos.x, z: o.pos.z, mode: MODES[o.mv.mode] ?? null, at: o.mv.at });
+    return out;
+  }
+
+  /**
    * Where the region last placed an account's player, newest tab first: { x, z, mode, at }, or null while it has no
    * position for them. An RPC method for POST /api/econ (server/econ.js), which checks casts against it.
    */
