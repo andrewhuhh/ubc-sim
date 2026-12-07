@@ -209,7 +209,7 @@ import { Study } from './activities/study/study.js';
 bootMark('code');
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
@@ -220,6 +220,11 @@ const syncLook = lookSettings(document, { settings, set: setOption, touch: TOUCH
 settings.voiceMode = settings.voiceMode === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 settings.fpsCap = [0, 30, 60, 90, 120].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 0;
+if (!settings.shakeOff) {
+  settings.shake = false;
+  settings.shakeOff = true;
+  if (store.get('settings', null)) store.set('settings', settings);
+}
 if (!settings.fpsDisplay) {
   if (settings.fpsCap === 60) settings.fpsCap = 0;
   settings.fpsDisplay = true;
@@ -1321,7 +1326,7 @@ Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
-  scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
+  scene, camera, avatar, sound, toast, tips, net, settings, chat: mp.chat, players: mp.players,
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,

@@ -218,9 +218,9 @@ export class ParcelFx {
   }
 
   /** The camera nudge for the opener's Legendary reveal; add it to the camera after the rig places it. */
-  applyShake(camera) {
+  applyShake(camera, k = 1) {
     if (this.shake <= 0) return;
-    const a = 0.06 * this.shake;
+    const a = 0.06 * this.shake * k;
     camera.position.x += (Math.random() - 0.5) * a;
     camera.position.y += (Math.random() - 0.5) * a;
   }
