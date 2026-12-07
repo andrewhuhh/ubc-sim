@@ -81,6 +81,7 @@ import { QuestTracker } from './ui/tracker.js';
 import { nearLine, raceKeep } from './activities/races/racerules.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
+import { rodCard } from './activities/fishing/rodcard.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
 import { addBeaches } from './world/beach.js';
 import { addNorthShore } from './landmarks/northshore.js';
@@ -1371,8 +1372,8 @@ const inventory = new Inventory({
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   locker: () => (units.inside && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
-    { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
-    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), card: rodCard(null), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
+    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), card: rodCard(r), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
     { id: 'parcels', name: 'Parcels', verb: 'Open', shot: toolShot(() => parcels.prop.clone()), use: () => held.swap('parcels') },
     { id: 'notebook', name: 'Notebook', verb: 'Open', shot: toolShot(() => held.props.book.clone()), use: () => held.swap('notebook') },
   ],

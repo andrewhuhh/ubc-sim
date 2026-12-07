@@ -1789,3 +1789,19 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .quickswap.ring .ui-legend { grid-row: 2; }
 #ping-wheel { --qs-r: calc(var(--qs-d) * 2); }
 @keyframes qs-in { from { opacity: 0; transform: translate(-50%, -46%); } }
+.rod-card { display: flex; flex-direction: column; gap: var(--ui-s2); margin: 0 0 var(--ui-s3); font-size: var(--ui-t-xs); line-height: var(--ui-lh-tight); }
+.rod-bars { display: grid; grid-template-columns: auto 1fr; gap: var(--ui-s1) var(--ui-s3); margin: 0; }
+.rod-bars div { display: contents; }
+.rod-bars dt { color: var(--ui-text-2); font-weight: var(--ui-w-bold); }
+.rod-bars dd { display: flex; align-items: center; gap: var(--ui-s0); margin: 0; }
+.rod-bars i { flex: 1; max-width: var(--ui-s5); height: var(--ui-s1); border-radius: var(--ui-r-xs); background: var(--ui-line); }
+.rod-bars i.on { background: var(--ui-gold); }
+.rod-pro, .rod-con { display: flex; flex-direction: column; gap: var(--ui-s0); margin: 0; padding: 0; list-style: none; color: var(--ui-text); }
+.rod-pro li::before, .rod-con li::before { display: inline-block; width: var(--ui-s3); font-weight: var(--ui-w-heavy); }
+.rod-pro li::before { color: var(--ui-intent-pos); content: "+"; }
+.rod-con li::before { color: var(--ui-intent-neg); content: "\2212"; }
+#rod-peek, .quickswap .qs-card { width: min(260px, calc(100vw - 2 * var(--ui-edge))); padding: var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow); }
+#rod-peek { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b) + var(--ui-s7) * 2 + var(--ui-s5)); z-index: var(--ui-z-hud); transform: translateX(-50%); pointer-events: none; animation: ui-in-fade var(--ui-dur-2) var(--ui-ease-out); }
+#rod-peek > b { display: block; margin-bottom: var(--ui-s2); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
+#rod-peek .rod-card, .quickswap .qs-card .rod-card { margin: 0; }
+.quickswap .qs-card { pointer-events: none; }

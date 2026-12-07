@@ -30,6 +30,34 @@ const UI = {
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
+  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
+  async rods(arg) {
+    localStorage.clear();
+    const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
+    const [{ ROD, RODS }, { rodCard, RodPeek }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js')]);
+    document.body.style.background = '#47617a';
+    const hud = Object.assign(document.createElement('div'), { id: 'hud' });
+    document.body.append(hud);
+    if (arg === 'swap') {
+      const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
+      const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
+      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short }))].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
+      swap.show(list, list.findIndex((r) => r.id === id), () => {});
+    } else if (arg === 'tools') {
+      const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
+      store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
+      const { Inventory } = await import('../src/ui/inventory/inventory.js');
+      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), use() {} }))];
+      const inv = new Inventory({ model: () => null, close() {}, tools });
+      document.body.append(inv.root);
+      inv.root.hidden = false;
+      inv.show(true);
+      inv.pick(inv.groups.find((g) => g.key === 'tool:rod-' + id));
+    } else {
+      new RodPeek(hud).show(ROD[id]);
+    }
+    await frames(4);
+  },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
