@@ -18,7 +18,7 @@ import { claimUpload, until } from '../core/framebudget.js';
 // on the canopy height map and in OSM) and from the placement API below, which other modules may call at any time.
 
 const CELL = 32;
-/** Forest floor made per refill (ms); cells left over are made by the next frames' refills. */
+/** A refill's main-thread time a frame (ms, within core/framebudget.js): it gathers plants cell by cell, making near cells' forest floor, and carries on next frame when out of time; the pools change at once when it is done. */
 const FOREST_MS = 1;
 /** Instances each plant pool holds from boot (High peaks near 750 on the unlock-check route), so pools rarely grow in play. */
 const POOL = 1024;
@@ -345,12 +345,12 @@ export function addVegetation(data, group) {
   const picks = [];
   let cx = Infinity, cz = Infinity, rev = -1;
 
-  const refill = (fx, fz) => {
+  function* refilling(fx, fz) {
     picks.length = 0;
     const NEAR = QUALITY.treeNear * 0.7, FAR = QUALITY.treeFar * 0.85;
     const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
     const counts = slots.map((pair) => pair.map(() => 0));
-    const end = until(FOREST_MS);
+    let end = until(FOREST_MS);
     const pick = (p) => {
       const d = Math.hypot(p.x - fx, p.z - fz);
       const lod = p.kind === FERN ? (d < QUALITY.fernFar ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
@@ -359,13 +359,14 @@ export function addVegetation(data, group) {
       picks.push(p, lod);
     };
     for (let i = -c; i <= c; i++) for (let j = -c; j <= c; j++) {
+      if (performance.now() >= end) {
+        yield;
+        end = until(FOREST_MS);
+      }
       const k = (ix + i) * 65536 + iz + j, close = Math.abs(i) <= fc && Math.abs(j) <= fc;
       const cell = cells.get(k) || (close && woods.grid.has(k) ? cellOf((ix + i + 0.5) * CELL, (iz + j + 0.5) * CELL) : null);
       if (!cell) continue;
-      if (close && !cell.forest) {
-        if (performance.now() < end) forest(cell);
-        else dirty = true;
-      }
+      if (close && !cell.forest) forest(cell);
       for (const p of cell.plants) pick(p);
       if (close && cell.forest) for (const p of cell.forest) pick(p);
     }
@@ -392,18 +393,22 @@ export function addVegetation(data, group) {
       m.visible = s.n > 0;
       uploadUsed(m, m.geometry.attributes.aPlant);
     }
-  };
+  }
 
+  let job = null;
   return {
     update(focus) {
       if (!focus) return;
       PUSH.uPush.value.set(focus.x, focus.z, 1.1, 1);
-      if (!dirty && rev === QUALITY.rev && Math.hypot(focus.x - cx, focus.z - cz) < 8) return;
-      rev = QUALITY.rev;
-      cx = focus.x;
-      cz = focus.z;
-      dirty = false;
-      refill(cx, cz);
+      if (!job) {
+        if (!dirty && rev === QUALITY.rev && Math.hypot(focus.x - cx, focus.z - cz) < 8) return;
+        rev = QUALITY.rev;
+        cx = focus.x;
+        cz = focus.z;
+        dirty = false;
+        job = refilling(cx, cz);
+      }
+      if (job.next().done) job = null;
     },
   };
 }
