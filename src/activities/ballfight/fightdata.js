@@ -1,7 +1,8 @@
 // The seasonal ball fight as plain data: the rules, the zones (baked into fightzones.js by tools/fight-zones.mjs) and
 // the seasonal skins. The client (activities/ballfight/) and the Region Durable Object (server/region.js, which keeps
-// the score) both read it. Pure: imports only the baked zones.
+// the score) both read it. Pure: imports only the baked zones and the game clock.
 import { ZONES, EXCLUDE } from './fightzones.js';
+import { gameAt, SEASON_DAYS } from '../../core/gametime.js';
 
 export { ZONES, EXCLUDE };
 
@@ -120,3 +121,23 @@ export const skinAt = (y) => {
   const w = skinWeights(y);
   return SKINS[w.indexOf(Math.max(...w))];
 };
+
+/** The skin of the season at server time ms. */
+export const seasonSkin = (ms) => {
+  const g = gameAt(ms);
+  return skinAt((g.dayOfYear + g.hour / 24) / SEASON_DAYS);
+};
+
+/**
+ * Announce in Global (server/fight.js call, server/presence.js fightCall): before a round (waiting for a 2nd fighter or
+ * counting down) and with fewer than `full` fighters in the zone, a fighter may call others to it, once per `accountMs`
+ * per account and once per `zoneMs` per zone and room. The line is built on the server from the fighter's name, the
+ * zone and the season's ball.
+ */
+export const CALL = { accountMs: 5 * 60e3, zoneMs: 10 * 60e3, full: 8 };
+
+/** The announcement's parts: the name and the place are the two links in chat. */
+export const callParts = (name, place, ball) => ['Join ', name, ' at ', place, ' for a ' + ball + ' fight'];
+
+/** The announcement as one line. */
+export const callLine = (name, place, ball) => callParts(name, place, ball).join('');
