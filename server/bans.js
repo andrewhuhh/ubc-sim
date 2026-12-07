@@ -225,8 +225,8 @@ export async function adminBan(request, env, now = Date.now()) {
 
 /**
  * POST /api/admin/kick { code | id }: a staff kick (STAFF.can kick, on players ranked below the actor). Closes every
- * socket the player has (room, Presence and its calls, party, race, casino) with STAFF.kick.close and no ban, so they
- * can reconnect at once; their tabs are told first and show one line. Counts toward the hourly cap, logged as 'kick';
+ * socket the player has (room, Presence and its calls, party, race, casino) with STAFF.kick.close and no ban. Their
+ * client stays disconnected on one screen until they press Reconnect (net/kick.js), which nothing refuses. Counts toward the hourly cap, logged as 'kick';
  * the same staff member may kick the same player once per STAFF.kick.cooldown (429 cooldown with retryAt).
  */
 export async function adminKick(request, env, now = Date.now()) {

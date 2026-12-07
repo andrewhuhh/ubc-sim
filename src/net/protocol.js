@@ -466,8 +466,8 @@ export const BAN = {
  * the audit log in the Mod app; kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
  * online player is, friend or not, away included; roles: promote and demote; admin: every other admin route.
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
- * actions are refused and the alert channel told. `kick`: the close code a kick's sockets get (the client shows one
- * line and reconnects, never the ban screen) and how long one staff member waits to kick the same player again.
+ * actions are refused and the alert channel told. `kick`: the close code a kick's sockets get (the client holds them
+ * closed on one screen until the player presses Reconnect, never the ban screen) and how long one staff member waits to kick the same player again.
  * `locate`: how often a staff tracker asks again (each ask checks the role) and how long one start's audit row covers
  * the asks after it. `badge[role]`: the badge by a staff name.
  */

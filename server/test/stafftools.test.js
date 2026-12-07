@@ -147,7 +147,7 @@ describe('staff kick', () => {
     expect(await rows(helper.id, 'kick', t.id)).toEqual([expect.objectContaining({ role: 'helper', counted: 1 })]);
   });
 
-  it('closes every socket without a ban, tells the player once, and lets them straight back in', async () => {
+  it('closes every socket without a ban or a notice, and lets them straight back in', async () => {
     const room = 'kick-live';
     const mod = await account('Mo Boot', 'mod'), t = await account('Booted'), other = await account('Bystander');
     const pt = await live(t, room), po = await live(other, room);
@@ -158,7 +158,7 @@ describe('staff kick', () => {
     expect(r.data.kicked).toBe(true);
     await until(() => pt.closed === STAFF.kick.close && pt.presClosed === STAFF.kick.close);
     expect(pt.closed).not.toBe(BAN.kick);
-    expect(pt.got.filter((m) => m[0] === '!')).toEqual([['!', { k: 'kick' }]]);
+    expect(pt.got.filter((m) => m[0] === '!')).toEqual([]);
     expect(po.closed).toBe(null);
     expect(JSON.stringify(po.text)).not.toContain('Booted');
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM bans WHERE account_id = ?').bind(t.id).first('n'))).toBe(0);

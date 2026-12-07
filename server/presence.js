@@ -361,13 +361,12 @@ export class Presence extends DurableObject {
 
   /**
    * RPC from the Worker (server/bans.js): closes a banned account's tabs with BAN.kick and answers the room it was last
-   * in and every room any player is in now, so the ban can reach them all. A staff kick (close STAFF.kick.close) first
-   * tells the tabs ['!', { k: 'kick' }].
+   * in and every room any player is in now, so the ban can reach them all. A staff kick closes them with
+   * STAFF.kick.close instead.
    */
   ban(id, close = BAN.kick) {
     const a = this.accts.get(id);
     const seen = this.where(id);
-    if (close !== BAN.kick && a?.conns.size) this.all(a, ['!', { k: 'kick' }]);
     for (const ws of [...(a?.conns || [])]) {
       try { ws.close(close, close === BAN.kick ? 'banned' : 'kicked'); } catch {}
       this.drop(ws);

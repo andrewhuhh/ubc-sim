@@ -132,6 +132,32 @@ const UI = {
     await new Promise((r) => setTimeout(r, 200));
     await frames(4);
   },
+  /** The staff kick screen over a Presence socket (net/social.js) on a stand-in WebSocket: window.kickTest.opened lists the sockets opened, and drop(code) closes the newest as the server would. */
+  async kick() {
+    localStorage.clear();
+    const opened = [];
+    window.WebSocket = class {
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        opened.push(this);
+        setTimeout(() => this.onopen?.(), 0);
+      }
+      send() {}
+      close(code = 1000) {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        this.onclose?.({ code });
+      }
+    };
+    window.fetch = async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+    const [{ Social }, { watchKicks }] = await Promise.all([import('../src/net/social.js'), import('../src/ui/kicked.js')]);
+    watchKicks();
+    const social = new Social({ where: () => null });
+    social.open();
+    window.kickTest = { opened, drop: (code) => opened.at(-1).close(code) };
+    await frames(2);
+  },
   /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
   async report(arg) {
     const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);

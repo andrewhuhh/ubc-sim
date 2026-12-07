@@ -4,6 +4,7 @@
 import { RACE } from './protocol.js';
 import { account, call } from './account.js';
 import { serverClock } from '../core/realtime.js';
+import { staffKicked } from './kick.js';
 
 /** A course's leaderboard ({ top: [[name, ms, me]], mine: { ms, place } | null }), or null offline or on failure. */
 export const raceBoard = (route) => (account.online ? call('GET', '/race/board?route=' + encodeURIComponent(route)).then((r) => (r.ok ? r.data : null), () => null) : Promise.resolve(null));
@@ -35,9 +36,10 @@ export function raceSocket(room, route, pid, fn) {
     }
     fn(m);
   };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     clearInterval(ping);
     up = false;
+    staffKicked(e.code);
     if (closed) return;
     closed = true;
     fn(['down']);

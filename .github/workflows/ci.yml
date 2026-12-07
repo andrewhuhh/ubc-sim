@@ -65,6 +65,8 @@ jobs:
         run: node tools/chatmenu-test.mjs
       - name: Close chat on touch
         run: node tools/chatclose-test.mjs
+      - name: Staff kick holds the client disconnected
+        run: node tools/kick-test.mjs
       - name: Keys after the onboarding
         run: node tools/onboardkeys-test.mjs
       - name: Chat commands
