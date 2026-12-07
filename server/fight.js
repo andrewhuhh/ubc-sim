@@ -13,6 +13,7 @@
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
 // 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
 // knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
+// A knockout is also a room news line, { k: 'ko', who, wc, z } (Region.post), rate limited by KO_NEWS.
 import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn, throwSpeed } from '../src/activities/ballfight/fightdata.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that); swings at most one per SWING ms. */
@@ -20,6 +21,8 @@ const SLACK = 0.85;
 const SWING = 400;
 /** A hit lands within TTL ms of its throw, no farther off than the ball can fly in the time since (at SPEED times its speed) plus REACH m of movement lag. */
 const TTL = 4000, REACH = 12, SPEED = 1.25, KEEP = 32;
+/** A knockout is room news ({ k: 'ko', who, wc, z } through the Region's feed) at most once per zone every KO_NEWS ms, on top of the thrower's feed bucket. */
+const KO_NEWS = 30000;
 /** Movement modes that take a fighter out of the zone: riding, seated, driving, studying. */
 const AWAY = new Set([4, 6, 7, 8]);
 
@@ -194,6 +197,10 @@ export class Fights {
     const ev = { from: t.id, by: s.id, name: t.name, v: 1 };
     this.both(s, t, t, ['e', 'out', ev], t);
     this.host.text(t, [0, ['e', 'out', { ...ev, at: g.spawn }]]);
+    const news = (this.koNews ||= new Map());
+    if (now - (news.get(g.zone) ?? -Infinity) < KO_NEWS) return;
+    news.set(g.zone, now);
+    this.host.post?.(s, { k: 'ko', who: t.name, wc: t.code, z: g.zone });
   }
 
   /** Back from a knockout: the shield starts, charges and health are full, and the jump to the respawn point is allowed. */

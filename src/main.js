@@ -1560,13 +1560,13 @@ function placeTarget() {
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
+  if (fight.prompt) return { prompt: fight.prompt };
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };
   if (fishing.prompt) return { prompt: fishing.prompt };
   if (seats.prompt) return { prompt: seats.prompt, act: () => seats.find() && seats.sit() };
   if (meets.prompt) return { prompt: meets.prompt, act: () => meets.act() };
   if (lines.prompt) return { prompt: lines.prompt, act: () => lines.act() };
   if (farming.prompt) return { prompt: farming.prompt, act: () => farming.act() };
-  if (fight.prompt) return { prompt: fight.prompt };
   return null;
 }
 
@@ -1623,6 +1623,7 @@ const markers = () => ({
   pings: marks.dots(),
   checkpoints: meets.checkpoints() || lines.checkpoints() || [],
   fight: fightZone(),
+  fightZones: fight.zones(),
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
