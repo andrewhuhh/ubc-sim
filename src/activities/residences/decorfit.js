@@ -211,3 +211,18 @@ function duvet(piece, P) {
   const len = b.d - PILLOW, t = b.t - (ht * PILLOW) / 2;
   return [[b.s, t, 0.49, b.w + 0.04, 0.08, len, main, false], [b.s, t + ht * (len / 2 - 0.1), 0.495, b.w + 0.05, 0.08, 0.16, band, false]];
 }
+
+/** Whether a piece fits anywhere in plan P among `placed` ([{ piece, at }]): the first free spot on a 0.5 m grid in any turn. */
+export function fitsSomewhere(P, placed, piece) {
+  if (piece.kind === 'bed') return !!bedOf(P);
+  const [W, D] = P.size;
+  for (let r = 0; r < 4; r++) {
+    for (let s = 0.25; s < W; s += 0.5) {
+      for (let t = 0.25; t < D; t += 0.5) {
+        const at = seat(piece, P, s, t, r);
+        if (at && !fits(P, placed, piece, at)) return true;
+      }
+    }
+  }
+  return false;
+}

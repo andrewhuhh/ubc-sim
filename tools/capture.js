@@ -591,6 +591,28 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /**
+   * The Decor app (ui/phone/decor.js) on a Brock Commons lease with five pieces out and a bookshelf packed: home (in the
+   * room), away (elsewhere: Go home), item (a piece's page in the room, its fit checked against the room) or new (in the
+   * room, nothing owned).
+   */
+  async decor(arg = 'home') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
+    const until = Date.now() + 3 * HOME.week;
+    const decor = arg === 'new' ? [] : [['rug', 2.25, 6, 0], ['plant', 1.5, 7, 0], ['poster', 0.01, 4, 1], ['duvetubc', 3.55, 6.5, 0], ['desklamp', 0.25, 5.5, 0], ['bookshelf']].map(([id, s, t, r]) => (s == null ? { id } : { id, s, t, r }));
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 9120, owned: [] }, home: { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor } });
+    const [{ Phone }, { decorApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/decor.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(decorApp({ decor: { start: noop }, units: { inside: arg !== 'away' }, close: noop, toast: noop, sound: null, goHome: noop }));
+    phone.openApp('decor');
+    if (arg === 'item') document.querySelector('[data-open="beanbag"]').click();
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
   /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
