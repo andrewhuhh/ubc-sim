@@ -515,10 +515,10 @@ export class BallFight {
     this.net?.send('hit', { target: hit.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()) });
   }
 
-  /** Whether the player is somewhere that counts as outside the zone: off it, in an interior, riding, seated or driving. */
+  /** Whether the player is somewhere that counts as outside the zone: off it, in an interior (unless FIGHT.interiorsInBounds), riding, seated or driving. */
   outside() {
     const P = this.ctx.player, z = this.area;
-    return !z || this.inside || P.driving || P.riding || P.seat || zoneAt(P.pos.x, P.pos.z) !== this.zone;
+    return !z || (this.inside && !FIGHT.interiorsInBounds) || P.driving || P.riding || P.seat || zoneAt(P.pos.x, P.pos.z) !== this.zone;
   }
 
   update(dt, light = 1, alpha = 1) {
