@@ -26,6 +26,7 @@ import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
+import { adminChat } from './chatlog.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -143,6 +144,7 @@ const ROUTES = {
   'GET /api/admin/autoban': adminAutoban,
   'POST /api/admin/autoban': adminAutobanAct,
   'GET /api/admin/offences': adminOffences,
+  'GET /api/admin/chat': adminChat,
   'GET /api/admin/queue': adminQueue,
   'POST /api/admin/queue': adminQueueAct,
   'GET /api/admin/audit': adminAudit,
