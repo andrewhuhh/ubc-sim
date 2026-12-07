@@ -3,7 +3,7 @@ import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
-import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
+import { CHAT, CHAT_GUARD, STAFF, SOCIAL, safeText, cleanMessage } from './protocol.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
@@ -14,6 +14,11 @@ const LINES = 120;
 /** How near the newest line (px) the open log counts as pinned to it, so new lines keep it scrolled down. */
 const PIN_SLACK = 8;
 const SCOPES = CHAT_TABS;
+/** Conversation tabs open at once; opening one more closes the one idle longest. */
+const DM_TABS = 4;
+/** Own lines and commands kept for Up and Down (store key chathist). */
+const HISTORY = 50;
+const isDm = (scope) => String(scope).startsWith('dm:');
 const LABEL = { local: 'Nearby', party: 'Party', global: 'Global' };
 const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global: 'Everyone online' };
 /** The placeholder's nudge to the command list; alone on touch, where the input is too narrow for the channel hint too. */
@@ -39,8 +44,14 @@ const FRESH_WHY = new Set(['slow', 'long', 'link']);
 
 const $ = (id) => document.getElementById(id);
 
+/** What a command returns to keep chat open with the input cleared. */
+export const KEEP = Symbol('keep');
+
 /** The local player as a notice part. */
 export const YOU = { you: 1 };
+
+/** The word shiny as a notice part, with its sparkle. */
+export const SHINY = { shiny: 1 };
 
 export function cleanText(v) {
   const s = safeText(String(v ?? ''));
@@ -102,6 +113,11 @@ export class Chat {
     this.saidAt = -Infinity;
     this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'global';
     this.unread = { local: 0, party: 0, global: 0 };
+    this.dms = [];
+    const hist = store.get('chathist', []);
+    this.history = Array.isArray(hist) ? hist.filter((s) => typeof s === 'string').slice(-HISTORY) : [];
+    this.hpos = this.history.length;
+    this.draft = '';
     this.globalBucket = { left: CHAT.global.burst, at: performance.now() };
     this.net = net;
     this.safety = safety;
@@ -122,8 +138,8 @@ export class Chat {
       const tab = chatTab(e, { value: this.input.value, completing: !!this.completing?.() });
       if (tab && tab !== 'complete') {
         e.preventDefault();
-        this.setScope(stepScope(SCOPES, this.scope, tab, this.inParty()));
-      } else if (this.keys?.(e)) {
+        this.setScope(stepScope(this.order(), this.scope, tab, this.inParty()));
+      } else if (this.walk(e, true) || this.keys?.(e) || this.walk(e)) {
         return;
       } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
         e.preventDefault();
@@ -177,7 +193,7 @@ export class Chat {
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist">' + SCOPES.map((sc) => '<button type="button" role="tab" class="chat-tab" data-scope="' + sc + '">' + LABEL[sc] + '<span class="chat-n" hidden></span></button>').join('') + '</div>'
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>'
       + (TOUCH ? '<button type="button" class="ui-btn icon chat-x" aria-label="Close chat">\u00d7</button>' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
@@ -185,8 +201,14 @@ export class Chat {
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
       if (e.target.closest('.chat-x')) return this.close();
+      if (e.target.closest('.chat-new')) return this.newDm();
       const b = e.target.closest('.chat-tab');
-      if (b) this.setScope(b.dataset.scope);
+      if (b && e.target.closest('.chat-shut')) this.closeDm(b.dataset.scope.slice(3));
+      else if (b) this.setScope(b.dataset.scope);
+    });
+    this.tabs.addEventListener('auxclick', (e) => {
+      const b = e.button === 1 && e.target.closest('.chat-tab.dm');
+      if (b) this.closeDm(b.dataset.scope.slice(3));
     });
     this.noParty = document.createElement('div');
     this.noParty.id = 'chat-noparty';
@@ -207,36 +229,180 @@ export class Chat {
     return !!this.party?.has();
   }
 
+  /** Every tab in Tab order: the channels, then the open conversations (dm:CODE). */
+  order() {
+    return [...SCOPES, ...this.dms.map((d) => 'dm:' + d.code)];
+  }
+
+  /** The open conversation tab's { code, name, at }, or null in a channel. */
+  dm(scope = this.scope) {
+    return isDm(scope) ? this.dms.find((d) => 'dm:' + d.code === scope) || null : null;
+  }
+
+  label(scope) {
+    return this.dm(scope)?.name ?? LABEL[scope];
+  }
+
+  /** A tab's unread count: players' lines for a channel, the conversation's unread messages (dmUnread, from Messages) for a DM. */
+  count(scope) {
+    return isDm(scope) ? this.dmUnread?.(scope.slice(3)) || 0 : this.unread[scope];
+  }
+
   drawTabs() {
     if (!this.tabs) return;
-    const party = this.inParty(), blocked = this.scope === 'party' && !party;
-    this.root.dataset.scope = this.scope;
-    for (const b of this.tabs.querySelectorAll('.chat-tab')) {
-      const sc = b.dataset.scope;
+    const party = this.inParty(), blocked = this.scope === 'party' && !party, d = this.dm();
+    const n = (c) => (c > 9 ? '9+' : String(c));
+    this.root.dataset.scope = d ? 'dm' : this.scope;
+    const seg = this.tabs.firstChild;
+    seg.replaceChildren(...this.order().map((sc) => {
+      const b = document.createElement('button'), c = this.count(sc);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.className = 'chat-tab' + (isDm(sc) ? ' dm' : '') + (sc === this.scope ? ' on' : '') + (sc === 'party' && !party ? ' off' : '');
+      b.dataset.scope = sc;
       b.setAttribute('aria-selected', String(sc === this.scope));
-      b.classList.toggle('on', sc === this.scope);
-      b.classList.toggle('off', sc === 'party' && !party);
-      const n = b.lastChild;
-      n.hidden = !this.unread[sc];
-      n.textContent = this.unread[sc] > 9 ? '9+' : String(this.unread[sc]);
-    }
+      const name = document.createElement('span');
+      name.textContent = this.label(sc);
+      const k = document.createElement('span');
+      k.className = 'chat-n';
+      k.hidden = !c;
+      k.textContent = n(c);
+      b.append(name, k);
+      if (isDm(sc)) b.insertAdjacentHTML('beforeend', '<span class="chat-shut" aria-label="Close">\u00d7</span>');
+      return b;
+    }));
+    seg.insertAdjacentHTML('beforeend', '<button type="button" class="chat-tab chat-new" aria-label="New message">+</button>');
+    seg.querySelector('.chat-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     if (blocked && this.input.offsetHeight) this.noParty.style.height = this.input.offsetHeight + 'px';
     this.noParty.hidden = !blocked;
     this.root.classList.toggle('noparty', blocked);
-    this.input.placeholder = TOUCH ? COMMANDS : HINT[this.scope] + ' · ' + COMMANDS;
-    const waiting = SCOPES.filter((sc) => sc !== this.scope && this.unread[sc]);
-    this.chips.innerHTML = waiting.map((sc) => '<span data-scope="' + sc + '">' + LABEL[sc] + ' ' + (this.unread[sc] > 9 ? '9+' : this.unread[sc]) + '</span>').join('');
+    this.input.maxLength = d ? SOCIAL.messageMax : MAX_LEN;
+    this.input.placeholder = TOUCH ? COMMANDS : (d ? 'To ' + d.name : HINT[this.scope]) + ' · ' + COMMANDS;
+    for (const li of this.log.querySelectorAll('li[data-ch^="dm:"]')) li.classList.toggle('cur', li.dataset.ch === this.scope);
+    const waiting = this.order().filter((sc) => sc !== this.scope && this.count(sc));
+    this.chips.replaceChildren(...waiting.map((sc) => {
+      const s = document.createElement('span');
+      s.dataset.scope = isDm(sc) ? 'dm' : sc;
+      s.textContent = this.label(sc) + ' ' + n(this.count(sc));
+      return s;
+    }));
     this.chips.hidden = !waiting.length;
   }
 
-  /** Picks the channel you talk in and read; kept between sessions. Party can be picked out of a party, showing why it can't send. */
+  /**
+   * Picks the tab you talk in and read. A channel is kept between sessions (Party can be picked out of a party,
+   * showing why it can't send); a conversation tab is not, and reading it marks the conversation read (dmRead).
+   */
   setScope(scope) {
-    if (!SCOPES.includes(scope)) return;
+    if (!this.order().includes(scope)) return;
     this.scope = scope;
-    this.unread[scope] = 0;
-    store.set('chatscope', scope);
+    if (isDm(scope)) {
+      this.dm().at = performance.now();
+      if (this.isOpen) this.dmRead?.(scope.slice(3));
+    } else {
+      this.unread[scope] = 0;
+      store.set('chatscope', scope);
+    }
     this.drawTabs();
     this.log.scrollTop = this.log.scrollHeight;
+  }
+
+  /**
+   * Opens a conversation tab with a player (or finds the open one) and answers its scope; dmOpened(code) fills a new
+   * one with what is in memory. Past DM_TABS open, the one idle longest that isn't shown closes.
+   */
+  openDm(code, name) {
+    let d = this.dms.find((x) => x.code === code);
+    if (d) {
+      if (name) d.name = name;
+      d.at = performance.now();
+      this.drawTabs();
+      return 'dm:' + code;
+    }
+    while (this.dms.length >= DM_TABS) {
+      const idle = this.dms.filter((x) => 'dm:' + x.code !== this.scope).sort((a, b) => a.at - b.at)[0];
+      if (!idle) break;
+      this.closeDm(idle.code);
+    }
+    this.dms.push((d = { code, name: name || 'Player', at: performance.now() }));
+    this.dmOpened?.(code);
+    this.drawTabs();
+    return 'dm:' + code;
+  }
+
+  /** Closes a conversation tab and its lines (Messages keeps them); shown, chat goes back to the last channel picked. */
+  closeDm(code) {
+    const i = this.dms.findIndex((d) => d.code === code);
+    if (i < 0) return;
+    this.dms.splice(i, 1);
+    for (const li of this.log.querySelectorAll('li[data-ch="dm:' + code + '"]')) li.remove();
+    if (this.scope === 'dm:' + code) this.setScope(SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'global');
+    else this.drawTabs();
+  }
+
+  /** The + tab: the /msg player list, which opens a conversation tab once a name is picked. */
+  newDm() {
+    if (!this.isOpen) this.open();
+    this.input.value = '/msg ';
+    this.input.focus();
+    this.edited?.();
+  }
+
+  /** A message in a conversation tab, yours (self) or theirs; a tab it opens shows it with what was before (dmOpened). */
+  dmLine(code, name, text, self) {
+    if (!this.enabled) return;
+    const fresh = !this.dms.some((d) => d.code === code), scope = this.openDm(code, self ? null : name);
+    if (fresh) return;
+    const li = self ? this.add(this.name(), text, 'self', null, null, scope) : this.add(name, this.safety.show(text), 'peer', code, code, scope);
+    li.classList.toggle('cur', this.scope === scope);
+    if (!self && this.isOpen && this.scope === scope) this.dmRead?.(code);
+  }
+
+  /** Whether chat can show a line now: on, and on screen (not under a full-screen activity). */
+  shows() {
+    return this.enabled && this.root.getClientRects().length > 0;
+  }
+
+  /**
+   * Up and Down walk your own sent lines and commands, shell-style, keeping the line being typed for the way back
+   * down. With recalled, only while the input still holds an untouched recalled line (ahead of the command list).
+   */
+  walk(e, recalled) {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return false;
+    const h = this.history, v = this.input.value, on = this.hpos < h.length && v === h[this.hpos];
+    if (recalled && !on) return false;
+    if (!on) {
+      this.draft = v;
+      this.hpos = h.length;
+    }
+    const i = this.hpos + (e.key === 'ArrowUp' ? -1 : 1);
+    if (i > h.length) return false;
+    e.preventDefault();
+    if (i < 0) return true;
+    this.hpos = i;
+    const text = i === h.length ? this.draft : h[i];
+    this.input.value = text;
+    this.input.setSelectionRange(text.length, text.length);
+    this.edited?.();
+    return true;
+  }
+
+  /** Keeps a line you sent for Up (at most HISTORY, a repeat of the last one only once). */
+  remember(text) {
+    const h = this.history;
+    if (h[h.length - 1] !== text) h.push(text);
+    h.splice(0, h.length - HISTORY);
+    this.hpos = h.length;
+    store.set('chathist', h);
+  }
+
+  /** Drops a kept line the server refused or replaced for safety. */
+  forget(text) {
+    const i = this.history.lastIndexOf(text);
+    if (i < 0) return;
+    this.history.splice(i, 1);
+    this.hpos = this.history.length;
+    store.set('chathist', this.history);
   }
 
   /** The first-time hint under the log: the live chat keys, until chat first opens. */
@@ -266,7 +432,10 @@ export class Chat {
       store.set('chatcue', 1);
     }
     unlockPointer();
-    this.unread[this.scope] = 0;
+    if (isDm(this.scope)) this.dmRead?.(this.scope.slice(3));
+    else this.unread[this.scope] = 0;
+    this.hpos = this.history.length;
+    this.draft = '';
     this.drawTabs();
     this.full = window.visualViewport?.height ?? innerHeight;
     this.input.focus();
@@ -328,21 +497,33 @@ export class Chat {
   run(text) {
     const [, name, rest] = /^\/(\S*)\s*([^]*)$/.exec(text);
     const fn = this.commands?.get(name.toLowerCase());
-    if (!fn) return this.system(name ? 'Unknown command /' + name + ' · /help' : 'Type a command · /help');
+    if (!fn) {
+      const near = name && [...(this.commands?.keys() || [])].find((k) => k.startsWith(name.toLowerCase()));
+      return this.system(!name ? 'Type a command · /help' : 'Unknown command /' + name + ' · ' + (near ? 'did you mean /' + near + '?' : '/help'));
+    }
     if (!take(this.mine)) return this.system('Slow down a little, one message a second');
+    this.remember(text);
     const out = fn(rest.trim());
     if (typeof out === 'string') return this.system(out);
-    this.close();
+    if (out !== KEEP) return this.close();
+    this.input.value = '';
+    this.edited?.();
   }
 
   submit() {
-    const text = cleanText(this.input.value);
+    const d = this.dm(), raw = this.input.value.trim();
+    const text = d && !raw.startsWith('/') ? cleanMessage(this.input.value) || '' : cleanText(this.input.value);
     if (!text) return this.close();
     if (text.startsWith('/')) return this.run(text);
     if (this.scope === 'party' && !this.inParty()) return this.limited({ why: 'party' });
     if (!take(this.mine)) {
       this.system('Slow down a little, one message a second');
       return;
+    }
+    if (d) {
+      this.remember(text);
+      this.dmSend?.(d, text);
+      return this.close();
     }
     if (this.send(text, this.scope)) this.close();
   }
@@ -363,6 +544,7 @@ export class Chat {
     this.saidAt = performance.now();
     const out = scope === 'local' ? undefined : scope;
     if (!replaced(text)) {
+      this.remember(text);
       this.net.send('chat', text, undefined, out);
       this.lastSelf = this.add(this.name(), text, 'self', null, null, scope);
       if (scope === 'local') this.players.say(null, text);
@@ -386,6 +568,7 @@ export class Chat {
     const line = cleanText(data);
     if (!line) return;
     const scope = this.awaiting?.length ? this.awaiting.shift() : null;
+    if (!scope && this.lastSelf?.lastChild) this.forget(this.lastSelf.lastChild.textContent);
     if (scope) this.lastSelf = this.add(this.name(), line, 'self', null, null, scope);
     else if (this.lastSelf?.lastChild) this.lastSelf.lastChild.textContent = line;
     else return;
@@ -496,7 +679,7 @@ export class Chat {
    */
   add(name, text, kind, id, code, ch = 'local') {
     const li = document.createElement('li');
-    li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + ch);
+    li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + (isDm(ch) ? 'dm' : ch));
     li.dataset.ch = ch;
     if (code) li.dataset.code = code;
     if (name) {
@@ -518,7 +701,7 @@ export class Chat {
   }
 
   /**
-   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), { who: name, code }
+   * A system-style line (class `kind`) whose parts are text, SHINY, { friend: name } (bold in the friend colour), { who: name, code }
    * (a name that opens onName's menu, like a peer's), YOU (the
    * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
    * joins ('roster') in Global, the rest in every channel.
@@ -539,6 +722,9 @@ export class Chat {
           b.className = 'who';
           b.textContent = p.who;
           b.dataset.code = p.code;
+        } else if (p.shiny) {
+          b.className = 'shiny';
+          b.textContent = 'shiny';
         } else if (p.you) {
           b.className = 'you';
           b.textContent = li.childNodes.length ? 'you' : 'You';

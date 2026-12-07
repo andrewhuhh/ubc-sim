@@ -89,10 +89,11 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
           if (!input.value) input.value = body;
           if (DM_ERRORS[r.error] !== '') toast(DM_ERRORS[r.error] || "Couldn't send. Try again.", 1800);
           if (NEW_PLAYER.has(r.error)) tips?.show('newchat');
-          return;
         }
-        if (code !== to) return;
-        messages.push(r.message);
+      });
+      social.listen('sent', (m) => {
+        if (m.to !== code || messages.some((x) => x.id === m.id)) return;
+        messages.push(m);
         drawThread(true);
       });
       social.listen('message', (m) => {

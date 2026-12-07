@@ -1019,7 +1019,8 @@ const UI = {
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
    * Global, the default, with unread counts and the first-time tip (no arg), closed with the unread chips (closed), on
-   * Party out of a party (noparty), on Nearby (nearby) or open on Nearby after 40 more lines (long).
+   * Party out of a party (noparty), on Nearby (nearby), open on Nearby after 40 more lines (long), or on a conversation
+   * tab beside two more with unread messages, open (dm) or closed with their chips (dmclosed).
    */
   async chat(arg) {
     localStorage.clear();
@@ -1045,7 +1046,19 @@ const UI = {
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
     chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
     if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
-    if (arg !== 'closed') chat.open();
+    if (arg === 'dm' || arg === 'dmclosed') {
+      const unread = { MIKA234: 2, KGHOST2: 1 };
+      chat.dmUnread = (code) => unread[code] || 0;
+      chat.dmRead = (code) => { unread[code] = 0; };
+      chat.openDm('WESLEY2', 'wesley');
+      chat.dmLine('WESLEY2', null, 'where are you rn', true);
+      chat.dmLine('WESLEY2', 'wesley', 'at the nest, come thru', false);
+      chat.dmLine('WESLEY2', 'wesley', 'bring the rod', false);
+      chat.openDm('MIKA234', 'Mika');
+      chat.openDm('KGHOST2', 'Koerner Ghost');
+      chat.setScope('dm:WESLEY2');
+    }
+    if (arg !== 'closed' && arg !== 'dmclosed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
@@ -1166,6 +1179,9 @@ const UI = {
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
+      { k: 'fish', id: 'coho', kg: 2.9, ...theo },
+      { k: 'fish', id: 'coho', shiny: true, kg: 3.1, ...mina },
+      { k: 'fish', id: 'sturgeon', amb: 1, shiny: true, ...mina },
       { k: 'forage', id: 'chanterelle', kg: 1.4, ...mina },
       { k: 'forage', id: 'thunderbird', kg: 5.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
