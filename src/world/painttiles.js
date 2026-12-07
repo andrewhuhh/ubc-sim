@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { bake } from './furniture.js';
+import { baking } from './bake.js';
+import { TileStream, residentTiles, pumpStreams } from './tilestream.js';
 import { chunked, chunkFile, loadChunk } from './chunks.js';
 
 /** Every paint tile, for tools/bake-chunks.mjs: { name, key, build() } where build() drapes it here and returns its mesh (or null). */
@@ -12,6 +14,8 @@ const landing = [], settle = [];
 let loading = 0;
 /** Boot lands tiles this many ms a frame, so the loader keeps drawing. */
 const SLICE_MS = 40;
+/** Streaming tiers make a paint tile once its anchors are within AHEAD m past its show range and drop it past DROP m. */
+const AHEAD = 48, DROP = 160;
 
 /**
  * Readies a resident geometry for the GPU: normals packed into normalized int8 and colours into normalized uint16
@@ -94,6 +98,7 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
     PAINTED.push({ name, key: String(key), build: () => { const g = local(e); return g && new THREE.Mesh(g, mat); } });
   }
   group.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
+  if (!residentTiles()) return streamPaint(list, { mat, name, group, drape });
   let asked = false;
   return (near) => {
     if (!asked) {
@@ -107,8 +112,51 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
   };
 }
 
-/** Lands the requested tiles, SLICE_MS a frame; only boot requests any. Call once a frame. */
+/**
+ * paintTiles on a streaming tier (world/tilestream.js): a tile is draped from its recorded polygons (t.d.ops) and
+ * its parts baked, in steps, when its anchors come in range, and dropped past DROP. Nothing is read from the chunks.
+ */
+function streamPaint(list, { mat, name, group, drape }) {
+  const stream = new TileStream(group, mat, name);
+  for (const e of list) e.make = () => paintSteps(e.t, drape);
+  return (near) => {
+    for (const e of list) {
+      if (near(e.at, AHEAD)) stream.want(e);
+      else if (!near(e.at, DROP)) stream.drop(e);
+      stream.show(e, near(e.at, 0));
+    }
+    stream.asked = true;
+  };
+}
+
+function* paintSteps(t, drape) {
+  let out = t;
+  const ops = t.d?.ops;
+  if (ops) {
+    out = { p: [], n: [], c: [] };
+    const d = drape(out);
+    for (let i = 0; i < ops.length; i += 3) {
+      d.poly(ops[i], ops[i + 1], ops[i + 2]);
+      if (i % 12 === 9) yield;
+    }
+  }
+  if (!t.parts?.length) return out;
+  const g = yield* baking(t.parts);
+  const join = (a, b) => {
+    const o = new Float32Array(a.length + b.length);
+    o.set(a);
+    o.set(b, a.length);
+    return o;
+  };
+  const a = g.attributes;
+  out = { p: join(out.p, a.position.array), n: join(out.n, a.normal.array), c: join(out.c, a.color.array) };
+  g.dispose();
+  return out;
+}
+
+/** Lands the requested tiles, SLICE_MS a frame; only boot requests any. Makes streamed tiles. Call once a frame. */
 export function pumpPaint() {
+  pumpStreams();
   const end = performance.now() + SLICE_MS;
   while (landing.length && performance.now() <= end) {
     const [e, m] = landing.shift();

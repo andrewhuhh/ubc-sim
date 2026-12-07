@@ -52,6 +52,7 @@ import { serverClock } from '../core/realtime.js';
 import { bootStep } from '../core/bootperf.js';
 import { addGroundTiles } from './groundtiles.js';
 import { pumpPaint } from './painttiles.js';
+import { streamTo } from './tilestream.js';
 import { NearCover } from './nearcover.js';
 import { AREA_STYLE, ROAD_STYLE, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
@@ -309,6 +310,7 @@ function coverMaterial(data, near) {
 
 export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
+  streamTo(renderer);
   loadBakedTrees();
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
@@ -344,8 +346,8 @@ export async function buildWorld(data, renderer) {
     return [a.p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   });
   const trail = new THREE.Color(TRAIL_COLOR);
-  const roadColor = (road) => {
-    const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
+  const roadColor = (run) => {
+    const road = run.whole || run, m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
     return pathColor(road) || (wild ? trail : roadColors[road.t]);
   };

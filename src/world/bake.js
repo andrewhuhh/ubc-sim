@@ -8,13 +8,13 @@ export function bake(parts) {
   }
 }
 
-/** bake() in steps: yields every few parts. */
+/** bake() in steps: yields every other part. */
 export function* baking(parts) {
   const pos = [], nrm = [], col = [];
   let k = 0;
   for (const [geo, m, c] of parts) {
-    if (++k % 8 === 0) yield;
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (++k % 2 === 0) yield;
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(m);
     const p = g.attributes.position.array, n = g.attributes.normal.array;
     for (let i = 0; i < p.length; i += 3) {
