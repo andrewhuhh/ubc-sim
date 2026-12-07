@@ -62,13 +62,12 @@ const STAGES = 5;
 
 /**
  * Rolls the stage after which a Fabled's line gives way on `rod`, decided by the server when the Fabled goes on the
- * line: 0 on the Predator rig, else the first of stages 1 to 4 that rolls under the rod's `snap` (FABLED_ODDS.snap
- * by default), or 0 if none does.
+ * line: 0 on the Predator rig; on any other rod, the first of the fight's STAGES - 1 between-stage transitions (after
+ * stages 1 to 4; finishing stage 5 lands it) that rolls under FABLED_ODDS.snap, or 0 if none does.
  */
 export function cutOf(rod, rand = Math.random) {
   if (rod?.id === FABLED_ODDS.rod) return 0;
-  const p = rod?.snap ?? FABLED_ODDS.snap;
-  for (let k = 1; k < STAGES; k++) if (rand() < p) return k;
+  for (let k = 1; k < STAGES; k++) if (rand() < FABLED_ODDS.snap) return k;
   return 0;
 }
 

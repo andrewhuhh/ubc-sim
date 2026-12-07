@@ -82,10 +82,14 @@ export const STREAK = { step: 0.05, max: 5 };
 /** How far over a species' heaviest a catch may be: the deep-sea rod's `over` (roddata.js). */
 const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.over ?? 1));
 
-/** Whether a split-hook rod's won catch on `line` comes up with a second fish (roddata.js twin): never an ambusher, a Fabled, junk or treasure. */
+/**
+ * Whether a split-hook rod's landed catch on `line` comes up with a second fish (roddata.js twin): any fish or crab of
+ * any tier, an ambusher too, but never a Fabled, junk or treasure. The second only goes in the bag: the notebook,
+ * records, news and ambush rolls see one catch.
+ */
 export const twinOf = (rod, line, rand) => {
   const it = FISH[line.id];
-  return !!rod?.twin && !line.amb && (it.kind === 'fish' || it.kind === 'crab') && it.tier <= rod.twin.tier && rand() < rod.twin.p;
+  return !!rod?.twin && (it.kind === 'fish' || it.kind === 'crab') && it.tier < 5 && rand() < rod.twin.p;
 };
 
 /** The shiny chance on a cast with `sk` in a row on `rod`: SHINY_ODDS, climbing to the rod's `streak.shiny` at its max. */
