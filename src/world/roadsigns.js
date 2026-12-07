@@ -165,7 +165,9 @@ export function addRoadSigns({ data, group }) {
   for (let i = 0; i + 4 < V.length; i += 5) if (SPEEDS.includes(V[i + 4])) place(V[i], V[i + 1], V[i + 2], V[i + 3], V[i + 4], 0);
 
   const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.55 })), 0.8);
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  const blank = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) blank.setAttribute(name, new THREE.Float32BufferAttribute(3 * size, size));
+  const mesh = new THREE.Mesh(blank, mat);
   mesh.name = 'road-signs';
   mesh.castShadow = true;
   mesh.frustumCulled = false;

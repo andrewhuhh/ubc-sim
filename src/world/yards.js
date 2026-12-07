@@ -9,6 +9,8 @@ import { uploadOnce } from '../render/canvasart.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
+/** Yard cells built a frame in play (ms); the fences swap in once the whole window is built. */
+const BUILD_MS = 1;
 const ROW = { picket: 0, iron: 1, boards: 2, stone: 3, solid: 5 };
 const tints = (list) => list.map((c) => new THREE.Color(c));
 const STYLES = {
@@ -184,7 +186,9 @@ export function addYards({ lots, group }) {
 
   const map = atlas();
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }));
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  const blank = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) blank.setAttribute(name, new THREE.Float32BufferAttribute(3 * size, size));
+  const mesh = new THREE.Mesh(blank, mat);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });
   mesh.frustumCulled = false;
@@ -296,13 +300,18 @@ export function addYards({ lots, group }) {
       if (!focus) return;
       const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL), want = ix + ',' + iz;
       if (want === shown) return;
-      shown = want;
       const keep = new Set();
       for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (runs.has(ix + i + ',' + (iz + j))) keep.add(ix + i + ',' + (iz + j));
+      const end = shown === null ? Infinity : performance.now() + BUILD_MS;
+      for (const k of keep) {
+        if (built.has(k)) continue;
+        if (performance.now() > end) return;
+        built.set(k, build(k));
+      }
+      shown = want;
       for (const k of [...active.keys()]) if (!keep.has(k)) { active.delete(k); colliders.remove('yard:' + k); }
       for (const k of keep) {
         if (active.has(k)) continue;
-        if (!built.has(k)) built.set(k, build(k));
         active.set(k, 0);
         register(k);
       }

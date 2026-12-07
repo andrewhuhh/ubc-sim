@@ -3,7 +3,7 @@ import { TILE } from './tiledata.js';
 
 const SPAN = 3;
 /** Painting a frame (ms) and uploading a frame (bytes), once the texture is on the GPU. */
-const PAINT_MS = 1, UPLOAD_BYTES = 256 << 10;
+const PAINT_MS = 0.75, UPLOAD_BYTES = 256 << 10;
 const slot = (i) => ((i % SPAN) + SPAN) % SPAN;
 
 /**
