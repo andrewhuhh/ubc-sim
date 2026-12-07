@@ -23,7 +23,6 @@ function sizeOf(name, args) {
   if (view) return view.byteLength;
   const img = args.find((a) => a && typeof a === 'object' && 'width' in a && 'height' in a);
   if (img) return img.width * img.height * 4;
-  if (name === 'bufferData' && typeof args[1] === 'number') return args[1];
   if (name === 'texStorage2D') return args[3] * args[4] * 4;
   if (name === 'texImage2D' && typeof args[3] === 'number' && typeof args[4] === 'number') return args[3] * args[4] * 4;
   return 0;
@@ -86,8 +85,9 @@ function samplersOf(sources) {
   return [...out.values()];
 }
 
+/** A WebGL2 context that draws nothing: `bytes` counts what each upload call sends, `alloc.bytes` what gl.bufferData(target, size) allocates without sending. */
 export function stubGL() {
-  const calls = new Map(), bytes = new Map();
+  const calls = new Map(), bytes = new Map(), alloc = { bytes: 0 };
   let id = 0;
   const obj = (kind) => ({ kind, id: ++id, src: '', shaders: [], uniforms: [] });
   const own = {
@@ -130,12 +130,13 @@ export function stubGL() {
       if (typeof f !== 'function') return f;
       return (...args) => {
         calls.set(k, (calls.get(k) || 0) + 1);
-        if (k in BYTES) bytes.set(k, (bytes.get(k) || 0) + sizeOf(k, args));
+        if (k === 'bufferData' && typeof args[1] === 'number') alloc.bytes += args[1];
+        else if (k in BYTES) bytes.set(k, (bytes.get(k) || 0) + sizeOf(k, args));
         return f(...args);
       };
     },
   });
   const canvas = { width: 1280, height: 720, style: {}, addEventListener() {}, removeEventListener() {}, getContext: () => gl, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) };
   own.canvas = canvas;
-  return { gl, canvas, calls, bytes };
+  return { gl, canvas, calls, bytes, alloc };
 }
