@@ -360,13 +360,22 @@ export class TouchControls {
   contextual() {
     const out = [];
     const prompt = $('prompt');
+    const KBD = /<kbd(?: data-k="(\w+)")?>([^<]+)<\/kbd>/g, GONE = /\s*<kbd[^>]*>.*?<\/kbd>(?:\s+or\s+<kbd[^>]*>.*?<\/kbd>)*/g;
     const add = (html, hold) => {
-      const jump = K.code('jump');
-      for (const m of (html || '').matchAll(/<kbd(?: data-k="(\w+)")?>([^<]+)<\/kbd>/g)) {
-        const key = m[1] || (/^\w$/.test(m[2]) ? 'Key' + m[2].toUpperCase() : null);
-        if (!key || key === jump) continue;
-        out.push({ key, text: html.slice(m.index + m[0].length).replace(/<[^>]*>/g, '').trim(), hold });
-        return;
+      const jump = K.code('jump'), parts = (html || '').split(' · ');
+      let lead = '';
+      for (const part of parts) {
+        const m = [...part.matchAll(KBD)].find((x) => (x[1] || (/^\w$/.test(x[2]) ? 'Key' + x[2].toUpperCase() : null)) && (x[1] || 'Key' + x[2].toUpperCase()) !== jump);
+        const text = part.replace(GONE, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        if (!m) {
+          if (!text) continue;
+          if (out.length) out[out.length - 1].text += ' · ' + text;
+          else lead = lead ? lead + ' · ' + text : text;
+          continue;
+        }
+        if (!text) continue;
+        out.push({ key: m[1] || 'Key' + m[2].toUpperCase(), text: lead ? lead + ' · ' + text : text.charAt(0).toUpperCase() + text.slice(1), hold, prog: $('prompt') });
+        lead = '';
       }
     };
     if (!prompt.hidden) add(prompt.innerHTML, prompt.classList.contains('hold'));
@@ -375,9 +384,9 @@ export class TouchControls {
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
-    if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('leave'), text: 'Hold to quit', hold: true });
+    if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('leave'), text: 'Hold to quit', hold: true, prog: $('rc-quit') });
     const lv = this.ctx.leaving?.();
-    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Leave', hold: true });
+    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Hold to leave', hold: true, prog: $('leave') });
     return out;
   }
 
@@ -423,8 +432,11 @@ export class TouchControls {
         b.querySelector('.hold').textContent = sub;
       });
     }
-    const pill = this.ctxEl.querySelector('[data-hold][data-key="' + K.code('interact') + '"]'), prompt = $('prompt');
-    pill?.style.setProperty('--hold', prompt.style.getPropertyValue('--hold') || '0');
-    pill?.classList.toggle('intent', prompt.classList.contains('intent'));
+    items.forEach((it, n) => {
+      const pill = this.ctxEl.children[n];
+      if (!pill || !it.hold) return;
+      pill.style.setProperty('--hold', it.prog?.style.getPropertyValue('--hold') || '0');
+      pill.classList.toggle('intent', !!it.prog?.classList.contains('intent'));
+    });
   }
 }
