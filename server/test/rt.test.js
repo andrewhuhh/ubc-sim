@@ -229,6 +229,18 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
+  it('sends a paid ball fight win to every room, with a known zone only', async () => {
+    const room = 'world';
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await greeted(room, a, b);
+    await broadcast(env, { kind: 'fightwin', account: 'x', name: 'Maya', code: 'MAYA1', zone: 'nowhere', kos: 20, n: 6 });
+    await broadcast(env, { kind: 'fightwin', account: 'x', name: 'Maya', code: 'MAYA1', zone: 'stadium', kos: 20, n: 6 });
+    await until(() => feed(b).flat().some((it) => it.k === 'fightwin'), 4000);
+    expect(feed(b).flat().filter((it) => it.k === 'fightwin')).toEqual([{ k: 'fightwin', name: 'Maya', code: 'MAYA1', z: ZONES.findIndex((z) => z.id === 'stadium'), kos: 20, n: 6 }]);
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
   it('announces a casino round lost by more than NEWS.minLoss, as a loss line under the same rate limit', async () => {
     expect(roundEvent('x', 'Roulette', -NEWS.minLoss)).toBe(null);
     expect(roundEvent('x', 'Roulette', -NEWS.minLoss - 1)).toEqual({ kind: 'loss', account: 'x', game: 'Roulette', net: -NEWS.minLoss - 1 });

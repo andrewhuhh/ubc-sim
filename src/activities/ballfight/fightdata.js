@@ -26,6 +26,22 @@ export const FIGHT = {
   markLife: 5,
 };
 
+/**
+ * What a finished round pays (server/fightpay.js, PAYOUTS.fight), in cents by place: `big` with `bigAt` or more
+ * fighters placed, `small` with `min` to bigAt - 1. A round pays only when it ran `roundMs` and ended on the score or
+ * the clock. A payee needs an account `ageMs` old, `inMs` in the round, `throws` throws and knockouts on `opps`
+ * distinct real opponents: each `oppMs` in the round with `oppThrows` throws, and not an alt (no shared device, nor a
+ * shared IP on a network ipBlockable() trusts, in sessions from the last `altMs`). The opponent a payee knocked out
+ * most is their pair: a pair is paid at most `pairRounds` rounds per `pairMs`. A paid win is shouted to every room
+ * at most once per room every `shoutRoomMs` and once per winner every `shoutWinnerMs`.
+ */
+export const PAY = {
+  big: [2500, 1200, 600], small: [1500, 500], bigAt: 5, min: 3,
+  roundMs: 90e3, ageMs: 24 * 3600e3, inMs: 90e3, throws: 5, opps: 2, oppMs: 60e3, oppThrows: 5,
+  altMs: 30 * 24 * 3600e3, pairRounds: 2, pairMs: 24 * 3600e3,
+  shoutRoomMs: 10 * 60e3, shoutWinnerMs: 3600e3,
+};
+
 /** Throw speed at a windup share k (0 a tap, 1 full). */
 export const throwSpeed = (k) => FIGHT.lob + (FIGHT.full - FIGHT.lob) * Math.max(0, Math.min(1, k));
 /** Gravity scale at a windup share k: a lob falls like any ball, a full throw nearly flat. */
