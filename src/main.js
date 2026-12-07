@@ -1,4 +1,5 @@
 import './render/instancecolor.js';
+import './render/lightloop.js';
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { guardUpdates, keepAlive } from './core/guard.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
