@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
-import { roomBoxes, fineRoom, roomMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
+import { roomBoxes, fineRoom, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { zoneAt } from './zones.js';
 import { REALM_Y } from './realm.js';
-import { paintMaterial } from '../../render/paint.js';
 import { merge } from '../kit/clubkit.js';
 import { baseOf, heightAt } from '../../world/terrain.js';
 import { colliders, ARCH, RIM } from '../../world/colliders.js';
@@ -33,8 +32,6 @@ const REACH = 1.6;
 const FIT = 0.34;
 /** The entrance frame and canopy on the facade. */
 const FRAME_OUT = '#e8e4da', CANOPY = '#002145';
-/** Indoors gets no sky light from above, so the room carries a little of its own: the ceiling lights, without a real light. */
-const ROOM_GLOW = '#3a3832';
 /** The most decor pieces that light the room around them. */
 const GLOWS = 3;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
@@ -88,9 +85,9 @@ export class Units {
   /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip } */
   constructor(ctx) {
     this.ctx = ctx;
-    this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
-    /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor material and the room's, textures drawn here. */
-    this.materials = [this.material, ...roomMaterials().list];
+    this.material = decorMaterials().placed;
+    /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor materials (the ghost too) and the room's, textures drawn here. */
+    this.materials = [...decorMaterials().list, ...roomMaterials().list];
     this.fronts = new Map();
     this.room = null;
     this.held = -1;

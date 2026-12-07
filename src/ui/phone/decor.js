@@ -26,7 +26,8 @@ const sizeOf = (p) => (p.kind === 'bed' ? 'Bedding' : KIND[p.kind] + ' · ' + p.
  * The Decor app: the furniture catalogue (activities/residences/decordata.js) with baked thumbnails (decorshot.js), each
  * piece's price, size and whether you have it out or packed away, filtered by kind; a piece's page says whether it fits
  * your room (decorfit.js). Arrange starts decorating (activities/residences/decor.js) in your own room; away from it, Go
- * home marks your residence on the map. A piece bought in the room goes straight into your hands.
+ * home marks your residence on the map. In the room, buying a piece puts its ghost in your hands and charges only once it
+ * is placed (decor.js tryOn); away, it is delivered to the decor box, packed.
  */
 export function decorApp({ decor, units, close, toast, sound, goHome }) {
   let el = null, phone = null, tab = 'all', open = null;
@@ -69,7 +70,7 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
     return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero"><canvas width="576" height="576" data-big="' + p.id + '"></canvas></div>'
       + '<div class="ph-decor-facts">' + tags(rows) + facts.join('') + '</div>'
       + '<div class="ph-decor-acts">' + (i !== undefined ? placeBtn(i, 'ph-back') : '')
-      + '<button type="button" class="ph-go" data-act="buy" data-id="' + p.id + '"' + (s.live ? '' : ' disabled') + '>Buy · ' + money(decorPrice(p.id)) + '</button></div></div>';
+      + '<button type="button" class="ph-go" data-act="buy" data-id="' + p.id + '"' + (s.live ? '' : ' disabled') + '>' + (units.inside ? 'Try in room · ' : 'Buy · ') + money(decorPrice(p.id)) + '</button></div></div>';
   };
 
   /** Says on the open page whether the piece fits the room as it stands, after the page is on screen. */
@@ -122,14 +123,16 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
           if (u) goHome?.({ x: u.door[0], z: u.door[1], name: u.building });
           return;
         }
+        if (act === 'buy' && units.inside) {
+          close();
+          decor.tryOn(b.dataset.id);
+          return;
+        }
         if (act === 'buy') {
           const r = buyDecor(b.dataset.id);
           if (!r.ok) return toast(ERR[r.err] || 'Can\'t buy that now', 2000);
           sound?.chime?.([784, 988]);
-          if (!units.inside) return toast('Delivered to your room', 1800);
-          close();
-          decor.start(r.i);
-          return;
+          return toast('Delivered to your decor box', 1800);
         }
         const row = e.target.closest('[data-open]');
         if (row) {

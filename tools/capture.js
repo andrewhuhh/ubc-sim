@@ -187,6 +187,14 @@ const UI = {
   /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
   /** The bus route board at UBC Exchange with the 99 at the stand and three found stops; arg 'veil' shows the ride veil to one of them instead. */
   /** The paint tin's swatch strip (ui/paintbar.js) on the third colour, the walls on the first. */
+  /** The decorating bar (ui/decorbar.js): arg buy is a piece you don't own in hand (Buy and its price), else one of yours. */
+  async decorbar(arg) {
+    const [{ DecorBar }, { decorPrice }, { money }] = await Promise.all([import('../src/ui/decorbar.js'), import('../src/economy/prices.js'), import('../src/economy/format.js')]);
+    const bar = new DecorBar();
+    bar.show({});
+    bar.set({ turn: true, store: true, next: true, place: true, buy: arg === 'buy' ? 'Buy · ' + money(decorPrice('beanbag')) : null });
+    await new Promise((r) => setTimeout(r, 400));
+  },
   async paintbar() {
     const [{ PaintBar }, { PAINTS }, { HOME }, { money }] = await Promise.all([import('../src/ui/paintbar.js'), import('../src/activities/residences/homedata.js'), import('../src/economy/prices.js'), import('../src/economy/format.js')]);
     const bar = new PaintBar(PAINTS);
@@ -1358,14 +1366,14 @@ async function interior(spec) {
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
  * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
- * object as the pick does (render/highlight.js, its materials warmed with the room's); &paint=<i>[&at=<s>] rolls paint
+ * object as the pick does (render/highlight.js, its materials warmed with the room's); &decor=<id>[,bad][&hold=1] arranges decor (decorRun); &paint=<i>[&at=<s>] rolls paint
  * colour i on (paintRun). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
 async function unit(spec) {
   const [id, view = 'door'] = spec.split('@');
-  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom, roomMaterials }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
+  const [{ UNIT_PLANS, ROOM_SCALE = 1 }, { fineRoom, roomMaterials, decorMaterials }] = await Promise.all([import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js')]);
   const P = UNIT_PLANS[id];
   if (!P) throw new Error('units: ' + Object.keys(UNIT_PLANS).join(', '));
   const [W] = P.size, K = ROOM_SCALE, w = SIZE, h = Math.round((SIZE * 10) / 16);
@@ -1398,7 +1406,7 @@ async function unit(spec) {
     avatar.setVisible(true);
     avatar.tag.visible = false;
   }
-  const warm = [...roomMaterials().list, ...hl.materials].map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
+  const warm = [...decorMaterials().list, ...roomMaterials().list, ...hl.materials].map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
   warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
   scene.add(...warm);
   renderer.render(scene, cam);
@@ -1420,6 +1428,7 @@ async function unit(spec) {
       renderer.render(scene, cam);
     }
   }
+  const decor = q.has('decor') ? await decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) : undefined;
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
   const painted = avatar ? await paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, yaw, s, t }) : undefined;
@@ -1432,7 +1441,56 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, compiled, ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+/**
+ * &decor=<piece id>[,bad] on a unit target: arranging as decor.js does. A rug, a plant and a poster are out (one merged
+ * mesh in the placed material, as units.js furnish draws them), and the piece's ghost (the ghost material) goes where it
+ * fits nearest 1.6 m ahead of the eye, or with `bad` where it is nearest blocked, tinted red. Then it is put
+ * down: the merged mesh is rebuilt with it. Every step draws a frame; the unit capture then fails if any compiled a
+ * program the warm-up missed. Returns the ghost's fits() reason (null when it fits) and the pieces out.
+ */
+async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
+  const [{ DECOR_PIECE }, { seat, fits, pieceBoxes }, { decorMaterials }, { merge }] = await Promise.all([import('../src/activities/residences/decordata.js'),
+    import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/roomlook.js'), import('../src/activities/kit/clubkit.js')]);
+  const [id, bad] = q.get('decor').split(','), piece = DECOR_PIECE[id];
+  if (!piece) throw new Error('decor: ' + Object.keys(DECOR_PIECE).join(', '));
+  const mats = decorMaterials(), boxes = (list) => merge(list.flatMap((p) => pieceBoxes(p.piece, P, p.at)).map(([bs, bt, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(bs - W / 2, y + h / 2, -bt), c]));
+  const near = (pc, list, s0, t0, want = null) => {
+    let best = null;
+    for (let ds = -2; ds <= 2; ds += 0.25) for (let dt = -2; dt <= 2; dt += 0.25) {
+      const at = seat(pc, P, s0 + ds, t0 + dt, pc.kind === 'wall' ? 1 : 0);
+      if (at && fits(P, list, pc, at) === want && (!best || ds * ds + dt * dt < best.d)) best = { at, d: ds * ds + dt * dt };
+    }
+    return best?.at;
+  };
+  const placed = [];
+  for (const [pid, ps, pt] of [['rug', W / 2, P.size[1] * 0.75], ['plant', 0.4, P.size[1] - 0.4], ['poster', 0, P.size[1] / 2]]) {
+    const at = near(DECOR_PIECE[pid], placed, ps, pt);
+    if (at) placed.push({ piece: DECOR_PIECE[pid], at });
+  }
+  let out = new THREE.Mesh(boxes(placed), mats.placed);
+  group.add(out);
+  const a = (yaw * Math.PI) / 180, gs = s + Math.sin(a) * 1.6, gt = t + Math.cos(a) * 1.6;
+  const at = near(piece, placed, gs, gt, bad ? 'blocked' : null);
+  if (!at) throw new Error('decor: no spot for ' + id);
+  const why = fits(P, placed, piece, at);
+  mats.ghost.color.set(why ? '#ff7a70' : '#ffffff');
+  mats.ghost.opacity = why ? 0.45 : 0.75;
+  const ghost = new THREE.Mesh(merge(pieceBoxes(piece, P, at).map(([bs, bt, y, w, h, d, c]) => [new THREE.BoxGeometry(w + 0.01, h + 0.01, d + 0.01).translate(bs - W / 2, y + h / 2, -bt), c])), mats.ghost);
+  ghost.renderOrder = 2;
+  group.add(ghost);
+  renderer.render(scene, cam);
+  if (!why && !q.has('hold')) {
+    group.remove(ghost, out);
+    out = new THREE.Mesh(boxes([...placed, { piece, at }]), mats.placed);
+    group.add(out);
+    renderer.render(scene, cam);
+    group.add(ghost);
+    ghost.visible = false;
+  }
+  return { why, out: placed.length + (why || q.has('hold') ? 0 : 1) };
 }
 
 /**
