@@ -104,9 +104,10 @@ export class Plan {
 
   /** A wall along plan polyline pts from y0 to y1, solid below the roof; above the roof its pieces are `above` parts.
    *  open: plan rects [u0, u1, v0, v1] where no wall stands from y0 to the opening's head (door: 2.6 m). */
-  wall(pts, y0, y1, { thick = 0.3, color = C.concrete, open = [], head = 2.6, off = 0 } = {}) {
+  *wall(pts, y0, y1, { thick = 0.3, color = C.concrete, open = [], head = 2.6, off = 0 } = {}) {
     const roof = this.room.H;
     for (let i = 0; i + 1 < pts.length; i++) {
+      if (i % 8 === 7) yield;
       const a = pts[i], b = pts[i + 1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const gap = open.find(([u0, u1, v0, v1]) => m[0] >= u0 && m[0] <= u1 && m[1] >= v0 && m[1] <= v1);
       const lo = gap ? Math.min(y1, y0 + head) : y0, k = { off, ext: thick * 0.6 };
@@ -170,15 +171,17 @@ export class Plan {
   }
 
   /** A straight stair of solid steps from plan point a (at y0) to b (at y1), w wide, with a steel guard on open sides. */
-  flight([u0, v0], [u1, v1], y0, y1, w, { color = C.darkConc, nose = C.rail, rails = [-1, 1] } = {}) {
+  *flight([u0, v0], [u1, v1], y0, y1, w, { color = C.darkConc, nose = C.rail, rails = [-1, 1] } = {}) {
     const len = Math.hypot(u1 - u0, v1 - v0), n = Math.max(2, Math.round((y1 - y0) / 0.18)), ang = Math.atan2(v1 - v0, u1 - u0);
     const du = (u1 - u0) / len, dv = (v1 - v0) / len, run = len / n;
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) * run, top = y0 + ((y1 - y0) * (i + 1)) / n;
       this.box(u0 + du * f, v0 + dv * f, y0, run + 0.01, top - y0, w, color, { ang, solid: true });
       this.box(u0 + du * (f + run / 2 - 0.03), v0 + dv * (f + run / 2 - 0.03), top - 0.04, 0.06, 0.05, w + 0.01, nose, { ang, solid: false });
+      if (i % 4 === 3) yield;
     }
     for (const side of rails) {
+      yield;
       const ou = -dv * side * (w / 2 - 0.03), ov = du * side * (w / 2 - 0.03), rise = Math.atan2(y1 - y0, len);
       for (let i = 1; i < n; i += 3) {
         const f = (i + 0.5) * run, top = y0 + ((y1 - y0) * (i + 1)) / n;
@@ -225,18 +228,26 @@ export function line(a, b, step = 0.5) {
 
 /** Declare level open (Room.void) over the local cells, cell metres square and merged in runs along s, whose corners
  *  and centre all pass open(u, v) in plan: a double-height space, a stairwell, the concert hall's volume. */
-export function voids(P, level, open, cell = 0.5) {
+export function* voids(P, level, open, cell = 0.5) {
   const R = P.room, r = R.ring, ss = r.filter((_, i) => i % 2 === 0), ts = r.filter((_, i) => i % 2 === 1);
   const uv = (s, t) => toPlan(...R.at(s, t)), ok = (s, t) => open(...uv(s, t));
   const s0 = Math.floor(Math.min(...ss)), s1 = Math.max(...ss), t0 = Math.floor(Math.min(...ts)), t1 = Math.max(...ts);
+  const cols = [];
+  for (let s = s0; s < s1 + cell; s += cell) cols.push(s);
+  const n = cols.length;
+  cols.push(cols[n - 1] + cell);
+  let lo = [], hi = [];
+  const corner = (row, i, t) => row[i] ?? (row[i] = ok(cols[i], t));
   for (let t = t0; t < t1; t += cell) {
     let run = null;
-    for (let s = s0; s < s1 + cell; s += cell) {
-      const yes = s < s1 && ok(s, t) && ok(s + cell, t) && ok(s, t + cell) && ok(s + cell, t + cell) && ok(s + cell / 2, t + cell / 2);
+    for (let i = 0; i < n; i++) {
+      const s = cols[i], yes = s < s1 && corner(lo, i, t) && corner(lo, i + 1, t) && corner(hi, i, t + cell) && corner(hi, i + 1, t + cell) && ok(s + cell / 2, t + cell / 2);
       if (yes && run) run[1] = s + cell;
       else if (yes) run = [s, s + cell, t, t + cell];
       else if (run) { R.void(level, run); run = null; }
     }
+    [lo, hi] = [hi, []];
+    yield;
   }
 }
 

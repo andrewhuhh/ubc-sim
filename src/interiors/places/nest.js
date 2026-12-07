@@ -53,7 +53,7 @@ function withoutHall(ring, hall) {
   return out;
 }
 
-override({ id: 426 }, (room, entry) => {
+override({ id: 426 }, function* (room, entry) {
   entry.name = 'AMS Student Nest';
   room.levels = LEVELS.slice();
   room.names = NAMES.slice();
@@ -65,12 +65,15 @@ override({ id: 426 }, (room, entry) => {
   // the main block's south-east corner, inside grid line 11, goes with them.
   const band = (i, hh, ms, mt) => (mt > 20 || i === L1 ? [0.12, Math.min(4.4, hh - 0.3)] : [0.95, Math.min(2.8, hh - 0.4)]);
   room.shell({ wall: C.wall, floor: C.floor, ceiling: C.soffit, levels: [LL, L1, L2], band });
+  yield;
   room.shell({ wall: C.wall, ceiling: C.soffit, levels: [L3], band, floors: false });
+  yield;
   const [main, garden, strips, hall] = room.blocks;
   if (hall) {
     room.slab(L3, null, { color: C.floor, under: C.soffit, poly: joinRings(withoutHall(main.ring, hall.ring), garden.ring, strips.ring) });
     for (const r of [[45, 76, -31, 3], [UP.hall, 45, -31, -23.85]]) room.slab('hallRoof', r, { color: C.soffit, under: C.soffit, y: room.ly(L4) });
   } else room.slab(L3, null, { color: C.floor, under: C.soffit });
+  yield;
   const top = room.printAt(room.ly(L4));
   room.slab(L4, null, { color: C.floor, under: C.soffit, poly: top === room.ring ? null : top });
   if (garden) room.slab('garden', null, { color: C.concrete, under: C.soffit, y: room.ly(L4) - 0.04, poly: garden.ring });
@@ -80,13 +83,14 @@ override({ id: 426 }, (room, entry) => {
     const ns = -(d - b) / len, nt = (c - a) / len, off = 0.25 + 0.1;
     const roof = WING.some((r) => inRect(r, (a + c) / 2, (b + d) / 2, 0.5)) || (a + c) / 2 > UP.hall - 0.5;
     wall(room, L4, a + ns * off, b + nt * off, c + ns * off, d + nt * off, { color: C.wall, windows: len > 2.5 ? (roof ? [0.12, 3.6] : [0.95, 2.8]) : null });
+    yield;
   }
   room.cut([-45, 13.2, 23.3, 25.2], 0.1, entry.H + 0.5);
 
   const shops = indoorShops(entry.b);
-  atrium(room);
-  cores(room);
-  lowerLevel(room, shops, entry.seed);
-  level1(room, shops, entry.seed + 20);
-  upperLevels(room);
+  yield* atrium(room);
+  yield* cores(room);
+  yield* lowerLevel(room, shops, entry.seed);
+  yield* level1(room, shops, entry.seed + 20);
+  yield* upperLevels(room);
 });

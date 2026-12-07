@@ -34,7 +34,7 @@ function podSlab(room, name, y, color, under) {
 }
 
 /** The bowl under the pod: a flat perforated soffit and a golden band curving up to the fins, built round the outline. */
-function bowl(room, y0) {
+function* bowl(room, y0) {
   const pts = outline(0, 0, POD.a, POD.b, POD.n, 72), prof = [[0.9, 0], [0.95, 0.12], [0.985, 0.5], [1, 1.1], [1, POD.floor - POD.soffit - 0.1]];
   const pos = [];
   for (let j = 0; j + 1 < prof.length; j++) {
@@ -44,29 +44,37 @@ function bowl(room, y0) {
       const q = [[a * k0, h0, b * k0], [c * k0, h0, d * k0], [c * k1, h1, d * k1], [a * k1, h1, b * k1]];
       pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3], ...q[0], ...q[2], ...q[1], ...q[0], ...q[3], ...q[2]);
     }
+    yield;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   room.add(g, C.bowl, POD.s, y0, POD.t);
+  yield;
   const shape = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a * 0.9, b * 0.9)));
   room.add(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), C.perf, POD.s, y0 - 0.01, POD.t);
+  yield;
   room.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), C.perf, POD.s, y0, POD.t);
 }
 
-function pod(room) {
+function* pod(room) {
   const P = POD, y1 = room.ly(L1), door = [P.door, podT(P.door)], open = (s, t) => Math.hypot(s - door[0], t - door[1]) < 1.25;
   for (const [s, t] of [[-15.5, 3.0], [-6.0, 3.3], [-11.0, 9.6]]) room.cyl(s, t, room.ly(LL), 0.2, P.soffit - room.ly(LL), C.steel, { solid: true, seg: 12 });
-  bowl(room, y1 + P.soffit);
+  yield* bowl(room, y1 + P.soffit);
+  yield;
   // The dark body and its curved inner wall: the theatre's walls below the deck, the lounge's parapet above it.
   ring(room, outline(P.s, P.t, P.a - 0.25, P.b - 0.25, P.n, 64), y1 + P.floor - 0.1, P.top - P.floor - 0.1, C.body, { thick: 0.2, open });
+  yield;
   ring(room, outline(P.s, P.t, P.a - 0.42, P.b - 0.42, P.n, 64), y1 + P.deck + 1.05, 0.08, C.woodLight, { thick: 0.22, open, solid: false });
   const fins = outline(P.s, P.t, P.a, P.b, P.n, 150);
-  fins.forEach(([s, t], i) => {
-    if (open(s, t)) return;
+  for (let i = 0; i < fins.length; i++) {
+    if (i % 30 === 0) yield;
+    const [s, t] = fins[i];
+    if (open(s, t)) continue;
     const [c, d] = fins[(i + 1) % fins.length];
     room.box(s, t, y1 + P.floor - 0.2, 0.07, P.top - P.floor + 0.2, 0.34, C.fin, { rot: Math.atan2(-(d - t), c - s) });
-  });
+  }
+  yield;
   // Lev Bukhman Theatre (2601): a black box with a dark floor and blackout curtain, entered through a red-lined portal.
   podSlab(room, 'theatre', y1 + P.floor, '#3a3230', C.perf);
   for (const ds of [-1.25, 1.25]) room.box(door[0] + ds, door[1] + 0.3, y1 + P.floor, 0.22, 2.9, 1.4, '#c22a26', { solid: true });
@@ -75,7 +83,9 @@ function pod(room) {
   room.box(P.s, P.t + P.b - 0.9, y1 + P.floor, 8, P.deck - P.floor - 0.4, 0.06, '#1b1a1c');
   room.slab('stage', [P.s - 3.5, P.s + 3.5, P.t + 2.6, P.t + P.b - 1.1], { color: '#262426', under: '#262426', y: y1 + P.floor + 0.4 });
   room.box(P.s, P.t + 2.6, y1 + P.floor, 7, 0.4, 0.06, '#1b1a1c', { solid: true });
+  yield;
   for (let r = 0; r < 4; r++) for (let s = P.s - 4.2; s <= P.s + 4.2; s += 0.6) room.prop('nestChair', s, P.t - 3.2 + r * 1.1, L2, { rot: Math.PI, color: '#1f1f22', solid: false });
+  yield;
   room.light(P.s, P.t - 1, L2, { power: 0.3, color: '#ffd9a8', range: 8, w: 0.4, d: 0.4 });
   room.label(L2, [P.s - P.a, P.s + P.a, P.t - P.b, P.t + P.b], 'Lev Bukhman Theatre');
   // Its bridge from the Level 2 walkway, and the short curved stair from the Level 3 walkway onto the lounge.
@@ -83,6 +93,7 @@ function pod(room) {
   room.slab('podBridge', [door[0] - 1.1, door[0] + 1.1, -2.7, door[1] + 1.0], { color: C.carpet, under: C.woodLight, y: y1 + P.floor + 0.006 });
   for (const ds of [-1.1, 1.1]) guard(room, y1 + P.floor, door[0] + ds, -2.6, door[0] + ds, near - 0.3);
   flight(room, [door[0] - 1.1, door[0] + 1.1, -2.6, near], room.ly(L3), y1 + P.deck, '+t', { soffit: C.slate });
+  yield;
   // Lev Bukhman Lounge (3601): charcoal carpet, grey curved sofas, red armchairs and bean bags under the skylights.
   podSlab(room, 'lounge', y1 + P.deck, C.lounge, '#3a3230');
   for (let k = 0; k < 7; k++) {
@@ -95,7 +106,7 @@ function pod(room) {
 }
 
 /** The Knoll steps: concrete tiers with blonde-wood seat tops and LED-lit nosings, walked as ramps strip by strip. */
-function knoll(room) {
+function* knoll(room) {
   const K = KNOLL, y0 = room.ly(LL), y1 = room.ly(L1), rise = (y1 - y0) / K.tiers, run = (K.rt - K.rb) / K.tiers;
   for (let s = K.s0; s < K.s1 - 0.01; s += 2) {
     const sm = s + 1, tb = knollT(K.rb, sm), tt = knollT(K.rt, sm);
@@ -106,6 +117,7 @@ function knoll(room) {
       room.box(sm, t, top - 0.42, 2.04, 0.36, run, C.concrete, { rot, solid: true });
       room.box(sm, t + 0.08, top - 0.06, 2.0, 0.06, run - 0.2, C.woodLight, { rot, solid: true });
       room.box(sm, front + 0.04, top - 0.16, 2.0, 0.03, 0.03, C.led, { rot, mat: 'glow' });
+      if (k % 5 === 4) yield;
     }
   }
   // Concrete cheeks with glass guards along both flanks, stepping with the tiers.
@@ -115,34 +127,45 @@ function knoll(room) {
       room.box(s, (ta + tb) / 2, y0, 0.3, top - y0, tb - ta + 0.02, C.concrete);
       guard(room, top, s, ta, s, tb);
       room.solid(s, (ta + tb) / 2, y0, top + 1.1, 0.3, tb - ta);
+      if (k % 5 === 4) yield;
     }
   }
 }
 
 /** The V stair north of the agora (two flights meeting at a landing, then one flight down) and the wide south-east stair. */
-function lowerStairs(room) {
+function* lowerStairs(room) {
   const y0 = room.ly(LL), y1 = room.ly(L1), mid = (y0 + y1) / 2, o = { soffit: C.concrete, sides: 'steel' };
   const [s0, s1, t0] = VSTAIR;
   flight(room, [s0 + 0.4, s0 + 2.7, t0, 0], mid, y1, '-t', o);
+  yield;
   flight(room, [s1 - 2.7, s1 - 0.4, t0, 0], mid, y1, '-t', o);
+  yield;
   room.slab('vLanding', [s0 + 0.4, s1 - 0.4, 0, 2.2], { color: C.concrete, under: C.concrete, y: mid });
   guardRect(room, mid, [s0 + 0.4, s1 - 0.4, 0, 2.2], [['e', null], ['w', -22.2, -19.8]], { steel: true });
+  yield;
   flight(room, [-22.2, -19.8, 2.2, VSTAIR[3]], y0, mid, '-t', o);
+  yield;
   guardRect(room, y1, VSTAIR, [['e', s0 + 0.4, s0 + 2.7], ['e', s1 - 2.7, s1 - 0.4], ['s', null]], { steel: true });
   const [a0, a1, b0, b1] = SESTAIR;
+  yield;
   flight(room, [a0, a1, 4.2, b1], y0, mid, '-t', o);
+  yield;
   room.slab('seLanding', [a0, a1, 2.2, 4.2], { color: C.concrete, under: C.concrete, y: mid });
   flight(room, [a0, a1, b0, 2.2], mid, y1, '-t', o);
+  yield;
   guardRect(room, y1, SESTAIR, [['e', null]], { steel: true });
 }
 
 /** The glass staircase: one flight per storey, each landing on the walkway along the void's east edge. */
-function cascade(room) {
-  for (const [rect, lv] of CASCADE) flight(room, rect, room.ly(lv), room.ly(lv + 1), '-s');
+function* cascade(room) {
+  for (const [rect, lv] of CASCADE) {
+    flight(room, rect, room.ly(lv), room.ly(lv + 1), '-s');
+    yield;
+  }
 }
 
 /** Guards round the voids: dark steel bars on Level 1, glass above; gaps where stairs, steps and bridges land. */
-function guards(room) {
+function* guards(room) {
   const y1 = room.ly(L1), K = KNOLL;
   guard(room, y1, -17, VSTAIR[3], -17, 15.2, { steel: true });
   guard(room, y1, -17, 15.2, K.s0, 15.2, { steel: true });
@@ -152,6 +175,7 @@ function guards(room) {
   guard(room, y1, 13.5, -2.4, 15, -2.4, { steel: true });
   guard(room, y1, 13.5, -2.6, 13.5, -2.4, { steel: true });
   guard(room, y1, VSTAIR[1], VSTAIR[2], VSTAIR[1], -4.5, { steel: true });
+  yield;
   // The walkway openings each flight of the glass staircase climbs through: guarded on the concourse side and at the far end.
   for (const [[s0, s1], lv] of CASCADE) {
     const y = room.ly(lv + 1);
@@ -161,6 +185,7 @@ function guards(room) {
   for (const [lv, s0, s1] of [[L2, -22, 15], [L3, -22, 12]]) {
     const y = room.ly(lv);
     guardRect(room, y, [s0, s1, -2.6, 21], [['e', POD.door - 1.1, POD.door + 1.1]]);
+    yield;
   }
   guardRect(room, room.ly(L4), [-22, 6, -2.6, 24.6], [['w', null]]);
 }
@@ -172,7 +197,7 @@ function westGlass(room) {
 }
 
 /** Glulam Warren trusses (90 ft, spanning east-west) under each tooth of the sawtooth, with white steel purlins. */
-function trusses(room) {
+function* trusses(room) {
   const [s0, s1, t0, t1] = SKY, top = room.H - 0.35, bot = top - 1.3, pitch = (49.2 / 11);
   for (let s = -36.3 + pitch; s < s1; s += pitch) {
     if (s < s0) continue;
@@ -182,12 +207,13 @@ function trusses(room) {
       const g = new THREE.BoxGeometry(0.18, 1.6, 0.18).rotateX(Math.round((t - t0) / 1.6) % 2 ? 0.55 : -0.55);
       room.add(g, C.glulam, s, (top + bot) / 2 + 0.16, t);
     }
+    yield;
   }
   for (let t = t0 + 2; t < t1; t += 4) room.box((s0 + s1) / 2, t, top + 0.25, s1 - s0, 0.08, 0.08, '#f2f2ee');
 }
 
 /** Round board-formed concrete columns on the grid through the atrium and the west half, clear of the stairs and pod. */
-function columns(room) {
+function* columns(room) {
   const y0 = room.ly(LL), stairs = [VSTAIR, SESTAIR, ...CASCADE.map(([r]) => r)];
   for (const s of GRID_S) {
     for (const t of GRID_T.slice(1)) {
@@ -195,18 +221,20 @@ function columns(room) {
       const top = WING.some((r) => inRect(r, s, t)) ? room.ly(L4) - 0.3 : room.H;
       room.cyl(s, t, y0, 0.45, top - y0, C.concrete, { solid: true, seg: 18 });
     }
+    yield;
   }
 }
 
-export function atrium(room) {
+export function* atrium(room) {
   for (const [lv, rect] of VOIDS) room.hole(lv, rect);
   room.hole(room.levels.length, [SKY[0], 13, SKY[2], 23.9]);
-  knoll(room);
-  lowerStairs(room);
-  cascade(room);
-  pod(room);
-  guards(room);
+  yield* knoll(room);
+  yield* lowerStairs(room);
+  yield* cascade(room);
+  yield* pod(room);
+  yield* guards(room);
   westGlass(room);
-  trusses(room);
-  columns(room);
+  yield;
+  yield* trusses(room);
+  yield* columns(room);
 }
