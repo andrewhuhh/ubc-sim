@@ -26,6 +26,14 @@ const ICONS = {
   kick: svg('<circle cx="12" cy="12" r="8"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9zM12 4v4.5M15.3 10.9l4.3-1.4M14 14.8l2.7 3.6M10 14.8l-2.7 3.6M8.7 10.9l-4.3-1.4"/>'),
 };
 
+function label(el, text) {
+  const i = text.indexOf(' · ');
+  if (i < 0) return (el.textContent = text);
+  el.innerHTML = '<span class="t-name"></span><span class="t-tail"></span>';
+  el.firstChild.textContent = text.slice(0, i);
+  el.lastChild.textContent = text.slice(i);
+}
+
 export class TouchControls {
   constructor(ctx) {
     this.ctx = ctx;
@@ -394,9 +402,9 @@ export class TouchControls {
       this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
       [...this.ctxEl.children].forEach((b, n) => {
         const { text, sub } = items[n];
-        if (!sub) return (b.textContent = text);
+        if (!sub) return label(b, text);
         b.innerHTML = '<span class="ui-prompt-stack"><span class="tap"></span><span class="hold"></span></span>';
-        b.querySelector('.tap').textContent = text;
+        label(b.querySelector('.tap'), text);
         b.querySelector('.hold').textContent = sub;
       });
     }

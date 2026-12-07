@@ -198,9 +198,9 @@ export class OrderBoard {
     });
   }
 
-  pick(ray) {
+  pick(ray, lim = Math.tan(AIM)) {
     this.root.updateWorldMatrix(true, false);
-    let best = null, ba = Math.tan(AIM);
+    let best = null, ba = lim;
     for (const t of this.targets) {
       const v = _v.copy(t.at).applyMatrix4(this.root.matrixWorld).sub(ray.origin), along = v.dot(ray.direction);
       if (along < 0.3) continue;
@@ -272,7 +272,7 @@ export class OrderBoard {
     const d = Math.hypot(this.root.position.x - P.pos.x, this.root.position.z - P.pos.z);
     this.root.visible = d < 90;
     this.near = d < 6 && Math.abs(P.pos.y - this.root.position.y) < 2.5 && !P.riding && !P.driving && !P.swimming;
-    const focus = this.near && !this.ctx.busy?.() && this.ctx.state() === 'play' ? this.pick(this.aim.ray()) : null;
+    const focus = !this.ctx.busy?.() && this.ctx.state() === 'play' ? this.aim.focus(this.near && this, (ray, lim) => this.pick(ray, lim)) : null;
     if (focus !== this.focus) {
       this.focus = focus;
       this.info = '';
