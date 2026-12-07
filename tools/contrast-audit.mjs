@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Every ui= capture target but racegrid (a top-down drawing, no text). */
 export const TARGETS = ['inventory', 'inventory&arg=key', 'tips', 'tips&arg=phone', 'tips&arg=hud', 'phone', 'phone&arg=home', 'phone&arg=me', 'phone&arg=me.stats', 'phone&arg=edit',
   'phone&arg=other', 'phone&arg=friend', 'phone&arg=friends', 'apps', 'apps&arg=posters', 'editor', 'editor&arg=wheel', 'display', 'display&arg=advanced', 'controls', 'controls&arg=1.5',
-  'feedback&arg=bug', 'report', 'report&arg=menu', 'fighthud', 'charge', 'chat', 'chat&arg=closed', 'chat&arg=noparty'];
+  'feedback&arg=bug', 'report', 'report&arg=menu', 'fighthud', 'charge', 'chat', 'chat&arg=closed', 'chat&arg=noparty', 'chat&arg=global', 'phone&arg=messages'];
 const VIEWS = [['desktop', 1280, 800, ''], ['phone', 390, 844, '&touch=1']];
 /** The same guard as tools/capture.mjs: a capture never loads the world. */
 const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];

@@ -48,7 +48,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.fish .t-jump { background: var(--ui-gold); color: var(--ui-on-gold); }
 #touch.fish .t-jump .t-up { display: none; }
 #touch.fish .t-jump .t-fish { display: block; }
-.t-pb { display: none; }
+.t-pb, .t-fb { display: none; }
 .t-fun, .t-mv { display: none; }
 #touch.fun .t-fun, #touch.mv .t-mv { display: grid; }
 .t-kick { display: none; right: calc(var(--ui-s7) + var(--ui-s7)); bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); background: var(--ui-gold); color: var(--ui-on-gold); }
@@ -60,8 +60,8 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-trick { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 .t-voice { left: calc(var(--sl) + var(--ui-s3)); bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s1) + var(--ui-s0)); }
 .t-crouch { right: 98px; bottom: 76px; width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
-#touch.pb .t-pb { display: grid; }
-#touch.pb .t-jump { right: var(--ui-s3); bottom: 104px; width: 58px; height: 58px; }
+#touch.pb .t-pb, #touch.fight .t-fb { display: grid; }
+#touch.pb .t-jump, #touch.fight .t-jump { right: var(--ui-s3); bottom: 104px; width: 58px; height: 58px; }
 .t-fire { right: 0; bottom: 0; width: 88px; height: 88px; background: var(--ui-red-fill); color: var(--ui-hud-ink); }
 .t-fire:hover { background: var(--ui-red-fill); }
 .t-fire.down { background: #9c0c24; }
@@ -102,9 +102,10 @@ body.touch #location b { font-size: var(--ui-t-ml); }
 body.touch #location span { font-size: var(--ui-t-xs); }
 body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, calc(100vw - var(--t-side) - var(--ui-minimap-touch) - var(--sl) - var(--ui-s2))); flex-direction: column-reverse; }
 body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3)); }
-body.touch #chat.open #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3) - var(--ui-s7)); }
+body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(var(--chat-room, 40vh) - var(--ui-s3))); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
-body.touch .chat-tab { flex: 1; justify-content: center; height: var(--ui-hit); padding: 0 var(--ui-s2); }
+body.touch .chat-seg { flex: 1; }
+body.touch .chat-seg .chat-tab { flex: 1; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s2); }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
 body.touch #cash { top: var(--t-a0); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); }
 body.touch #cash b { font-size: var(--ui-t-md); }
@@ -137,7 +138,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 @media (orientation: portrait) {
   .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
   body.touch :is(#fish-card, #fungi-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
-  #touch.pb .t-ctx { bottom: calc(var(--sb) + 184px); }
+  #touch.pb .t-ctx, #touch.fight .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
 @media (orientation: landscape) {
   .t-ctx { --t-ctx-w: calc(100vw - 2 * (max(var(--sl), var(--sr)) + var(--ui-s7) * 5)); }
@@ -151,7 +152,6 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   .t-top { flex-direction: row; top: var(--st); right: calc(var(--sr) + var(--ui-hud-btn) * 3 + var(--ui-s2) * 3); }
   body.touch #location { max-width: 34vw; }
   body.touch #chat-log { max-height: 22vh; }
-  body.touch #chat.open #chat-log { max-height: calc(22vh - var(--ui-s7)); }
   body.touch #minimap { top: var(--t-a); right: var(--sr); width: var(--ui-minimap-touch-short); height: var(--ui-minimap-touch-short); }
   body.touch #cash { top: calc(var(--t-a) + var(--ui-minimap-touch-short) + var(--ui-s2)); right: var(--sr); width: var(--ui-minimap-touch-short); }
   body.touch :is(#race-card, #club-hud, #tracker) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4) + 22vh + var(--ui-s3)); }
@@ -200,4 +200,3 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
 }
 .at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }
 body.touch #ping-wheel .ui-legend { display: none; }
-#touch.fight .t-reload, #touch.fight .t-swap { display: none; }

@@ -14,8 +14,18 @@ const RIM = new THREE.Color();
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
 const KICK_T = 0.4;
-/** A shot's follow-through: arms snap up to the release, hold for `hold` s, then lower over `lower` s, both hands at `hands` with the wrists flicked. */
-const FOLLOW = { hold: 0.6, lower: 0.3, snap: 0.06, hands: [new THREE.Vector3(-0.13, 1.98, 0.42), new THREE.Vector3(0.13, 1.92, 0.38)] };
+/**
+ * A fight ball in the throwing hand (arm 0, the right): held low in front at `hold` with the off hand up at `guard`. A
+ * throw or a swing runs its `keys` ([seconds, hand point], body space) from wherever the hand is, then eases back to
+ * `hold` over `back` s; the ball leaves the hand `drop` s into a throw and is back in it when the motion ends.
+ */
+const BALL = {
+  hold: new THREE.Vector3(-0.2, 1.3, 0.52), guard: new THREE.Vector3(0.2, 1.22, 0.34), r: 0.085, drop: 0.1,
+  throw: { keys: [[0.07, new THREE.Vector3(-0.3, 1.78, -0.08)], [0.16, new THREE.Vector3(-0.1, 1.52, 0.62)]], back: 0.16, flick: 0.9 },
+  swing: { keys: [[0.08, new THREE.Vector3(-0.22, 1.86, 0.2)], [0.17, new THREE.Vector3(-0.04, 1.18, 0.58)]], back: 0.2, flick: 0.5 },
+};
+const BALL_GEO = new THREE.IcosahedronGeometry(1, 1);
+const _ballA = new THREE.Vector3();
 /** A fist pump: two pumps of the first hand in `t` s with a small bounce. */
 const CHEER = { t: 0.9, low: 1.68, high: 2.02, bounce: 0.06 };
 const _pump = new THREE.Vector3();
@@ -129,7 +139,11 @@ export class Avatar {
     this.land = 0;
     this.waveT = 9;
     this.kickT = 9;
-    this.shootT = 9;
+    this.ballMove = null;
+    this.ballT = 9;
+    this.ballW = 0;
+    this.ballFrom = BALL.hold.clone();
+    this.ballAt = BALL.hold.clone();
     this.cheerT = 9;
     this.em = null;
     this.wv = 0;
@@ -307,10 +321,43 @@ export class Avatar {
     this.waveT = 0;
   }
 
-  /** Snaps the arms into a shot's follow-through, holds it, then lowers them. */
-  shoot() {
-    this.shootT = 0;
+  /**
+   * Fight ball in hand: `mat` shows a ball of radius BALL.r in the right hand and blends in the ready hold (null puts
+   * both away). `full` false keeps the hold but leaves the hand empty (no charge ready).
+   */
+  holdBall(mat, full = true) {
+    this.ballOn = !!mat;
+    if (mat && !this.ballMesh) {
+      this.ballMesh = new THREE.Mesh(BALL_GEO, mat);
+      this.ballMesh.scale.setScalar(BALL.r);
+      this.ballMesh.castShadow = true;
+    }
+    if (this.ballMesh) {
+      this.ballMesh.material = mat || this.ballMesh.material;
+      this.ballFull = this.ballOn && full;
+    }
+  }
+
+  /** One fight move of the right arm, `throw` or `swing` (BALL), restarted from wherever the hand is. */
+  throwBall(kind = 'throw') {
+    this.ballMove = BALL[kind];
+    this.ballT = 0;
+    this.ballFrom.copy(this.ballAt);
     this.cheerT = 9;
+  }
+
+  /** Where the right hand is in a fight move `u` s in, into `out`; null once the move is over. */
+  ballPoint(u, out) {
+    const M = this.ballMove;
+    if (!M) return null;
+    let t0 = 0, a = this.ballFrom;
+    for (const [t, b] of M.keys) {
+      if (u < t) return out.lerpVectors(a, b, smooth(t0, t, u));
+      t0 = t;
+      a = b;
+    }
+    if (u >= t0 + M.back) return null;
+    return out.lerpVectors(a, BALL.hold, smooth(t0, t0 + M.back, u));
   }
 
   /** A short fist pump. */
@@ -799,7 +846,8 @@ export class Avatar {
     this.waveT += dt;
     this.wv += ((this.waveT < 1.8 ? 1 : 0) - this.wv) * (1 - Math.exp(-12 * dt));
     this.kickT += dt;
-    this.shootT += dt;
+    this.ballT += dt;
+    this.ballW += ((this.ballOn ? 1 : 0) - this.ballW) * (1 - Math.exp(-10 * dt));
     this.cheerT += dt;
 
     if (o.vel && st === 'ground' && speed > 0.3) {
@@ -911,7 +959,7 @@ export class Avatar {
       }
       p.thX0 -= 0.3 * B;
     }
-    this.fidget(dt, p, gw * (1 - smooth(0.05, 0.4, speed)) * (1 - (o.crouch || 0)) * (o.hold || this.carryW > 0.01 || this.wv > 0.01 || this.em ? 0 : 1));
+    this.fidget(dt, p, gw * (1 - smooth(0.05, 0.4, speed)) * (1 - (o.crouch || 0)) * (o.hold || this.carryW > 0.01 || this.wv > 0.01 || this.ballW > 0.01 || this.em ? 0 : 1));
 
     const hold = o.hold || 0;
     if (hold > 0.001) {
@@ -970,16 +1018,27 @@ export class Avatar {
       }
     }
 
-    const fu = this.shootT;
-    if (fu < FOLLOW.hold + FOLLOW.lower) {
-      const fw = Math.min(1, fu / FOLLOW.snap) * (1 - smooth(FOLLOW.hold, FOLLOW.hold + FOLLOW.lower, fu)) * (1 - cw);
-      p.hdX = lerp(p.hdX, -0.25, fw);
+    const moving = this.ballPoint(this.ballT, _ballA);
+    if (!moving) this.ballMove = null;
+    const bw = Math.max(this.ballW, moving ? 1 : 0) * (1 - cw);
+    if (bw > 0.001) {
+      chestFrame(p);
+      this.ballAt.copy(moving || BALL.hold);
+      const u = this.ballMove ? this.ballT : 9, M = this.ballMove, end = M ? M.keys[M.keys.length - 1][0] : 0;
+      const flick = M ? M.flick * Math.sin(Math.PI * Math.min(1, u / (end + 0.05))) : 0;
       for (let i = 0; i < 2; i++) {
-        reachArm(s, i, FOLLOW.hands[i], this.dims.sh);
-        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], fw);
-        p['haX' + i] = lerp(p['haX' + i], 0.9, fw);
-        p['haZ' + i] = lerp(p['haZ' + i], 0, fw);
+        reachArm(s, i, i ? BALL.guard : this.ballAt, this.dims.sh);
+        const w = i ? this.ballW * (1 - cw) : bw;
+        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], w);
+        p['haX' + i] = lerp(p['haX' + i], i ? 0.2 : 0.35 + flick, w);
+        p['haZ' + i] = lerp(p['haZ' + i], 0, w);
       }
+    } else this.ballAt.copy(BALL.hold);
+    if (this.ballMesh) {
+      if (this.ballMesh.parent !== this.hand) this.hand.add(this.ballMesh);
+      const thrown = this.ballMove === BALL.throw && this.ballT >= BALL.drop;
+      this.ballMesh.visible = this.ballW > 0.5 && !!this.ballFull && !thrown;
+      this.ballMesh.position.set(0, -BALL.r * 0.7, BALL.r * 0.55);
     }
 
     const cu = this.cheerT / CHEER.t;

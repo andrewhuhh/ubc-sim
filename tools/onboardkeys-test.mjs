@@ -52,10 +52,14 @@ window.mountChat = () => {
   input.addEventListener('keydown', (e) => { if (e.key === 'Tab' && suggesting && input.value.startsWith('/')) e.preventDefault(); });
   chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam' });
   chat.completing = () => suggesting;
+  window.chat = chat;
   chat.party = { has: () => inParty, open: noop };
 };
 addEventListener('keydown', (e) => { if (e.key === 'Tab' && state === 'play') log.push('nearby'); });
-window.chatState = () => ({ open: chat.isOpen, scope: chat.scope, value: chat.input.value, focus: document.activeElement === chat.input });
+window.chatState = () => ({ open: chat.isOpen, scope: chat.scope, value: chat.input.value, focus: document.activeElement === chat.input, hint: !!document.querySelector('.chat-tabkey')?.offsetParent, placeholder: chat.input.placeholder });
+window.tabRects = () => [...document.querySelectorAll('.chat-tab')].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); }).join(' ');
+window.chatBlur = () => { chat.keepOpen = () => true; chat.input.blur(); };
+window.chatFocus = () => { chat.input.focus(); chat.keepOpen = null; };
 window.chatSet = (o) => { if ('suggesting' in o) suggesting = o.suggesting; if ('party' in o) inParty = o.party; if ('value' in o) chat.input.value = o.value; };
 window.setup = (ready) => {
   state = 'intro';
@@ -138,6 +142,20 @@ try {
   await page.evaluate(() => window.mountChat());
   await tap('KeyT');
   check((await cs()).open && (await cs()).focus && (await cs()).scope === 'local', 'channels: chat opens on Local by default');
+  check((await cs()).hint, 'channels: the Tab hint shows while the input has focus');
+  check((await cs()).placeholder.includes('/ for commands'), 'channels: the placeholder points to / for commands (' + (await cs()).placeholder + ')');
+  const rects = [];
+  for (const sc of ['local', 'party', 'global', 'local']) {
+    await page.evaluate((x) => window.chat.setScope(x), sc);
+    rects.push(await page.evaluate(() => window.tabRects()));
+  }
+  check(rects.every((r) => r === rects[0]), 'channels: picking a tab never moves or resizes any tab (' + rects.join(' / ') + ')');
+  await page.evaluate(() => window.chatBlur());
+  const nearbyAway = await count('nearby');
+  check((await cs()).open && !(await cs()).focus && !(await cs()).hint, 'channels: with chat open but the input unfocused, the Tab hint hides ' + JSON.stringify(await cs()));
+  await tap('Tab');
+  check((await count('nearby')) === nearbyAway + 1 && (await cs()).scope === 'local', 'channels: with the input unfocused, Tab opens Nearby and the channel stays');
+  await page.evaluate(() => window.chatFocus());
   const nearbyBefore = await count('nearby');
   await tap('Tab');
   check((await cs()).scope === 'global' && (await cs()).open && (await cs()).focus, 'channels: Tab steps to Global, skipping Party out of a party, and chat stays open');

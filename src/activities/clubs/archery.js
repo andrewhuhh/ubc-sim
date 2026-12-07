@@ -427,6 +427,11 @@ export class Archery {
     return K.hint('interact') + ' Sign in' + (this.st.ph === 'idle' || this.st.ph === 'lobby' ? '' : ' for the next round');
   }
 
+  /** The Leave activity action (ui/leave.js): hands the bow back and signs out. */
+  get leaving() {
+    return this.loaned ? { name: 'archery', go: () => this.giveBack('Bow back on the rack') } : null;
+  }
+
   press() {
     if (!this.prompt) return false;
     this.signIn(!this.queued);
