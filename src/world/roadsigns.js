@@ -3,7 +3,7 @@ import { QUALITY } from '../core/quality.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
-import { claimUpload } from '../render/instanceupload.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40;
 // Atlas regions (u0, v0, u1, v1): the stop face, the yield face, the "ALL WAY" tab and a plain grey patch for posts and backs.

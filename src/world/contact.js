@@ -1,4 +1,5 @@
 import { QUALITY } from '../core/quality.js';
+import { until } from '../core/framebudget.js';
 import { PAINT } from '../render/paint.js';
 import { STYLE } from '../render/style.js';
 import { AO_TILE, AO_SPAN, AO_MARGIN, bakeOcclusionTile, bakeHeightTile, occlusionSlots } from '../render/occlusion.js';
@@ -85,8 +86,8 @@ export function addContact(data) {
         if (job && !want.some(([x, z]) => x === job.tx && z === job.tz)) job = null;
         queue = want.filter(([x, z]) => !job || x !== job.tx || z !== job.tz);
       }
-      const t0 = performance.now();
-      while (performance.now() - t0 < BUDGET) {
+      const end = until(BUDGET);
+      while (performance.now() < end) {
         if (!job) {
           const next = queue.shift();
           if (!next) break;

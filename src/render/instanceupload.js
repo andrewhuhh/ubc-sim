@@ -1,6 +1,4 @@
-/** Bytes the world's rebuilds that can wait a frame (near-set geometry swaps, pool growth) may upload in one frame. */
-const FRAME_BYTES = 512 * 1024;
-let spent = 0;
+import { spendUpload } from '../core/framebudget.js';
 
 /**
  * Marks only an InstancedMesh's drawn instances for upload: three.js uploads a BufferAttribute's update ranges, and
@@ -16,26 +14,6 @@ export function uploadUsed(mesh, ...attrs) {
     a.clearUpdateRanges();
     a.addUpdateRange(0, n * a.itemSize);
     a.needsUpdate = true;
-    spent += n * a.itemSize * a.array.BYTES_PER_ELEMENT;
+    spendUpload(n * a.itemSize * a.array.BYTES_PER_ELEMENT);
   }
-}
-
-/** Starts a frame's upload allowance; the world calls it before its systems update. */
-export function uploadFrame() {
-  spent = 0;
-}
-
-/** Bytes of a new geometry's attributes. */
-export function bytesOf(...arrays) {
-  return arrays.reduce((n, a) => n + a.byteLength, 0);
-}
-
-/**
- * Takes `bytes` from this frame's upload allowance and says whether the rebuild may go ahead: it may when they fit
- * or nothing has been uploaded yet this frame. When false the caller keeps what it shows and asks again next frame.
- */
-export function claimUpload(bytes) {
-  if (spent && spent + bytes > FRAME_BYTES) return false;
-  spent += bytes;
-  return true;
 }

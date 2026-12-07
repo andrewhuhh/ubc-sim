@@ -10,7 +10,8 @@ import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
-import { uploadUsed, claimUpload, bytesOf } from '../render/instanceupload.js';
+import { uploadUsed } from '../render/instanceupload.js';
+import { claimUpload, until } from '../core/framebudget.js';
 
 // Bushes, hedges and forest-floor ferns as instanced card clusters: alpha-cut leaf cards around a solid core up close,
 // the core alone further out, nothing past the far ring. Plants come from the data's veg key (shrubs and hedges seen
@@ -349,7 +350,7 @@ export function addVegetation(data, group) {
     const NEAR = QUALITY.treeNear * 0.7, FAR = QUALITY.treeFar * 0.85;
     const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
     const counts = slots.map((pair) => pair.map(() => 0));
-    const end = performance.now() + FOREST_MS;
+    const end = until(FOREST_MS);
     const pick = (p) => {
       const d = Math.hypot(p.x - fx, p.z - fz);
       const lod = p.kind === FERN ? (d < QUALITY.fernFar ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
@@ -369,7 +370,7 @@ export function addVegetation(data, group) {
       if (close && cell.forest) for (const p of cell.forest) pick(p);
     }
     const grow = slots.flatMap((pair, k) => pair.flatMap((s, l) => (counts[k][l] > s.cap ? [[s, Math.ceil(counts[k][l] * 1.4)]] : [])));
-    const geoBytes = (g) => bytesOf(...Object.values(g.attributes).map((a) => a.array), ...(g.index ? [g.index.array] : []));
+    const geoBytes = (g) => [g.index, ...Object.values(g.attributes)].reduce((n, a) => n + (a ? a.array.byteLength : 0), 0);
     if (grow.length && !claimUpload(grow.reduce((n, [s, cap]) => n + cap * 88 + geoBytes(s.geo), 0))) {
       dirty = true;
       return;
