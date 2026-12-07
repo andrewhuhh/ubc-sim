@@ -2050,6 +2050,121 @@ async function recallBar() {
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
+/**
+ * Aircraft (world/aircraft.js) at a moment of the shared schedule, over a stand-in sea and sky (?sky=<shot>[@view]):
+ * `jet` a jet and its contrail from the ground (`@zoom` through a 1.5 degree lens, `@night` after dark), `heli` a
+ * helicopter on its route, `seaplane` a floatplane's takeoff run (`@land` its landing flare), and `sweep`, which times
+ * update over two hours of the schedule at 30 Hz, then draws the same two hours every 10 s, and reports the update's
+ * cost, the most jets up at once, the most draws and triangles the aircraft add, and any program, geometry or texture
+ * made after a first draw of everything (as the game's warm-up draws).
+ */
+async function skyShot(spec) {
+  const [{ Aircraft }, A] = await Promise.all([import('../src/world/aircraft.js'), import('../src/world/aircraftdata.js')]);
+  const [shot, view = ''] = spec.split('@'), w = SIZE, h = Math.round((SIZE * 9) / 16), night = view === 'night';
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
+  stage.append(out);
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const horizon = new THREE.Color(night ? '#1b2433' : '#cfe2f2'), scene = new THREE.Scene();
+  const bg = Object.assign(document.createElement('canvas'), { width: 2, height: 256 }), g = bg.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, night ? '#05080f' : '#4f86c2');
+  grad.addColorStop(1, '#' + horizon.getHexString());
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 2, 256);
+  scene.background = new THREE.CanvasTexture(bg);
+  scene.background.colorSpace = THREE.SRGBColorSpace;
+  scene.fog = new THREE.Fog(horizon, 220, 1900);
+  const sun = new THREE.DirectionalLight('#fff4e2', night ? 0.15 : 2.4);
+  sun.position.set(-300, 500, 200);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#40505a', night ? 0.15 : 1.2), sun);
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(0, A.WATER, 0), new THREE.MeshStandardMaterial({ color: '#3d6a80', roughness: 0.35 })));
+  const sky = { horizon: { value: horizon }, sunCol: { value: new THREE.Color('#fff1dc') } };
+  const air = new Aircraft({ scene, sky }), cam = new THREE.PerspectiveCamera(view === 'zoom' ? 1.5 : 50, w / h, 0.1, 7000);
+  const day = night ? 0 : 1, find = (make, ok) => {
+    for (let k = 9000000 / (make === A.jet ? 1 : 100); ; k++) {
+      const rec = make(k, {});
+      if (rec && ok(rec)) return rec;
+    }
+  };
+  const run = (t, n = 1) => {
+    for (let i = 0; i < n; i++) air.update(1 / 60, { now: (t - (n - 1 - i) / 60) * 1000, camera: cam, day, weather: 'clear' });
+  };
+  const p = { x: 0, y: 0, z: 0, on: false, v: 0 };
+  if (shot === 'jet') {
+    const rec = find(A.jet, (r) => r.low && Math.abs(r.offset) < 9000), t = rec.start + rec.fly * 0.45;
+    A.jetAt(rec, t - rec.start, p);
+    cam.position.set(0, 3, 0);
+    if (view === 'zoom') cam.lookAt(p.x, p.y, p.z);
+    else {
+      A.jetAt(rec, t - rec.start - 40, p);
+      cam.lookAt(p.x, p.y * 0.85, p.z);
+    }
+    run(t, 4);
+  } else if (shot === 'heli') {
+    const rec = find(A.heli, (r) => r.route.name === 'helijet'), t = rec.start + rec.fly * 0.42, q = { x: 0, y: 0, z: 0 };
+    A.heliAt(rec, t - rec.start, p);
+    A.heliAt(rec, t - rec.start + 1, q);
+    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    cam.position.set(p.x - (dz / l) * 45 + (dx / l) * 20, p.y - 14, p.z + (dx / l) * 45 + (dz / l) * 20);
+    cam.lookAt(p.x, p.y, p.z);
+    run(t, 6);
+  } else if (shot === 'seaplane') {
+    const land = view === 'land', rec = find(A.seaplane, (r) => r.arrive === land), touch = A.PHASES[0].s + A.PHASES[1].s;
+    const t = rec.start + (land ? touch + 4 : rec.fly - touch - 5), q = { x: 0, y: 0, z: 0 };
+    A.seaplaneAt(rec, t - rec.start, p);
+    A.seaplaneAt(rec, t - rec.start + 1, q);
+    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    const ahead = land ? -22 : 22;
+    cam.position.set(p.x + (dz / l) * 30 + (dx / l) * ahead, A.WATER + 6, p.z - (dx / l) * 30 + (dz / l) * ahead);
+    cam.lookAt(p.x - (dx / l) * 8, A.WATER + 3, p.z - (dz / l) * 8);
+    run(t, 30);
+  } else if (shot === 'sweep') {
+    cam.position.set(1580, A.WATER + 3, -1900);
+    cam.lookAt(1580, 400, -6000);
+    const t0 = 9000000 * A.JETS.slot, steps = 2 * 3600 * 30, times = new Float32Array(steps), shown = [];
+    air.update(1 / 30, { now: t0 * 1000, camera: cam, day: 1, weather: 'clear' });
+    scene.traverse((o) => {
+      shown.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    renderer.render(scene, cam);
+    for (const [o, v, c] of shown) Object.assign(o, { visible: v, frustumCulled: c });
+    const programs = renderer.info.programs.length, geometries = renderer.info.memory.geometries, textures = renderer.info.memory.textures;
+    let most = 0, draws = 0, tris = 0;
+    const seen = { jets: 0, heli: 0, seaplane: 0 }, opts = { now: 0, camera: cam, day: 1, weather: 'clear' };
+    for (let i = 0; i < steps; i++) {
+      opts.now = (t0 + i / 30) * 1000;
+      const a = performance.now();
+      air.update(1 / 30, opts);
+      times[i] = performance.now() - a;
+      most = Math.max(most, air.stats.jets);
+      seen.jets += air.stats.jets > 0;
+      seen.heli += air.stats.heli;
+      seen.seaplane += air.stats.seaplane;
+    }
+    for (let i = 0; i < steps; i += 300) {
+      opts.now = (t0 + i / 30) * 1000;
+      air.update(1 / 30, opts);
+      renderer.render(scene, cam);
+      draws = Math.max(draws, renderer.info.render.calls - 2);
+      tris = Math.max(tris, renderer.info.render.triangles - 4);
+    }
+    const sorted = times.slice().sort(), r3 = (v) => Math.round(v * 1000) / 1000;
+    return {
+      updateMs: { mean: r3(times.reduce((a, b) => a + b, 0) / steps), p99: r3(sorted[Math.floor(steps * 0.99)]), max: r3(sorted[steps - 1]) },
+      mostJets: most, share: Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, Math.round((v / steps) * 100) + '%'])),
+      mostDraws: draws, mostTriangles: tris,
+      afterWarm: { programs: renderer.info.programs.length - programs, geometries: renderer.info.memory.geometries - geometries, textures: renderer.info.memory.textures - textures },
+      tier: (await import('../src/core/quality.js')).QUALITY.tier,
+    };
+  } else throw new Error('sky shots: jet[@zoom|@night], heli, seaplane[@land], sweep');
+  renderer.render(scene, cam);
+  await frames(2);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...air.stats };
+}
+
 async function model(spec) {
   const at = spec.indexOf(':'), kind = at < 0 ? spec : spec.slice(0, at), id = at < 0 ? '' : spec.slice(at + 1);
   if (!MODEL[kind]) throw new Error('model kinds: ' + Object.keys(MODEL).join(', '));
@@ -2077,7 +2192,8 @@ try {
   else if (q.has('interior')) await interior(q.get('interior'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
+  else if (q.has('sky')) stats = await skyShot(q.get('sky'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
