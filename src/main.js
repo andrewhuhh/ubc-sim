@@ -693,6 +693,7 @@ function start(onboarded = false) {
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
+  net.setPlaying(true);
   touch?.fullscreen();
   held.close();
   if (phone.screen === 'onboard') phone.lockscreen();
@@ -1608,6 +1609,7 @@ function placeTarget() {
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
+  if (fight.call) return fight.call;
   const under = spotTarget();
   return fight.prompt ? { ...under, prompt: [fight.prompt, under?.prompt].filter(Boolean).join(' · ') } : under;
 }
@@ -1800,8 +1802,8 @@ function fadeCredits(ms) {
 for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
 
 /**
- * Commits a new name through the server's filter and cooldown, then wears it. Before Play a new account only checks
- * it: the pick is saved as the account's first name when the player starts.
+ * Commits a new name through the server's filter and cooldown, then wears it. Before Play a new account saves it as a
+ * draft name (others see it; changing it stays free) that becomes the account's first name when the player starts.
  */
 async function rename(v) {
   const r = await renameAccount(v, !started && !account.name);

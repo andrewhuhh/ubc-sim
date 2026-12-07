@@ -8,6 +8,7 @@
 // picks it back up on rejoining the same round. Places go to the fighters still in at the end, by KOs, then fewer
 // downs, then who reached the score first.
 import { ROUND, CALL } from '../src/activities/ballfight/fightdata.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const S = 1000;
 
@@ -34,7 +35,7 @@ export class Round {
   join(c, now) {
     const k = this.key(c);
     const row = this.rows.get(k) || { account: c.account || null, kos: 0, downs: 0, ms: 0, throws: 0, victims: {}, at: now, since: 0, in: false };
-    Object.assign(row, { id: c.id, name: c.name || 'Player', code: c.code || null });
+    Object.assign(row, { id: c.id, name: c.name || generatedName(c.account || c.id), code: c.code || null });
     if (!row.in) Object.assign(row, { in: true, since: now });
     this.rows.set(k, row);
   }

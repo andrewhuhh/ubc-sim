@@ -14,7 +14,12 @@
 // on, zone, v: 1 }]] as fighters come and go, and on a first hello [0, ['e', 'bf', { list: [[id, zone, pips], ...], v: 1 }]].
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
 // 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
-// knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
+// knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player
+// when the region brings them back FIGHT.respawn s after the knockout (a client's earlier 'spawn' is ignored), then
+// FIGHT.shield s with no hits taken and no throws.
+// Start spots: when a round's countdown starts (or a fighter joins during it) each fighter hears [0, ['e', 'bfpos',
+// { zone, at: [x, y, z], v: 1 }]], its start spot (fightdata.js startSpot); until the go the region ignores their
+// positions off it (pinned), their throws, and every hit. Hits and knockouts count only while the round is live.
 // Rounds: [0, ['e', 'bfr', { zone, ph, n, left, paused, grace, why, board, v: 1 }]] (Round.board) to the zone's fighters and
 // everyone standing in the zone, on every phase change, clock change, knockout while live, join and leave; and
 // [0, ['e', 'bfr', { zone, paid: cents, v: 1 }]] to each fighter the round paid. A round with ROUND.feedAt or more
@@ -30,7 +35,7 @@
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
 // fight_hours and fight_players in one batch when the hour turns (flush(), migration 0038).
-import { FIGHT, ROUND, CALL, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
+import { FIGHT, ROUND, CALL, ZONES, inZone, zoneAt, farthestSpawn, startSpot, onSpot } from '../src/activities/ballfight/fightdata.js';
 import { Round } from './fightround.js';
 import { settle } from './fightpay.js';
 
@@ -69,6 +74,8 @@ export class Fights {
     if (!r) return;
     for (let ev, i = 0; (ev = r.step(now)) && i < 4; i++) {
       changed = true;
+      if (ev === 'count') this.place(r, now);
+      if (ev === 'open') for (const o of this.host.conns.values()) if (o.bf?.zone === r.zone) o.bf.spot = null;
       if (ev === 'live') this.start(r, now);
       if (ev === 'done') this.finish(r);
     }
@@ -88,12 +95,39 @@ export class Fights {
     for (const o of this.host.conns.values()) if (o.hello && (o.bf?.zone === r.zone || (o.pos && inZone(zone, o.pos.x, o.pos.z)))) this.host.text(o, out);
   }
 
-  /** A round starts: everyone in it where they stand, with full health and charges and a short shield. */
+  /** The countdown: each of zone r's fighters without one gets a free start spot, told to them, with the jump there allowed. */
+  place(r, now) {
+    const zone = ZONES[r.zone], fighters = [...this.host.conns.values()].filter((o) => o.bf?.zone === r.zone);
+    const taken = new Set(fighters.map((o) => o.bf.spot?.[3]).filter((i) => i != null));
+    for (const o of fighters) {
+      const f = o.bf;
+      if (f.spot) continue;
+      let i = 0;
+      while (taken.has(i)) i++;
+      taken.add(i);
+      const at = startSpot(zone, i);
+      f.spot = [...at, i];
+      if (f.timer) clearTimeout(f.timer);
+      Object.assign(f, { timer: null, outAt: 0, hp: null });
+      o.travel = { x: at[0], z: at[2], at: now };
+      this.host.text(o, [0, ['e', 'bfpos', { zone: r.zone, at, v: 1 }]]);
+    }
+  }
+
+  /** Whether a position at (x, z) is refused: a fighter holding a start spot through the countdown stays on it. */
+  pinned(c, x, z) {
+    const f = c.bf;
+    return !!f?.spot && this.rounds.get(f.zone)?.ph === 'count' && !onSpot(f.spot, x, z);
+  }
+
+  /** A round starts: everyone in it from their start spot, with full health and charges and a short shield. */
   start(r, now) {
     for (const o of this.host.conns.values()) {
       const f = o.bf;
-      if (f?.zone !== r.zone || this.down(f, now)) continue;
-      Object.assign(f, { hp: null, shield: now + ROUND.shield * 1000 });
+      if (f?.zone !== r.zone) continue;
+      f.spot = null;
+      if (this.down(f, now)) continue;
+      Object.assign(f, { hp: null, shield: now + ROUND.shield * 1000, hold: 0 });
       f.charges.fill(0);
     }
   }
@@ -189,7 +223,7 @@ export class Fights {
 
   /** A fighter's record, made on first use. */
   of(c) {
-    return (c.bf ||= { zone: -1, charges: new Array(FIGHT.charges).fill(0), swing: 0, shots: new Map(), hp: null, lock: 0, down: 0, shield: 0, spawn: null, rejoin: 0, outAt: 0, timer: null, inside: 0 });
+    return (c.bf ||= { zone: -1, charges: new Array(FIGHT.charges).fill(0), swing: 0, shots: new Map(), hp: null, lock: 0, down: 0, shield: 0, hold: 0, spawn: null, spot: null, rejoin: 0, outAt: 0, timer: null, back: null, inside: 0 });
   }
 
   in(c) {
@@ -255,13 +289,15 @@ export class Fights {
       if (now < f.rejoin) return this.reply(c, f, { why: 'cooldown' }, now);
       const zone = c.pos ? zoneAt(c.pos.x, c.pos.z) : -1;
       if (zone < 0 || (f.inside && !FIGHT.interiorsInBounds)) return this.reply(c, f, { why: 'zone' }, now);
-      Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, lock: 0, outAt: 0, since: now });
+      Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, hold: 0, lock: 0, outAt: 0, since: now, spot: null });
       const row = this.count(c, zone, 'joins', 1, now);
       if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
       this.reply(c, f, {}, now);
       this.news(c, f);
       this.round(zone).join(c, now);
-      return this.sync(zone, now, true);
+      this.sync(zone, now, true);
+      if (this.rounds.get(zone)?.ph === 'count') this.place(this.rounds.get(zone), now);
+      return;
     }
     if (f.zone < 0) return this.reply(c, f, {}, now);
     if (now < f.lock || (f.down && now - f.down < FIGHT.downMax * 1000)) return this.reply(c, f, { why: 'lock' }, now);
@@ -271,9 +307,10 @@ export class Fights {
   /** Takes c out of its fight; removed (why set) starts the rejoin cooldown. */
   leave(c, f, now, why) {
     if (f.timer) clearTimeout(f.timer);
+    if (f.back) clearTimeout(f.back);
     this.close(c, f, now);
     const zone = f.zone;
-    Object.assign(f, { zone: -1, timer: null, outAt: 0, hp: null, down: 0, shield: 0, lock: 0 });
+    Object.assign(f, { zone: -1, timer: null, back: null, outAt: 0, hp: null, down: 0, shield: 0, hold: 0, lock: 0, spot: null });
     f.shots.clear();
     if (why) f.rejoin = now + FIGHT.rejoin * 1000;
     this.reply(c, f, why ? { why } : {}, now);
@@ -313,9 +350,15 @@ export class Fights {
     return f.down && now - f.down < FIGHT.downMax * 1000;
   }
 
+  /** Whether throws count in zone's fight: not through a countdown (before the go) or the results. */
+  armed(zone) {
+    const ph = this.rounds.get(zone)?.ph;
+    return ph !== 'count' && ph !== 'done';
+  }
+
   shot(c, d, now) {
     const f = c.bf;
-    if (typeof d.id !== 'string' || !d.id || d.id.length > 48 || f.shots.has(d.id) || !c.pos || this.down(f, now) || this.rounds.get(f.zone)?.ph === 'done') return;
+    if (typeof d.id !== 'string' || !d.id || d.id.length > 48 || f.shots.has(d.id) || !c.pos || this.down(f, now) || now < (f.hold || 0) || !this.armed(f.zone)) return;
     if (d.swing) {
       if (now - f.swing < SWING) return this.host.flag(c, 'fire', { w: 'swing' });
       f.swing = now;
@@ -354,7 +397,7 @@ export class Fights {
     }
     if (why) return why === 'party' || why === 'target' ? undefined : this.host.flag(c, 'hit', { why });
     const g = t.bf;
-    if (this.down(g, now) || now < g.shield || this.down(f, now) || this.rounds.get(f.zone)?.ph === 'done') return;
+    if (this.down(g, now) || now < g.shield || this.down(f, now) || this.rounds.get(f.zone)?.ph !== 'live') return;
     s.hit.add(t.tid);
     f.lock = g.lock = now + FIGHT.exitLock * 1000;
     const hp = this.health(g, now);
@@ -389,6 +432,11 @@ export class Fights {
     if (g.timer) clearTimeout(g.timer);
     g.timer = null;
     g.outAt = 0;
+    if (g.back) clearTimeout(g.back);
+    g.back = setTimeout(() => {
+      g.back = null;
+      if (this.host.conns.get(t.tid) === t && g.down === now) this.spawn(t, Date.now());
+    }, FIGHT.respawn * 1000);
     const ev = { from: t.id, by: s.id, name: t.name, v: 1 };
     this.both(s, t, t, ['e', 'out', ev], t);
     this.host.text(t, [0, ['e', 'out', { ...ev, at: g.spawn }]]);
@@ -398,12 +446,14 @@ export class Fights {
     this.sync(g.zone, now, true);
   }
 
-  /** Back from a knockout: the shield starts, charges and health are full, and the jump to the respawn point is allowed. */
+  /** Back from a knockout, FIGHT.respawn s after it (the client's word earlier is ignored): the shield starts with throws held for as long, charges and health are full, and the jump to the respawn point is allowed. */
   spawn(c, now) {
     const f = c.bf;
-    if (!f.down) return;
+    if (!f.down || now - f.down < FIGHT.respawn * 1000) return;
+    if (f.back) clearTimeout(f.back);
+    f.back = null;
     f.down = 0;
-    f.shield = now + FIGHT.shield * 1000;
+    f.shield = f.hold = now + FIGHT.shield * 1000;
     f.charges.fill(0);
     f.hp = null;
     if (f.spawn) c.travel = { x: f.spawn[0], z: f.spawn[2], at: now };
@@ -426,6 +476,7 @@ export class Fights {
   drop(c) {
     if (!this.in(c)) return;
     if (c.bf.timer) clearTimeout(c.bf.timer);
+    if (c.bf.back) clearTimeout(c.bf.back);
     const now = Date.now(), zone = c.bf.zone;
     this.close(c, c.bf, now);
     c.bf.zone = -1;

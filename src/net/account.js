@@ -61,8 +61,11 @@ async function pushProfile() {
   named(r.data.account);
 }
 
+/** A draft name (server/names.js: generated, or picked before the player started) is not the player's own yet, so here the account has none. */
+const ownName = (acc) => (acc.draft ? null : acc.name);
+
 function named(acc) {
-  account.name = acc.name;
+  account.name = ownName(acc);
   account.renameAt = acc.renameAt || 0;
   changed();
 }
@@ -81,11 +84,12 @@ export function saveProfile(look) {
 
 /**
  * Asks the server for a new name. Resolves { ok, name } or { ok: false, error } with error bad_name, name_blocked,
- * name_cooldown (account.renameAt then says until when) or failed. dry only checks it. Offline the name stays on this device.
+ * name_cooldown (account.renameAt then says until when) or failed. draft saves it as a draft (before the player starts:
+ * others see it, the player may still change it freely, and saveProfile confirms it). Offline the name stays on this device.
  * A name the filter here refuses still goes to the server as a dry check, which keeps the record of refused names.
  * Online, a staff look-alike is left to the server, which lets an admin account pick one.
  */
-export async function rename(raw, dry = false) {
+export async function rename(raw, draft = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
   if (placeholderName(name)) return { ok: false, error: 'name_blocked' };
@@ -95,12 +99,11 @@ export async function rename(raw, dry = false) {
     return { ok: false, error: 'name_blocked' };
   }
   if (!account.online) return { ok: true, name };
-  const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
+  const r = await call('PUT', '/profile', draft ? { name, draft } : { name }).catch(() => null);
   if (!r?.ok) {
     if (r?.data?.retryAt) account.renameAt = r.data.retryAt;
     return { ok: false, error: r?.data?.error || 'failed' };
   }
-  if (dry) return { ok: true, name: r.data.name };
   named(r.data.account);
   return { ok: true, name: r.data.account.name };
 }
@@ -178,15 +181,15 @@ async function open() {
       return null;
     }
     if (!r.ok) throw new Error('session ' + r.status);
-    const { account: acc } = r.data;
-    Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
+    const { account: acc } = r.data, name = ownName(acc);
+    Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
     changed();
     const local = store.get('look', null);
-    if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
+    if (store.get('profile', null)?.dirty || !name || !acc.look) {
       if (local) saveProfile(local);
-      return local && acc.name && local.name !== acc.name ? { ...local, name: acc.name } : null;
+      return local && name && local.name !== name ? { ...local, name } : null;
     }
-    const remote = { ...acc.look, name: acc.name };
+    const remote = { ...acc.look, name };
     const same = local && Object.keys(remote).every((k) => local[k] === remote[k]);
     return same ? null : remote;
   } catch (err) {

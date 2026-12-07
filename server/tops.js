@@ -18,11 +18,12 @@ import { requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
 import { broadcast, recordEvent, announce } from './news.js';
 import { presence } from './social.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const ROLES = STAFF.roles.map((r) => "'" + r + "'").join(', ');
 /** Rows fetched per board before ties are cut; a tie wider than this is cut at it. */
 const FETCH = 200;
-const NAME = (n) => String(n || '').trim() || 'Player';
+const NAME = (r) => String(r.name || '').trim() || generatedName(r.aid);
 const STARTED = "account_id = ''";
 
 /** The SQL condition for an account (alias a) that may be on a board at ?1 (now). */
@@ -49,15 +50,15 @@ const started = (env, week) => env.DB.prepare(`SELECT 1 FROM tops_marks WHERE we
 
 /** Richest by a saves column ('worth' now, 'worth_peak' ever). */
 async function richest(env, col, now) {
-  const rows = await all(env, `SELECT a.name, s.${col} v FROM saves s JOIN accounts a ON a.id = s.account_id WHERE s.${col} > 0 AND ${eligible('a')} ORDER BY s.${col} DESC, a.name LIMIT ?2`, now, FETCH);
-  return rows.map((r) => ({ name: NAME(r.name), v: r.v }));
+  const rows = await all(env, `SELECT a.id aid, a.name, s.${col} v FROM saves s JOIN accounts a ON a.id = s.account_id WHERE s.${col} > 0 AND ${eligible('a')} ORDER BY s.${col} DESC, a.name LIMIT ?2`, now, FETCH);
+  return rows.map((r) => ({ name: NAME(r), v: r.v }));
 }
 
 /** The casino boards for [from, to): the net winners, and the biggest net loss as { c, n } (cents lost, players at it) or null. */
 async function casino(env, from, to, now) {
   const rows = await all(env, `WITH w AS (SELECT account_id, SUM(c) v FROM table_moves WHERE at >= ?2 AND at < ?3 AND key NOT LIKE 'xfer:%' GROUP BY account_id)
-    SELECT a.name, w.v FROM w JOIN accounts a ON a.id = w.account_id WHERE w.v != 0 AND ${eligible('a')} ORDER BY w.v DESC, a.name`, now, from, to);
-  const best = rows.filter((r) => r.v > 0).map((r) => ({ name: NAME(r.name), v: r.v }));
+    SELECT a.id aid, a.name, w.v FROM w JOIN accounts a ON a.id = w.account_id WHERE w.v != 0 AND ${eligible('a')} ORDER BY w.v DESC, a.name`, now, from, to);
+  const best = rows.filter((r) => r.v > 0).map((r) => ({ name: NAME(r), v: r.v }));
   const worst = rows.length ? rows[rows.length - 1].v : 0;
   return { best, loss: worst < 0 ? { c: -worst, n: rows.filter((r) => r.v === worst).length } : null };
 }
@@ -65,18 +66,18 @@ async function casino(env, from, to, now) {
 /** A week's catches: lifetime counts at its end (the next week's marks `end`, or now when null) less those at its start. */
 async function catches(env, week, end, now) {
   const at = end ? `SELECT account_id, n FROM tops_marks WHERE week = ?3 AND account_id != ''` : `SELECT account_id, SUM(n) n FROM player_stats WHERE stat LIKE 'zone:%' GROUP BY account_id`;
-  const rows = await all(env, `WITH e AS (${at}) SELECT a.name, e.n - coalesce(m.n, 0) v FROM e JOIN accounts a ON a.id = e.account_id
+  const rows = await all(env, `WITH e AS (${at}) SELECT a.id aid, a.name, e.n - coalesce(m.n, 0) v FROM e JOIN accounts a ON a.id = e.account_id
     LEFT JOIN tops_marks m ON m.week = ?2 AND m.account_id = e.account_id WHERE e.n - coalesce(m.n, 0) > 0 AND ${eligible('a')} ORDER BY v DESC, a.name LIMIT ?4`, now, week, end || '', FETCH);
-  return rows.map((r) => ({ name: NAME(r.name), v: r.v }));
+  return rows.map((r) => ({ name: NAME(r), v: r.v }));
 }
 
 /** The biggest, smallest and rarest fish on record across every spot, each with every tied holder; fresh when set in [from, to). */
 async function fish(env, from, to, now) {
-  const rows = await all(env, `SELECT r.kind, r.item, r.kg, r.shiny, r.score, r.at, a.name FROM fish_records r JOIN accounts a ON a.id = r.account_id WHERE ${eligible('a')} ORDER BY r.score DESC, r.at`, now);
+  const rows = await all(env, `SELECT r.kind, r.item, r.kg, r.shiny, r.score, r.at, a.id aid, a.name FROM fish_records r JOIN accounts a ON a.id = r.account_id WHERE ${eligible('a')} ORDER BY r.score DESC, r.at`, now);
   return ['big', 'small', 'rare'].map((kind) => {
     const mine = rows.filter((r) => r.kind === kind);
     const best = mine.filter((r) => r.score === mine[0].score).slice(0, TOPS.cap);
-    return { id: kind, rows: best.map((r) => ({ rank: 1, name: NAME(r.name), item: r.item, kg: r.kg, ...(r.shiny ? { shiny: 1 } : {}), ...(r.at >= from && r.at < to ? { fresh: 1 } : {}) })) };
+    return { id: kind, rows: best.map((r) => ({ rank: 1, name: NAME(r), item: r.item, kg: r.kg, ...(r.shiny ? { shiny: 1 } : {}), ...(r.at >= from && r.at < to ? { fresh: 1 } : {}) })) };
   });
 }
 
@@ -84,12 +85,12 @@ async function fish(env, from, to, now) {
 async function races(env, from, to, now) {
   const keys = COURSES.map((c) => [c.id, course(c.id)?.version]).filter(([, v]) => v).map(([id, v]) => id + ':' + v);
   if (!keys.length) return [];
-  const rows = await all(env, `SELECT r.route, r.ms, a.name FROM race_records r JOIN accounts a ON a.id = r.account_id
+  const rows = await all(env, `SELECT r.route, r.ms, a.id aid, a.name FROM race_records r JOIN accounts a ON a.id = r.account_id
     WHERE r.at >= ?2 AND r.at < ?3 AND (r.route || ':' || r.version) IN (${keys.map((_, i) => '?' + (i + 4)).join(', ')}) AND ${eligible('a')} ORDER BY r.ms, r.at`, now, from, to, ...keys);
   const out = [];
   for (const c of COURSES) {
     const mine = rows.filter((r) => r.route === c.id);
-    if (mine.length) out.push({ route: c.id, ms: mine[0].ms, rows: mine.filter((r) => r.ms === mine[0].ms).slice(0, TOPS.cap).map((r) => ({ name: NAME(r.name) })) });
+    if (mine.length) out.push({ route: c.id, ms: mine[0].ms, rows: mine.filter((r) => r.ms === mine[0].ms).slice(0, TOPS.cap).map((r) => ({ name: NAME(r) })) });
   }
   return out;
 }

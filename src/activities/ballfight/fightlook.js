@@ -66,6 +66,8 @@ const KINDS = [
   { colors: ['#ffffff', '#eef4ff', '#dfe9f7'], n: 18, speed: 1.6, up: 0.9, g: 0.5, drag: 3.5, size: 0.14, life: 1.1 },
 ];
 const CAP = 384;
+/** The knockout puff: bursts up the body, each [height m, direction]. */
+const PUFF = [[0.3, new THREE.Vector3(0, 1, 0)], [0.9, new THREE.Vector3(1, 0.4, 0).normalize()], [0.9, new THREE.Vector3(-1, 0.4, 0).normalize()], [1.5, new THREE.Vector3(0, 1, 0)]];
 
 export class FightFx {
   constructor(scene) {
@@ -92,6 +94,11 @@ export class FightFx {
         this.parts.push({ p: point.clone().addScaledVector(normal, 0.05), v: d, g: K.g, drag: K.drag, t: 0, life: K.life * (0.7 + Math.random() * 0.6), color: K.colors[i % K.colors.length], flutter: k === 0 || k === 2 ? Math.random() * 6 : 0 });
       }
     }
+  }
+
+  /** A seasonal puff up a body standing at `at`, where a knocked-out fighter leaves for their respawn point, so the jump never reads as a disconnect. */
+  puff(at, weights) {
+    for (const [y, n] of PUFF) this.burst(new THREE.Vector3(at.x, at.y + y, at.z), n, weights);
   }
 
   update(dt) {
