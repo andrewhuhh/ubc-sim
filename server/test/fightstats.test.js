@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, regionName } from '../../src/net/protocol.js';
@@ -31,6 +31,14 @@ async function player(room, name) {
 }
 
 describe('ball fight stats', () => {
+  /** The clock sits mid-hour, so a run near the top of the hour never sees the hour turn under it. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Math.floor(Date.now() / HOUR) * HOUR + HOUR / 2 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('counts joins, throws, hits and knockouts per zone and account, and writes them to D1 in one batch when the hour turns', async () => {
     const room = 'fightstats';
     const a = await player(room, 'Ann'), b = await player(room, 'Bo');
@@ -42,6 +50,10 @@ describe('ball fight stats', () => {
       ca.view.add(cb.tid);
       r.fights.message(ca, 'bf', { on: 1 }, t0);
       r.fights.message(cb, 'bf', { on: 1 }, t0);
+      const z = ZONES.indexOf(zone);
+      r.fights.rounds.get(z).ends = t0;
+      r.fights.sync(z, t0);
+      cb.bf.shield = 0;
       r.fights.message(cb, 'shot', { id: 'sw', swing: 1 }, t0);
       for (let i = 0; i < FIGHT.pips; i++) {
         r.fights.message(ca, 'shot', { id: 's' + i, o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + i * 200);

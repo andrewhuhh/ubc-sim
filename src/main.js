@@ -1607,6 +1607,7 @@ function placeTarget() {
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
+  if (fight.call) return fight.call;
   const under = spotTarget();
   return fight.prompt ? { ...under, prompt: [fight.prompt, under?.prompt].filter(Boolean).join(' · ') } : under;
 }

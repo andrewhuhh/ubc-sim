@@ -4,7 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { Round } from '../fightround.js';
 import { SESSION_COOKIE, RT, regionName } from '../../src/net/protocol.js';
-import { ZONES, FIGHT, ROUND } from '../../src/activities/ballfight/fightdata.js';
+import { ZONES, FIGHT, ROUND, startSpot } from '../../src/activities/ballfight/fightdata.js';
 
 const S = 1000;
 const T0 = 1_000_000;
@@ -181,5 +181,91 @@ describe('ball fight rounds in the region', () => {
     expect(await until(() => news(c).find((it) => it.k === 'fightround'))).toMatchObject({ k: 'fightround', z: 0, kos: 1, n: 3 });
     expect(news(c).some((it) => it.k === 'ko')).toBe(false);
     for (const p of [a, b, c]) p.ws.close();
+  });
+  it('holds every fighter on their own start spot through the countdown, ignoring throws, hits and positions off it until the go', async () => {
+    const room = 'fightspots';
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 3));
+    const t0 = Date.now();
+    await runInDurableObject(region(room), (r) => {
+      const all = [...r.conns.values()];
+      for (const o of all) o.pos = { x: zone.x, y: 80, z: zone.z };
+      all[0].view.add(all[1].tid);
+      r.fights.message(all[0], 'bf', { on: 1 }, t0);
+      r.fights.message(all[1], 'bf', { on: 1 }, t0);
+    });
+    const spot = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'bfpos').map((m) => m[1][2]);
+    await until(() => spot(a).length && spot(b).length);
+    await runInDurableObject(region(room), (r) => r.fights.message([...r.conns.values()][2], 'bf', { on: 1 }, t0 + S));
+    await until(() => spot(c).length);
+    expect([a, b, c].map((p) => spot(p)[0].at)).toEqual([0, 1, 2].map((i) => startSpot(zone, i)));
+    expect(spot(a)[0]).toMatchObject({ zone: 0, v: 1 });
+    await runInDurableObject(region(room), (r) => {
+      const [ca, cb] = [...r.conns.values()];
+      expect(r.fights.rounds.get(0).ph).toBe('count');
+      const [x, , z] = startSpot(zone, 1);
+      expect(cb.travel).toMatchObject({ x, z });
+      expect(r.fights.pinned(cb, x + 1, z)).toBe(false);
+      expect(r.fights.pinned(cb, x + ROUND.spot + 1, z)).toBe(true);
+      r.fights.message(ca, 'shot', { id: 'early', o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + 2 * S);
+      expect(ca.bf.shots.has('early')).toBe(false);
+      ca.bf.shots.set('forged', { swing: false, at: t0 + 2 * S, pos: { ...ca.pos }, hit: new Set() });
+      r.fights.message(ca, 'hit', { target: cb.id, shot: 'forged', point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + 2 * S + 1);
+      expect(cb.bf.hp).toBe(null);
+      const live = t0 + ROUND.count * S;
+      r.fights.sync(0, live);
+      expect(r.fights.rounds.get(0).ph).toBe('live');
+      expect(cb.bf.spot).toBe(null);
+      expect(r.fights.pinned(cb, x + ROUND.spot + 1, z)).toBe(false);
+      r.fights.message(ca, 'shot', { id: 'go', o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, live + S);
+      expect(ca.bf.shots.has('go')).toBe(true);
+    });
+    for (const p of [a, b, c]) p.ws.close();
+  });
+
+  it('brings a knocked-out fighter back FIGHT.respawn s later on the region\'s clock, then holds their throws and hits on them for FIGHT.shield s', async () => {
+    const room = 'fightrespawn';
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    const t0 = Date.now() - 20 * S;
+    const down = t0 + ROUND.count * S + 2 * 300;
+    await runInDurableObject(region(room), (r) => {
+      const [ca, cb] = [...r.conns.values()];
+      for (const o of [ca, cb]) o.pos = { x: zone.x, y: 80, z: zone.z };
+      ca.view.add(cb.tid);
+      cb.seenBy.add(ca.tid);
+      for (const o of [ca, cb]) r.fights.message(o, 'bf', { on: 1 }, t0);
+      const live = t0 + ROUND.count * S;
+      r.fights.sync(0, live);
+      cb.bf.shield = 0;
+      for (let i = 0; i < FIGHT.pips; i++) {
+        r.fights.message(ca, 'shot', { id: 's' + i, o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, live + i * 300);
+        r.fights.message(ca, 'hit', { target: cb.id, shot: 's' + i, point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, live + i * 300 + 1);
+      }
+      expect(cb.bf.down).toBe(down + 1);
+      r.fights.message(cb, 'spawn', {}, down + FIGHT.respawn * S - 100);
+      expect(cb.bf.down).toBe(down + 1);
+    });
+    const spawned = (p) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === 'spawn').map((m) => m[1][2]);
+    expect(await until(() => spawned(a)[0])).toMatchObject({ from: 'id-Bo', ms: FIGHT.shield * S, v: 1 });
+    await runInDurableObject(region(room), (r) => {
+      const [ca, cb] = [...r.conns.values()];
+      const f = cb.bf, back = f.hold - FIGHT.shield * S;
+      expect(f.down).toBe(0);
+      expect(f.shield).toBe(f.hold);
+      expect(back - (down + 1)).toBeGreaterThanOrEqual(FIGHT.respawn * S);
+      r.fights.message(cb, 'shot', { id: 'held', o: [zone.x, 81, zone.z], dir: [-1, 0, 0] }, f.hold - 1);
+      expect(f.shots.has('held')).toBe(false);
+      r.fights.message(ca, 'shot', { id: 'shielded', o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, f.hold - 2);
+      r.fights.message(ca, 'hit', { target: cb.id, shot: 'shielded', point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, f.hold - 1);
+      expect(f.hp).toBe(null);
+      const after = f.hold + 1;
+      r.fights.message(cb, 'shot', { id: 'free', o: [zone.x, 81, zone.z], dir: [-1, 0, 0] }, after);
+      expect(f.shots.has('free')).toBe(true);
+      r.fights.message(ca, 'shot', { id: 'lands', o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, after + 300);
+      r.fights.message(ca, 'hit', { target: cb.id, shot: 'lands', point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, after + 301);
+      expect(f.hp.left).toBe(FIGHT.pips - 1);
+    });
+    for (const p of [a, b]) p.ws.close();
   });
 });

@@ -514,6 +514,7 @@ export class Region extends DurableObject {
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
     if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
     c.pending.push(new Uint8Array(data, 1, size));
