@@ -1,7 +1,10 @@
 // The first-load shell, the page's entry module. It asks a new player for a name with nothing but the DOM (no WebGL
 // context, no world, no shaders), then loads the game (main.js) behind the loader in index.html. The game's buttons,
 // phone and HUD stay inert until the world is warm and frames run steady (settle). Imports stay light: whatever this
-// module pulls in loads before the name step can take a key.
+// module pulls in loads before the name step can take a key. Before the name step an in-app browser gets its way out
+// (ui/loadgate.js), and a previous load killed mid-boot (core/bootcrumb.js) is reported, and on touch the retry boots
+// on the memory floor (store key 'lean') under a low-memory note. Leaving early and failing to load are reported to
+// the funnel (net/loadfail.js).
 import { store } from '../core/store.js';
 import { placeholderName } from '../net/protocol.js';
 import { connect, rename, account } from '../net/account.js';
@@ -9,20 +12,27 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
+import { crumbStart, crumbStep, crumbDone, crumbAt, lastCrash } from '../core/bootcrumb.js';
+import { appOf } from '../net/arrival.js';
+import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
+import { inAppGate, lowMemory } from './loadgate.js';
 import { stageEnd } from '../core/bootclock.js';
-import { startLoader, firstEstimate, deviceNow } from './loader.js';
+import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
 import { trackBoot, bootNamed } from '../net/bootbeacon.js';
-
-stageEnd('shell');
-startLoader();
-trackBoot({ estimate: firstEstimate, deviceNow });
 
 const root = document.documentElement;
 const form = document.getElementById('shell');
 const input = form.querySelector('input'), go = form.querySelector('button'), hint = form.querySelector('.bd-hint');
 const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
 const session = connect();
-let picked = null, locked = true;
+/** Whether the boot has a memory floor (store key 'lean') to retry on; without one a crash waits for Keep trying. */
+const LEAN = false;
+const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let picked = null, locked = true, noGL = false;
+crumbStart(store.get('lean', false));
+stageEnd('shell');
+startLoader();
+trackBoot({ estimate: firstEstimate, deviceNow });
 
 /** The name the shell settled on (typed, or the account's), or null when the saved look already had one. */
 export const shellName = () => picked;
@@ -42,6 +52,7 @@ export async function settle(work) {
   await work;
   const r = await steady();
   locked = false;
+  crumbDone();
   for (const el of document.querySelectorAll(GATED.join(','))) el.inert = false;
   document.body.classList.remove('booting');
   return r;
@@ -52,7 +63,45 @@ const say = (text) => {
   form.classList.toggle('bad', !!text);
 };
 
-function nameStep() {
+/** The page's state while the shell holds it, sent as the quit point if the player leaves there. */
+const leaving = () => {
+  const at = root.dataset.boot;
+  if ((at === 'inapp' || at === 'name') && account.created) reportQuit(at);
+};
+addEventListener('pagehide', leaving);
+document.addEventListener('visibilitychange', () => document.hidden && leaving());
+document.getElementById('scene').addEventListener('webglcontextlost', () => locked && reportFail('gl-lost', crumbAt()));
+
+/** In an in-app browser, the way out first; Play here holds for the rest of this tab. */
+function appStep() {
+  let here = false;
+  try { here = !!sessionStorage.getItem('ubcsim.here'); } catch {}
+  if (!appOf(navigator.userAgent) || here) return Promise.resolve();
+  root.dataset.boot = 'inapp';
+  return inAppGate(IOS).then(() => {
+    try { sessionStorage.setItem('ubcsim.here', '1'); } catch {}
+  });
+}
+
+/** A previous load killed mid-boot: report it, and on touch retry on the memory floor (or wait for Keep trying). Resolves to its name, if it had one. */
+async function crashStep() {
+  const crash = await lastCrash();
+  if (!crash) return null;
+  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.step));
+  if (TOUCH) {
+    const hold = crash.lean || !LEAN;
+    if (LEAN) {
+      store.set('lean', true);
+      crumbStep('shell', { lean: true });
+    }
+    if (hold) root.dataset.boot = 'hold';
+    await lowMemory(hold);
+  }
+  return crash.name;
+}
+
+function nameStep(carried) {
+  if (carried && !placeholderName(carried)) return Promise.resolve(carried);
   if (!placeholderName(store.get('look', null)?.name)) return Promise.resolve(null);
   root.dataset.boot = 'name';
   bootNamed();
@@ -84,9 +133,10 @@ function nameStep() {
 
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
-nameStep().then((name) => {
+appStep().then(crashStep).then(nameStep).then((name) => {
   stageEnd('name');
   picked = name;
+  if (name) crumbStep('name', { name });
   input.disabled = go.disabled = true;
   input.blur();
   root.dataset.boot = 'load';
@@ -95,9 +145,19 @@ nameStep().then((name) => {
   if (account.banned) return new Promise(() => {});
   const g = graphicsSave();
   const probe = probeGpu(document.getElementById('scene'), TOUCH);
+  noGL = !probe;
   if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probe?.tier);
+  crumbStep('import');
   return import('../main.js');
 }).catch((err) => {
   console.error(err);
+  const kind = noGL || /webgl/i.test(String(err?.message)) ? 'nogl' : 'error';
+  reportFail(kind, kind === 'nogl' ? crumbAt() : errorLine(err));
+  stopLoader();
+  if (kind === 'nogl') {
+    const stage = document.querySelector('#backdrop .bd-stage');
+    if (stage) stage.textContent = 'WebGL 2 is off in this browser';
+    return;
+  }
   window.bootRetry?.();
 });
