@@ -17,12 +17,12 @@ import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postBoot, adminBoot } from './boot.js';
 import { postRtc, adminRtc } from './rtcstats.js';
-import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminBans, adminBan, adminKick, adminPlayers, adminReports } from './bans.js';
 import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
-import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
+import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, staffRoles } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
@@ -149,6 +149,9 @@ const ROUTES = {
   'POST /api/admin/queue': adminQueueAct,
   'GET /api/admin/audit': adminAudit,
   'POST /api/admin/role': adminRole,
+  'POST /api/admin/kick': adminKick,
+  'GET /api/admin/find': adminFind,
+  'POST /api/admin/locate': adminLocate,
   'POST /api/feedback': postFeedback,
   'GET /api/admin/feedback': adminFeedback,
   'POST /api/admin/feedback': adminMarkMany,

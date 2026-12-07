@@ -1,11 +1,13 @@
 // Moderation buttons for staff (account.role, STAFF in net/protocol.js; the server checks again on every call), in
 // place of Mute, Report and Block on a player's profile and in the chat-name menu, for players ranked below you. Each
-// role sees only what it may do: Mute and Timeout open the lengths it is allowed (BAN.mutes, BAN.timeouts), Ban takes a
+// role sees only what it may do: Track (mods and admins; net/locate.js, drawn like a tracked friend) and Kick (closes
+// their sockets, no ban), Mute and Timeout open the lengths it is allowed (BAN.mutes, BAN.timeouts), Ban takes a
 // second tap, and on the profile an admin's Role opens Player, Helper and Mod.
 import { BAN, STAFF, staffCan, staffRank } from '../../net/protocol.js';
 import { account, call } from '../../net/account.js';
+import { staffTrack } from '../../net/locate.js';
 
-const ERRORS = { self: "That's you.", staff: "Staff can't be moderated.", not_found: 'Player not found.', forbidden: 'Not allowed.', cap: 'Hourly action limit reached.' };
+const ERRORS = { self: "That's you.", staff: "Staff can't be moderated.", not_found: 'Player not found.', forbidden: 'Not allowed.', cap: 'Hourly action limit reached.', offline: 'Not online.', cooldown: 'Kicked recently.' };
 const H = 3600000, D = 24 * H;
 export const span = (ms) => (ms == null ? 'permanent' : ms % D === 0 && ms > D ? ms / D + 'd' : ms % H === 0 ? ms / H + 'h' : ms / 60000 + 'm');
 const LENGTHS = { smute: ['mute', BAN.mutes], timeout: ['timeout', BAN.timeouts] };
@@ -32,7 +34,10 @@ export function modActs({ toast }) {
         const now = roleOf(code) ?? '';
         return ['', ...STAFF.roles.filter((r) => staffRank(r) < staffRank(role))].map((r) => btn('setrole', code, ROLE_NAMES[r], r === now ? ' on' : ' ghost', ' data-role="' + r + '"')).join('') + btn('modback', code, 'Cancel', ' ghost');
       }
-      return (lengths('smute').length ? btn('smute', code, 'Mute', ' ghost') : '') + (lengths('timeout').length ? btn('timeout', code, 'Timeout', ' ghost') : '') +
+      const tracking = staffTrack.tracking(code);
+      return (staffCan(role, 'locate') ? btn('locate', code, tracking ? 'Tracking' : 'Track', tracking ? ' on' : ' ghost') : '') +
+        (staffCan(role, 'kick') ? btn('kick', code, 'Kick', ' ghost') : '') +
+        (lengths('smute').length ? btn('smute', code, 'Mute', ' ghost') : '') + (lengths('timeout').length ? btn('timeout', code, 'Timeout', ' ghost') : '') +
         (staffCan(role, 'ban') ? btn('ban', code, on === 'ban' ? 'Confirm' : 'Ban', on === 'ban' ? ' danger' : ' ghost') : '') +
         (roles && staffCan(role, 'roles') ? btn('role', code, 'Role', ' ghost') : '');
     },
@@ -56,6 +61,22 @@ export function modActs({ toast }) {
         }
         toast(r?.ok ? (name || 'Player') + ' is now ' + ROLE_NAMES[role ?? ''] : ERRORS[r?.data?.error] || "Couldn't do that.", 2000);
         return 'redraw';
+      }
+      if (act === 'locate') {
+        open = null;
+        if (staffTrack.tracking(code)) {
+          staffTrack.stop();
+          return 'redraw';
+        }
+        const r = await staffTrack.start(code, name);
+        if (r.error !== 'stale') toast(r.ok ? 'Tracking ' + (name || 'player') + (r.room && r.room !== 'world' ? ' · ' + r.room : '') : ERRORS[r.error] || "Couldn't do that.", 2000);
+        return 'redraw';
+      }
+      if (act === 'kick') {
+        open = null;
+        const r = await call('POST', '/admin/kick', { code }).catch(() => null);
+        toast(r?.ok ? 'Kicked ' + (name || 'player') : ERRORS[r?.data?.error] || "Couldn't do that.", 2000);
+        return 'done';
       }
       if (!LENGTHS[act] && act !== 'ban') return null;
       if (act === 'ban' ? open?.code !== code || open.act !== 'ban' : !ms) {
