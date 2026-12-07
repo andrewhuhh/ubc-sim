@@ -8,7 +8,7 @@ import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from '.
 import { announce, catchEvent, fabledEvent, forageEvent, whereIs } from './news.js';
 import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
-import { countCatches } from './stats.js';
+import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
 
 const TRIES = 4;
@@ -98,6 +98,7 @@ export async function econ(request, env, now = Date.now()) {
       return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
     const results = [], odd = [], news = [], landed = [];
+    let rides = 0;
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
       if (sent.n <= seen) {
@@ -127,6 +128,7 @@ export async function econ(request, env, now = Date.now()) {
       const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
       if (found) news.push(found);
       if (r.ok && a.t === 'land' && r.line) landed.push(r.line);
+      if (r.ok && a.t === 'fare') rides++;
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
@@ -146,6 +148,7 @@ export async function econ(request, env, now = Date.now()) {
     if (news.length) await announce(env, body.room, news);
     if (landed.length) await recordFish(env, accountId, landed, now).catch((e) => console.error('fish_records', e));
     if (landed.length) await countCatches(env, accountId, landed);
+    if (rides) await bump(env, accountId, { bus: rides });
     if (landed.length) await eventsCatch(env, accountId, landed, body.room, now);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }

@@ -27,6 +27,7 @@ import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from 
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
+import { getTranscript } from './transcript.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -161,6 +162,7 @@ const ROUTES = {
   'POST /api/funnel/who': postWho,
   'GET /api/admin/digest': adminDigest,
   'GET /api/newsletter': getNewsletter,
+  'GET /api/transcript': getTranscript,
   'GET /api/newsletter/live': getLive,
   'GET /api/newsletter/me': newsletterMe,
   'POST /api/newsletter/me': newsletterMe,
