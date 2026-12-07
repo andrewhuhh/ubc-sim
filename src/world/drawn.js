@@ -121,6 +121,7 @@ export function* drawnColliders(roots, physics) {
     if (held(f, physics)) continue;
     if (f.kind === 1 ? top(f) : wall(f)) added++;
   }
+  buf = null;
   return added;
 }
 

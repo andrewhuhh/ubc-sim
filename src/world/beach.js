@@ -7,6 +7,7 @@ import { colliders, ARCH } from './colliders.js';
 import { soft } from './drawn.js';
 import { isClear } from './clear.js';
 import { rng } from '../buildings/buildkit.js';
+import { BOOT } from '../core/quality.js';
 
 // Shaped after photographs of Wreck Beach: massive bleached driftwood lining the upper beach under the bluff, rocks and
 // stumps along the foreshore, and wide wet flats at low tide.
@@ -35,7 +36,7 @@ export const vnoise = (x, z) => {
 };
 
 export function rock(seed) {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+  const g = new THREE.IcosahedronGeometry(1, BOOT.lean ? 0 : 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.78 + 0.4 * hash(x * 3.1 + seed, z * 2.7 + y * 5.3 + seed);
     p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k);
@@ -95,10 +96,26 @@ export const PROTO = {
 
 export class Acc {
   constructor() {
-    this.pos = [];
-    this.nor = [];
-    this.col = [];
-    this.sway = [];
+    this.n = 0;
+    this.s = 0;
+    this.pos = new Float32Array(0);
+    this.nor = new Float32Array(0);
+    this.col = new Float32Array(0);
+    this.sway = new Float32Array(0);
+  }
+
+  // Grows the vertex arrays (Float32, doubling) to hold k more vertices; the sway array only once something sways.
+  room(k, sway) {
+    const grow = (a, need) => {
+      if (need <= a.length) return a;
+      const b = new Float32Array(Math.max(need, a.length * 2, 3072));
+      b.set(a);
+      return b;
+    };
+    this.pos = grow(this.pos, this.n + k * 3);
+    this.nor = grow(this.nor, this.n + k * 3);
+    this.col = grow(this.col, this.n + k * 3);
+    if (sway) this.sway = grow(this.sway, this.s + k * 4);
   }
 
   // Adds geo moved by m; with sway, the vertices bend toward the wind by their height over the clump, up to amp metres.
@@ -106,28 +123,43 @@ export class Acc {
     const p = geo.attributes.position, n = geo.attributes.normal, v = new THREE.Vector3(), nv = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
     let top = 0;
     if (sway) for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
+    this.room(p.count, sway);
+    const { pos, nor, col } = this;
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
       const flex = sway ? Math.pow(Math.max(0, v.y) / (top || 1), 1.5) : 0;
       v.applyMatrix4(m);
       nv.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
-      this.pos.push(v.x, v.y, v.z);
-      this.nor.push(nv.x, nv.y, nv.z);
+      const o = this.n;
+      pos[o] = v.x;
+      pos[o + 1] = v.y;
+      pos[o + 2] = v.z;
+      nor[o] = nv.x;
+      nor[o + 1] = nv.y;
+      nor[o + 2] = nv.z;
       const k = 1 + jitter * (hash(v.x * 7.3, v.z * 5.1 + v.y * 3.7) - 0.5);
       const tip = sway?.tip && flex > 0.5 ? (flex - 0.5) * 1.2 : 0;
-      this.col.push((color.r + (STRAW.r - color.r) * tip) * k, (color.g + (STRAW.g - color.g) * tip) * k, (color.b + (STRAW.b - color.b) * tip) * k);
-      if (sway) this.sway.push(sway.x, sway.amp, sway.z, flex);
+      col[o] = (color.r + (STRAW.r - color.r) * tip) * k;
+      col[o + 1] = (color.g + (STRAW.g - color.g) * tip) * k;
+      col[o + 2] = (color.b + (STRAW.b - color.b) * tip) * k;
+      this.n += 3;
+      if (sway) {
+        this.sway.set([sway.x, sway.amp, sway.z, flex], this.s);
+        this.s += 4;
+      }
     }
   }
 
+  // The merged mesh, or null when nothing was added; empties the accumulator.
   mesh(mat, sway) {
-    if (!this.pos.length) return null;
+    if (!this.n) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (sway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 4));
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.n), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, this.n), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, this.n), 3));
+    if (sway) g.setAttribute('aSway', new THREE.BufferAttribute(this.sway.slice(0, this.s), 4));
     g.computeBoundingSphere();
+    Object.assign(this, new Acc());
     return new THREE.Mesh(g, mat);
   }
 }

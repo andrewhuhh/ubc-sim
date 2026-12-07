@@ -5,6 +5,7 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { PAINT, readable } from '../render/paint.js';
 import { WATER as WATER_U, W_DECL } from '../render/water.js';
 import { gameNow } from '../net/clock.js';
+import { artCanvas, uploadOnce } from '../render/canvasart.js';
 
 const R = 8.9, POOL = 7.98, SEAT = 0.46, WATER = 0.5, FLOOR = 0.22;
 const DISC = { r: 5.9, phi: (150 * Math.PI) / 180, size: 1.35 };
@@ -188,11 +189,9 @@ function T(x, y, z, ry = 0, rx = 0) {
 const polar = (r, phi, y = 0) => T(Math.cos(phi) * r, y, Math.sin(phi) * r, -phi);
 
 function canvas(w, h, draw) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const { cv, g } = artCanvas(w, h);
+  draw(g, w, h);
+  const t = uploadOnce(new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

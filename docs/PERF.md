@@ -176,6 +176,47 @@ After the four vantages GPU buffers are 166 MB against 196 MB before: tiles behi
 
 Not measured here: real-GPU frame times, interactive time on a real GPU, and hitches while crossing tile edges fast (driving, the drone). The streamed ground and paint land in a few frames from Cache Storage and drape at most 3 ms a frame on a first visit; `core/diag.js`'s hitch log and the long-frame reports (`tools/perf-report.mjs --by lap`) will show it in play.
 
+## Phone-tier memory (2026-12-07)
+
+The iOS funnel showed WebContent kills mid-load, so this measured Low on a phone build: headless Chromium 159 on SwiftShader with Playwright's iPhone 15 Pro emulation (393×659 at DPR 3, touch, iPhone user agent), `?perf=boot&quality=low`, against `PIN_RELEASE=1 wrangler dev` on the 4 vCPU cloud VM, cold profile. Before is main at 8be0948; lean is `?lean=1` (below). Heap is `performance.memory` at the end of warm-up (no forced GC), with the forced-GC split from `Runtime.getHeapUsage`: Chromium's figure counts ArrayBuffer backing stores, so it includes geometry and data arrays. GPU is the bootperf tally. RSS is the page (renderer) process, sampled every 250 ms; about 400 MB of it is Chromium and the shell before the game starts.
+
+| Low, iPhone emulation | Before | After | Lean |
+|---|---:|---:|---:|
+| JS heap at interactive | 666–696 MB | 459–474 MB | 431 MB |
+| after a forced GC: objects + array buffers | 416 + 343 MB | 238 + 238 MB | 238 + 216 MB |
+| GPU buffers / textures / targets | 135 / 385 / 8 MB | 135 / 238 / 8 MB | 116 / 213 / 8 MB |
+| **Heap + GPU** | **1,194 MB** | **840 MB** | **767 MB** |
+| Live canvases after a forced GC | 239 MB | 83 MB | 80 MB |
+| Page-process RSS, peak | 1,374–1,405 MB | 1,236–1,258 MB | 1,195 MB |
+| Page-process RSS, at interactive | 1,300 MB | 1,017 MB | 990 MB |
+
+Heap (MB, at the end of each step) / GPU (MB) / peak page RSS within the step (MB, blank where no sample fell in it):
+
+| Step | Before | After | Lean |
+|---|---|---|---|
+| buildings | 172 / 25 / 694 | 171 / 25 / 658 | 195 / 25 / 701 |
+| landmarks | 340 / 25 / 776 | 253 / 25 / 725 | 204 / 25 / 712 |
+| trees | 414 / 35 / 928 | 300 / 35 / 793 | 277 / 35 / 765 |
+| lamps | 413 / 35 / 999 | 396 / 35 / 873 | 373 / 35 / 839 |
+| props | 499 / 35 / 1,058 | 404 / 35 / 925 | 340 / 35 / 988 |
+| drawn colliders | 540 / 35 / 1,113 | 471 / 35 / 1,008 | 412 / 35 / 977 |
+| sky/shore | 609 / 35 / 1,114 | 500 / 35 / 1,030 | 436 / 35 / 999 |
+| systems | 674 / 41 / 1,249 | 547 / 41 / 1,128 | 490 / 41 / 1,077 |
+| shaders (warm-up) | 666 / 528 / 1,374 | 459 / 381 / 1,236 | 431 / 336 / 1,195 |
+
+Nearly all GPU memory is uploaded during warm-up (35 MB is resident before it), so the peak is the warm-up step, as the world's arrays and the build's garbage meet the uploads; heap at the end of `systems` plus the final GPU is the pessimistic peak: 1,202 MB before, 928 MB after, 826 MB lean.
+
+What held the memory, and the cuts:
+
+- **Build arrays kept alive by closures** (every tier, no visual change). After a forced GC, 160 MB of plain JS number arrays from the merged-mesh accumulator in `world/beach.js` (south shore, beaches, north shore, Nitobe, the Asian garden) were still referenced; also the far-building accumulators in `buildings.js` (15 MB), the lamp-pool bake's four 12.7 MB fields (`world/lamps.js`), the drawn-collider generator's 30 MB triangle buffer (`world/drawn.js`) and the interior clip's work arrays (`interiors/clip.js`, 20 MB). Each is released once its mesh is built. The accumulator now grows Float32 arrays instead of JS arrays, which halves its transient peak.
+- **Canvases and data arrays kept after upload** (every tier, no visual change). A CanvasTexture holds its canvas and a DataTexture its array for the life of the page. `uploadOnce` (`render/canvasart.js`) frees them once the texture is on the GPU, for textures that are never redrawn: the pylon, banner and storefront sign atlases, landmark and fountain canvases, the yard and farm atlases, the leaf litter, the lamp-pool field and the far-facade arrays. A lost context reloads the page, so nothing needs them again.
+- **Canvas art resolution on Low** (`art` 0.5). The nine wayfinding-pylon atlases (2048 × 830–1408 each, 100 MB of GPU plus 67 MB of canvas), the storefront sign atlas (2048 × 2880), the stall papers and the landmark and fountain canvases are drawn at half resolution through `artCanvas`. At Low's 1× render scale a phone draws a fascia or pylon face at a few hundred pixels at most, so text stays legible; up close it is visibly softer (`node tools/capture.mjs "model=prop:signs&quality=medium" "model=prop:signs&quality=low"`).
+- **Lean** (`?lean=1`, or the `lean` store key the shell sets after a crash during load). Low plus `art` 0.35, icosahedron detail 0 instead of 1 for garden and shore rocks and shrub mounds (−19 MB of geometry on both CPU and GPU; flatter, more faceted, `model=prop:rocks&lean=1`), grass at twice the spacing, 10 townsfolk and 6 visitors, 30% traffic and shorter draw distances (trees 70 m, landmarks and far buildings 450 m). It keeps Low's `terrainError` and `decor`, so the baked chunks still apply.
+
+Not cut: CPU-side geometry (135 MB, the same as GPU buffers). Posters raycast every visible mesh, contact AO and the collider builders read positions, so freeing the arrays after upload needs an owner per mesh first. Render scale was already 1× on Low at any DPR (393×659 here).
+
+Not measured: iOS itself. WebKit has no `performance.memory`, Safari's WebGL lives in its GPU process with its own limit, and JavaScriptCore's GC timing differs from V8's, so the iOS footprint is inferred from these Chromium numbers, not observed.
+
 ## Phones
 
 Not measured. The cloud phone-build runs above give the phone tier's memory, triangle and draw counts, but not its build or frame times.

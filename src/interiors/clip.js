@@ -239,13 +239,17 @@ export class Clip {
         }
       }
     }
-    if (!cut) return geo;
+    if (!cut) {
+      pos = nor = col = null;
+      return geo;
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, o), 3));
     yield;
     g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, o), 3));
     yield;
     g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, o), 3));
+    pos = nor = col = null;
     geo.dispose();
     return g;
   }

@@ -26,7 +26,7 @@ const input = form.querySelector('input'), go = form.querySelector('button'), hi
 const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
 const session = connect();
 /** Whether the boot has a memory floor (store key 'lean') to retry on; without one a crash waits for Keep trying. */
-const LEAN = false;
+const LEAN = true;
 const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let picked = null, locked = true, noGL = false;
 crumbStart(store.get('lean', false));

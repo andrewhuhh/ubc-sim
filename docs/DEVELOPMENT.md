@@ -111,6 +111,8 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
+| `model=prop:signs[&quality=<tier>\|&lean=1]` | Storefront fascia signs from the real sign atlas at the tier's `art` scale |
+| `model=prop:rocks[&lean=1]` | Garden and shore rock and shrub prototypes merged as their builders merge them; `lean=1` shows the lean floor's lower-poly ones |
 | `interior=<place>@plan:<level>\|iso:<level>\|eye:<s>,<t>,<level>,<yaw>[,<pitch>]` | A place layout (`PLACES` in `tools/capture.js`: `bookstore`, `ikb`, `life`, `nest`, `rosegarden`) built against a stand-in entry copied from campus data, with its indoor shops: a plan cut under the next floor with room labels, the same cut at an angle, or a camera 1.6 m over a floor. `&venues=1` binds the venues (`activities/venues/`) to the layout's `venue` spots as an open interior does and runs them for ten seconds, so their cast stands on its marks |
 | `fp=<shot>[@dressed]` | Your own avatar in an empty scene through the first-person `CameraRig` eye, hide mask and near plane: `ahead`, `down`, `sprint`, `sprintdown`, `ride`, `rideside`, `sit`, `swim`, `shadow` (`@dressed`: high collar, scarf, wide hat, backpack); `backflip`, `tumble`, `roll`, `jump` step a scripted move through the whole `CameraRig.update` and draw a strip of frames, and the run logs the camera's angular velocity and eye speed (max, p95) |
 

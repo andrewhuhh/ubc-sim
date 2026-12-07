@@ -10,6 +10,7 @@ import { classify, TEMPLATES } from './storetypes.js';
 import { INDOOR_SHOPS, DEEP, BUILDINGS, SHOPS } from './indoordata.js';
 import { typeOf } from '../interiors/templates.js';
 import { shopUnits } from '../interiors/shopunits.js';
+import { artCanvas, uploadOnce } from '../render/canvasart.js';
 
 export const SHOP_COLORS = {
   cafe: '#7a4a2a', food: '#b83a2e', grocery: '#2f7a36', bar: '#55307a', bank: '#1f4e8c',
@@ -221,7 +222,7 @@ export function frontLook(f) {
   return { fascia: '#' + base.getHexString(), ink: '#fff8ea', accent: '#f4efe4', awning: '#' + base.getHexString(), font: ['serif', 'round', 'sans', 'slab'][Math.floor(r * 4)], caps: false, t };
 }
 
-function signAtlas(fronts) {
+export function signAtlas(fronts) {
   const cells = new Map();
   for (const f of fronts) {
     const L = f.look, key = [f.shop.n, L.fascia, L.ink, L.font, L.caps].join('|');
@@ -229,10 +230,7 @@ function signAtlas(fronts) {
     f.cell = cells.get(key);
   }
   const rows = Math.max(1, Math.ceil(cells.size / COLS));
-  const cv = document.createElement('canvas');
-  cv.width = CELL_W * COLS;
-  cv.height = CELL_H * rows;
-  const g = cv.getContext('2d'), drawn = new Set();
+  const { cv, g } = artCanvas(CELL_W * COLS, CELL_H * rows), drawn = new Set();
   for (const f of fronts) {
     if (drawn.has(f.cell)) continue;
     drawn.add(f.cell);
@@ -248,7 +246,7 @@ function signAtlas(fronts) {
     g.textBaseline = 'middle';
     g.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 3);
   }
-  const t = new THREE.CanvasTexture(cv);
+  const t = uploadOnce(new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return { tex: t, rows };

@@ -8,6 +8,7 @@ import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
 import { bakedTrees } from './chunks.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
+import { uploadOnce } from '../render/canvasart.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -784,7 +785,7 @@ export function addTrees(group, trees, renderer) {
     tex.flipY = false;
     tex.generateMipmaps = false;
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
-    setLitter(tex, new THREE.Vector4(x0, z0, 1 / (cv.width / LITTER), 1 / (cv.height / LITTER)));
+    setLitter(uploadOnce(tex), new THREE.Vector4(x0, z0, 1 / (cv.width / LITTER), 1 / (cv.height / LITTER)));
   }
 
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);

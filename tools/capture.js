@@ -682,6 +682,29 @@ const PROPS = {
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
   },
+  /** Storefront fascia signs from the real sign atlas (buildings/storefronts.js), at the tier's `art` scale: add &quality=low or &lean=1. */
+  async signs() {
+    const { signAtlas } = await import('../src/buildings/storefronts.js'), group = new THREE.Group();
+    const looks = [['Blue Chip Cookies', '#2f5d50', 'serif'], ['The Delly', '#7a2e2e', 'round'], ['Grand Noodle Emporium', '#1f3b63', 'sans'], ['Bean Around the World', '#5b4a2f', 'slab']];
+    const fronts = looks.map(([n, fascia, font]) => ({ shop: { n }, look: { fascia, ink: '#fff8ea', font, caps: false } }));
+    const { tex, rows } = signAtlas(fronts), COLS = 4, mat = new THREE.MeshBasicMaterial({ map: tex });
+    fronts.forEach((f, i) => {
+      const g = new THREE.PlaneGeometry(4.2, 0.79), uv = g.attributes.uv;
+      const u0 = (f.cell % COLS) / COLS, v1 = 1 - Math.floor(f.cell / COLS) / rows;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / COLS, v1 - (1 - uv.getY(k)) / rows);
+      group.add(new THREE.Mesh(g, mat).translateY(-i * 0.95));
+    });
+    return { object: group, view: { yaw: 0, elev: 0, pad: 1.05 } };
+  },
+  /** Garden and shore rock and shrub prototypes (world/beach.js rock, landmarks/gardenkit.js P.ball) merged as their builders merge them; &lean=1 shows the lean floor's lower-poly ones. */
+  async rocks() {
+    const [{ Acc, STONE }, { P, at }] = await Promise.all([import('../src/world/beach.js'), import('../src/landmarks/gardenkit.js')]), still = new Acc();
+    const green = new THREE.Color('#3f6b35');
+    P.rocks.forEach((g, i) => still.add(g, at(i * 1.6 - 2.4, 0, 0, i, 0.7, 0.5, 0.6), STONE[i % STONE.length], 0.16));
+    for (let i = 0; i < 3; i++) still.add(P.ball, at(i * 1.8 - 1.8, 0.2, 1.8, i, 0.8, 0.5, 0.75), green, 0.12);
+    const mesh = still.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true }), false);
+    return { object: new THREE.Group().add(mesh), view: { yaw: 0.4, elev: 0.35, pad: 1.1 } };
+  },
   /** The UBC Bookstore's exterior (landmarks/blvd.js) on its OSM outline from PLACES, on flat ground. */
   async bookstore() {
     const { prepareBlvd, addBlvd } = await import('../src/landmarks/blvd.js'), group = new THREE.Group();

@@ -5,6 +5,7 @@ import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
 import { addHedge } from './vegetation.js';
+import { uploadOnce } from '../render/canvasart.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
@@ -76,7 +77,7 @@ function atlas() {
   }
   g.fillStyle = '#ffffff';
   g.fillRect(0, y0(ROW.solid), TEX, R);
-  const t = new THREE.CanvasTexture(cv);
+  const t = uploadOnce(new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;

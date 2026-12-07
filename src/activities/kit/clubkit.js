@@ -3,6 +3,7 @@ import { dismissable, autoclose, expired } from '../../ui/ui.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { colliders, ARCH } from '../../world/colliders.js';
 import { saves } from '../../net/saves.js';
+import { artCanvas } from '../../render/canvasart.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 export const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -72,11 +73,10 @@ export function solid(f, x, d, w, depth, y0, y1, flags = ARCH) {
   return colliders.obb(p.x, p.z, f.R.x, f.R.z, w / 2, depth / 2, y0, y1, flags);
 }
 
-export function canvasTex(w, h, draw) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d'), w, h);
+/** A canvas texture drawn in w×h logical pixels; `scale` sets its stored resolution (render/canvasart.js). */
+export function canvasTex(w, h, draw, scale = 1) {
+  const { cv, g } = artCanvas(w, h, scale);
+  draw(g, w, h);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
