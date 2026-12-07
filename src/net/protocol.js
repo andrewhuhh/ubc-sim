@@ -113,6 +113,7 @@ export const FUNNEL = {
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
+  firstMs: 3600e3,
   batch: 40,
   days: 30,
   devs: ['desktop', 'phone', 'tablet'],
