@@ -11,6 +11,7 @@ import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
+import { BY_ID as FISH, TIERS } from '../../src/activities/fishing/fishloot.js';
 import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -176,9 +177,12 @@ describe('realtime regions', () => {
     for (const ws of [a.ws, others[0].ws, res.webSocket]) ws.close(1000);
   }, 45000);
 
-  it('announces catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
+  it('announces Rare and better catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
     expect(catchEvent('x', { id: 'herring' })).toBe(null);
-    expect(catchEvent('x', { id: 'rockfish', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'rockfish', shiny: true });
+    const told = new Set(Object.values(FISH).filter((f) => catchEvent('x', { id: f.id, amb: 1 })).map((f) => TIERS[f.tier]));
+    expect([...told].sort()).toEqual(['Epic', 'Legendary', 'Rare']);
+    expect(catchEvent('x', { id: 'rockfish', shiny: 1 })).toBe(null);
+    expect(catchEvent('x', { id: 'coho', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'coho', shiny: true });
     expect(casinoEvent('x', 'dice', 2000)).toBe(null);
     expect(casinoEvent('x', 'slots', 9000)).toBe(null);
     expect(casinoEvent('x', 'bj', 2001)).toEqual({ kind: 'casino', account: 'x', game: 'Blackjack', net: 2001 });
@@ -190,13 +194,13 @@ describe('realtime regions', () => {
     const acc = a.account;
     await announce(env, 'test-elsewhere', [{ kind: 'casino', account: acc, game: 'Roulette', net: 5000 }]);
     await announce(env, room, [
-      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'rockfish' }, { kind: 'fish', account: acc, id: 'rockfish', shiny: true },
+      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'rockfish', shiny: true }, { kind: 'fish', account: acc, id: 'coho' }, { kind: 'fish', account: acc, id: 'coho', shiny: true },
       { kind: 'casino', account: acc, game: 'Dice', net: 1500 }, { kind: 'casino', account: acc, game: 'roulette', net: 9000 }, { kind: 'casino', name: 'Ann', game: 'Roulette', net: 2500 },
       { kind: 'casino', name: 'Nobody', game: 'Poker', net: 9000 }, { kind: 'ko', account: acc, who: 'Ann' },
     ]);
     const first = await until(() => feed(b)[0], 4000);
     expect(first).toEqual([
-      { k: 'fish', id: 'rockfish', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
+      { k: 'fish', id: 'coho', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
       { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
     ]);
     expect(feed(a)).toEqual([first]);

@@ -297,7 +297,7 @@ Every race declares its mode (`fun` in `coursedata.js`: the parkour lines race i
 
 ### Key layers (`core/bindings.js`)
 
-Every action belongs to one layer in `LAYERS`. A layer is live while its context holds and its parent is live; `main.js` supplies the context with `K.context(() => ({ table, driving, gear, study, camera, wheel, lobby, race, poster }))`. `K.is` and `K.held` answer false for an action whose layer isn't live (key releases always pass, so nothing sticks), so every module's handlers follow the layers without checking them. Two actions clash when some combination of those context flags makes both live, so layers whose contexts exclude each other (the world and a table, paintball and fishing) reuse keys freely, while siblings that hold together (fishing and on foot) do not; a deliberate overlap is listed in both actions' `shares`. The rebind panel groups actions by layer and only warns about clashes, and `tools/arch-check.mjs` fails on any clashing default. The middle, back and forward mouse buttons bind like keys (`MouseMiddle`, `MouseBack`, `MouseForward`): `mouseKeys()` turns a press on one bound to a live action into a keydown with that code, and the rebind panel takes a mouse button as well as a key.
+Every action belongs to one layer in `LAYERS`. A layer is live while its context holds and its parent is live; `main.js` supplies the context with `K.context(() => ({ table, driving, gear, rod, study, camera, wheel, lobby, race, poster }))`. `K.is` and `K.held` answer false for an action whose layer isn't live (key releases always pass, so nothing sticks), so every module's handlers follow the layers without checking them. Two actions clash when some combination of those context flags makes both live, so layers whose contexts exclude each other (the world and a table, paintball and fishing, the rod out and planting) reuse keys freely, while siblings that hold together (fishing and on foot) do not; a deliberate overlap is listed in both actions' `shares`. The rebind panel groups actions by layer and only warns about clashes, and `tools/arch-check.mjs` fails on any clashing default. The middle, back and forward mouse buttons bind like keys (`MouseMiddle`, `MouseBack`, `MouseForward`): `mouseKeys()` turns a press on one bound to a live action into a keydown with that code, and the rebind panel takes a mouse button as well as a key.
 
 | Layer | Live while | Inside |
 | --- | --- | --- |
@@ -305,6 +305,8 @@ Every action belongs to one layer in `LAYERS`. A layer is live while its context
 | World | no casino table is open: on foot, riding, driving, swimming, climbing, held objects, seats and clubs | Always |
 | Club gear | a club's lent bow or paint marker is out (reload, aim) | World |
 | Fishing | the gun is away (the rod key) | World |
+| Rod out | a fishing rod is equipped (cast / reel back, V by default) | Fishing |
+| Planting | no rod is out (plant seeds, V by default, so it shares V with cast) | World |
 | Out of a vehicle | you are not in a vehicle (the flashlight, emotes, kick) | World |
 | Driving | you are in a vehicle (the horn) | World |
 | Race lobby | you are in a race lobby (ready up) | World |

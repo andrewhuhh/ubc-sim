@@ -649,6 +649,29 @@ const UI = {
     if (arg === 'wheel') $('.pe-wheel').click();
     await frames(4);
   },
+  /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
+  async chatfeed() {
+    const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.body.classList.add('touch');
+    }
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" hidden></div></div>');
+    const chat = new Chat({ net: { on() {} }, players: {}, safety: { onMute() {} }, enabled: true, name: () => 'Ann' });
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: (code) => code === 'FRIEND2' }, who: Multiplayer.prototype.who };
+    const me = { name: 'Ann', code: 'MECODE2' }, mina = { name: 'Mina', code: 'OTHER23' }, theo = { name: 'Theo', code: 'FRIEND2' };
+    for (const it of [
+      { k: 'fabled', st: 'on', id: 'caddy', zone: 'spanish', ...me },
+      { k: 'fabled', st: 'lost', id: 'caddy', zone: 'spanish', ...me },
+      { k: 'derby', id: 'lingcod', kg: 14.6, ...me },
+      { k: 'flip', c: 4000, who: 'Ann', wc: 'MECODE2', ...mina },
+      { k: 'win', game: 'Blackjack', c: 25000, ...theo },
+      { k: 'fish', id: 'sturgeon', amb: 1, ...me },
+      { k: 'fish', id: 'coho', kg: 3.4, ...mina },
+      { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
+    ]) Multiplayer.prototype.feedLine.call(mp, it);
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */

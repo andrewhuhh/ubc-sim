@@ -32,6 +32,9 @@ const FRESH_WHY = new Set(['slow', 'long', 'link']);
 
 const $ = (id) => document.getElementById(id);
 
+/** The local player as a notice part. */
+export const YOU = { you: 1 };
+
 export function cleanText(v) {
   const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
@@ -424,8 +427,9 @@ export class Chat {
   }
 
   /**
-   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour) or { text,
-   * color } (bold in that colour), in channel `ch`: room news and joins ('roster') in Global, the rest in every channel.
+   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), YOU (the
+   * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
+   * joins ('roster') in Global, the rest in every channel.
    */
   notice(parts, kind = 'system', ch = kind === 'roster' ? 'global' : 'all') {
     if (!this.enabled) return;
@@ -439,6 +443,9 @@ export class Chat {
         if (p.friend) {
           b.className = 'friend';
           b.textContent = p.friend;
+        } else if (p.you) {
+          b.className = 'you';
+          b.textContent = li.childNodes.length ? 'you' : 'You';
         } else {
           b.textContent = p.text;
           b.style.color = p.color;
