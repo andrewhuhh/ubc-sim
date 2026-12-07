@@ -113,6 +113,7 @@ export const FUNNEL = {
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
+  firstMs: 3600e3,
   batch: 40,
   days: 30,
   devs: ['desktop', 'phone', 'tablet'],
@@ -463,18 +464,24 @@ export const BAN = {
  * can't do). `can[role]`: what each role may do. mute and timeout carry the longest length allowed in ms (true: any,
  * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
  * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
- * the audit log in the Mod app; roles: promote and demote; admin: every other admin route. A role acts only on
- * players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it, actions are refused and
- * the alert channel told. `badge[role]`: the badge by a staff name.
+ * the audit log in the Mod app; kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
+ * online player is, friend or not, away included; roles: promote and demote; admin: every other admin route.
+ * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
+ * actions are refused and the alert channel told. `kick`: the close code a kick's sockets get (the client holds them
+ * closed on one screen until the player presses Reconnect, never the ban screen) and how long one staff member waits to kick the same player again.
+ * `locate`: how often a staff tracker asks again (each ask checks the role) and how long one start's audit row covers
+ * the asks after it. `badge[role]`: the badge by a staff name.
  */
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
+  kick: { close: 4004, cooldown: 60000 },
+  locate: { poll: 2000, audit: 600000 },
   badge: { helper: 'Helper', mod: 'Mod', admin: 'Dev' },
   page: 20,
 };

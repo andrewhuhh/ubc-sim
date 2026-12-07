@@ -95,6 +95,22 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
   }
 }
 
+/**
+ * Whether this world entry (server/rt.js) is the account's first, for the "joined for the first time" news: it stamps
+ * inbound.entered_at once, so a reload, reconnect or second room never counts again. Only an account with an inbound row
+ * (never a bot), made within FUNNEL.firstMs, with no earlier account on its device (inbound.prior) and not `flagged`
+ * (a VPN or muted session) gets true; a flagged first entry is still stamped. Never throws.
+ */
+export async function firstEntry(env, accountId, flagged, now = Date.now()) {
+  try {
+    const r = await env.DB.prepare('UPDATE inbound SET entered_at = ? WHERE account_id = ? AND entered_at IS NULL RETURNING created_at, prior').bind(now, accountId).first();
+    return !!r && !flagged && r.prior == null && now - r.created_at < FUNNEL.firstMs;
+  } catch (err) {
+    console.error('funnel first entry', err);
+    return false;
+  }
+}
+
 /** Marks a server-side milestone (friend) for the accounts that are still in the funnel. Never throws. */
 export async function serverMilestone(env, ids, key, now = Date.now()) {
   try {

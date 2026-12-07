@@ -3,7 +3,8 @@
 // and pressed again while still loading) and through Customize with the Closet's Randomize clicked, then checks that
 // T and Enter open chat in play, that Enter never re-runs Quick start or presses Randomize, and that nothing in the phone
 // keeps focus. Then mounts the real Chat and checks the channel keys: Tab steps the channel in the open input (Party
-// skipped out of one) unless a slash command's suggestions are up, and with chat closed Tab is left to Nearby.
+// skipped out of one) unless a slash command's suggestions are up, and with chat closed Tab is left to Nearby. Last, / opens
+// chat with / typed and Esc closes it, and the Tips key (F2) opens the real guidebook.
 // chat-check.mjs ties the stand-in start() to main.js. Exits non-zero on a failure.
 // node tools/onboardkeys-test.mjs
 import http from 'node:http';
@@ -19,7 +20,9 @@ const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/ki
 <body><div id="phone" class="held-in"></div><div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input"></div></div>
 <script type="module">
 import { Phone } from '/src/ui/phone/phone.js';
-import { opensChat } from '/src/core/chatkey.js';
+import { opensChat, chatText } from '/src/core/chatkey.js';
+import { bindings as K } from '/src/core/bindings.js';
+import { mountGuide } from '/src/ui/phone/tipsguide.js';
 import { Chat } from '/src/net/chat.js';
 import { ChatSafety } from '/src/net/chatsafety.js';
 const log = (window.calls = []);
@@ -32,6 +35,7 @@ const phone = new Phone({ root: document.getElementById('phone'), place: 'UBC', 
   setFun() {}, pov: () => false, setPov() {}, spawn: () => 'Spawn', dressRandom: () => log.push('dressRandom'), play: () => start(true),
   openBag() {}, isOut: () => false, putAway() {}, buzz() {} });
 phone.addApp(look);
+phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
 function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   if (phone.screen === 'onboard') phone.lockscreen();
@@ -43,8 +47,13 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   log.push('chat');
-  chat?.open();
+  chat?.open(chatText(e));
 }, true);
+addEventListener('keydown', (e) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName) || state !== 'play' || !K.is(e, 'tips')) return;
+  e.preventDefault();
+  if (!e.repeat && !chat?.isOpen) phone.openApp('tips');
+});
 const noop = () => {};
 let chat = null, suggesting = false, inParty = false;
 window.mountChat = () => {
@@ -69,6 +78,7 @@ window.setup = (ready) => {
   phone.setStatus(ready ? '' : 'Loading', ready);
 };
 window.ready = () => phone.setStatus('', true);
+window.guide = () => ({ app: phone.app, guide: !!document.querySelector('#phone .tg') });
 window.where = () => ({ state, screen: phone.screen, focus: document.activeElement === document.body || !document.activeElement, lent: !!document.querySelector('.ph-look-slot #char-random') });
 window.loaded = true;
 </script></body></html>`;
@@ -182,6 +192,20 @@ try {
   check((await count('nearby')) === nearbyBefore + 1 && (await cs()).scope === 'party', 'channels: with chat closed Tab is Nearby\'s and the channel stays');
   const kept = await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'));
   check(kept === '"party"', 'channels: the channel is kept between sessions (' + kept + ')');
+
+  // The command key: / opens chat with / typed, Esc closes it; the Tips guidebook is on its own key.
+  const chats = await count('chat');
+  await tap('Slash');
+  check((await count('chat')) === chats + 1 && (await cs()).open && (await cs()).focus && (await cs()).value === '/', 'command key: / opens chat with / typed ' + JSON.stringify(await cs()));
+  await tap('Slash');
+  check((await cs()).value === '//' && (await count('chat')) === chats + 1, 'command key: / in the open input types');
+  check((await page.evaluate(() => window.guide())).app !== 'tips', 'command key: / no longer opens the guidebook');
+  await page.evaluate(() => window.chatSet({ value: '' }));
+  await tap('Escape');
+  check(!(await cs()).open, 'command key: Esc closes chat');
+  await tap('F2');
+  const g = await page.evaluate(() => window.guide());
+  check(g.app === 'tips' && g.guide && !(await cs()).open, 'tips key: F2 opens the guidebook, not chat ' + JSON.stringify(g));
 } finally {
   await browser.close();
   server.close();
