@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { pixelRatio } from './quality.js';
+import { QUALITY, pixelRatio } from './quality.js';
 
-const STEPS = [1, 0.85, 0.75, 0.625, 0.5];
+/** Render scales; the last is Auto's floor, only on the low tier. */
+const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
+/** Adapt checks at the floor that stay over budget before onFloor cuts the draw distances. */
+const FLOOR_CHECKS = 3;
 const FIXED = { 100: 0, 75: 2, 50: 4 };
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
 const N = 90;
@@ -51,6 +54,11 @@ export class Quality {
 
   get scale() {
     return STEPS[this.level];
+  }
+
+  /** The lowest step Auto may take: the floor's 0.4 on the low tier, else 0.5. */
+  get top() {
+    return this.mode === 'auto' && QUALITY.tier === 'low' ? STEPS.length - 1 : STEPS.length - 2;
   }
 
   get hz() {
@@ -130,7 +138,7 @@ export class Quality {
     const s = this.window(this.count);
     const p10 = s[Math.floor(s.length * 0.1)], p50 = s[s.length >> 1];
     const fast = snapRate(p10), slow = snapRate(p50);
-    const floor = this.mode !== 'auto' || this.level === STEPS.length - 1;
+    const floor = this.mode !== 'auto' || this.level >= this.top;
     if (fast && (!this.interval || 1000 / fast < this.interval * 0.97)) {
       this.interval = 1000 / fast;
       this.stuck = 0;
@@ -149,7 +157,13 @@ export class Quality {
     let sum = 0;
     for (let i = 0; i < keep; i++) sum += s[i];
     const avg = sum / keep, budget = Math.max(this.interval || UNLEARNED_MS, this.paceMs), now = performance.now();
-    if (avg > budget * 1.12 && this.cpu < budget * 0.75 && this.level < STEPS.length - 1) {
+    const over = avg > budget * 1.12 && this.cpu < Math.max(budget * 0.75, avg * 0.5);
+    this.overFloor = over && this.level === this.top && this.top === STEPS.length - 1 ? (this.overFloor || 0) + 1 : 0;
+    if (this.overFloor >= FLOOR_CHECKS && !this.floored) {
+      this.floored = true;
+      this.onFloor?.();
+    }
+    if (over && this.level < this.top) {
       if (this.probe && now - this.probe.at < 5000) this.wait[this.probe.level] = Math.min(this.wait[this.probe.level] * 2, 120000);
       this.probe = null;
       this.setLevel(this.level + 1);

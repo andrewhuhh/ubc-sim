@@ -13,6 +13,7 @@
 const keyed = (copy) => (key, touch) => (touch || !key ? null : copy(key));
 
 export const PASSIVE = [
+  { id: 'hwaccel', when: { now: 'software' }, text: () => 'Your browser isn\'t using your graphics card. Turn on graphics acceleration in its settings, then relaunch it.' },
   {
     id: 'pov', when: { since: 5 }, skip: { used: 'view' }, key: 'view', topic: 'views', preview: 'views',
     text: (key, touch) => (touch ? 'Tap the eye button to change view' : key ? 'Press ' + key + ' to cycle between POVs' : null),
