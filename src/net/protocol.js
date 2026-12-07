@@ -90,7 +90,8 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
  * load, a boot error, no WebGL 2, the WebGL context lost), sent from any page session and never overwritten by a quit;
  * `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
  * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
- * link) and `apps` (in-app browsers) are the values an arrival may carry.
+ * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
+ * question (ui/phone/whoask.js), posted once to `whoPath`.
  */
 export const FUNNEL = {
   path: '/funnel',
@@ -106,6 +107,8 @@ export const FUNNEL = {
   tiers: ['low', 'medium', 'high', 'ultra'],
   links: ['invite', 'room'],
   apps: ['tiktok', 'instagram', 'facebook', 'messenger', 'snapchat', 'linkedin', 'wechat', 'line', 'webview'],
+  whoPath: '/funnel/who',
+  who: ['student', 'alum', 'incoming', 'visiting', 'skip'],
 };
 
 /**

@@ -1,6 +1,6 @@
 // Inbound and first-day funnel report (server/funnel.js, GET /api/admin/funnel): cohorts by source, by sign-up day and by
 // device, the milestone drop-off curve, first-session quit points and day-1/7/30 returns.
-// ADMIN_KEY=<key> node tools/funnel-report.mjs [--days 14] [--by source|utm|ref|dev|day|social] [--url https://ubcsim.ca] [--json]
+// ADMIN_KEY=<key> node tools/funnel-report.mjs [--days 14] [--by source|utm|ref|dev|device|day|social|who] [--url https://ubcsim.ca] [--json]
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 const key = process.env.ADMIN_KEY;

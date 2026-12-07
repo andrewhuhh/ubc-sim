@@ -2,6 +2,7 @@ import { handleApi } from './api.js';
 import { retryKicks } from './bans.js';
 import { retryFeedback } from './feedback.js';
 import { flushAlerts } from './alerts.js';
+import { postDigest } from './digest.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -28,11 +29,13 @@ export default {
   },
   /**
    * Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks) and feedback
-   * Discord didn't take (server/feedback.js), and sends the report alerts held back for batching (server/alerts.js).
+   * Discord didn't take (server/feedback.js), sends the report alerts held back for batching (server/alerts.js), and
+   * posts the daily digest once a day (server/digest.js).
    */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
     ctx.waitUntil(retryFeedback(env).catch((err) => console.error('retry feedback', String(err))));
     ctx.waitUntil(flushAlerts(env).catch((err) => console.error('flush alerts', String(err))));
+    ctx.waitUntil(postDigest(env).catch((err) => console.error('digest', String(err))));
   },
 };

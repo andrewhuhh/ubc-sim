@@ -418,17 +418,18 @@ const UI = {
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
-   * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request.
+   * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
+   * identity question on the HUD toast and whotray that question in the tray under a friend request.
    */
   async notes(arg = 'hud') {
     localStorage.clear();
-    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
+    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
       import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale';
+    const hud = arg === 'hud' || arg === 'stale' || arg === 'who';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -459,6 +460,14 @@ const UI = {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       notices.post(partyNote(party, 'CODE002', 'maya.k'));
     } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'who' || arg === 'whotray') {
+      const { FUNNEL } = await import('../src/net/protocol.js');
+      if (arg === 'whotray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(whoNote(FUNNEL.who, noop));
+    }
     else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
