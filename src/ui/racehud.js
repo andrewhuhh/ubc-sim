@@ -58,6 +58,7 @@ export class RaceHud {
     this.quit = quit;
     this.dismiss = dismiss;
     this.card.hidden = !card;
+    this.card.classList.toggle('ui-crit', !!card && !card.lobby);
     if (card) {
       this.card.toggleAttribute('data-live', !!card.lobby);
       if (card.lobby) this.card.dataset.lobby = card.lobby;
@@ -82,6 +83,7 @@ export class RaceHud {
     this.card.hidden = true;
     this.tracker.clear('race');
     this.card.removeAttribute('data-live');
+    this.card.classList.remove('ui-crit');
     for (const el of [this.run, this.card]) delete el.dataset.quit;
     delete this.card.dataset.lobby;
     this.held = null;

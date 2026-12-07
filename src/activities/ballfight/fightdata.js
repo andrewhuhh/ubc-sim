@@ -11,8 +11,9 @@ export { ZONES, EXCLUDE };
  * last hit. Each of the `charges` balls reloads on its own `reload` s after it is thrown, and throws are at least
  * `cadence` s apart. A click throws at once: the ball flies at `speed` m/s, falling at `gravity` times the world's, and
  * is gone after `life` s; the swing bonks within `reach` m. A ball meets a fighter it passes within `body` m of, up to
- * `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again
- * after `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is
+ * `height` m above their feet. A knockout shows `knock` s of the knock screen; the region brings the player back at
+ * their respawn point `respawn` s after it (`downMax` s is the most a knocked-out player stays down), and respawn gives
+ * `shield` s with no hits taken and no throws or swings. Leaving is
  * refused for `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player
  * removed from a fight can't rejoin for `rejoin` s. With `interiorsInBounds` an interior inside the zone is part of it
  * (joining, staying and fighting there); off, being in an interior counts as outside the zone. Peers' pips show within
@@ -23,7 +24,7 @@ export const FIGHT = {
   charges: 5, reload: 2, cadence: 0.2,
   speed: 180, gravity: 0.1, life: 0.8, size: 0.11,
   reach: 2.4, body: 0.45, height: 1.8,
-  knock: 1.6, downMax: 15, shield: 3,
+  knock: 0.5, respawn: 0.5, downMax: 15, shield: 0.5,
   exitLock: 5, outside: 4, rejoin: 5,
   labelReach: 20, labelIdle: 0.6,
   markLife: 5,
@@ -32,12 +33,14 @@ export const FIGHT = {
 
 /**
  * Rounds, per zone (server/fightround.js): `count` s after a 2nd fighter joins, a round runs `live` s or until someone
- * reaches `first` KOs, starting everyone where they stand with full health and charges and `shield` s of shield.
+ * reaches `first` KOs. Through the countdown each fighter holds a start spot (startSpot: the zone's respawn points,
+ * then rings of `ring` m around them) with throws and hits off; the region ignores positions more than `spot` m off it.
+ * The round starts everyone with full health and charges and `shield` s of shield.
  * Down to one fighter, the clock stops for `grace` s and then the round ends with no contest. `results` s of results
  * (the podium) follow, then the next countdown when 2 or more are still fighting. A round with `feedAt` or more fighters
  * placed is a room news line.
  */
-export const ROUND = { count: 10, live: 300, first: 20, shield: 2, grace: 30, results: 12, feedAt: 3 };
+export const ROUND = { count: 10, live: 300, first: 20, shield: 2, grace: 30, results: 12, feedAt: 3, spot: 3, ring: 2.5 };
 
 /** How far a ball flies before it is gone, in metres. */
 export const RANGE = FIGHT.speed * FIGHT.life;
@@ -92,6 +95,17 @@ export function farthestSpawn(zone, from) {
   }
   return best;
 }
+
+/** Start spot i [x, y, z] of a zone for the countdown: its respawn points first, then rings of ROUND.ring m around them. */
+export function startSpot(zone, i) {
+  const n = zone.spawns.length, s = zone.spawns[i % n], k = Math.floor(i / n);
+  if (!k) return s;
+  const a = (i % n) * 1.7 + k * 2.4;
+  return [s[0] + Math.cos(a) * ROUND.ring * k, s[1], s[2] + Math.sin(a) * ROUND.ring * k];
+}
+
+/** Whether (x, z) is within ROUND.spot m of start spot `spot`. */
+export const onSpot = (spot, x, z) => Math.hypot(x - spot[0], z - spot[2]) <= ROUND.spot;
 
 /**
  * The four looks of the ball by season (seasonYear: 0 spring, 1 summer, 2 fall, 3 winter): its name in the join

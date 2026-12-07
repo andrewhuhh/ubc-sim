@@ -1,0 +1,113 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import { client, established } from './helpers.js';
+import { BY_ID as FISH, recordable } from '../../src/activities/fishing/fishloot.js';
+import { COURSES as RACES } from '../../src/activities/races/coursedata.js';
+import { COURSES, BY_ID, GRAD, YEARS, creditsOf, yearOf } from '../../src/activities/transcript/transcriptdata.js';
+import { NEWS } from '../../src/net/protocol.js';
+import { fresh } from '../../src/economy/actions.js';
+import { bump, countRound } from '../stats.js';
+import { grant } from '../econ.js';
+import { putEconomy } from '../save.js';
+import { factsOf, standing } from '../transcript.js';
+
+async function player() {
+  const c = client();
+  c.id = (await c.call('POST', '/api/session')).data.account.id;
+  await established(c.id);
+  return c;
+}
+const fishOf = (tier) => Object.values(FISH).find((it) => recordable(it) && it.tier === tier);
+async function saveWith(id, edit) {
+  const s = fresh();
+  edit(s);
+  const data = { v: 2, sections: {} };
+  putEconomy(data, s);
+  await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, version = version + 1')
+    .bind(id, JSON.stringify(data), Date.now()).run();
+}
+
+describe('transcript registry', () => {
+  it('has unique ids and codes, known facts, and room to graduate without casino or friends', async () => {
+    expect(new Set(COURSES.map((c) => c.id)).size).toBe(COURSES.length);
+    expect(new Set(COURSES.map((c) => c.code)).size).toBe(COURSES.length);
+    const facts = await factsOf(env, (await player()).id);
+    for (const c of COURSES) expect(Object.keys(facts), c.id).toContain(c.fact);
+    expect(creditsOf(COURSES.map((c) => c.id))).toBeGreaterThan(GRAD);
+    expect(creditsOf(COURSES.filter((c) => !/^(econ|arts)/.test(c.id)).map((c) => c.id))).toBeGreaterThan(GRAD - 12);
+  });
+
+  it('asks for every race course and every casino game that exists', () => {
+    expect(BY_ID.kin330.need).toBe(RACES.length);
+    expect(BY_ID.econ210.need).toBe(Object.keys(NEWS.games).filter((g) => g !== 'flip').length);
+  });
+
+  it('gives UBC year standing at 24, 48 and 72 credits', () => {
+    expect(YEARS.map(yearOf)).toEqual([1, 2, 3, 4]);
+    expect([yearOf(23), yearOf(47), yearOf(500)]).toEqual([1, 2, 4]);
+  });
+});
+
+describe('transcript facts', () => {
+  it('reads catches by tier, spots, rods, races, casino rounds (not coin flips), friends, routes and a held room', async () => {
+    const a = await player(), b = await player();
+    const common = fishOf(0), rare = fishOf(2), legend = fishOf(4);
+    await saveWith(a.id, (s) => {
+      s.fishbook.species[common.id] = { n: 7 };
+      s.fishbook.species[rare.id] = { n: 2 };
+      s.fishbook.species[legend.id] = { n: 1 };
+      s.home.unit = 'totem';
+    });
+    await bump(env, a.id, { 'zone:tower': 3, 'zone:spanish': 1, 'zone:acadia': 0, 'rod:starter': 4, race: 4, 'race:vs': 2, 'race:win': 1, bus: 2 });
+    await countRound(env, a.id, 'Blackjack', -100);
+    await countRound(env, a.id, 'Blackjack', 100);
+    await countRound(env, a.id, 'Roulette', 50);
+    await bump(env, a.id, { 'cas:flip:n': 9 });
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO friends (account_id, friend_id, created_at) VALUES (?, ?, ?)').bind(a.id, b.id, now).run();
+    await env.DB.batch([RACES[0].id, RACES[1].id].map((r) => env.DB.prepare("INSERT INTO race_records (route, version, account_id, name, ms, at) VALUES (?, 'v', ?, 'A', 1000, ?)").bind(r, a.id, now)));
+    const f = await factsOf(env, a.id);
+    expect(f).toMatchObject({ fish: 10, species: 3, rare: 3, epic: 1, legendary: 1, spots: 2, rods: 1, race: 4, 'race:vs': 2, 'race:win': 1, bus: 2, rounds: 3, games: 2, friends: 1, routes: 2, home: 1, del: 0 });
+  });
+});
+
+describe('GET /api/transcript', () => {
+  it('credits each passed course once, keeps it, and shows progress on the rest', async () => {
+    const a = await player();
+    expect((await a.call('GET', '/api/transcript')).data).toMatchObject({ credits: 0, year: 1, alumAt: null, done: [], fresh: [] });
+    await bump(env, a.id, { race: 10, 'race:win': 1 });
+    const first = (await a.call('GET', '/api/transcript')).data;
+    expect(first.fresh.sort()).toEqual(['kin110', 'kin115', 'kin120']);
+    expect(first.credits).toBe(9);
+    expect(first.have.kin250).toBe(10);
+    expect(first.have.kin110).toBeUndefined();
+    const again = (await a.call('GET', '/api/transcript')).data;
+    expect(again.fresh).toEqual([]);
+    expect(again.done).toEqual(first.done);
+    await env.DB.prepare("UPDATE player_stats SET n = 0 WHERE account_id = ? AND stat = 'race'").bind(a.id).run();
+    expect((await a.call('GET', '/api/transcript')).data.credits).toBe(9);
+  });
+
+  it('needs a session', async () => {
+    expect((await client().call('GET', '/api/transcript')).status).toBe(401);
+  });
+
+  it('dates graduation by the course that reached it', () => {
+    const done = COURSES.map((c, i) => [c.id, 1000 + i]);
+    let n = 0, at = null;
+    for (const [id, t] of done) if (at === null && (n += BY_ID[id].cr ?? 3) >= GRAD) at = t;
+    expect(standing(done)).toMatchObject({ year: 4, alumAt: at });
+    expect(standing([['retired', 1]])).toMatchObject({ credits: 0, year: 1, alumAt: null });
+  });
+});
+
+describe('new counters', () => {
+  it('counts every bus fare tapped, passes included', async () => {
+    const a = await player();
+    await grant(env, a.id, 'cairn', 2000);
+    let n = 0;
+    const send = (acts) => a.call('POST', '/api/econ', { body: { cid: 'bus', acts: acts.map((x) => ({ n: ++n, ...x })) } });
+    await send([{ t: 'fare' }, { t: 'fare' }]);
+    expect(await env.DB.prepare("SELECT n FROM player_stats WHERE account_id = ? AND stat = 'bus'").bind(a.id).first('n')).toBe(2);
+  });
+});

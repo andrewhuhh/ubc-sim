@@ -58,6 +58,7 @@ import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
 import { Inventory } from './ui/inventory/inventory.js';
 import { Hud } from './ui/hud.js';
+import { Cinematic } from './ui/cinematic.js';
 import { Cash } from './ui/cash.js';
 import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
@@ -138,6 +139,7 @@ import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
 import { HomeNudge } from './activities/residences/homenudge.js';
 import { Recall } from './activities/residences/recall.js';
+import { Furnish } from './activities/residences/furnish.js';
 import { Rapture } from './activities/residences/rapture.js';
 import { Decor } from './activities/residences/decor.js';
 import { Painter } from './activities/residences/painting.js';
@@ -584,7 +586,7 @@ const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, ava
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
 const roster = roomList(net);
 const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
@@ -623,10 +625,10 @@ function dressShore() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing || !!cinematic.el, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
 const meets = new Meets({ raceHud, raceMode, scene, data, player: P, physics, bike, cam, views: VIEWS, sound, toast, tips, net, mapTiles, state: () => state });
 const lines = new ParkourLines({ raceHud, raceMode, scene, physics, player: P, cam, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, state: () => state });
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, gear: !!clubGear.active, rod: engaged.fishing(), study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, poster: !!posters.placing, decor: decor.editing }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, gear: !!clubGear.active, rod: engaged.fishing(), study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, poster: !!posters.placing, decor: decor.editing, home: units.keyed }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -693,6 +695,7 @@ function start(onboarded = false) {
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
+  net.setPlaying(true);
   touch?.fullscreen();
   held.close();
   if (phone.screen === 'onboard') phone.lockscreen();
@@ -1401,6 +1404,7 @@ phone.addApp(settingsApp({ sync: syncMenu }));
 const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
 const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm')() || (!bag && engaged.held()) ? 'Not now' : null);
 const recall = residencesOn ? new Recall({ units, player: P, rapture, request, blocked: recallBlocked, playing: () => state === 'play', atEase, toast, tips, sound, hud: $('hud'), bar: $('hud-btns') }) : null;
+const furnish = residencesOn ? new Furnish({ units, decor, busy: () => painter.busy || busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport')(), playing: () => state === 'play', toast, bar: $('hud-btns'), after: recall?.btn }) : null;
 const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
 whoAsk(remoteLook, { playing: () => state === 'play', free: () => atEase() && !notices.live, send: (keys, answer) => notices.post(whoNote(keys, answer)) });
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
@@ -1480,6 +1484,7 @@ const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !club
 } });
 const fightNudge = new FightNudge({ playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, skin: () => fight.skin.name, host: () => $('tip-stack'), track: trackOffer });
 const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, host: () => $('tip-stack'), track: trackOffer }) : null;
+const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
@@ -1541,7 +1546,7 @@ const leave = new LeaveNudge([
   () => fishing.equipped && { name: 'fishing', go: () => fishing.toggle(false) },
   () => sports.held && { name: 'the ball', go: () => sports.putDown(), quiet: true },
 ]);
-const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, recall, recallHidden: () => units.inside, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
@@ -1607,6 +1612,7 @@ function placeTarget() {
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
+  if (fight.call) return fight.call;
   const under = spotTarget();
   return fight.prompt ? { ...under, prompt: [fight.prompt, under?.prompt].filter(Boolean).join(' · ') } : under;
 }
@@ -1799,8 +1805,8 @@ function fadeCredits(ms) {
 for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
 
 /**
- * Commits a new name through the server's filter and cooldown, then wears it. Before Play a new account only checks
- * it: the pick is saved as the account's first name when the player starts.
+ * Commits a new name through the server's filter and cooldown, then wears it. Before Play a new account saves it as a
+ * draft name (others see it; changing it stays free) that becomes the account's first name when the player starts.
  */
 async function rename(v) {
   const r = await renameAccount(v, !started && !account.name);
@@ -2064,6 +2070,7 @@ function frame(now) {
   painter.update(dt);
   realm.update(dt);
   recall?.update(dt);
+  furnish?.update();
   rapture?.update(dt);
   prof.lap('residences');
   carry.update(dt);
@@ -2171,6 +2178,7 @@ function frame(now) {
     saveNudge.tick(dt);
     fightNudge.tick(dt);
     homeNudge?.tick(dt);
+    cinematic.update(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
     marks.update(state === 'play');
     touch?.update();

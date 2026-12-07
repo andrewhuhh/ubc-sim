@@ -36,6 +36,7 @@ export class Notices {
   /** Shows note on the HUD toast only, for news the tray doesn't keep. */
   show(note) {
     this.ctx.toast(lineOf(note), note.acts ? SHOW_MS : undefined);
+    this.ctx.el.classList.toggle('ui-crit', !!note.crit);
     if (note.acts) this.attach(this.ctx.el, note, () => { this.ctx.el.hidden = true; });
   }
 
@@ -121,7 +122,7 @@ export const messageNote = (from, name, text) => ({
 export const callNote = (calls, text) => {
   const c = calls.call;
   return {
-    icon: 'phone', label: text, open: ['call'],
+    icon: 'phone', label: text, open: ['call'], crit: true,
     stale: () => (calls.call === c && c?.phase === 'ringing' ? null : 'Call ended'),
     acts: [{ label: 'Answer', run: () => { calls.accept(); }, open: ['call'] }, { label: 'Decline', run: () => { calls.decline(); } }],
   };

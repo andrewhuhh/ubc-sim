@@ -9,8 +9,9 @@ const LABEL_KINDS = [
 const isTyping = (e) => e.target?.tagName === 'TEXTAREA' || e.target?.tagName === 'SELECT' || (e.target?.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes(e.target.type));
 
 export class Hud {
-  constructor({ mp, player, avatar, settings, save, state, mark }) {
-    this.ctx = { mark };
+  /** onUi(on): called on every setUi (ui/cinematic.js). */
+  constructor({ mp, player, avatar, settings, save, state, mark, onUi }) {
+    this.ctx = { mark, onUi };
     this.focus = false;
     this.nearId = new URLSearchParams(location.search).get('near');
     this.mp = mp;
@@ -41,6 +42,7 @@ export class Hud {
     this.uiOn = on;
     document.body.classList.toggle('ui-off', !on);
     this.syncTag();
+    this.ctx.onUi?.(on);
   }
 
   syncTag() {

@@ -9,11 +9,12 @@ import { FIGHT } from '../../src/activities/ballfight/fightdata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
-import { announce, broadcast, recordEvent, casinoEvent, catchEvent, roundEvent } from '../news.js';
+import { announce, broadcast, recordEvent, casinoEvent, catchEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 import { BY_ID as FISH, TIERS } from '../../src/activities/fishing/fishloot.js';
 import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
+import { FUNGI, RARITY } from '../../src/activities/foraging/fungiloot.js';
 
 const ORIGIN = 'https://ubcsim.test';
 /** Polls fn every 10 ms until it is truthy, for at least ms; counts its own waits, so a faked Date can't stall it. */
@@ -54,7 +55,7 @@ async function player(room, x, z, name) {
     writeState(dv, 1, a);
     ws.send(buf);
   };
-  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null]);
+  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
   return p;
 }
 
@@ -167,7 +168,7 @@ describe('realtime regions', () => {
     await new Promise((r) => setTimeout(r, 100));
     const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + di.c.jar.token } }), env);
     res.webSocket.accept();
-    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null]]));
+    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
     others[1].ws.close(1000);
     await new Promise((r) => setTimeout(r, 2500));
     expect(roster(a)).toHaveLength(1);
@@ -213,6 +214,29 @@ describe('realtime regions', () => {
     expect(feed(b)).toHaveLength(2);
     expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
 
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
+  it('announces a Rare or better mushroom the Worker settled from a forage, and not a common one', async () => {
+    expect(forageEvent('x', 'shaggy', 1.2)).toBe(null);
+    expect(forageEvent('x', 'winecap', 1.2)).toBe(null);
+    expect(forageEvent('x', 'gold', 1.2)).toBe(null);
+    expect([...new Set(FUNGI.filter((f) => forageEvent('x', f.id, 1)).map((f) => TIERS[RARITY[f.tier]]))].sort()).toEqual(['Legendary', 'Rare']);
+    expect(forageEvent('x', 'thunderbird', 4.25)).toEqual({ kind: 'forage', account: 'x', id: 'thunderbird', kg: 4.25 });
+
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await greeted(room, a, b);
+    const forage = (n, id) => a.c.call('POST', '/api/econ', { body: { cid: 'woods', room, acts: [{ n, t: 'forage', id }] } });
+    expect((await forage(1, 'shaggy')).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 2600));
+    const rare = (await forage(2, 'chanterelle')).data.results[0];
+    expect(rare.ok).toBe(true);
+    const finds = (p) => feed(p).flat().filter((it) => it.k === 'forage');
+    await until(() => finds(b).length && finds(a).length, 4000);
+    expect(finds(b)).toEqual([{ k: 'forage', id: 'chanterelle', kg: rare.kg, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) }]);
+    expect(finds(a)).toEqual(finds(b));
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
@@ -500,6 +524,14 @@ describe('realtime regions', () => {
       }
     };
     const hit = (p, target, shot) => p.send(0, ['e', 'hit', { target, shot, point: [NEST.x + 30, 1.2, NEST.z], dir: [1, 0, 0] }]);
+    /** Ends the Nest's countdown now (throws and hits count only once the round is live) and drops the round-start shields. */
+    const go = (room) => runInDurableObject(region(room), (r) => {
+      const z = ZONES.indexOf(NEST), round = r.fights.rounds.get(z);
+      round.ends = Date.now();
+      r.fights.sync(z, Date.now());
+      expect(round.ph).toBe('live');
+      for (const o of r.conns.values()) if (o.bf) o.bf.shield = 0;
+    });
 
     it('relays nothing while fights are switched off', async () => {
       const room = 'test-' + crypto.randomUUID().slice(0, 8);
@@ -542,9 +574,10 @@ describe('realtime regions', () => {
     });
 
     it('counts five charges, three pips to a knockout, and respawns at the farthest point behind a shield', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       await volley(a, 6);
       await until(() => ev(b, 'shot').length >= 5);
       expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:4', 'ann:5']);
@@ -564,13 +597,13 @@ describe('realtime regions', () => {
       expect(ev(a, 'out')[0].at).toBeUndefined();
 
       b.send(0, ['e', 'spawn', {}]);
-      expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: 3000, v: 1 });
+      expect(await until(() => ev(a, 'spawn')[0])).toMatchObject({ from: 'id-Bo', ms: FIGHT.shield * 1000, v: 1 });
       await wait(FIGHT.reload * 1000);
       throwAt(a, 'ann:7');
       await until(() => ev(b, 'shot').length >= 6);
-      hit(a, 'id-Bo', 'ann:7');
       await wait(200);
-      expect(ev(b, 'hit').length).toBe(3);
+      hit(a, 'id-Bo', 'ann:7');
+      expect(await until(() => ev(b, 'hit')[3])).toMatchObject({ shot: 'ann:7', pips: 2 });
       const econ = (await b.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
       expect(econ).toBe(0);
       expect(ev(a, 'paid')).toEqual([]);
@@ -578,9 +611,10 @@ describe('realtime regions', () => {
     }, 30000);
 
     it('tells the thrower of its own hit as from the region, which a client takes, and the target of its knockout once, with its respawn point', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       const tagged = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => [m[0], m[1][2]]);
       await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
@@ -597,9 +631,10 @@ describe('realtime regions', () => {
     });
 
     it('posts no knockout to room news (the round result is the news line)', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
       for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
@@ -610,9 +645,10 @@ describe('realtime regions', () => {
     });
 
     it('swings only at arm\'s length', async () => {
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       await join(a);
       await join(b);
+      await go(room);
       a.send(0, ['e', 'shot', { id: 'ann:s1', swing: 1 }]);
       await until(() => ev(b, 'shot').length);
       expect(ev(b, 'shot')[0]).toEqual({ id: 'ann:s1', from: 'id-Ann', swing: 1, v: 1 });
@@ -651,10 +687,11 @@ describe('realtime regions', () => {
 
     it('keeps a fighter in an interior within the zone in the fight, hitting and being hit (FIGHT.interiorsInBounds)', async () => {
       expect(FIGHT.interiorsInBounds).toBe(true);
-      const { a, b } = await pair();
+      const { room, a, b } = await pair();
       b.send(0, ['e', 'bf', { inside: 1 }]);
       expect(await join(b)).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST) });
       await join(a);
+      await go(room);
       a.send(0, ['e', 'bf', { inside: 1 }]);
       throwAt(a, 'ann:1');
       await until(() => ev(b, 'shot').length);
