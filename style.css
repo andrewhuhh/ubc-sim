@@ -292,6 +292,7 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #bf-out b.tick { animation: bf-tick var(--ui-dur-5) var(--ui-ease-out); }
 @keyframes bf-tick { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: none; } }
 #bf-cross { position: fixed; left: 50%; top: 50%; width: var(--ui-s1); height: var(--ui-s1); margin: calc(var(--ui-s0) * -1) 0 0 calc(var(--ui-s0) * -1); border-radius: 50%; background: var(--ui-white); box-shadow: var(--ui-hud-outline); pointer-events: none; }
+#bf-cross.held { opacity: var(--ui-hud-rest); }
 body.held-open #bf-cross, body.phone-up #bf-cross, body.knocked #bf-cross, body.held-open #bf, body.phone-up #bf, body.held-open #bf-hp, body.phone-up #bf-hp, body.knocked #bf-hp, body.held-open #bf-ko, body.phone-up #bf-ko, body.knocked #bf-ko, body.knocked #bf-count, body.phone-up #bf-board, body.held-open #bf-board { visibility: hidden; }
 #bf-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 var(--ui-s7) var(--ui-s5) var(--bf-tint, var(--ui-white)); }
 #bf-edge.on { animation: bf-edge 0.3s var(--ui-ease-out); }
@@ -314,9 +315,6 @@ body.held-open #bf-cross, body.phone-up #bf-cross, body.knocked #bf-cross, body.
 #bf-round.paused .clock { opacity: var(--ui-hud-rest); }
 #bf-round .wait, #bf-round.solo > div:not(.wait) { display: none; }
 #bf-round.solo .wait { display: block; min-width: 0; font: var(--ui-w-bold) var(--ui-t-md) / var(--ui-lh-1) var(--ui-font-display); padding: var(--ui-s1) 0; }
-#bf-call { left: 50%; top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-s7) + var(--ui-s1)); transform: translateX(-50%); background: var(--ui-surface-hud); box-shadow: var(--ui-accent-edge); color: var(--ui-hud-ink); pointer-events: auto; cursor: pointer; }
-#bf-call.count { top: calc(24% + var(--ui-s7) + var(--ui-s4)); }
-#bf-call:disabled { box-shadow: none; color: var(--ui-text-2); cursor: default; }
 #bf-count { left: 50%; top: 24%; z-index: var(--ui-z-hud-over); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); pointer-events: none; }
 #bf-count span { font: var(--ui-w-heavy) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
 #bf-count b { font: var(--ui-w-heavy) calc(var(--ui-t-3xl) * 2) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
@@ -379,8 +377,6 @@ body.held-open .charge-ring, body.phone-up .charge-ring, body.knocked .charge-ri
 #kc .kc-title b { color: var(--ui-red); }
 #kc .kc-card small { display: block; min-height: 1em; margin: var(--ui-s0) 0 var(--ui-s2); color: var(--ui-text-2); font-size: var(--ui-t-sm); }
 #kc .ui-meter > i { transition: none; }
-#kc .kc-skip { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); }
-#kc .kc-skip small { color: var(--ui-text-2); font-weight: 600; }
 body.knocked #pb, body.knocked #prompt, body.knocked #touch { visibility: hidden; }
 
 #backdrop { position: fixed; inset: 0; z-index: var(--ui-z-hud); overflow: hidden; background: var(--ui-deep); pointer-events: none; transition: opacity var(--ui-dur-scene) var(--ui-ease-in-out), background-color var(--ui-dur-scene) var(--ui-ease-in-out); }

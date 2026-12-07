@@ -42,6 +42,10 @@ describe('ball fight stats', () => {
       ca.view.add(cb.tid);
       r.fights.message(ca, 'bf', { on: 1 }, t0);
       r.fights.message(cb, 'bf', { on: 1 }, t0);
+      const z = ZONES.indexOf(zone);
+      r.fights.rounds.get(z).ends = t0;
+      r.fights.sync(z, t0);
+      cb.bf.shield = 0;
       r.fights.message(cb, 'shot', { id: 'sw', swing: 1 }, t0);
       for (let i = 0; i < FIGHT.pips; i++) {
         r.fights.message(ca, 'shot', { id: 's' + i, o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + i * 200);
