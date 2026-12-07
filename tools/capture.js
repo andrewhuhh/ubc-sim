@@ -564,6 +564,15 @@ const PROPS = {
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
   },
+  /** The UBC Bookstore's exterior (landmarks/blvd.js) on its OSM outline from PLACES, on flat ground. */
+  async bookstore() {
+    const { prepareBlvd, addBlvd } = await import('../src/landmarks/blvd.js'), group = new THREE.Group();
+    const data = { buildings: [{ id: 5465, n: 'UBC Bookstore', p: PLACES.bookstore.ip.slice(), H: 10 }] };
+    addBlvd({ list: prepareBlvd(data), group, paint: (m) => m });
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: +(q.get('yaw') ?? 3.6), elev: +(q.get('elev') ?? 0.25), pad: 0.9 } };
+  },
   /** Night-market beachgoers (activities/venues/festival.js): swimwear and underwear looks lying, sitting and standing on towels, one clothed patron for comparison. */
   async beach() {
     const { Cast, castLook, beachLook } = await import('../src/npc/cast.js');
@@ -809,6 +818,19 @@ const PLACES = {
       { n: 'Grocery Checkout', t: 'grocery', k: 'supermarket', x: -353.1, z: -649, lv: 0 },
     ],
   },
+  bookstore: {
+    file: 'places/bookstore', name: 'UBC Bookstore', id: 5465, H: 7.45, y: 86.129, roof: 93.179,
+    frame: { x: -446.069, z: -499.9666, a: 5.7922717, L: 52.1351, W: 48.3327 },
+    p: [-472.9, -513, -472, -511.4, -479.1, -507.6, -472.9, -495.9, -471.1, -496.9, -459.4, -475.4, -461.8, -474.1, -457.6, -466.4, -414.2, -489.6, -424.1, -508, -421.5, -509.3, -425.71, -517.08, -428.55, -515.57, -435.86, -529.24, -456.59, -518.16, -458.07, -520.94],
+    ip: [-421.5, -509.3, -424.1, -508, -414.2, -489.6, -457.6, -466.4, -461.8, -474.1, -459.4, -475.4, -471.1, -496.9, -472.9, -495.9, -479.1, -507.6, -472, -511.4, -472.9, -513, -434.6, -533.5],
+    /** The overhang over the arcade as landmarks/blvd.js splits the record (the mezzanine), from the soffit to the roof. */
+    blocks: [{ p: [-425.71, -517.08, -434.6, -533.5, -458.07, -520.94, -456.59, -518.16, -435.86, -529.24, -428.55, -515.57], lo: 3.3, hi: 7.05 }],
+    doors: [[-425.5, -517.5]],
+    shops: [
+      { n: 'Corner Store', t: 'grocery', k: 'convenience', x: -475.1, z: -512 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -456.4, z: -521.6, c: 'coffee shop' },
+      { n: 'UBC Bookstore', t: 'books', k: 'books', x: -448.7, z: -502.2 },
+    ],
+  },
   /** Underground (data.under): its entry comes from the plan's record, as interiors.js prepares it. */
   life: {
     file: 'places/life-building', name: 'Life Building', id: 6722, H: 11.75, y: 86.84, roof: 95.838,
@@ -846,13 +868,13 @@ async function interior(spec) {
   const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
   if (P.shops) {
     const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
-    const indoor = sortShops({ buildings: [entry.b], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
+    const indoor = sortShops({ buildings: [entry.b, ...(P.blocks || []).map((k, i) => ({ id: -1 - i, p: k.p, skip: true, wingOf: entry.b }))], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
     useStorefronts({ fronts: [], indoor });
   }
   const build = layoutFor(entry, () => false);
   if (!build) throw new Error('no layout for ' + P.name);
   const vc = { vertexColors: true, side: THREE.DoubleSide };
-  const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), panel: new THREE.MeshLambertMaterial() };
+  const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
   const room = new Room(entry, { materials, group: 'capture' });
   build(room, entry);
   const group = room.finish();
