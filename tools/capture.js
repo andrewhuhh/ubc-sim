@@ -1452,7 +1452,8 @@ async function unit(spec) {
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(2048);
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 200 });
-  scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1), sun, sun.target, group);
+  const hemi = new THREE.HemisphereLight('#cfdcec', '#7d7466', 1);
+  scene.add(hemi, sun, sun.target, group);
   const [kind, arg = ''] = view.split(':'), [s = P.door[0], t = 0.45, yaw = 0, pitch = -6] = kind === 'eye' ? arg.split(',').map(Number) : [];
   const cam = new THREE.PerspectiveCamera(65, w / h, 0.05, 100);
   cam.position.set((s - W / 2) * K, 1.65, -t * K);
@@ -1466,17 +1467,22 @@ async function unit(spec) {
     avatar.setVisible(true);
     avatar.tag.visible = false;
   }
+  const lit = q.has('hour') ? await litRoom(q, { scene, sun, hemi }) : null;
+  const fills = lit ? [lit.pool.halos, lit.pool.pools] : [];
+  for (const m of fills) Object.assign(m, { visible: true, count: 1 });
   const warm = [...decorMaterials().list, ...roomMaterials().list, ...hl.materials].map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
   warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
   scene.add(...warm);
   renderer.render(scene, cam);
   scene.remove(...warm);
+  for (const m of fills) Object.assign(m, { visible: false, count: 0 });
   const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(P, P.wall), built = performance.now() - b0;
   group.scale.setScalar(K);
   group.add(look.group);
-  look.update(sun.intensity);
+  look.update(sun.intensity, lit?.state);
   renderer.render(scene, cam);
   sync();
+  const lights = lit ? await lightRun(lit, { P, W, K, group, look, renderer, scene, cam, sun }) : undefined;
   if (q.has('glow')) {
     hl.show({ object: look.objects[q.get('glow') || 'closet'] });
     renderer.render(scene, cam);
@@ -1501,7 +1507,61 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, compiled, ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, ...(lights === undefined ? {} : { lights }), ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+/**
+ * &hour=<game hour>[&lights=0][&lamp=on|off] on a unit target: the room at that hour, its window's light and glass
+ * coloured by the game clock (roomlook.js roomSky) under a stand-in sky for the hour (the sun's strength drives the
+ * daylight as the game's does), with the ceiling light switched off by `lights=0`. The game's light pool
+ * (render/lightpool.js: a fixed set of real point lights, at the tier's count; pin one with &quality=) is in the scene
+ * from the warm-up, its glow and floor-pool fills drawn there as the game's warm-up draws every scene object, as in play. `lamp` puts a floor lamp out where it fits nearest the room's middle, as units.js
+ * furnish draws it, with its emitter on or off. Every combination of the switch and the lamp is drawn in turn and the
+ * capture fails if any compiles a program; it ends on the one asked for.
+ */
+async function litRoom(q, { scene, sun, hemi }) {
+  const { LightPool } = await import('../src/render/lightpool.js');
+  const hour = Number(q.get('hour')), day = hour >= 8 && hour <= 17, dusk = !day && hour > 5 && hour < 21;
+  sun.intensity = day ? 2.4 : dusk ? 0.55 : 0;
+  sun.color.set(dusk ? '#ffb27a' : '#fff4e2');
+  hemi.intensity = day ? 1 : dusk ? 0.45 : 0.1;
+  return { pool: new LightPool(scene), state: { lights: q.get('lights') !== '0', hour }, lamp: q.get('lamp') };
+}
+
+async function lightRun(lit, { P, W, group, look, renderer, scene, cam, sun }) {
+  const [{ DECOR_PIECE }, { seat, fits }, { pieceBoxes, extent }, { decorMaterials }, { addEmitter }, { merge }, { QUALITY }] = await Promise.all([
+    import('../src/activities/residences/decordata.js'), import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/decorfit.js'),
+    import('../src/activities/residences/roomlook.js'), import('../src/render/emitters.js'), import('../src/activities/kit/clubkit.js'), import('../src/core/quality.js'),
+  ]);
+  const before = renderer.info.programs.length, K = group.scale.x, [, D] = P.size;
+  let emitter = null;
+  if (lit.lamp) {
+    const piece = DECOR_PIECE.floorlamp;
+    let at = null, best = Infinity;
+    for (let s = 0.25; s < W; s += 0.25) for (let t = 0.5; t < D; t += 0.25) {
+      const a = seat(piece, P, s, t, 0), d = Math.hypot(s - W / 2, t - D * 0.45);
+      if (a && !fits(P, [], piece, a) && d < best) [best, at] = [d, a];
+    }
+    const mesh = new THREE.Mesh(merge(pieceBoxes(piece, P, at).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), c])), decorMaterials().placed);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    group.updateMatrixWorld(true);
+    const [, , , , , y1] = extent(piece, P, at), p = new THREE.Vector3(at.s - W / 2, y1, -at.t).applyMatrix4(group.matrixWorld), floor = group.position.y;
+    emitter = addEmitter({ x: p.x, y: p.y, z: p.z, color: '#ffd9a0', power: 2 * piece.glow, range: 2.4 * K, floor, pool: 1.0 * K, rank: 1 });
+  }
+  const focus = cam.position.clone();
+  const draw = (lights, lamp) => {
+    look.update(sun.intensity, { ...lit.state, lights });
+    if (emitter) emitter.on = lamp ? 1 : 0;
+    for (let i = 0; i < 6; i++) lit.pool.update(0.25, 1, focus, cam);
+    renderer.render(scene, cam);
+  };
+  const want = [lit.state.lights, lit.lamp !== 'off'];
+  for (const lights of [true, false]) for (const lamp of [true, false]) draw(lights, lamp);
+  draw(...want);
+  const compiled = renderer.info.programs.length - before;
+  if (compiled) throw new Error('switching the lights compiled ' + compiled + ' programs');
+  return { hour: lit.state.hour, on: want[0], lamp: lit.lamp ? (want[1] ? 'on' : 'off') : null, slots: lit.pool.slots.length, tier: QUALITY.tier, compiled };
 }
 
 /**
