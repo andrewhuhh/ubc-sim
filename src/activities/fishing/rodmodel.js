@@ -89,6 +89,29 @@ function lureParts(kind) {
         ],
         bait: [worm(-0.175)],
       };
+    case 'twin':
+      return {
+        rig: [
+          leader(0, -0.06),
+          [new THREE.SphereGeometry(0.014, 8, 6).translate(0, -0.07, 0), '#5d646b'],
+          [new THREE.BoxGeometry(0.09, 0.004, 0.004).translate(0, -0.085, 0), '#c9ced3'],
+          leader(-0.085, -0.17, '#e8e2d2', -0.045),
+          leader(-0.085, -0.17, '#e8e2d2', 0.045),
+          hook(-0.185, -0.045),
+          hook(-0.185, 0.045, Math.PI),
+        ],
+        bait: [worm(-0.185, -0.045), worm(-0.185, 0.045)],
+      };
+    case 'grapnel':
+      return {
+        rig: [
+          leader(0, -0.06, '#8a8f94'),
+          [new THREE.TorusGeometry(0.01, 0.003, 4, 8).translate(0, -0.068, 0), '#6d747b'],
+          [new THREE.CylinderGeometry(0.006, 0.006, 0.1, 6).translate(0, -0.125, 0), '#6d747b'],
+          ...[0, 1, 2, 3].map((i) => [new THREE.TorusGeometry(0.026, 0.004, 4, 8, Math.PI * 0.6).rotateZ(Math.PI * 1.2).translate(0.022, -0.165, 0).rotateY((i * Math.PI) / 2), '#7d858c']),
+        ],
+        bait: [],
+      };
     case 'livebait': {
       const fish = (g) => g.translate(0, 0.46 - 0.15, -0.075);
       return {
