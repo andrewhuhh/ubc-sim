@@ -131,6 +131,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
+| `model=rod:<id>\|starter` | A rod (`activities/fishing/roddata.js`) lying flat with its lure at six times size, e.g. `rod:deep` |
 | `sky=jet[@zoom\|@night]`, `sky=heli`, `sky=seaplane[@land]`, `sky=sweep[&quality=<tier>]` | Aircraft (`world/aircraft.js`) at a moment of the shared schedule over a stand-in sea and sky: a jet and its contrail from the ground (`@zoom` through a 1.5° lens), a helicopter on the Helijet route, a floatplane's takeoff run or landing (`@land`) with its wake; `sweep` times `update` over two hours of the schedule and reports its cost, the draws and triangles added and anything compiled or uploaded after the warm-up draw |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
 | `model=prop:newsboard` | The newsletter's bulletin board with the stand-in midweek tally pinned to it |

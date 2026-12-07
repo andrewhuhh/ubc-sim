@@ -20,7 +20,7 @@ import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone } from './offshore.js';
+import { BOAT_FISH, offshoreZone, coastDist } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -174,7 +174,7 @@ export class Fishing {
     for (const z of PONDS) z.pond = this.findPond(ctx.areas || [], z);
     this.coast = ctx.coast ? new Coast(ctx.coast, ctx.areas || []) : null;
     this.models = new LootModels(ctx.renderer, BY_ID);
-    this.models.prime(LOOT.filter((it) => it.tier === 4 || PREDATORS.has(it.id)));
+    this.models.prime([...LOOT.filter((it) => it.tier === 4 || PREDATORS.has(it.id)), ...Object.values(FAB)]);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
     this.frenzies = this.coast ? new FrenzyView({ scene: ctx.scene, models: this.models, player: ctx.player, now: serverNow }) : null;
@@ -183,6 +183,11 @@ export class Fishing {
     this.starterGeo = rodGeometry();
     this.finishes = new Map();
     this.lures = new Map();
+    for (const r of RODS) {
+      this.rodGeo(r.id);
+      this.lureGeo(r.tackle?.lure);
+      this.lureGeo(r.tackle?.lure, false);
+    }
     this.gear = 'bait';
     this.lines = new Map();
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }));
@@ -446,6 +451,14 @@ export class Fishing {
     }
   }
 
+  /** Why the deep-sea rod can't cast here (roddata.js deep: from a boat, far enough out), or ''. */
+  shallow() {
+    const D = this.rod?.deep, P = this.ctx.player.pos;
+    if (!D) return '';
+    if (!this.boat()) return this.rod.short + ' casts from a boat';
+    return coastDist(P.x, P.z, D.off) < D.off ? 'Head out past ' + D.off + ' m from shore' : '';
+  }
+
   /** The boat the player is in, as its driver or a passenger, or null. */
   boat() {
     const D = this.ctx.player.driving;
@@ -558,6 +571,7 @@ export class Fishing {
       if (!r.ok) {
         this.bait = null;
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
           request({ t: 'reelin', how: 'cut' });
@@ -879,6 +893,7 @@ export class Fishing {
   /** Shows the server's grade for a landed catch. `x` is the species' Excellent count before. */
   graded(r, it, x) {
     if (!r?.ok) return;
+    if (r.twin) this.ctx.toast('Double catch', 1800);
     if (Number.isInteger(r.sk)) this.sk = r.sk;
     if (it.fabled && Number.isInteger(r.c) && this.el.card.dataset.id === it.id) this.el.card.querySelector('.fc-price').textContent = money(r.c);
     if (!r.g) return;
@@ -1187,6 +1202,7 @@ export class Fishing {
         if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
         else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
+        else if (pressed && this.shallow()) this.ctx.toast(this.shallow(), 2200);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
         else if (pressed) {
           if (this.gear !== 'bait') {

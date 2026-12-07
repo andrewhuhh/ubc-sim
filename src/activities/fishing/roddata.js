@@ -26,12 +26,22 @@
 //   each within `even` of the last, fill a hot hand of `full`, and a full hand adds one more to the streak of the catch
 //   it hooks; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
 //   `wander`: the free-lined live bait swims about this many m around where it landed. `line`: the line's colour.
-// par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster.
+// par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster or slower.
+// fight.pace: the catch bar fills this many times as fast.
+// twin: split hooks. A landed fish of any tier (an ambusher too, never a Fabled) comes up with a second of the same fish
+//   with chance `p`; the second counts for nothing but the bag.
+// deep: casts only from a boat at least `off` m from the coast (offshore.js coastDist); fish sizes roll rand() ** `size`
+//   up to `over` times the species' heaviest, and the spot's deep-water fish bite without a perfect cast.
+// scrap: catches no fish, only junk and treasure, treasure with chance `treasure` a cast.
 export const RODS = [
   { id: 'surf', name: 'Long-Cast Surf Rod', short: 'Surf Rod', shop: 'searchlight', price: 18000, colors: ['#d9dde0', '#2a6fdb'], cast: { speed: 1.4, perfect: 0.975, far: 60, junk: 0, size: 1.2, miss: 0.7 }, tackle: { lure: 'sinker', sit: 4500, tide: true, hop: 0.3 } },
   { id: 'jig', name: 'Hair-Trigger Jig Rod', short: 'Jig Rod', shop: 'jetty', price: 15000, colors: ['#2b2f36', '#f2a900'], bite: { wait: 0.6, win: 0.58 }, fast: { ms: 190, prog: 0.15, stamina: 0.3 }, strict: 'nibble', par: 0.45, tackle: { lure: 'jig', sit: 2200, drop: 900, hop: 0.5 } },
   { id: 'redline', name: 'Redline Braid Rod', short: 'Redline Rod', shop: 'booming', price: 24000, colors: ['#8f1d1d', '#f4efe2'], fight: { bar: 0.8, rise: 1.35, drain: 0.4, red: [0.7, 0.95], gain: 1.5, burn: 0.35 }, par: 0.45, tackle: { lure: 'lead', snag: 0.35, rip: true, line: '#b3202a' } },
   { id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.3, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } },
+  { id: 'heavy', name: 'Hawser Heavy-Line Rod', short: 'Heavy-Line Rod', shop: 'booming', price: 52000, colors: ['#2f3a4a', '#e8dcc0'], reach: 0.85, bite: { wait: 1.35 }, fight: { rise: 0.5, drain: 1.3 }, tackle: { line: '#e8dcc0' } },
+  { id: 'twin', name: 'Split-Hook Twin Rig', short: 'Twin Rig', shop: 'jetty', price: 42000, colors: ['#4a3a2a', '#3fa38a'], twin: { p: 0.5 }, fight: { bar: 0.85, loss: 1.15 }, tackle: { lure: 'twin' } },
+  { id: 'deep', name: 'Bluewater Deep-Sea Rod', short: 'Deep-Sea Rod', shop: 'searchlight', price: 89900, colors: ['#10284a', '#d4af37'], salt: true, deep: { off: 250, size: 0.6, over: 1.3 }, fight: { pace: 0.7 }, par: 0.85, tackle: { lure: 'sinker', line: '#2a6fdb' } },
+  { id: 'dredge', name: 'Harbour Dredge Rod', short: 'Dredge Rod', shop: 'curio', price: 30000, colors: ['#5a4a2a', '#ffb000'], bite: { wait: 0.25, win: 1.4 }, scrap: { treasure: 0.005 }, tackle: { lure: 'grapnel', line: '#8a8f94' } },
   { id: 'glass', name: 'Glass Hot-Hand Rod', short: 'Glass Rod', shop: 'fish', price: 28000, colors: ['#b8e3e0', '#c8102e'], fight: { bar: 0.92, loss: 1.15 }, streak: { step: 0.08, max: 8, from: 4, shiny: 1 / 48 }, strict: 'any', tackle: { lure: 'spoon', beat: [380, 1100], even: 0.22, full: 6, jerk: 0.55, hop: 0.35 } },
 ];
 
