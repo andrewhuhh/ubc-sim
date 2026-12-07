@@ -67,8 +67,9 @@ async function session(request, env) {
 }
 
 /**
- * PUT /api/profile: { name?, look?, bio?, tint?, showcase?, dry? }. A name goes through setName (filter and cooldown,
- * server/names.js) before the look is touched; { name, dry: true } only checks it and answers { name }. The look's fit
+ * PUT /api/profile: { name?, look?, bio?, tint?, showcase?, dry?, draft? }. A name goes through setName (filter and cooldown,
+ * server/names.js) before the look is touched; { name, dry: true } only checks it and answers { name }; { name, draft: true }
+ * (the onboarding's pick before the player starts) saves it as a draft name and answers { account }. The look's fit
  * keeps only pieces the closet holds, with the closet's wear and seed. bio, tint and showcase go through setCard
  * (server/card.js), and the answer then carries the profile's { card } as others see it.
  */
@@ -78,7 +79,7 @@ async function profile(request, env) {
   const card = 'bio' in body || 'tint' in body || 'showcase' in body;
   if (!('name' in body) && !('look' in body) && !card) throw new HttpError(400, 'nothing_to_update');
   if (body.dry === true) return json({ name: await setName(env, accountId, body.name, false) });
-  if ('name' in body) await setName(env, accountId, body.name);
+  if ('name' in body) await setName(env, accountId, body.name, body.draft === true ? 'draft' : true);
   if (card) await setCard(env, accountId, body);
   const sets = [], args = [];
   if ('look' in body) {

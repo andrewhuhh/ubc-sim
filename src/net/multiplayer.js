@@ -12,6 +12,7 @@ import { ZONES } from '../activities/fishing/fishzones.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
 import { COURSES } from '../activities/races/coursedata.js';
 import { ZONES as FIGHT_ZONES } from '../activities/ballfight/fightzones.js';
+import { generatedName } from './autoname.js';
 
 const STATUS = {
   off: 'Off',
@@ -108,7 +109,7 @@ export class Multiplayer {
   /** A player's name as a chat part: YOU for the local player, highlighted when they are a friend. */
   who(name, code) {
     if (code && code === this.me()) return YOU;
-    const n = cleanText(name).slice(0, 18) || 'Player';
+    const n = cleanText(name).slice(0, 18) || generatedName(code);
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
@@ -175,7 +176,7 @@ export class Multiplayer {
   /** The players on one roster side ({ n, names: [[name, code], ...] }), marked when they are friends. */
   people(side) {
     if (!side || !Array.isArray(side.names)) return [];
-    return side.names.filter(Array.isArray).map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || 'Player', friend: this.players.isFriend(code) }));
+    return side.names.filter(Array.isArray).map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || generatedName(code), friend: this.players.isFriend(code) }));
   }
 
   /** A region roster event: the friends-joined toast, then (with join alerts on) the first-time, join and leave lines. */
@@ -195,7 +196,7 @@ export class Multiplayer {
    */
   firsts(side) {
     const list = Array.isArray(side?.names) ? side.names.filter((w) => Array.isArray(w) && typeof w[1] === 'string' && w[1]) : [];
-    const people = list.map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || 'Player', code }));
+    const people = list.map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || generatedName(code), code }));
     const n = Math.max(people.length, side?.n | 0);
     if (!people.length) return people;
     const shown = n < 3 ? people.map((p) => ({ who: p.name, code: p.code })) : [n + ' new players'];

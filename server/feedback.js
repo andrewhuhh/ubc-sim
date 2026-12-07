@@ -6,6 +6,7 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession, ipHash } from './session.js';
 import { requireAdmin } from './staff.js';
 import { ensureCode } from './social.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const TIERS = new Set(['low', 'medium', 'high', 'ultra']);
 const DEVS = new Set(['desktop', 'touch']);
@@ -55,7 +56,7 @@ export function escapeDiscord(s) {
  */
 export function discordPayload(row, player) {
   if (row.kind === 'kudos') {
-    const who = escapeDiscord(player?.name || 'Player') + (player?.code ? ' (' + player.code + ')' : '');
+    const who = escapeDiscord(player?.name || generatedName(player?.code)) + (player?.code ? ' (' + player.code + ')' : '');
     return { username: 'UBC Sim feedback', allowed_mentions: { parse: [] }, content: ('👍 Kudos from ' + who + (row.text ? '\n' + escapeDiscord(row.text) : '')).slice(0, 2000) };
   }
   const ctx = typeof row.ctx === 'string' ? JSON.parse(row.ctx) : row.ctx;
@@ -69,7 +70,7 @@ export function discordPayload(row, player) {
       description: escapeDiscord(row.text).slice(0, 4096),
       color: KIND_COLOR[row.kind] ?? KIND_COLOR.other,
       fields: [
-        field('Player', player?.name || 'Player', player?.code ? ' (' + player.code + ')' : ''),
+        field('Player', player?.name || generatedName(player?.code), player?.code ? ' (' + player.code + ')' : ''),
         field('Build', ctx.sha),
         field('Device', [ctx.dev, ctx.tier, ctx.view].filter(Boolean).join(' / ')),
         field('GPU', ctx.gpu),

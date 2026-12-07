@@ -19,6 +19,7 @@ import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -359,7 +360,7 @@ export class Region extends DurableObject {
     if (!c.account || now < c.open) return { why: 'global' };
     if (muted(c, now)) return { why: 'muted' };
     if (await activeBan(this.env, c.account, now).catch(() => null)) return { why: 'banned' };
-    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || 'Player', room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
+    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || generatedName(c.account || c.id), room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
     if (r?.line) this.logChat(c, 'global', r.line, 'ok', null, now);
     return r;
   }
