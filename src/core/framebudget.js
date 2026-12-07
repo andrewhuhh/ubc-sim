@@ -2,7 +2,7 @@
  * One frame's allowance for the world's streaming work after unlock, shared so that systems which each keep to their
  * own budget don't add up past the frame. The world starts each frame with `startFrame` before its systems update.
  */
-const FRAME_MS = 2, MIN_MS = 0.25;
+const FRAME_MS = 1.5, MIN_MS = 0.15;
 let end = Infinity;
 
 /** Starts a frame's allowance. */
