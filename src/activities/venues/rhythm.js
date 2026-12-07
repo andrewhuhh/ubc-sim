@@ -123,6 +123,7 @@ export class Rhythm {
     if (cam) cam.yaw = P.heading + Math.PI;
     if (avatar) avatar.groove = (p) => this.run && this.playerPose(p, this.run, this.groove.now());
     this.ui.hideCard();
+    this.ctx.tips?.show('rhythm');
   }
 
   stop(text) {

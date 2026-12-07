@@ -150,7 +150,7 @@ const groups = [
     ],
   },
   {
-    title: 'Work & study', sample: 'Farm & study sessions', icon: 'study', color: 'amber',
+    title: 'Work & study', sample: 'Farm, counter shifts & study', icon: 'study', color: 'amber',
     topics: [
       ['study', 'Finish a study session', 'book', 'Study timer', '04:59',
         'Pick a duration in Study and start the timer. Other activities lock until it ends.',
@@ -158,11 +158,17 @@ const groups = [
       ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed > Tend > Harvest',
         'Aim at a cabinet drawer to take a seed. Hold a packet, find open ground at the farm and use {plant}.',
         'Tend and harvest with {interact}, then fill the market board\u2019s orders for a bonus.'],
+      ['shift', 'Work a counter shift', 'cookie', 'Counter shift', 'Order · Cookie',
+        'Stand behind the till at Blue Chip in the Nest or DaBao in IKB and use {interact} to start. Read the order on the ticket.',
+        TOUCH ? 'Tap each item on the order before the customer gives up. Faster service earns bigger tips.' : 'Press each item\u2019s key, such as {weapon1}, before the customer gives up. Faster service earns bigger tips.'],
     ],
   },
   {
-    title: 'At the clubs', sample: 'Targets & paint', icon: 'archery', color: 'fern',
+    title: 'At the clubs', sample: 'Targets, paint & the beat', icon: 'archery', color: 'fern',
     topics: [
+      ['rhythm', 'Keep the beat', 'dance', 'Dance · Spin · Choir', 'Step on the line',
+        'Stand on the mark at the Dance Club, ARC Spin or the Chan Centre podium and use {interact} to start.',
+        TOUCH ? 'Tap the matching lane as each arrow reaches the line. On time builds a combo.' : 'Hit each arrow\u2019s key as it reaches the line: {forward} {back} {left} {right}. On time builds a combo.'],
       ['archery', 'Draw and loose an arrow', 'archery', 'UBC Archers', 'Draw',
         TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
         'Release to loose the arrow. A full draw flies flatter than a short one.'],
@@ -267,6 +273,7 @@ function scene(group, [id, , art, label, readout]) {
   let widget = '<b>' + read + '</b>';
   if (['cast', 'archery', 'swim', 'cairn'].includes(id)) widget += '<i class="tg-meter"><i></i></i>';
   if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + read + '</b>';
+  if (id === 'rhythm') widget += '<span class="tg-beat"><i>' + icon('arrow-left', 'sm') + '</i></span>';
   if (id === 'drone') widget += '<i class="tg-shutter"></i>';
   const picture = model ? '<svg class="tg-model" viewBox="0 0 320 108" preserveAspectRatio="xMidYMid slice">' + model + '</svg>' : '<span class="tg-art">' + illustration(art) + '</span>';
   return '<figure class="tg-scene tg-' + group.color + '" data-scene="' + id + '" aria-hidden="true"><span class="tg-viewfinder"></span>' + picture + '<div class="tg-hud"><small>' + label + '</small>' + widget + '</div></figure>';

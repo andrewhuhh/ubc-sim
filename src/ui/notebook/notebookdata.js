@@ -3,7 +3,7 @@ import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { ARCHERY_DOOR, CAIRN } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
-import { FEST } from '../../activities/venues/venuedata.js';
+import { FEST, BLUECHIP, DABAO, DANCE, SPIN, CHOIR, VENUE_PLACES } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
 import { COURSES } from '../../activities/races/coursedata.js';
 import { money } from '../../economy/format.js';
@@ -45,6 +45,19 @@ const clock = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, 
 const kmh = (v) => Math.round(v * 3.6) + ' km/h';
 const km = (m) => (m / 1000).toFixed(1) + ' km';
 const n = (S, k) => S.st[k] || 0;
+const spot = (V) => { const p = VENUE_PLACES.find((q) => q.name.startsWith(V.name)); return p && [p.x, p.z]; };
+const shift = (V, sketch, rumour) => ({
+  id: V.id, venues: true, name: V.name, sketch, at: spot(V), r: 25, where: V.where + '. Work a counter shift.',
+  rumour, did: (S) => S[V.id].tips != null,
+  bests: (S) => [S[V.id].tips != null && ['Best shift', money(S[V.id].tips) + ' in tips, ' + S[V.id].served + ' served']],
+  stamps: [{ id: V.id + '1', label: 'Work a shift', got: (S) => S[V.id].tips != null }],
+});
+const beat = (V, sketch, rumour, first) => ({
+  id: V.id, venues: true, name: V.name, sketch, at: spot(V), r: 25, where: V.where + '.',
+  rumour, did: (S) => S[V.id].score != null,
+  bests: (S) => [S[V.id].score != null && ['Best set', S[V.id].score + (S[V.id].grade ? ', grade ' + S[V.id].grade : '')]],
+  stamps: [{ id: V.id + '1', label: first, got: (S) => S[V.id].score != null }, { id: V.id + 'S', label: 'An S grade', got: (S) => S[V.id].grade === 'S' }],
+});
 const found = (S) => Object.keys(S.fish.species || {});
 const biggest = (S) => {
   let b = null;
@@ -244,6 +257,11 @@ export const ACTIVITIES = [
     bests: (S) => [n(S, 'swim.m') >= 100 && ['Swum', km(n(S, 'swim.m'))]],
     stamps: [{ id: 'swim1', label: 'Polar dip', got: (S) => n(S, 'swim.m') > 10 }, { id: 'swim1k', label: 'Swim 1 km', got: (S) => n(S, 'swim.m') >= 1000 }],
   },
+  shift(BLUECHIP, 'cookie', 'Blue Chip is always short-staffed at lunch.'),
+  shift(DABAO, 'cookie', 'DaBao in IKB is looking for counter help.'),
+  beat(DANCE, 'dance', 'Music thumping somewhere upstairs in the Nest.', 'Hit the floor'),
+  beat(SPIN, 'bike', 'The ARC spin instructor lost her voice and needs someone to lead.', 'Lead a class'),
+  beat(CHOIR, 'choir', 'UBC Choirs rehearse at the Chan Centre and the podium is empty.', 'Conduct a rehearsal'),
   {
     id: 'camera', name: 'Photography', sketch: 'camera', where: 'Anywhere. Your phone has a camera.',
     rumour: 'Your phone has a decent camera.', did: (S) => n(S, 'photo.n') > 0,
