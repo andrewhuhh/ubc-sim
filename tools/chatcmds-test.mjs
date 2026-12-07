@@ -1,7 +1,7 @@
 // Chat commands in real browsers (ui/chatcmds.js on the real Chat, net/chat.js, and core/escape.js), with stand-ins for
 // the network, social, the party, the Bank, the coin flip and the phone. Checks the key path: / shows the list, Tab
 // completes a command and a name, Enter runs it, Esc closes the list and then chat; arrows move the pick; a tap
-// completes on touch. Unknown commands and errors stay in the input with a short line; nothing slash-prefixed reaches
+// completes on touch. The command key (/) in play opens chat with / typed and the list up, and Enter runs what follows. Unknown commands and errors stay in the input with a short line; nothing slash-prefixed reaches
 // the room; /pay and /flip only open the Bank form and the profile filled in; names resolve by prefix, ask when
 // several match, and never reach a blocked player. Exits non-zero on a failure.
 // node tools/chatcmds-test.mjs [--browser chromium|webkit]
@@ -21,6 +21,7 @@ const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/ki
 <script type="module">
 import { Chat } from '/src/net/chat.js';
 import { chatCommands } from '/src/ui/chatcmds.js';
+import { opensChat, chatText } from '/src/core/chatkey.js';
 const log = (window.calls = []);
 const on = {};
 const peer = (code, name) => ({ code, name, state: { x: 10, z: 0 } });
@@ -37,6 +38,11 @@ chatCommands({ chat, social, safety, net, people: { dist: (x, z) => Math.hypot(x
   party: { id: null, ready: true, canInvite: true, has: () => false, invite: (c) => log.push(['invite', c]), leave() {} },
   flip: { refuse: () => null }, bank: { compose: (c, k, f) => log.push(['compose', c, k, f]) }, emotes: { ready: () => true, play: (id) => log.push(['emote', id]) },
   call: (c) => log.push(['call', c]), ping: () => log.push(['ping']), profile: (p) => log.push(['profile', p]), phone: (a) => log.push(['phone', a]) });
+addEventListener('keydown', (e) => {
+  if (!opensChat(e, true) || !chat.open(chatText(e))) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
 window.chat = chat;
 window.ready = true;
 </script></body></html>`;
@@ -102,6 +108,25 @@ async function run(type, launcher, touch) {
     await page.waitForTimeout(50);
     check((await calls()).some((c) => c[0] === 'act' && c[1] === 'add' && c[2] === 'MAYAMA1'), tag + ': Enter runs /friend through social.act');
     check(!(await isOpen()), tag + ': a command that ran closes chat');
+
+    await page.evaluate(() => { window.chat.close(); document.activeElement?.blur(); window.calls.length = 0; });
+    await page.keyboard.press('Slash');
+    check((await isOpen()) && (await val()) === '/' && (await shown()), tag + ': / in play opens chat with / typed and the list up');
+    check(await page.evaluate(() => document.activeElement === document.getElementById('chat-input') && document.activeElement.selectionStart === 1), tag + ': the caret sits after the /');
+    await input.type('friend maya');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(50);
+    check((await calls()).some((c) => c[0] === 'act' && c[1] === 'add' && c[2] === 'MAYAMA1') && !(await isOpen()), tag + ': Enter runs the command typed after /');
+    await page.keyboard.press('Slash');
+    check((await isOpen()) && (await shown()), tag + ': / opens it again');
+    await page.keyboard.press('Escape');
+    check(!(await shown()) && (await isOpen()), tag + ': Esc closes the list first');
+    await page.keyboard.press('Escape');
+    check(!(await isOpen()), tag + ': the next Esc closes chat');
+    await page.keyboard.press('KeyT');
+    check((await isOpen()) && (await val()) === '' && !(await shown()), tag + ': T still opens chat empty');
+    await page.keyboard.press('Slash');
+    check((await val()) === '/' && (await isOpen()), tag + ': / in the open input types, it never reopens');
 
     await fresh();
     await input.type('/');

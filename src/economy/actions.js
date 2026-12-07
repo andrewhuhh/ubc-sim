@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
-import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
+import { UNIT, LOCKER_MAX, PAINTS, RECALL } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
@@ -265,7 +265,9 @@ function remove(bag, us) {
  * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
  * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
  * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
- * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key.
+ * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key. { t: 'recall' }
+ * stamps home.recall: the home key's recall to the room, refused without a live key (`locked`) or the key in the backpack
+ * (`no_key`) and within RECALL.cooldown of the last (`cooldown`, with `wait` ms).
  * Each of lease, homebuy and homesell keeps the backpack's residence key in step with the home (syncKey); the key is
  * bound (prices.js BOUND), so sell, take, stow, pack and order never move it.
  * Decor (activities/residences/decordata.js, decorfit.js, prices.js DECOR), all with a live key: { t: 'decorbuy', id } buys a
@@ -506,6 +508,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (c) home.paint = c;
       else delete home.paint;
       return { ok: true, c: HOME.paint };
+    }
+    case 'recall': {
+      const home = s.home;
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!bag.items.some((e) => e.k === 'key' && e.id === home.unit)) return { ok: false, err: 'no_key' };
+      const wait = home.recall ? home.recall + RECALL.cooldown - now : 0;
+      if (wait > 0) return { ok: false, err: 'cooldown', wait };
+      home.recall = now;
+      return { ok: true };
     }
     case 'decorbuy': {
       const home = s.home, c = decorPrice(a.id);
@@ -845,6 +856,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
     if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;
+    if (Number.isSafeInteger(h.recall) && h.recall > 0) s.home.recall = h.recall;
     if (Number.isSafeInteger(h.since) && h.since > 0) s.home.since = h.since;
     else if (s.home.until > HOME.week) s.home.since = s.home.until - HOME.week;
     const key = items.find((x) => x?.k === 'key' && x.id === h.unit);
