@@ -736,6 +736,21 @@ const UI = {
     if (arg === 'wheel') $('.pe-wheel').click();
     await frames(4);
   },
+  /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
+  async fightmap(arg) {
+    const [{ Minimap, FullMap }, { ZONES, SKINS }] = await Promise.all([import('../src/ui/map.js'), import('../src/activities/ballfight/fightdata.js')]);
+    const skin = SKINS[Number(arg ?? 2) & 3];
+    document.body.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:24px;padding:24px;align-items:flex-start"><canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:560px;height:420px"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div></div>');
+    const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
+    const fightZones = ZONES.map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: skin.rim }));
+    const nest = ZONES.find((z) => z.id === 'nest');
+    const m = { player: { x: nest.x - 150, z: nest.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
+    new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
+    const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
+    map.view = { x: (nest.x - 690) / 2, z: (nest.z - 865) / 2, k: 0.9 };
+    map.draw();
+    await frames(2);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -751,6 +766,7 @@ const UI = {
       { k: 'fabled', st: 'on', id: 'caddy', zone: 'spanish', ...me },
       { k: 'fabled', st: 'lost', id: 'caddy', zone: 'spanish', ...me },
       { k: 'derby', id: 'lingcod', kg: 14.6, ...me },
+      { k: 'ko', who: 'Theo', wc: 'FRIEND2', z: 3, ...mina },
       { k: 'flip', c: 4000, who: 'Ann', wc: 'MECODE2', ...mina },
       { k: 'win', game: 'Blackjack', c: 25000, ...theo },
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },

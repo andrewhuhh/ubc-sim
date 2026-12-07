@@ -1558,7 +1558,7 @@ function resolveTarget() {
   const got = near.length ? pick(near, P.pos, facing(camera, aim), target?.key) : null;
   if (got && !got.yields) return got;
   const place = placeTarget();
-  const best = place?.act || !got ? place : got;
+  const best = place?.act || !got ? place : fight.prompt ? { ...got, prompt: place.prompt + ' · ' + got.prompt } : got;
   return best?.act || best?.prompt ? best : notices.target();
 }
 
@@ -1568,13 +1568,17 @@ function placeTarget() {
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
+  const under = spotTarget();
+  return fight.prompt ? { ...under, prompt: [fight.prompt, under?.prompt].filter(Boolean).join(' · ') } : under;
+}
+
+function spotTarget() {
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };
   if (fishing.prompt) return { prompt: fishing.prompt };
   if (seats.prompt) return { prompt: seats.prompt, act: () => seats.find() && seats.sit() };
   if (meets.prompt) return { prompt: meets.prompt, act: () => meets.act() };
   if (lines.prompt) return { prompt: lines.prompt, act: () => lines.act() };
   if (farming.prompt) return { prompt: farming.prompt, act: () => farming.act() };
-  if (fight.prompt) return { prompt: fight.prompt };
   return null;
 }
 
@@ -1631,6 +1635,7 @@ const markers = () => ({
   pings: marks.dots(),
   checkpoints: meets.checkpoints() || lines.checkpoints() || [],
   fight: fightZone(),
+  fightZones: fight.zones(),
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {

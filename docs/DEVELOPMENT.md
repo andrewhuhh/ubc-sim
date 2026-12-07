@@ -101,6 +101,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=phone[&arg=me\|edit\|other\|friend\|flip\|friends\|home]` | The real phone open on Nearby with stand-in players (a busy room), or on your profile (`me`), its editor (`edit`), a stranger's (`other`), a friend's (`friend`), a friend's scrolled to the coin flip with a stake filled in as `/flip` opens it (`flip`), Friends or the home screen; a profile arg ending `.stats` (`me.stats`) scrolls to its Stats |
 | `ui=chatcmds[&arg=name\|pick][&touch=1]` | Chat open with the command list after `/`, the names `/pay lu` offers (`name`), or the pick list an ambiguous name raises (`pick`) |
 | `ui=bank[&touch=1]` | The Bank's send form as `/pay` opens it, friend, amount and memo filled in |
+| `ui=fightmap[&arg=<season 0-3>]` | The minimap and the Map app canvas around the Nest and Buchanan ball fight zones before joining, tinted for the season (default fall), on plain land |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
 | `ui=chat[&arg=closed\|noparty\|global][&touch=1]` | The chat's channel tabs with stand-in Local, Party and Global lines: open on Local with unread counts and the first-time tip, closed with the unread chips, on Party out of a party, or on Global with a news line |
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
