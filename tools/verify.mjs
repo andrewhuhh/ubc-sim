@@ -16,6 +16,8 @@ const only = args.filter((a) => !a.startsWith('--'));
 const api = !args.includes('--no-api') && !only.length;
 
 const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['near-cells-check.mjs', 'pin-check.mjs', 'unlock-check.mjs']);
+// Checks whose report is printed when they pass too: unlock-check's frame times on both passes.
+const SHOWN = new Set(['unlock-check.mjs']);
 
 const walk = (dir) =>
   fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
@@ -28,7 +30,7 @@ const jobs = [], solo = [];
 for (const f of ['src', 'server', 'tools'].flatMap(walk)) jobs.push({ name: 'syntax ' + f, cmd: [process.execPath, '--check', f], quiet: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => f.endsWith('-check.mjs') && !MANUAL.has(f)).sort()) {
   if (only.length && !only.some((w) => f.includes(w))) continue;
-  (SOLO.has(f) ? solo : jobs).push({ name: f.replace('.mjs', ''), cmd: [process.execPath, 'tools/' + f] });
+  (SOLO.has(f) ? solo : jobs).push({ name: f.replace('.mjs', ''), cmd: [process.execPath, 'tools/' + f], shown: SHOWN.has(f) });
 }
 jobs.push({ name: 'changelog', cmd: [process.execPath, 'tools/changelog.mjs', '--check'] });
 if (api) jobs.push({ name: 'api tests', cmd: [process.execPath, 'node_modules/vitest/vitest.mjs', 'run'] });
@@ -49,7 +51,7 @@ const results = [];
 const done = (r) => {
   results.push(r);
   if (r.code !== 0 || !r.quiet) console.log((r.code === 0 ? 'ok   ' : 'FAIL ') + r.name + ' (' + (r.ms / 1000).toFixed(1) + 's)');
-  if (r.code !== 0) console.log(r.out.trimEnd().replace(/^/gm, '     | '));
+  if (r.code !== 0 || r.shown) console.log(r.out.trimEnd().split('\n').filter((l) => r.code !== 0 || !l.startsWith('THREE.')).join('\n').replace(/^/gm, '     | '));
 };
 let next = 0;
 await Promise.all(

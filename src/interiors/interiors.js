@@ -408,11 +408,12 @@ export class Interiors {
     return yield* room.building();
   }
 
-  /** Runs the pending interior's build for up to ms, then stages it (or, at once, shows it). */
+  /** Runs the pending interior's build for up to ms (a step starts only when one as long as the last still fits), then stages it (or, at once, shows it). */
   pump(ms, now = false) {
     const st = this.pending, t0 = performance.now();
     if (!st?.build) return;
     for (;;) {
+      const s0 = performance.now();
       const r = own(st.key, () => st.build.next());
       if (r.done) {
         st.build = null;
@@ -428,7 +429,8 @@ export class Interiors {
         this.scene.add(st.group);
         return;
       }
-      if (performance.now() - t0 > ms) return;
+      const t = performance.now();
+      if (t - t0 + (t - s0) > ms) return;
     }
   }
 

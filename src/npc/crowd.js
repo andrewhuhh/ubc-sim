@@ -52,17 +52,25 @@ function liveClock() {
   return { day: g.weekday, sec: g.hour * H };
 }
 
+function routeEnd(c, place) {
+  if (place.kind === 'b') {
+    const d = place.doors[Math.floor(hash(c.id, place.bi) * place.doors.length)];
+    return { node: d.node, x: d.x, z: d.z, fade: true };
+  }
+  return { node: place.node, x: place.x, z: place.z, fade: !!place.vanish };
+}
+
+/** buildRoute() with the path search spread over calls (nav.routing); `start()` is read once the path is found. */
+function* routeSteps(nav, c, leg, signals, start) {
+  const a = routeEnd(c, leg.from), b = routeEnd(c, leg.to);
+  const nodes = a.node >= 0 && b.node >= 0 ? (yield* nav.routing(a.node, b.node)) || [] : [];
+  return buildRoute(nav, c, leg, signals, start(), nodes);
+}
+
 /** A walker's rail along `leg`, setting off at server time `start` (s): signalled crossings wait for the walk light. */
-function buildRoute(nav, c, leg, signals, start) {
-  const end = (place) => {
-    if (place.kind === 'b') {
-      const d = place.doors[Math.floor(hash(c.id, place.bi) * place.doors.length)];
-      return { node: d.node, x: d.x, z: d.z, fade: true };
-    }
-    return { node: place.node, x: place.x, z: place.z, fade: !!place.vanish };
-  };
-  const a = end(leg.from), b = end(leg.to);
-  const nodes = a.node >= 0 && b.node >= 0 ? nav.route(a.node, b.node) || [] : [];
+function buildRoute(nav, c, leg, signals, start, nodes = null) {
+  const a = routeEnd(c, leg.from), b = routeEnd(c, leg.to);
+  nodes ??= a.node >= 0 && b.node >= 0 ? nav.route(a.node, b.node) || [] : [];
   const vx = [a.x], vz = [a.z], vn = [-1], st = [], sw = [];
   const add = (x, z, node, type, w) => {
     if (Math.hypot(x - vx[vx.length - 1], z - vz[vz.length - 1]) < 0.3) return;
@@ -171,6 +179,7 @@ export function addCrowd(data, group, paint, ground) {
   group.add(bodies.people, bodies.umbrellas);
   let hud = null;
   const queue = [];
+  let routing = null;
   const active = [];
   let slice = 0, placing = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
   const focusPos = new THREE.Vector3();
@@ -517,11 +526,21 @@ export function addCrowd(data, group, paint, ground) {
         for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], false);
         slice = (slice + per) % roster.length;
       }
-      while (queue.length && performance.now() < end) {
-        const [c, leg] = queue.shift();
+      while ((routing || queue.length) && performance.now() < end) {
+        if (!routing) {
+          const [c, leg] = queue.shift();
+          if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) {
+            leg.queued = false;
+            continue;
+          }
+          routing = { c, leg, it: routeSteps(nav, c, leg, signals, () => realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate) };
+        }
+        const r = routing.it.next();
+        if (!r.done) continue;
+        const { c, leg } = routing;
+        routing = null;
         leg.queued = false;
-        if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
-        leg.route = buildRoute(nav, c, leg, signals, realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate);
+        leg.route = r.value;
         coarse(c, placing > 0);
       }
       const step = clamp(dt, 0.001, 0.1);

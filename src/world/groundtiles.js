@@ -63,7 +63,7 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
   for (const road of roads) for (const k of tilesTouched(road.p, road.w)) into(meshed, k).roads.push(road);
 
   const drape = (i, j) => {
-    const t = meshed.get(i + '_' + j), B = draw(t.areas, t.roads).clip(i * TILE, j * TILE, TILE);
+    const t = meshed.get(i + '_' + j), B = draw(t.areas, t.roads, [i * TILE, j * TILE, TILE]).clip(i * TILE, j * TILE, TILE);
     return B.p.length ? B.geometry() : null;
   };
   for (const key of meshed.keys()) GROUND_TILES.set(key, () => drape(...key.split('_').map(Number)));
@@ -118,12 +118,12 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
         for (const k of ['p', 'n', 'c']) for (let a = B[k], o = out[k], m = 0; m < a.length; m++) o.push(a[m]);
       };
       for (const a of t.areas) {
-        add(draw([a], []));
+        add(draw([a], [], [i * TILE, j * TILE, TILE]));
         yield;
       }
       for (const road of t.roads) {
         for (const part of within(road, i * TILE, j * TILE)) {
-          add(draw([], [part]));
+          add(draw([], [part], [i * TILE, j * TILE, TILE]));
           yield;
         }
       }

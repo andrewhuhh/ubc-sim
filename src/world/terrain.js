@@ -253,7 +253,8 @@ export function buildTerrain(colorAt) {
     return true;
   };
 
-  const drape = (target) => ({
+  // win, [x0, z0, size]: skips the pieces wholly outside that square, which a Builder.clip to it would drop.
+  const drape = (target, win = null) => ({
     poly(pts, normal, col) {
       if (pts.length === 3 || convex(pts)) return this.clip(pts, col);
       for (let i = 1; i < pts.length - 1; i++) this.clip([pts[0], pts[i], pts[i + 1]], col);
@@ -269,6 +270,7 @@ export function buildTerrain(colorAt) {
       if (area < 0) subject.reverse();
       const xs = subject.map((p) => p[0]), zs = subject.map((p) => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      if (win && (x1 < win[0] || x0 >= win[0] + win[2] || z1 < win[1] || z0 >= win[1] + win[2])) return;
       const ci0 = Math.max(0, Math.floor((x0 - inner.x0) / BUCKET)), ci1 = Math.min(cells - 1, Math.floor((x1 - inner.x0) / BUCKET));
       const cj0 = Math.max(0, Math.floor((z0 - inner.z0) / BUCKET)), cj1 = Math.min(cells - 1, Math.floor((z1 - inner.z0) / BUCKET));
       stamp++;
