@@ -1,5 +1,6 @@
 import { LOOT, CONDITIONS } from '../activities/fishing/fishloot.js';
 import { FABLED } from '../activities/fishing/fableddata.js';
+import { EVENT_FISH } from '../activities/fishing/eventfish.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
@@ -109,7 +110,11 @@ export const OVERRIDES = {
   'catch:bottle': 15, 'catch:ironring': 60, 'catch:thunderbird': 500,
 };
 
+/** A sky-event fish (eventfish.js) is worth this many times its tier's base: it only bites a few hours a week. */
+export const SKY_PREMIUM = 1.6;
+
 export const SPECIES = {
+  ...Object.fromEntries(EVENT_FISH.map((it) => ['catch:' + it.id, SKY_PREMIUM])),
   'catch:dungeness': 1.6, 'catch:chinook': 1.3, 'catch:halibut': 1.25, 'catch:sockeye': 1.2, 'catch:dogfish': 0.6, 'catch:ratfish': 0.5, 'catch:goldfish': 0.4, 'catch:carp': 0.6, 'catch:sculpin': 0.6,
   'catch:blackmouth': 1.25, 'catch:pacificcod': 1.1, 'catch:dover': 1.1, 'catch:bluelingcod': 1.15, 'catch:hake': 0.7, 'catch:pollock': 0.8, 'catch:tidepoolsculpin': 0.6, 'catch:gunnel': 0.5, 'catch:tubesnout': 0.5, 'catch:pipefish': 0.6, 'catch:lamprey': 0.6, 'catch:hagfish': 0.4, 'catch:buffalo': 0.7, 'catch:redirishlord': 0.8,
   'produce:garlic': 1.3, 'produce:strawberries': 1.2, 'produce:pumpkin': 1.2,

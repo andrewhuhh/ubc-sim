@@ -2548,6 +2548,47 @@ async function fightPuff() {
   return { compiled, particles };
 }
 
+/**
+ * The sky-event fish (activities/fishing/eventfish.js) on the catch view (?fish=events): each one plain over its shiny
+ * finish, with the fishing materials drawn first on stock catches as the boot warm-up does (fishing.materials), and the
+ * capture fails if an event fish then compiles a program. stats: programs compiled by them (0) and the shapes built.
+ */
+async function fishEvents() {
+  const [{ LootModels, CatchView }, { BY_ID }, { EVENT_FISH }] = await Promise.all([import('../src/activities/fishing/fishmodels.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/fishing/eventfish.js')]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#1c2a3e');
+  const sun = new THREE.DirectionalLight('#dfe8ff', 1.4);
+  sun.position.set(-4, 8, 10);
+  scene.add(new THREE.HemisphereLight('#b8c8e0', '#2a3040', 1.1), sun, sun.target);
+  const models = new LootModels(renderer, BY_ID);
+  const views = Array.from({ length: EVENT_FISH.length * 2 }, () => new CatchView(models, scene));
+  const cam = new THREE.PerspectiveCamera(40, w / h, 0.05, 100);
+  cam.position.set(0, 0, 4.2);
+  cam.lookAt(0, 0, 0);
+  const stock = [[BY_ID.coho, false], [BY_ID.coho, true], [BY_ID.herring, true]];
+  stock.forEach(([it, shiny], i) => { views[i].show(it, it.cm[1], shiny); views[i].place(new THREE.Vector3(i - 1, 0.5, 0), 0.4); });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length, built = models.cache.size;
+  EVENT_FISH.forEach((it, i) => [false, true].forEach((shiny, row) => {
+    const v = views[i + row * EVENT_FISH.length];
+    v.show(it, it.cm[1], shiny);
+    v.place(new THREE.Vector3((i - (EVENT_FISH.length - 1) / 2) * 1.05, row ? -0.25 : 1.05, 0), 0.6 + i);
+  }));
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the sky-event fish compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { compiled, fish: EVENT_FISH.map((it) => it.id), shapes: models.cache.size - built };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2561,7 +2602,8 @@ try {
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
   else if (q.get('fight') === 'puff') stats = await fightPuff();
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff');
+  else if (q.get('fish') === 'events') stats = await fishEvents();
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
