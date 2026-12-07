@@ -6,7 +6,7 @@ A new player learns a mechanic in one of three places. Use the lightest one that
 | --- | --- | --- | --- |
 | Nudge | `nudges` in `ui/tips.js`, raised with `tips.show(id, host?)` by the activity | One line the first time the player meets a mechanic that the control alone doesn't explain (first cast, reel tension, planting, wall-run, inventory locks, Liar's Dice bidding) | Once per browser |
 | Passive tip | `PASSIVE` in `ui/tipdata.js`, run by `tips.watch` | A short toast when its `when` conditions hold (seconds played, an unused key, an item held, a live fact such as `carNear`); `skip` retires it once the player already did the thing | Once per browser, at most one at a time, `paced` ones at least 120 s apart |
-| Tips guidebook | `ui/phone/tipsguide.js` (the phone's Tips app, `/` by default) | Illustrated articles for everything else | Always available |
+| Tips guidebook | `ui/phone/tipsguide.js` (the phone's Tips app, `F2` by default) | Illustrated articles for everything else | Always available |
 
 The cinematic mode nudge (`ui/cinematic.js`, when in `ui/cinetrigger.js`) is a one-off of its own: once in total, after 15 s airborne, 10 s driving or the second cast of a fishing session, and never once the player has hidden the UI. On desktop it names the hide UI key; on touch it is a pill that turns the mode on.
 

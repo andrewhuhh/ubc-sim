@@ -3,6 +3,7 @@
 // over WebRTC, signalled through the server only between players it says are within range.
 import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
 import { account, onAccount, kicked } from './account.js';
+import { staffKicked, holdOpen } from './kick.js';
 import { watchPeer } from './rtcwatch.js';
 import { iceServers } from './ice.js';
 
@@ -111,7 +112,7 @@ export function relayTransport(room, h) {
   }
 
   function open() {
-    if (stopped) return;
+    if (stopped || holdOpen(open)) return;
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + RT.path + '?room=' + encodeURIComponent(room);
     ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
@@ -119,7 +120,7 @@ export function relayTransport(room, h) {
     ws.onclose = (e) => {
       const was = up;
       lost();
-      if (stopped || kicked(e.code)) return;
+      if (stopped || kicked(e.code) || staffKicked(e.code, open)) return;
       if (!was) h.error('relay-failed');
       retry = setTimeout(open, backoff);
       backoff = Math.min(BACKOFF_MAX, backoff * 2);

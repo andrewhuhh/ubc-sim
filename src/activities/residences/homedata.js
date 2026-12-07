@@ -20,6 +20,12 @@ export const UNITS = [
 /** Wall colours a unit can be painted, index 0 the colour it comes in: white, sage, sand, sky, blush, charcoal. */
 export const PAINTS = ['#eeebe4', '#d9e3d6', '#e8dcc6', '#d6e0ea', '#ecd9d6', '#4a535a'];
 
+/**
+ * The home key's recall (recall.js): stand still for `channel` s and the key takes you to your room; the room's door then
+ * lets you out where you stood. One recall per `cooldown` ms, checked by the Worker too (economy/actions.js 'recall').
+ */
+export const RECALL = { channel: 6, cooldown: 5 * 60 * 1000 };
+
 export const UNIT = Object.fromEntries(UNITS.map((u) => [u.id, u]));
 
 /** The most a locker of any unit holds: a saved locker is never cut below it, whatever unit it belongs to. */

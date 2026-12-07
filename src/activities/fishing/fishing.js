@@ -9,6 +9,7 @@ import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
+import { rodCard } from './rodcard.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
@@ -992,7 +993,7 @@ export class Fishing {
   /** Opens the quickswap on the rods owned, picking the one in hand. */
   openSwap() {
     if (this.busy || this.ctx.state() !== 'play') return;
-    const list = this.rodChoices().map((r) => ({ ...r, img: this.rodIcon(r.id) }));
+    const list = this.rodChoices().map((r) => ({ ...r, img: this.rodIcon(r.id), card: rodCard(ROD[r.id] ?? null) }));
     const at = Math.max(0, list.findIndex((r) => r.id === (this.rod?.id ?? null)));
     this.swap.show(list, at, (id) => { if (!this.equipped || id !== (this.rod?.id ?? null)) this.useRod(id); });
   }
