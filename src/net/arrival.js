@@ -17,12 +17,22 @@ export function refHost(referrer, here) {
   }
 }
 
-/** The in-app browser that opened the page (FUNNEL.apps), from its user agent token, or null. */
+/**
+ * The in-app browser that opened the page (FUNNEL.apps), from its user agent, or null. Named apps by their token; any
+ * other Android WebView by its "; wv)" marker, and any other iOS WebKit view by a missing "Safari/" token (Safari and
+ * Safari views keep it; Chrome, Firefox and Edge on iOS carry CriOS, FxiOS or EdgiOS).
+ */
 export function appOf(ua) {
   if (/musical_ly|BytedanceWebview|TikTok/i.test(ua)) return 'tiktok';
   if (/Instagram/.test(ua)) return 'instagram';
+  if (/MessengerForiOS|MessengerLite|Orca-Android|FB_IAB\/MESSENGER/.test(ua)) return 'messenger';
   if (/FBAN|FBAV|FB_IAB/.test(ua)) return 'facebook';
   if (/Snapchat/i.test(ua)) return 'snapchat';
+  if (/LinkedInApp/i.test(ua)) return 'linkedin';
+  if (/MicroMessenger/i.test(ua)) return 'wechat';
+  if (/\bLine\//.test(ua)) return 'line';
+  if (/; wv\)/.test(ua) && /Android/.test(ua)) return 'webview';
+  if (/\b(iPhone|iPad|iPod)\b/.test(ua) && !/Safari\/|CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return 'webview';
   return null;
 }
 
