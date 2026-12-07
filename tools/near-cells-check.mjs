@@ -67,7 +67,17 @@ if (TIER) {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const spec = { position: 3, color: 3 };
   const mesh = { geometry: null };
-  const pool = new NearPool('test', mesh, spec, 3000);
+  const store = new Map(), bound = {};
+  const gl = {
+    ARRAY_BUFFER: 1, COPY_READ_BUFFER: 2, DYNAMIC_DRAW: 3, FLOAT: 4,
+    createBuffer: () => ({}),
+    deleteBuffer: (b) => store.delete(b),
+    bindBuffer: (t, b) => { bound[t] = b; },
+    bufferData: (t, bytes) => store.set(bound[t], new Float32Array(bytes / 4)),
+    bufferSubData: (t, at, src, from, n) => store.get(bound[t]).set(src.subarray(from, from + n), at / 4),
+    copyBufferSubData: (r, w, from, at, bytes) => store.get(bound[w]).set(store.get(bound[r]).subarray(from / 4, (from + bytes) / 4), at / 4),
+  };
+  const pool = new NearPool('test', mesh, spec, 3000, gl);
   const parts = new Map();
   let id = 0;
   const drawn = (start, count) => mesh.geometry.groups.some((g) => start < g.start + g.count && g.start < start + count);
@@ -90,7 +100,7 @@ if (TIER) {
       }
     } else pool.zero(3 * Math.ceil(rnd() * 60));
     pool.refresh();
-    const pos = mesh.geometry.attributes.position.array, col = mesh.geometry.attributes.color.array;
+    const pos = store.get(mesh.geometry.attributes.position.buffer), col = store.get(mesh.geometry.attributes.color.buffer);
     let used = 0;
     for (const [k, part] of parts) {
       const s = pool.slots.get(k);
