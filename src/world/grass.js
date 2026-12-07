@@ -6,7 +6,6 @@ import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 import { PUSH } from './vegetation.js';
-import { TILED } from './tiles.js';
 import { NearCover } from './nearcover.js';
 import { TILE as MAP_TILE, tilesTouched } from './tiledata.js';
 
@@ -79,20 +78,6 @@ function nearMask(data) {
   return near;
 }
 
-function grassMask(data) {
-  const [minx, minz, maxx, maxz] = data.bounds;
-  const cv = document.createElement('canvas');
-  cv.width = Math.ceil((maxx - minx) * SCALE);
-  cv.height = Math.ceil((maxz - minz) * SCALE);
-  const g = cv.getContext('2d');
-  paintMask(g, (x) => (x - minx) * SCALE, (z) => (z - minz) * SCALE, [0, 0, cv.width, cv.height], maskLists(data));
-  const tex = new THREE.CanvasTexture(cv);
-  tex.flipY = false;
-  tex.generateMipmaps = false;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  return { tex, bounds: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) };
-}
-
 function tuftGeometry({ tile, step, blades, blocks }) {
   const n = Math.round(tile / step / blocks);
   const pos = [], col = [], nor = [], tuft = [];
@@ -122,14 +107,13 @@ function tuftGeometry({ tile, step, blades, blocks }) {
   return g;
 }
 
-const grassVertex = (tile, near) => [
+const grassVertex = (tile) => [
   '#include <begin_vertex>',
   '{',
   '  vec2 rel = mod( aTuft.xy - uGrassOrigin + ' + (tile / 2).toFixed(1) + ', ' + tile.toFixed(1) + ' ) - ' + (tile / 2).toFixed(1) + ';',
   '  vec2 wxz = uGrassOrigin + rel;',
-  near
-    ? '  vec2 inWin = step( uNearWin.xy, wxz ) * step( wxz, uNearWin.zw );\n  vec4 m = texture2D( uNearMap, wxz * uNearScale ) * inWin.x * inWin.y;'
-    : '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
+  '  vec2 inWin = step( uNearWin.xy, wxz ) * step( wxz, uNearWin.zw );',
+  '  vec4 m = texture2D( uNearMap, wxz * uNearScale ) * inWin.x * inWin.y;',
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (tile * 0.3).toFixed(1) + ', ' + (tile * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
   '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.71 ) ), 1.0 );',
@@ -163,12 +147,11 @@ const LAYERS = [
 ];
 
 export function addGrass(data, group) {
-  const near = TILED ? nearMask(data) : null;
-  const { tex, bounds } = near ? { tex: null, bounds: new THREE.Vector4() } : grassMask(data);
+  const near = nearMask(data);
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
-  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') }, ...near?.uniforms };
+  const uniforms = { uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') }, ...near.uniforms };
   const blocks = LAYERS.flatMap((layer) => {
     const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false, ao: true });
     const paintCompile = mat.onBeforeCompile;
@@ -176,9 +159,8 @@ export function addGrass(data, group) {
       paintCompile(shader, renderer);
       Object.assign(shader.uniforms, uniforms, WIND, FOLIAGE, PUSH);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\nuniform vec4 uPush;\n' + WIND_GLSL + FOLIAGE_GLSL)
-        .replace('#include <begin_vertex>', grassVertex(layer.tile, !!near));
-      if (near) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D uNearMap;\nuniform vec4 uNearWin;\nuniform float uNearScale;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uNearMap;\nuniform vec4 uNearWin;\nuniform float uNearScale;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\nuniform vec4 uPush;\n' + WIND_GLSL + FOLIAGE_GLSL)
+        .replace('#include <begin_vertex>', grassVertex(layer.tile));
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
     };
     mat.customProgramCacheKey = () => 'paint-grass-' + layer.tile;
@@ -200,7 +182,7 @@ export function addGrass(data, group) {
   return {
     update(focus) {
       if (!focus) return;
-      near?.update(focus);
+      near.update(focus);
       uniforms.uGrassOrigin.value.set(focus.x, focus.z);
       for (const b of blocks) {
         const rx = wrap(b.x - focus.x, b.tile), rz = wrap(b.z - focus.z, b.tile), ex = Math.max(0, Math.abs(rx) - b.span / 2), ez = Math.max(0, Math.abs(rz) - b.span / 2);

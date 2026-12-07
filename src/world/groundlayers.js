@@ -1,6 +1,6 @@
 // Ground layers, bottom to top: the lift in metres above the terrain of every surface draped on it. Overlapping ground
 // that shares a lift z-fights, so each layer has its own, at least 1 mm from the next (vertex rounding is about 0.1 mm).
-// Areas (world.js AREA_STYLE) sit below 0.09. Within the ground mesh each road type is lifted again by its surface colour,
+// Areas (AREA_STYLE) sit below 0.09. Within the ground mesh each road type is lifted again by its surface colour,
 // so a paver path meeting an asphalt one, or a trail meeting a path, never shares a plane. Decal meshes above the ground
 // also carry a polygon offset (render/depthoffset.js applies it under the logarithmic depth buffer), ordering them at range.
 
@@ -9,6 +9,31 @@ export const ROAD_LIFT = { road: 0.1, path: 0.107, steps: 0.117 };
 const SURFACE_STEP = { road: 0.001, path: 0.0015, steps: 0.001 };
 /** Surface colours (sRGB hex) in lift order; the type's own colour, absent here, takes the base. */
 const SURFACE_ORDER = ['#a99a80', '#ab987e', '#d4cec3', '#c3bfb6', '#a77a50', '#b8b1a1'];
+
+/** Area fills: colour and lift. */
+export const AREA_STYLE = {
+  farm: { color: '#b2bd85', y: 0.01 },
+  grass: { color: '#86ab62', y: 0.016 },
+  park: { color: '#7fa55c', y: 0.022 },
+  garden: { color: '#78a258', y: 0.028 },
+  scrub: { color: '#718e56', y: 0.034 },
+  wood: { color: '#61814b', y: 0.04 },
+  dirt: { color: '#ab987e', y: 0.046 },
+  sand: { color: '#e4d4aa', y: 0.052 },
+  pitch: { color: '#6aaa50', y: 0.058 },
+  track: { color: '#b6654e', y: 0.064 },
+  parking: { color: '#a2a2a0', y: 0.07 },
+  plaza: { color: '#d4cec3', y: 0.076 },
+  pool: { color: '#5cbfdd', y: 0.082 },
+  water: { color: '#4e8caf', y: 0.088 },
+};
+
+/** Road ribbons by type: colour and base lift. */
+export const ROAD_STYLE = {
+  road: { color: '#5c6065', y: ROAD_LIFT.road },
+  path: { color: '#dbd3c5', y: ROAD_LIFT.path },
+  steps: { color: '#c2b9a8', y: ROAD_LIFT.steps },
+};
 
 /** Decals, each above every road ribbon (the highest is steps + 6 steps = 0.123). */
 export const DECAL_LIFT = {

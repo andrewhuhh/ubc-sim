@@ -1,6 +1,6 @@
 # Performance profile
 
-Baseline measured 2026-12-03 on main at e51e367 with the `?perf=boot` / `?perf=bench` hook in `src/core/bootperf.js`, for the chunk-streaming work in [STREAMING.md](STREAMING.md). The world has grown since (the `signage` and `amenities` boot steps didn't exist then), so re-measure before comparing against these numbers.
+Baseline measured 2026-12-03 on main at e51e367 (the streamed world's before and after, 2026-12-06, is under [Streamed world](#streamed-world-2026-12-06)) with the `?perf=boot` / `?perf=bench` hook in `src/core/bootperf.js`, for the chunk-streaming work in [STREAMING.md](STREAMING.md). The world has grown since (the `signage` and `amenities` boot steps didn't exist then), so re-measure before comparing against these numbers.
 
 ## How to measure
 
@@ -142,6 +142,38 @@ Findings:
 - **The far building shell (about 165k triangles in 13 draws) and the landmarks (100–140k) are drawn from every vantage**, including 1.5 km away in the forest, because each is one merged mesh covering the whole map. Per-tile far LOD fixes both.
 - Landmarks cost 118–131 draws from anywhere on campus: one mesh per part, not merged.
 - Shadow casters are the same large merged meshes (11 building shadow draws everywhere).
+
+## Streamed world (2026-12-06)
+
+Before and after [STREAMING.md](STREAMING.md) steps 6 and 8 (one world-build path: tiles only, ground and ground paint streamed by distance), measured on the 4 vCPU cloud VM with headless Chromium 159 on SwiftShader at 1280×577, `?perf=boot` then `?perf=bench`, `?quality=high`, against `PIN_RELEASE=1 wrangler dev` (the release bundle). Before is main at 6749c7b. A cold boot is a fresh profile; a warm boot is the next load, after `pruneChunks` has cached the tier's chunks. SwiftShader makes shader warm-up 90–110 s and its run-to-run spread about ±15 s, so interactive times are not comparable here; boot-step times are main-thread CPU and vary about ±25% between runs. Memory and counts are exact.
+
+| High preset | Before, cold | After, cold | Before, warm | After, warm |
+|---|---:|---:|---:|---:|
+| JS heap used | 893 MB | 743 MB | 774 MB | 771 MB |
+| GPU buffers | 224 MB | 176 MB | 196 MB | 165 MB |
+| GPU textures | 484 MB | 425 MB | 484 MB | 425 MB |
+| Triangles resident | 2.33 M | 1.87 M | 2.28 M | 1.77 M |
+| Scene meshes | 2,088 | 1,822 | 2,090 | 1,815 |
+| `roads/areas` step | 921 ms (32.2 MB) | 404 ms (12.8 MB) | 393 ms (15.1 MB) | 196 ms (6.5 MB) |
+| `buildWorld` total | 8.1 s | 7.6 s | 6.2 s | 5.7 s |
+| Map data fetched | 12 files, 1.59 MB | 68 files, 1.69 MB | same | same |
+
+- The textures drop by 58 MB in both: the whole-map ground cover is a quarter of the resolution (the full-resolution cover is one 3×3-tile canvas around the player) and the whole-map grass mask is gone.
+- Geometry drops 31–48 MB: the ground mesh holds only the ground tiles within about 530 m of the player (of 55) and paint tiles out of range are freed. The cold heap is 150 MB lower, most likely because a first visit drapes only those tiles; the heap is read without a forced GC, so treat the warm-boot heap (no change) as noise.
+- Data: the tiles are 98 KB more on the wire than `campus.json` plus `lots.json` (raw, as `wrangler dev` serves them), in 56 more requests that the release page preloads with the index.
+
+Draw calls at the bench vantages (main pass; shadow calls are unchanged):
+
+| Vantage | Before | After | Triangles before → after |
+|---|---:|---:|---:|
+| Main Mall (street) | 413 | 393 | 1,437k → 1,437k |
+| Aerial over campus | 572 | 522 | 1,596k → 1,497k |
+| Pacific Spirit (forest) | 239 | 209 | 894k → 878k |
+| Wesbrook (residential) | 505 | 459 | 1,350k → 1,204k |
+
+After the four vantages GPU buffers are 166 MB against 196 MB before: tiles behind the player are disposed rather than accumulating.
+
+Not measured here: real-GPU frame times, interactive time on a real GPU, and hitches while crossing tile edges fast (driving, the drone). The streamed ground and paint land in a few frames from Cache Storage and drape at most 3 ms a frame on a first visit; `core/diag.js`'s hitch log and the long-frame reports (`tools/perf-report.mjs --by lap`) will show it in play.
 
 ## Phones
 
