@@ -66,6 +66,8 @@ export class BallFight {
     this.base = FIGHT.pips;
     this.hitAt = -1e9;
     this.shield = 0;
+    this.hold = 0;
+    this.spot = null;
     this.down = false;
     this.lock = 0;
     this.outAt = 0;
@@ -78,7 +80,7 @@ export class BallFight {
     this.rimmed = new Set();
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
-    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play', () => this.net?.send('bfcall', {}));
+    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play');
     this.podium = new Podium({ scene: ctx.scene, camera: ctx.camera, avatar: ctx.avatar, selfId: () => this.selfId, look: (id) => (id === this.selfId ? ctx.avatar.look : this.net?.peers?.get(id)?.look) || null });
     this.bindInput();
   }
@@ -99,6 +101,17 @@ export class BallFight {
 
   get locked() {
     return Math.max(0, this.lock - this.time);
+  }
+
+  /** Announce in Global as the prompt line: fighting, before a round, with room in the zone and not yet announced. */
+  get call() {
+    if (!BALLFIGHT_OPEN || !this.relay || this.zone < 0 || this.down || !this.round.canCall) return null;
+    return { prompt: K.hint('interact') + ' Announce in Global', act: () => this.net.send('bfcall', {}) };
+  }
+
+  /** Throws held: before the go, through the results, or just back from a knockout. */
+  get held() {
+    return this.round.ph === 'count' || this.round.ph === 'done' || this.hold > this.time;
   }
 
   /** The join line while standing in a zone and not yet fighting. */
@@ -185,7 +198,8 @@ export class BallFight {
     this.pips = this.base = FIGHT.pips;
     this.hitAt = -1e9;
     this.charges.fill(0);
-    this.shield = this.lock = this.outAt = 0;
+    this.shield = this.hold = this.lock = this.outAt = 0;
+    this.spot = null;
     this.down = false;
     this.inside = 0;
     this.el.cross.hidden = false;
@@ -198,6 +212,7 @@ export class BallFight {
   exit(why) {
     this.zone = -1;
     this.el.cross.hidden = true;
+    this.spot = null;
     this.hud.show(false);
     this.round.clear();
     this.el.out.hidden = true;
@@ -220,7 +235,7 @@ export class BallFight {
 
   /** Left click: throws one ready charge at once toward what the crosshair is over, compensating the small drop. */
   throw() {
-    if (this.down || this.zone < 0 || this.time - this.thrownAt < FIGHT.cadence || this.round.ph === 'done') return;
+    if (this.down || this.zone < 0 || this.time - this.thrownAt < FIGHT.cadence || this.held) return;
     const i = this.ready();
     if (i < 0) {
       this.hud.empty();
@@ -252,7 +267,7 @@ export class BallFight {
 
   /** Right mouse: a bonk with the ball in hand at the first fighter within FIGHT.reach in front. */
   swing() {
-    if (this.down || this.time - this.swingAt < 0.45) return;
+    if (this.down || this.held || this.time - this.swingAt < 0.45) return;
     this.swingAt = this.time;
     const { camera, player: P } = this.ctx;
     const id = this.selfId + ':' + ++this.shots;
@@ -312,6 +327,10 @@ export class BallFight {
       if (Number.isSafeInteger(d.paid)) return this.podium.paid(d.paid);
       this.onRound(d);
     });
+    net.on('bfpos', (d, from) => {
+      if (!d || from || !vouched(d) || d.zone !== this.zone || !finite(d.at)) return;
+      this.takeSpot(d.at);
+    });
     net.on('bfcall', (d, from) => {
       if (!d || from || !vouched(d)) return;
       if (d.ok || d.why === 'called') this.round.announced(d.ok ? CALL.zoneMs : d.wait || 0);
@@ -368,7 +387,9 @@ export class BallFight {
       if (!d || d.from === this.selfId || !vouched(d)) return;
       const f = this.fighters.get(d.from);
       if (f) Object.assign(f, { down: false, pips: FIGHT.pips, base: FIGHT.pips, hitAt: -1e9, shield: this.time + (Number(d.ms) || 0) / 1000 });
-      this.players?.avatarOf?.(d.from)?.unflop();
+      const avatar = this.players?.avatarOf?.(d.from);
+      if (avatar) this.fx.puff(avatar.root.position, this.weights);
+      avatar?.unflop();
     });
     return this;
   }
@@ -448,10 +469,20 @@ export class BallFight {
     const at = this.spawnAt;
     if (at) this.ctx.teleport(at[0], at[2]);
     this.net?.send('spawn', {});
-    this.shield = this.time + FIGHT.shield;
+    this.shield = this.hold = this.time + FIGHT.shield;
     this.pips = this.base = FIGHT.pips;
     this.hitAt = -1e9;
     this.charges.fill(0);
+  }
+
+  /** The countdown: on your start spot facing the middle of the zone, held there until the go. */
+  takeSpot(at) {
+    const { player: P, cam } = this.ctx, z = this.area;
+    this.spot = at;
+    this.ctx.teleport?.(at[0], at[2]);
+    if (!z) return;
+    P.heading = Math.atan2(z.x - at[0], z.z - at[2]);
+    if (cam) cam.yaw = P.heading + Math.PI;
   }
 
   /** Your ball landed: the ticks around the ring flash. */
@@ -548,6 +579,12 @@ export class BallFight {
       const out = !this.down && this.outside();
       if (out && !this.outAt) this.outAt = this.time;
       else if (!out) this.outAt = 0;
+      if (this.spot && this.round.ph !== 'count') this.spot = null;
+      if (this.spot) {
+        P.pos.x = this.spot[0];
+        P.pos.z = this.spot[2];
+        P.vel.x = P.vel.z = 0;
+      }
       if (!this.relay) this.pips = this.regen(this);
       else this.pips = this.regen({ base: this.base, hitAt: this.hitAt });
       this.ctx.avatar.rim(this.skin.rim, this.shield > this.time ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
@@ -567,6 +604,7 @@ export class BallFight {
   updateHud() {
     const left = this.outAt ? Math.max(0, Math.ceil(FIGHT.outside - (this.time - this.outAt))) : 0;
     const shield = this.shield > this.time;
+    this.el.cross.classList.toggle('held', this.held);
     this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield);
     const key = left + '|' + shield;
     if (key === this.hudKey) return;

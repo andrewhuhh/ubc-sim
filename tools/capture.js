@@ -436,6 +436,55 @@ const UI = {
     t.update();
     await frames(4);
   },
+  /**
+   * Cinematic mode (ui/cinematic.js) over the real HUD markup from index.html, with the touch layout under &touch=1, after
+   * 10 s driving: `nudge` (default) the one-time nudge, `on` the mode with its corner chip (touch), `faded` the chip
+   * 2.4 s later, `call` an incoming call still showing in the mode, `restored` the UI back after a tap on the chip.
+   */
+  async cinematic(arg) {
+    arg ||= 'nudge';
+    localStorage.clear();
+    const [{ TouchControls }, { Cinematic }, { Hud }, { TOUCH }, { Notices, callNote }, { fillToast }, { autoclose }, html] = await Promise.all([import('../src/ui/touch.js'), import('../src/ui/cinematic.js'),
+      import('../src/ui/hud.js'), import('../src/core/quality.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud'), phone = doc.getElementById('phone');
+    hudEl.hidden = false;
+    phone.hidden = true;
+    document.body.append(phone, hudEl);
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
+    document.getElementById('cash').innerHTML = '<b>$42.50</b>';
+    const none = () => false, P = { grounded: true, driving: {}, vel: { x: 0, y: 0, z: 0 } };
+    const touch = TOUCH ? new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: () => true, bikeCallable: none, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' }, releaseFire() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {}, sound: { start() {} }, sling() {},
+    }) : null;
+    let cine = null;
+    const hud = new Hud({ mp: { net: { peers: new Map() } }, player: P, avatar: { tag: { material: {} } }, settings: {}, save() {}, state: () => 'play', mark() {}, onUi: (on) => cine.changed(on) });
+    cine = new Cinematic({ hud, tips: { active: null, toast: null, crowded: () => false }, player: P, fishing: { equipped: false }, drone: { on: false }, playing: () => true, busy: none, host: () => document.getElementById('tip-stack'), close() {} });
+    window.__cine = { cine, hud, touch };
+    const tick = () => { cine.update(1 / 30); touch?.update(); };
+    for (let i = 0; i < 302; i++) cine.update(1 / 30);
+    touch?.update();
+    await frames(30);
+    if (arg !== 'nudge') {
+      if (TOUCH) cine.el?.querySelector('.cine-go')?.click() ?? cine.enter();
+      else hud.setUi(false);
+      tick();
+    }
+    if (arg === 'faded') await new Promise((r) => setTimeout(r, 2400));
+    if (arg === 'call') {
+      const toast = (text, ms = 2600) => { const el = document.getElementById('toast'); fillToast(el, text); el.hidden = false; autoclose(el, ms, () => { el.hidden = true; }); };
+      const notices = new Notices({ phone: { ctx: {}, notify() {}, renderNotes() {} }, el: document.getElementById('toast'), toast, out: none, open() {} });
+      notices.post(callNote({ call: { phase: 'ringing' }, accept() {}, decline() {} }, 'Maya is calling'));
+    }
+    if (arg === 'restored') {
+      if (TOUCH) document.getElementById('cine-chip').click();
+      else hud.setUi(true);
+      tick();
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    window.__tick = tick;
+    await frames(4);
+  },
   /** The end of a ball fight round and the round's HUD. `podium` (default) is the results shot at Thunderbird Stadium in
    * `&season=` (snow, leaf, balloon or petal): the podium, the top 3 cheering in their looks, names and KOs over their heads, your pay and the
    * next round's count in the letterbox; `hud` is the round strip mid-round, the countdown, the solo line and the held-open board. */
@@ -446,7 +495,7 @@ const UI = {
     const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
     if (arg === 'hud') {
       stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';
-      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Announced', { zone, ph: 'open', left: 0, called: 540e3, board: [board[1], board[2]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
+      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
       for (const [name, d] of panes) {
         const c = Object.assign(document.createElement('div'), { id: 'hud' });
         c.style.cssText = 'position:relative;width:640px;height:' + (name === 'Board' ? 420 : name === 'Countdown' ? 320 : 200) + 'px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -456,6 +505,49 @@ const UI = {
         r.update(0);
         if (name === 'Board') r.open(true);
         c.insertAdjacentHTML('beforeend', '<span class="ui-hudtext" style="position:absolute;left:10px;bottom:8px;font:700 13px var(--ui-font)">' + name + '</span>');
+      }
+      await frames(4);
+      return;
+    }
+    if (arg === 'announce' || arg === 'positions') {
+      const { bindings: K } = await import('../src/core/bindings.js');
+      const { startSpot } = await import('../src/activities/ballfight/fightdata.js');
+      const bz = ZONES.findIndex((z) => z.id === 'buchanan'), Z = ZONES[bz];
+      stage.style.cssText = 'display:flex;gap:8px;background:#1b2230';
+      const c = Object.assign(document.createElement('div'), { id: 'hud' });
+      c.style.cssText = 'position:relative;width:960px;height:540px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
+      stage.append(c);
+      const r = new FightRound(c, () => true);
+      const two = [['me', 'Jun', 0, 0, 0], ['maya', 'Maya', 0, 0, 0]];
+      r.set(arg === 'announce' ? { zone: bz, ph: 'open', left: 0, board: [two[0]] } : { zone: bz, ph: 'count', left: 7e3, board: two }, bz, 'me', 0);
+      r.update(0);
+      c.insertAdjacentHTML('beforeend', '<div id="bf-cross"' + (arg === 'positions' ? ' class="held"' : '') + '></div><div id="prompt" class="ui-prompt bare">' + K.hint('interact') + ' Announce in Global</div>');
+      for (const el of c.children) if (el.id === 'bf-cross') el.style.position = 'absolute';
+      if (arg === 'positions') {
+        const S = 540, k = S / (Z.r * 2.4), cv = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = cv.getContext('2d');
+        const at = (x, z) => [S / 2 + (x - Z.x) * k, S / 2 + (z - Z.z) * k];
+        g.fillStyle = '#56663f';
+        g.fillRect(0, 0, S, S);
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(S / 2, S / 2, Z.r * k, 0, Math.PI * 2);
+        g.stroke();
+        g.font = '700 13px sans-serif';
+        for (let i = 0; i < 8; i++) {
+          const s = startSpot(Z, i), [x, y] = at(s[0], s[2]), h = Math.atan2(Z.x - s[0], Z.z - s[2]);
+          g.fillStyle = i < Z.spawns.length ? '#f2a900' : '#bfe6ff';
+          g.beginPath();
+          g.arc(x, y, 5, 0, Math.PI * 2);
+          g.fill();
+          g.strokeStyle = g.fillStyle;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + Math.sin(h) * 18, y + Math.cos(h) * 18);
+          g.stroke();
+          g.fillText(String(i + 1), x + 8, y - 6);
+        }
+        stage.append(cv);
       }
       await frames(4);
       return;
@@ -1913,7 +2005,8 @@ async function home(spec) {
   const { Beam } = await import('../src/activities/races/beam.js');
   if (spec === 'channel' || spec === 'arrive') return rapture(spec);
   if (spec === 'bar') return recallBar();
-  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar');
+  if (spec.startsWith('furnish')) return furnishBar(spec.split('@')[1] || '');
+  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar, furnish[@on|@touch]');
   const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
@@ -2085,6 +2178,39 @@ async function recallBar() {
   await frames(2);
 }
 
+/**
+ * The decor button (?home=furnish) inside your own room with its live key, after the house button (disabled at home) on
+ * the real top bar from index.html, as residences/furnish.js draws it; `@on` while decorating, `@touch` in the touch side
+ * column (ui/touch.js; shoot with a phone viewport, e.g. --viewport 844x390). No renderer is made, so nothing compiles.
+ */
+async function furnishBar(view) {
+  const [{ Recall }, { Furnish }, html] = await Promise.all([import('../src/activities/residences/recall.js'), import('../src/activities/residences/furnish.js'), fetch('index.html').then((r) => r.text())]);
+  const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+  hud.hidden = false;
+  document.body.append(hud);
+  document.body.style.background = 'linear-gradient(#c9b79c, #b9a588 58%, #8a6f52 58%, #7a6146)';
+  const units = { inside: true, keyed: true, glowing: false, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+  const decor = { editing: view === 'on', start() { this.editing = true; }, stop() { this.editing = false; } };
+  const recall = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar: document.getElementById('hud-btns') });
+  Object.defineProperty(recall, 'unit', { get: () => ({ id: 'brock' }) });
+  Object.defineProperty(recall, 'cooling', { get: () => 0 });
+  const furnish = new Furnish({ units, decor, playing: () => true, bar: document.getElementById('hud-btns'), after: recall.btn });
+  recall.update(0);
+  furnish.update();
+  if (view === 'touch') {
+    const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+    const t = new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' } }, look() {}, openMap() {}, phoneOut: none, putAway() {}, recall, recallHidden: () => units.inside, furnish,
+    });
+    t.update();
+  }
+  await frames(4);
+  const btn = document.getElementById('decor-btn');
+  if (view !== 'touch' && (btn.hidden || btn.previousElementSibling !== recall.btn)) throw new Error('the decor button is not shown after the house button');
+  return { shown: view === 'touch' ? !document.querySelector('#touch [data-act="decor"]').hidden : !btn.hidden, on: decor.editing, title: btn.title, programs: 0 };
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 /**
@@ -2218,6 +2344,61 @@ async function model(spec) {
   await draw(out, scene, cam, LIGHTS.studio);
 }
 
+/**
+ * The ball fight's knockout puff (?fight=puff[&season=snow|leaf|balloon|petal]): a knocked-out peer on a stand-in pitch
+ * as their seasonal puff (FightFx.puff, activities/ballfight/fightlook.js) goes up where the body leaves for its respawn
+ * point. The scene is drawn first with the fight's effects in it, as the warm-up does, and the capture fails if the
+ * puff then compiles a program. stats: programs compiled by the puff (0) and the particles it drew.
+ */
+async function fightPuff() {
+  const [{ FightFx }, { SKINS, skinWeights }, { Avatar }, { DEFAULT_LOOK }] = await Promise.all([
+    import('../src/activities/ballfight/fightlook.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#5d564c', 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+  const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Mina', topColor: '#c8102e' });
+  peer.setVisible(true);
+  peer.tag.visible = false;
+  scene.add(peer.root);
+  const fx = new FightFx(scene);
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 2000);
+  cam.position.set(0.6, 1.6, 4.6);
+  cam.lookAt(0, 0.9, 0);
+  const season = q.get('season') || 'snow', weights = skinWeights(SKINS.findIndex((k) => k.id === season) + 0.5);
+  const dt = 1 / 60;
+  for (let i = 0; i < 4; i++) {
+    peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+    peer.root.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  fx.update(dt);
+  peer.flop(null);
+  for (let i = 0; i < 30; i++) peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+  peer.root.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  fx.puff(peer.root.position, weights);
+  for (let i = 0; i < 12; i++) fx.update(dt);
+  const particles = fx.parts.length;
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the knockout puff compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { compiled, particles };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2230,7 +2411,8 @@ try {
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view]');
+  else if (q.get('fight') === 'puff') stats = await fightPuff();
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
