@@ -14,6 +14,7 @@ import { nameOf } from '../../economy/prices.js';
 import { add as stash, pack, FULL } from '../../economy/inventory.js';
 import { stat } from '../../core/stats.js';
 import { gameNow } from '../../net/clock.js';
+import { uploadOnce } from '../../render/canvasart.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
@@ -499,7 +500,7 @@ function drawAtlas(labels) {
       g.fillText(name.length > 26 ? name.slice(0, 25) + '.' : name, x + 128, y + 44);
     } else g.fillText(name, x + 128, y + 32);
   });
-  const tex = new THREE.CanvasTexture(cv);
+  const tex = uploadOnce(new THREE.CanvasTexture(cv));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;

@@ -4,6 +4,7 @@ import { isClear, reserve } from './clear.js';
 import { colliders, POST, ARCH } from './colliders.js';
 import { WIND } from '../render/wind.js';
 import { TOUCH } from '../core/quality.js';
+import { artCanvas, uploadOnce } from '../render/canvasart.js';
 import { pointInRing } from './physics.js';
 
 const BANNER_ZONES = [/^Main Mall/, /^University Boulevard/, /^Crescent Road/, /^Northwest Marine Drive/];
@@ -105,7 +106,7 @@ function addBanners(data, group, paint, lamps, own) {
   });
   if (!items.length) return { count: 0, update() {} };
 
-  const map = new THREE.CanvasTexture(bannerArt());
+  const map = uploadOnce(new THREE.CanvasTexture(bannerArt()));
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const mat = paint(new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.FrontSide }));
@@ -278,10 +279,8 @@ function pylonArt(data, spots, ids) {
     }
   }
   const cols = 8, rows = Math.ceil((spots.length + 1) / cols), idRows = Math.ceil(ids.length / 4), blRows = Math.ceil(blades.length * 2 / 4);
-  const cv = document.createElement('canvas');
-  cv.width = CW * cols;
-  cv.height = CH * rows + ID_H * idRows + BL_H * blRows;
-  const g = cv.getContext('2d');
+  const W = CW * cols, H = CH * rows + ID_H * idRows + BL_H * blRows;
+  const { cv, g } = artCanvas(W, H);
   const S = 0.95, R = 118;
   spots.forEach((s, k) => {
     if (s.post) return;
@@ -382,7 +381,7 @@ function pylonArt(data, spots, ids) {
       g.textAlign = back ? 'left' : 'right';
       g.fillText(b.sub, back ? px + 24 : px + BL_W - 24, py + BL_H / 2 + 9);
     }
-    return [px / cv.width, 1 - (py + BL_H) / cv.height, (px + BL_W) / cv.width, 1 - py / cv.height];
+    return [px / W, 1 - (py + BL_H) / H, (px + BL_W) / W, 1 - py / H];
   }));
   const plate = ids.map((b, i) => {
     const px = (i % 4) * ID_W, py = CH * rows + Math.floor(i / 4) * ID_H;
@@ -396,9 +395,9 @@ function pylonArt(data, spots, ids) {
     g.font = 'bold ' + size + 'px sans-serif';
     while (size > 18 && g.measureText(b.n).width > ID_W - 60) g.font = 'bold ' + (size -= 2) + 'px sans-serif';
     g.fillText(b.n, 42, py + ID_H / 2 + size * 0.35, ID_W - 60);
-    return [px / cv.width, 1 - (py + ID_H) / cv.height, (px + ID_W) / cv.width, 1 - py / cv.height];
+    return [px / W, 1 - (py + ID_H) / H, (px + ID_W) / W, 1 - py / H];
   });
-  return { cv, cols, rows, plate, bladeUV, solid: [(ox + CW / 6) / cv.width, 1 - (oy + CH / 2) / cv.height], stone: [(ox + CW / 2) / cv.width, 1 - (oy + CH / 2) / cv.height], pole: [(ox + CW * 5 / 6) / cv.width, 1 - (oy + CH / 2) / cv.height] };
+  return { cv, h: H, cols, rows, plate, bladeUV, solid: [(ox + CW / 6) / W, 1 - (oy + CH / 2) / H], stone: [(ox + CW / 2) / W, 1 - (oy + CH / 2) / H], pole: [(ox + CW * 5 / 6) / W, 1 - (oy + CH / 2) / H] };
 }
 
 /** A building-name plate in front of the main entrance of each named building in the core. */
@@ -464,7 +463,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
     for (let i = 0; i < p.length / 3; i++) { pos.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); nrm.push(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]); uv.push(...t); }
   };
   const face = (m, k, z) => {
-    const u0 = (k % art.cols) / art.cols, u1 = u0 + 1 / art.cols, v1 = 1 - Math.floor(k / art.cols) * CH / art.cv.height, v0 = v1 - CH / art.cv.height;
+    const u0 = (k % art.cols) / art.cols, u1 = u0 + 1 / art.cols, v1 = 1 - Math.floor(k / art.cols) * CH / art.h, v0 = v1 - CH / art.h;
     const g = new THREE.PlaneGeometry(0.72, 1.8).toNonIndexed();
     if (z < 0) g.rotateY(Math.PI);
     g.translate(0, 1.35, z).applyMatrix4(m);
@@ -539,7 +538,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.computeBoundingSphere();
-  const map = new THREE.CanvasTexture(art.cv);
+  const map = uploadOnce(new THREE.CanvasTexture(art.cv));
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const mesh = new THREE.Mesh(geo, paint(new THREE.MeshStandardMaterial({ map, roughness: 0.6 })));

@@ -7,6 +7,7 @@ import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
 import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
+import { uploadOnce } from '../render/canvasart.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -26,6 +27,47 @@ function glowTexture() {
 
 /** Generated lamps and residential street lights give way to a real OSM lamp this close, in metres. */
 export const REAL_GAP = 15;
+
+/** Bakes the lamp-pool field (light, its direction and lamp height per 2 m texel) into PAINT's lamp texture. Its own
+ * function so the build's working arrays aren't held by the lamps' closures. */
+function lampField(fill, blocked) {
+  const T = 2, R = 11;
+  const x0 = Math.min(...fill.map((s) => s[0])) - R - T, z0 = Math.min(...fill.map((s) => s[1])) - R - T;
+  const nx = Math.ceil((Math.max(...fill.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...fill.map((s) => s[1])) + R + T - z0) / T);
+  const y0 = Math.min(...fill.map((s) => s[2])) - 1, span = Math.max(...fill.map((s) => s[2])) + 1 - y0;
+  const sum = new Float32Array(nx * nz), sx = new Float32Array(nx * nz), sz = new Float32Array(nx * nz), sy = new Float32Array(nx * nz);
+  fill.forEach(([x, z, hy]) => {
+    for (let j = Math.floor((z - R - z0) / T); j <= Math.ceil((z + R - z0) / T); j++) {
+      for (let i = Math.floor((x - R - x0) / T); i <= Math.ceil((x + R - x0) / T); i++) {
+        const px = x0 + (i + 0.5) * T - x, pz = z0 + (j + 0.5) * T - z, r2 = px * px + pz * pz;
+        if (r2 >= R * R) continue;
+        const f = Math.pow(1 + r2 / 22, -1.5) * (1 - r2 / (R * R)) ** 2, k = j * nx + i, d = Math.sqrt(r2 + 1);
+        sum[k] += f;
+        sx[k] -= (px / d) * f;
+        sz[k] -= (pz / d) * f;
+        sy[k] += hy * f;
+      }
+    }
+  });
+  const texels = new Uint8Array(nx * nz * 4).fill(128);
+  for (let k = 0; k < sum.length; k++) {
+    const w = sum[k];
+    if (w < 1e-3) {
+      texels[k * 4] = 0;
+      continue;
+    }
+    texels[k * 4] = blocked(x0 + ((k % nx) + 0.5) * T, z0 + (Math.floor(k / nx) + 0.5) * T) ? 0 : 255 * (1 - Math.exp(-1.3 * w));
+    texels[k * 4 + 1] = 127.5 + (127.5 * sx[k]) / w;
+    texels[k * 4 + 2] = 127.5 + (127.5 * sz[k]) / w;
+    texels[k * 4 + 3] = (255 * (sy[k] / w - y0)) / span;
+  }
+  const lampTex = uploadOnce(new THREE.DataTexture(texels, nx, nz, THREE.RGBAFormat));
+  lampTex.magFilter = lampTex.minFilter = THREE.LinearFilter;
+  lampTex.needsUpdate = true;
+  PAINT.uLampTex.value = lampTex;
+  PAINT.uLampBox.value.set(x0, z0, 1 / (nx * T), 1 / (nz * T));
+  PAINT.uLampY.value.set(y0, span);
+}
 
 /**
  * Path lamps: real OSM street lamps (furniture.lamp) first, then one every 30 m along roads at least 7 m wide, skipping
@@ -139,43 +181,8 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   });
   halo.computeBoundingSphere();
   let cx = Infinity, cz = Infinity, rev = -1;
-  const T = 2, R = 11;
   const fill = [...spots.map(([x, z], i) => [x, z, heads[i]]), ...extra.map((e) => [e.x, e.z, e.y])];
-  const x0 = Math.min(...fill.map((s) => s[0])) - R - T, z0 = Math.min(...fill.map((s) => s[1])) - R - T;
-  const nx = Math.ceil((Math.max(...fill.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...fill.map((s) => s[1])) + R + T - z0) / T);
-  const y0 = Math.min(...fill.map((s) => s[2])) - 1, span = Math.max(...fill.map((s) => s[2])) + 1 - y0;
-  const sum = new Float32Array(nx * nz), sx = new Float32Array(nx * nz), sz = new Float32Array(nx * nz), sy = new Float32Array(nx * nz);
-  fill.forEach(([x, z, hy]) => {
-    for (let j = Math.floor((z - R - z0) / T); j <= Math.ceil((z + R - z0) / T); j++) {
-      for (let i = Math.floor((x - R - x0) / T); i <= Math.ceil((x + R - x0) / T); i++) {
-        const px = x0 + (i + 0.5) * T - x, pz = z0 + (j + 0.5) * T - z, r2 = px * px + pz * pz;
-        if (r2 >= R * R) continue;
-        const f = Math.pow(1 + r2 / 22, -1.5) * (1 - r2 / (R * R)) ** 2, k = j * nx + i, d = Math.sqrt(r2 + 1);
-        sum[k] += f;
-        sx[k] -= (px / d) * f;
-        sz[k] -= (pz / d) * f;
-        sy[k] += hy * f;
-      }
-    }
-  });
-  const texels = new Uint8Array(nx * nz * 4).fill(128);
-  for (let k = 0; k < sum.length; k++) {
-    const w = sum[k];
-    if (w < 1e-3) {
-      texels[k * 4] = 0;
-      continue;
-    }
-    texels[k * 4] = blocked(x0 + ((k % nx) + 0.5) * T, z0 + (Math.floor(k / nx) + 0.5) * T) ? 0 : 255 * (1 - Math.exp(-1.3 * w));
-    texels[k * 4 + 1] = 127.5 + (127.5 * sx[k]) / w;
-    texels[k * 4 + 2] = 127.5 + (127.5 * sz[k]) / w;
-    texels[k * 4 + 3] = (255 * (sy[k] / w - y0)) / span;
-  }
-  const lampTex = new THREE.DataTexture(texels, nx, nz, THREE.RGBAFormat);
-  lampTex.magFilter = lampTex.minFilter = THREE.LinearFilter;
-  lampTex.needsUpdate = true;
-  PAINT.uLampTex.value = lampTex;
-  PAINT.uLampBox.value.set(x0, z0, 1 / (nx * T), 1 / (nz * T));
-  PAINT.uLampY.value.set(y0, span);
+  lampField(fill, blocked);
   const light = new THREE.Color('#ffd0a0');
   return {
     count: spots.length,

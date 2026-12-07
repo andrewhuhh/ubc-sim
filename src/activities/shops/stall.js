@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOXES, INTRO, TIERS } from '../../player/cosmeticdata.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
+import { BOOT } from '../../core/quality.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { buyBox, buyBoxes, buyBag, nextBag, boxCost, boxesCost, boxesFit, boxIntroLeft, buyPoster, postersLeft, postersOpen } from '../../economy/inventory.js';
@@ -129,7 +130,7 @@ export class Stall {
   }
 
   paper(w, h, cw, ch, draw) {
-    const tex = canvasTex(cw, ch, draw);
+    const tex = canvasTex(cw, ch, draw, BOOT.art);
     const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, transparent: true, alphaTest: 0.5 })));
     this.materials.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);

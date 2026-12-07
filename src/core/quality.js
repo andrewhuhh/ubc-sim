@@ -14,33 +14,47 @@ export const TIERS = ['low', 'medium', 'high', 'ultra'];
  * the device. `decor` scales build-time dressing (canopy-map trees, shrubs, understory, yard clutter) and `traffic` the
  * scheduled cars, both as fractions of High. `shadows` 0 turns the sun's shadow off; `post` 0 skips the paint
  * post-process's bloom and AO passes. `farDraw` is the distance in metres past which the far building shell and the
- * landmarks fade out and stop drawing. The fields in BAKED only change on a reload.
+ * landmarks fade out and stop drawing. `art` scales the resolution of build-time canvas art (sign and pylon atlases,
+ * stall papers). The fields in BAKED only change on a reload.
  */
 export const PRESETS = {
   low: {
     antialias: false, msaa: 0, maxPixelRatio: 1, pixelBudget: 0.8e6, shadows: 0, shadowMap: 1024, post: 0, lights: 4,
     treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, yardCells: 1, markRange: 140, fernFar: 20,
     grassStep: 1.4, grassBlades: 3, grassNearBlades: 2, crowd: 24, visitors: 12, npcNear: 22, traffic: 0.5, decor: 0.4,
-    farDraw: 700, terrainError: 0.7, scale: 'auto', ao: 0, atmosphere: 0, decals: 0, ambient: 0,
+    farDraw: 700, terrainError: 0.7, scale: 'auto', ao: 0, atmosphere: 0, decals: 0, ambient: 0, art: 0.5,
   },
   medium: {
     antialias: false, msaa: 0, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadows: 0, shadowMap: 1024, post: 1, lights: 6,
     treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, yardCells: 1, markRange: 170, fernFar: 28,
     grassStep: 1, grassBlades: 4, grassNearBlades: 3, crowd: 40, visitors: 22, npcNear: 30, traffic: 0.7, decor: 0.6,
-    farDraw: 1000, terrainError: 0.45, scale: 'auto', ao: 1, atmosphere: 1, decals: 1, ambient: 1,
+    farDraw: 1000, terrainError: 0.45, scale: 'auto', ao: 1, atmosphere: 1, decals: 1, ambient: 1, art: 1,
   },
   high: {
     antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: 3.7e6, shadows: 1, shadowMap: 2048, post: 1, lights: 12,
     treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, yardCells: 2, markRange: 280, fernFar: 46,
     grassStep: 0.5, grassBlades: 5, grassNearBlades: 5, crowd: 90, visitors: 56, npcNear: 50, traffic: 1, decor: 1,
-    farDraw: 1400, terrainError: 0.2, scale: 'auto', ao: 2, atmosphere: 2, decals: 2, ambient: 2,
+    farDraw: 1400, terrainError: 0.2, scale: 'auto', ao: 2, atmosphere: 2, decals: 2, ambient: 2, art: 1,
   },
   ultra: {
     antialias: true, msaa: 2, maxPixelRatio: 2, pixelBudget: 3.7e6, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
     treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, yardCells: 3, markRange: 380, fernFar: 64,
     grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1, decor: 1.25,
-    farDraw: 2000, terrainError: 0.12, scale: 'auto', ao: 3, atmosphere: 3, decals: 3, ambient: 3,
+    farDraw: 2000, terrainError: 0.12, scale: 'auto', ao: 3, atmosphere: 3, decals: 3, ambient: 3, art: 1,
   },
+};
+
+/**
+ * The memory floor for a phone that crashed loading (the shell sets the `lean` key) or `?lean=1`: Low with sparser
+ * crowds and grass, shorter draw distances, a smaller render target and lower-resolution canvas art. Settled at boot,
+ * before the renderer and world exist (again in setProbedTier, after the shell's crash check), never mid-session; it
+ * keeps Low's baked fields (`terrainError`, `decor`) so the baked world chunks still apply.
+ */
+const leanKey = () => query.get('lean') === '1' || store.get('lean', false) === true;
+export let LEAN = leanKey();
+const LEAN_FIELDS = {
+  pixelBudget: 0.45e6, treeNear: 25, treeFar: 70, lampNear: 30, lampFar: 120, markRange: 90, fernFar: 12, farDraw: 450,
+  grassStep: 2, grassBlades: 2, grassNearBlades: 1, crowd: 10, visitors: 6, npcNear: 16, traffic: 0.3, art: 0.35,
 };
 
 /** The preset Auto uses until the device has a benchmark result, when the GPU probe knows nothing better. */
@@ -94,6 +108,7 @@ export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality'
 let probed = null;
 
 export function resolvedTier(g = graphicsSave()) {
+  if (LEAN) return 'low';
   return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || probed || FALLBACK);
 }
 
@@ -103,6 +118,7 @@ export function resolvedTier(g = graphicsSave()) {
  */
 export function setProbedTier(tier) {
   probed = TIERS.includes(tier) ? tier : null;
+  LEAN = leanKey();
   const q = resolveQuality();
   Object.assign(QUALITY, q);
   Object.assign(BOOT, q);
@@ -111,7 +127,8 @@ export function setProbedTier(tier) {
 /** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
 export function resolveQuality(g = graphicsSave()) {
   const tier = resolvedTier(g);
-  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0 };
+  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0, lean: LEAN };
+  if (LEAN) return Object.assign(q, LEAN_FIELDS);
   if (!PINNED) for (const [k, v] of Object.entries(g.over)) if (ITEMS[k]?.options.includes(v)) Object.assign(q, ITEMS[k].fields(v));
   return q;
 }
@@ -133,7 +150,7 @@ export const BOOT = { ...QUALITY };
  * the light count and the build-time grass, decoration, yards and terrain. The rest are uniforms, the render scale or
  * draw distances, and apply at once.
  */
-const BAKED = ['tier', 'level', 'shadows', 'shadowMap', 'post', 'ao', 'ambient', 'antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'yardCells', 'terrainError'];
+const BAKED = ['tier', 'level', 'lean', 'art', 'shadows', 'shadowMap', 'post', 'ao', 'ambient', 'antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'yardCells', 'terrainError'];
 const POOLED = ['crowd', 'visitors'];
 
 export function saveGraphics(g) {

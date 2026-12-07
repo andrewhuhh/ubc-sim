@@ -16,6 +16,7 @@ import { planStorefronts } from './storefronts.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
+import { uploadOnce } from '../render/canvasart.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
@@ -251,7 +252,7 @@ function farFacadeMaterial(maps, lits, aniso) {
       const px = cv.getContext('2d').getImageData(0, 0, S, S).data;
       for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
     });
-    const t = new THREE.DataArrayTexture(data, S, S, n);
+    const t = uploadOnce(new THREE.DataArrayTexture(data, S, S, n));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -979,6 +980,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   const roofs = Rf.arrays(), count = (a) => a.position.length / 3;
   const parts = [...STYLES.map((s) => Wf[s].arrays()), { ...roofs, uv: new Float32Array(count(roofs) * 2) }];
   parts.forEach((p, i) => { p.aStyle = new Float32Array(count(p)).fill(i); });
+  for (const acc of [Rf, ...Object.values(Wf)]) acc.a = null;
   far.push(...tiled(group, geometryFrom({ ...FW, aStyle: 1 }, parts), farMat));
   for (const m of far) {
     m.castShadow = true;

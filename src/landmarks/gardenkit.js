@@ -8,6 +8,7 @@ import { reserve } from '../world/clear.js';
 import { pointInRing } from '../world/physics.js';
 import { rng } from '../buildings/buildkit.js';
 import { addEmitter } from '../render/emitters.js';
+import { BOOT } from '../core/quality.js';
 
 // Shared pieces for the hand-dressed garden ponds (Nitobe and the Asian Garden): stone lanterns, rocks, bridges,
 // clipped shrubs, maples and pines, pond plants and koi. Everything lands in a few merged meshes per garden (still,
@@ -28,7 +29,7 @@ export const P = {
   hex: flat(new THREE.CylinderGeometry(1, 1, 1, 6)),
   hexRoof: flat(new THREE.CylinderGeometry(0.12, 1, 1, 6)),
   sqRoof: flat(new THREE.CylinderGeometry(0.06, Math.SQRT2, 1, 4).rotateY(Math.PI / 4)),
-  ball: flat(new THREE.IcosahedronGeometry(1, 1)),
+  ball: flat(new THREE.IcosahedronGeometry(1, BOOT.lean ? 0 : 1)),
   rocks: [rock(3), rock(17), rock(29), rock(41)],
   pad: flat(new THREE.CircleGeometry(1, 9, 0.4, Math.PI * 2 - 0.8).rotateX(-Math.PI / 2)),
 };

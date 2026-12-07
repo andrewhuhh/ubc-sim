@@ -41,6 +41,7 @@ import { prepareLookout, addLookout } from './lookout.js';
 import { addPoolCoping } from './poolcoping.js';
 import { prepareRoseGarden, addRoseGarden } from './rosegarden.js';
 import { deckAt } from '../interiors/places/rosegarden/plan.js';
+import { artCanvas, uploadOnce } from '../render/canvasart.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -233,11 +234,9 @@ function frameM(o) {
 }
 
 function canvasTex(w, h, draw, repeat) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const { cv, g } = artCanvas(w, h);
+  draw(g, w, h);
+  const t = uploadOnce(new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;

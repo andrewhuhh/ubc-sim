@@ -249,7 +249,7 @@ function shingle(S, x0, z0, x1, z1, keep) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   const c = new THREE.Color(1, 1, 1);
-  const before = S.still.col.length;
+  const before = S.still.n;
   S.still.add(g, ID, c, 0.1);
   for (let i = 0; i < col.length; i++) S.still.col[before + i] *= col[i];
 }
