@@ -55,6 +55,8 @@ TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
+/** Accepted announced travels kept per connection (Region.fixes), newest last. */
+const HOPS = 8;
 const FLAG_MS = 30000;
 const COMBAT = new Set(RT.combat);
 /**
@@ -548,6 +550,8 @@ export class Region extends DurableObject {
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
+      if (c.pos) (c.hops ||= []).push({ fx: c.pos.x, fz: c.pos.z, x, z, at: now });
+      if (c.hops?.length > HOPS) c.hops.shift();
       return take(MOVE.span);
     }
     if (tp !== m.tp && draw(c.jumps, JUMPS.burst, JUMPS.ms, now)) return take(MOVE.span);
@@ -699,6 +703,21 @@ export class Region extends DurableObject {
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     await this.arm();
+  }
+
+  /**
+   * Every connection of an account in this region: [{ tid, opened (ms it connected), x, z, mode, at (null before the
+   * region placed it), hops: [{ fx, fz, x, z, at }] (its last HOPS accepted announced travels, from where to where) }].
+   * An RPC method for Courier (server/courier.js), which binds a job to the connection that picked it up.
+   */
+  fixes(account) {
+    const out = [];
+    for (const o of this.conns.values()) {
+      if (!account || o.account !== account) continue;
+      const placed = o.pos && o.mv;
+      out.push({ tid: o.tid, opened: o.at || 0, x: placed ? o.pos.x : null, z: placed ? o.pos.z : null, mode: placed ? MODES[o.mv.mode] ?? null : null, at: placed ? o.mv.at : null, hops: o.hops || [] });
+    }
+    return out;
   }
 
   /**

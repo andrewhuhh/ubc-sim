@@ -937,6 +937,40 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
+  /**
+   * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a 1st-year board, the far tier locked),
+   * active (a picked-up job with its clock running) or late (the same past its par).
+   */
+  async courier(arg = 'jobs') {
+    localStorage.clear();
+    const now = Date.UTC(2026, 11, 7, 20, 0, 0), w = Math.floor(now / 900e3);
+    const [{ PAIRS, TIERS, distOf, parOf }, { courierPay }, { Phone }, { Courier }, { courierApp }, { TOUCH }] = await Promise.all([import('../src/activities/courier/courierdata.js'), import('../src/economy/prices.js'), import('../src/ui/phone/phone.js'),
+      import('../src/activities/courier/courier.js'), import('../src/ui/phone/courier.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const board = Object.keys(TIERS).flatMap((tier) => PAIRS[tier].filter((_, i) => i % 7 === 3).slice(0, TIERS[tier].slots).map(([from, to], i) => {
+      const dist = distOf(from, to);
+      return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist), ...(tier === 'far' ? { lock: 3 } : {}) };
+    }));
+    const pick = board[0], job = arg === 'jobs' ? null : { ...pick, state: 'picked', took: now - 120e3, picked: now - (arg === 'late' ? pick.par + 40e3 : 45e3) };
+    const real = window.fetch;
+    window.fetch = async (url, o) => {
+      if (!new URL(url, location.href).pathname.startsWith('/api/courier')) return real(url, o);
+      return new Response(JSON.stringify({ board, job, today: 3, cool: {}, next: (w + 1) * 900e3, year: 2 }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+    };
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop });
+    await courier.refresh();
+    phone.addApp(courierApp({ courier }));
+    phone.openApp('courier');
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(6);
+  },
   async notes(arg = 'hud') {
     localStorage.clear();
     const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
