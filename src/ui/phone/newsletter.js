@@ -22,7 +22,7 @@ const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', ho
 
 function rowsHtml(s) {
   const fish = s.id === 'big' || s.id === 'small' || s.id === 'rare';
-  const rows = s.rows.map((r) => '<li class="ui-row"><span><i>' + r.rank + '</i>' + esc(r.name)
+  const rows = s.rows.map((r) => '<li class="ui-row"><span>' + (s.id === 'grads' ? '' : '<i>' + r.rank + '</i>') + esc(r.name)
     + (fish ? ' <small style="--tier: ' + TIER_COLORS[fishTier(r.item)] + '">' + esc(fishName(r.item)) + (r.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</small>' : '')
     + (r.fresh ? ' <em class="nl-new">New</em>' : '') + '</span><b>' + esc(fish ? valueOf('big', r) : valueOf(s.id, r)) + '</b></li>').join('');
   return rows + (s.more ? '<li class="ui-row nl-more"><span>+' + s.more + ' tied</span></li>' : '');

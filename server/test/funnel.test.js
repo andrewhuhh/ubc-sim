@@ -112,6 +112,21 @@ describe('inbound funnel', () => {
     expect(r.data.totals.n).toBeGreaterThanOrEqual(2);
     expect((await client(ORIGIN).call('GET', '/api/admin/funnel?by=nope', { headers: ADMIN })).status).toBe(400);
   });
+  it('splits m15 accounts by a Courier job taken on day 0 for the quest D1/D7 comparison', async () => {
+    const [q, n, low] = [await guest({}), await guest({}), await guest({})];
+    for (const c of [q, n]) await c.call('POST', '/api/funnel', { body: { s: 1, ms: [['m15', 0]] } });
+    for (const c of [q, n, low]) await age(c.id, 9 * DAY);
+    const row = await env.DB.prepare('SELECT created_at FROM inbound WHERE account_id = ?').bind(q.id).first();
+    await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day) VALUES (?, '1.near.0', 'near', 'loafe', 'orchard', 600, ?, 'done', '2026-11-28')").bind(q.id, row.created_at + 3600e3).run();
+    await env.DB.prepare('INSERT INTO seen (account_id, day) VALUES (?, 1), (?, 7)').bind(q.id, q.id).run();
+    const before = (await client(ORIGIN).call('GET', '/api/admin/funnel?days=30&by=quest', { headers: ADMIN })).data.cohorts;
+    const k = (name) => before.find((x) => x.k === name);
+    expect(k('m15, Courier on day 0').d7).toBeGreaterThanOrEqual(1);
+    expect(k('m15, Courier on day 0').e7).toBeGreaterThanOrEqual(1);
+    expect(k('m15, no Courier on day 0').e7).toBeGreaterThanOrEqual(1);
+    expect(k('below m15').n).toBeGreaterThanOrEqual(1);
+  });
+
   it('keeps no inbound row for crawlers, headless browsers and scripts', async () => {
     const ua = (v) => ({ 'User-Agent': v });
     const bots = await Promise.all(['Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) Chrome/158.0 Mobile Safari/537.36 (compatible; Googlebot/2.1)', 'curl/8.5.0', 'Lightpanda/1.0', 'Mozilla/5.0 HeadlessChrome/158.0'].map((v) => guest({ dev: 'phone' }, ua(v))));

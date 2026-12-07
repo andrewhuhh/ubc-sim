@@ -9,6 +9,7 @@ import { FIGHT } from '../../src/activities/ballfight/fightdata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
+import { STANDING } from '../standing.js';
 import { announce, broadcast, recordEvent, casinoEvent, catchEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
@@ -178,6 +179,37 @@ describe('realtime regions', () => {
     expect(left.leave).toEqual({ n: 1, names: [['Cy', expect.stringMatching(/^[2-9A-Z]{7}$/)]] });
     for (const ws of [a.ws, others[0].ws, res.webSocket]) ws.close(1000);
   }, 45000);
+
+  it('records play only from an in-play hello, and a return only after a break of STANDING.returnMs', async () => {
+    const room = 'standing-' + Date.now();
+    const playOf = (id) => env.DB.prepare('SELECT played_at p, returned_at r FROM accounts WHERE id = ?').bind(id).first();
+    const c = client(ORIGIN), account = (await c.call('POST', '/api/session')).data.account.id;
+    const enter = async (inPlay) => {
+      const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
+      res.webSocket.accept();
+      res.webSocket.send(JSON.stringify([0, ['h', 'id-Ro', 'Ro', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null, inPlay ? 1 : 0]]));
+      return res.webSocket;
+    };
+    let ws = await enter(false);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await playOf(account)).toEqual({ p: null, r: null });
+    ws.send(JSON.stringify([0, ['h', 'id-Ro', 'Ro', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
+    await until(async () => (await playOf(account)).p);
+    await env.DB.prepare('UPDATE accounts SET played_at = 1 WHERE id = ?').bind(account).run();
+    await runInDurableObject(region(room), async (r) => { r.beatAt = 0; await r.alarm(); });
+    expect((await playOf(account)).p).toBeGreaterThan(Date.now() - 60e3);
+    ws.close(1000);
+    await new Promise((r) => setTimeout(r, 100));
+    ws = await enter(true);
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await playOf(account)).r).toBe(null);
+    ws.close(1000);
+    await new Promise((r) => setTimeout(r, 100));
+    await env.DB.prepare('UPDATE accounts SET played_at = ? WHERE id = ?').bind(Date.now() - STANDING.returnMs - 1000, account).run();
+    ws = await enter(true);
+    await until(async () => (await playOf(account)).r);
+    ws.close(1000);
+  });
 
   it('announces Rare and better catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
     expect(catchEvent('x', { id: 'herring' })).toBe(null);

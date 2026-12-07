@@ -15,6 +15,7 @@ export const BOARDS = {
   small: 'Smallest fish',
   rare: 'Rarest fish',
   race: 'Race bests',
+  grads: 'New grads',
 };
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -49,6 +50,9 @@ export function valueOf(id, row) {
   return '';
 }
 
+/** The new grads board as text: up to two names, else how many. */
+export const gradLine = (s) => (s.rows.length > 2 ? s.rows.length + (s.more ? '+' : '') + ' graduates' : s.rows.map((r) => r.name).join(', '));
+
 /** The anonymous loss board as text: "$120 · 3 players". */
 export const lossLine = (s) => money(s.c) + (s.n > 1 ? ' · ' + s.n + ' players' : '');
 
@@ -60,6 +64,7 @@ export const shown = (snap) => (snap?.sections || []).filter((s) => BOARDS[s.id]
 export function headline(snap) {
   const s = shown(snap).find((x) => x.rows?.length);
   if (!s) return '';
+  if (s.id === 'grads') return BOARDS.grads + ': ' + gradLine(s);
   const names = s.rows.filter((r) => r.rank === 1).map((r) => r.name);
   return BOARDS[s.id] + ': ' + (names.length > 2 ? names.length + ' tied' : names.join(', '));
 }

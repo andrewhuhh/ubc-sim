@@ -60,3 +60,7 @@ export const creditOf = (c) => c?.cr ?? CREDIT;
 export const creditsOf = (ids) => ids.reduce((n, id) => n + (BY_ID[id] ? creditOf(BY_ID[id]) : 0), 0);
 /** The year standing (1 to 4) for a credit total; graduation is credits >= GRAD. */
 export const yearOf = (credits) => YEARS.reduce((y, at, i) => (credits >= at ? i + 1 : y), 1);
+
+const ORD = ['1st', '2nd', '3rd', '4th'];
+/** A standing's label: "2nd year", or "Alum '26" from the graduation time (Vancouver year). */
+export const standingLabel = (st) => (st?.alum != null ? "Alum '" + String(new Date(st.alum - 8 * 3600e3).getUTCFullYear()).slice(2) : (ORD[(st?.year || 1) - 1] || ORD[0]) + ' year');
