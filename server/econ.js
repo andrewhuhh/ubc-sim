@@ -10,6 +10,7 @@ import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
+import { forcedSky } from './sky.js';
 
 const TRIES = 4;
 /**
@@ -65,6 +66,7 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
  * receipts kept per cid (an act that names one no receipt holds is refused with stale_ref), and a uid always
  * means the item the server holds there. Without it (clients before receipts), later acts from the same cid that
  * use a uid an item asked for and didn't get are pointed at the uid it got. A replayed act answers with its uid.
+ * Every batch first lays the forced rare sky events (server/sky.js) over the weather and conditions its acts read.
  */
 export async function econ(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -73,6 +75,7 @@ export async function econ(request, env, now = Date.now()) {
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const fix = acts.some((a) => a.t === 'cast') ? await whereIs(env, body.room, accountId) : null;
+  await forcedSky(env, now);
   const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();

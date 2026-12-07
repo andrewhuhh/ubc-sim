@@ -27,12 +27,14 @@ import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from 
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
+import { forcedSky, adminSky, adminSkyPost } from './sky.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
  * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
  * issued without an IP hash (the account's sessions had none) takes this request's. The body may carry the page's
  * arrival (net/arrival.js), which a new account keeps (server/funnel.js); every call marks the account's day as seen.
+ * The answer carries `sky`, the forced rare sky events (server/sky.js), which the client lays over the schedule.
  */
 async function session(request, env) {
   let s = await findSession(env, request);
@@ -60,7 +62,7 @@ async function session(request, env) {
   const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
-  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };
   const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
   res.headers.append('Set-Cookie', deviceCookie(device));
   return res;
@@ -119,6 +121,8 @@ const ROUTES = {
   'GET /api/events/board': getBoard,
   'GET /api/admin/events': adminEvents,
   'POST /api/admin/events': adminSchedule,
+  'GET /api/admin/sky': adminSky,
+  'POST /api/admin/sky': adminSkyPost,
   'GET /api/friends': getFriends,
   'GET /api/player': getPlayer,
   'POST /api/friends': postFriends,
