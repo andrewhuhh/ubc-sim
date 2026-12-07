@@ -80,7 +80,8 @@ nameStep().then((name) => {
 }).then(() => session).then(() => {
   if (account.banned) return new Promise(() => {});
   const g = graphicsSave();
-  if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probeGpu(document.getElementById('scene'), TOUCH)?.tier);
+  const probe = probeGpu(document.getElementById('scene'), TOUCH);
+  if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probe?.tier);
   return import('../main.js');
 }).catch((err) => {
   console.error(err);

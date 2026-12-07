@@ -84,7 +84,7 @@ import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
-import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
@@ -156,6 +156,7 @@ import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, settle } from './ui/shell.js';
 import { GpuTime } from './core/gputime.js';
 import { FrameBench } from './core/framebench.js';
+import { gpuProbe } from './core/gpuprobe.js';
 import { graphicsNudge } from './ui/gfxnudge.js';
 import { updateBanner } from './ui/updatebanner.js';
 import { ICONS } from './ui/phone/icons.js';
@@ -308,6 +309,7 @@ const resizePost = (scale = quality.scale) => {
 const quality = new Quality(renderer, resizePost, QUALITY.scale);
 const frameBench = new FrameBench(renderer), gpuTime = new GpuTime(renderer);
 quality.setCap(settings.fpsCap);
+quality.onFloor = () => Object.assign(QUALITY, floorView(QUALITY), { rev: QUALITY.rev + 1 });
 resizePost();
 setTextures(bakeTextures(renderer));
 await breathe();
@@ -592,7 +594,7 @@ function dressShore() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !!gpuProbe()?.software }, host: () => $('tip-stack') });
 const meets = new Meets({ raceHud, raceMode, scene, data, player: P, physics, bike, cam, views: VIEWS, sound, toast, tips, net, mapTiles, state: () => state });
 const lines = new ParkourLines({ raceHud, raceMode, scene, physics, player: P, cam, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, state: () => state });
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, gear: !!clubGear.active, study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing, decor: decor.editing }));
@@ -1787,7 +1789,7 @@ const systemInfo = () => ({
   gpu: gpuName(renderer.getContext()),
   screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio + 'x, window ' + innerWidth + 'x' + innerHeight,
   cores: navigator.hardwareConcurrency, deviceMemory: navigator.deviceMemory, touch: TOUCH,
-  room: mp.net.room, quality: { tier: QUALITY.tier, mode: quality.mode, scale: quality.scale, hz: quality.hz },
+  room: mp.net.room, quality: { tier: QUALITY.tier, mode: quality.mode, scale: quality.scale, hz: quality.hz, shadows: QUALITY.shadows, over: graphics.over, floor: quality.floored, software: gpuProbe()?.software, fill: gpuProbe()?.fill },
   settings,
 });
 const worldInfo = () => {
@@ -1818,7 +1820,7 @@ watchLongFrames({
   canvas,
   lastFrame: () => prof.start,
   span: () => { const w = prof.takeSpan(); return quality.paceMs >= 50 ? null : w; },
-  gpu: gpuFamily(gpuName(renderer.getContext())),
+  gpu: ((gpuProbe()?.software ? 'software ' : '') + gpuFamily(gpuName(renderer.getContext()))).slice(0, 60),
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });

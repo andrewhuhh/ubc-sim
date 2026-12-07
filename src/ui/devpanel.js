@@ -11,10 +11,8 @@ export class DevPanel {
     this.fps = document.getElementById('fps');
     this.el = null;
     this.mode = 0;
-    this.textAt = 0;
+    this.textAt = this.fullAt = 0;
     this.graphAt = 0;
-    this.sceneAt = 0;
-    this.meshes = [0, 0];
     this.netAt = 0;
     this.netWas = { in: 0, out: 0, inB: 0, outB: 0 };
     this.netRate = { in: 0, out: 0, inB: 0, outB: 0 };
@@ -32,7 +30,7 @@ export class DevPanel {
     prof.detail = this.mode === 2;
     this.ctx.net.stats.bytes = this.mode === 2;
     prof.takeSums();
-    this.textAt = this.netAt = 0;
+    this.textAt = this.fullAt = this.netAt = 0;
   }
 
   build() {
@@ -83,7 +81,10 @@ export class DevPanel {
     const q = this.ctx.quality;
     const s = prof.stats(1000);
     this.fps.textContent = Math.round(s.fps) + ' fps · ' + r1(s.p50) + ' ms · ' + Math.round(q.scale * 100) + '%' + (q.mode === 'auto' ? ' auto' : '') + (q.hz ? ' · ' + q.hz + ' Hz' : '');
-    if (this.mode === 2) this.text(now);
+    if (this.mode === 2 && now - this.fullAt >= 1000) {
+      this.fullAt = now;
+      this.text(now);
+    }
   }
 
   graph() {
@@ -124,15 +125,8 @@ export class DevPanel {
   }
 
   text(now) {
-    const { renderer, scene, net, world } = this.ctx;
+    const { renderer, net, world } = this.ctx;
     const info = renderer.info;
-    if (now - this.sceneAt > 1000) {
-      this.sceneAt = now;
-      let all = 0, shown = 0;
-      scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine) all++; });
-      scene.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine) shown++; });
-      this.meshes = [shown, all];
-    }
     const st = net.stats;
     if (this.netAt) {
       const dt = (now - this.netAt) / 1000;
@@ -157,7 +151,6 @@ export class DevPanel {
       ['', 'in ' + Math.round(R.in) + '/s ' + kb(R.inB) + '/s · out ' + Math.round(R.out) + '/s ' + kb(R.outB) + '/s'],
       ['World', 'crowd ' + w.crowd + ' · visitors ' + w.visitors + ' · dogs ' + w.dogs + ' · wildlife ' + w.wildlife],
       ['', 'vehicles ' + w.vehiclesShown + ' shown / ' + w.vehicles + ' · ' + w.driven + ' driven · ' + w.remote + ' remote'],
-      ['', 'meshes ' + this.meshes[0] + ' visible / ' + this.meshes[1] + ' (no chunk streaming yet)'],
       ['Version', w.version],
     ];
     this.grid.innerHTML = rows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('');
