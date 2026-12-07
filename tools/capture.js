@@ -736,6 +736,17 @@ const UI = {
     if (arg === 'wheel') $('.pe-wheel').click();
     await frames(4);
   },
+  /** The fight-zone nudge (activities/ballfight/fightnudge.js) in the corner tip stack with its Track chip, from a spot west of the Nest, in a season's skin (arg: 0 spring .. 3 winter, default fall). */
+  async fightnudge(arg) {
+    localStorage.clear();
+    const [{ FightNudge, nearestZone }, { SKINS }, { TrackOffer }] = await Promise.all([import('../src/activities/ballfight/fightnudge.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/ui/marks/track.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const host = document.getElementById('tip-stack'), pos = { x: -900, z: -700 };
+    const track = new TrackOffer({ marks: { tracked: null, track() {}, untrack() {} }, resolve: (t) => t, ready: () => true });
+    new FightNudge({ playing: () => true, free: () => true, quiet: () => false, pos: () => pos, skin: () => SKINS[Number(arg ?? 2) & 3].name, host: () => host, track }).show(host, nearestZone(pos.x, pos.z));
+    await frames(6);
+  },
   /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
   async fightmap(arg) {
     const [{ Minimap, FullMap }, { ZONES, SKINS }] = await Promise.all([import('../src/ui/map.js'), import('../src/activities/ballfight/fightdata.js')]);
