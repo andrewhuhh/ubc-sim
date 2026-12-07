@@ -199,8 +199,8 @@ export class Multiplayer {
     this.chat.setEnabled(on);
   }
 
-  openChat() {
-    return this.chat.open();
+  openChat(text) {
+    return this.chat.open(text);
   }
 
   render() {

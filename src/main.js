@@ -105,7 +105,7 @@ import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices, mouseKeys } from './core/bindings.js';
-import { opensChat } from './core/chatkey.js';
+import { opensChat, chatText } from './core/chatkey.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
 import { ControlsPanel } from './ui/controls.js';
@@ -773,7 +773,7 @@ function turnCamera(dx, dy, k, sens) {
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
-  if (!opensChat(e, state === 'play' && phone.screen !== 'onboard') || !mp.openChat()) return;
+  if (!opensChat(e, state === 'play' && phone.screen !== 'onboard') || !mp.openChat(chatText(e))) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   keys.clear();

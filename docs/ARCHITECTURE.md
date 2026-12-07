@@ -332,7 +332,7 @@ Every action belongs to one layer in `LAYERS`. A layer is live while its context
 
 | Layer | Live while | Inside |
 | --- | --- | --- |
-| Always | always: E, chat, phone, Tips guidebook, Nearby, map, north-up, phone camera, voice, quick cursor, Leave activity, UI and FPS toggles | — |
+| Always | always: E, chat, chat command, phone, Tips guidebook, Nearby, map, north-up, phone camera, voice, quick cursor, Leave activity, UI and FPS toggles | — |
 | World | no casino table is open: on foot, riding, driving, swimming, climbing, held objects, seats and clubs | Always |
 | Club gear | a club's lent bow or paint marker is out (reload, aim) | World |
 | Fishing | the gun is away (the rod key) | World |
