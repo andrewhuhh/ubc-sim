@@ -19,4 +19,5 @@ export const ICONS = {
   me: icon('circle-user'),
   derby: icon('trophy'),
   news: icon('newspaper'),
+  courier: icon('package'),
 };

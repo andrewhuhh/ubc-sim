@@ -66,6 +66,7 @@ import { watchKicks } from './ui/kicked.js';
 import { Social } from './net/social.js';
 import { chatMenu } from './ui/chatmenu.js';
 import { chatCommands } from './ui/chatcmds.js';
+import { chatDms } from './ui/chatdms.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -154,7 +155,7 @@ import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
-import { trackFunnel, funnelLoaded } from './net/funnel.js';
+import { trackFunnel, funnelLoaded, mark as funnelMark } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
@@ -191,7 +192,9 @@ import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
 import { wornOutfit } from './player/outfitdata.js';
-import { economy, onEconomy, setRoom, setGear, setPosters, request } from './net/ledger.js';
+import { economy, onEconomy, setRoom, setGear, setPosters, request, sync as syncEconomy } from './net/ledger.js';
+import { Courier } from './activities/courier/courier.js';
+import { courierApp } from './ui/phone/courier.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
@@ -1488,7 +1491,7 @@ const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing:
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
-social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
+social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 watchKicks();
@@ -1499,7 +1502,7 @@ const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
-chatCommands({ chat: mp.chat, social, safety: mp.safety, net, people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
+chatCommands({ chat: mp.chat, social, safety: mp.safety, net, dms: chatDms({ chat: mp.chat, social, tips }), people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
 transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {
@@ -1513,6 +1516,9 @@ if (decorPhone) phone.addApp(decorPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
+const courier = new Courier({ player: P, marks, toast, tips, sync: syncEconomy, mark: funnelMark });
+phone.addApp(courierApp({ courier }));
+courier.refresh();
 bindHidden($('opt-tops'));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
@@ -2019,6 +2025,8 @@ function frame(now) {
   held.update(dt);
   study.update(dt);
   prof.lap('held');
+  courier.update(dt);
+  prof.lap('courier');
   speedFx.update(dt, P.pos, {
     on: state === 'play' && !knockcam.active && !photo.active && !held.focus && !clubs.focus,
     level: settings.speedFx,

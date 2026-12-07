@@ -24,6 +24,7 @@ export class Social {
     this.blocked = [];
     this.online = new Map();
     this.threads = [];
+    this.convos = new Map();
     this.unread = 0;
     this.handlers = new Map();
     this.ws = null;
@@ -136,10 +137,24 @@ export class Social {
     this.emit('threads');
   }
 
-  /** One conversation, oldest first. */
+  /** One conversation, oldest first. The newest page is kept (history) and grows with the messages sent and received after it. */
   async conversation(code, before) {
     const r = await call('GET', '/messages?with=' + encodeURIComponent(code) + (before ? '&before=' + before : '')).catch(() => null);
-    return r?.ok ? r.data.messages.reverse() : null;
+    if (!r?.ok) return null;
+    const list = r.data.messages.reverse();
+    if (!before) this.convos.set(code, list.slice());
+    return list;
+  }
+
+  /** What is already in memory of one conversation, oldest first, never fetched: the kept page, else the thread's last message. */
+  history(code) {
+    const t = this.threads.find((x) => x.code === code);
+    return this.convos.get(code)?.slice() ?? (t?.last ? [t.last] : []);
+  }
+
+  keep(code, message) {
+    const list = this.convos.get(code);
+    if (list && !list.some((m) => m.id === message.id)) list.push(message);
   }
 
   /** Sends a message. Resolves with { message } or { error }. */
@@ -147,7 +162,9 @@ export class Social {
     const r = await call('POST', '/messages', { to: code, body }).catch(() => null);
     if (!r?.ok) return { error: r?.data?.error || 'failed' };
     this.thread(code, r.data.message, this.name(code)).unread = 0;
+    this.keep(code, r.data.message);
     this.countUnread();
+    this.emit('sent', r.data.message);
     return { message: r.data.message };
   }
 
@@ -239,6 +256,7 @@ export class Social {
     } else if (m[0] === 'm' && m[1]?.from) {
       const msg = m[1];
       this.thread(msg.from, msg, msg.name).unread++;
+      this.keep(msg.from, msg);
       this.countUnread();
       this.emit('message', msg);
     } else if (m[0] === 'c' && m[2] && typeof m[2] === 'object') {

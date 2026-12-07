@@ -109,7 +109,7 @@ export const FUNNEL = {
   path: '/funnel',
   window: 24 * 3600e3,
   steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
-  acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors'],
+  acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,

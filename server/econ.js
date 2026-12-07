@@ -56,6 +56,33 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
   return 0;
 }
 
+/** How many grantOnce keys a save keeps (newest), so a retried payout is recognised. */
+const GRANT_KEYS = 64;
+
+/**
+ * Like grant(), once per `key`: the key and the cents it paid are kept in the save's econ book in the same write, so
+ * a retry after save contention or a lost answer never pays twice. Returns the cents paid (a key already paid answers
+ * what it paid), 0 when the meter or the wallet cap took it all, or null when the save stayed contended.
+ */
+export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
+  for (let i = 0; i < TRIES; i++) {
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const book = (data.econ ||= { meter: {}, seen: {} });
+    const keys = (book.grants ||= {});
+    if (Object.hasOwn(keys, key)) return keys[key];
+    const s = economyOf(data);
+    const r = apply(s, { t: 'earn', src, c }, { now, meter: book.meter, trusted: true });
+    const paid = r.ok ? r.c : 0;
+    keys[key] = paid;
+    const old = Object.keys(keys);
+    for (const k of old.slice(0, Math.max(0, old.length - GRANT_KEYS))) delete keys[k];
+    if (r.ok) putEconomy(data, s);
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return paid;
+  }
+  return null;
+}
+
 /**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;

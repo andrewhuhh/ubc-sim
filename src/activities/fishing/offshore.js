@@ -41,3 +41,20 @@ export function offshoreZone(x, z) {
   }
   return best;
 }
+
+/**
+ * How far (m) the boat at (x, z) is from the coast: the distance to the nearest land cell of the sea mask, looked for
+ * out to `max` m (max when none is that close). Past the mask's edge counts as open sea.
+ */
+export function coastDist(x, z, max = 500) {
+  const i0 = Math.floor((x - SEA.x0) / SEA.cell), j0 = Math.floor((z - SEA.z0) / SEA.cell), R = Math.ceil(max / SEA.cell);
+  const land = (i, j) => i >= 0 && i < SEA.w && j >= 0 && j < ROWS.length && !cellSea(i, j);
+  let best = max;
+  for (let r = 0; r <= R && r * SEA.cell < best; r++) {
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !land(i0 + di, j0 + dj)) continue;
+      best = Math.min(best, Math.max(0, Math.hypot(di, dj) - 0.5) * SEA.cell);
+    }
+  }
+  return best;
+}
