@@ -688,7 +688,7 @@ export class Inventory {
 
   toolBody(g) {
     const why = g.tool.why?.();
-    return '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
+    return (g.tool.card || '') + '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
   }
 
   /** Each copy of a piece: its wear, value and Wear or Take off, with Sell at a shopkeeper. Virtualised, since copies can run to hundreds. */
