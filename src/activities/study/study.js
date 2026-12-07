@@ -164,6 +164,19 @@ export class Study {
     this.cardTimer = setTimeout(() => { this.card.hidden = true; }, 4200);
   }
 
+  /** Ends the session early with no reward (the Leave activity action). */
+  async stop() {
+    if (!this.session || this.busy) return;
+    this.busy = true;
+    const r = await call('POST', STUDY.path, { action: 'stop' }).catch(() => null);
+    this.busy = false;
+    if (!this.session) return;
+    if (r?.data?.error === 'ended') return this.finish();
+    if (!r?.ok && r?.data?.error !== 'none') return this.ctx.toast('Could not stop the session', 2000);
+    this.exit();
+    this.ctx.toast('Session stopped · no reward', 2400);
+  }
+
   exit() {
     if (!this.session) return;
     this.session = null;

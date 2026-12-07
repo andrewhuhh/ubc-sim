@@ -93,6 +93,9 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 #location b { font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: 0.01em; }
 #location span { color: var(--ui-gold-hi); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-body) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
 #prompt { left: 50%; bottom: calc(var(--ui-safe-b) + var(--ui-s7) + var(--ui-s5)); transform: translateX(-50%); }
+#leave { left: 50%; bottom: calc(var(--ui-safe-b) + var(--ui-s6) + var(--ui-s2)); transform: translateX(-50%); color: var(--ui-text-2); }
+#leave.locked { color: var(--ui-gold); }
+body.knocked #leave, body.held-open:not(.intro) #leave, body.focus-view #leave { visibility: hidden; }
 #prompt.hold > kbd:first-child { position: relative; }
 #prompt.hold > kbd:first-child::after { position: absolute; inset: calc(-1 * var(--ui-s1) - var(--ui-s0)); border-radius: 50%; background: conic-gradient(var(--ui-gold) calc(var(--hold, 0) * 1turn), var(--ui-scrim-2) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s0)), var(--ui-navy) calc(100% - var(--ui-s0))); mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s0)), var(--ui-navy) calc(100% - var(--ui-s0))); content: ""; pointer-events: none; }
 #trick { top: 24%; left: 50%; transform: translateX(-50%); white-space: nowrap; }
