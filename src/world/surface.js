@@ -1,4 +1,4 @@
-import { AREA_STYLE, ROAD_STYLE } from './world.js';
+import { AREA_STYLE, ROAD_STYLE } from './groundlayers.js';
 import { pointInRing } from './physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 

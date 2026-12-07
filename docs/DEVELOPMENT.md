@@ -22,7 +22,7 @@ A plain static server (`python3 -m http.server 8000`) runs the game without the 
 | `?net=local` / `?net=p2p` | Use the BroadcastChannel transport (tabs in one browser) or the peer-to-peer Trystero transport instead of the server relay |
 | `?touch=1` / `?touch=0` | Force touch controls on or off |
 | `?quality=<tier>` | Pin a graphics preset with no overrides; with `?perf=boot` or `?perf=bench` for profiling ([PERF.md](PERF.md)) |
-| `?tiles=1` | Build the ground mesh and full-resolution cover only near the player ([STREAMING.md](STREAMING.md)) |
+| `?baked=0` | Build the world on the device instead of reading the deploy-time chunks ([STREAMING.md](STREAMING.md)) |
 | `?backdrop=live` | Render the title backdrop live instead of the still |
 | `?fishseed=<n>` | Seed fishing's random rolls |
 
