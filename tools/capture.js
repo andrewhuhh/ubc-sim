@@ -446,7 +446,7 @@ const UI = {
     const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
     if (arg === 'hud') {
       stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';
-      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Announced', { zone, ph: 'open', left: 0, called: 540e3, board: [board[1], board[2]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
+      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
       for (const [name, d] of panes) {
         const c = Object.assign(document.createElement('div'), { id: 'hud' });
         c.style.cssText = 'position:relative;width:640px;height:' + (name === 'Board' ? 420 : name === 'Countdown' ? 320 : 200) + 'px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -456,6 +456,49 @@ const UI = {
         r.update(0);
         if (name === 'Board') r.open(true);
         c.insertAdjacentHTML('beforeend', '<span class="ui-hudtext" style="position:absolute;left:10px;bottom:8px;font:700 13px var(--ui-font)">' + name + '</span>');
+      }
+      await frames(4);
+      return;
+    }
+    if (arg === 'announce' || arg === 'positions') {
+      const { bindings: K } = await import('../src/core/bindings.js');
+      const { startSpot } = await import('../src/activities/ballfight/fightdata.js');
+      const bz = ZONES.findIndex((z) => z.id === 'buchanan'), Z = ZONES[bz];
+      stage.style.cssText = 'display:flex;gap:8px;background:#1b2230';
+      const c = Object.assign(document.createElement('div'), { id: 'hud' });
+      c.style.cssText = 'position:relative;width:960px;height:540px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
+      stage.append(c);
+      const r = new FightRound(c, () => true);
+      const two = [['me', 'Jun', 0, 0, 0], ['maya', 'Maya', 0, 0, 0]];
+      r.set(arg === 'announce' ? { zone: bz, ph: 'open', left: 0, board: [two[0]] } : { zone: bz, ph: 'count', left: 7e3, board: two }, bz, 'me', 0);
+      r.update(0);
+      c.insertAdjacentHTML('beforeend', '<div id="bf-cross"' + (arg === 'positions' ? ' class="held"' : '') + '></div><div id="prompt" class="ui-prompt bare">' + K.hint('interact') + ' Announce in Global</div>');
+      for (const el of c.children) if (el.id === 'bf-cross') el.style.position = 'absolute';
+      if (arg === 'positions') {
+        const S = 540, k = S / (Z.r * 2.4), cv = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = cv.getContext('2d');
+        const at = (x, z) => [S / 2 + (x - Z.x) * k, S / 2 + (z - Z.z) * k];
+        g.fillStyle = '#56663f';
+        g.fillRect(0, 0, S, S);
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(S / 2, S / 2, Z.r * k, 0, Math.PI * 2);
+        g.stroke();
+        g.font = '700 13px sans-serif';
+        for (let i = 0; i < 8; i++) {
+          const s = startSpot(Z, i), [x, y] = at(s[0], s[2]), h = Math.atan2(Z.x - s[0], Z.z - s[2]);
+          g.fillStyle = i < Z.spawns.length ? '#f2a900' : '#bfe6ff';
+          g.beginPath();
+          g.arc(x, y, 5, 0, Math.PI * 2);
+          g.fill();
+          g.strokeStyle = g.fillStyle;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + Math.sin(h) * 18, y + Math.cos(h) * 18);
+          g.stroke();
+          g.fillText(String(i + 1), x + 8, y - 6);
+        }
+        stage.append(cv);
       }
       await frames(4);
       return;
@@ -1032,6 +1075,27 @@ const UI = {
     map.draw();
     await frames(2);
   },
+  /**
+   * The found nudge (ui/kit/findcard.js) as fishing's catch card and foraging's find card show it, one above the other on a
+   * sky backdrop: arg 'common' (a coho beside an oyster mushroom), 'rare' (default: a chinook beside a first-find
+   * chanterelle), 'top' (a shiny sturgeon beside the Thunderbird's Nest) or 'toxic' (a lost line beside a fly agaric).
+   */
+  async findcard(arg = 'rare') {
+    localStorage.clear();
+    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    const hud = () => {
+      const h = Object.assign(document.createElement('div'), { id: 'hud' });
+      h.style.cssText = 'position:relative;width:100vw;height:50vh';
+      stage.append(h);
+      return h;
+    };
+    const [[fid, kg, shiny, lost], [mid, mkg, best]] = { common: [['coho', 3.4], ['oyster', 0.8, '']], rare: [['chinook', 11.2], ['chanterelle', 1.4, 'First find']], top: [['sturgeon', 182, 1], ['thunderbird', 5.2, 'First find']], toxic: [['coho', 0, 0, 1], ['amanita', 0.9, 'Heaviest yet']] }[arg];
+    new FindCard(hud(), 'fish-card').show(catchFind({ item: FISH[fid], kg, cm: kg ? Math.round(40 + kg * 6) : 0, shiny: !!shiny }, !lost, false, true));
+    new FindCard(hud(), 'fungi-card').show(fungiFind(FUNGI[mid], mkg, best));
+    await new Promise((done) => setTimeout(done, 500));
+    await frames(4);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -1053,6 +1117,8 @@ const UI = {
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
+      { k: 'forage', id: 'chanterelle', kg: 1.4, ...mina },
+      { k: 'forage', id: 'thunderbird', kg: 5.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
     await frames(4);
   },
@@ -1876,7 +1942,8 @@ async function home(spec) {
   const { Beam } = await import('../src/activities/races/beam.js');
   if (spec === 'channel' || spec === 'arrive') return rapture(spec);
   if (spec === 'bar') return recallBar();
-  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar');
+  if (spec.startsWith('furnish')) return furnishBar(spec.split('@')[1] || '');
+  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar, furnish[@on|@touch]');
   const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
@@ -2048,7 +2115,155 @@ async function recallBar() {
   await frames(2);
 }
 
+/**
+ * The decor button (?home=furnish) inside your own room with its live key, after the house button (disabled at home) on
+ * the real top bar from index.html, as residences/furnish.js draws it; `@on` while decorating, `@touch` in the touch side
+ * column (ui/touch.js; shoot with a phone viewport, e.g. --viewport 844x390). No renderer is made, so nothing compiles.
+ */
+async function furnishBar(view) {
+  const [{ Recall }, { Furnish }, html] = await Promise.all([import('../src/activities/residences/recall.js'), import('../src/activities/residences/furnish.js'), fetch('index.html').then((r) => r.text())]);
+  const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+  hud.hidden = false;
+  document.body.append(hud);
+  document.body.style.background = 'linear-gradient(#c9b79c, #b9a588 58%, #8a6f52 58%, #7a6146)';
+  const units = { inside: true, keyed: true, glowing: false, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+  const decor = { editing: view === 'on', start() { this.editing = true; }, stop() { this.editing = false; } };
+  const recall = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar: document.getElementById('hud-btns') });
+  Object.defineProperty(recall, 'unit', { get: () => ({ id: 'brock' }) });
+  Object.defineProperty(recall, 'cooling', { get: () => 0 });
+  const furnish = new Furnish({ units, decor, playing: () => true, bar: document.getElementById('hud-btns'), after: recall.btn });
+  recall.update(0);
+  furnish.update();
+  if (view === 'touch') {
+    const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+    const t = new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' } }, look() {}, openMap() {}, phoneOut: none, putAway() {}, recall, recallHidden: () => units.inside, furnish,
+    });
+    t.update();
+  }
+  await frames(4);
+  const btn = document.getElementById('decor-btn');
+  if (view !== 'touch' && (btn.hidden || btn.previousElementSibling !== recall.btn)) throw new Error('the decor button is not shown after the house button');
+  return { shown: view === 'touch' ? !document.querySelector('#touch [data-act="decor"]').hidden : !btn.hidden, on: decor.editing, title: btn.title, programs: 0 };
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
+
+/**
+ * Aircraft (world/aircraft.js) at a moment of the shared schedule, over a stand-in sea and sky (?sky=<shot>[@view]):
+ * `jet` a jet and its contrail from the ground (`@zoom` through a 1.5 degree lens, `@night` after dark), `heli` a
+ * helicopter on its route, `seaplane` a floatplane's takeoff run (`@land` its landing flare), and `sweep`, which times
+ * update over two hours of the schedule at 30 Hz, then draws the same two hours every 10 s, and reports the update's
+ * cost, the most jets up at once, the most draws and triangles the aircraft add, and any program, geometry or texture
+ * made after a first draw of everything (as the game's warm-up draws).
+ */
+async function skyShot(spec) {
+  const [{ Aircraft }, A] = await Promise.all([import('../src/world/aircraft.js'), import('../src/world/aircraftdata.js')]);
+  const [shot, view = ''] = spec.split('@'), w = SIZE, h = Math.round((SIZE * 9) / 16), night = view === 'night';
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
+  stage.append(out);
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const horizon = new THREE.Color(night ? '#1b2433' : '#cfe2f2'), scene = new THREE.Scene();
+  const bg = Object.assign(document.createElement('canvas'), { width: 2, height: 256 }), g = bg.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, night ? '#05080f' : '#4f86c2');
+  grad.addColorStop(1, '#' + horizon.getHexString());
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 2, 256);
+  scene.background = new THREE.CanvasTexture(bg);
+  scene.background.colorSpace = THREE.SRGBColorSpace;
+  scene.fog = new THREE.Fog(horizon, 220, 1900);
+  const sun = new THREE.DirectionalLight('#fff4e2', night ? 0.15 : 2.4);
+  sun.position.set(-300, 500, 200);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#40505a', night ? 0.15 : 1.2), sun);
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(0, A.WATER, 0), new THREE.MeshStandardMaterial({ color: '#3d6a80', roughness: 0.35 })));
+  const sky = { horizon: { value: horizon }, sunCol: { value: new THREE.Color('#fff1dc') } };
+  const air = new Aircraft({ scene, sky }), cam = new THREE.PerspectiveCamera(view === 'zoom' ? 1.5 : 50, w / h, 0.1, 7000);
+  const day = night ? 0 : 1, find = (make, ok) => {
+    for (let k = 9000000 / (make === A.jet ? 1 : 100); ; k++) {
+      const rec = make(k, {});
+      if (rec && ok(rec)) return rec;
+    }
+  };
+  const run = (t, n = 1) => {
+    for (let i = 0; i < n; i++) air.update(1 / 60, { now: (t - (n - 1 - i) / 60) * 1000, camera: cam, day, weather: 'clear' });
+  };
+  const p = { x: 0, y: 0, z: 0, on: false, v: 0 };
+  if (shot === 'jet') {
+    const rec = find(A.jet, (r) => r.low && Math.abs(r.offset) < 9000), t = rec.start + rec.fly * 0.45;
+    A.jetAt(rec, t - rec.start, p);
+    cam.position.set(0, 3, 0);
+    if (view === 'zoom') cam.lookAt(p.x, p.y, p.z);
+    else {
+      A.jetAt(rec, t - rec.start - 40, p);
+      cam.lookAt(p.x, p.y * 0.85, p.z);
+    }
+    run(t, 4);
+  } else if (shot === 'heli') {
+    const rec = find(A.heli, (r) => r.route.name === 'helijet'), t = rec.start + rec.fly * 0.42, q = { x: 0, y: 0, z: 0 };
+    A.heliAt(rec, t - rec.start, p);
+    A.heliAt(rec, t - rec.start + 1, q);
+    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    cam.position.set(p.x - (dz / l) * 45 + (dx / l) * 20, p.y - 14, p.z + (dx / l) * 45 + (dz / l) * 20);
+    cam.lookAt(p.x, p.y, p.z);
+    run(t, 6);
+  } else if (shot === 'seaplane') {
+    const land = view === 'land', rec = find(A.seaplane, (r) => r.arrive === land), touch = A.PHASES[0].s + A.PHASES[1].s;
+    const t = rec.start + (land ? touch + 4 : rec.fly - touch - 5), q = { x: 0, y: 0, z: 0 };
+    A.seaplaneAt(rec, t - rec.start, p);
+    A.seaplaneAt(rec, t - rec.start + 1, q);
+    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    const ahead = land ? -22 : 22;
+    cam.position.set(p.x + (dz / l) * 30 + (dx / l) * ahead, A.WATER + 6, p.z - (dx / l) * 30 + (dz / l) * ahead);
+    cam.lookAt(p.x - (dx / l) * 8, A.WATER + 3, p.z - (dz / l) * 8);
+    run(t, 30);
+  } else if (shot === 'sweep') {
+    cam.position.set(1580, A.WATER + 3, -1900);
+    cam.lookAt(1580, 400, -6000);
+    const t0 = 9000000 * A.JETS.slot, steps = 2 * 3600 * 30, times = new Float32Array(steps), shown = [];
+    air.update(1 / 30, { now: t0 * 1000, camera: cam, day: 1, weather: 'clear' });
+    scene.traverse((o) => {
+      shown.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    renderer.render(scene, cam);
+    for (const [o, v, c] of shown) Object.assign(o, { visible: v, frustumCulled: c });
+    const programs = renderer.info.programs.length, geometries = renderer.info.memory.geometries, textures = renderer.info.memory.textures;
+    let most = 0, draws = 0, tris = 0;
+    const seen = { jets: 0, heli: 0, seaplane: 0 }, opts = { now: 0, camera: cam, day: 1, weather: 'clear' };
+    for (let i = 0; i < steps; i++) {
+      opts.now = (t0 + i / 30) * 1000;
+      const a = performance.now();
+      air.update(1 / 30, opts);
+      times[i] = performance.now() - a;
+      most = Math.max(most, air.stats.jets);
+      seen.jets += air.stats.jets > 0;
+      seen.heli += air.stats.heli;
+      seen.seaplane += air.stats.seaplane;
+    }
+    for (let i = 0; i < steps; i += 300) {
+      opts.now = (t0 + i / 30) * 1000;
+      air.update(1 / 30, opts);
+      renderer.render(scene, cam);
+      draws = Math.max(draws, renderer.info.render.calls - 2);
+      tris = Math.max(tris, renderer.info.render.triangles - 4);
+    }
+    const sorted = times.slice().sort(), r3 = (v) => Math.round(v * 1000) / 1000;
+    return {
+      updateMs: { mean: r3(times.reduce((a, b) => a + b, 0) / steps), p99: r3(sorted[Math.floor(steps * 0.99)]), max: r3(sorted[steps - 1]) },
+      mostJets: most, share: Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, Math.round((v / steps) * 100) + '%'])),
+      mostDraws: draws, mostTriangles: tris,
+      afterWarm: { programs: renderer.info.programs.length - programs, geometries: renderer.info.memory.geometries - geometries, textures: renderer.info.memory.textures - textures },
+      tier: (await import('../src/core/quality.js')).QUALITY.tier,
+    };
+  } else throw new Error('sky shots: jet[@zoom|@night], heli, seaplane[@land], sweep');
+  renderer.render(scene, cam);
+  await frames(2);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...air.stats };
+}
 
 async function model(spec) {
   const at = spec.indexOf(':'), kind = at < 0 ? spec : spec.slice(0, at), id = at < 0 ? '' : spec.slice(at + 1);
@@ -2066,6 +2281,61 @@ async function model(spec) {
   await draw(out, scene, cam, LIGHTS.studio);
 }
 
+/**
+ * The ball fight's knockout puff (?fight=puff[&season=snow|leaf|balloon|petal]): a knocked-out peer on a stand-in pitch
+ * as their seasonal puff (FightFx.puff, activities/ballfight/fightlook.js) goes up where the body leaves for its respawn
+ * point. The scene is drawn first with the fight's effects in it, as the warm-up does, and the capture fails if the
+ * puff then compiles a program. stats: programs compiled by the puff (0) and the particles it drew.
+ */
+async function fightPuff() {
+  const [{ FightFx }, { SKINS, skinWeights }, { Avatar }, { DEFAULT_LOOK }] = await Promise.all([
+    import('../src/activities/ballfight/fightlook.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#5d564c', 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+  const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Mina', topColor: '#c8102e' });
+  peer.setVisible(true);
+  peer.tag.visible = false;
+  scene.add(peer.root);
+  const fx = new FightFx(scene);
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 2000);
+  cam.position.set(0.6, 1.6, 4.6);
+  cam.lookAt(0, 0.9, 0);
+  const season = q.get('season') || 'snow', weights = skinWeights(SKINS.findIndex((k) => k.id === season) + 0.5);
+  const dt = 1 / 60;
+  for (let i = 0; i < 4; i++) {
+    peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+    peer.root.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  fx.update(dt);
+  peer.flop(null);
+  for (let i = 0; i < 30; i++) peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+  peer.root.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  fx.puff(peer.root.position, weights);
+  for (let i = 0; i < 12; i++) fx.update(dt);
+  const particles = fx.parts.length;
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the knockout puff compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { compiled, particles };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2077,7 +2347,9 @@ try {
   else if (q.has('interior')) await interior(q.get('interior'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
+  else if (q.has('sky')) stats = await skyShot(q.get('sky'));
+  else if (q.get('fight') === 'puff') stats = await fightPuff();
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
