@@ -9,6 +9,13 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
+import { stageEnd } from '../core/bootclock.js';
+import { startLoader, firstEstimate, deviceNow } from './loader.js';
+import { trackBoot, bootNamed } from '../net/bootbeacon.js';
+
+stageEnd('shell');
+startLoader();
+trackBoot({ estimate: firstEstimate, deviceNow });
 
 const root = document.documentElement;
 const form = document.getElementById('shell');
@@ -43,6 +50,7 @@ const say = (text) => {
 function nameStep() {
   if (!placeholderName(store.get('look', null)?.name)) return Promise.resolve(null);
   root.dataset.boot = 'name';
+  bootNamed();
   if (!TOUCH) input.focus({ preventScroll: true });
   return new Promise((done) => {
     let busy = false;
@@ -72,6 +80,7 @@ function nameStep() {
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
 nameStep().then((name) => {
+  stageEnd('name');
   picked = name;
   input.disabled = go.disabled = true;
   input.blur();

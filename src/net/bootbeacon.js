@@ -1,0 +1,72 @@
+// The boot beacon: every load reports its boot stages (core/bootclock.js) to POST /api/boot (server/boot.js), once when
+// the loader unlocks play and, for a load that never gets there, when the page is hidden or closed (quit: the stage it
+// was in). Both carry the load's random id, so a load that is hidden and then finishes replaces its own row. With the
+// stages go the device class, tier, cores, memory, connection, the GPU probe's software flag and fill time, whether the
+// files came from the HTTP cache and what the loader first estimated. No account, name or IP is sent or kept. Started by the shell, so it stays light.
+import { STAGES, onStage, currentStage, stageTimes, hiddenMs } from '../core/bootclock.js';
+import { gpuFamily } from '../core/diag.js';
+import { store } from '../core/store.js';
+import { API, BOOT } from './protocol.js';
+
+const ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(16).padStart(8, '0')).join('');
+let sent = false, named = false, ret = 0, est = () => null, device = () => ({});
+
+/** This release's sha, from the pinned page's base (tools/pin-release.mjs), or 'dev'. */
+const sha = () => (document.baseURI.match(/\/r\/([0-9a-f]{7,40})\//) || [])[1] || 'dev';
+
+/** Same-origin bytes so far: { kb transferred, cache: % of the files' bytes that came from the HTTP cache }. */
+function bytes() {
+  let all = 0, cached = 0, moved = 0;
+  for (const e of performance.getEntriesByType?.('resource') ?? []) {
+    if (!e.name.startsWith(location.origin) || !(e.encodedBodySize > 0)) continue;
+    all += e.encodedBodySize;
+    moved += e.transferSize;
+    if (e.transferSize < e.encodedBodySize * 0.1) cached += e.encodedBodySize;
+  }
+  return { kb: Math.round(moved / 1024), cache: all ? Math.round((cached / all) * 100) : null };
+}
+
+/** The GPU's name, from the game canvas's context once the game made it (never makes one). */
+function gpu() {
+  if (STAGES.indexOf(currentStage() ?? 'finish') <= STAGES.indexOf('start')) return '';
+  try {
+    const gl = document.getElementById('scene')?.getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl ? gpuFamily(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '')) : '';
+  } catch {
+    return '';
+  }
+}
+
+export function bootReport(quit) {
+  const d = device();
+  return {
+    id: ID, sha: sha(), dev: d.dev, tier: d.tier, cores: d.cores, mem: d.mem, ect: d.ect, dl: d.downlink,
+    sw: d.software ? 1 : 0, fill: d.fill, ret, named: named ? 1 : 0, ...bytes(), gpu: gpu(), st: stageTimes(), hid: hiddenMs(), est: est(), quit,
+  };
+}
+
+function send(quit) {
+  if (sent) return;
+  if (!quit) sent = true;
+  const body = JSON.stringify(bootReport(quit));
+  if (!navigator.sendBeacon?.(API + BOOT.path, new Blob([body], { type: 'application/json' }))) fetch(API + BOOT.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+
+/** Starts the beacon. estimate(): the loader's first estimate; deviceNow(): the device facts (ui/loader.js deviceNow). */
+export function trackBoot({ estimate, deviceNow }) {
+  est = estimate;
+  device = deviceNow;
+  ret = store.get('boot', null) ? 1 : 0;
+  onStage((stage) => {
+    if (stage === 'finish') send(null);
+  });
+  const away = () => {
+    if (!sent && currentStage()) send(currentStage());
+  };
+  addEventListener('pagehide', away);
+  document.addEventListener('visibilitychange', () => document.hidden && away());
+}
+
+/** The shell asked this player for a name. */
+export const bootNamed = () => { named = true; };

@@ -301,6 +301,8 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 .bd-load { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); transition: opacity var(--ui-dur-5) var(--ui-ease-out); }
 #backdrop.ready .bd-load { opacity: 0; }
 .bd-stage { font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); opacity: 0.9; }
+.bd-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-s2); }
+.bd-eta { font-size: var(--ui-t-sm); opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bd-bar { display: block; height: var(--ui-s1); border-radius: var(--ui-r-pill); background: color-mix(in srgb, var(--ui-white) 22%, transparent); overflow: hidden; }
 .bd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ui-gold); transform: scaleX(var(--load, 0)); transform-origin: left; transition: transform var(--ui-dur-4) var(--ui-ease-in-out); }
 /* The first-load shell (ui/shell.js): the name step, then a loader that only animates transform, so it keeps moving while the page is busy. */
