@@ -132,6 +132,13 @@ export class Clip {
    */
   grid() {
     if (this.cells) return this.cells;
+    for (const it = this.gridding(); !it.next().done; );
+    return this.cells;
+  }
+
+  /** grid() in steps: yields every few rows of cells. */
+  *gridding() {
+    if (this.cells) return;
     const r = this.r;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < r.length; i += 2) {
@@ -145,8 +152,12 @@ export class Clip {
       const b0 = Math.max(0, Math.floor((Math.min(r[i + 1], r[j + 1]) - y0) / size) - 1), b1 = Math.min(ny - 1, Math.floor((Math.max(r[i + 1], r[j + 1]) - y0) / size) + 1);
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) c[b * nx + a] = 1;
     }
-    for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) if (!c[b * nx + a] && inRing(r, x0 + (a + 0.5) * size, y0 + (b + 0.5) * size)) c[b * nx + a] = 2;
-    return (this.cells = { c, x0, y0, size, nx, ny });
+    for (let b = 0; b < ny; b++) {
+      for (let a = 0; a < nx; a++) if (!c[b * nx + a] && inRing(r, x0 + (a + 0.5) * size, y0 + (b + 0.5) * size)) c[b * nx + a] = 2;
+      if (this.cells) return;
+      yield;
+    }
+    this.cells = { c, x0, y0, size, nx, ny };
   }
 
   /** Whether triangle i of P (positions, 9 floats a triangle) is under the top and over cells wholly inside the ring. */
@@ -170,20 +181,51 @@ export class Clip {
 
   /** geometry() in steps: yields every few thousand triangles. Returns the cut geometry (geo itself when nothing was cut). */
   *cutting(geo) {
+    const P = geo.attributes.position.array;
+    let pos = new Float32Array(P.length), nor = new Float32Array(P.length), col = new Float32Array(P.length);
+    const out = {
+      o: 0,
+      get pos() { return pos; },
+      get nor() { return nor; },
+      get col() { return col; },
+      room(n) {
+        if (this.o + n <= pos.length) return;
+        const size = Math.max(pos.length * 2, this.o + n);
+        for (const [k, a] of [['pos', pos], ['nor', nor], ['col', col]]) {
+          const b = new Float32Array(size);
+          b.set(a.subarray(0, this.o));
+          if (k === 'pos') pos = b;
+          else if (k === 'nor') nor = b;
+          else col = b;
+        }
+      },
+    };
+    const cut = yield* this.into(geo, out);
+    const o = out.o;
+    if (!cut) {
+      pos = nor = col = null;
+      return geo;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, o), 3));
+    yield;
+    g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, o), 3));
+    yield;
+    g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, o), 3));
+    pos = nor = col = null;
+    geo.dispose();
+    return g;
+  }
+
+  /**
+   * Writes geo's triangles, cut to the ring and the top, to out: out.room(n) makes room for n more floats at out.o in
+   * out.pos, out.nor and out.col (it may swap them), and out.o moves past what was written. Yields every few hundred
+   * triangles. Returns how many triangles were cut.
+   */
+  *into(geo, out) {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
     const v = new Float32Array(27);
-    let pos = new Float32Array(P.length), nor = new Float32Array(P.length), col = new Float32Array(P.length), o = 0, cut = 0;
-    const room = (n) => {
-      if (o + n <= pos.length) return;
-      const size = Math.max(pos.length * 2, o + n);
-      for (const [k, a] of [['pos', pos], ['nor', nor], ['col', col]]) {
-        const b = new Float32Array(size);
-        b.set(a.subarray(0, o));
-        if (k === 'pos') pos = b;
-        else if (k === 'nor') nor = b;
-        else col = b;
-      }
-    };
+    let cut = 0;
     for (let i = 0; i < P.length; i += 9) {
       if (i && i % (9 * 256) === 0) yield;
       const fast = this.inside(P, i);
@@ -197,13 +239,14 @@ export class Clip {
         }
       }
       if (fast || this.holds(v)) {
-        room(9);
+        out.room(9);
+        const pos = out.pos, nor = out.nor, col = out.col, o = out.o;
         for (let k = 0; k < 9; k++) {
           pos[o + k] = P[i + k];
           nor[o + k] = N[i + k];
           col[o + k] = C[i + k];
         }
-        o += 9;
+        out.o += 9;
         continue;
       }
       cut++;
@@ -227,31 +270,21 @@ export class Clip {
           poly = next;
         }
         for (let k = 1; k + 1 < poly.length; k++) {
-          room(9);
+          out.room(9);
+          const pos = out.pos, nor = out.nor, col = out.col;
           for (const q of [poly[0], poly[k], poly[k + 1]]) {
+            const o = out.o;
             for (let j = 0; j < 3; j++) {
               pos[o + j] = q[j];
               nor[o + j] = q[3 + j];
               col[o + j] = q[6 + j];
             }
-            o += 3;
+            out.o += 3;
           }
         }
       }
     }
-    if (!cut) {
-      pos = nor = col = null;
-      return geo;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, o), 3));
-    yield;
-    g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, o), 3));
-    yield;
-    g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, o), 3));
-    pos = nor = col = null;
-    geo.dispose();
-    return g;
+    return cut;
   }
 
   /**

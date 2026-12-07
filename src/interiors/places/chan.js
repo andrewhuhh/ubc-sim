@@ -13,7 +13,7 @@ import './chan/props.js';
 // the Chan Shun Concert Hall in the drum with its stage at the north-east end, the Telus Studio Theatre to the north,
 // back of house and the Great Performers Lounge to the north-east, the Royal Bank Cinema's wing to the east.
 
-override({ id: 7955 }, (room) => {
+override({ id: 7955 }, function* (room) {
   room.levels = LEVELS.slice();
   room.names = ['Level 1', 'Level 2'];
   const P = new Plan(room), toLocal = (s, t) => toPlan(...room.at(s, t));
@@ -32,12 +32,14 @@ override({ id: 7955 }, (room) => {
   P.door(26.4, 9.2);
   P.door(38.0, -4.8, { level: L1 });
   P.door(38.0, -19.5, { level: L1, w: 3.2, h: 2.8 });
+  yield;
 
   // The outline's inside: walls in each face's finish, glazed where the outside is glass, door gaps on each level.
   const r = room.ring, n = r.length / 2;
   for (let k = 0; k < n; k++) {
     const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
     if (len < 0.3) continue;
+    yield;
     const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et * 0.25, nt = es * 0.25;
     const [u, v] = toLocal((r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2), face = finish(u, v);
     const gaps = (level) => room.doors.filter((d) => d.edge === k && (d.level ?? L2) === level).map((d) => [d.u, d.w + 0.1]);
@@ -54,9 +56,13 @@ override({ id: 7955 }, (room) => {
   // Level 1's floor runs under the whole outline; the low roof's ceiling stops at the hall drum, which rises past it.
   // Under it: the Rotunda's star ceiling, the lobby's plum deck, the ochre soffits of the Crescent Road side.
   room.slab(L1, null, { color: C.polished, under: C.polished });
-  for (const [poly, under] of roofs(P)) room.slab(LEVELS.length, null, { poly: P.ring(poly), y: room.H - ROOF, color: C.concrete, under });
+  yield;
+  for (const [poly, under] of roofs(P)) {
+    room.slab(LEVELS.length, null, { poly: P.ring(poly), y: room.H - ROOF, color: C.concrete, under });
+    yield;
+  }
 
-  front(P);
-  hall(P);
-  back(P);
+  yield* front(P);
+  yield* hall(P);
+  yield* back(P);
 });

@@ -149,7 +149,8 @@ import { decorApp } from './ui/phone/decor.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { paintSettled } from './world/painttiles.js';
-import { loadChunkIndex, pruneChunks } from './world/chunks.js';
+import { loadChunkIndex, pruneChunks, endPrefetch } from './world/chunks.js';
+import { closeOffThread } from './core/offthread.js';
 import { Traffic, primeTraffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
@@ -1911,6 +1912,7 @@ const warming = Promise.all([
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
   decorPhone?.warm().catch(() => {}),
 ]);
+pruneChunks();
 if (firstRun) lookWarm.then(() => state === 'intro' && !phone.risen && (ungate($('phone')), phone.rise()));
 let last = performance.now();
 let wetReady = false;
@@ -2222,9 +2224,8 @@ const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !
 sound.prepare();
 aircraft.prepareSound();
 skyEvents.prepareSound();
-(window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
-await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]));
+await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]).then(endPrefetch).then(closeOffThread));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
 post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);

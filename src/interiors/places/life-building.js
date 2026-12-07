@@ -26,7 +26,7 @@ function inRect([s0, s1, t0, t1], s, t, pad = 0) {
   return s > s0 - pad && s < s1 + pad && t > t0 - pad && t < t1 + pad;
 }
 
-override({ name: 'Life Building' }, (room, entry) => {
+override({ name: 'Life Building' }, function* (room, entry) {
   room.levels = LEVELS.slice();
   room.names = ['Lower Level', 'Main Level', 'Level 2'];
   room.H = ROOF + 0.3;
@@ -36,11 +36,13 @@ override({ name: 'Life Building' }, (room, entry) => {
   const want = [[-13.8, EDGE.n - 0.5, 3.2], [-13.8, EDGE.s + 0.5, 3.2], [EDGE.e + 0.5, 9.5, 2.4], [EDGE.e + 0.5, 19.0, 2.4], [EDGE.e + 0.5, -14.0, 1.8], [EDGE.w - 0.5, 1.8, 2.0], [29.4, EDGE.s + 0.5, 1.8]];
   const doors = want.map(([s, t, w]) => { const [x, z] = room.at(s, t); return room.snap({ x, z, w }); }).filter((d) => d && !entry.walled?.(d));
   if (doors.length) room.doors = doors;
+  yield;
 
-  room.shell({
+  yield* room.shelling({
     wall: C.white, floor: C.concrete, ceiling: C.waffle,
     band: (i, hh, ms, mt) => (i === U ? [0.95, 2.35] : i === M && (ms > 40 || (mt > 30 && ms > 0)) ? [0.12, 3.3] : null),
   });
+  yield;
   for (const [rect, y0, y1] of [[[0, 46.6, 34.6, 37.2], 0.05, 3.5], [[45.6, 48.2, -5, 24], 0.05, 3.5]]) room.cut(rect, y0, y1);
   room.slab(B, null, { color: C.rawConcrete, under: C.waffle, y: room.ly(B) + 0.01 });
 
@@ -48,9 +50,9 @@ override({ name: 'Life Building' }, (room, entry) => {
   const free = (i, s, t) => [...Object.values(CORES).map((c) => c.rect), SHAFT].some((r) => inRect(r, s, t, 0.6)) || (skip[i] && skip[i](s, t));
   const skip = {};
   const shops = indoorShops(entry.b);
-  skip[B] = lowerLevel(room, shops);
-  skip[M] = mainLevel(room, shops);
-  skip[U] = level2(room);
+  skip[B] = yield* lowerLevel(room, shops);
+  skip[M] = yield* mainLevel(room, shops);
+  skip[U] = yield* level2(room);
   for (const i of [B, M, U]) {
     for (const c of COLS.slice(1, -1)) {
       for (let r = 2; r <= 9; r++) {
@@ -58,6 +60,7 @@ override({ name: 'Life Building' }, (room, entry) => {
         if (free(i, s, t)) continue;
         room.box(s, t, room.ly(i), 0.5, room.top(i) - room.ly(i), 0.5, '#ecebe6', { solid: true });
       }
+      yield;
     }
   }
 
@@ -68,10 +71,12 @@ override({ name: 'Life Building' }, (room, entry) => {
       room.label(i, core.rect, 'Stair ' + name);
       const [d] = core.doors.filter(([l]) => l === i);
       if (d) plate(room, i, d[1] + 1.4, d[2], 0, d[2] > (core.rect[2] + core.rect[3]) / 2 ? 1 : -1, 0.3, 0.3, C.plaque, 1.6);
+      yield;
     }
     for (const [i, rect, dir] of core.flights) {
       const yellow = name === 'ST1' && i === B;
       room.stairs(i, rect, dir, { color: yellow ? C.yellow : '#c9c6bf', rail: yellow ? C.yellow : C.charcoal });
+      yield;
     }
   }
 
@@ -79,6 +84,7 @@ override({ name: 'Life Building' }, (room, entry) => {
   for (const i of [B, M, U]) {
     enclose(room, i, SHAFT, [], { color: '#c79f6e' });
     for (const t of LIFTS) room.box(SHAFT[0] - 0.12, t, room.ly(i), 0.05, room.top(i) - room.ly(i), 2.2, '#b98d58');
+    yield;
   }
   for (const t of LIFTS) room.lift(SHAFT[0] - 0.15, t, { rot: Math.PI / 2 });
 

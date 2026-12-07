@@ -13,7 +13,7 @@ export const CORES = [
   { rect: [X(7.5), X(11), Y(47), Y(52)], levels: [LL, L1, L2, L3, L4], lifts: [], name: 'Exit stair 4' },
 ];
 
-export function cores(room) {
+export function* cores(room) {
   for (const { rect, levels, lifts, name } of CORES) {
     const [s0, s1, t0, t1] = rect;
     for (const i of levels) {
@@ -24,6 +24,7 @@ export function cores(room) {
         room.box(s, t, room.ly(i), 1.9, 2.6, 0.06, C.zinc);
       }
       if (!lifts.length) sign(room, i, s0 + 1.2, side(rect), 0, side(rect) === t1 ? 1 : -1, 1.4, C.charcoal, 2.3);
+      yield;
     }
     for (const [s, dir] of lifts) room.lift(s, dir === '+t' ? t1 + 0.12 : t0 - 0.12, { levels });
   }

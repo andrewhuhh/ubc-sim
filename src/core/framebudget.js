@@ -1,0 +1,54 @@
+/**
+ * One frame's allowance for the world's streaming work after unlock, shared so that systems which each keep to their
+ * own budget don't add up past the frame: main-thread time, and bytes sent to the GPU by rebuilds that can wait a frame
+ * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
+ */
+const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024;
+let end = Infinity, spent = 0, turned = false;
+
+/** Starts a frame's allowance. */
+export function startFrame() {
+  end = performance.now() + FRAME_MS;
+  spent = 0;
+  turned = false;
+}
+
+/**
+ * When a step that may take `ms` this frame must stop (a performance.now time): its own budget, cut to what is left of
+ * the frame's but never below MIN_MS, so a system late in the update order still moves.
+ */
+export function until(ms) {
+  const now = performance.now();
+  return Math.min(now + ms, Math.max(end, now + MIN_MS));
+}
+
+/** Milliseconds left of this frame's time allowance (Infinity before the first frame). */
+export function timeLeft() {
+  return end - performance.now();
+}
+
+/** Counts bytes this frame uploads that can't wait (drawn-instance refills). */
+export function spendUpload(bytes) {
+  spent += bytes;
+}
+
+/**
+ * Takes `bytes` from this frame's upload allowance and says whether the rebuild may go ahead: it may when they fit
+ * or nothing has been uploaded yet this frame. When false the caller keeps what it shows and asks again next frame.
+ */
+export function claimUpload(bytes) {
+  if (spent && spent + bytes > FRAME_BYTES) return false;
+  spent += bytes;
+  return true;
+}
+
+/**
+ * Whether a step that can't be split but can wait a frame (the crowd starting over after a teleport, a new near-cell
+ * window) may run this frame: one such step a frame, so those a teleport sets off land on successive frames, not one.
+ */
+export function takeTurn() {
+  if (end === Infinity) return true;
+  if (turned) return false;
+  turned = true;
+  return true;
+}

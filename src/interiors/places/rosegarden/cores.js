@@ -37,12 +37,13 @@ export const crossWalls = (i) => [
   ...(i === L.L3 ? [[W_CORE[0] + 0.1, W_CORE[2], W_CORE[3] + 0.1], [W_CORE[1] - 0.1, W_CORE[2], W_CORE[3] + 0.1]] : []),
 ];
 
-export function cores(room) {
+export function* cores(room) {
   const [ss0, ss1, st0, st1] = NE_STAIR;
   // Lobby walls on every parking level: its north and south walls to the east wall, its west wall on the aisle with a
   // door (glazed on Level 5, with the blue fascia and the Chan Centre sign over it).
   const north = NORTH, south = SOUTH, west = WEST, door = 6.6;
   for (let i = L.L1; i <= L.L5; i++) {
+    yield;
     const top = ceil(room, i) - room.ly(i), end = i === L.L5 ? west - 0.15 : west - 0.1;
     wallRun(room, i, north, -26.75, north, end, { y1: top, sides: [1, -1], trim: [0.105, i === L.L5 ? -0.1 : 0] });
     wallRun(room, i, south, -26.75, south, end, { y1: top, sides: [1, -1], trim: [0.105, i === L.L5 ? -0.1 : 0] });
@@ -69,6 +70,7 @@ export function cores(room) {
   // plaza its front and side walls run into the perimeter walls behind it (LIFT's far edges sit 2.5 cm inside them).
   const [ls, ls1, lt0, lt1b] = LIFT, levels = [L.L1, L.L2, L.L3, L.L4, L.L5, L.PLAZA];
   for (const i of levels) {
+    yield;
     const y = room.ly(i), top = i === L.PLAZA ? 2.2 : ceil(room, i) - y;
     if (i === L.PLAZA) room.box((ls + ls1) / 2, (lt0 + lt1b) / 2, y, ls1 - ls, top, lt1b - lt0, C.core, { solid: true });
     else {
@@ -87,12 +89,14 @@ export function cores(room) {
 
   // The NE stair: a switchback from each level to the next, rising toward +s, the first flight on the east side.
   for (let i = L.L1; i < L.L5; i++) {
+    yield;
     const open = switchback(room, NE_STAIR, room.ly(i), room.ly(i + 1), '+s', 'lo', [1.4, 1.61], { key: 'ne-landing-' + i, cap: i === L.L4 ? 1.05 : 0 });
     room.hole(i + 1, open);
   }
   // On Level 5 the stair ends: a guard where the up flight would start.
   guard(room, ss0 + 1.4 + 0.05, (st0 + (st0 + st1) / 2) / 2, room.ly(L.L5), 0.1, 1.05, (st1 - st0) / 2 - 0.1, C.rail);
 
+  yield;
   // The Level 5 doors to the Chan Centre forecourt.
   room.door(L5_DOOR.s, L5_DOOR.t, { w: L5_DOOR.w, h: L5_DOOR.h, level: L.L5, frame: false, steps: false });
   sign(room, L.L5, L5_DOOR.s, L5_DOOR.t + 0.6, 0, 1, 'EXIT', { both: false });
@@ -104,6 +108,7 @@ export function cores(room) {
   wallRun(room, L3, w0 + 0.1, wt0 + 0.1, w0 + 0.1, wt1, core);
   wallRun(room, L3, w1 - 0.1, wt0 + 0.1, w1 - 0.1, wt1, core);
   wallRun(room, L3, w0 + 0.2, (inner[3] + wt1) / 2, w1 - 0.2, (inner[3] + wt1) / 2, { ...core, thick: wt1 - inner[3] });
+  yield;
   const open = switchback(room, inner, 0, top, '-s', 'lo', [1.1, 1.15], { key: 'w-landing', cap: 1.05 });
   room.hole(L.L4, open);
   room.slab('w-top', [open[1], inner[1], inner[2], inner[3]], { color: C.stair, under: C.ceiling, y: top });

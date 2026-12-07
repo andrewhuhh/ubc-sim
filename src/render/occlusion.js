@@ -59,7 +59,7 @@ export function* bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sh
   const a = new Float32Array(n * n);
   for (let i = 0; i < rings.length; i++) {
     fillRings(a, n, ox, oz, cell, rings[i]);
-    if ((i & 3) === 3) yield;
+    yield;
   }
   yield* boxBlur(a, n, Math.max(1, Math.round(1 / cell)));
   const stamp = (x, z, reach, f) => {
@@ -74,7 +74,7 @@ export function* bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sh
     }
   };
   for (let i = 0; i < shapes.length; i++) {
-    if ((i & 15) === 15) yield;
+    if ((i & 3) === 3) yield;
     const s = shapes[i];
     const size = s.r > 0 ? 2 * s.r : Math.min(s.hx, s.hz) * 2;
     const reach = 0.45 + 0.3 * Math.min(s.h, 4), k = Math.min(0.85, 0.25 + 0.16 * Math.min(s.h, 4)) * Math.min(1, 0.35 + size * 1.5);
@@ -90,7 +90,7 @@ export function* bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sh
     });
   }
   for (let i = 0; i < discs.length; i++) {
-    if ((i & 127) === 127) yield;
+    if ((i & 15) === 15) yield;
     const c = discs[i];
     stamp(c.x, c.z, c.r, (px, pz) => {
       const t = Math.min(1, Math.max(0, (c.r - Math.hypot(px, pz)) / (0.6 * c.r)));
@@ -99,7 +99,7 @@ export function* bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sh
   }
   const out = new Uint8Array(res * res);
   for (let j = 0; j < res; j++) {
-    if ((j & 63) === 63) yield;
+    if ((j & 15) === 15) yield;
     for (let i = 0; i < res; i++) out[j * res + i] = Math.min(255, a[(j + pad) * n + i + pad] * 255 + 0.5);
   }
   return out;

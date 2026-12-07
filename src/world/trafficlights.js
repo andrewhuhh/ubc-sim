@@ -8,6 +8,7 @@ import { KINDS, addAnchor } from './anchors.js';
 import { colliders, POST } from './colliders.js';
 import { box, prism } from './streetlights.js';
 import { controllers, axisOf, light, walk } from './signals.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const TILE = 512, SLOTS = 12, ATTRS = { position: 3, normal: 3, color: 3, aSig: 3 };
 const POLE_H = KINDS.signal.h, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
@@ -183,11 +184,13 @@ export function addTrafficLights({ data, group }) {
         const R = QUALITY.lampFar + 60, d = (P) => Math.hypot(P.J.x - fx, P.J.z - fz);
         const next = parts.filter((P) => d(P) < R).sort((a, b) => d(a) - d(b)).slice(0, SLOTS);
         const k = next.map((P) => P.J.id).join(',');
-        for (const P of near) if (!next.includes(P)) for (const h of P.heads) h.e.on = 0;
         if (k !== key) {
-          key = k;
-          near = next;
-          rebuild();
+          if (claimUpload(next.reduce((a, P) => a + P.pos.length * 4, 0) * 4)) {
+            for (const P of near) if (!next.includes(P)) for (const h of P.heads) h.e.on = 0;
+            key = k;
+            near = next;
+            rebuild();
+          } else fx = Infinity;
         }
       }
       const t = ms / 1000, blink = ms % 1000 < 500;

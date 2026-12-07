@@ -19,7 +19,7 @@ const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** The south-west pod's bay: Blue Chip Cafe, where the Blue Chip counter shift runs (activities/venues/venuedata.js BLUECHIP). */
 export const BLUE_CHIP = [26.5, 42.1, 2, 20];
 
-export function level1(room, shops, seed) {
+export function* level1(room, shops, seed) {
   const find = (k) => shops.find((it) => key(it.shop.n).startsWith(k)) || (LISTED[k] ? listed(...LISTED[k]) : null);
   const bay = (k, s0, s1, front, back, i, o = {}) => {
     const it = find(k);
@@ -28,38 +28,52 @@ export function level1(room, shops, seed) {
 
   // North-east pod, north to south.
   bay('wirelesswave', X(8.5), X(15.5), NE, Y(17.5), 0);
+  yield;
   enclose(room, L1, [X(27), X(31), Y(19), NE], [[X(29), NE, 1.2]]);
   room.label(L1, [X(27), X(31), Y(19), NE], 'Washroom');
+  yield;
   enclose(room, L1, [X(27), X(31), Y(11.5), Y(19)], [[X(27), Y(15.5), 1.2]], { glass: true, color: C.charcoal });
   room.label(L1, [X(27), X(31), Y(11.5), Y(19)], 'Computer Clinic');
+  yield;
   bay('kyroskitchen', X(31), X(43), NE, Y(12.5), 1);
+  yield;
   bay('teadot', X(43), X(47.5), NE, Y(14), 2);
+  yield;
   bay('thirstyyy', X(47.5), X(51.5), NE, Y(14), 3);
+  yield;
 
   // South-east pod, north to south: Seoul Hotdog's counter, AMS Safewalk and Building Operations, the washrooms, Exit
   // Stair 2 (cores.js), RBC, Grocery Checkout and Number 5 Hair Salon.
   bay('seoulhotdog', X(57.5), X(61), SE, Y(13), 4);
+  yield;
   for (const [s0, s1, name] of [[X(61), X(63.5), 'AMS Safewalk'], [X(63.5), X(68), 'Building Operations'], [X(68), X(72.5), 'Washrooms']]) {
     enclose(room, L1, [s0, s1, Y(13), SE], [[(s0 + s1) / 2, SE, 1.2]]);
     room.label(L1, [s0, s1, Y(13), SE], name);
+    yield;
   }
   bay('rbc', X(78), X(86), SE, Y(14), 5);
+  yield;
   bay('grocerycheckout', X(86), X(95.5), SE, Y(13), 6);
+  yield;
   bay('number5hairsalon', X(95.5), 44.6, SE, Y(18), 7);
+  yield;
 
   // North-west pod: Honour Roll (1101), its kitchen behind the counter and Exit Stair 4.
   const roll = find('honourroll');
   if (roll) shopBay(room, L1, [X(18.5), Y(38.5)], '+s', Y(44) - Y(33), X(18.5) + 44.6, roll, { seed: seed + 8, height: 3.8 });
+  yield;
 
   // South-west pod (the wing): Blue Chip Cafe at the former Pie R Squared, open to the Upper Agora.
   const [b0, b1, c0, c1] = BLUE_CHIP;
   wall(room, L1, b0, c0, b1, c0, { color: C.wall });
   wall(room, L1, b1, c0, b1, c1, { color: C.wall });
   wall(room, L1, b1, c1, b0, c1, { color: C.wall });
+  yield;
   const chip = find('bluechipcafe');
   if (chip) shopBay(room, L1, [b0, (c0 + c1) / 2], '-s', c1 - c0, 8, chip, { seed: seed + 9, height: 3.8, walls: false, venue: 'bluechip' });
   else room.label(L1, BLUE_CHIP, 'Blue Chip Cafe');
   room.label(L1, [-31, 13, -8, -4.5], 'Upper Agora');
+  yield;
 
   // Upper Agora seating: tables between the south-east stair and Blue Chip, and along the north concourse.
   const r = room.rand;
@@ -72,6 +86,7 @@ export function level1(room, shops, seed) {
       if (r() < 0.4) room.spot('seat', cs, ct, L1, { heading: a + rot });
     }
   }
+  yield;
   for (const [s, t] of [[-36, 20.5], [-33.5, 20.5], [-31, 20.5]]) room.prop('nestBooth', s, t, L1, { color: C.red, rot: Math.PI });
   for (let s = -36; s <= 40; s += 9) room.light(s, -6, L1, { power: (s + 36) % 18 ? 0 : 0.35, range: 10, w: 0.6, d: 0.6, color: '#fff1d6' });
 }

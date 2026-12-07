@@ -29,7 +29,7 @@ const INSIDE = new Map();
 
 // A building with indoor shops and no layout of its own opens as a hall: its own doors, perimeter walls and floor, a
 // kiosk per shop, and any street units on its walls with their fronts left open to the street.
-override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSIDE.has(b) || (SITES.has(b) && !!units(b).length)) }, (room, entry) => {
+override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSIDE.has(b) || (SITES.has(b) && !!units(b).length)) }, function* (room, entry) {
   const hall = INSIDE.has(entry.b) && room.roof - room.y >= H + 0.3, list = SITES.has(entry.b) ? units(entry.b) : [];
   if (!hall && !list.length) {
     room.doors = [];
@@ -39,9 +39,10 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     room.doors = [];
     room.y = Math.max(...list.map((u) => u.y)) + GROUND;
   }
-  const kiosks = hall ? kioskUnits(INSIDE.get(entry.b), entry.b.p, room.doors, list) : [];
+  const kiosks = hall ? yield* kioskUnits(INSIDE.get(entry.b), entry.b.p, room.doors, list) : [];
   const gaps = [], open = [];
   for (const u of [...list, ...kiosks]) {
+    yield;
     const { f } = u, [ls, lt] = room.local(f.x + f.ux, f.z + f.uz), [os, ot] = room.local(f.x, f.z);
     const rot = Math.atan2(-(lt - ot), ls - os);
     const at = (a, d) => room.local(f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d);
@@ -87,17 +88,21 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     const xs = [], ts = [];
     for (const [a, d] of [[-W / 2, 0], [W / 2, 0], [W / 2, D], [-W / 2, D]]) { const [s, t] = at(a, d); xs.push(s); ts.push(t); }
     room.label(0, [Math.min(...xs), Math.max(...xs), Math.min(...ts), Math.max(...ts)], f.shop.n);
+    yield;
     fitShop(put, unit);
   }
+  yield;
   if (hall) {
     room.levels.length = Math.min(room.levels.length, 2);
-    room.shell({ levels: [0], gaps: open });
+    yield* room.shelling({ levels: [0], gaps: open });
     if (room.levels.length > 1) room.slab(1);
+    yield;
     for (let s = -room.o.L / 2 + 3; s < room.o.L / 2 - 2; s += 6) for (let t = -room.o.W / 2 + 3; t < room.o.W / 2 - 2; t += 6) if (room.inside(s, t)) room.light(s, t, 0, { power: (Math.round(s / 6) + Math.round(t / 6)) % 2 ? 0 : 0.5 });
     return;
   }
   const r = room.ring, n = r.length / 2;
   for (let k = 0; k < n; k++) {
+    if (k % 4 === 3) yield;
     const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
     if (len < 0.05) continue;
     const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, rot = Math.atan2(-et, es);

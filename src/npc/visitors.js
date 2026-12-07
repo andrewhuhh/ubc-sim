@@ -8,6 +8,8 @@ import { ambient, REST } from './chatter.js';
 import { VISITOR_ROLES, DOG_HELLOS, walkingKind, walkingParty } from './visitordata.js';
 
 const RADIUS = 130;
+// After a teleport the first visitors are placed SEED_STEP a frame, so placing them doesn't land on one frame.
+const SEED = 40, SEED_STEP = 8;
 const BUDGET = QUALITY.visitors;
 const DOG_MAX = Math.ceil(BUDGET / 3);
 const STROLLER_MAX = Math.ceil(BUDGET / 8);
@@ -135,7 +137,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const pose = [0, 0, 0, 0, 0, 0, 1], dogPose = [0, 0, 0, 0, 0, 1, 0];
   const at = { x: 0, z: 0, dx: 0, dz: 1 };
-  let nextId = 0, spawnT = 0, time = 0, people = 0, dogCount = 0, hourNow = 12, wetNow = false;
+  let nextId = 0, spawnT = 0, seeding = 0, time = 0, people = 0, dogCount = 0, hourNow = 12, wetNow = false;
 
   const yAt = (x, z) => heightAt(x, z) + ground;
 
@@ -514,12 +516,14 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
         groups.length = 0;
         people = 0;
         dogCount = 0;
+        seeding = SEED;
       }
       spawnT -= dt;
-      if (jump || spawnT <= 0) {
+      if (seeding || spawnT <= 0) {
         spawnT = 0.35;
-        const first = jump;
-        for (let i = 0; i < (first ? 40 : 1) && people < budget(); i++) {
+        const first = seeding > 0, n = first ? Math.min(SEED_STEP, seeding) : 1;
+        seeding -= first ? n : 0;
+        for (let i = 0; i < n && people < budget(); i++) {
           if (Math.random() < 0.15) spawnPlay();
           else spawnWalkers(first);
         }

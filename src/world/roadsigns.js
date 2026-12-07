@@ -3,6 +3,7 @@ import { QUALITY } from '../core/quality.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40;
 // Atlas regions (u0, v0, u1, v1): the stop face, the yield face, the "ALL WAY" tab and a plain grey patch for posts and backs.
@@ -168,6 +169,7 @@ export function addRoadSigns({ data, group }) {
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   mesh.name = 'road-signs';
   mesh.castShadow = true;
+  mesh.customDepthMaterial = new THREE.MeshDepthMaterial();
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
@@ -184,6 +186,7 @@ export function addRoadSigns({ data, group }) {
       const near = signs.filter((s) => d(s) < R).sort((a, b) => d(a) - d(b)).slice(0, MAX);
       const k = near.map((s) => s.id).join(',');
       if (k === key) return;
+      if (!claimUpload(near.reduce((a, s) => a + s.pos.length + s.nrm.length + s.uv.length, 0) * 4)) { fx = Infinity; return; }
       key = k;
       const cat = (name) => {
         const arr = new Float32Array(near.reduce((a, s) => a + s[name].length, 0));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { colliders, ARCH, RIM, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
-import { propGeometry, FOOT } from './interior-props.js';
+import { propGeometry, propBuilding, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
 import { Clip, insetRing, crosses, joinRings } from './clip.js';
 import { settling } from './faces.js';
@@ -15,6 +15,12 @@ export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
 const CLIP_IN = 0.04;
 const MERGE_STEP = 1 << 17;
+// Floats of position (and as many of normal and colour) in one interior mesh: 2304 triangles, 243 KB to upload.
+const CHUNK = 2304 * 9;
+// Cells or loop steps rectRegion works through between yields.
+const REGION_STEP = 1 << 14;
+// Floats of a slab extrusion given normals and turned per step: 512 triangles.
+const SLAB_STEP = 512 * 9;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const TINTS = new Map();
@@ -89,27 +95,47 @@ export function placedPart(geo, s, y, t, rot = 0, color = null) {
   return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
 }
 
-/** The parts in list as one geometry, yielding every MERGE_STEP floats copied. */
-function* merging(list) {
-  if (!list.length) return null;
-  const one = list[0];
-  if (list.length === 1 && one.isBufferGeometry && !one.index && Object.keys(one.attributes).length === 3) return one;
-  const out = new THREE.BufferGeometry();
-  let copied = 0;
-  for (const name of ['position', 'normal', 'color']) {
-    const arr = new Float32Array(list.reduce((s, g) => s + g.attributes[name].array.length, 0));
-    yield;
-    let o = 0;
-    for (const g of list) {
-      const a = g.attributes[name].array;
-      arr.set(a, o);
-      o += a.length;
-      if ((copied += a.length) >= MERGE_STEP) { copied = 0; yield; }
-    }
-    out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+/**
+ * Where building() writes a material's triangles: arrays of up to CHUNK floats each (out.room/out.o as Clip.into
+ * expects), so each mesh made from them uploads in one frame's budget.
+ */
+class Chunks {
+  constructor() {
+    this.done = [];
+    this.pos = this.nor = this.col = null;
+    this.o = 0;
   }
-  for (const g of list) g.dispose();
-  return out;
+
+  room(n) {
+    if (this.pos && this.o + n <= CHUNK) return;
+    this.flush();
+    this.pos = new Float32Array(CHUNK);
+    this.nor = new Float32Array(CHUNK);
+    this.col = new Float32Array(CHUNK);
+  }
+
+  flush() {
+    if (this.o) {
+      const cut = (a) => (this.o < CHUNK ? a.slice(0, this.o) : a);
+      this.done.push([cut(this.pos), cut(this.nor), cut(this.col)]);
+    }
+    this.pos = this.nor = this.col = null;
+    this.o = 0;
+  }
+
+  /** A part's triangles as they are. */
+  copy(geo) {
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
+    for (let i = 0; i < P.length;) {
+      this.room(9);
+      const n = Math.min(P.length - i, CHUNK - this.o);
+      this.pos.set(P.subarray(i, i + n), this.o);
+      this.nor.set(N.subarray(i, i + n), this.o);
+      this.col.set(C.subarray(i, i + n), this.o);
+      this.o += n;
+      i += n;
+    }
+  }
 }
 
 /** geo.computeBoundingSphere() in steps (the same sphere: the box centre and the farthest vertex), yielding every MERGE_STEP floats. */
@@ -133,28 +159,100 @@ function* bounding(geo) {
 }
 
 /**
+ * new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).rotateX(Math.PI / 2) for the polygon outer with holes
+ * (each [[s, t], ...]) in steps: the same positions in the same order and the same normals, without its uvs.
+ */
+function* extrudedSlab(outer, holes, depth) {
+  const shape = new THREE.Shape(outer.map(([a, c]) => new THREE.Vector2(a, c)));
+  for (const loop of holes) shape.holes.push(new THREE.Path(loop.map(([a, c]) => new THREE.Vector2(a, c))));
+  const pts = shape.extractPoints(12), L = pts.holes;
+  let R = pts.shape;
+  if (!THREE.ShapeUtils.isClockWise(R)) {
+    R = R.reverse();
+    for (let j = 0; j < L.length; j++) if (THREE.ShapeUtils.isClockWise(L[j])) L[j] = L[j].reverse();
+  }
+  const prune = (ring) => {
+    let prev = ring[0];
+    for (let i = 1; i <= ring.length; i++) {
+      const k = i % ring.length, p = ring[k], dx = p.x - prev.x, dy = p.y - prev.y, m = Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(prev.x), Math.abs(prev.y));
+      if (dx * dx + dy * dy <= 10000000000000001e-36 * m * m) {
+        ring.splice(k, 1);
+        i--;
+        continue;
+      }
+      prev = p;
+    }
+  };
+  prune(R);
+  L.forEach(prune);
+  const contour = R;
+  for (const hole of L) R = R.concat(hole);
+  const G = R.length;
+  yield;
+  const faces = THREE.ShapeUtils.triangulateShape(contour, L);
+  yield;
+  const index = [];
+  for (const f of faces) index.push(f[2], f[1], f[0]);
+  for (const f of faces) index.push(f[0] + G, f[1] + G, f[2] + G);
+  let at = 0;
+  for (const ring of [contour, ...L]) {
+    for (let i = ring.length - 1; i >= 0; i--) {
+      const j = i ? i - 1 : ring.length - 1, a = at + i, b = at + j;
+      index.push(a, b, a + G, b, b + G, a + G);
+    }
+    at += ring.length;
+  }
+  yield;
+  const P = new Float32Array(index.length * 3), N = new Float32Array(index.length * 3);
+  for (let n = 0; n < index.length; n++) {
+    const v = index[n], p = R[v % G];
+    P[n * 3] = p.x;
+    P[n * 3 + 1] = p.y;
+    P[n * 3 + 2] = v < G ? 0 : depth;
+    if (n % 4096 === 4095) yield;
+  }
+  // Normals and the turn a few hundred triangles at a time, on views of the arrays (each triangle's own, so the same).
+  for (let a = 0; a < P.length; a += SLAB_STEP) {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', new THREE.BufferAttribute(P.subarray(a, a + SLAB_STEP), 3));
+    part.setAttribute('normal', new THREE.BufferAttribute(N.subarray(a, a + SLAB_STEP), 3));
+    part.computeVertexNormals();
+    part.rotateX(Math.PI / 2);
+    yield;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  return geo;
+}
+
+/**
  * The outlines of a region made of axis-aligned rects [s0, s1, t0, t1]: inside one of keep and outside every rect of cut.
  * Overlapping or touching rects merge into one outline, a cut that crosses the edge of keep notches it, and islands left
  * inside a cut become regions of their own, so a triangulated shape never sees overlapping or out-of-bounds holes.
- * Returns [{ outer, holes }], each outline a counter-clockwise [[s, t], ...] (holes clockwise).
+ * Returns [{ outer, holes }], each outline a counter-clockwise [[s, t], ...] (holes clockwise). Yields every few thousand cells.
  */
-function rectRegion(keep, cut = []) {
+function* rectRegion(keep, cut = []) {
+  let work = 0;
   const all = [...keep, ...cut];
   if (!keep.length) return [];
   const xs = [...new Set(all.flatMap((r) => [r[0], r[1]]))].sort((a, b) => a - b);
   const ys = [...new Set(all.flatMap((r) => [r[2], r[3]]))].sort((a, b) => a - b);
   const nx = xs.length - 1, ny = ys.length - 1, full = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && cell[i * ny + j];
   const cell = new Uint8Array(Math.max(0, nx * ny));
-  const within = (r, x, y) => x > r[0] && x < r[1] && y > r[2] && y < r[3];
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < ny; j++) {
-      const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
-      cell[i * ny + j] = keep.some((r) => within(r, x, y)) && !cut.some((r) => within(r, x, y)) ? 1 : 0;
-    }
-  }
+  // Every rect edge is a grid line, so a cell lies inside a rect exactly when its index range does.
+  const xi = new Map(xs.map((x, i) => [x, i])), yi = new Map(ys.map((y, j) => [y, j]));
+  const fill = (r, v) => {
+    const i1 = xi.get(r[1]), j0 = yi.get(r[2]), j1 = yi.get(r[3]);
+    for (let i = xi.get(r[0]); i < i1; i++) for (let j = j0; j < j1; j++) cell[i * ny + j] = v;
+    return Math.max(0, i1 - xi.get(r[0])) * Math.max(0, j1 - j0);
+  };
+  for (const r of keep) if ((work += fill(r, 1)) > REGION_STEP) { work = 0; yield; }
+  for (const r of cut) if ((work += fill(r, 0)) > REGION_STEP) { work = 0; yield; }
   const next = new Map(), key = (i, j) => i * (ny + 1) + j;
   const edge = (a, b) => (next.get(key(...a)) || next.set(key(...a), []).get(key(...a))).push(b);
   for (let i = 0; i < nx; i++) {
+    if ((work += ny) > REGION_STEP) { work = 0; yield; }
     for (let j = 0; j < ny; j++) {
       if (!full(i, j)) continue;
       if (!full(i, j - 1)) edge([i, j], [i + 1, j]);
@@ -166,9 +264,11 @@ function rectRegion(keep, cut = []) {
   const outers = [], inners = [];
   for (const [k0, list] of next) {
     while (list.length) {
+      if (++work > REGION_STEP) { work = 0; yield; }
       const loop = [];
       let k = k0;
       do {
+        if (++work > REGION_STEP) { work = 0; yield; }
         const at = next.get(k), [i, j] = at.pop();
         loop.push([Math.floor(k / (ny + 1)), k % (ny + 1)]);
         k = key(i, j);
@@ -184,6 +284,7 @@ function rectRegion(keep, cut = []) {
   }
   const out = outers.sort((p, q) => p.a - q.a).map((o) => ({ outer: o.pts, holes: [] }));
   for (const { pts } of inners) {
+    if ((work += out.length) > REGION_STEP) { work = 0; yield; }
     // A point just beside the hole's first edge, on the filled side (left of travel), names the outline around it.
     const [a, b] = pts, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = 1e-4;
     const ps = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / len) * e, pt = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / len) * e;
@@ -290,11 +391,10 @@ export class Room {
     this.clipRing = insetRing(this.ring, CLIP_IN);
     this.free = new WeakSet();
     this.held = new WeakSet();
-    const doors = entry.doors.map((d) => this.snap(d)).filter(Boolean), open = doors.filter((d) => !entry.walled?.(d));
-    if (!open.length && doors.length) open.push(this.freeDoor(doors[0], entry.walled) || doors[0]);
-    this.doors = open;
+    this.doors = [];
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
+    this.warms = new Map();
     this.slabs = [];
     this.holes = [];
     this.ramps = [];
@@ -457,6 +557,11 @@ export class Room {
     });
   }
 
+  /** Makes something parts share (a cached prop or car geometry) in steps before the parts are made: fn, a generator function, once per key. */
+  warm(key, fn) {
+    if (this.draws && !this.warms.has(key)) this.warms.set(key, fn);
+  }
+
   /** A box collider, trimmed to the footprint along its long axis unless it belongs outside (stoops). */
   solid(s, t, y0, y1, w, d, rot = 0, f = ARCH, outside = false) {
     y1 = Math.min(y1, this.roof - this.y);
@@ -563,7 +668,12 @@ export class Room {
    * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
    * grade: the lowest level height that gets window bands (a basement at street level on a slope sets it lower).
    */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
+  shell(o) {
+    for (const it = this.shelling(o); !it.next().done; );
+  }
+
+  /** shell() in steps: yields after every wall. */
+  *shelling({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
       const r = this.printAt(this.ly(i)), n = walls ? r.length / 2 : 0;
@@ -576,7 +686,9 @@ export class Room {
         const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
+        yield;
       }
+      yield;
     }
     const top = this.printAt(this.H - SLAB, 0);
     if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02, poly: top === this.ring ? null : top });
@@ -671,8 +783,23 @@ export class Room {
     return d;
   }
 
+  /** The entry's doors on the footprint, less the ones something outside blocks (or the clear spot nearest the first). In steps, before the layout. */
+  *placing() {
+    const { doors: list, walled } = this.entry, doors = [], open = [];
+    for (const d of list) {
+      const s = this.snap(d);
+      if (s) doors.push(s);
+    }
+    for (const d of doors) {
+      if (!walled?.(d)) open.push(d);
+      yield;
+    }
+    if (!open.length && doors.length) open.push((yield* this.freeDoor(doors[0], walled)) || doors[0]);
+    this.doors = open;
+  }
+
   /** The clear spot on the footprint nearest a door that something outside blocks. */
-  freeDoor(d0, walled) {
+  *freeDoor(d0, walled) {
     const r = this.printAt(0), n = r.length / 2;
     const spots = [];
     for (let k = 0; k < n; k++) {
@@ -683,7 +810,11 @@ export class Room {
       }
     }
     spots.sort((p, q) => p.d2 - q.d2);
-    return spots.find((p) => !walled(p.d))?.d;
+    for (const p of spots) {
+      yield;
+      if (!walled(p.d)) return p.d;
+    }
+    return undefined;
   }
 
   snap(d) {
@@ -700,6 +831,18 @@ export class Room {
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
     const level = d.level ?? null, y = this.y + (level == null ? 0 : this.ly(level));
     return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+  }
+
+  /** Places the doors, then lays the room out with build(room, entry): a layout function, or a generator function that yields where it may pause. In steps. */
+  *laying(build, entry) {
+    yield* this.placing();
+    const it = build(this, entry);
+    if (it && typeof it.next === 'function') yield* it;
+  }
+
+  /** laying() at once. */
+  layout(build, entry) {
+    for (const it = this.laying(build, entry); !it.next().done; );
   }
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */
@@ -724,6 +867,8 @@ export class Room {
   /** finish() in steps: yields between pieces of work, so a caller can spread the build over frames. Returns the group. */
   *building() {
     this.settle();
+    for (const kind of this.props.keys()) this.warm('prop:' + kind, () => propBuilding(kind));
+    for (const fn of this.warms.values()) yield* fn();
     for (const list of Object.values(this.parts)) {
       for (let i = 0; i < list.length; i++) {
         const make = list[i];
@@ -747,44 +892,69 @@ export class Room {
       bounds[2] = Math.min(bounds[2], this.ring[i + 1] - 1);
       bounds[3] = Math.max(bounds[3], this.ring[i + 1] + 1);
     }
+    // Slabs on one level over one rect share their outlines (the Chan Centre lays seven over the same 500 openings).
+    const shared = new Map();
     for (const sl of this.slabs) {
       if (!sl.draw) continue;
       const clipPoly = sl.poly && !sl.rect ? new Clip(sl.poly) : null;
-      for (const { outer, holes } of rectRegion([sl.rect || bounds], this.openings(sl.level))) {
-        const shape = new THREE.Shape(outer.map(([a, c]) => new THREE.Vector2(a, c)));
-        for (const loop of holes) shape.holes.push(new THREE.Path(loop.map(([a, c]) => new THREE.Vector2(a, c))));
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(Math.PI / 2);
-        const g = colored(geo, sl.color), col = g.attributes.color, nor = g.attributes.normal, under = new THREE.Color(sl.under);
+      if (clipPoly) yield* clipPoly.gridding();
+      const key = sl.level + ':' + (sl.rect || bounds).join();
+      if (!shared.has(key)) {
+        const plates = [];
+        for (const { outer, holes } of yield* rectRegion([sl.rect || bounds], this.openings(sl.level))) plates.push(yield* extrudedSlab(outer, holes, SLAB));
+        shared.set(key, plates);
+      }
+      for (const plate of shared.get(key)) {
+        const g = colored(plate.clone(), sl.color), col = g.attributes.color, nor = g.attributes.normal, under = new THREE.Color(sl.under);
         for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
         g.translate(0, sl.y, 0);
-        this.parts.paint.push(clipPoly ? clipPoly.geometry(g) : g);
+        yield;
+        this.parts.paint.push(clipPoly ? yield* clipPoly.cutting(g) : g);
+        yield;
       }
-      yield;
     }
     yield* settling(Object.values(this.parts).flat());
+    yield* clip.gridding();
     for (const [mat, list] of Object.entries(this.parts)) {
-      const kept = yield* merging(list.filter((g) => !this.free.has(g) && !this.held.has(g)));
-      yield;
-      const cut = kept && (yield* clip.cutting(kept));
-      const geo = yield* merging([cut, ...list.filter((g) => this.free.has(g) || this.held.has(g))].filter(Boolean));
-      yield;
-      if (!geo) continue;
-      yield* bounding(geo);
-      const m = new THREE.Mesh(geo, this.materials[mat]);
-      m.receiveShadow = mat === 'paint';
-      m.castShadow = false;
-      group.add(m);
+      const out = new Chunks();
+      for (const g of list) {
+        if (this.free.has(g) || this.held.has(g)) continue;
+        yield* clip.into(g, out);
+        yield;
+      }
+      for (const g of list) {
+        if (!this.free.has(g) && !this.held.has(g)) continue;
+        out.copy(g);
+        yield;
+      }
+      out.flush();
+      for (const [P, N, C] of out.done) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        yield* bounding(geo);
+        const m = new THREE.Mesh(geo, this.materials[mat]);
+        m.receiveShadow = mat === 'paint';
+        m.castShadow = false;
+        group.add(m);
+        yield;
+      }
+      for (const g of list) g.dispose();
     }
     const p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
     for (const [kind, list] of this.props) {
       const im = new THREE.InstancedMesh(propGeometry(kind), this.materials.prop, list.length);
       im.userData.shared = true;
-      list.forEach((it, i) => {
+      const colors = list.some((x) => x.color);
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
         p.set(it.s, it.y, it.t);
         this.q.setFromAxisAngle(UP, it.rot);
         im.setMatrixAt(i, this.m4.compose(p, this.q, sc));
-        if (list.some((x) => x.color)) im.setColorAt(i, col.set(it.color || '#ffffff'));
-      });
+        if (colors) im.setColorAt(i, col.set(it.color || '#ffffff'));
+        if (i % 256 === 255) yield;
+      }
       im.receiveShadow = true;
       im.computeBoundingSphere();
       group.add(im);

@@ -52,9 +52,11 @@ import { serverClock } from '../core/realtime.js';
 import { bootStep } from '../core/bootperf.js';
 import { addGroundTiles } from './groundtiles.js';
 import { pumpPaint } from './painttiles.js';
+import { streamTo } from './tilestream.js';
 import { NearCover } from './nearcover.js';
 import { AREA_STYLE, ROAD_STYLE, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
+import { startFrame } from '../core/framebudget.js';
 
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
@@ -308,6 +310,7 @@ function coverMaterial(data, near) {
 
 export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
+  streamTo(renderer);
   loadBakedTrees();
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
@@ -319,7 +322,7 @@ export async function buildWorld(data, renderer) {
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
-  const nearCover = new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+  const nearCover = new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }, renderer);
   const cover = coverMaterial(data, nearCover);
   tiled(group, terrain.geometry, cover, 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
@@ -343,13 +346,13 @@ export async function buildWorld(data, renderer) {
     return [a.p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   });
   const trail = new THREE.Color(TRAIL_COLOR);
-  const roadColor = (road) => {
-    const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
+  const roadColor = (run) => {
+    const road = run.whole || run, m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
     return pathColor(road) || (wild ? trail : roadColors[road.t]);
   };
-  const drawGround = (B, areas, roads) => {
-    const D = terrain.drape(B);
+  const drawGround = (B, areas, roads, win) => {
+    const D = terrain.drape(B, win);
     for (const a of areas) if (!STILL.includes(a.t)) fillPolygon(D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
     for (const road of roads) {
       const col = roadColor(road);
@@ -362,7 +365,7 @@ export async function buildWorld(data, renderer) {
     group, cover, near: nearCover, mat: groundMat, roadColor, roads: data.roads, radius: Math.max(400, QUALITY.lampFar + 128),
     coverAreas: COVER.flatMap((t) => data.areas.filter((a) => a.t === t)),
     areas: flat.filter((a) => !STILL.includes(a.t)),
-    draw: (areas, roads) => drawGround(new Builder(), areas, roads),
+    draw: (areas, roads, win) => drawGround(new Builder(), areas, roads, win),
   });
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
@@ -415,7 +418,7 @@ export async function buildWorld(data, renderer) {
   addTreeColliders(data.trees, forest);
   const backyards = addBackyards({ data, lots, group });
   await bootStep('trees', group);
-  const grass = addGrass(data, group);
+  const grass = addGrass(data, group, renderer);
   await bootStep('grass', group);
   const plants = addVegetation(data, group);
   await bootStep('vegetation', group);
@@ -478,6 +481,7 @@ export async function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
     update(dt, time, hour, focus, weather, look = weather) {
+      startFrame();
       updateWind(dt, look);
       contact.update(focus);
       ground.update(focus);

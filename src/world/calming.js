@@ -4,6 +4,7 @@ import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { calmingList } from './trafficplan.js';
 import { depthOffset } from '../render/depthoffset.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const MAX = 48, STEP = 0.5, ROAD = 0.1;
 const ASPHALT = new THREE.Color('#53575c'), PAINT = new THREE.Color('#e9e6dc');
@@ -64,6 +65,7 @@ export function addCalming({ data, group }) {
       const near = list.filter((c) => d(c) < R).sort((a, b) => d(a) - d(b)).slice(0, MAX);
       const k = near.map((c) => c.id).join(',');
       if (k === key) return;
+      if (!claimUpload(near.reduce((a, c) => a + c.pos.length * 3, 0) * 4)) { fx = Infinity; return; }
       key = k;
       const cat = (name) => {
         const arr = new Float32Array(near.reduce((a, c) => a + c[name].length, 0));

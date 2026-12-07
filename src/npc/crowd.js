@@ -6,6 +6,7 @@ import { PaintMarks } from '../render/bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { until, takeTurn } from '../core/framebudget.js';
 import { REACH } from '../core/interact.js';
 import { gameNow } from '../net/clock.js';
 import { DAY_MS } from '../core/gametime.js';
@@ -27,6 +28,11 @@ const RATE = DAY / (DAY_MS / 1000);
 const EDGE = 25;
 const WALK = 2 * H;
 const RETARGETS = 3;
+/**
+ * Crowd placement and route building a frame (ms, within core/framebudget.js). After a jump every walker is placed
+ * again, over as many frames as that takes, and walkers left waiting for a route get theirs in the next frames.
+ */
+const CROWD_MS = 1;
 const SLICES = 20;
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
 
@@ -46,17 +52,25 @@ function liveClock() {
   return { day: g.weekday, sec: g.hour * H };
 }
 
+function routeEnd(c, place) {
+  if (place.kind === 'b') {
+    const d = place.doors[Math.floor(hash(c.id, place.bi) * place.doors.length)];
+    return { node: d.node, x: d.x, z: d.z, fade: true };
+  }
+  return { node: place.node, x: place.x, z: place.z, fade: !!place.vanish };
+}
+
+/** buildRoute() with the path search spread over calls (nav.routing); `start()` is read once the path is found. */
+function* routeSteps(nav, c, leg, signals, start) {
+  const a = routeEnd(c, leg.from), b = routeEnd(c, leg.to);
+  const nodes = a.node >= 0 && b.node >= 0 ? (yield* nav.routing(a.node, b.node)) || [] : [];
+  return buildRoute(nav, c, leg, signals, start(), nodes);
+}
+
 /** A walker's rail along `leg`, setting off at server time `start` (s): signalled crossings wait for the walk light. */
-function buildRoute(nav, c, leg, signals, start) {
-  const end = (place) => {
-    if (place.kind === 'b') {
-      const d = place.doors[Math.floor(hash(c.id, place.bi) * place.doors.length)];
-      return { node: d.node, x: d.x, z: d.z, fade: true };
-    }
-    return { node: place.node, x: place.x, z: place.z, fade: !!place.vanish };
-  };
-  const a = end(leg.from), b = end(leg.to);
-  const nodes = a.node >= 0 && b.node >= 0 ? nav.route(a.node, b.node) || [] : [];
+function buildRoute(nav, c, leg, signals, start, nodes = null) {
+  const a = routeEnd(c, leg.from), b = routeEnd(c, leg.to);
+  nodes ??= a.node >= 0 && b.node >= 0 ? nav.route(a.node, b.node) || [] : [];
   const vx = [a.x], vz = [a.z], vn = [-1], st = [], sw = [];
   const add = (x, z, node, type, w) => {
     if (Math.hypot(x - vx[vx.length - 1], z - vz[vz.length - 1]) < 0.3) return;
@@ -165,10 +179,12 @@ export function addCrowd(data, group, paint, ground) {
   group.add(bodies.people, bodies.umbrellas);
   let hud = null;
   const queue = [];
+  let routing = null;
   const active = [];
-  let slice = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
+  let slice = 0, placing = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
+  let moved = false;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), lift = new THREE.Vector3(), qt = new THREE.Quaternion(), aimDir = new THREE.Vector3();
   const rail = { x: 0, z: 0, dx: 0, dz: 1, s: 0, moving: false };
@@ -484,27 +500,48 @@ export function addCrowd(data, group, paint, ground) {
       }
       if (now >= DAY) { now -= DAY; nowDay = (nowDay + 1) % 7; }
       const isWet = weather === 'rain' || weather === 'snow';
-      let full = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
-      if (full) fight.calmAll();
+      const jumped = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
+      if (jumped) fight.calmAll();
       lastFocus.copy(focus);
+      let full = moved || jumped;
       if (Math.abs(now - before) > 30 * 60 && Math.abs(now - before) < DAY - 30 * 60) {
         for (const c of [...active]) deactivate(c);
         full = true;
       }
       if (wet == null) full = true;
+      moved = full && !takeTurn();
+      if (moved) full = false;
       wet = isWet;
       day = nowDay;
       retargets = RETARGETS;
-      const per = full ? roster.length : Math.ceil(roster.length / SLICES);
-      for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], full);
-      slice = (slice + per) % roster.length;
-      const t1 = performance.now();
-      while (queue.length && (full || performance.now() - t1 < 2)) {
-        const [c, leg] = queue.shift();
+      if (full) placing = roster.length;
+      const end = until(CROWD_MS);
+      if (placing) {
+        do {
+          coarse(roster[slice], true);
+          slice = (slice + 1) % roster.length;
+        } while (--placing && performance.now() < end);
+      } else {
+        const per = Math.ceil(roster.length / SLICES);
+        for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], false);
+        slice = (slice + per) % roster.length;
+      }
+      while ((routing || queue.length) && performance.now() < end) {
+        if (!routing) {
+          const [c, leg] = queue.shift();
+          if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) {
+            leg.queued = false;
+            continue;
+          }
+          routing = { c, leg, it: routeSteps(nav, c, leg, signals, () => realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate) };
+        }
+        const r = routing.it.next();
+        if (!r.done) continue;
+        const { c, leg } = routing;
+        routing = null;
         leg.queued = false;
-        if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
-        leg.route = buildRoute(nav, c, leg, signals, realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate);
-        coarse(c, full);
+        leg.route = r.value;
+        coarse(c, placing > 0);
       }
       const step = clamp(dt, 0.001, 0.1);
       time += step;

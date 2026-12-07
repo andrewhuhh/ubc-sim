@@ -5,6 +5,7 @@ const BCELL = 40;
 const SNAP = 4;
 const COST = [1, 1.15, 1.35];
 const WIDE = 6;
+const STEP_NODES = 512;
 const WIDE_COST = 6;
 
 function nearestOnRing(ring, x, z) {
@@ -272,9 +273,26 @@ export class NavGraph {
   }
 
   route(a, b) {
+    for (const it = this.search(a, b, this, Infinity); ;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /**
+   * route() in steps, for a caller that spreads it over frames: yields every STEP_NODES settled nodes and returns the
+   * path. Keeps its own search arrays, so a route() in between doesn't disturb it; one at a time.
+   */
+  routing(a, b) {
+    this.stepped ??= { g: new Float64Array(this.n), from: new Int32Array(this.n), stamp: new Uint32Array(this.n), closed: new Uint32Array(this.n), run: 0 };
+    return this.search(a, b, this.stepped, STEP_NODES);
+  }
+
+  *search(a, b, S, every) {
     if (a === b) return [a];
-    const run = ++this.run;
-    const { x, z, g, from, stamp, closed, start, adj, cost } = this;
+    const run = ++S.run;
+    const { x, z, start, adj, cost } = this, { g, from, stamp, closed } = S;
+    let settled = 0;
     const bx = x[b], bz = z[b];
     const heap = [], fs = [];
     const swap = (i, j) => {
@@ -317,6 +335,7 @@ export class NavGraph {
       if (closed[u] === run) continue;
       closed[u] = run;
       if (u === b) { found = true; break; }
+      if (++settled % every === 0) yield;
       for (let s = start[u]; s < start[u + 1]; s++) {
         const v = adj[s];
         if (closed[v] === run) continue;

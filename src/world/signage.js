@@ -6,6 +6,7 @@ import { WIND } from '../render/wind.js';
 import { TOUCH } from '../core/quality.js';
 import { artCanvas, uploadOnce } from '../render/canvasart.js';
 import { pointInRing } from './physics.js';
+import { uploadUsed } from '../render/instanceupload.js';
 
 const BANNER_ZONES = [/^Main Mall/, /^University Boulevard/, /^Crescent Road/, /^Northwest Marine Drive/];
 const SPINES = /^(Main Mall|University Boulevard|East Mall)$/;
@@ -166,8 +167,7 @@ function addBanners(data, group, paint, lamps, own) {
         mesh.visible = n > 0;
         if (!n && !mesh.count) continue;
         mesh.count = n;
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.geometry.attributes.aVariant.needsUpdate = true;
+        uploadUsed(mesh, mesh.geometry.attributes.aVariant);
         mesh.computeBoundingSphere();
       }
     },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
-import { bake } from './bake.js';
+import { bake, baking } from './bake.js';
 import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
@@ -646,8 +646,18 @@ export function riderParts(T, riders) {
 
 /** A vehicle kind's merged body and glass geometry in one paint (scheduled traffic draws its own vehicles with it, plus `extra` parts such as riders). */
 export function vehicleGeometry(T, paint, extra = []) {
+  for (const it = vehicleBuilding(T, paint, extra); ;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** vehicleGeometry() in steps (parked cars in an interior). */
+export function* vehicleBuilding(T, paint, extra = []) {
   const parts = [...T.make(paint), ...extra], pane = parts.filter((p) => GLASS.has(p[2]));
-  return { geo: bake(parts.filter((p) => !GLASS.has(p[2]))), glass: pane.length ? bake(pane) : null };
+  yield;
+  const geo = yield* baking(parts.filter((p) => !GLASS.has(p[2])));
+  return { geo, glass: pane.length ? yield* baking(pane) : null };
 }
 
 export function addVehicles(data, group, paint, parking = {}) {

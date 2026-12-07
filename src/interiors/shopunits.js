@@ -31,15 +31,17 @@ function overlaps(p, q) {
 /**
  * Kiosk units for a building's indoor shops: a unit like a front's with its open side towards the nearest door, set
  * at the shop's mapped spot, moved towards that door (or to the nearest free floor) until it clears the walls, the doors
- * and the units in taken.
+ * and the units in taken. In steps.
  */
-export function kioskUnits(items, ring, doors, taken = []) {
+export function* kioskUnits(items, ring, doors, taken = []) {
   const out = [], all = [...taken];
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
   const grid = [];
   for (let x = x0 + 2; x < x1 - 1; x += 2) for (let z = z0 + 2; z < z1 - 1; z += 2) if (pointInRing(ring, x, z)) grid.push([x, z]);
+  yield;
   for (const it of items) {
+    yield;
     const room = TEMPLATES[it.kind.template].room, W = Math.max(4.2, Math.min(6.4, it.shop.n.length * 0.3 + 2.4)), max = Math.min(MAX_D[room] || 10, 7);
     const toward = (x, z) => {
       const door = doors.reduce((a, d) => (!a || Math.hypot(d.x - x, d.z - z) < Math.hypot(a.x - x, a.z - z) ? d : a), null);
@@ -52,6 +54,7 @@ export function kioskUnits(items, ring, doors, taken = []) {
     starts.push(...grid.slice().sort((a, b) => Math.hypot(a[0] - it.x, a[1] - it.z) - Math.hypot(b[0] - it.x, b[1] - it.z)).slice(0, 300));
     let placed = null;
     for (const [x, z] of starts) {
+      yield;
       const [nx, nz] = toward(x, z);
       for (let D = max; D >= MIN_D && !placed; D -= 1) {
         const f = { ...it, x, z, ux: -nz, uz: nx, nx, nz, w: W - 0.6, bays: 1, door: 0 };
