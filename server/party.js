@@ -290,6 +290,7 @@ export class Parties {
       p = { id: rid(), lead: from, members: [{ account: from, code: host.code, name: host.name, off: 0 }], call: new Map() };
       this.list.set(p.id, p);
       this.of.set(from, p);
+      this.host.tally?.('parties');
     }
     p.members.push({ account: c.account, code: c.code, name: c.name, off: 0 });
     this.of.set(c.account, p);

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU, HOME_ROOM } from '../src/net/protocol.js';
 import { hasLink, sameKey } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
@@ -64,6 +64,12 @@ const FRENZY_LATE = 60000;
 const FRENZY_AHEAD = 7200000;
 /** Chat counts (no text) go to D1's chat_counts one row per room and hour, written when the hour turns, the room empties or the alarm runs. */
 const HOUR = 3600000;
+/**
+ * Concurrency (server/digest.js): while anyone is connected the alarm wakes every MINUTE and samples the players online
+ * (distinct accounts that said hello). The hour's samples, its room visits (those that had another player in sight) and
+ * parties formed are kept in storage as `conc` and go to D1's concurrency one row per room and hour, written like chat counts.
+ */
+const MINUTE = 60000;
 /** Room chat: CHAT.burst lines, then CHAT.rate a second, with CHAT.slack for jitter; a line over CHAT.max is dropped. */
 const CHAT_BURST = CHAT.burst + 1;
 const CHAT_MS = 1000 / (CHAT.rate * CHAT.slack);
@@ -91,11 +97,15 @@ export class Region extends DurableObject {
     this.census = null;
     this.room = '';
     this.chatCount = null;
+    this.conc = null;
     this.talk = new Map();
     this.parties = new Parties(this);
     this.fights = new Fights(this);
     this.fightsOpen = BALLFIGHT_OPEN;
-    ctx.blockConcurrencyWhile(async () => { this.chatCount = (await ctx.storage.get('chatCount')) ?? null; });
+    ctx.blockConcurrencyWhile(async () => {
+      this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
+      this.conc = (await ctx.storage.get('conc')) ?? null;
+    });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.tid) this.add(ws, a);
@@ -112,7 +122,7 @@ export class Region extends DurableObject {
     server.serializeAttachment(att);
     this.add(server, att);
     server.send(JSON.stringify(['w', att.tid]));
-    await this.armFrenzy();
+    await this.arm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -129,7 +139,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -161,7 +171,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw }); } catch {}
   }
 
   /**
@@ -355,6 +365,43 @@ export class Region extends DurableObject {
     return write;
   }
 
+  /** The hour's concurrency held for D1, writing the last hour's first when it has turned. */
+  concHour(now) {
+    const hour = Math.floor(now / HOUR) * HOUR;
+    if (this.conc && this.conc.hour !== hour) this.flushConc();
+    return (this.conc ||= { hour, mins: {}, peak: 0, sessions: 0, social: 0, parties: 0 });
+  }
+
+  /** Samples this minute's players online. */
+  sample(now) {
+    const n = new Set([...this.conns.values()].filter((c) => c.hello).map((c) => c.account || 'tid:' + c.tid)).size;
+    const h = this.concHour(now), m = Math.floor((now - h.hour) / MINUTE);
+    h.mins[m] = Math.max(h.mins[m] ?? 0, n);
+    h.peak = Math.max(h.peak, n);
+    this.ctx.storage.put('conc', h);
+  }
+
+  /** Counts one each of keys (sessions, social, parties) in the hour. */
+  tally(...keys) {
+    const h = this.concHour(Date.now());
+    for (const k of keys) h[k]++;
+    this.ctx.storage.put('conc', h);
+  }
+
+  /** Adds the held hour to its room in D1 (a residence room as HOME_ROOM, never its account) and forgets it. */
+  flushConc() {
+    const h = this.conc;
+    if (!h) return;
+    this.conc = null;
+    this.ctx.storage.delete('conc');
+    const room = this.room.startsWith(HOME_ROOM) ? HOME_ROOM : this.room || '?';
+    const mins = Object.entries(h.mins).map(([m, n]) => m + ':' + n).join(',');
+    const write = this.env.DB.prepare("INSERT INTO concurrency (room, hour, mins, peak, sessions, social, parties) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (room, hour) DO UPDATE SET mins = CASE WHEN mins = '' THEN excluded.mins WHEN excluded.mins = '' THEN mins ELSE mins || ',' || excluded.mins END, peak = max(peak, excluded.peak), sessions = sessions + excluded.sessions, social = social + excluded.social, parties = parties + excluded.parties")
+      .bind(room, h.hour, mins, h.peak, h.sessions, h.social, h.parties).run().catch((err) => console.error('concurrency', err));
+    this.ctx.waitUntil?.(write);
+    return write;
+  }
+
   fanout(c, out) {
     for (const tid of c.seenBy) {
       const o = this.conns.get(tid);
@@ -493,11 +540,11 @@ export class Region extends DurableObject {
     if (item) this.post(c, item);
   }
 
-  /** Sets the alarm for the next frenzy start while anyone is connected; an empty region lets it lapse. */
-  async armFrenzy() {
+  /** While anyone is connected, sets the alarm for the next minute's sample or the next frenzy start, whichever is first; an empty region lets it lapse. */
+  async arm() {
     if (!this.conns.size) return;
     const now = Date.now();
-    const at = starting(now, now + FRENZY_AHEAD)[0]?.start ?? now + FRENZY_AHEAD;
+    const at = Math.min(starting(now, now + FRENZY_AHEAD)[0]?.start ?? now + FRENZY_AHEAD, (Math.floor(now / MINUTE) + 1) * MINUTE);
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
   }
@@ -509,7 +556,9 @@ export class Region extends DurableObject {
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
-    await this.armFrenzy();
+    if (this.conns.size) this.sample(now);
+    else await this.flushConc();
+    await this.arm();
   }
 
   /**
@@ -669,6 +718,10 @@ export class Region extends DurableObject {
         b.seenBy.add(a.tid);
       }
       a.view = next;
+      if (next.size && !a.saw) {
+        a.saw = 1;
+        this.keep(a);
+      }
     }
   }
 
@@ -764,7 +817,11 @@ export class Region extends DurableObject {
     if (c.hello) this.queueRoster(c, false);
     this.parties.drop(c);
     this.fights.drop(c);
-    if (!this.conns.size) this.flushChat();
+    if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
+    if (!this.conns.size) {
+      this.flushChat();
+      this.flushConc();
+    }
     this.schedule();
   }
 
