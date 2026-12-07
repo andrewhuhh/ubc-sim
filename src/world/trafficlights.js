@@ -8,7 +8,7 @@ import { KINDS, addAnchor } from './anchors.js';
 import { colliders, POST } from './colliders.js';
 import { box, prism } from './streetlights.js';
 import { controllers, axisOf, light, walk } from './signals.js';
-import { claimUpload } from '../render/instanceupload.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const TILE = 512, SLOTS = 12, ATTRS = { position: 3, normal: 3, color: 3, aSig: 3 };
 const POLE_H = KINDS.signal.h, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];

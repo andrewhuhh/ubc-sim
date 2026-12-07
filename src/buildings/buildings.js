@@ -19,12 +19,13 @@ import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 import { uploadOnce } from '../render/canvasart.js';
+import { until } from '../core/framebudget.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
 const CELL = 100;
 const NEAR = 2;
-/** Near-cell streaming budget per frame after the first window: main-thread time and bytes written to the pools. */
+/** Near-cell streaming budget per frame after the first window: main-thread time (within core/framebudget.js) and bytes written to the pools. */
 const BUDGET_MS = 1;
 const UPLOAD_BYTES = 256 * 1024;
 const STYLE_COLORS = {
@@ -1287,7 +1288,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       const want = ix + ',' + iz;
       if (want !== (target ? target.want : shown?.want)) target = want === shown?.want ? null : windowAt(ix, iz);
       const boot = shown === null;
-      const B = { end: boot ? Infinity : performance.now() + BUDGET_MS, bytes: boot ? Infinity : UPLOAD_BYTES };
+      const B = { end: boot ? Infinity : until(BUDGET_MS), bytes: boot ? Infinity : UPLOAD_BYTES };
       if (target) advance(B);
       tidy(B);
     },

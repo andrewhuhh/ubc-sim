@@ -1,0 +1,37 @@
+/**
+ * One frame's allowance for the world's streaming work after unlock, shared so that systems which each keep to their
+ * own budget don't add up past the frame: main-thread time, and bytes sent to the GPU by rebuilds that can wait a frame
+ * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
+ */
+const FRAME_MS = 2, MIN_MS = 0.25, FRAME_BYTES = 512 * 1024;
+let end = Infinity, spent = 0;
+
+/** Starts a frame's allowance. */
+export function startFrame() {
+  end = performance.now() + FRAME_MS;
+  spent = 0;
+}
+
+/**
+ * When a step that may take `ms` this frame must stop (a performance.now time): its own budget, cut to what is left of
+ * the frame's but never below MIN_MS, so a system late in the update order still moves.
+ */
+export function until(ms) {
+  const now = performance.now();
+  return Math.min(now + ms, Math.max(end, now + MIN_MS));
+}
+
+/** Counts bytes this frame uploads that can't wait (drawn-instance refills). */
+export function spendUpload(bytes) {
+  spent += bytes;
+}
+
+/**
+ * Takes `bytes` from this frame's upload allowance and says whether the rebuild may go ahead: it may when they fit
+ * or nothing has been uploaded yet this frame. When false the caller keeps what it shows and asks again next frame.
+ */
+export function claimUpload(bytes) {
+  if (spent && spent + bytes > FRAME_BYTES) return false;
+  spent += bytes;
+  return true;
+}

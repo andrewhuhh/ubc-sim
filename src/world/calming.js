@@ -4,7 +4,7 @@ import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { calmingList } from './trafficplan.js';
 import { depthOffset } from '../render/depthoffset.js';
-import { claimUpload } from '../render/instanceupload.js';
+import { claimUpload } from '../core/framebudget.js';
 
 const MAX = 48, STEP = 0.5, ROAD = 0.1;
 const ASPHALT = new THREE.Color('#53575c'), PAINT = new THREE.Color('#e9e6dc');

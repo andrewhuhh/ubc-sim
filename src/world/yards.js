@@ -6,7 +6,7 @@ import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
 import { addHedge } from './vegetation.js';
 import { uploadOnce } from '../render/canvasart.js';
-import { claimUpload } from '../render/instanceupload.js';
+import { claimUpload, until } from '../core/framebudget.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
@@ -307,7 +307,7 @@ export function addYards({ lots, group }) {
       if (want === shown) return;
       const keep = new Set();
       for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (runs.has(ix + i + ',' + (iz + j))) keep.add(ix + i + ',' + (iz + j));
-      const end = shown === null ? Infinity : performance.now() + BUILD_MS;
+      const end = shown === null ? Infinity : until(BUILD_MS);
       for (const k of keep) {
         if (built.has(k)) continue;
         if (performance.now() > end) return;
