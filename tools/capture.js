@@ -168,6 +168,14 @@ const UI = {
     else if (view === 'flip') {
       profile.show({ code: players[0].code, name: players[0].name, look: players[0].look, wager: 1250 });
       phone.openApp('profile');
+    } else if (view === 'messages') {
+      const { messagesApp } = await import('../src/ui/phone/messages.js');
+      const thread = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, from: i % 3 ? players[0].code : social.code, to: i % 3 ? social.code : players[0].code, body: 'message ' + (i + 1) + ' about the derby at Spanish Banks', at: Date.UTC(2026, 11, 6, 12, i) }));
+      Object.assign(social, { threads: [], conversation: async () => thread, markRead() {} });
+      const dm = messagesApp({ social, safety: { show: (t) => t, reported: new Set() }, isOpen: () => true, toast() {} });
+      phone.addApp(dm);
+      phone.openApp('messages');
+      await dm.open(players[0].code);
     } else phone.openApp(view === 'friends' ? 'friends' : 'near');
     if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
       await frames(2);
@@ -749,7 +757,7 @@ const UI = {
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Local, Party and Global: open on
    * Local with unread counts and the first-time tip (default), closed with the unread chips (closed), on Party out of a
-   * party (noparty) or on Global with room news (global).
+   * party (noparty), on Global with room news (global) or open on Local after 40 more lines (long).
    */
   async chat(arg) {
     localStorage.clear();
@@ -763,6 +771,7 @@ const UI = {
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
+    window.chat = chat;
     chat.setScope(arg === 'noparty' ? 'party' : arg === 'global' ? 'global' : 'local');
     chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
     chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
@@ -771,6 +780,7 @@ const UI = {
     chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+    if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
     if (arg !== 'closed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
