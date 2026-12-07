@@ -1,4 +1,5 @@
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
+import { guardUpdates, keepAlive } from './core/guard.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
@@ -1909,9 +1910,9 @@ function simulate(h) {
 function frame(now) {
   if (benching) {
     last = now;
-    return requestAnimationFrame(frame);
+    return requestAnimationFrame(loop);
   }
-  if (!quality.due(now, !windowFocused || (state === 'intro' && intro.idle) || handbook.open)) return requestAnimationFrame(frame);
+  if (!quality.due(now, !windowFocused || (state === 'intro' && intro.idle) || handbook.open)) return requestAnimationFrame(loop);
   prof.frame(now, quality.paceMs);
   quality.begin(now);
   const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
@@ -2108,11 +2109,13 @@ function frame(now) {
   prof.lap('devpanel');
   prof.end(renderer.info.programs);
   frameBench.end();
-  requestAnimationFrame(frame);
+  requestAnimationFrame(loop);
 }
 
 
-requestAnimationFrame(frame);
+guardUpdates({ killcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, realm, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+const loop = keepAlive(frame);
+requestAnimationFrame(loop);
 
 await warming;
 await paintSettled();
