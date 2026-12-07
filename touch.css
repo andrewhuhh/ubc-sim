@@ -104,6 +104,7 @@ body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var
 body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3)); }
 body.touch #chat.open #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3) - var(--ui-s7)); }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
+body.touch .chat-tab { flex: 1; justify-content: center; height: var(--ui-hit); padding: 0 var(--ui-s2); }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
 body.touch #cash { top: var(--t-a0); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); }
 body.touch #cash b { font-size: var(--ui-t-md); }

@@ -1,5 +1,5 @@
 import { reportAlert } from './alerts.js';
-import { SOCIAL, CHAT, REPORT, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
+import { SOCIAL, CHAT, REPORT, regionName, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { HttpError, json, readJson } from './http.js';
@@ -20,6 +20,16 @@ const MINUTE = 60 * 1000;
 export const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('global'));
 
 /** Tells the Presence object, without failing the request, that these accounts' friends changed. */
+/** Tells the rooms the two accounts are in that a block between them changed, so room and party chat stop (or resume) at once. */
+async function blocksChanged(env, ids) {
+  try {
+    const rooms = new Set((await Promise.all(ids.map((id) => presence(env).where(id)))).map((w) => w.room).filter(Boolean));
+    await Promise.all([...rooms].map((room) => env.REGION.get(env.REGION.idFromName(regionName(room))).blocksChanged(ids)));
+  } catch (err) {
+    console.error('blocks changed', err);
+  }
+}
+
 async function changed(env, ids) {
   try { await presence(env).changed(ids); } catch (err) { console.error('presence changed', err); }
 }
@@ -150,6 +160,7 @@ export async function postFriends(request, env) {
   const them = await byCode(env, body.code);
   if (them.id === accountId) throw new HttpError(400, 'self');
   if (await act(env, accountId, them, Date.now())) await changed(env, [accountId, them.id]);
+  if (body.action === 'block' || body.action === 'unblock') await blocksChanged(env, [accountId, them.id]);
   return json(await listing(env, accountId));
 }
 
