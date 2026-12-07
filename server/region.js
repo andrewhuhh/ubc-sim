@@ -57,9 +57,10 @@ const COMBAT = new Set(RT.combat);
 /**
  * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
  * naming up to NEWS.names players per side. A leave waits NEWS.rejoin ms and is dropped, with the join, if the player
- * comes back in that time, so reloads and reconnects stay quiet.
+ * comes back in that time, so reloads and reconnects stay quiet. A first-ever entry (server/funnel.js firstEntry) is
+ * also named on the batch's `first` side, at most NEWS.firsts batches a room per NEWS.firstMs; past that, a plain join.
  */
-const NEWS = { every: 2000, rejoin: 30000, names: 24 };
+const NEWS = { every: 2000, rejoin: 30000, names: 24, firsts: 2, firstMs: 60000 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
 const FEED = { burst: 3, ms: 20000, batch: 6 };
 const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
@@ -127,7 +128,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0 };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0 };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -149,7 +150,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, first: a.first || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -568,7 +569,8 @@ export class Region extends DurableObject {
     if (!key) return;
     for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
     if (join) {
-      if (!this.gone.delete(key)) this.joins.push({ tid: c.tid, who: [c.name, c.code] });
+      if (!this.gone.delete(key)) this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
+      c.first = 0;
     } else {
       const i = this.joins.findIndex((j) => j.tid === c.tid);
       if (i >= 0) this.joins.splice(i, 1);
@@ -709,7 +711,9 @@ export class Region extends DurableObject {
     this.joins = [];
     if (joins.length || left.length) {
       const side = (list) => (list.length ? { n: list.length, names: list.slice(0, NEWS.names) } : null);
-      const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left) }]]);
+      const firsts = joins.filter((j) => j.first).map((j) => j.who);
+      const first = firsts.length && draw((this.firsts ||= { at: now, left: NEWS.firsts }), NEWS.firsts, NEWS.firstMs, now) ? { first: side(firsts) } : {};
+      const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left), ...first }]]);
       const fresh = new Set(joins.map((j) => j.tid));
       for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
     }

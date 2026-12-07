@@ -935,6 +935,23 @@ const UI = {
     ]) Multiplayer.prototype.feedLine.call(mp, it);
     await frames(4);
   },
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  async chatjoin() {
+    const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.body.classList.add('touch');
+    }
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat" class="open"><ol id="chat-log"></ol><input id="chat-input" hidden></div></div>');
+    const chat = new Chat({ net: { on() {} }, players: {}, safety: { onMute() {} }, enabled: true, name: () => 'Ann' });
+    const mp = Object.assign(Object.create(Multiplayer.prototype), { chat, announce: true, joined() {}, players: { isFriend: (code) => code === 'FRIEND2' } });
+    const side = (...w) => ({ n: w.length, names: w });
+    const first = [['Priya', 'PRIYA23']], burst = [['N1', 'NEWAAA2'], ['N2', 'NEWBBB2'], ['N3', 'NEWCCC2'], ['N4', 'NEWDDD2']];
+    mp.rosterNews({ join: side(['Theo', 'FRIEND2'], ...first, ['Mina', 'OTHER23']), leave: null, first: side(...first) });
+    mp.rosterNews({ join: side(...burst), leave: null, first: side(...burst) });
+    mp.rosterNews({ join: side(['Koa', 'KOAKOA2']), leave: side(['Mina', 'OTHER23']) });
+    await frames(4);
+  },
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
