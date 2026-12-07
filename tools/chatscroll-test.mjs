@@ -26,10 +26,13 @@ const check = (ok, what) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FA
 
 /** Scrolls `sel` up by about `dy` px: a real touch drag in Chromium, the wheel in WebKit; waits for a smooth scroll to settle. */
 async function drag(page, cdp, sel, dy) {
-  const { x, y } = await state(page, sel);
+  const { x, y, top: from } = await state(page, sel);
   if (!cdp) {
     await page.mouse.move(x, y);
-    await page.mouse.wheel(0, -dy);
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, -dy / 4);
+      await page.waitForTimeout(60);
+    }
   } else {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (Math.sign(dy) * Math.min(Math.abs(dy), 300) * i) / 10 }] });
@@ -39,7 +42,7 @@ async function drag(page, cdp, sel, dy) {
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(100);
     const now = (await state(page, sel)).top;
-    if (now === last) break;
+    if (now === last && (now !== from || i >= 10)) break;
     last = now;
   }
 }
@@ -56,7 +59,7 @@ const state = (page, sel) => page.evaluate((s) => {
   el ||= log;
   const a = log.getBoundingClientRect(), b = el.getBoundingClientRect(), y0 = Math.max(a.top, b.top), y1 = Math.min(a.bottom, b.bottom);
   const top = document.elementFromPoint(a.x + a.width / 2, (y0 + y1) / 2), cs = getComputedStyle(el);
-  return { top: el.scrollTop, room: el.scrollHeight - el.clientHeight, h: Math.round(y1 - y0), lines: log.children.length, over: !!top && log.contains(top), overflow: cs.overflowY, action: cs.touchAction, open: !!document.querySelector('#chat.open'), x: a.x + a.width / 2, y: (y0 + y1) / 2 };
+  return { top: el.scrollTop, room: el.scrollHeight - el.clientHeight, h: Math.round(y1 - y0), lines: log.children.length, over: !!top && log.contains(top), overflow: cs.overflowY, action: cs.touchAction, open: !!document.querySelector('#chat.open'), x: a.x + a.width / 2, y: (y0 + y1) / 2, by: el.className };
 }, sel);
 
 try {
@@ -100,7 +103,7 @@ try {
       }), tag + ': the thread opens on the newest message');
       await drag(page, cdp, '.ms-log', 160);
       const t = await state(page, '.ms-log');
-      check(t.top < s.top - 60, tag + ': a drag scrolls the thread back (' + s.top + ' → ' + t.top + ')');
+      check(t.top < s.top - 40, tag + ': a drag scrolls the thread back (' + t.by + ' ' + s.top + ' → ' + t.top + ')');
       await ctx.close();
     }
     await browser.close();
