@@ -59,7 +59,9 @@ export function trackBoot({ estimate, deviceNow }) {
   device = deviceNow;
   ret = store.get('bootTimes', null) ? 1 : 0;
   onStage((stage) => {
-    if (stage === 'finish') send(null);
+    if (stage !== 'finish') return;
+    send(null);
+    console.info('[boot] stages ' + JSON.stringify(stageTimes()));
   });
   const away = () => {
     if (!sent && currentStage()) send(currentStage());

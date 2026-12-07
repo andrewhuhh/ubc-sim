@@ -5,8 +5,8 @@
 
 /** Ms per stage on a reference desktop (medium tier, 8 cores) and phone or tablet (low tier). */
 export const PRIOR = {
-  desktop: { shell: 1500, code: 2500, start: 2000, data: 1500, terrain: 500, world: 4000, interiors: 1000, systems: 1500, warm: 8000, frame: 800, finish: 2000 },
-  phone: { shell: 2500, code: 5000, start: 4000, data: 3000, terrain: 1200, world: 9000, interiors: 2500, systems: 3000, warm: 6000, frame: 1000, finish: 2500 },
+  desktop: { shell: 1500, code: 2500, start: 2000, data: 1500, terrain: 500, world: 4000, interiors: 1000, systems: 1500, link: 5000, warm: 3000, frame: 800, finish: 2000 },
+  phone: { shell: 2500, code: 5000, start: 4000, data: 3000, terrain: 1200, world: 9000, interiors: 2500, systems: 3000, link: 4000, warm: 2000, frame: 1000, finish: 2500 },
 };
 PRIOR.tablet = Object.fromEntries(Object.entries(PRIOR.phone).map(([k, v]) => [k, Math.round(v * 0.85)]));
 
@@ -36,8 +36,9 @@ export function expect(env) {
   const out = {};
   for (const [k, v] of Object.entries(PRIOR[dev])) {
     let f = NET.has(k) ? net : tier * cpu;
-    if (env.software) f *= k === 'warm' || k === 'frame' ? 6 : 2;
-    else if (env.slowFill && (k === 'warm' || k === 'frame')) f *= 1.5;
+    const gpu = k === 'link' || k === 'warm' || k === 'frame';
+    if (env.software) f *= gpu ? 6 : 2;
+    else if (env.slowFill && gpu) f *= 1.5;
     out[k] = Math.round(v * f);
   }
   return out;

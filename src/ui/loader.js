@@ -11,7 +11,7 @@ import { devOf } from '../net/arrival.js';
 
 const TICK = 500, KEEP = 'bootTimes';
 /** What the loader says while each stage runs. */
-const SAYS = { code: 'Catching the 99…', start: 'Catching the 99…', data: 'Grabbing the campus map…', terrain: 'Laying out Point Grey…', world: 'Building campus…', interiors: 'Unlocking buildings…', systems: 'Opening the shops…', warm: 'Warming up…', frame: 'Warming up…', finish: 'Almost there…' };
+const SAYS = { code: 'Catching the 99…', start: 'Catching the 99…', data: 'Grabbing the campus map…', terrain: 'Laying out Point Grey…', world: 'Building campus…', interiors: 'Unlocking buildings…', systems: 'Opening the shops…', link: 'Warming up…', warm: 'Warming up…', frame: 'Warming up…', finish: 'Almost there…' };
 
 const root = document.documentElement;
 const stageEl = document.querySelector('#backdrop .bd-stage'), etaEl = document.querySelector('#backdrop .bd-eta'), barEl = document.querySelector('#backdrop .bd-bar > i');
