@@ -219,7 +219,7 @@ check('yard fences: knocked panels hide in cell offset 0, stay down without a co
   const run = (z) => [0.5, z, 63.5, z];
   const yards = addYards({ lots: { list: [{ ring: [0, 0], style: 'privacy', fence: [run(10), run(20)], gates: [] }], barriers: [] }, group: new THREE.Group() });
   const near = { x: 30, z: 15 }, far = { x: 5000, z: 5000 }, away = { x: 300, z: 300 };
-  const sunk = () => { const a = yards.fences.geometry.attributes.position; let n = 0; for (let i = 0; i < a.count; i++) if (a.getY(i) < -40) n++; return n; };
+  const sunk = () => { let n = 0; for (const m of yards.fences.children) { const a = m.geometry.attributes.position; for (let i = 0; i < (a?.count || 0); i++) if (a.getY(i) < -40) n++; } return n; };
   const shapes = () => colliders.groups.get('yard:0,0') || [];
   const panel = () => shapes().find((s) => Math.abs(s.x - 1.67) < 0.1 && s.z === 10);
   const solid = () => colliders.gather(1, 9.9, 2.3, 10.1, 1);
