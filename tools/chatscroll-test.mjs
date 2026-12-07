@@ -24,7 +24,7 @@ const BASE = 'http://127.0.0.1:' + server.address().port + '/tools/capture.html?
 let failed = 0;
 const check = (ok, what) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
 
-/** Scrolls `sel` up by about `dy` px: a real touch drag in Chromium, the wheel in WebKit. */
+/** Scrolls `sel` up by about `dy` px: a real touch drag in Chromium, the wheel in WebKit; waits for a smooth scroll to settle. */
 async function drag(page, cdp, sel, dy) {
   const { x, y } = await state(page, sel);
   if (!cdp) {
@@ -35,7 +35,13 @@ async function drag(page, cdp, sel, dy) {
     for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (Math.sign(dy) * Math.min(Math.abs(dy), 300) * i) / 10 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  await page.waitForTimeout(250);
+  let last = -1;
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(100);
+    const now = (await state(page, sel)).top;
+    if (now === last) break;
+    last = now;
+  }
 }
 
 /**
@@ -75,7 +81,7 @@ try {
       check(up.top < s.top - 60 && up.open, tag + ': a drag scrolls back through older lines and chat stays open (' + s.top + ' → ' + up.top + ')');
       await page.evaluate(() => window.chat.receive('new while scrolled up', 'p9', { name: 'Kai', code: 'KAI2345' }));
       check((await state(page, '#chat-log')).top === up.top, tag + ': a new line leaves a scrolled-up log where it is');
-      await drag(page, cdp, '#chat-log', -3000);
+      for (let i = 0; i < 8 && ((s = await state(page, '#chat-log')), s.room - s.top >= 8); i++) await drag(page, cdp, '#chat-log', -300);
       s = await state(page, '#chat-log');
       check(s.room - s.top < 8, tag + ': dragging back down reaches the newest line');
       await page.evaluate(() => { for (let i = 0; i < 200; i++) window.chat.add('P' + (i % 7), 'flood ' + i, 'peer', 'p' + (i % 7), 'PCODE' + (i % 7), 'local'); });
