@@ -7,6 +7,7 @@ import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, fabledEvent, whereIs } from './news.js';
 import { recordFish } from './fishboard.js';
+import { eventsCatch } from './events.js';
 import { countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
 
@@ -143,6 +144,7 @@ export async function econ(request, env, now = Date.now()) {
     if (news.length) await announce(env, body.room, news);
     if (landed.length) await recordFish(env, accountId, landed, now).catch((e) => console.error('fish_records', e));
     if (landed.length) await countCatches(env, accountId, landed);
+    if (landed.length) await eventsCatch(env, accountId, landed, body.room, now);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
   throw new HttpError(409, 'busy');

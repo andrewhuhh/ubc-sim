@@ -20,6 +20,7 @@ import { COURSES } from '../../activities/races/coursedata.js';
 import { ZONES } from '../../activities/fishing/fishzones.js';
 import { BY_ID as FISH, TIERS as FISH_TIERS } from '../../activities/fishing/fishloot.js';
 import { icon } from '../kit/icons.js';
+import { AWARDS } from '../../activities/events/eventdata.js';
 import { economy } from '../../net/ledger.js';
 import { saveCard } from '../../net/account.js';
 import { CARD, TINTS, TINT, tintOpen, cleanBio, rareCatch, showcaseFrom, pickOf } from '../../player/carddata.js';
@@ -34,12 +35,14 @@ const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric
 const ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
 const RECORD = { big: 'Largest', small: 'Smallest', rare: 'Rarest' };
 const RECORDS_MAX = 6;
-const PICK_PIECES = 16, PICK_CATCHES = 8;
+const PICK_PIECES = 16, PICK_CATCHES = 8, PICK_AWARDS = 8;
+const AWARD = Object.fromEntries(AWARDS.map((a) => [a.id, a.name]));
 const CARD_ERRORS = { bad_bio: 'Too long.', bio_blocked: "That bio isn't allowed.", bio_cooldown: 'Too many bio changes. Try later.', locked: "You don't own that anymore.", not_owned: "You don't own that anymore." };
 const pickKey = (s) => (s ? JSON.stringify(pickOf(s)) : '');
 /** A showcase as shown: title, detail and its baked cell ([set, sheet, key]) or icon. */
 function showInfo(s) {
   if (s.k === 'race') return { name: COURSES.find((r) => r.id === s.id)?.name || '', sub: lapClock(s.ms), icon: 'timer' };
+  if (s.k === 'award') return { name: (s.t ? s.t + ' ' : '') + (AWARD[s.id] || '').toLowerCase(), sub: s.sp ? [FISH[s.sp]?.name, s.kg ? fmtKg(s.kg) : ''].filter(Boolean).join(', ') : s.d ? dateFmt.format(s.d) : '', icon: s.id === 'trophy' ? 'trophy' : 'star', label: AWARD[s.id], award: true };
   if (s.k === 'piece') {
     const p = PIECE[s.id], t = clothesTile(s.id, s.c, s.w);
     return { name: pieceName(p, s.c), sub: BANDS[p.band].name, cell: t && [CLOTHES.index, ...t] };
@@ -49,7 +52,7 @@ function showInfo(s) {
   const sub = s.k === 'spot' ? RECORD[s.kind] + ' · ' + (ZONES[s.zone]?.name || '') : FISH_TIERS[f?.tier] || '';
   return { name, sub: sub + (s.kg ? ', ' + fmtKg(s.kg) : ''), cell: t && [ITEMS.index, ...t] };
 }
-const thumb = (info, cls) => info.cell ? '<canvas class="' + cls + '" width="128" height="128" data-cell="' + esc(JSON.stringify(info.cell)) + '"></canvas>' : '<span class="' + cls + '">' + icon(info.icon || 'trophy') + '</span>';
+const thumb = (info, cls) => info.cell ? '<canvas class="' + cls + '" width="128" height="128" data-cell="' + esc(JSON.stringify(info.cell)) + '"></canvas>' : '<span class="' + cls + (info.award ? ' award' : '') + '">' + icon(info.icon || 'trophy') + '</span>';
 /** Paints the baked cells of the showcase canvases under root. */
 const paintThumbs = (root) => {
   for (const cv of root.querySelectorAll('canvas[data-cell]')) {
@@ -87,12 +90,12 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     }).join('');
     const picks = '<button type="button" class="pf-pick none' + (!edit.pick ? ' on' : '') + '" data-pick="" aria-label="None"><span class="pf-pthumb">' + icon('x') + '</span></button>' + edit.picks.map((s, i) => {
       const info = showInfo(s);
-      return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + i + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.sub.split(', ').pop()) + '</small></button>';
+      return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + i + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.label || info.sub.split(', ').pop()) + '</small></button>';
     }).join('');
     return '<h3 class="ui-h">Tint</h3><div class="pf-tints">' + tints + '</div><h3 class="ui-h">Showcase</h3><div class="pf-picks">' + picks + '</div>' +
       '<div class="pf-btns pf-save">' + btn('discard', 'Cancel') + btn('save', 'Save', ' primary', edit.busy ? ' disabled' : '') + '</div>';
   };
-  /** What you could pin now: your records, your rarest closet pieces (one per item and variant) and rare catches, the current pick first. */
+  /** What you could pin now: your records, your rarest closet pieces (one per item and variant), event awards and rare catches, the current pick first. */
   const pickList = () => {
     const e = economy(), have = { races: mine?.races, fish: mine?.fish, closet: e.closet, items: e.backpack.items }, out = [];
     for (const [id] of have.races || []) out.push({ k: 'race', id });
@@ -103,6 +106,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       seen.add(x.id + '|' + (x.c ?? ''));
       out.push({ k: 'piece', u: x.u });
     }
+    for (const it of e.backpack.items.filter((x) => x.k === 'award').sort((a, b) => (b.id === 'trophy') - (a.id === 'trophy') || (b.d || 0) - (a.d || 0)).slice(0, PICK_AWARDS)) out.push({ k: 'award', u: it.u });
     for (const it of e.backpack.items.filter(rareCatch).sort((a, b) => (FISH[b.id]?.tier || 0) - (FISH[a.id]?.tier || 0)).slice(0, PICK_CATCHES)) out.push({ k: 'catch', u: it.u });
     const list = out.map((p) => showcaseFrom(p, have)).filter(Boolean);
     if (mine?.showcase && !list.some((s) => pickKey(s) === pickKey(mine.showcase))) list.unshift(mine.showcase);

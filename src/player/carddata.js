@@ -33,7 +33,8 @@ const word = (v) => typeof v === 'string' && /^[\w.-]{1,40}$/.test(v);
 
 /**
  * A showcase pick as stored: { k: 'race', id } (a race best), { k: 'spot', zone, kind } (a spot record held),
- * { k: 'piece', u } (a closet piece) or { k: 'catch', u } (a rare backpack catch). null clears; undefined is malformed.
+ * { k: 'piece', u } (a closet piece), { k: 'catch', u } (a rare backpack catch) or { k: 'award', u } (an event trophy or
+ * badge, eventdata.js AWARDS). null clears; undefined is malformed.
  */
 export function cleanShowcase(v) {
   if (v === null) return null;
@@ -41,7 +42,7 @@ export function cleanShowcase(v) {
   if (v.k === 'race' && word(v.id)) return { k: 'race', id: v.id };
   if (v.k === 'spot' && word(v.zone) && SPOT_KINDS.has(v.kind)) return { k: 'spot', zone: v.zone, kind: v.kind };
   if (v.k === 'piece' && typeof v.u === 'string' && /^[0-9a-z]{7,8}$/.test(v.u)) return { k: 'piece', u: v.u };
-  if (v.k === 'catch' && Number.isInteger(v.u) && v.u > 0) return { k: 'catch', u: v.u };
+  if ((v.k === 'catch' || v.k === 'award') && Number.isInteger(v.u) && v.u > 0) return { k: v.k, u: v.u };
   return undefined;
 }
 
@@ -66,6 +67,10 @@ export function showcaseFrom(sc, { races = [], fish = [], closet = null, items =
   if (sc.k === 'catch') {
     const e = items.find((x) => x.u === sc.u);
     return rareCatch(e) ? { k: 'catch', u: e.u, id: e.id, ...(e.kg ? { kg: e.kg } : {}), shiny: !!e.shiny } : null;
+  }
+  if (sc.k === 'award') {
+    const e = items.find((x) => x.u === sc.u && x.k === 'award');
+    return e ? { k: 'award', u: e.u, id: e.id, ev: e.ev, t: e.t || '', ...(e.d ? { d: e.d } : {}), ...(e.sp ? { sp: e.sp } : {}), ...(e.kg ? { kg: e.kg } : {}) } : null;
   }
   return null;
 }

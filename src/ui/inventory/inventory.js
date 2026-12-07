@@ -7,10 +7,10 @@ import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAu
 import { stow, unstow } from '../../economy/home.js';
 import { UNIT } from '../../activities/residences/homedata.js';
 import { now } from '../../core/realtime.js';
-import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES } from '../../economy/prices.js';
+import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, fmtKg, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
-import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
+import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { PIECE, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
@@ -31,7 +31,7 @@ const TABS = [
   ['fish', 'Fish', ['fish', 'shellfish', 'photos']],
   ['forage', 'Forage', ['fungi']],
   ['crops', 'Crops', ['produce', 'flowers', 'basket', 'seeds']],
-  ['finds', 'Finds', ['junk', 'treasure', 'trophies']],
+  ['finds', 'Finds', ['junk', 'treasure', 'trophies', 'awards']],
   ['boxes', 'Boxes', ['boxes']],
   ['clothing', 'Clothing', ['clothing']],
   ['tools', 'Tools', ['tools', 'keys']],
@@ -43,7 +43,7 @@ const RANK = Object.fromEntries(RARITIES.map((r, i) => [r, i + 1]));
 const RARITY_NAME = Object.fromEntries(RARITIES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)]));
 const RARITY_COLOR = { ...Object.fromEntries(BANDS.map((b) => [b.id, b.color])), fabled: TIER_COLORS[5] };
 const SLOT_NAME = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Hat', eyes: 'Eyewear', bag: 'Bag', acc: 'Accessory', outfit: 'Outfit' };
-const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', keys: 'Key', clothing: 'Clothing', tools: 'Tool' };
+const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', keys: 'Key', awards: 'Event award', clothing: 'Clothing', tools: 'Tool' };
 const ARM_MS = 2500, ROW = 44;
 const day = (ms) => (ms > 0 ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const NARROW = matchMedia('(max-width: 760px), (max-height: 480px)');
@@ -238,6 +238,14 @@ export class Inventory {
    * show what's on them, so the dressing room draws those once and caches them.
    */
   thumb(thumbs, cv, g) {
+    const glyph = cv.parentElement.querySelector('.inv-glyph');
+    if (g.glyph) {
+      cv.hidden = true;
+      if (glyph) glyph.innerHTML = icon(g.glyph);
+      else cv.insertAdjacentHTML('afterend', '<span class="inv-glyph">' + icon(g.glyph) + '</span>');
+      return;
+    }
+    glyph?.remove();
     cv.hidden = !g.shot;
     if (!g.shot || cv.dataset.thumb === g.key) return;
     if (!g.tile) return thumbs.want(cv, g.key, g.shot);
@@ -291,12 +299,13 @@ export class Inventory {
     const out = new Map(), locker = this.ctx.locker?.();
     for (const [e, lk] of [...items().map((e) => [e, false]), ...(locker?.items || []).map((e) => [e, true])]) {
       if (!itemOf(e)) continue;
-      const key = (lk ? 'lk:' : '') + e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
+      const award = e.k === 'award';
+      const key = (lk ? 'lk:' : '') + e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '') + (award ? ':' + e.ev + ':' + (e.sp || '') : '');
       let g = out.get(key);
       if (!g) {
         const cat = category(e);
         const rar = rarityOf(e);
-        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : e.k === 'key' ? 'key' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e), tile: this.tileOf('items', itemTile(e)) });
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : e.k === 'key' ? 'key' : award ? 'award' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + (award && FISH[e.sp] ? ' · ' + FISH[e.sp].name : ''), shiny: !!e.shiny, list: [], at: 0, shot: award ? null : this.shotFor(e), glyph: award ? (e.id === 'trophy' ? 'trophy' : 'star') : null, tile: award ? null : this.tileOf('items', itemTile(e)) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -589,7 +598,7 @@ export class Inventory {
     }
     const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas></figure>'
       + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
-    const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : g.kind === 'key' ? this.keyBody(g) : this.bagBody(g);
+    const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : g.kind === 'key' ? this.keyBody(g) : g.kind === 'award' ? this.awardBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
     this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
@@ -659,6 +668,13 @@ export class Inventory {
     const e = g.list[0], u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
     return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', u?.building || '') + row('Unit', u?.name || '')
       + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>';
+  }
+
+  /** An event award (a trophy or badge, bound): its event, species, weight and date, as labels only. */
+  awardBody(g) {
+    const e = g.list[0], row = (k, v) => (v ? '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>' : '');
+    return '<p class="inv-sub">' + CAT_NAME.awards + '</p><dl class="inv-facts inv-key">' + row('Event', e.t) + row('Species', FISH[e.sp]?.name) + row('Weight', e.kg ? fmtKg(e.kg) : '')
+      + row('Date', e.d ? day(e.d) : '') + (g.n > 1 ? row('Have', String(g.n)) : '') + '</dl>';
   }
 
   toolBody(g) {
