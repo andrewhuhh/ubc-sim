@@ -28,6 +28,7 @@
                --ui-wood, -2, -3 (casino rail); --ui-poster-black (poster editor ink). The table felt is a 3D material, not CSS.
   Apps         --ui-app-<id>: each phone app's tile colour, white glyph (4:1 or better) unless --ui-app-<id>-ink is set
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
+  Health       --ui-hp-hi, -mid, -lo (a fight's health pips at full, one hit down, one pip left), --ui-hp-regen (a pip coming back)
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus)
   Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
   Layers       --ui-z-world < -hud < -hud-over < -panel < -overlay < -toast < -top < -debug
@@ -233,6 +234,11 @@
   --ui-hud-rest: 0.4;
   --ui-halo: 80px;
   --ui-halo-r: 34px;
+  --ui-ammo-r: 30px;
+  --ui-hp-hi: var(--ui-hud-ink);
+  --ui-hp-mid: #ffb27a;
+  --ui-hp-lo: #ff5a4f;
+  --ui-hp-regen: #8ff0c8;
   --ui-focus: 2px solid var(--ui-gold);
 
   --ui-scrim-1: rgba(2, 8, 20, 0.2);

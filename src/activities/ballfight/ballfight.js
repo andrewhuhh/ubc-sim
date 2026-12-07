@@ -10,7 +10,7 @@ import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { FIGHT, ZONES, RANGE, zoneAt } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
-import { FightHud } from './fighthud.js';
+import { FightHud, peerStack, setStack } from './fighthud.js';
 
 // The seasonal ball fight, client side. Walk into a zone (fightdata.js) and the prompt offers the fight; P joins or
 // leaves (the region, server/fight.js, decides). A fight is always seen in first person (the camera rig forces it
@@ -18,7 +18,7 @@ import { FightHud } from './fighthud.js';
 // with a streak in the season's colour, at most one every FIGHT.cadence s; right click swings at arm's length. Five
 // charges reload on their own; three pips of health come back after a lull. A hit never pushes you: movement stays
 // fluid. A knockout shows the first-person knock screen (knockcam.js), then respawns at the zone point the region
-// picked. Fighters wear a seasonal rim and show their pips over their heads to anyone near the zone; everyone else sees
+// picked. Fighters wear a seasonal rim and show their pips in a stack beside them to anyone near the zone; everyone else sees
 // the balls fly past and is never hit.
 
 /** The neutral instance colour (the skin shader colours the ball). */
@@ -29,7 +29,9 @@ const vec = (p) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
 const finite = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
-const proj = new THREE.Vector3();
+const proj = new THREE.Vector3(), side = new THREE.Vector3();
+/** Where a fighter's pip stack sits: metres to the left of their centre as you see them, and up from their feet. */
+const STACK = { side: 0.5, up: 1.2 };
 
 export class BallFight {
   /**
@@ -515,7 +517,7 @@ export class BallFight {
   updateHud() {
     const left = this.outAt ? Math.max(0, Math.ceil(FIGHT.outside - (this.time - this.outAt))) : 0;
     const shield = this.shield > this.time;
-    this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield, false);
+    this.hud.draw(this.pips, this.regenShare(this.pips), Array.from(this.charges, (t) => Math.min(1, Math.max(0, 1 - (t - this.time) / FIGHT.reload))), shield);
     const key = left + '|' + shield;
     if (key === this.hudKey) return;
     this.hudKey = key;
@@ -528,7 +530,7 @@ export class BallFight {
     this.el.count.classList.add('tick');
   }
 
-  /** Fighters' rims and the pips over their heads, shown to anyone within their zone's radius plus FIGHT.labelReach. */
+  /** Fighters' rims and the vertical pip stack beside each one's chest, on their left as you see them, shown to anyone within their zone's radius plus FIGHT.labelReach. */
   updatePeers() {
     const P = this.ctx.player.pos, cam = this.camera, W = innerWidth, H = innerHeight, pool = this.el.pool;
     let used = 0;
@@ -542,26 +544,24 @@ export class BallFight {
       avatar.rim(this.skin.rim, shielded ? 0.35 + 0.35 * Math.sin(this.time * Math.PI * 4) : 0.55);
       seen.add(id);
       if (Math.hypot(P.x - z.x, P.z - z.z) > z.r + FIGHT.labelReach || f.down || this.ctx.state() !== 'play') continue;
-      proj.copy(avatar.root.position).y += 2.55;
+      side.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(-STACK.side);
+      proj.copy(avatar.root.position).add(side).y += STACK.up;
       proj.project(cam);
       if (proj.z > 1 || Math.abs(proj.x) > 1.05 || Math.abs(proj.y) > 1.05) continue;
       if (used === pool.length) {
-        const el = document.createElement('div');
-        el.className = 'npc-tag bf-tag';
-        el.innerHTML = '<i></i>'.repeat(FIGHT.pips);
+        const el = peerStack();
         this.el.tags.appendChild(el);
         pool.push({ el, key: '' });
       }
       const slot = pool[used++];
-      const key = f.pips + (shielded ? 's' : '');
+      const regen = f.pips < FIGHT.pips;
+      const key = f.pips + (shielded ? 's' : '') + (regen ? 'r' : '');
       if (slot.key !== key) {
         slot.key = key;
-        [...slot.el.children].forEach((i, n) => i.classList.toggle('on', n < f.pips));
-        slot.el.classList.toggle('shield', shielded);
-        slot.el.style.opacity = f.pips >= FIGHT.pips && !shielded ? String(FIGHT.labelIdle) : '1';
+        setStack(slot.el, f.pips, shielded, regen);
       }
       slot.el.style.display = 'flex';
-      slot.el.style.transform = 'translate(' + (((proj.x + 1) / 2) * W).toFixed(1) + 'px,' + (((1 - proj.y) / 2) * H).toFixed(1) + 'px) translate(-50%,-100%)';
+      slot.el.style.transform = 'translate(' + (((proj.x + 1) / 2) * W).toFixed(1) + 'px,' + (((1 - proj.y) / 2) * H).toFixed(1) + 'px) translate(-100%,-50%)';
     }
     for (let i = used; i < pool.length; i++) pool[i].el.style.display = 'none';
     for (const id of this.rimmed) if (!seen.has(id)) this.players?.avatarOf?.(id)?.rim(this.skin.rim, 0);
