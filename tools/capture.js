@@ -58,6 +58,25 @@ const UI = {
     }
     await frames(4);
   },
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
+  async fishhud(arg = 'jig') {
+    const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
+    document.body.style.background = '#3f6f86';
+    const hud = Object.assign(document.createElement('div'), { id: 'hud' });
+    document.body.append(hud);
+    const el = fishHud(hud), at = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
+    if (arg === 'dead') {
+      el.dead.hidden = false;
+      el.dead.style.transform = at;
+      el.deadName.textContent = 'No bait';
+    } else {
+      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 } }[arg];
+      el.tackle.hidden = false;
+      el.tackle.style.transform = at;
+      paintTackle(el, { name: 'Jig', ...tk });
+    }
+    await frames(4);
+  },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
