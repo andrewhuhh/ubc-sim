@@ -64,7 +64,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Club rounds (cairn repaint) | `CAIRN` in `clubs/clubdata.js` | 70 s | R (local) |
 | Wreck Beach sunset bonus | `rec/wreckbeach.js` | climb within 2 min of warming up | R (local); the sunset window itself is G |
 | Stopwatches (Storm the Wall, Trail 6) | `kit/venuekit.js` `fmtClock` | m:ss.t | R (local) |
-| Ball fight windup, charge reload, regeneration | `activities/ballfight/fightdata.js`, `activities/ballfight/ballfight.js` | seconds | R (local) |
+| Ball fight throw cadence, charge reload, regeneration | `activities/ballfight/fightdata.js`, `activities/ballfight/ballfight.js` | seconds | R (local) |
 | Breakable prop respawn | `RESPAWN` in `world/propdata.js` | 60–120 s | R (local) |
 | Chat rate limit and mute | `CHAT` in `net/protocol.js`, `net/chat.js` | one a second, 60 s | R |
 

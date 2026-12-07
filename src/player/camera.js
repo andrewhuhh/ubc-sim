@@ -296,10 +296,10 @@ export class CameraRig {
   }
 
   update(dt) {
-    const { camera, cam, views, player: P, bike, avatar, interiors, clubGear, settings, baseFov, killcam } = this.ctx;
-    if (killcam.active) {
+    const { camera, cam, views, player: P, bike, avatar, interiors, clubGear, settings, baseFov, knockcam } = this.ctx;
+    if (knockcam.active) {
       this.clip(false);
-      killcam.aim(camera);
+      knockcam.aim(camera);
       this.mode = null;
       cam.fpView = false;
       this.ctx.vehicles.cockpit(null);
@@ -338,7 +338,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = clubGear.aiming;
-    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || this.ctx.fight?.active ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode === 'char') cam.yaw = this.charYaw;
       if (mode === 'char') this.charYaw = cam.yaw;

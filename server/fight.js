@@ -5,7 +5,7 @@
 // everyone else sees the balls fly past and is never hit. Fights pay nothing.
 //
 // From a client: ['e', 'bf', { on: 1 | 0 }] join (standing in a zone) or leave, ['e', 'bf', { inside: 1 | 0 }] entered or
-// left an interior (which counts as outside the zone), ['e', 'shot', { id, o, dir, k }] a throw from o along dir at windup share k (or
+// left an interior (which counts as outside the zone), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
 // { id, swing: 1 } a swing), ['e', 'hit', { target, shot, point, dir }] and ['e', 'spawn', {}] back from a knockout.
 // To the player: [0, ['e', 'bf', { on, zone, lock, wait, why, v: 1 }]] (why: 'zone' not in one, 'lock' leaving too soon,
 // 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room: [tid, ['e', 'bf', { from,
@@ -18,13 +18,13 @@
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
 // fight_hours and fight_players in one batch when the hour turns (flush(), migration 0038).
-import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn, throwSpeed } from '../src/activities/ballfight/fightdata.js';
+import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
 
-/** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that); swings at most one per SWING ms. */
-const SLACK = 0.85;
+/** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that), and FIGHT.cadence s apart (from JITTER of that, for network jitter); swings at most one per SWING ms. */
+const SLACK = 0.85, JITTER = 0.5;
 const SWING = 400;
 /** A hit lands within TTL ms of its throw, no farther off than the ball can fly in the time since (at SPEED times its speed) plus REACH m of movement lag. */
-const TTL = 4000, REACH = 12, SPEED = 1.25, KEEP = 32;
+const TTL = 2000, REACH = 12, SPEED = 1.25, KEEP = 32;
 /** A knockout is room news ({ k: 'ko', who, wc, z } through the Region's feed) at most once per zone every KO_NEWS ms, on top of the thrower's feed bucket. */
 const KO_NEWS = 30000;
 /** Movement modes that take a fighter out of the zone: riding, seated, driving, studying. */
@@ -216,15 +216,16 @@ export class Fights {
     } else {
       const i = f.charges.findIndex((t) => t <= now);
       if (i < 0) return this.host.flag(c, 'ammo', { w: 'ball' });
+      if (now - (f.thrown || 0) < FIGHT.cadence * JITTER * 1000) return this.host.flag(c, 'fire', { w: 'ball' });
+      f.thrown = now;
       f.charges[i] = now + FIGHT.reload * SLACK * 1000;
     }
     this.count(c, f.zone, d.swing ? 'swings' : 'throws', 1, now);
     f.shield = 0;
     f.lock = now + FIGHT.exitLock * 1000;
-    const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 0;
-    f.shots.set(d.id, { swing: !!d.swing, k, at: now, pos: { ...c.pos }, hit: new Set() });
+    f.shots.set(d.id, { swing: !!d.swing, at: now, pos: { ...c.pos }, hit: new Set() });
     if (f.shots.size > KEEP) f.shots.delete(f.shots.keys().next().value);
-    const out = d.swing ? { id: d.id, from: c.id, swing: 1, v: 1 } : { id: d.id, from: c.id, o: vec(d.o), dir: vec(d.dir), k, v: 1 };
+    const out = d.swing ? { id: d.id, from: c.id, swing: 1, v: 1 } : { id: d.id, from: c.id, o: vec(d.o), dir: vec(d.dir), v: 1 };
     this.host.fanout(c, JSON.stringify([c.tid, ['e', 'shot', out]]));
   }
 
@@ -241,7 +242,7 @@ export class Fights {
     else if (!c.view.has(t.tid)) why = 'view';
     else {
       const d2 = Math.min(dist2(s.pos, t.pos), dist2(c.pos, t.pos));
-      const reach = s.swing ? FIGHT.reach + 3 : (throwSpeed(s.k) * SPEED * (now - s.at)) / 1000 + REACH;
+      const reach = s.swing ? FIGHT.reach + 3 : (FIGHT.speed * SPEED * (now - s.at)) / 1000 + REACH;
       if (d2 > reach * reach) why = 'range';
     }
     if (why) return why === 'party' || why === 'target' ? undefined : this.host.flag(c, 'hit', { why });

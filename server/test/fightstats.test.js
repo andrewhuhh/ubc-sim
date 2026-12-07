@@ -44,8 +44,8 @@ describe('ball fight stats', () => {
       r.fights.message(cb, 'bf', { on: 1 }, t0);
       r.fights.message(cb, 'shot', { id: 'sw', swing: 1 }, t0);
       for (let i = 0; i < FIGHT.pips; i++) {
-        r.fights.message(ca, 'shot', { id: 's' + i, o: [zone.x, 81, zone.z], dir: [1, 0, 0], k: 1 }, t0 + i);
-        r.fights.message(ca, 'hit', { target: cb.id, shot: 's' + i, point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + i + 1);
+        r.fights.message(ca, 'shot', { id: 's' + i, o: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + i * 200);
+        r.fights.message(ca, 'hit', { target: cb.id, shot: 's' + i, point: [zone.x, 81, zone.z], dir: [1, 0, 0] }, t0 + i * 200 + 1);
       }
     });
     const held = await runInDurableObject(region(room), (r) => r.fights.stats);

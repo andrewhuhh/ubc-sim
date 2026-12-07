@@ -55,7 +55,7 @@ for (const z of ZONES) {
     if (trees.some((t) => Math.hypot(t[0] - x, t[1] - sz) < TRUNK)) bad.push(at + ' is on a tree');
   }
 }
-if (!(FIGHT.pips === 3 && FIGHT.charges === 5 && FIGHT.full > FIGHT.lob && FIGHT.gravity > 0 && FIGHT.gravity < 1)) bad.push('FIGHT rules out of shape');
+if (!(FIGHT.pips === 3 && FIGHT.charges === 5 && FIGHT.speed >= 100 && FIGHT.cadence > 0 && FIGHT.gravity > 0 && FIGHT.gravity < 1)) bad.push('FIGHT rules out of shape');
 
 if (bad.length) {
   console.error(bad.join('\n'));

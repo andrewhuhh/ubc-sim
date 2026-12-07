@@ -170,7 +170,7 @@ export class Balls {
     const { a, d } = this;
     this.list = this.list.filter((ball) => {
       ball.age += dt;
-      if (ball.age > 6) return false;
+      if (ball.age > (ball.life ?? 6)) return false;
       a.copy(ball.from || ball.pos);
       ball.from = null;
       (ball.prev ??= new THREE.Vector3()).copy(ball.pos);
@@ -202,7 +202,7 @@ export class Balls {
       this.s.set(0.032 * size, 0.032 * size, Math.max(0.001, len));
       this.m4.compose(pos, this.qt, this.s);
       this.trail.setMatrixAt(i, this.m4);
-      this.trail.setColorAt(i, this.c);
+      this.trail.setColorAt(i, ball.tint ? this.c.set(ball.tint) : this.c);
     });
     this.mesh.count = this.trail.count = this.list.length;
     this.mesh.instanceMatrix.needsUpdate = this.trail.instanceMatrix.needsUpdate = true;

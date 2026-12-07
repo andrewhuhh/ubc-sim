@@ -197,7 +197,6 @@ export class TouchControls {
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
           ctx.clubGear.releaseFire();
-          ctx.fight.release();
         }
       };
       b.addEventListener('pointerup', up);
@@ -323,7 +322,6 @@ export class TouchControls {
     if (this.held) this.key(this.held, 'keyup');
     this.held = null;
     this.ctx.clubGear.releaseFire();
-    this.ctx.fight.release();
     this.ctx.sports?.release();
   }
 
@@ -332,7 +330,7 @@ export class TouchControls {
     if (!pb.active && !fight.active) return;
     this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pb.active) pb.pressFire();
-    else fight.press();
+    else fight.throw();
   }
 
   aim() {

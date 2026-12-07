@@ -1,6 +1,6 @@
 // Checks that a ball fight throw at another fighter lands, with the real client (activities/ballfight/ballfight.js) and
-// avatars in Node: two fighters in a zone, the thrower's camera on the game's third-person views (main.js), the
-// crosshair on the target's chest at several ranges and angles, a full-power throw, then the ball's flight until it
+// avatars in Node: two fighters in a zone, the thrower's camera in first person (fights force it), the
+// crosshair on the target's chest at several ranges and angles, a throw, then the ball's flight until it
 // lands. A throw on target must report a hit; one aimed well beside the target must not.
 // node tools/fight-hit-check.mjs                               the client alone, with the region's replies played in
 // node tools/fight-hit-check.mjs --url http://localhost:8787   two clients over the real region (wrangler dev): B must lose a pip on both
@@ -38,8 +38,8 @@ const { ZONES } = await import('../src/activities/ballfight/fightdata.js');
 
 const ZONE = ZONES.findIndex((z) => z.id === 'stadium');
 const { x: ZX, z: ZZ } = ZONES[ZONE];
-/** The game's third-person views (main.js): metres behind the head and to the right. */
-const VIEWS = [{ name: 'Close', dist: 4.2, side: 0.55 }, { name: 'Wide', dist: 8.5, side: 0.2 }];
+/** The view in a fight: first person, the eyes just above the head height (metres behind the head, to the right and up). */
+const VIEWS = [{ name: 'First person', dist: 0, side: 0, up: 0.05 }];
 const HEAD = 1.62, CHEST = 1.25;
 
 /** A fighter's client: the real BallFight, its player and avatar, and a camera placed like the game's. */
@@ -58,7 +58,7 @@ function client(scene, x, z, net, players) {
     P.heading = yaw;
     avatar.root.rotation.y = yaw;
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-    camera.position.set(P.pos.x, P.pos.y + HEAD + 0.6, P.pos.z).addScaledVector(right, v.side).addScaledVector(fwd, -v.dist);
+    camera.position.set(P.pos.x, P.pos.y + HEAD + v.up, P.pos.z).addScaledVector(right, v.side).addScaledVector(fwd, -v.dist);
     camera.lookAt(to);
     camera.updateMatrixWorld(true);
   };
@@ -80,7 +80,7 @@ function fakeNet(selfId) {
 function local() {
   const bad = [];
   const cases = [];
-  for (const v of VIEWS) for (const [range, angle] of [[10, 0], [10, 35], [18, -20], [6, 60]]) cases.push({ v, range, angle, off: 0, hit: true });
+  for (const v of VIEWS) for (const [range, angle] of [[10, 0], [10, 35], [18, -20], [6, 60], [60, 0], [80, 15]]) cases.push({ v, range, angle, off: 0, hit: true });
   for (const v of VIEWS) cases.push({ v, range: 10, angle: 0, off: 1.3, hit: false });
   for (const c of cases) {
     const scene = new THREE.Scene();
@@ -101,7 +101,7 @@ function local() {
     to.y += CHEST;
     to.addScaledVector(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), c.off);
     A.aim(to, c.v);
-    A.fight.throw(1);
+    A.fight.throw();
     for (let t = 0; t < 1; t += 1 / 60) {
       scene.updateMatrixWorld(true);
       A.fight.update(1 / 60);
@@ -147,7 +147,7 @@ async function remote(url, room, name, x, z) {
       if (!to) return reply(false);
       to.y += CHEST;
       me.aim(to, VIEWS[0]);
-      me.fight.throw(1);
+      me.fight.throw();
       return reply(true);
     }
   });
