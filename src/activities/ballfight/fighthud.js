@@ -1,9 +1,10 @@
 import { FIGHT } from './fightdata.js';
 
 // The ball fight's HUD. Your charges are FIGHT.charges dots on a short arc under the crosshair, at --ui-ammo-r, inside
-// a curved pill: a spent dot goes hollow and fills from its centre as it reloads, and the arc rests dim when every
-// charge is ready. Your health is FIGHT.pips thin pills at the bottom centre, each filling from the left as it
-// regenerates; they turn from --ui-hp-hi toward --ui-hp-lo as health drops, and the pill coming back is --ui-hp-regen.
+// a curved pill: a spent dot goes hollow and fills from its centre as it reloads, a ready one is --ui-gold-hi, and the
+// arc rests dim when every charge is ready. Your health is FIGHT.pips thin pills at the bottom centre, each filling
+// from the left as it regenerates; they turn from --ui-hp-hi toward --ui-hp-lo as health drops, and the pill coming
+// back is --ui-hp-regen.
 // A knockout you score shows KO and the name above the crosshair. peerStack() makes the vertical pip
 // stack drawn beside other fighters.
 

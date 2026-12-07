@@ -256,7 +256,7 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #bf .pill { fill: none; stroke: var(--ui-line); stroke-linecap: round; }
 #bf .pill-in { fill: none; stroke: color-mix(in srgb, var(--ui-navy) 55%, transparent); stroke-linecap: round; }
 #bf .t { fill: none; stroke: color-mix(in srgb, var(--ui-hud-ink) 55%, transparent); stroke-width: 1.2; }
-#bf .f { fill: var(--ui-hud-ink); }
+#bf .f { fill: var(--ui-gold-hi); }
 #bf .part .f { fill: color-mix(in srgb, var(--ui-hud-ink) 65%, transparent); }
 #bf .ammo.empty { animation: bf-empty var(--ui-dur-3) var(--ui-ease-out); transform-box: fill-box; }
 #bf-hp { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); transform: translateX(-50%); display: flex; gap: var(--ui-s1); pointer-events: none; filter: var(--ui-hud-drop); transition: opacity var(--ui-dur-4) var(--ui-ease-out); --hp: var(--ui-hp-hi); }
