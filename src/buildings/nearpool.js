@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // unindexed and every extent holds whole triangles), so freed space is always reusable. Parts are written a slice at
 // a time (`write`) and stay hidden (left out of the draw groups) until `show`; freed space stays hidden until `zero`
 // has collapsed its triangles, so both can trail over several frames under an upload budget. With no CPU geometry the
-// pool's mesh isn't raycast. `gl` is null where nothing draws (tools sizing the pools).
+// pool's mesh isn't raycast. Where nothing draws (`gl` null: tools sizing or auditing the pools) the pool is CPU arrays.
 
 let ZERO = new Float32Array(0);
 const noRaycast = () => {};
@@ -16,7 +16,7 @@ export class NearPool {
     this.key = key;
     this.mesh = mesh;
     this.gl = gl;
-    mesh.raycast = noRaycast;
+    if (gl) mesh.raycast = noRaycast;
     this.spec = spec;
     this.bpv = Object.values(spec).reduce((s, n) => s + n, 0) * 4;
     this.slots = new Map();
@@ -26,17 +26,20 @@ export class NearPool {
   make(cap, from = null) {
     const g = new THREE.BufferGeometry(), gl = this.gl;
     for (const [name, size] of Object.entries(this.spec)) {
-      let buf = null;
-      if (gl) {
-        buf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-        gl.bufferData(gl.ARRAY_BUFFER, cap * size * 4, gl.DYNAMIC_DRAW);
-        if (from) {
-          gl.bindBuffer(gl.COPY_READ_BUFFER, from.attributes[name].buffer);
-          gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, this.cap * size * 4);
-        }
+      if (!gl) {
+        const arr = new Float32Array(cap * size);
+        if (from) arr.set(from.attributes[name].array);
+        g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+        continue;
       }
-      g.setAttribute(name, new THREE.GLBufferAttribute(buf, gl ? gl.FLOAT : 0, size, 4, cap));
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, cap * size * 4, gl.DYNAMIC_DRAW);
+      if (from) {
+        gl.bindBuffer(gl.COPY_READ_BUFFER, from.attributes[name].buffer);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, this.cap * size * 4);
+      }
+      g.setAttribute(name, new THREE.GLBufferAttribute(buf, gl.FLOAT, size, 4, cap));
     }
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     if (from) {
@@ -98,7 +101,10 @@ export class NearPool {
       if (s.done >= base + count) continue;
       const off = s.done - base, n = Math.min(count - off, left);
       for (const [name, size] of Object.entries(this.spec)) {
-        if (!gl) continue;
+        if (!gl) {
+          attrs[name].array.set(s.part[name].subarray(s.done * size, (s.done + n) * size), (start + off) * size);
+          continue;
+        }
         gl.bindBuffer(gl.ARRAY_BUFFER, attrs[name].buffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, (start + off) * size * 4, s.part[name], s.done * size, n * size);
       }
@@ -151,7 +157,8 @@ export class NearPool {
       if (!f[2]) continue;
       const n = Math.min(f[1], Math.floor((max - done) / 3) * 3);
       if (n <= 0) break;
-      if (gl) {
+      if (!gl) pos.array.fill(0, f[0] * 3, (f[0] + n) * 3);
+      else {
         if (ZERO.length < n * 3) ZERO = new Float32Array(n * 3);
         gl.bindBuffer(gl.ARRAY_BUFFER, pos.buffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, f[0] * 12, ZERO, 0, n * 3);
