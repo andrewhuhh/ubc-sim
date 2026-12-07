@@ -10,16 +10,18 @@ on:
 jobs:
   boot:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'd3d11')
-    name: boot (d3d11, ${{ matrix.build }}, graphite ${{ matrix.graphite }})
+    name: boot (d3d11, ${{ matrix.build }}, ${{ matrix.quality }}, graphite ${{ matrix.graphite }})
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         build: [base, head]
+        quality: [high, low]
         graphite: [default]
         include:
           - build: head
+            quality: high
             graphite: 'off'
     env:
       WRANGLER_SEND_METRICS: 'false'
@@ -53,12 +55,46 @@ jobs:
           PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
           cp ../head/tools/boot-test.mjs tools/boot-test-head.mjs
-          node tools/boot-test-head.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality high --timeout 900 ${{ matrix.graphite == 'off' && '--flags --disable-features=SkiaGraphite' || '' }}
+          node tools/boot-test-head.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality ${{ matrix.quality }} --timeout 900 --programs boot-test/programs.json.gz ${{ matrix.graphite == 'off' && '--flags --disable-features=SkiaGraphite' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: boot-d3d11-${{ matrix.build }}-${{ matrix.graphite }}
+          name: boot-d3d11-${{ matrix.build }}-${{ matrix.quality }}-${{ matrix.graphite }}
           path: |
             app/boot-test/
             app/wrangler.log
           if-no-files-found: ignore
+  shaders:
+    name: shaders (d3d11, ${{ matrix.quality }}, base vs head)
+    needs: boot
+    if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'd3d11'))
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        quality: [high, low]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: boot-d3d11-*-${{ matrix.quality }}-default
+      - name: Link and first-draw every boot program, base and head interleaved (no map)
+        run: |
+          sets=$(ls boot-d3d11-base-${{ matrix.quality }}-default/boot-test/programs.json.gz boot-d3d11-head-${{ matrix.quality }}-default/boot-test/programs.json.gz 2>/dev/null)
+          node tools/shader-bench.mjs $sets --angle d3d11 --runs 3 --mode serial --out shaders-serial.json
+          node tools/shader-bench.mjs $sets --angle d3d11 --runs 3 --mode parallel --top 0 --out shaders-parallel.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shaders-d3d11-${{ matrix.quality }}
+          path: shaders-*.json

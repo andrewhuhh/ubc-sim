@@ -30,8 +30,11 @@
 // It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
 // and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
+// --programs FILE writes the source of every program linked before play (gzipped JSON, in link order) for
+// tools/shader-bench.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 import { recordCatch } from '../src/activities/fishing/fishloot.js';
@@ -46,6 +49,7 @@ const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
 const FLAGS = opt('flags', '').split(' ').filter(Boolean), ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
+const PROGRAMS = opt('programs');
 const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
 /** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
@@ -108,7 +112,7 @@ const browser = await chromium.launch({
 /** Opens a fresh browser context (its own storage and guest account) and wires its listeners. */
 async function open(name, spot) {
   const context = await browser.newContext(PHONE ? { ...devices['Pixel 7'] } : { viewport: { width: 800, height: 450 } });
-  await context.addInitScript(([seed, spot]) => {
+  await context.addInitScript(([seed, spot, keep]) => {
     let s = seed >>> 0;
     Math.random = () => {
       s = (s + 0x6d2b79f5) >>> 0;
@@ -129,6 +133,7 @@ async function open(name, spot) {
       return getContext.call(this, kind, gl ? { ...attrs, preserveDrawingBuffer: true } : attrs);
     };
     window.__bootShaders = { linked: 0, body: 0, failed: [], drawn: [], late: [] };
+    window.__bootSources = [];
     for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
       if (!C) continue;
       const P = C.prototype, source = new WeakMap(), attached = new WeakMap();
@@ -145,6 +150,10 @@ async function open(name, spot) {
         const body = shaders.some((sh) => (source.get(sh) || '').includes('bodySplat('));
         if (this.getProgramParameter(prog, this.LINK_STATUS)) {
           window.__bootShaders.linked++;
+          if (keep && document.body?.classList.contains('intro')) {
+            const text = shaders.map((sh) => source.get(sh) || '');
+            window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1] });
+          }
           if (document.body && !document.body.classList.contains('intro')) {
             const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
             window.__bootShaders.late.push((name ? name[1] : '?') + ' on ' + (this.canvas.id ? '#' + this.canvas.id : this.canvas.className ? '.' + this.canvas.className.split(' ')[0] : 'a canvas'));
@@ -238,7 +247,7 @@ async function open(name, spot) {
       const r = e.reason;
       console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
     });
-  }, [SEED, spot || null]);
+  }, [SEED, spot || null, !!PROGRAMS]);
   await context.route(/\/api\/(save|econ)(\?|$)/, async (route) => {
     const res = await route.fetch();
     let body;
@@ -355,6 +364,11 @@ async function boot(name, spot) {
     for (const f of gl.drawn.slice(0, 3)) fail(name + ': drew with a WebGL program that failed to compile or link: ' + f);
     for (const f of gl.failed.filter((f) => !gl.drawn.includes(f)).slice(0, 3)) fail(name + ': a WebGL program failed to compile or link: ' + f);
     if (gl.play && !gl.body) fail(name + ': the avatar program never compiled');
+    if (PROGRAMS && name !== 'door') {
+      const list = await b.page.evaluate(() => window.__bootSources);
+      fs.writeFileSync(PROGRAMS, zlib.gzipSync(JSON.stringify(list)));
+      say(name + ': wrote ' + list.length + ' program sources to ' + PROGRAMS);
+    }
   }
   if (!failures.length && spot) {
     const at = latest(b), off = Math.hypot(at.x - spot.x, at.z - spot.z);
