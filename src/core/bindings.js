@@ -8,7 +8,7 @@ const SLOTS = 2;
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash when some context makes both live at once, checked over every combination of the
 // context flags the layers read. Layers whose contexts exclude each other can reuse keys: the world and a
-// casino table, club gear and fishing, the rod out and planting. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
+// casino table, club gear and fishing, the rod out and planting, calling the bike outside and decorating in your home. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
 // suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
 // everything else, and the camera's drone keeps only the movement keys it flies on.
 export const LAYERS = [
@@ -18,7 +18,9 @@ export const LAYERS = [
   { id: 'fishing', label: 'Fishing', in: 'world', off: 'gear' },
   { id: 'rod', label: 'Rod out', in: 'fishing', on: 'rod' },
   { id: 'planting', label: 'Planting', in: 'world', off: 'rod' },
+  { id: 'outdoors', label: 'Outside your home', in: 'world', off: 'home' },
   { id: 'foot', label: 'Out of a vehicle', in: 'world', off: 'driving' },
+  { id: 'home', label: 'In your home', in: 'foot', on: 'home' },
   { id: 'vehicle', label: 'Driving', in: 'world', on: 'driving' },
   { id: 'lobby', label: 'Race lobby', in: 'world', on: 'lobby' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
@@ -26,7 +28,7 @@ export const LAYERS = [
   { id: 'wheel', label: 'Emote wheel', on: 'wheel', solo: true, keeps: ['emote', 'voice'] },
   { id: 'pingwheel', label: 'Ping wheel', on: 'pingwheel', solo: true, keeps: ['ping', 'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice'] },
   { id: 'poster', label: 'Placing a poster', on: 'poster', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'] },
-  { id: 'decor', label: 'Decorating', on: 'decor', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'] },
+  { id: 'decor', label: 'Decorating', on: 'decor', solo: true, keeps: ['furnish', 'forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'] },
   { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
@@ -58,7 +60,7 @@ export const ALL_ACTIONS = [
   { id: 'trick', label: 'Flip or roll', layer: 'world', keys: [] },
   { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: ['KeyX'] },
   { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
-  { id: 'bike', label: 'Call bike', layer: 'world', keys: ['KeyB'] },
+  { id: 'bike', label: 'Call bike', layer: 'outdoors', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
   { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyR'], shares: ['rod', 'reload'] },
@@ -75,6 +77,7 @@ export const ALL_ACTIONS = [
   { id: 'plant', label: 'Plant seeds', layer: 'planting', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
   { id: 'recall', label: 'Go home (with a residence key; stand still)', layer: 'foot', keys: ['Home', 'Digit0'] },
+  { id: 'furnish', label: 'Decorate', layer: 'home', keys: ['KeyB'] },
   { id: 'reload', label: 'Reload', layer: 'gear', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
   { id: 'aim', label: 'Aim', layer: 'gear', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['dismiss'] },

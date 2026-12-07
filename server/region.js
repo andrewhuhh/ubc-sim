@@ -20,6 +20,7 @@ import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
+import { generatedName } from '../src/net/autoname.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -59,8 +60,10 @@ const COMBAT = new Set(RT.combat);
 /**
  * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
  * naming up to NEWS.names players per side. A leave waits NEWS.rejoin ms and is dropped, with the join, if the player
- * comes back in that time, so reloads and reconnects stay quiet. A first-ever entry (server/funnel.js firstEntry) is
- * also named on the batch's `first` side, at most NEWS.firsts batches a room per NEWS.firstMs; past that, a plain join.
+ * comes back in that time, so reloads and reconnects stay quiet. A join is announced only once the player is in play
+ * (hello msg[7], set when the game starts, not while it loads), and a leave only for a join that was. A first-ever entry
+ * (server/funnel.js firstEntry) is also named on the batch's `first` side, at most NEWS.firsts batches a room per
+ * NEWS.firstMs; past that, a plain join.
  */
 const NEWS = { every: 2000, rejoin: 30000, names: 24, firsts: 2, firstMs: 60000 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
@@ -152,7 +155,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, first: a.first || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, first: a.first || 0, announced: a.announced || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -172,11 +175,11 @@ export class Region extends DurableObject {
   hello(c, msg) {
     const first = !c.hello, claim = msg[2];
     this.setHello(c, msg);
+    if (!c.announced) this.queueRoster(c, true, msg[7] === 1);
     this.keep(c);
     if (first) {
       this.reviewSoon = true;
       this.schedule();
-      this.queueRoster(c, true);
       this.parties.seen(c);
       if (this.fightsOpen) this.fights.roster(c);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
@@ -184,7 +187,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw, first: c.first, announced: c.announced }); } catch {}
   }
 
   /**
@@ -360,7 +363,7 @@ export class Region extends DurableObject {
     if (!c.account || now < c.open) return { why: 'global' };
     if (muted(c, now)) return { why: 'muted' };
     if (await activeBan(this.env, c.account, now).catch(() => null)) return { why: 'banned' };
-    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || 'Player', room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
+    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || generatedName(c.account || c.id), room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
     if (r?.line) this.logChat(c, 'global', r.line, 'ok', null, now);
     return r;
   }
@@ -514,6 +517,7 @@ export class Region extends DurableObject {
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
     if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
     c.pending.push(new Uint8Array(data, 1, size));
@@ -579,15 +583,26 @@ export class Region extends DurableObject {
     this.ctx.waitUntil?.(logAnomaly(this.env, c.account, { kind: 'rt_' + kind, detail: { ...detail, n } }, now));
   }
 
-  /** Queues a join (or a delayed leave) for the next roster batch; a second tab of the same player is not announced. */
-  queueRoster(c, join) {
+  /**
+   * Queues a join (once playing) or a delayed leave (only after an announced join) for the next roster batch. A second
+   * tab of an announced player, or a reconnect within NEWS.rejoin of its leave, counts as announced without a line.
+   */
+  queueRoster(c, join, playing = false) {
     const key = c.account || c.id;
     if (!key) return;
-    for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
+    const twin = [...this.conns.values()].some((o) => o !== c && o.announced && (o.account || o.id) === key);
     if (join) {
-      if (!this.gone.delete(key)) this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
+      if (twin || this.gone.delete(key)) {
+        c.announced = 1;
+        c.first = 0;
+        return;
+      }
+      if (!playing) return;
+      c.announced = 1;
+      this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
       c.first = 0;
     } else {
+      if (!c.announced || twin) return;
       const i = this.joins.findIndex((j) => j.tid === c.tid);
       if (i >= 0) this.joins.splice(i, 1);
       else this.gone.set(key, { at: Date.now(), who: [c.name, c.code] });

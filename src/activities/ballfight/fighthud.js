@@ -58,7 +58,7 @@ export class FightHud {
     hp.innerHTML = '<i><b></b></i>'.repeat(FIGHT.pips);
     const ko = (this.koEl = document.createElement('div'));
     ko.id = 'bf-ko';
-    ko.className = 'ui-hudtext';
+    ko.className = 'ui-hudtext ui-crit';
     ko.hidden = true;
     ko.innerHTML = '<b>KO</b><span></span>';
     parent.append(root, hp, ko);

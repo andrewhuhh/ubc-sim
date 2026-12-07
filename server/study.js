@@ -3,6 +3,7 @@ import { bagCap } from '../src/economy/prices.js';
 import { rewardBoxes } from '../src/activities/study/studydata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
+import { bump } from './stats.js';
 import { stored, economyOf, putEconomy, writeSave } from './save.js';
 
 const TRIES = 4;
@@ -79,6 +80,7 @@ export async function postStudy(request, env, now = Date.now()) {
       if (!why) {
         const boxes = rewardBoxes(live.dur / 60000, () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
         const items = await giveBoxes(env, accountId, boxes, now);
+        await bump(env, accountId, { study: 1, 'study:min': Math.round(live.dur / 60000) });
         if (items) reward = { boxes, items };
         else {
           full = true;

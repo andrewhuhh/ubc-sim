@@ -119,7 +119,7 @@ export function createNet(opts = {}) {
   let sentAt = -1e9;
   const asked = new Map();
   let tp = 0;
-  let away = document.hidden;
+  let away = document.hidden, playing = false;
   let profileTimer = 0;
   const stats = { in: 0, out: 0, inB: 0, outB: 0, bytes: false };
 
@@ -140,7 +140,7 @@ export function createNet(opts = {}) {
     if (stats.bytes) stats.outB += JSON.stringify(m).length;
     transport.send(m, tid);
   };
-  const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0, build];
+  const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0, build, playing ? 1 : 0];
 
   function drop(tid, why) {
     const id = byTid.get(tid);
@@ -431,6 +431,12 @@ export function createNet(opts = {}) {
     /** Announces a jump to x, z before the game makes it, so the relay's movement checks allow it. */
     travel(x, z) {
       if (transport?.kind === 'relay' && Number.isFinite(x + z)) raw(['t', r2(x), r2(z)]);
+    },
+    /** Marks the player as in play (the game has started, not loading): the relay announces their join only from then. */
+    setPlaying(on) {
+      if (playing === !!on) return;
+      playing = !!on;
+      raw(hello());
     },
     setProfile(look) {
       profile = { name: cleanName(look?.name), look: cleanLook(look) };
