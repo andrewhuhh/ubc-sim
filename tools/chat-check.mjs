@@ -1,5 +1,6 @@
 // The chat key's state table (core/chatkey.js): which keydowns open chat, and that main.js routes it ahead of the
-// held screens and the bus board, and closing chat leaves the pointer free while one is up.
+// held screens and the bus board, closing chat leaves the pointer free while one is up, and Play leaves the onboarding first
+// (the browser half is tools/onboardkeys-test.mjs).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -32,5 +33,11 @@ const chatAt = main.indexOf('opensChat(e,'), heldAt = main.indexOf('held.keydown
 assert.ok(chatAt > 0 && chatAt < heldAt && chatAt < busAt, 'the chat listener runs ahead of the held screens and the bus board');
 assert.ok(/onChatClose: lockIfFree\b/.test(main), 'closing chat relocks only through lockIfFree');
 assert.match(main, /function lockIfFree\(\) \{\n {2}if \(state === 'play' && !busStops\.open && !held\?\.active/, 'lockIfFree leaves the pointer free while a screen or the bus board is up');
+const start = main.slice(main.indexOf('function start('), main.indexOf('\n}\n', main.indexOf('function start(')));
+const leaveAt = start.indexOf("if (phone.screen === 'onboard') phone.lockscreen();"), playAt = start.indexOf("setState('play')");
+assert.ok(leaveAt > 0 && leaveAt < playAt, "start() leaves the onboarding screen before play, or the phone keeps eating Enter (Quick start) and T stays shut (AGA-220)");
+assert.match(main, /opensChat\(e, state === 'play' && phone\.screen !== 'onboard'\)/, 'the chat key waits for the onboarding to close');
+const test = readFileSync('tools/onboardkeys-test.mjs', 'utf8');
+assert.ok(test.includes("if (phone.screen === 'onboard') phone.lockscreen();\n  state = 'play';"), 'tools/onboardkeys-test.mjs plays through the same start() steps as main.js');
 
 console.log('chat-check: ok');
