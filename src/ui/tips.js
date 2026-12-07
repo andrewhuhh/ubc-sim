@@ -43,6 +43,7 @@ const nudges = {
   clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
   poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Hold Place' : 'Hold the left mouse button') + ' to pin it there for a week.',
   party: () => 'Start a chat line with /p to talk only to your party.',
+  chatcmds: () => 'Type / for commands.',
   shift: () => (TOUCH ? 'Tap each item on the ticket before the customer gives up.' : 'Press each item\u2019s key on the ticket, such as ' + K.hint('weapon1') + ', before the customer gives up.'),
   rhythm: () => (TOUCH ? 'Tap the matching lane as each arrow reaches the line.' : 'Hit each arrow\u2019s key as it reaches the line. On time builds a combo.'),
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',

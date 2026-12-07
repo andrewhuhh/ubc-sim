@@ -1,0 +1,9 @@
+.chat-cmds { --ui-r-outer: var(--ui-r-lg); --ui-pad: var(--ui-s1); position: absolute; left: 0; right: 0; bottom: calc(var(--cc-input, 0px) + var(--ui-s2)); z-index: var(--ui-z-hud-over); display: flex; flex-direction: column; min-width: min(320px, calc(100vw - 2 * var(--ui-edge))); max-height: 32vh; overflow-y: auto; padding: var(--ui-pad); border: var(--ui-border); border-radius: var(--ui-r-outer); background: var(--ui-surface); box-shadow: var(--ui-shadow-sm); pointer-events: auto; overscroll-behavior: contain; }
+.chat-cmds[hidden] { display: none; }
+.chat-cmds .cc-row { display: flex; flex: none; align-items: center; gap: var(--ui-s2); min-height: var(--ui-hit); padding: var(--ui-s1) var(--ui-s2); border: 0; border-radius: var(--ui-r-inner); background: none; color: var(--ui-text); font: inherit; font-size: var(--ui-t-sm); text-align: left; cursor: pointer; white-space: nowrap; }
+.chat-cmds .cc-row.on, .chat-cmds .cc-row:hover { background: var(--ui-raised-hover); }
+body.touch .chat-cmds { top: calc(var(--cc-input, 0px) + var(--ui-s2)); bottom: auto; max-height: 40vh; }
+.chat-cmds .cc-row b { flex: none; color: var(--ui-text-strong); font-weight: var(--ui-w-bold); }
+.chat-cmds .cc-args { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-gold-ink); }
+.chat-cmds .cc-row small { flex: none; margin-left: auto; color: var(--ui-text-2); font-size: var(--ui-t-xs); }
+.chat-cmds .cc-head { margin: 0; padding: var(--ui-s1) var(--ui-s2) 0; color: var(--ui-text-2); font-size: var(--ui-t-xs); }
