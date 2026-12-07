@@ -1486,7 +1486,8 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
-if (residencesOn) phone.addApp(decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }));
+const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
+if (decorPhone) phone.addApp(decorPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
@@ -1862,6 +1863,7 @@ const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
   lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
+  decorPhone?.warm().catch(() => {}),
 ]);
 if (firstRun) lookWarm.then(() => state === 'intro' && !phone.risen && (ungate($('phone')), phone.rise()));
 let last = performance.now();
