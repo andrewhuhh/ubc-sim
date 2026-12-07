@@ -3,16 +3,19 @@ import { bindings as K } from './bindings.js';
 const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA'];
 
 /**
- * Whether a keydown opens chat. In play the chat key works over bare gameplay, every held screen and the bus
+ * Whether a keydown opens chat. In play the chat key (and the command key, which opens it with / typed) works over bare gameplay, every held screen and the bus
  * board, which stay open underneath; never from a text field (chat's own input included), on a held key's
  * repeat, or as Enter on a focused button or link, which presses it instead.
  */
 export function opensChat(e, playing) {
-  if (!playing || e.repeat || !K.is(e, 'chat')) return false;
+  if (!playing || e.repeat || !(K.is(e, 'chat') || K.is(e, 'command'))) return false;
   const t = e.target;
   if (FIELDS.includes(t?.tagName) || t?.isContentEditable) return false;
   return !((e.code === 'Enter' || e.code === 'NumpadEnter') && t?.closest?.('button, summary, a'));
 }
+
+/** What a chat-opening keydown types into the input: / for the command key, else nothing. */
+export const chatText = (e) => (K.is(e, 'command') ? '/' : '');
 
 /** The chat tabs in order (scope ids, CHAT.scopes): Global first, the default; the `local` scope shows as Nearby. */
 export const CHAT_TABS = ['global', 'party', 'local'];

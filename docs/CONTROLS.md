@@ -10,7 +10,8 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Phone (Esc opens its settings) | N |
 | Map / minimap north-up | M / Y |
-| Tips guidebook | / |
+| Chat command (opens chat with / typed) | / |
+| Tips guidebook | F2 |
 | Nearby (players around you) | Tab |
 | Phone camera | O |
 | Voice chat with players within 40 m | Hold Q (toggle in Settings) |
@@ -30,6 +31,7 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Fun mode on/off | Z |
 | Web sling (fun mode) | Hold X or right mouse |
 | Call bike | B |
+| Go home with your residence key (stand still) | Home or 0 |
 | Ride along / switch seat | U |
 | Flashlight (on foot) / horn (driving) / close popups | H |
 | Next view / swap shoulder | F / unbound |
