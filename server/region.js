@@ -11,6 +11,8 @@ import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
+import { skyStarting } from '../src/core/gametime.js';
+import { SKY } from '../src/core/skydata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js';
 import { Parties } from './party.js';
@@ -74,6 +76,7 @@ const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
 /**
  * Frenzy news: the region's alarm wakes at each frenzy start (frenzy.js) while anyone is connected and announces the
  * frenzies that started since the one stored as `frenzyAt`, up to FRENZY_LATE ms ago, so each goes out once per room.
+ * Rare sky events (core/gametime.js skyStarting, starting on whole minutes) go out the same way from `skyAt` on the minute alarm.
  */
 const FRENZY_LATE = 60000;
 const FRENZY_AHEAD = 7200000;
@@ -624,7 +627,9 @@ export class Region extends DurableObject {
    * { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others) or { kind: 'derby', account, id, kg }
    * (a derby lead taken from another player, server/derby.js) or { kind: 'forage', account, id, kg } (a Rare or better mushroom, server/news.js forageEvent), announced only while the player is connected here, and
-   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
+   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so are
+   * { kind: 'sky', id, start } for a scheduled rare sky event (alarm()) and { kind: 'sky', id, start, end, forced, off? } for one
+   * staff forced or ended (server/sky.js, broadcast to every room), and
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
    * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and so does a ball fight round's paid win
    * { kind: 'fightwin', account, name, code, zone, kos, n } (server/fightpay.js, broadcast to every room); and { kind: 'record', account, rec, v, id } (an all-time
@@ -649,6 +654,14 @@ export class Region extends DurableObject {
       const z = FIGHT_ZONES.findIndex((f) => f.id === e.zone);
       if (z < 0 || typeof e.name !== 'string' || !Number.isSafeInteger(e.kos) || !Number.isSafeInteger(e.n) || e.n < 2) return;
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fightwin', name: e.name.slice(0, 24), code: typeof e.code === 'string' ? e.code.slice(0, 12) : null, z, kos: e.kos, n: e.n }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
+    if (e.kind === 'sky') {
+      const w = e.forced ? (SKY.events[e.id] && Number.isSafeInteger(e.start) && Number.isSafeInteger(e.end) && e.end > e.start && e.end - e.start <= SKY.forcedMax ? e : null)
+        : Number.isSafeInteger(e.start) ? skyStarting(e.start - 1, e.start).find((x) => x.id === e.id) : null;
+      if (!w) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'sky', id: w.id, start: w.start, end: w.end, ...(e.forced ? { f: 1 } : {}), ...(e.off ? { off: 1 } : {}) }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }
@@ -697,6 +710,9 @@ export class Region extends DurableObject {
     const due = starting(last, now);
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
+    const skyLast = Math.max((await this.ctx.storage.get('skyAt')) ?? 0, now - FRENZY_LATE), sky = skyStarting(skyLast, now);
+    if (sky.length) await this.ctx.storage.put('skyAt', sky.at(-1).start);
+    for (const w of sky) this.announce({ kind: 'sky', id: w.id, start: w.start });
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
