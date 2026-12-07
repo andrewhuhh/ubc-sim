@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TileLayer } from './tiles.js';
 import { TILE, tilesTouched } from './tiledata.js';
 import { chunked, chunkFile, loadChunk } from './chunks.js';
-import { holdPaint, keepOnGpu } from './painttiles.js';
+import { holdPaint, keepOnGpu, onGpuOnly } from './painttiles.js';
 import { TileStream, residentTiles, streamed } from './tilestream.js';
 import { AREA_STYLE, ROAD_STYLE } from './groundlayers.js';
 import { tiled } from '../render/far.js';
@@ -70,7 +70,7 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
   const made = (geo) => {
     if (!geo) return null;
     const meshes = tiled(new THREE.Group(), keepOnGpu(geo), mat, TILE);
-    return { objects: meshes };
+    return { objects: meshes.map(onGpuOnly) };
   };
   const fromChunk = (c) => {
     const geo = new THREE.BufferGeometry();

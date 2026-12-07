@@ -19,8 +19,7 @@ const AHEAD = 48, DROP = 160;
 
 /**
  * Readies a resident geometry for the GPU: normals packed into normalized int8 and colours into normalized uint16
- * (18 rather than 36 bytes a vertex with positions), and every array but the positions freed once uploaded. Positions
- * and the index stay for raycasts (posters snap to paving).
+ * (18 rather than 36 bytes a vertex with positions). onGpuOnly then frees the arrays of each mesh made from it.
  */
 export function keepOnGpu(g) {
   const pack = (name, Type, scale) => {
@@ -32,12 +31,23 @@ export function keepOnGpu(g) {
   };
   pack('normal', Int8Array, 127);
   pack('color', Uint16Array, 65535);
-  for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') a.onUpload(dropArray);
   return g;
+}
+
+/**
+ * Frees a resident mesh's arrays and index once they are on the GPU, so the tile is held only there. Its bounding
+ * sphere must be set first; with no CPU geometry the mesh isn't raycast (posters on paving go by the colliders).
+ */
+export function onGpuOnly(m) {
+  const g = m.geometry;
+  for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(dropArray);
+  m.raycast = noRaycast;
+  return m;
 }
 function dropArray() {
   this.array = null;
 }
+function noRaycast() {}
 
 /**
  * One merged mesh per tile of ground paint (t.p/n/c from drape) and small parts (t.parts, baked), resident for the
@@ -49,7 +59,7 @@ function dropArray() {
 export function paintTiles(tiles, { mat, name, group, own, drape }) {
   const add = (e, g) => {
     if (!g) return;
-    const m = new THREE.Mesh(keepOnGpu(g), mat);
+    const m = onGpuOnly(new THREE.Mesh(keepOnGpu(g), mat));
     m.name = name;
     m.receiveShadow = true;
     m.visible = e.show;
