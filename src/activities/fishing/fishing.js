@@ -21,6 +21,7 @@ import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from '
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
+import { YOU } from '../../net/chat.js';
 import { LINE } from '../../economy/actions.js';
 import { items, room, FULL } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
@@ -866,7 +867,7 @@ export class Fishing {
   /** Tells the room about this player's Fabled fight when no region will (offline, or no account); the region announces it otherwise (server/news.js). */
   telegraph(st, id, seen) {
     if (account.online && this.ctx.net?.kind === 'relay') return;
-    const parts = fabledNotice(st, this.ctx.look()?.name || 'You', st === 'lost' && !namedLoss(this.book.data, id, seen) ? null : id, this.zone?.name);
+    const parts = fabledNotice(st, YOU, st === 'lost' && !namedLoss(this.book.data, id, seen) ? null : id, this.zone?.name);
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 

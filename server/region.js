@@ -529,7 +529,7 @@ export class Region extends DurableObject {
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
-    if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
+    if (e.kind === 'fish' && FISH[e.id]?.tier >= ROOM_NEWS.minTier) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {

@@ -10,8 +10,8 @@
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { BY_ID as FISH, namedLoss } from '../src/activities/fishing/fishloot.js';
 
-/** A landed catch worth announcing (Uncommon to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
-export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
+/** A landed catch worth announcing (NEWS.minTier, Rare, to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
+export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= NEWS.minTier && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
 
 /**
  * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act
