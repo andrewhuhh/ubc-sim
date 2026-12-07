@@ -14,6 +14,7 @@ const ICONS = {
   reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'),
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
+  home: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   throw: svg('<circle cx="15" cy="12" r="5.5"/><path d="M2.5 9h5M2 12h5M2.5 15h5"/>'),
   swing: svg('<path d="M4 18a12 12 0 0 1 14-14"/><path d="M13.5 3.5 18 4l-.5 4.5"/><circle cx="16" cy="16" r="4"/>'),
@@ -58,7 +59,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('home', 'Go home'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -189,6 +190,7 @@ export class TouchControls {
         else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
         else if (act === 'leave') ctx.fight.toggle();
+        else if (act === 'home') ctx.recall?.toggle();
         else if (act === 'throw') this.throw(e);
         else if (act === 'swing') ctx.fight.swing();
         else if (act === 'fire') this.fire(e);
@@ -412,6 +414,9 @@ export class TouchControls {
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.root.classList.toggle('car', !!this.ctx.driving?.());
     this.show('bike', !armed && !!this.ctx.bikeCallable?.());
+    const home = this.ctx.recall;
+    this.show('home', !armed && !!home?.unit && !home.going && !this.ctx.recallHidden?.());
+    this.btns.home.classList.toggle('on', !!home?.channeling);
     this.show('chat', !!this.ctx.chatty?.());
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);

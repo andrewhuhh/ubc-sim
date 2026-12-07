@@ -63,15 +63,8 @@ export class Multiplayer {
     this.me = () => null;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });
     this.net.on('leave', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'disconnected' && why !== 'far') notify(p.name + ' left'); });
-    this.net.on('roster', (news, id) => {
-      if (id || !news) return;
-      const joined = this.people(news.join);
-      const friends = joined.filter((p) => p.friend);
-      if (friends.length) joined(names(friends.map((p) => p.name), friends.length, 'joined'));
-      if (!this.announce) return;
-      this.roster(joined, news.join?.n, 'joined');
-      this.roster(this.people(news.leave), news.leave?.n, 'left');
-    });
+    this.joined = joined;
+    this.net.on('roster', (news, id) => { if (!id && news) this.rosterNews(news); });
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
@@ -185,6 +178,31 @@ export class Multiplayer {
     return side.names.filter(Array.isArray).map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || 'Player', friend: this.players.isFriend(code) }));
   }
 
+  /** A region roster event: the friends-joined toast, then (with join alerts on) the first-time, join and leave lines. */
+  rosterNews(news) {
+    const friends = this.people(news.join).filter((p) => p.friend);
+    if (friends.length) this.joined(names(friends.map((p) => p.name), friends.length, 'joined'));
+    if (!this.announce) return;
+    const first = new Set(this.firsts(news.first).map((p) => p.code));
+    const rest = first.size && news.join ? { n: (news.join.n | 0) - first.size, names: news.join.names?.filter?.((w) => !first.has(w?.[1])) } : news.join;
+    this.roster(this.people(rest), rest?.n, 'joined');
+    this.roster(this.people(news.leave), news.leave?.n, 'left');
+  }
+
+  /**
+   * The Global line for a roster's `first` side (first-ever entries, server/funnel.js firstEntry): up to two names a
+   * profile opens from (net/chat.js .who), or "N new players" for three or more. Returns the side's players.
+   */
+  firsts(side) {
+    const list = Array.isArray(side?.names) ? side.names.filter((w) => Array.isArray(w) && typeof w[1] === 'string' && w[1]) : [];
+    const people = list.map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || 'Player', code }));
+    const n = Math.max(people.length, side?.n | 0);
+    if (!people.length) return people;
+    const shown = n < 3 ? people.map((p) => ({ who: p.name, code: p.code })) : [n + ' new players'];
+    this.chat.notice(phrase(shown, shown.length, 'joined for the first time'), 'roster first', 'global');
+    return people;
+  }
+
   /** One dimmed chat-feed line for a roster side: friends first, then "and N others". */
   roster(people, n, verb) {
     if (!people.length) return;
@@ -199,8 +217,8 @@ export class Multiplayer {
     this.chat.setEnabled(on);
   }
 
-  openChat() {
-    return this.chat.open();
+  openChat(text) {
+    return this.chat.open(text);
   }
 
   render() {

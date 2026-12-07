@@ -21,12 +21,13 @@ export class QuickSwap {
     el.id = id;
     el.className = 'quickswap' + (ring ? ' ring' : '');
     el.hidden = true;
-    el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="ui-legend"><span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
+    el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="qs-card" hidden></div><div class="ui-legend"><span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
     hud.append(el);
     this.ring = ring;
     this.title = title;
     this.name = el.querySelector('.qs-name');
     this.row = el.querySelector('.qs-row');
+    this.card = el.querySelector('.qs-card');
     this.list = null;
     this.timer = 0;
     this.esc = () => {
@@ -104,7 +105,7 @@ export class QuickSwap {
     this.timer = 0;
   }
 
-  /** Shows `list` ({ id, name, icon or img }) with `at` the current choice; `pick(id)` runs on a confirmed choice. */
+  /** Shows `list` ({ id, name, icon or img, and optional `card` markup under the name }) with `at` the current choice; `pick(id)` runs on a confirmed choice. */
   show(list, at, pick) {
     this.list = list;
     this.pick = pick;
@@ -141,6 +142,9 @@ export class QuickSwap {
     this.i = i;
     this.row.querySelectorAll('.qs-slot').forEach((s, j) => s.classList.toggle('on', j === i));
     this.name.textContent = i < 0 ? this.title : this.list[i].name;
+    const card = i < 0 ? '' : this.list[i].card || '';
+    this.card.hidden = !card;
+    this.card.innerHTML = card;
   }
 
   close(confirm, i = this.i) {

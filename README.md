@@ -40,7 +40,8 @@ Accounts, saves and multiplayer need the Worker API: `npm install && npm run db:
 | Change view | F |
 | Inventory / map / phone | I / M / N |
 | Chat / voice | T / hold Q |
-| Tips guidebook | / |
+| Chat command | / |
+| Tips guidebook | F2 |
 | Settings | Esc |
 
 Every key is rebindable in Settings → Controls. The full list and touch controls are in [docs/CONTROLS.md](docs/CONTROLS.md).

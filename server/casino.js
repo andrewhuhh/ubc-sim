@@ -359,11 +359,11 @@ export class Casino extends DurableObject {
     return this.dropped(ws);
   }
 
-  /** RPC from the Worker (server/bans.js): closes a banned account's sockets here with BAN.kick. */
-  async ban(account) {
+  /** RPC from the Worker (server/bans.js): closes a banned account's sockets here with BAN.kick (or a staff kick's close code). */
+  async ban(account, close = BAN.kick) {
     for (const c of this.conns()) {
       if (c.account !== account) continue;
-      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      try { c.ws.close(close, close === BAN.kick ? 'banned' : 'kicked'); } catch {}
       await this.dropped(c.ws);
     }
   }
