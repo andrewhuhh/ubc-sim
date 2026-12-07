@@ -1,0 +1,9 @@
+{
+  "name": "desktop",
+  "url": "http://127.0.0.1:8787",
+  "ok": false,
+  "seconds": 0,
+  "failures": [
+    "harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8787/?autostart&quality=low&time=12&weather=clear\nCall log:\n  - navigating to \"http://127.0.0.1:8787/?autostart&quality=low&time=12&weather=clear\", waiting until \"domcontentloaded\"\n\n    at boot (/workspace/ubc-sim/tools/boot-test.mjs:324:16)\n    at async file:///workspace/ubc-sim/tools/boot-test.mjs:546:9"
+  ]
+}

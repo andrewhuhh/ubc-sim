@@ -94,6 +94,8 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
   onEconomy(() => !el?.hidden && render());
   return {
     id: 'decor', name: 'Decor', icon: icon('armchair'),
+    /** Fetches and decodes both thumbnail sheets, behind the loader (main.js warming), so opening the app decodes nothing. */
+    warm: () => Promise.all([thumbs.load('all'), big.load('all')]),
     back() {
       if (!open) return false;
       open = null;
