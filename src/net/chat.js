@@ -18,6 +18,8 @@ const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global
 /** The placeholder's nudge to the command list; alone on touch, where the input is too narrow for the channel hint too. */
 const COMMANDS = '/ for commands';
 const FADE = 8000;
+/** How much shorter (px) the visual viewport is with the soft keyboard up. */
+const KEYBOARD = 120;
 const BURST = CHAT.burst;
 const RATE = CHAT.rate;
 const MUTE = 60000;
@@ -134,7 +136,12 @@ export class Chat {
     this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
     this.pinned = true;
     this.log.addEventListener('scroll', () => { if (this.isOpen) this.pinned = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < PIN_SLACK; });
-    if (TOUCH) for (const t of [window.visualViewport, window].filter(Boolean)) t.addEventListener('resize', () => this.fit());
+    if (TOUCH) {
+      for (const t of [window.visualViewport, window].filter(Boolean)) t.addEventListener('resize', () => { this.fit(); this.keyboardGone(); });
+      document.addEventListener('pointerdown', (e) => {
+        if (this.isOpen && !this.root.contains(e.target) && !e.target.closest('[data-act="chat"]') && !this.keepOpen?.(e.target)) this.close();
+      }, true);
+    }
     this.log.addEventListener('click', (e) => {
       const who = e.target.closest('.who');
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
@@ -167,12 +174,13 @@ export class Chat {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
     this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist">' + SCOPES.map((sc) => '<button type="button" role="tab" class="chat-tab" data-scope="' + sc + '">' + LABEL[sc] + '<span class="chat-n" hidden></span></button>').join('') + '</div>'
-      + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+      + (TOUCH ? '<button type="button" class="ui-btn icon chat-x" aria-label="Close chat">\u00d7</button>' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
     this.input.addEventListener('blur', typing);
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
+      if (e.target.closest('.chat-x')) return this.close();
       const b = e.target.closest('.chat-tab');
       if (b) this.setScope(b.dataset.scope);
     });
@@ -256,6 +264,7 @@ export class Chat {
     unlockPointer();
     this.unread[this.scope] = 0;
     this.drawTabs();
+    this.full = window.visualViewport?.height ?? innerHeight;
     this.input.focus();
     this.fit();
     this.pinned = true;
@@ -267,6 +276,7 @@ export class Chat {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.raised = false;
     this.root.classList.remove('open');
     this.input.value = '';
     this.edited?.();
@@ -286,6 +296,15 @@ export class Chat {
     if (!this.isOpen) return this.root.style.removeProperty('--chat-room');
     const vv = window.visualViewport, bottom = vv ? vv.offsetTop + vv.height : innerHeight;
     this.root.style.setProperty('--chat-room', Math.floor(bottom - this.log.getBoundingClientRect().top) + 'px');
+  }
+
+  /** A raised keyboard that goes away while the input keeps focus (Android's back gesture or hide button never blurs it) closes chat. */
+  keyboardGone() {
+    if (!this.isOpen) return;
+    const h = window.visualViewport?.height ?? innerHeight;
+    this.full = Math.max(this.full ?? h, h);
+    if (h < this.full - KEYBOARD) this.raised = true;
+    else if (this.raised) this.close();
   }
 
   /**
