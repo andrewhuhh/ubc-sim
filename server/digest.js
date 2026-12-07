@@ -1,4 +1,4 @@
-// The daily digest (migration 0031): new arrivals and their loaded rate by source, device and identity answer, day-1/7/30
+// The daily digest (migration 0032): new arrivals and their loaded rate by source, device and identity answer, day-1/7/30
 // returns per sign-up day, players and returning players per day (active, marked by POST /api/session), concurrency
 // (peak, median and the peak's hour, from the Region objects' per-minute samples in concurrency), the share of room
 // visits with another player in sight, and friendships and parties formed. Days and hours run on UTC-8 (DAY_OFFSET in
