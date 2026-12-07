@@ -278,26 +278,19 @@ function linked(renderer, materials) {
 
 /**
  * Start compiling every program the scene needs in one lighting state without drawing: lights cast shadows when
- * `shadows` is set, and `tint` gives every uncolored InstancedMesh an instance color, the variant it switches to on
- * its first setColorAt. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
+ * `shadows` is set. Every InstancedMesh has an instance color (render/instancecolor.js), so it has one variant. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
  * promise settles when they are linked; without it the compile blocks here instead of at the first draw. `target` is
  * the render target the scene is drawn into, which picks the output color space and tone mapping. The objects are
  * compiled a slice at a time, about `sliceMs` of work per task, each task setting and restoring the lighting state
  * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on a stand-in
- * InstancedMesh and a plain Mesh, except where `material.userData.instanced` says how they're drawn: 'color' only on an
- * InstancedMesh with instance colors, true only on an InstancedMesh (shaders that read instanceColor or instanceMatrix
- * outside three's #ifdefs fail to link in the other variants).
+ * InstancedMesh and a plain Mesh, except where `material.userData.instanced` says they're only drawn instanced
+ * (shaders that read instanceColor or instanceMatrix outside three's #ifdefs fail to link on a plain Mesh).
  */
-export async function precompile(renderer, scene, camera, { shadows, target, tint = false, materials = [], sliceMs = BOOT_SLICE_MS }) {
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], sliceMs = BOOT_SLICE_MS }) {
   const stand = STAND(), objects = [], lights = [];
-  const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
   for (const m of materials) {
-    const only = m.userData.instanced;
-    if (only === 'color' && !tint) continue;
-    const one = new THREE.InstancedMesh(stand, m, 1);
-    if (tint) one.instanceColor = colors;
-    objects.push(one);
-    if (!tint && !only) objects.push(new THREE.Mesh(stand, m));
+    objects.push(new THREE.InstancedMesh(stand, m, 1));
+    if (!m.userData.instanced) objects.push(new THREE.Mesh(stand, m));
   }
   scene.traverse((o) => {
     if (o.isDirectionalLight) lights.push(o);
@@ -311,19 +304,14 @@ export async function precompile(renderer, scene, camera, { shadows, target, tin
     renderer.shadowMap.enabled = shadows;
     for (const l of lights) l.castShadow = shadows;
     do {
-      const slice = objects.slice(i, (i += 64)), swapped = [], uncolored = [];
+      const slice = objects.slice(i, (i += 64)), swapped = [];
       for (const o of slice) {
         if (o.isMesh && !o.geometry.attributes.position) {
           swapped.push([o, o.geometry]);
           o.geometry = stand;
         }
-        if (tint && o.isInstancedMesh && !o.instanceColor) {
-          uncolored.push(o);
-          o.instanceColor = colors;
-        }
       }
       for (const m of renderer.compile({ traverse: (fn) => slice.forEach(fn), traverseVisible() {} }, camera, scene)) all.add(m);
-      for (const o of uncolored) o.instanceColor = null;
       for (const [o, g] of swapped) o.geometry = g;
     } while (i < objects.length && performance.now() < end);
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
@@ -339,8 +327,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, tin
  * Draw everything once, every object visible and unculled, into `sceneTarget` with the preset's shadow state, so the
  * buffers and textures are uploaded and the driver has built each program's draw-time variant before Play (ANGLE on
  * D3D11 builds those at the first draw, in the GPU process, after the link: an undrawn program stalls play there).
- * Draws: every scene object not drawn by an earlier call, each uncolored InstancedMesh again with an instance color,
- * each of `materials` on stand-ins as precompile places them, and each [object, material] of `pairs` on that object.
+ * Draws: every scene object not drawn by an earlier call, each of `materials` on stand-ins as precompile places them, and each [object, material] of `pairs` on that object.
  * A pool that starts empty (an InstancedMesh with count 0, a draw range of 0) draws one instance or its whole buffer:
  * a draw of nothing builds nothing, and its first shot, splash or mark would pay for it in play.
  * Slices of up to SLICE_BYTES of geometry or SLICE_OBJECTS are drawn one at a time (layer 31 picks them) through a
@@ -348,28 +335,21 @@ export async function precompile(renderer, scene, camera, { shadows, target, tin
  * task setting and restoring the whole warm-up state itself.
  */
 const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
-const DREW = new WeakSet(), TINTED = new WeakSet();
+const DREW = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
-  const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
   const drawable = (m) => {
     const u = renderer.properties.get(m).uniforms;
     return !!u && Object.values(u).every((x) => x?.value !== undefined);
   };
   for (const m of materials) {
-    const only = m.userData.instanced;
     if (!drawable(m)) continue;
     if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial) {
       extra.add(m.isSpriteMaterial ? new THREE.Sprite(m) : m.isPointsMaterial ? new THREE.Points(stand, m) : new THREE.LineSegments(stand, m));
       continue;
     }
-    for (const tint of [false, true]) {
-      if (only === 'color' && !tint) continue;
-      const one = new THREE.InstancedMesh(stand, m, 1);
-      if (tint) one.instanceColor = colors;
-      extra.add(one);
-    }
-    if (!only) extra.add(new THREE.Mesh(stand, m));
+    extra.add(new THREE.InstancedMesh(stand, m, 1));
+    if (!m.userData.instanced) extra.add(new THREE.Mesh(stand, m));
   }
   extra.visible = false;
   scene.add(extra);
@@ -387,18 +367,13 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
       bytes += b;
     }
   };
-  const plain = [], tinted = [];
+  const plain = [];
   scene.traverse((o) => {
     if (!DRAWN(o) || !o.layers.test(camera.layers) || DREW.has(o)) return;
     if (o.parent !== extra) DREW.add(o);
     plain.push(o);
-    if (o.isInstancedMesh && !o.instanceColor && o.parent !== extra && !TINTED.has(o)) {
-      TINTED.add(o);
-      tinted.push(o);
-    }
   });
   fill(plain, 'plain');
-  fill(tinted, 'tint');
   for (const pair of typeof pairs === 'function' ? pairs() : pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
     if (sceneTarget) {
@@ -410,25 +385,23 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     }
   };
   const draw = (slice) => {
-    const kept = slice.objects.map((o) => [o, o.material, o.count, o.instanceColor, o.geometry?.drawRange.count]);
+    const kept = slice.objects.map((o) => [o, o.material, o.count, o.geometry?.drawRange.count]);
     for (const o of slice.objects) {
       o.layers.mask = bit;
-      if (o.isInstancedMesh) o.count = slice.kind === 'tint' ? 1 : Math.max(o.count, 1);
+      if (o.isInstancedMesh) o.count = Math.max(o.count, 1);
       if (o.geometry?.drawRange.count === 0) o.geometry.drawRange.count = Infinity;
-      if (slice.kind === 'tint') o.instanceColor = colors;
-      else if (slice.kind === 'pair') o.material = slice.material;
+      if (slice.kind === 'pair') o.material = slice.material;
     }
     try {
       renderer.render(scene, camera);
     } catch (e) {
       console.warn('[warm] a warm-up draw failed (' + slice.kind + '): ' + e.message);
     }
-    for (const [o, material, count, color, range] of kept) {
+    for (const [o, material, count, range] of kept) {
       o.layers.mask = 0;
       o.material = material;
       if (o.isInstancedMesh) o.count = count;
       if (range !== undefined) o.geometry.drawRange.count = range;
-      if (slice.kind === 'tint') o.instanceColor = color;
     }
   };
   for (let k = 0; k < slices.length;) {
@@ -487,7 +460,7 @@ function pin(renderer) {
 
 /**
  * The blocking warm-up before Play: the programs the scene and the activity `materials` draw with in the preset's
- * shadow state, their instance-tint variants, the screen pass for every look's tone mapping, then one forced draw of
+ * shadow state, the screen pass for every look's tone mapping, then one forced draw of
  * everything so buffers and textures are uploaded. All of it happens behind the loading screen, with or without
  * KHR_parallel_shader_compile: a browser that compiles in the background can still stall every frame while its
  * compile queue drains (Safari), so play doesn't compile. The other shadow state's variants (about 260 programs at
@@ -495,8 +468,7 @@ function pin(renderer) {
  */
 export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
   const jobs = [
-    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials })
-      .then(() => precompile(renderer, scene, camera, { shadows, target: sceneTarget, tint: true, materials })),
+    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials }),
   ];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;

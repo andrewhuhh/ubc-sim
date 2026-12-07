@@ -1,3 +1,4 @@
+import './render/instancecolor.js';
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
@@ -153,7 +154,7 @@ import { Phone } from './ui/phone/phone.js';
 import { nameGate } from './ui/phone/namegate.js';
 import { Feedback } from './ui/feedback.js';
 import { IntroVolume } from './ui/volume.js';
-import { shellName, gate, settle } from './ui/shell.js';
+import { shellName, gate, ungate, settle } from './ui/shell.js';
 import { onLoaderText } from './ui/loader.js';
 import { GpuTime } from './core/gputime.js';
 import { FrameBench } from './core/framebench.js';
@@ -1820,11 +1821,13 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials].filter(Boolean);
+const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
-  warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {}),
+  lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
 ]);
+if (firstRun) lookWarm.then(() => state === 'intro' && !phone.risen && (ungate($('phone')), phone.rise()));
 let last = performance.now();
 let wetReady = false;
 let warmed = false, drawn = null;
@@ -2130,7 +2133,7 @@ funnelLoaded({
   probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, party: !!party.id, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
 });
 intro.ready(QUALITY.level > 0);
-if (state === 'intro') phone.rise();
+if (state === 'intro' && !phone.risen) phone.rise();
 if (devQuery.has('autostart')) start(true);
 if (benchFirst) benchOnce();
 remoteLook.then(() => { if (account.online) study.load(); });

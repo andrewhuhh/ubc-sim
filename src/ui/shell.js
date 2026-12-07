@@ -32,6 +32,11 @@ export function gate(el) {
   if (el && locked) el.inert = true;
 }
 
+/** Lets the player use an element before the page has settled (the onboarding phone while the warm-up runs). */
+export function ungate(el) {
+  if (el) el.inert = false;
+}
+
 /** Resolves once `work` is done and frames run steady, then lets the player interact. Resolves to the detector's result. */
 export async function settle(work) {
   await work;

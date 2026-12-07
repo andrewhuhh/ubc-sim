@@ -422,7 +422,11 @@ export class Phone {
     this.renderStep(0);
   }
 
-  /** Brings the phone up in the player's hand once the game is ready to play. */
+  get risen() {
+    return this.root.classList.contains('risen');
+  }
+
+  /** Brings the phone up in the player's hand: for a new player's onboarding while the warm-up still runs, else once the game is ready to play. */
   rise() {
     this.dress();
     this.root.classList.add('risen');
@@ -588,6 +592,7 @@ export class Phone {
     if (what === 'back') return this.renderStep(this.step - 1);
     if (this.ready) return this.ctx.play();
     this.waiting = true;
+    if (this.screen === 'onboard') this.lockscreen();
     this.setStatus(this.status, false);
   }
 
