@@ -6,6 +6,7 @@ import { PaintMarks } from '../render/bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { until } from '../core/framebudget.js';
 import { REACH } from '../core/interact.js';
 import { gameNow } from '../net/clock.js';
 import { DAY_MS } from '../core/gametime.js';
@@ -27,6 +28,8 @@ const RATE = DAY / (DAY_MS / 1000);
 const EDGE = 25;
 const WALK = 2 * H;
 const RETARGETS = 3;
+/** Routes built a frame (ms, within core/framebudget.js), also after a jump: the walkers left waiting get theirs next frames. */
+const ROUTE_MS = 1;
 const SLICES = 20;
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
 
@@ -498,8 +501,8 @@ export function addCrowd(data, group, paint, ground) {
       const per = full ? roster.length : Math.ceil(roster.length / SLICES);
       for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], full);
       slice = (slice + per) % roster.length;
-      const t1 = performance.now();
-      while (queue.length && (full || performance.now() - t1 < 2)) {
+      const end = until(ROUTE_MS);
+      while (queue.length && performance.now() < end) {
         const [c, leg] = queue.shift();
         leg.queued = false;
         if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
