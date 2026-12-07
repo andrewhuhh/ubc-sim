@@ -51,6 +51,7 @@ const nudges = {
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
   derby: () => 'The heaviest of each species at the end wins its trophy. Land any fish for a badge.',
   fightjoin: () => (TOUCH ? 'Tap Join to fight here.' : 'Press ' + K.hint('fight') + ' to fight here.'),
+  recall: () => (TOUCH ? 'Your key takes you home. Tap the house and stand still.' : 'Your key takes you home. Press ' + K.hint('recall') + ' or the house button and stand still.') + ' Your door brings you back.',
   homedoor: () => 'The glowing door is yours. ' + (TOUCH ? 'Tap Enter your room there.' : 'Press ' + K.hint('interact') + ' there to go in.'),
   fightzone: () => 'The fight is in colour. Step out and you have ' + FIGHT.outside + ' s to get back.',
 };

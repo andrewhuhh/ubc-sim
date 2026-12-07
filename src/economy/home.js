@@ -37,3 +37,9 @@ export const buyPlaceDecor = (id, s, t, r) => act({ t: 'decorbuyplace', id, at: 
 
 /** Packs decor piece i away. Returns { ok } or { ok: false, err }. */
 export const clearDecor = (i) => act({ t: 'decorclear', i });
+
+/** Switches the room's ceiling light on or off (home.dark). Returns { ok } or { ok: false, err }. */
+export const setLights = (on) => act({ t: 'homelights', on: !!on });
+
+/** Switches lamp piece i's light on or off (decor[i].o). Returns { ok } or { ok: false, err }. */
+export const setLamp = (i, on) => act({ t: 'decorlight', i, on: !!on });

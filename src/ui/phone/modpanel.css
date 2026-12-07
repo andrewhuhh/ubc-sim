@@ -13,3 +13,5 @@
 .mp-pager { display: flex; align-items: center; justify-content: center; gap: var(--ui-gap); padding: var(--ui-inset-xs) 0 var(--ui-inset); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
 .mp-why { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
 .mp-notes { font-style: italic; }
+.mp-find { padding: 0 var(--ui-inset-sm); gap: var(--ui-gap-xs); }
+.mp-find .ui-input { flex: 1; min-width: 0; }

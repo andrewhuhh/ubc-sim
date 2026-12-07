@@ -10,6 +10,7 @@ import { propMaterial } from '../kit/socialkit.js';
 import { SHOPS, CARTS, TIMES, SHOP_CHAT } from './shopdata.js';
 import { RESEARCHERS, researcherAt } from './researchdata.js';
 import { Stall, STALLS } from './stall.js';
+import { RodPeek } from '../fishing/rodcard.js';
 import { Aim, off } from '../kit/aim.js';
 import { CATEGORIES, category, nameOf, itemOf, conditionOf, piecePrice } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, buysItem, GLUT } from '../../economy/actions.js';
@@ -34,6 +35,7 @@ export class Shops {
   constructor(ctx) {
     this.ctx = ctx;
     this.cast = new Cast(ctx, SHOPS.length + CARTS.length + RESEARCHERS.length);
+    this.peek = new RodPeek(document.getElementById('hud'));
     const parts = [];
     this.signMats = [];
     this.stallMats = [];
@@ -415,6 +417,7 @@ export class Shops {
       const t = this.aim.focus(near?.stall && near, (ray) => near.stall.pick(ray), (ray, lim) => this.tapped(near, ray, lim));
       near?.stall?.setFocus(t === KEEPER ? null : t);
     }
+    this.peek.show((this.ctx.state() === 'play' && near?.stall?.focus?.rod) || null);
     this.clock -= dt;
     const refresh = this.clock <= 0;
     if (refresh) this.clock = 1;
