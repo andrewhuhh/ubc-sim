@@ -592,12 +592,10 @@ export class Phone {
     if (what === 'back') return this.renderStep(this.step - 1);
     if (this.ready) return this.ctx.play();
     this.waiting = true;
-    if (this.screen === 'onboard') {
-      this.lockscreen();
-      const note = this.root.querySelector('.ph-note-card span');
-      if (note) note.textContent = 'Welcome.';
-    }
     this.setStatus(this.status, false);
+    if (this.screen !== 'onboard') return;
+    for (const b of this.onboardEl.querySelectorAll('.ph-go')) b.textContent = 'Starting…';
+    if (!this.onboardEl.querySelector('.ph-wait')) this.onboardEl.querySelector('.ph-form')?.insertAdjacentHTML('beforeend', '<div class="ph-wait"><i></i></div>');
   }
 
   /** Leaves the current onboarding step forward once its pick is kept: the name must be typed and accepted, and fun mode is saved. */
