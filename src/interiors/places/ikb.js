@@ -484,12 +484,15 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     const put = {
       box: (a, d, y, wa, h, dd, color, o = {}) => room.box(sc + a, back + D - d, ly(L2) + y, Math.max(wa, 0.01), Math.max(h, 0.01), Math.max(dd, 0.01), color, { solid: !!o.solid, mat: o.mat || 'paint' }),
       light: (a, d) => room.light(sc + a, back + D - d, L2, { power: 0.4, range: 6, color: '#fff2dc' }),
-      spot: (kind, a, d) => kind === 'counter' && room.spot('counter', sc + a, back + D - d, L2, { heading: 0, tag: { shirt: shop.look.fascia, pants: '#24282c' } }),
+      spot: (kind, a, d, o = {}) => {
+        if (kind === 'counter') room.spot('counter', sc + a, back + D - d, L2, { heading: 0, tag: { shirt: shop.look.fascia, pants: '#24282c' } });
+        if (o.role) room.spot('venue', sc + a, back + D - d, L2, { heading: o.heading ?? 0, tag: { venue: 'dabao', role: o.role, y: o.y } });
+      },
     };
     room.box(sc, back + 0.1, ly(L2), W0, 3.6, 0.1, '#3a3c40');
     room.box(sc, back + 0.2, ly(L2) + 2.9, 4.6, 0.6, 0.06, shop.look.fascia);
     room.box(sc, back + 0.24, ly(L2) + 3.15, 3.6, 0.16, 0.02, shop.look.ink, { mat: 'glow' });
-    fitShop(put, { W: W0, D, H: 3.8, door: 0, room: shop.look.t?.room ?? 'cafe', template: shop.kind.template, look: { ...shop.look, tier3: shop.kind.tier === 3 }, brand: shop.kind.brand, seed: 2116 });
+    fitShop(put, { W: W0, D, H: 3.8, door: 0, room: shop.look.t?.room ?? 'cafe', template: shop.kind.template, look: { ...shop.look, tier3: shop.kind.tier === 3 }, brand: shop.kind.brand, seed: 2116, venue: 'dabao' });
     label(L2, [sc - W0 / 2, sc + W0 / 2, back, back + D], shop.shop.n);
   }
   for (let s = 36.2; s < 56; s += 2.2) for (const t of [16.4, 18.6, 20.8]) {

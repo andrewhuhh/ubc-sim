@@ -50,6 +50,9 @@ export const PAYOUTS = {
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
+  dabao: { max: 6000, burst: 12000, perMin: 4000 },
+  spin: { max: 4000, burst: 8000, perMin: 3000 },
+  choir: { max: 4000, burst: 8000, perMin: 3000 },
 };
 
 /**

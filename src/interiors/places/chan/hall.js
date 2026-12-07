@@ -1,4 +1,5 @@
 import { L1, L2, H, C, CHAN, ovalHalf, arc, voids } from './plan.js';
+import { face } from '../../kits/shopbay.js';
 
 // The Chan Shun Concert Hall (rooms 141-149, 241-249; seat maps 2016, technical package 2020, 2019 tour): a stadium-
 // shaped room in the oval drum with its stage at the north-east end. The stage (maple, 1.07 m over the main floor) has a
@@ -119,6 +120,23 @@ export function hall(P) {
   }
   R.label(L1, (() => { const [s, t] = P.p(9, 0); return [s - 4, s + 4, t - 1, t + 1]; })(), 'Stage');
 
+  // A rehearsal set-up: the conductor's podium and stand downstage facing the loft. UBC Choirs
+  // (activities/venues/venuedata.js CHOIR) marks the podium, the director beside it, singers on the loft, the banner over
+  // the loft's top row and the stage as the room the rehearsal is heard in.
+  const mark = (role, [u, v], [du, dv], y, o = {}) => {
+    const [s, t] = P.p(u, v);
+    P.room.spot('venue', s, t, L1, { heading: face(P.room, P.eu[0] * du + P.ev[0] * dv, P.eu[1] * du + P.ev[1] * dv), y, tag: { venue: 'choir', role, ...o } });
+  };
+  const POD = [3.4, 0], lift = STAGE - FLOOR + 0.2;
+  P.box(POD[0], POD[1], STAGE, 0.9, 0.2, 0.9, C.mapleDark, { solid: true });
+  P.box(POD[0] + 0.6, POD[1], STAGE + 0.2, 0.04, 0.95, 0.04, C.black);
+  P.box(POD[0] + 0.6, POD[1], STAGE + 1.15, 0.36, 0.03, 0.5, C.black, { ang: Math.PI / 2 });
+  mark('podium', POD, [1, 0], lift);
+  mark('coach', [POD[0] + 0.6, -1.7], [1, 0.4], STAGE - FLOOR);
+  mark('sign', at(SC, -12.7, 0), [-1, 0], LOFT[3] + 2.6 - (STAGE + 0.2));
+  const box = [[-2, -12.5], [-2, 12.5], [22.5, -12.5], [22.5, 12.5]].map(([u, v]) => P.p(u, v));
+  mark('area', POD, [1, 0], lift, { rect: [Math.min(...box.map((p) => p[0])), Math.max(...box.map((p) => p[0])), Math.min(...box.map((p) => p[1])), Math.max(...box.map((p) => p[1]))] });
+
   // The choral loft: four curved rows of plum-cushioned benches behind the stage, reached from corridor 244.
   const loft = (u, v) => Math.abs(v) < house(u) - 0.3 && u < CHAN.house[0] - 0.3;
   LOFT.forEach((y, j) => {
@@ -132,6 +150,10 @@ export function hall(P) {
       if ((Math.round(q / dq) & 1) === 0) {
         const b = at(SC, -(r0 + 0.3), q + dq / 2);
         P.prop('chanBench', b[0], b[1], L1, { face: Math.atan2(-b[1], SC[0] - b[0]), y: y - FLOOR });
+        if (j < 3 && (Math.round(q / dq) + j * 2) % 6 === 0) {
+          const m = at(SC, -(r0 + 0.58), q + dq / 2);
+          mark('singer', m, [SC[0] - m[0], -m[1]], y - FLOOR);
+        }
       }
     }
   });

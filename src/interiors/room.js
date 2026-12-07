@@ -655,9 +655,10 @@ export class Room {
     this.labels.push({ level, rect, name });
   }
 
-  spot(kind, s, t, level = 0, { heading = 0, tag = null } = {}) {
+  /** A spot where someone stands on level (y: metres above its floor, a stage or a riser), facing local heading. */
+  spot(kind, s, t, level = 0, { heading = 0, tag = null, y = 0 } = {}) {
     const [x, z] = this.at(s, t);
-    this.spots.push({ kind, x, z, y: this.y + this.ly(level), s, t, level, heading: heading - this.o.a, tag });
+    this.spots.push({ kind, x, z, y: this.y + this.ly(level) + y, s, t, level, heading: heading - this.o.a, tag });
   }
 
   /**
