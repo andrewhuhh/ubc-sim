@@ -1,9 +1,12 @@
 // The Transcript: courses passed on facts the server raises itself (activities/transcript/transcriptdata.js), kept in
 // the credits table (migration 0043) the first time they pass, and the year standing they add up to.
-import { COURSES, BY_ID, GRAD, creditOf, yearOf } from '../src/activities/transcript/transcriptdata.js';
+import { COURSES } from '../src/activities/transcript/transcriptdata.js';
+import { standing, revealedOf } from './standing.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { UNIT } from '../src/activities/residences/homedata.js';
 import { NEWS } from '../src/net/protocol.js';
+import { generatedName } from '../src/net/autoname.js';
+import { broadcast } from './news.js';
 import { json } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf } from './save.js';
@@ -53,17 +56,6 @@ export async function factsOf(env, accountId) {
 /** The ids of the courses `facts` pass. */
 export const passing = (facts) => COURSES.filter((c) => (facts[c.fact] || 0) >= c.need).map((c) => c.id);
 
-/** Credits, year and graduation time from passed courses [[id, at]] (the course that took the total to GRAD dates it). */
-export function standing(done) {
-  let credits = 0, alumAt = null;
-  for (const [id, at] of [...done].sort((a, b) => a[1] - b[1])) {
-    if (!BY_ID[id]) continue;
-    credits += creditOf(BY_ID[id]);
-    if (alumAt === null && credits >= GRAD) alumAt = at;
-  }
-  return { credits, year: yearOf(credits), alumAt };
-}
-
 /**
  * Brings an account's credits up to date: every course its facts pass now that it hasn't been credited for is credited
  * at `now`. Answers { credits, year, alumAt, done: [[id, at]] (oldest first, then in registry order), fresh: [id], facts }. Before migration 0043 nothing is kept.
@@ -78,19 +70,31 @@ export async function syncCredits(env, accountId, now = Date.now()) {
     const put = env.DB.prepare('INSERT OR IGNORE INTO credits (account_id, course, at) VALUES (?, ?, ?)');
     await env.DB.batch(fresh.map((id) => put.bind(accountId, id, now)));
   }
+  const before = standing(done);
   for (const id of fresh) done.push([id, now]);
   done.sort((a, b) => a[1] - b[1] || ORDER.get(a[0]) - ORDER.get(b[0]));
-  return { ...standing(done), done, fresh, facts };
-}
-
-/** The standing an account has been credited with, without re-checking its facts. */
-export async function creditedStanding(env, accountId) {
-  const rows = await env.DB.prepare('SELECT course, at FROM credits WHERE account_id = ?').bind(accountId).all().then((r) => r.results, () => []);
-  return standing(rows.map((x) => [x.course, x.at]));
+  const after = standing(done);
+  if (had && before.alumAt === null && after.alumAt !== null) await graduate(env, accountId, had.length ? now : 0);
+  return { ...after, done, fresh, facts };
 }
 
 /**
- * GET /api/transcript: the caller's standing, brought up to date. { credits, year, alumAt, done: [[id, at]], fresh: [id],
+ * Marks the account graduated (accounts.grad_at, once) and, for a graduation earned now rather than found in its first
+ * count (`at` 0), tells every room ({ kind: 'grad' }). Never throws.
+ */
+async function graduate(env, accountId, at) {
+  try {
+    const res = await env.DB.prepare('UPDATE accounts SET grad_at = ? WHERE id = ? AND grad_at IS NULL').bind(at, accountId).run();
+    if (!res.meta.changes || !at) return;
+    const a = await env.DB.prepare('SELECT name, code FROM accounts WHERE id = ?').bind(accountId).first();
+    await broadcast(env, { kind: 'grad', account: accountId, name: String(a?.name || '').trim() || generatedName(accountId), code: a?.code || null });
+  } catch (e) {
+    console.error('graduate', e);
+  }
+}
+
+/**
+ * GET /api/transcript: the caller's standing, brought up to date. { revealed (revealedOf), credits, year, alumAt, done: [[id, at]], fresh: [id],
  * have: { id: n } } where `have` is the fact each unpassed course reads, for its progress.
  */
 export async function getTranscript(request, env) {
@@ -98,5 +102,5 @@ export async function getTranscript(request, env) {
   const t = await syncCredits(env, accountId);
   const passed = new Set(t.done.map(([id]) => id));
   const have = Object.fromEntries(COURSES.filter((c) => !passed.has(c.id)).map((c) => [c.id, Math.min(c.need, t.facts[c.fact] || 0)]));
-  return json({ credits: t.credits, year: t.year, alumAt: t.alumAt, done: t.done, fresh: t.fresh, have }, 200, { 'Cache-Control': 'no-store' });
+  return json({ revealed: await revealedOf(env, accountId), credits: t.credits, year: t.year, alumAt: t.alumAt, done: t.done, fresh: t.fresh, have }, 200, { 'Cache-Control': 'no-store' });
 }

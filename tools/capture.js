@@ -244,7 +244,7 @@ const UI = {
     const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
     const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
     const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
-    const card = { code: 'ME7Q4KX', races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
+    const card = { code: 'ME7Q4KX', standing: { year: 3 }, races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
       bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: awarded ? { ...AWARD_ITEMS[0], u: 3 } : { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 },
       stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', races: [23, 17, 6],
         casino: [['bj', 64, 29, 18450, 12000], ['roulette', 41, 12, -9200, 7000], ['flip', 7, 4, 2500, 2500], ['liars', 3, 1, -400, 1200]] } };
@@ -257,7 +257,7 @@ const UI = {
       relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
-      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(c === players[0].code ? { standing: { year: 4, alum: Date.UTC(2026, 4, 20) } } : {}), ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
         stats: { fish: [96, 31, 8, 1, 0, 0], rod: 'starter', spot: 'nitobe', races: [5, 4, 1], ...(friendSet.has(c) ? { casino: [['dice', 12, 5, 800, 600], ['flip', 2, 0, -400, 0]] } : {}) } }),
     };
     account.staff = new Set(['ME7Q4KX']);
@@ -968,6 +968,39 @@ const UI = {
     await courier.refresh();
     phone.addApp(courierApp({ courier }));
     phone.openApp('courier');
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(6);
+  },
+  /**
+   * The Transcript app (ui/phone/transcript.js) against a stand-in /api/transcript: app (2nd year, courses in progress
+   * and passed), alum (graduated) or note (the reveal notice on the phone's banner).
+   */
+  async transcript(arg = 'app') {
+    localStorage.clear();
+    const [{ COURSES, GRAD, creditsOf, yearOf }, { Phone }, { Notices }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
+      import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const alum = arg === 'alum', now = Date.UTC(2026, 11, 7, 20, 0, 0);
+    const passed = COURSES.filter((c, i) => (alum ? true : i % 4 === 0)).slice(0, alum ? COURSES.length : 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
+    const credits = creditsOf(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
+    const have = Object.fromEntries(COURSES.filter((c) => !got.has(c.id)).map((c, i) => [c.id, i % 3 ? Math.floor((c.need * (i % 5)) / 5) : 0]));
+    const body = { revealed: true, credits, year: yearOf(credits), alumAt: credits >= GRAD ? now - 3 * 86400e3 : null, done: passed, fresh: [], have };
+    const real = window.fetch;
+    window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/transcript') ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    const notices = new Notices({ phone, el: document.getElementById('toast'), toast: noop, out: () => true, open: noop });
+    const app = transcriptApp({ phone, post: (n) => (arg === 'note' ? notices.post(n) : null) });
+    phone.addApp(app);
+    await app.load();
+    if (arg === 'note') phone.home();
+    else phone.openApp('transcript');
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
@@ -2019,6 +2052,7 @@ async function fakeNewsletter() {
       { id: 'small', rows: [{ rank: 1, name: 'Kai', item: 'herring', kg: 0.04 }] },
       { id: 'rare', rows: [{ rank: 1, name: 'maya.k', item: 'lingcod', kg: 11.2, shiny: 1, fresh: 1 }] },
       { id: 'race', routes: [{ route: 'grandloop', ms: 388_400, rows: [{ name: 'Jordan' }] }, { route: 'stairs', ms: 41_700, rows: [{ name: 'Priya' }, { name: 'Kai' }] }] },
+      { id: 'grads', rows: [{ rank: 1, name: 'maya.k' }, { rank: 1, name: 'Koerner Ghost' }] },
     ],
   };
   const tally = { ...issue, kind: 'tally', n: undefined, week: weekKey(start), from: start, to: after(start, 7), at: after(start, 3), sections: issue.sections.filter((s) => s.id !== 'peak') };

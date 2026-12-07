@@ -95,22 +95,30 @@ async function races(env, from, to, now) {
   return out;
 }
 
+/** Who graduated (the Transcript's GRAD credits, accounts.grad_at) in [from, to), first first, at most TOPS.cap. */
+async function grads(env, from, to, now) {
+  const rows = await all(env, `SELECT a.id aid, a.name FROM accounts a WHERE a.grad_at >= ?2 AND a.grad_at < ?3 AND ${eligible('a')} ORDER BY a.grad_at LIMIT ?4`, now, Math.max(1, from), to, TOPS.cap);
+  return rows.map((r) => ({ rank: 1, name: NAME(r) }));
+}
+
 /**
  * The snapshot of the week starting at `start`: kind 'issue' or 'tally' (every board) or 'live' (the week so far and
  * richest now, without the all-time boards). A closed week (the next week's marks exist) counts catches to those marks.
- * { v: 1, kind, week, from, to, at, sections: [{ id, rows, more? } | { id: 'loss', c, n } | { id: 'race', routes }] }.
+ * { v: 1, kind, week, from, to, at, sections: [{ id, rows, more? } | { id: 'loss', c, n } | { id: 'race', routes } | { id: 'grads', rows: [{ rank: 1, name }] }] }.
  */
 export async function snapshot(env, start, kind, now = Date.now()) {
   const week = weekKey(start), end = weekEnd(start), to = Math.min(end, now);
   const next = end <= now ? weekKey(end) : null;
   const closed = next && (await started(env, next));
-  const [rich, peak, cas, caught, records, race] = await Promise.all([
+  const [rich, peak, cas, caught, records, race, grad] = await Promise.all([
     richest(env, 'worth', now), kind === 'live' ? null : richest(env, 'worth_peak', now), casino(env, start, to, now),
     catches(env, week, closed ? next : null, now), kind === 'live' ? null : fish(env, start, to, now), races(env, start, to, now),
+    grads(env, start, to, now).catch(() => []),
   ]);
   const board = (id, rows) => ({ id, ...ties(rows) });
   const sections = [board('rich', rich), ...(peak ? [board('peak', peak)] : []), board('casino', cas.best), ...(cas.loss ? [{ id: 'loss', ...cas.loss }] : []),
-    board('fish', caught), ...(records || []).filter((s) => s.rows.length), ...(race.length ? [{ id: 'race', routes: race }] : [])];
+    board('fish', caught), ...(records || []).filter((s) => s.rows.length), ...(race.length ? [{ id: 'race', routes: race }] : []),
+    ...(grad.length ? [{ id: 'grads', rows: grad }] : [])];
   return { v: 1, kind, week, from: start, to: end, at: now, sections };
 }
 

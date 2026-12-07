@@ -3,13 +3,15 @@ import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { BY_ID as FISH, recordable } from '../../src/activities/fishing/fishloot.js';
 import { COURSES as RACES } from '../../src/activities/races/coursedata.js';
-import { COURSES, BY_ID, GRAD, YEARS, creditsOf, yearOf } from '../../src/activities/transcript/transcriptdata.js';
-import { NEWS } from '../../src/net/protocol.js';
+import { COURSES, BY_ID, GRAD, YEARS, creditOf, creditsOf, yearOf, standingLabel } from '../../src/activities/transcript/transcriptdata.js';
+import { NEWS, FUNNEL } from '../../src/net/protocol.js';
 import { fresh } from '../../src/economy/actions.js';
 import { bump, countRound } from '../stats.js';
 import { grant } from '../econ.js';
 import { putEconomy } from '../save.js';
-import { factsOf, standing } from '../transcript.js';
+import { factsOf } from '../transcript.js';
+import { standing, revealedOf } from '../standing.js';
+import { snapshot } from '../tops.js';
 
 async function player() {
   const c = client();
@@ -109,5 +111,75 @@ describe('new counters', () => {
     const send = (acts) => a.call('POST', '/api/econ', { body: { cid: 'bus', acts: acts.map((x) => ({ n: ++n, ...x })) } });
     await send([{ t: 'fare' }, { t: 'fare' }]);
     expect(await env.DB.prepare("SELECT n FROM player_stats WHERE account_id = ? AND stat = 'bus'").bind(a.id).first('n')).toBe(2);
+  });
+});
+
+/** Credits every course but biol111 (old), up to one course short of graduating; landing 10 fish then graduates. */
+async function nearGrad(id) {
+  const put = env.DB.prepare('INSERT OR IGNORE INTO credits (account_id, course, at) VALUES (?, ?, ?)'), rows = [];
+  let n = 0;
+  for (const c of COURSES) {
+    if (c.id === 'biol111' || n + creditOf(c) >= GRAD) continue;
+    n += creditOf(c);
+    rows.push(put.bind(id, c.id, 1000 + rows.length));
+  }
+  expect(n + creditOf(BY_ID.biol111)).toBeGreaterThanOrEqual(GRAD);
+  await env.DB.batch(rows);
+}
+const gradAt = (id) => env.DB.prepare('SELECT grad_at FROM accounts WHERE id = ?').bind(id).first('grad_at');
+
+describe('graduation', () => {
+  it('dates graduation once when the last course passes, and lists the grad in the week\'s newsletter', async () => {
+    const a = await player();
+    await a.call('GET', '/api/transcript');
+    await nearGrad(a.id);
+    const before = Date.now();
+    await saveWith(a.id, (s) => { s.fishbook.species[fishOf(0).id] = { n: 10 }; });
+    const t = (await a.call('GET', '/api/transcript')).data;
+    expect(t.fresh).toContain('biol111');
+    expect(t.alumAt).toBeGreaterThanOrEqual(before);
+    const at = await gradAt(a.id);
+    expect(at).toBe(t.alumAt);
+    await a.call('GET', '/api/transcript');
+    expect(await gradAt(a.id)).toBe(at);
+    await env.DB.prepare('UPDATE accounts SET created_at = 0, name = ? WHERE id = ?').bind('Grad Tester', a.id).run();
+    const snap = await snapshot(env, at - 1000, 'live', at + 1000);
+    expect(snap.sections.find((x) => x.id === 'grads')?.rows).toContainEqual({ rank: 1, name: 'Grad Tester' });
+  });
+
+  it('labels standings by year and by graduation year', () => {
+    expect([1, 2, 3, 4].map((year) => standingLabel({ year }))).toEqual(['1st year', '2nd year', '3rd year', '4th year']);
+    expect(standingLabel({ year: 4, alum: Date.UTC(2026, 5, 1) })).toBe("Alum '26");
+  });
+});
+
+describe('transcript reveal', () => {
+  it('stays hidden in the first session and shows after 30 minutes, a second session or a day', async () => {
+    const a = await player(), b = await player(), c = await player();
+    expect(await revealedOf(env, a.id)).toBe(false);
+    expect((await a.call('GET', '/api/transcript')).data.revealed).toBe(false);
+    const ms = env.DB.prepare('INSERT INTO milestones (account_id, key, at, s) VALUES (?, ?, ?, ?)');
+    await ms.bind(a.id, 'm5', 1, 1).run();
+    expect(await revealedOf(env, a.id)).toBe(false);
+    await ms.bind(a.id, 'm30', 1, 1).run();
+    await ms.bind(b.id, 'chat', 1, 2).run();
+    expect([await revealedOf(env, a.id), await revealedOf(env, b.id)]).toEqual([true, true]);
+    expect(await revealedOf(env, c.id, Date.now() + FUNNEL.window)).toBe(true);
+    expect((await a.call('GET', '/api/transcript')).data.revealed).toBe(true);
+  });
+
+  it('shows a revealed player\'s year on their card, and nothing before they have credits or are revealed', async () => {
+    const a = await player(), b = await player();
+    const code = (await a.call('GET', '/api/friends')).data.code;
+    const card = async () => (await b.call('GET', '/api/player?code=' + code)).data;
+    await bump(env, a.id, { race: 10, 'race:win': 1 });
+    await a.call('GET', '/api/transcript');
+    expect((await card()).standing).toBeUndefined();
+    await env.DB.prepare('UPDATE accounts SET created_at = 0 WHERE id = ?').bind(a.id).run();
+    expect((await card()).standing).toEqual({ year: 1 });
+    await nearGrad(a.id);
+    await saveWith(a.id, (s) => { s.fishbook.species[fishOf(0).id] = { n: 10 }; });
+    await a.call('GET', '/api/transcript');
+    expect((await card()).standing).toEqual({ year: 4, alum: expect.any(Number) });
   });
 });

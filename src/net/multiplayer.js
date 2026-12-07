@@ -70,7 +70,7 @@ export class Multiplayer {
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'grad') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -138,6 +138,11 @@ export class Multiplayer {
     }
     if (it.k === 'fightwin' && FIGHT_ZONES[it.z] && Number.isSafeInteger(it.kos) && Number.isSafeInteger(it.n)) {
       this.chat.notice([this.who(it.name, it.code), ' won the fight at ' + FIGHT_ZONES[it.z].name + ' · ' + it.kos + ' KOs, ' + it.n + ' fighters'], 'system');
+      return;
+    }
+    if (it.k === 'grad' && typeof it.name === 'string') {
+      const who = this.who(it.name, it.code);
+      this.chat.notice([who, who === YOU ? ' graduated' : ' graduated from UBC'], 'roster');
       return;
     }
     if (it.k === 'issue' && Number.isSafeInteger(it.n)) {

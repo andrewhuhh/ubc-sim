@@ -7,7 +7,7 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { colliders, POST } from '../../world/colliders.js';
 import { latest, onNewsletter } from '../../net/newsletter.js';
 import { standSpot } from '../events/derbyprops.js';
-import { BOARDS, weekLabel, shown, valueOf, lossLine, raceTime, courseName } from './newsdata.js';
+import { BOARDS, gradLine, weekLabel, shown, valueOf, lossLine, raceTime, courseName } from './newsdata.js';
 
 const W = 512, FACE_H = 384, SWATCH_H = 16, H = FACE_H + SWATCH_H;
 const V = (y) => 1 - y / H;
@@ -31,6 +31,7 @@ export function boardLines(snap) {
   return shown(snap).slice(0, LINES).map((s) => {
     if (s.id === 'loss') return [BOARDS.loss, lossLine(s)];
     if (s.id === 'race') return [BOARDS.race, courseName(s.routes[0].route) + ' ' + raceTime(s.routes[0].ms)];
+    if (s.id === 'grads') return [BOARDS.grads, gradLine(s)];
     const first = s.rows.filter((r) => r.rank === 1);
     const who = first.length > 2 ? first.length + ' tied' : first.map((r) => r.name).join(', ');
     return [BOARDS[s.id], who + ' · ' + valueOf(s.id, first[0])];
