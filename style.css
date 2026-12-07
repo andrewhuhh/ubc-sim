@@ -1648,6 +1648,24 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .nl-rows small::before { content: ''; flex: none; width: var(--ui-s2); height: var(--ui-s2); border-radius: 50%; background: var(--tier); }
 .nl-race span { flex-direction: column; align-items: flex-start; gap: 0; }
 .nl-race small::before { display: none; }
+.cx { display: flex; flex-direction: column; gap: var(--ui-s2); padding-top: var(--ui-s2); }
+.cx-tabs { display: flex; }
+.cx-tabs button { flex: 1; }
+.cx-pane { display: flex; flex-direction: column; }
+.cx-job { width: 100%; gap: var(--ui-s2); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.cx-job:disabled { cursor: default; }
+.cx-job > span { flex: 1; display: flex; flex-direction: column; gap: var(--ui-s0); min-width: 0; }
+.cx-job small { display: flex; align-items: center; gap: var(--ui-s1); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.cx-job > b { flex: none; font-variant-numeric: tabular-nums; }
+.cx-job .cx-lock { display: inline-flex; align-items: center; gap: var(--ui-s1); color: var(--ph-ink-2); font-weight: var(--ui-w-medium); }
+.cx-active { display: flex; flex-direction: column; gap: var(--ui-s3); padding: var(--ui-s3) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); }
+.cx-leg { display: flex; align-items: center; gap: var(--ui-s2); }
+.cx-leg.dim, .cx-leg.done { opacity: 0.6; }
+.cx-leg span { display: flex; flex-direction: column; }
+.cx-leg small { color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.cx-foot { display: flex; align-items: center; justify-content: space-between; }
+.cx-timer { display: inline-flex; align-items: center; gap: var(--ui-s1); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
+.cx-timer.late { color: var(--ui-intent-neg); }
 .nl-new { flex: none; padding: 0 var(--ui-s1); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-tight) var(--ui-font-display); font-style: normal; text-transform: uppercase; }
 .nl-more span { color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
 .nl-past { padding: 0; list-style: none; }

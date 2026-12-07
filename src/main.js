@@ -151,7 +151,7 @@ import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
-import { trackFunnel, funnelLoaded } from './net/funnel.js';
+import { trackFunnel, funnelLoaded, mark as funnelMark } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
@@ -188,7 +188,9 @@ import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
 import { wornOutfit } from './player/outfitdata.js';
-import { economy, onEconomy, setRoom, setGear, setPosters, request } from './net/ledger.js';
+import { economy, onEconomy, setRoom, setGear, setPosters, request, sync as syncEconomy } from './net/ledger.js';
+import { Courier } from './activities/courier/courier.js';
+import { courierApp } from './ui/phone/courier.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
@@ -1506,6 +1508,9 @@ if (decorPhone) phone.addApp(decorPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
+const courier = new Courier({ player: P, marks, toast, tips, room: () => (net.status === 'off' ? null : net.room), sync: syncEconomy, mark: funnelMark });
+phone.addApp(courierApp({ courier }));
+courier.refresh();
 bindHidden($('opt-tops'));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
@@ -2011,6 +2016,8 @@ function frame(now) {
   held.update(dt);
   study.update(dt);
   prof.lap('held');
+  courier.update(dt);
+  prof.lap('courier');
   speedFx.update(dt, P.pos, {
     on: state === 'play' && !knockcam.active && !photo.active && !held.focus && !clubs.focus,
     level: settings.speedFx,

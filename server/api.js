@@ -28,6 +28,7 @@ import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
 import { getTranscript } from './transcript.js';
+import { getCourier, postCourier } from './courier.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -163,6 +164,8 @@ const ROUTES = {
   'GET /api/admin/digest': adminDigest,
   'GET /api/newsletter': getNewsletter,
   'GET /api/transcript': getTranscript,
+  'GET /api/courier': getCourier,
+  'POST /api/courier': postCourier,
   'GET /api/newsletter/live': getLive,
   'GET /api/newsletter/me': newsletterMe,
   'POST /api/newsletter/me': newsletterMe,

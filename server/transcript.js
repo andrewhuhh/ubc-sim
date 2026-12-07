@@ -83,6 +83,12 @@ export async function syncCredits(env, accountId, now = Date.now()) {
   return { ...standing(done), done, fresh, facts };
 }
 
+/** The standing an account has been credited with, without re-checking its facts. */
+export async function creditedStanding(env, accountId) {
+  const rows = await env.DB.prepare('SELECT course, at FROM credits WHERE account_id = ?').bind(accountId).all().then((r) => r.results, () => []);
+  return standing(rows.map((x) => [x.course, x.at]));
+}
+
 /**
  * GET /api/transcript: the caller's standing, brought up to date. { credits, year, alumAt, done: [[id, at]], fresh: [id],
  * have: { id: n } } where `have` is the fact each unpassed course reads, for its progress.
