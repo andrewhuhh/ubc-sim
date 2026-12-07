@@ -7,7 +7,7 @@ import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
-import { FIGHT, ROUND, ZONES, RANGE, zoneAt } from './fightdata.js';
+import { FIGHT, ROUND, CALL, ZONES, RANGE, zoneAt } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
 import { FightHud, peerStack, setStack } from './fighthud.js';
@@ -23,6 +23,9 @@ import { Podium } from './podium.js';
 // picked. Fighters wear a seasonal rim and show their pips in a stack beside them to anyone near the zone; everyone else sees
 // the balls fly past and is never hit. Each zone runs deathmatch rounds (the region keeps them): fightround.js shows
 // yours, and when one ends with a winner the podium (podium.js) takes the camera for the results.
+
+/** What a refused Announce in Global says (server/fight.js call). */
+const CALL_LINES = { cooldown: 'Announce again in {min} min', called: 'Already announced', global: 'Can’t post to Global yet', muted: 'You’re muted', live: 'Round in progress', full: 'Fight is full' };
 
 /** The neutral instance colour (the skin shader colours the ball). */
 const WHITE = '#ffffff';
@@ -75,7 +78,7 @@ export class BallFight {
     this.rimmed = new Set();
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
-    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play');
+    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play', () => this.net?.send('bfcall', {}));
     this.podium = new Podium({ scene: ctx.scene, camera: ctx.camera, avatar: ctx.avatar, selfId: () => this.selfId, look: (id) => (id === this.selfId ? ctx.avatar.look : this.net?.peers?.get(id)?.look) || null });
     this.bindInput();
   }
@@ -309,6 +312,13 @@ export class BallFight {
       if (Number.isSafeInteger(d.paid)) return this.podium.paid(d.paid);
       this.onRound(d);
     });
+    net.on('bfcall', (d, from) => {
+      if (!d || from || !vouched(d)) return;
+      if (d.ok || d.why === 'called') this.round.announced(d.ok ? CALL.zoneMs : d.wait || 0);
+      const min = Math.max(1, Math.ceil((d.wait || 0) / 60000));
+      const line = d.ok ? '' : CALL_LINES[d.why]?.replace('{min}', min) ?? 'Can’t announce now';
+      if (line) this.ctx.toast(line, 1800);
+    });
     net.on('shot', (d) => {
       if (!d || d.from === this.selfId || !vouched(d)) return;
       if (d.swing) return this.players?.avatarOf?.(d.from)?.throwBall('swing');
@@ -515,10 +525,10 @@ export class BallFight {
     this.net?.send('hit', { target: hit.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()) });
   }
 
-  /** Whether the player is somewhere that counts as outside the zone: off it, in an interior, riding, seated or driving. */
+  /** Whether the player is somewhere that counts as outside the zone: off it, in an interior (unless FIGHT.interiorsInBounds), riding, seated or driving. */
   outside() {
     const P = this.ctx.player, z = this.area;
-    return !z || this.inside || P.driving || P.riding || P.seat || zoneAt(P.pos.x, P.pos.z) !== this.zone;
+    return !z || (this.inside && !FIGHT.interiorsInBounds) || P.driving || P.riding || P.seat || zoneAt(P.pos.x, P.pos.z) !== this.zone;
   }
 
   update(dt, light = 1, alpha = 1) {

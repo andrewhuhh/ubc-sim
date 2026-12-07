@@ -132,6 +132,7 @@ import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
+import { HomeNudge } from './activities/residences/homenudge.js';
 import { Decor } from './activities/residences/decor.js';
 import { Painter } from './activities/residences/painting.js';
 import { decorApp } from './ui/phone/decor.js';
@@ -1468,6 +1469,7 @@ const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !club
   return p ? { name: t.name, x: p.x, z: p.z } : null;
 } });
 const fightNudge = new FightNudge({ playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, skin: () => fight.skin.name, host: () => $('tip-stack'), track: trackOffer });
+const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, host: () => $('tip-stack'), track: trackOffer }) : null;
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
@@ -1475,6 +1477,8 @@ social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(me
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 social.listen('global', (from, text) => mp.chat.global(from, text));
+social.listen('fightcall', (d) => mp.chat.fightCall(d));
+mp.chat.onGo = (go, v) => (go === 'who' ? openProfile({ code: v }) : v && marks.track(v));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
@@ -1659,6 +1663,7 @@ const markers = () => ({
   checkpoints: meets.checkpoints() || lines.checkpoints() || [],
   fight: fightZone(),
   fightZones: fight.zones(),
+  ...units.markers(),
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
@@ -2147,6 +2152,7 @@ function frame(now) {
     tips.tick(dt);
     saveNudge.tick(dt);
     fightNudge.tick(dt);
+    homeNudge?.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
     marks.update(state === 'play');
     touch?.update();
