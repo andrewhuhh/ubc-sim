@@ -13,9 +13,23 @@ let loading = 0;
 /** Boot lands tiles this many ms a frame, so the loader keeps drawing. */
 const SLICE_MS = 40;
 
-/** Frees what the GPU copy replaces once it is uploaded; positions and the index stay for raycasts (posters snap to paving). */
-export function releaseAfterUpload(g) {
+/**
+ * Readies a resident geometry for the GPU: normals packed into normalized int8 and colours into normalized uint16
+ * (18 rather than 36 bytes a vertex with positions), and every array but the positions freed once uploaded. Positions
+ * and the index stay for raycasts (posters snap to paving).
+ */
+export function keepOnGpu(g) {
+  const pack = (name, Type, scale) => {
+    const a = g.attributes[name];
+    if (!a || !(a.array instanceof Float32Array)) return;
+    const out = new Type(a.array.length);
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(Math.max(-1, Math.min(1, a.array[i])) * scale);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, true));
+  };
+  pack('normal', Int8Array, 127);
+  pack('color', Uint16Array, 65535);
   for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') a.onUpload(dropArray);
+  return g;
 }
 function dropArray() {
   this.array = null;
@@ -30,8 +44,8 @@ function dropArray() {
  */
 export function paintTiles(tiles, { mat, name, group, own, drape }) {
   const add = (e, g) => {
-    releaseAfterUpload(g);
-    const m = new THREE.Mesh(g, mat);
+    if (!g) return;
+    const m = new THREE.Mesh(keepOnGpu(g), mat);
     m.name = name;
     m.receiveShadow = true;
     m.visible = e.show;
@@ -48,7 +62,7 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
       t.d = d;
     }
     const props = t.parts?.length ? bake(t.parts) : null;
-    if (!t.p.length && !props) return;
+    if (!t.p.length && !props) return null;
     const join = (arr, attr) => (props ? [...arr, ...props.attributes[attr].array] : arr);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(join(t.p, 'position'), 3));
@@ -56,10 +70,10 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(join(t.c, 'color'), 3));
     g.computeBoundingSphere();
     props?.dispose();
-    add(e, g);
+    return g;
   };
   const land = (e, meshes) => {
-    if (!meshes) return local(e);
+    if (!meshes) return add(e, local(e));
     for (const c of meshes) {
       const g = new THREE.BufferGeometry();
       for (const [a, arr] of Object.entries(c.attrs)) g.setAttribute(a, new THREE.BufferAttribute(arr, c.sizes[a]));
@@ -77,7 +91,7 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
   for (const [key, t] of tiles) {
     const e = { t, m: [], at: t.at, show: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, land };
     list.push(e);
-    PAINTED.push({ name, key: String(key), build: () => (local(e), e.m[0] || null) });
+    PAINTED.push({ name, key: String(key), build: () => { const g = local(e); return g && new THREE.Mesh(g, mat); } });
   }
   group.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
   let asked = false;
