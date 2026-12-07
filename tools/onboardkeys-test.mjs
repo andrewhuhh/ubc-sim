@@ -2,7 +2,9 @@
 // (core/chatkey.js) and bindings, with stand-ins for the Closet and for main.js start(). Plays through Quick start (ready,
 // and pressed again while still loading) and through Customize with the Closet's Randomize clicked, then checks that
 // T and Enter open chat in play, that Enter never re-runs Quick start or presses Randomize, and that nothing in the phone
-// keeps focus. chat-check.mjs ties the stand-in start() to main.js. Exits non-zero on a failure.
+// keeps focus. Then mounts the real Chat and checks the channel keys: Tab steps the channel in the open input (Party
+// skipped out of one) unless a slash command's suggestions are up, and with chat closed Tab is left to Nearby.
+// chat-check.mjs ties the stand-in start() to main.js. Exits non-zero on a failure.
 // node tools/onboardkeys-test.mjs
 import http from 'node:http';
 import fs from 'node:fs';
@@ -14,10 +16,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
 const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/kit/tokens.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/src/ui/kit/kit.css"><link rel="stylesheet" href="/style.css"><script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script></head>
-<body><div id="phone" class="held-in"></div>
+<body><div id="phone" class="held-in"></div><div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input"></div></div>
 <script type="module">
 import { Phone } from '/src/ui/phone/phone.js';
 import { opensChat } from '/src/core/chatkey.js';
+import { Chat } from '/src/net/chat.js';
+import { ChatSafety } from '/src/net/chatsafety.js';
 const log = (window.calls = []);
 let state = 'intro';
 const look = { id: 'look', name: 'Closet', icon: '', render(el) {
@@ -39,7 +43,20 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   log.push('chat');
+  chat?.open();
 }, true);
+const noop = () => {};
+let chat = null, suggesting = false, inParty = false;
+window.mountChat = () => {
+  const input = document.getElementById('chat-input');
+  input.addEventListener('keydown', (e) => { if (e.key === 'Tab' && suggesting && input.value.startsWith('/')) e.preventDefault(); });
+  chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam' });
+  chat.completing = () => suggesting;
+  chat.party = { has: () => inParty, open: noop };
+};
+addEventListener('keydown', (e) => { if (e.key === 'Tab' && state === 'play') log.push('nearby'); });
+window.chatState = () => ({ open: chat.isOpen, scope: chat.scope, value: chat.input.value, focus: document.activeElement === chat.input });
+window.chatSet = (o) => { if ('suggesting' in o) suggesting = o.suggesting; if ('party' in o) inParty = o.party; if ('value' in o) chat.input.value = o.value; };
 window.setup = (ready) => {
   state = 'intro';
   log.length = 0;
@@ -114,6 +131,37 @@ try {
     await page.waitForTimeout(50);
   }
   await inPlay('customize', 0, 1);
+
+  // Channels: Tab in the open chat input steps Local → Global (Party skipped out of one) → Local, and Party in one;
+  // with a slash command's suggestions up it is left to the command layer; Esc closes; with chat closed Tab is Nearby's.
+  const cs = () => page.evaluate(() => window.chatState());
+  await page.evaluate(() => window.mountChat());
+  await tap('KeyT');
+  check((await cs()).open && (await cs()).focus && (await cs()).scope === 'local', 'channels: chat opens on Local by default');
+  const nearbyBefore = await count('nearby');
+  await tap('Tab');
+  check((await cs()).scope === 'global' && (await cs()).open && (await cs()).focus, 'channels: Tab steps to Global, skipping Party out of a party, and chat stays open');
+  check((await count('nearby')) === nearbyBefore, 'channels: Tab in the chat input never reaches Nearby');
+  await tap('Tab');
+  check((await cs()).scope === 'local', 'channels: Tab wraps to Local');
+  await page.evaluate(() => window.chatSet({ party: true }));
+  await tap('Tab');
+  check((await cs()).scope === 'party', 'channels: in a party Tab steps to Party');
+  await page.keyboard.press('Shift+Tab');
+  check((await cs()).scope === 'local', 'channels: Shift+Tab steps back');
+  await page.evaluate(() => window.chatSet({ value: '/p', suggesting: true }));
+  await tap('Tab');
+  check((await cs()).scope === 'local' && (await cs()).value === '/p', 'channels: Tab with command suggestions up leaves the channel alone');
+  await page.evaluate(() => window.chatSet({ value: '/p', suggesting: false }));
+  await tap('Tab');
+  check((await cs()).scope === 'party', 'channels: Tab on a slash line with no suggestions steps the channel');
+  await page.evaluate(() => window.chatSet({ value: '' }));
+  await tap('Escape');
+  check(!(await cs()).open, 'channels: Esc closes chat');
+  await tap('Tab');
+  check((await count('nearby')) === nearbyBefore + 1 && (await cs()).scope === 'party', 'channels: with chat closed Tab is Nearby\'s and the channel stays');
+  const kept = await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'));
+  check(kept === '"party"', 'channels: the channel is kept between sessions (' + kept + ')');
 } finally {
   await browser.close();
   server.close();

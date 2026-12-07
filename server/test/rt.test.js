@@ -8,7 +8,7 @@ import { ZONES } from '../../src/activities/ballfight/fightzones.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
-import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
+import { announce, broadcast, recordEvent, casinoEvent, catchEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 import { BY_ID as FISH, TIERS } from '../../src/activities/fishing/fishloot.js';
@@ -127,9 +127,10 @@ describe('realtime regions', () => {
 
     b.send(0, ['e', 'emote', 'wave']);
     b.send(0, ['e', 'chat', 'hi all']);
-    await until(() => far.text.find((m) => m[1]?.[1] === 'chat'));
-    expect(far.text.find((m) => m[1]?.[1] === 'chat')).toEqual([b.tid, ['e', 'chat', 'hi all'], ['id-Bo', 'Bo', a.text.find((m) => m[0] === '+' && m[1] === b.tid)[4]]]);
+    await until(() => a.text.find((m) => m[1]?.[1] === 'chat'));
+    expect(a.text.find((m) => m[1]?.[1] === 'chat')).toEqual([b.tid, ['e', 'chat', 'hi all'], ['id-Bo', 'Bo', a.text.find((m) => m[0] === '+' && m[1] === b.tid)[4]]]);
     await until(() => a.text.find((m) => m[1]?.[1] === 'emote'));
+    expect(far.text.some((m) => m[1]?.[1] === 'chat')).toBe(false);
     expect(far.text.some((m) => m[1]?.[1] === 'emote')).toBe(false);
 
     b.send(far.tid, ['v', { d: 'offer' }]);
@@ -211,6 +212,20 @@ describe('realtime regions', () => {
     expect(feed(b)).toHaveLength(2);
     expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
 
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
+  it('sends a published newsletter to every room and an all-time record as its holder\'s line', async () => {
+    const room = 'world';
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await greeted(room, a, b);
+    await broadcast(env, { kind: 'issue', n: 4 });
+    await until(() => feed(b).flat().some((it) => it.k === 'issue'), 4000);
+    expect(feed(b).flat().filter((it) => it.k === 'issue')).toEqual([{ k: 'issue', n: 4 }]);
+    await announce(env, room, [recordEvent(a.account, 'rich', 1_234_500), recordEvent(a.account, 'fish', 0, 'herring')]);
+    await until(() => feed(b).flat().some((it) => it.k === 'record'), 4000);
+    expect(feed(b).flat().filter((it) => it.k === 'record')).toEqual([{ k: 'record', rec: 'rich', c: 1_234_500, name: 'Ann', code: expect.any(String) }]);
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 

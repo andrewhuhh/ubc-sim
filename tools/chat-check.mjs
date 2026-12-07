@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { opensChat } = await import('../src/core/chatkey.js');
+const { opensChat, chatTab, stepScope } = await import('../src/core/chatkey.js');
+const { CHAT } = await import('../src/net/protocol.js');
 
 const body = { tagName: 'BODY', closest: () => null };
 const button = { tagName: 'BUTTON', closest: () => ({}) };
@@ -27,6 +28,31 @@ const rows = [
   ['another key', key('KeyY'), true, false],
 ];
 for (const [name, e, playing, want] of rows) assert.equal(opensChat(e, playing), want, name);
+
+// Tab in the open chat input: slash-command suggestions take it, otherwise it steps the channel (Shift steps back).
+const tab = (o = {}) => ({ key: 'Tab', repeat: false, shiftKey: false, ...o });
+const tabs = [
+  ['Tab on a line', tab(), { value: 'hi' }, 1],
+  ['Shift+Tab', tab({ shiftKey: true }), { value: '' }, -1],
+  ['Tab on /p with suggestions showing: completes', tab(), { value: '/p', completing: true }, 'complete'],
+  ['Tab on /p with no suggestions: steps the channel', tab(), { value: '/p', completing: false }, 1],
+  ['Tab with suggestions but no slash: steps the channel', tab(), { value: 'hi', completing: true }, 1],
+  ['held Tab repeats', tab({ repeat: true }), { value: '' }, null],
+  ['Alt+Tab', tab({ altKey: true }), {}, null],
+  ['another key', { key: 'Enter' }, {}, null],
+];
+for (const [name, e, ctx, want] of tabs) assert.equal(chatTab(e, ctx), want, name);
+const S = CHAT.scopes;
+assert.deepEqual(S, ['local', 'party', 'global']);
+assert.equal(stepScope(S, 'local', 1, true), 'party', 'Local → Party in a party');
+assert.equal(stepScope(S, 'local', 1, false), 'global', 'Local → Global, skipping Party out of one');
+assert.equal(stepScope(S, 'global', 1, false), 'local', 'Global wraps to Local');
+assert.equal(stepScope(S, 'local', -1, true), 'global', 'Shift+Tab from Local wraps to Global');
+assert.equal(stepScope(S, 'party', 1, false), 'global', 'from Party picked out of a party, Tab moves on');
+assert.equal(stepScope(S, 'global', -1, false), 'local', 'Shift+Tab skips Party out of one');
+const chat = readFileSync('src/net/chat.js', 'utf8');
+assert.ok(/chatTab\(e, \{ value: this\.input\.value, completing: !!this\.completing\?\.\(\) \}\)/.test(chat), 'the chat input asks chatTab, with the command layer\'s completing()');
+assert.ok(chat.indexOf("e.stopPropagation();") < chat.indexOf('chatTab(e'), 'Tab in the chat input never reaches the Nearby key');
 
 const main = readFileSync('src/main.js', 'utf8');
 const chatAt = main.indexOf('opensChat(e,'), heldAt = main.indexOf('held.keydown(e)'), busAt = main.indexOf('if (busStops.open) return;');

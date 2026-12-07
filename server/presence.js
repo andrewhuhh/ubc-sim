@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, BAN, SFU, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
+import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 
@@ -36,6 +36,7 @@ export class Presence extends DurableObject {
     this.rings = new Map();
     this.calls = new Map();
     this.tabs = new Map();
+    this.globalTalk = new Map();
     this.sfu = sfuMode(env) ? new SfuLinks(env, { send: (ep, m) => this.text(ep.owner.ws, ['s', ep.owner.k.id, m]), group: (ep) => [ep.owner.k.a.ep, ep.owner.k.b.ep], tag: (ep) => ep.owner.code, keep: (ep) => this.keepCall(ep.owner.k) }) : null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -292,6 +293,30 @@ export class Presence extends DurableObject {
       const list = this.online(a);
       if (list.length) this.all(a, ['f', list]);
     }
+  }
+
+  /**
+   * RPC from a Region (server/region.js deliver): a global chat line that passed the room's checks, as ['g', [code,
+   * name], text] to every tab of every other account online, except accounts that block the sender or that it blocks.
+   * Holds the global bucket per account (CHAT.global) across every room; answers { wait } (ms) when it is spent.
+   */
+  async global({ account, code, name, text }) {
+    const now = Date.now();
+    const b = this.globalTalk.get(account) || { at: now, left: CHAT.global.burst };
+    b.left = Math.min(CHAT.global.burst, b.left + (now - b.at) / CHAT.global.ms);
+    b.at = now;
+    this.globalTalk.set(account, b);
+    if (b.left < 1) return { wait: Math.ceil((1 - b.left) * CHAT.global.ms) };
+    b.left -= 1;
+    if (this.globalTalk.size > CONNS_MAX) for (const [k, v] of this.globalTalk) if (now - v.at > CHAT.global.ms * CHAT.global.burst) this.globalTalk.delete(k);
+    const r = await this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all();
+    const blocked = new Set(r.results.map((x) => x.id));
+    const out = JSON.stringify(['g', [code, name], text]);
+    for (const a of this.accts.values()) {
+      if (a.id === account || blocked.has(a.id)) continue;
+      for (const ws of a.conns) try { ws.send(out); } catch {}
+    }
+    return {};
   }
 
   /** RPC from the Worker: a new message for this account. */

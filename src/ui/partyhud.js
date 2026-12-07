@@ -2,7 +2,6 @@
 // chat lines in the chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
-import { replaced } from '../net/chatfilter.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
@@ -36,21 +35,18 @@ export class PartyHud {
       const clean = cleanText(text);
       if (!clean) return;
       ctx.safety.hear(code, clean);
-      this.line(name, ctx.safety.show(clean));
+      chat.partyLine(name, ctx.safety.show(clean), code);
     });
+    chat.party = { has: () => !!party.id, open: () => ctx.open() };
     chat.command('p', (text) => {
       if (!text) return '/p <text>';
       if (!party.id) {
         chat.system('You are not in a party');
         return true;
       }
-      if (party.say(text) && !replaced(text)) this.line(chat.name(), text, true);
+      chat.send(text, 'party');
       return true;
     });
-  }
-
-  line(name, text, self) {
-    this.ctx.chat.notice([{ text: 'Party', color: 'var(--ui-party)' }, ' ', { text: name, color: self ? 'var(--ui-gold)' : 'var(--ui-text-strong)' }, ' ' + text], 'party');
   }
 
   changed(was) {
@@ -59,12 +55,13 @@ export class PartyHud {
     const prev = this.names;
     this.names = new Map(party.members.map((m) => [m.code, m.name]));
     if (party.id && party.id === was) {
-      for (const [code, name] of this.names) if (!prev.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' joined the party'], 'roster');
-      for (const [code, name] of prev) if (!this.names.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' left the party'], 'roster');
+      for (const [code, name] of this.names) if (!prev.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' joined the party'], 'roster', 'party');
+      for (const [code, name] of prev) if (!this.names.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' left the party'], 'roster', 'party');
     } else if (party.id) {
-      chat.notice(['You joined a party'], 'roster');
+      chat.notice(['You joined a party'], 'roster', 'all');
       tips?.show('party');
-    } else if (was) chat.notice(['You left the party'], 'roster');
+    } else if (was) chat.notice(['You left the party'], 'roster', 'all');
+    chat.drawTabs();
     this.draw();
     clearInterval(this.timer);
     if (party.id) this.timer = setInterval(() => this.draw(), TALK_EVERY);

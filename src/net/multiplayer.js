@@ -119,7 +119,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win or a ball fight knockout; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight knockout, a newsletter out or an all-time record; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -141,8 +141,17 @@ export class Multiplayer {
       if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');
       return;
     }
+    if (it.k === 'issue' && Number.isSafeInteger(it.n)) {
+      this.chat.notice([it.tally ? 'The midweek tally is out' : 'Newsletter No. ' + it.n + ' is out'], 'roster');
+      return;
+    }
     const who = this.who(it.name, it.code);
-    if (it.k === 'fish' && FISH[it.id]) {
+    if (it.k === 'record' && it.rec === 'rich' && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c)], 'roster');
+    } else if (it.k === 'record' && it.rec === 'fish' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
+      const f = FISH[it.id];
+      this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
+    } else if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
       if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
