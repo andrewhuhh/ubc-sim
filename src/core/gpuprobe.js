@@ -23,11 +23,16 @@ export function tierFor(name, touch) {
 
 const ATTRS = { alpha: true, depth: true, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software|microsoft basic/i;
-/** Filling FILL_PX pixels FILL_PASSES times takes a GPU a few milliseconds; a CPU rasterizer takes over SLOW_FILL_MS. */
-const FILL_PX = 1024, FILL_PASSES = 8, SLOW_FILL_MS = 12;
+/**
+ * Filling FILL_PX squared pixels FILL_PASSES times (8 Mpx) takes an M4 Max 0.3-0.5 ms and SwiftShader on four cloud cores
+ * 21-23 ms. The slowest phone GPUs players use (Mali-T760, Mali-G57 MC2, Adreno 613, around 0.5 Gpx/s of flat fill)
+ * should need up to about 16 ms. Over SLOW_FILL_MS is only tagged (slowFill); over SOFTWARE_FILL_MS, beyond any of
+ * those, counts as software.
+ */
+const FILL_PX = 1024, FILL_PASSES = 8, SLOW_FILL_MS = 12, SOFTWARE_FILL_MS = 60;
 
 let last = null;
-/** What probeGpu found on this page: { gpu, tier, software, fill }, or null before it ran or without WebGL2. */
+/** What probeGpu found on this page: { gpu, tier, software, slowFill, fill }, or null before it ran or without WebGL2. */
 export const gpuProbe = () => last;
 
 /** Milliseconds to fill FILL_PX squared pixels FILL_PASSES times with a flat shader, after one warm-up pass. */
@@ -65,9 +70,9 @@ function fillMs(gl) {
 
 /**
  * Creates the game canvas's WebGL2 context (with the attributes three.js asks for, so the renderer reuses it) and returns
- * { gpu, tier, software, fill }, or null without WebGL2. software: the browser draws on the CPU (hardware acceleration
- * off or a blocked GPU), told by the browser's performance caveat, the renderer's name or a slow measured fill (fill,
- * ms), since some browsers (Brave) mask the name. A software renderer gets the low tier.
+ * { gpu, tier, software, slowFill, fill }, or null without WebGL2. software: the browser draws on the CPU (hardware
+ * acceleration off or a blocked GPU), told by the browser's performance caveat, the renderer's name or a fill (ms) far
+ * slower than any GPU's, since some browsers (Brave) mask the name. A software renderer gets the low tier.
  */
 export function probeGpu(canvas, touch) {
   const strict = canvas.getContext('webgl2', { ...ATTRS, failIfMajorPerformanceCaveat: true });
@@ -75,7 +80,7 @@ export function probeGpu(canvas, touch) {
   if (!gl) return null;
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
-  const fill = Math.round(fillMs(gl) * 10) / 10, software = !strict || SOFTWARE.test(gpu) || fill > SLOW_FILL_MS;
-  last = { gpu, tier: software ? 'low' : tierFor(gpu, touch), software, fill };
+  const fill = Math.round(fillMs(gl) * 10) / 10, software = !strict || SOFTWARE.test(gpu) || fill > SOFTWARE_FILL_MS;
+  last = { gpu, tier: software ? 'low' : tierFor(gpu, touch), software, slowFill: fill > SLOW_FILL_MS, fill };
   return last;
 }
