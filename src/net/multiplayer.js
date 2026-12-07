@@ -13,6 +13,9 @@ import { BY_ID as FUNGI, RARITY } from '../activities/foraging/fungiloot.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
 import { COURSES } from '../activities/races/coursedata.js';
 import { ZONES as FIGHT_ZONES } from '../activities/ballfight/fightzones.js';
+import { SKY } from '../core/skydata.js';
+import { forceSky } from '../core/gametime.js';
+import { now as serverNow } from '../core/realtime.js';
 import { generatedName } from './autoname.js';
 
 const STATUS = {
@@ -70,7 +73,7 @@ export class Multiplayer {
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'grad') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'grad' || it?.k === 'sky') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -114,7 +117,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off, and so does a rare sky event starting (sky; a forced one, f, is laid over the schedule too). */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -129,6 +132,13 @@ export class Multiplayer {
       const [pre, post = ''] = line.split('{name}');
       this.chat.notice([pre, { text: name, color: 'var(--ui-red)' }, post], 'system');
       this.toast?.(pre + name + post, 6000);
+      return;
+    }
+    if (it.k === 'sky') {
+      const e = SKY.events[it.id];
+      if (!e) return;
+      if (it.f) forceSky([{ id: it.id, start: it.start, end: it.end }], true);
+      if (!it.off && !(it.end <= serverNow())) this.chat.notice([{ text: e.label, color: e.color }, ' · ' + e.hint], 'roster');
       return;
     }
     if (it.k === 'frenzy') {

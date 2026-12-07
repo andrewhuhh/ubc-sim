@@ -1273,6 +1273,16 @@ const UI = {
     ]) Multiplayer.prototype.feedLine.call(mp, it);
     await frames(4);
   },
+  /** The Global lines for the rare sky events starting (net/multiplayer.js feedLine, { k: 'sky' }). */
+  async chatsky() {
+    const [{ Chat }, { Multiplayer }, { SKY }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/skydata.js')]);
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat" class="open"><ol id="chat-log"></ol><input id="chat-input" hidden></div></div>');
+    const chat = new Chat({ net: { on() {} }, players: {}, safety: { onMute() {} }, enabled: true, name: () => 'Ann' });
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who };
+    const now = Date.now();
+    for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
+    await frames(4);
+  },
   /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
   async chatjoin() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -2325,6 +2335,7 @@ const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requ
  * made after a first draw of everything (as the game's warm-up draws).
  */
 async function skyShot(spec) {
+  if (EVENT_SHOTS.includes(spec.split('@')[0])) return eventShot(spec);
   const [{ Aircraft }, A] = await Promise.all([import('../src/world/aircraft.js'), import('../src/world/aircraftdata.js')]);
   const [shot, view = ''] = spec.split('@'), w = SIZE, h = Math.round((SIZE * 9) / 16), night = view === 'night';
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
@@ -2425,10 +2436,162 @@ async function skyShot(spec) {
       afterWarm: { programs: renderer.info.programs.length - programs, geometries: renderer.info.memory.geometries - geometries, textures: renderer.info.memory.textures - textures },
       tier: (await import('../src/core/quality.js')).QUALITY.tier,
     };
-  } else throw new Error('sky shots: jet[@zoom|@night], heli, seaplane[@land], sweep');
+  } else throw new Error('sky shots: jet[@zoom|@night], heli, seaplane[@land], sweep, ' + EVENT_SHOTS.join(', '));
   renderer.render(scene, cam);
   await frames(2);
   return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...air.stats };
+}
+
+const EVENT_SHOTS = ['meteors', 'aurora', 'bioglow', 'snowfall', 'lightning', 'events'];
+
+/**
+ * A rare sky event (render/skyevents.js, core/gametime.js) forced on and drawn with the real sky dome (render/sky.js)
+ * over the real ocean material (render/water.js, on a stand-in shore ramp) at a night or day hour (?sky=<shot>):
+ * `meteors` looking up toward the radiant, `aurora` north over the North Shore ridges, `bioglow` along breaking surf,
+ * `snowfall` a cold-front snowfall by day, `lightning` a thunderstorm at a strike's peak. `events` forces every event
+ * and a thunderstorm on together and times SkyEvents.update (with skyEventsAt) over two hours of the server clock at
+ * 30 Hz, then draws a frame every 10 s of it with the events on and off, and reports the update's cost, the worst
+ * first roll of a new day's schedule, what the events add to a frame, and anything made after the first draw.
+ */
+async function eventShot(spec) {
+  const [{ Sky }, { SkyEvents }, G, { oceanMaterial, updateWater }, { weatherMix }, { QUALITY }] = await Promise.all([import('../src/render/sky.js'),
+    import('../src/render/skyevents.js'), import('../src/core/gametime.js'), import('../src/render/water.js'), import('../src/render/weathermix.js'), import('../src/core/quality.js')]);
+  const [{ WATER }, { PAINT }] = await Promise.all([import('../src/render/water.js'), import('../src/render/paint.js')]);
+  const [shot, view = ''] = spec.split('@'), w = SIZE, h = Math.round((SIZE * 9) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
+  stage.append(out);
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(w, h, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene(), sky = new Sky(scene), fx = new SkyEvents({ sky });
+  await Promise.race([sky.clouds.loaded, new Promise((r) => setTimeout(r, 8000))]);
+  const SEA = -1.1, shore = new THREE.DataTexture(new Uint8Array(256 * 256).map((_, i) => Math.round(Math.min(1, Math.max(0, ((i % 256) / 255) * 1.2 - 0.12 + Math.sin((i >> 8) * 0.09) * 0.03)) * 255)), 256, 256, THREE.RedFormat);
+  shore.magFilter = shore.minFilter = THREE.LinearFilter;
+  shore.needsUpdate = true;
+  const ocean = oceanMaterial(), compile = ocean.onBeforeCompile;
+  ocean.onBeforeCompile = (sh, r) => {
+    compile(sh, r);
+    sh.uniforms.uShoreTex = { value: shore };
+    sh.uniforms.uShoreBox = { value: new THREE.Vector4(-40, -400, 1 / 200, 1 / 800) };
+  };
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40).rotateX(-Math.PI / 2).translate(0, SEA, 0), ocean));
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(400, 800).rotateX(-Math.PI / 2).rotateZ(0.05).translate(-210, SEA + 0.2, 0), new THREE.MeshStandardMaterial({ color: '#8f826a', roughness: 0.95 }));
+  scene.add(sand);
+  const cam = new THREE.PerspectiveCamera(60, w / h, 0.1, 7000), now0 = Date.UTC(2026, 11, 7, 20), clock = { t: now0 };
+  const night = shot !== 'snowfall', hour = night ? 23.4 : 13, day = 200;
+  const force = (ids) => G.forceSky(ids.map((id) => ({ id, start: now0 - 10 * 60000, end: now0 + 3 * 3600000 })));
+  const step = (dt, weather, storm = false) => {
+    updateWater(dt, clock.t / 1000 % 3600, weather);
+    const lit = sky.update(dt, cam, cam.position, renderer, { hour, day, weather, shadows: false, storm });
+    PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+    fx.update(dt, { now: clock.t, day: lit.day, weather, storm });
+    return lit;
+  };
+  const settle = (weather, storm, n = 90) => {
+    for (let i = 0; i < n; i++) {
+      clock.t += 1000 / 30;
+      step(1 / 30, weather, storm);
+    }
+  };
+  if (shot === 'meteors') {
+    force(['meteors']);
+    cam.position.set(0, 2, 0);
+    cam.lookAt(new THREE.Vector3(0.45, 0.8, -0.4).add(cam.position));
+    const fwd = cam.getWorldDirection(new THREE.Vector3()), A = sky.uniforms.meteorA.value, B = sky.uniforms.meteorB.value;
+    settle('clear', false, 30);
+    let best = { seen: -1, t: clock.t };
+    for (let i = 0; i < 200000 && best.seen < 4; i++) {
+      clock.t += 1000 / 30;
+      fx.shower(clock.t, QUALITY.level === 0);
+      let seen = 0;
+      for (let j = 0; j < 4; j++) if (B[j].w > 0.5 && (A[j].x - B[j].x) ** 2 + (A[j].y - B[j].y) ** 2 + (A[j].z - B[j].z) ** 2 > 0.01 && B[j].x * fwd.x + B[j].y * fwd.y + B[j].z * fwd.z > 0.8) seen += A[j].w > 2 ? 2 : 1;
+      if (seen > best.seen) best = { seen, t: clock.t };
+    }
+    clock.t = best.t;
+    step(1 / 30, 'clear');
+  } else if (shot === 'aurora') {
+    force(['aurora']);
+    cam.position.set(0, 3, 0);
+    cam.lookAt(0, 3 + Math.tan(0.2) * 100, -100);
+    settle('clear', false, 300);
+  } else if (shot === 'bioglow') {
+    force(view === 'off' ? [] : ['bioglow']);
+    cam.position.set(8, SEA + 2.6, 70);
+    cam.lookAt(34, SEA, 5);
+    settle('clear', false, 300);
+  } else if (shot === 'snowfall') {
+    force(['snowfall']);
+    cam.position.set(-30, 4, 40);
+    cam.lookAt(40, 2, -20);
+    const weather = weatherMix(clock.t);
+    settle(weather, false, 120);
+    if (G.weatherAt(clock.t).event !== 'snowfall') throw new Error('the forced snowfall did not set the weather');
+  } else if (shot === 'lightning') {
+    G.forceSky([]);
+    cam.position.set(0, 3, 0);
+    cam.lookAt(0, 60, -100);
+    settle('rain', true, 60);
+    const L = (await import('../src/core/skydata.js')).SKY_LOOK.lightning;
+    let k = Math.floor(clock.t / L.slot) + 1;
+    while (!fx.bolt(k) || fx.bolt(k).a < 1) k++;
+    clock.t = fx.bolt(k).at + 95;
+    const az = fx.bolt(k).az;
+    cam.lookAt(Math.sin(az) * 100, 3 + 30, -Math.cos(az) * 100);
+    step(1 / 30, 'rain', true);
+  } else if (shot === 'events') {
+    cam.position.set(0, 3, 0);
+    cam.lookAt(0.3, 3.4, -1);
+    force(['meteors', 'aurora', 'bioglow']);
+    step(1 / 30, 'clear', true);
+    renderer.render(scene, cam);
+    const programs = renderer.info.programs.length, geometries = renderer.info.memory.geometries, textures = renderer.info.memory.textures;
+    const steps = 2 * 3600 * 30, times = new Float32Array(steps), weather = { clear: 0.7, rain: 0.3 };
+    let most = 0;
+    for (let i = 0; i < steps; i++) {
+      clock.t = now0 + (i * 1000) / 30;
+      const a = performance.now();
+      fx.update(1 / 30, { now: clock.t, day: 0, weather, storm: true });
+      times[i] = performance.now() - a;
+      most = Math.max(most, fx.stats.meteors);
+    }
+    const sorted = times.slice().sort(), r3 = (v) => Math.round(v * 1000) / 1000;
+    let control = 0, junk = 0;
+    for (let i = 0; i < steps; i++) {
+      const a = performance.now();
+      junk += Math.sqrt(i);
+      control = Math.max(control, performance.now() - a);
+    }
+    let roll = 0;
+    for (let d = 0; d < 30; d++) {
+      const a = performance.now();
+      G.weatherAt(now0 + (400 + d) * 86400000);
+      roll = Math.max(roll, performance.now() - a);
+    }
+    const U = sky.uniforms, gl = renderer.getContext(), px = new Uint8Array(4), modes = ['off', 'aurora', 'meteors', 'bioglow', 'lightning', 'on'], ms = Object.fromEntries(modes.map((m) => [m, []]));
+    for (let i = 0; i < 16 * modes.length; i++) {
+      const mode = modes[i % modes.length];
+      clock.t = now0 + Math.floor(i / modes.length) * 10000;
+      fx.update(1 / 30, { now: clock.t, day: 0, weather, storm: true });
+      const keep = { aurora: U.auroraVis.value, meteors: U.meteorVis.value, lightning: Math.max(U.flash.value, 1) };
+      U.auroraVis.value = mode === 'aurora' || mode === 'on' ? keep.aurora : 0;
+      U.meteorVis.value = mode === 'meteors' || mode === 'on' ? keep.meteors : 0;
+      U.flash.value = mode === 'lightning' || mode === 'on' ? keep.lightning : 0;
+      WATER.uBio.value = mode === 'bioglow' || mode === 'on' ? 1 : 0;
+      const a = performance.now();
+      for (let r = 0; r < 4; r++) renderer.render(scene, cam);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      ms[mode].push((performance.now() - a) / 4);
+    }
+    const med = (v) => r3(v.sort((x, y) => x - y)[v.length >> 1]), drawn = Object.fromEntries(modes.map((m) => [m, med(ms[m])]));
+    return {
+      tier: QUALITY.tier, updateMs: { mean: r3(times.reduce((a, b) => a + b, 0) / steps), p99: r3(sorted[Math.floor(steps * 0.99)]), max: r3(sorted[steps - 1]), over4: times.filter((t) => t > 4).length, emptyLoopMax: r3(control + junk * 0) },
+      mostMeteors: most, newDayRollMaxMs: r3(roll), drawMedianMs: drawn, draws: renderer.info.render.calls,
+      afterWarm: { programs: renderer.info.programs.length - programs, geometries: renderer.info.memory.geometries - geometries, textures: renderer.info.memory.textures - textures },
+    };
+  }
+  renderer.render(scene, cam);
+  await frames(2);
+  return { hour, live: G.skyEventsAt(clock.t).map((e) => e.id).join(' ') || 'none', weather: shot === 'snowfall' ? G.weatherAt(clock.t).label : shot === 'lightning' ? 'Thunderstorm' : 'Clear', look: Object.fromEntries(Object.entries(fx.look).map(([k, v]) => [k, Math.round(v * 100) / 100])), flash: Math.round(fx.flash * 100) / 100, meteors: fx.stats.meteors };
 }
 
 async function model(spec) {

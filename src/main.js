@@ -18,6 +18,7 @@ import { Flashlight, Beam } from './player/flashlight.js';
 import { weatherMix, blend } from './render/weathermix.js';
 import { guardKeys } from './core/keyguard.js';
 import { Sky } from './render/sky.js';
+import { SkyEvents } from './render/skyevents.js';
 import { IntroCam } from './render/introcam.js';
 import { LightPool } from './render/lightpool.js';
 import { clockLabel, weatherAt } from './core/gametime.js';
@@ -379,6 +380,7 @@ useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
 await bootStep('interiors');
 const sky = new Sky(scene);
+const skyEvents = new SkyEvents({ sky, sound });
 const lightPool = new LightPool(scene);
 const intro = new IntroCam({ reveal });
 const shore = addNorthShore({ data, scene, ridge: sky.ridgeUniforms });
@@ -2062,6 +2064,8 @@ function frame(now) {
   traffic.light(lit.day);
   lightPool.update(dt, realm.inside ? 1 : lit.glow, focus, camera);
   prof.lap('sky');
+  skyEvents.update(dt, { now: serverClock.now(), day: lit.day, weather: look, storm: weatherAt(serverClock.now()).event === 'storm' });
+  prof.lap('skyevents');
   const car = P.driving?.it;
   flashlight.update(P, drone.on || study.focus || held.focus || clubs.focus ? null : camera.getWorldDirection(lookDir), car ? { x: car.x, y: car.y, z: car.z, a: car.a, front: (car.T.axles?.[0] ?? 1.3) + 0.9 } : null, 1 - lit.day);
   Beam.dark(Math.min(1, Math.max(0, (0.75 - lit.day) / 0.5)));
@@ -2202,7 +2206,7 @@ function frame(now) {
 }
 
 
-guardUpdates({ knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, aircraft, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+guardUpdates({ skyEvents, knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, aircraft, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
 const loop = keepAlive(frame);
 requestAnimationFrame(loop);
 
@@ -2216,6 +2220,7 @@ bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
 sound.prepare();
 aircraft.prepareSound();
+skyEvents.prepareSound();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]));

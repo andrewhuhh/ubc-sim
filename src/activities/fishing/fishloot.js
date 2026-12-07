@@ -1,4 +1,5 @@
-import { gameAt, tideState } from '../../core/gametime.js';
+import { gameAt, tideState, skyLive } from '../../core/gametime.js';
+import { SKY } from '../../core/skydata.js';
 import { FABLED } from './fableddata.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
@@ -185,7 +186,11 @@ export const LOOT = [
 /** Every catch by id: LOOT and the Fabled (fableddata.js), which never bite on their own. */
 export const BY_ID = Object.fromEntries([...LOOT, ...FABLED].map((it) => [it.id, it]));
 
-/** The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. */
+/**
+ * The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. A
+ * rare sky event live at `at` (gametime.js skyLive: 'meteors', 'aurora', 'bioglow', 'snowfall') adds its id; a `sea`
+ * one ('bioglow') only at a sea spot.
+ */
 export function conditions(zone, weather, at = Date.now()) {
   const { hour, season, year } = gameAt(at);
   const tags = new Set([zone.id, zone.kind, weather, season]);
@@ -197,6 +202,7 @@ export function conditions(zone, weather, at = Date.now()) {
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
   const tide = tideState(at);
   if (tide) tags.add(tide + 'Tide');
+  for (const id of skyLive(at)) if (!SKY.events[id].sea || !zone.fresh) tags.add(id);
   return tags;
 }
 

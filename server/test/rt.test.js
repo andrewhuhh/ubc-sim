@@ -26,8 +26,8 @@ const until = async (fn, ms = 2000) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
-/** A player's feed batches without frenzy lines, which the region alarm posts to every room whenever a frenzy starts. */
-const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2].filter((it) => it.k !== 'frenzy')).filter((b) => b.length);
+/** A player's feed batches without frenzy or sky event lines, which the region alarm posts to every room whenever one starts. */
+const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2].filter((it) => it.k !== 'frenzy' && it.k !== 'sky')).filter((b) => b.length);
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 /** Waits until the room's Region has taken every player's hello, so room news reaches them. */
 const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r) => ps.every((p) => [...r.conns.values()].some((o) => o.tid === p.tid && o.hello))));

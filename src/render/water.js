@@ -37,6 +37,8 @@ export const WATER = {
   uRain: { value: 0 },
   uTide: { value: 0 },
   uSwell: { value: 1 },
+  uBio: { value: 0 },
+  uBioSpark: { value: 1 },
   uFoamTex: { value: foamTex },
   uRippleTex: { value: rippleTex },
 };
@@ -68,6 +70,8 @@ export const W_DECL = [
   'uniform float uRain;',
   'uniform float uTide;',
   'uniform float uSwell;',
+  'uniform float uBio;',
+  'uniform float uBioSpark;',
   'uniform sampler2D uFoamTex;',
   'uniform sampler2D uRippleTex;',
   'float wSq( float x ) { return x * x; }',
@@ -354,18 +358,36 @@ export function oceanMaterial() {
       .replace('#include <color_fragment>', OCEAN_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.9, oFoam );')
       .replace('#include <normal_fragment_maps>', OCEAN_NORMAL)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSkyTint * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 ) * 0.55 * ( 1.0 - oFoam );');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSkyTint * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 ) * 0.55 * ( 1.0 - oFoam );\n' + OCEAN_BIO);
   };
   mat.customProgramCacheKey = () => 'ocean';
   return mat;
 }
+
+// Bioluminescent water (render/skyevents.js sets uBio on a rare night): breaking foam glows blue-green instead of white, and the open
+// sea darkens a little and sparkles where the ripples stir it, each spark a 0.75 m cell flashing on its own beat; far off, where a cell is
+// under a pixel, the sparks average out to a faint sheen. Low draws the foam's glow alone (uBioSpark 0).
+const BIO = 'vec3( 0.04, 0.5, 1.0 )';
+const OCEAN_BIO = [
+  'if ( uBio > 0.002 ) {',
+  '  float spark = 0.0, stir = saturate( length( oRip ) * 0.9 + 0.15 ) * smoothstep( 0.05, 0.4, oDepth );',
+  '  if ( uBioSpark > 0.5 ) {',
+  '    vec2 g = vWPos.xz * 1.3, cell = floor( g );',
+  '    float tw = wHash( cell + floor( uWTime * 1.7 + wHash( cell ) * 8.0 ) * 3.17 );',
+  '    float near = 1.0 - smoothstep( 0.08, 0.5, length( fwidth( g ) ) );',
+  '    spark = smoothstep( 0.8, 1.0, tw ) * ( 1.0 - smoothstep( 0.05, 0.42, length( fract( g ) - 0.5 ) ) ) * near * 2.6 + ( 1.0 - near ) * 0.1;',
+  '  }',
+  '  diffuseColor.rgb *= 1.0 - uBio * ( 0.95 * oFoam + 0.3 );',
+  '  totalEmissiveRadiance += uBio * ' + BIO + ' * ( oFoam * 1.3 + spark * stir );',
+  '}',
+].join('\n');
 
 // Wet-to-dry fringe and swash on paint ground near the waterline, after glsl-studies granular/lib/02_wet_to_dry_sand_capillary_fringe.glsl
 // (MIT, https://github.com/gokayfem/glsl-studies/blob/main/granular/lib/02_wet_to_dry_sand_capillary_fringe.glsl):
 // a glossy saturated film under the swash, a darker matte capillary fringe above it with a noisy front, then dry sand.
 const SHORE_WET = [
   '#include <roughnessmap_fragment>',
-  'float shoreSheen = 0.0;',
+  'float shoreSheen = 0.0, shoreGlow = 0.0;',
   '{',
   '  float wh = vPaintPos.y - ( ' + WATER_LEVEL.toFixed(3) + ' + uTide );',
   '  if ( wh > -0.4 && wh < 1.6 ) {',
@@ -396,6 +418,7 @@ const SHORE_WET = [
   '    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.93, 0.95, 0.94 ), edge * 0.85 );',
   '    roughnessFactor = mix( roughnessFactor, 0.08, sheet * ( 1.0 - edge ) );',
   '    shoreSheen = max( film * 0.5, sheet * 0.6 * ( 1.0 - edge ) );',
+  '    shoreGlow = edge * 0.9 + sheet * 0.3;',
   '  }',
   '}',
 ].join('\n');
@@ -408,7 +431,7 @@ export function shoreGround(mat, key) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + W_DECL)
       .replace('#include <roughnessmap_fragment>', SHORE_WET)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSkyTint * shoreSheen * ( 0.05 + 0.35 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 ) );');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSkyTint * shoreSheen * ( 0.05 + 0.35 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 ) ) + uBio * ' + BIO + ' * shoreGlow;');
   };
   mat.customProgramCacheKey = () => key;
   return mat;
