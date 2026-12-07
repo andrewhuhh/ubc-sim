@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, regionName } from '../../src/net/protocol.js';
@@ -31,6 +31,14 @@ async function player(room, name) {
 }
 
 describe('ball fight stats', () => {
+  /** The clock sits mid-hour, so a run near the top of the hour never sees the hour turn under it. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Math.floor(Date.now() / HOUR) * HOUR + HOUR / 2 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('counts joins, throws, hits and knockouts per zone and account, and writes them to D1 in one batch when the hour turns', async () => {
     const room = 'fightstats';
     const a = await player(room, 'Ann'), b = await player(room, 'Bo');
