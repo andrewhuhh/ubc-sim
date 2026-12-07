@@ -5,6 +5,7 @@
 // is room news. When it ends, each species' leader gets a trophy and everyone who landed a counted catch a badge.
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { EVENT, titleOf } from '../src/activities/events/eventdata.js';
+import { generatedName } from '../src/net/autoname.js';
 
 /** A landed line the derby counts, with kg rounded the way the backpack keeps it (so ties are real ties). */
 export const counted = (l) => (FISH[l?.id] && recordable(FISH[l.id]) && Number.isFinite(l.kg) && l.kg > 0 ? { id: l.id, kg: Math.round(l.kg * 1000) / 1000, shiny: !!l.shiny } : null);
@@ -47,7 +48,7 @@ export async function board(env, ev, accountId) {
   const by = new Map();
   for (const r of rows.results) {
     if (!by.has(r.species)) by.set(r.species, []);
-    by.get(r.species).push({ name: r.name || 'Player', kg: r.kg, shiny: !!r.shiny, me: r.account_id === accountId });
+    by.get(r.species).push({ name: r.name || generatedName(r.account_id), kg: r.kg, shiny: !!r.shiny, me: r.account_id === accountId });
   }
   const species = [...by].map(([id, list]) => ({ id, rows: list })).sort((a, b) => b.rows[0].kg - a.rows[0].kg);
   return {
@@ -71,7 +72,7 @@ export async function awards(env, ev) {
 
 /** One Discord line on the winners: up to `max` species leaders, heaviest first. */
 export async function summary(env, ev, max = 8) {
-  const { results } = await env.DB.prepare(`SELECT species, kg, name FROM (SELECT b.species, b.kg, a.name, ROW_NUMBER() OVER (PARTITION BY b.species ORDER BY b.kg DESC, b.at ASC) AS r
+  const { results } = await env.DB.prepare(`SELECT species, account_id, kg, name FROM (SELECT b.species, b.account_id, b.kg, a.name, ROW_NUMBER() OVER (PARTITION BY b.species ORDER BY b.kg DESC, b.at ASC) AS r
     FROM derby_best b LEFT JOIN accounts a ON a.id = b.account_id WHERE b.event_id = ?) WHERE r = 1 ORDER BY kg DESC LIMIT ?`).bind(ev.id, max).all();
-  return results.map((r) => (FISH[r.species]?.name || r.species) + ': ' + (r.name || 'Player') + ' · ' + r.kg + ' kg');
+  return results.map((r) => (FISH[r.species]?.name || r.species) + ': ' + (r.name || generatedName(r.account_id)) + ' · ' + r.kg + ' kg');
 }

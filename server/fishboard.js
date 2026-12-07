@@ -2,6 +2,7 @@ import { BY_ID, lengthOf, rarityOf, recordable } from '../src/activities/fishing
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { HttpError, json } from './http.js';
 import { requireSession } from './session.js';
+import { generatedName } from '../src/net/autoname.js';
 
 /** A spot's records, in the order the signboard shows them. */
 export const RECORDS = ['big', 'small', 'rare'];
@@ -34,7 +35,7 @@ export async function fishRecords(request, env) {
   const out = { zone };
   for (const kind of RECORDS) {
     const r = results.find((x) => x.kind === kind), it = r && BY_ID[r.item];
-    out[kind] = it ? { name: r.name || 'Player', id: r.item, kg: r.kg, cm: lengthOf(it, r.kg), shiny: !!r.shiny, at: r.at, me: r.account_id === accountId } : null;
+    out[kind] = it ? { name: r.name || generatedName(r.account_id), id: r.item, kg: r.kg, cm: lengthOf(it, r.kg), shiny: !!r.shiny, at: r.at, me: r.account_id === accountId } : null;
   }
   return json(out, 200, { 'Cache-Control': 'no-store' });
 }
