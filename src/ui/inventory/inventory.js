@@ -667,7 +667,16 @@ export class Inventory {
   keyBody(g) {
     const e = g.list[0], u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
     return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', u?.building || '') + row('Unit', u?.name || '')
-      + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>';
+      + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>' + this.recallActs(e, over);
+  }
+
+  /** The live home key's Go home (residences/recall.js), greyed with why when it can't go now. */
+  recallActs(e, over) {
+    const r = !over && this.ctx.recall?.();
+    if (!r) return '';
+    const why = r.why();
+    if (why === 'No live key') return '';
+    return '<div class="inv-acts"><button type="button" class="main" data-act="recall"' + (why ? ' disabled' : '') + '>Go home</button>' + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
   }
 
   /** An event award (a trophy or badge, bound): its event, species, weight and date, as labels only. */
@@ -713,6 +722,7 @@ export class Inventory {
     if (what === 'hold') return ctx.hold?.(g.list[0]);
     if (what === 'open') return ctx.openBox?.(g.list[0].id);
     if (what === 'use') return g.tool.use();
+    if (what === 'recall') return ctx.recall?.()?.go();
     if (what === 'stow' || what === 'stowall' || what === 'unstow' || what === 'unstowall') {
       const us = (what.endsWith('all') ? g.list : g.list.slice(-1)).map((x) => x.u), r = what.startsWith('un') ? unstow(us) : stow(us);
       if (!r.ok) ctx.toast?.(r.err === 'room' ? 'Closet full' : r.err === 'full' ? 'Backpack full' : 'Closet locked', 1800);

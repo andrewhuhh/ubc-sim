@@ -30,6 +30,7 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Fun mode on/off | Z |
 | Web sling (fun mode) | Hold X or right mouse |
 | Call bike | B |
+| Go home with your residence key (stand still) | Home or 0 |
 | Ride along / switch seat | U |
 | Flashlight (on foot) / horn (driving) / close popups | H |
 | Next view / swap shoulder | F / unbound |

@@ -155,7 +155,22 @@ function skirting(P) {
 }
 
 /** Appends geometry g (translated into place) to a bucket with colour hex and planar UVs in metres over `tile`. */
-function add(bucket, g, hex, tile, grainAlongLong, light = null) {
+/** Vertices add() takes between yields when the room is built a slice at a time (fineRoomSteps). */
+const STEP_VERTS = 128;
+
+/** Runs a build generator to its end and returns its value. */
+const drain = (it) => {
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+};
+
+function add(...args) {
+  drain(adding(...args));
+}
+
+function* adding(bucket, g, hex, tile, grainAlongLong, light = null) {
   const pos = g.attributes.position, nor = g.attributes.normal, base = bucket.pos.length / 3;
   _c.set(hex || '#ffffff');
   g.computeBoundingBox();
@@ -172,6 +187,7 @@ function add(bucket, g, hex, tile, grainAlongLong, light = null) {
     else [a, b, la, lb] = [x, y, size.x, size.y];
     if (grainAlongLong && lb > la) [a, b] = [b, a];
     bucket.uv.push(a / tile, b / tile);
+    if (i % STEP_VERTS === STEP_VERTS - 1) yield;
   }
   const idx = g.index ? g.index.array : Array.from({ length: pos.count }, (_, i) => i);
   for (let i = 0; i < idx.length; i++) bucket.idx.push(base + idx[i]);
@@ -428,7 +444,14 @@ export function roomProp(boxes) {
  * (the sky's sun intensity: the window's daylight follows it; the closet doors swing), doors(open), dispose() }. Only geometry is made here: the materials
  * are roomMaterials()'s and the light is baked, so entering compiles nothing.
  */
-export function fineRoom(P, paint) {
+/** The room's look built in one go: fineRoomSteps run to its end. */
+export const fineRoom = (P, paint) => drain(fineRoomSteps(P, paint));
+
+/**
+ * The room's look as a generator that yields between small slices of work (a box, a few hundred vertices, one mesh), so
+ * a caller can build it over many frames within a per-frame budget (units.js prepare); it returns what fineRoom does.
+ */
+export function* fineRoomSteps(P, paint) {
   const [W, D, H] = P.size, group = new THREE.Group(), all = [...roomBoxes(P, paint), ...skirting(P)], buckets = {}, glass = [], mats = roomMaterials();
   paintWalls(null);
   group.name = 'room-fine';
@@ -443,7 +466,7 @@ export function fineRoom(P, paint) {
     if (bed && y < 1 && Math.abs(s - bed.s) <= bed.w / 2 + 0.05 && Math.abs(t - bed.t) <= bed.d / 2 + 0.05) return 'bed';
     return null;
   };
-  const draw = (b, into, front) => {
+  const draw = function* (b, into, front) {
     const [s, t, y, w, h, d, col, , part] = b;
     if (!col) return;
     let kind = finishOf(b);
@@ -453,49 +476,53 @@ export function fineRoom(P, paint) {
     if (part === 'ceiling') kind = 'ceiling';
     const g = shell ? new THREE.BoxGeometry(w, h, d, cells(w), cells(h), cells(d)) : rounded(w, h, d, part === 'pillow' || part === 'mattress' || part === 'duvet' ? Math.min(0.08, h / 2) : BEVEL[kind] ?? 0.01);
     g.translate(s - W / 2, y + h / 2, -t);
-    add(bucketOf(kind, into), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => (front && nx * front[0] + nz * front[1] < 0 ? bake.at(x, yy, z, -nx, ny, -nz, shell) : bake.at(x, yy, z, nx, ny, nz, shell)));
+    yield;
+    yield* adding(bucketOf(kind, into), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => (front && nx * front[0] + nz * front[1] < 0 ? bake.at(x, yy, z, -nx, ny, -nz, shell) : bake.at(x, yy, z, nx, ny, nz, shell)));
   };
   const hinged = [], parts = {};
   for (const b of all) {
     const key = objectOf(b), into = key ? (parts[key] ??= {}) : buckets, more = b[8] && detail(P, b);
-    if (!more?.replace) draw(b, into);
-    for (const x of more?.add ?? []) draw(x, into);
+    if (!more?.replace) yield* draw(b, into);
+    for (const x of more?.add ?? []) yield* draw(x, into);
     for (const leaf of more?.leaves ?? []) {
       const swings = b === closet?.face, own = swings ? {} : into;
-      for (const x of leaf.boxes) draw(x, own, swings ? leaf.front : null);
+      for (const x of leaf.boxes) yield* draw(x, own, swings ? leaf.front : null);
       if (swings) hinged.push({ ...leaf, buckets: own });
     }
   }
-  const meshes = [], put = (into, parent) => {
+  const meshes = [], put = function* (into, parent) {
     for (const bucket of Object.values(into)) {
+      yield;
       const mesh = new THREE.Mesh(geometryOf(bucket), mats.kinds[bucket.kind]);
       mesh.castShadow = mesh.receiveShadow = true;
       meshes.push(mesh);
       parent.add(mesh);
     }
   };
-  put(buckets, group);
+  yield* put(buckets, group);
   const objects = {};
   for (const key of ['leave', 'closet', 'bed', 'paint', 'decor']) {
     if (!parts[key] && !(key === 'closet' && hinged.length)) continue;
     objects[key] = new THREE.Group();
     objects[key].name = 'room-' + key;
-    put(parts[key] ?? {}, objects[key]);
+    yield* put(parts[key] ?? {}, objects[key]);
     group.add(objects[key]);
   }
-  const doors = hinged.map(({ hinge: [hs, ht], swing, buckets: into }) => {
+  const doors = [];
+  for (const { hinge: [hs, ht], swing, buckets: into } of hinged) {
     const pivot = new THREE.Group(), inner = new THREE.Group();
     pivot.position.set(hs - W / 2, 0, -ht);
     inner.position.set(W / 2 - hs, 0, ht);
     pivot.add(inner);
-    put(into, inner);
+    yield* put(into, inner);
     objects.closet.add(pivot);
-    return { pivot, swing };
-  });
+    doors.push({ pivot, swing });
+  }
   let open = false, k = 0, last = 0;
   if (glass.length) {
     const bucket = { pos: [], nor: [], uv: [], col: [], bake: [], idx: [] };
-    for (const [s, t, y, w, h, d] of glass) add(bucket, new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), '#ffffff', 1);
+    yield;
+    for (const [s, t, y, w, h, d] of glass) yield* adding(bucket, new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), '#ffffff', 1);
     const mesh = new THREE.Mesh(geometryOf(bucket), mats.pane);
     meshes.push(mesh);
     group.add(mesh);
