@@ -19,6 +19,8 @@ const MERGE_STEP = 1 << 17;
 const CHUNK = 2304 * 9;
 // Cells or loop steps rectRegion works through between yields.
 const REGION_STEP = 1 << 14;
+// Floats of a slab extrusion given normals and turned per step: 512 triangles.
+const SLAB_STEP = 512 * 9;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const TINTS = new Map();
@@ -201,7 +203,7 @@ function* extrudedSlab(outer, holes, depth) {
     at += ring.length;
   }
   yield;
-  const P = new Float32Array(index.length * 3);
+  const P = new Float32Array(index.length * 3), N = new Float32Array(index.length * 3);
   for (let n = 0; n < index.length; n++) {
     const v = index[n], p = R[v % G];
     P[n * 3] = p.x;
@@ -209,11 +211,19 @@ function* extrudedSlab(outer, holes, depth) {
     P[n * 3 + 2] = v < G ? 0 : depth;
     if (n % 4096 === 4095) yield;
   }
+  // Normals and the turn a few hundred triangles at a time, on views of the arrays (each triangle's own, so the same).
+  for (let a = 0; a < P.length; a += SLAB_STEP) {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', new THREE.BufferAttribute(P.subarray(a, a + SLAB_STEP), 3));
+    part.setAttribute('normal', new THREE.BufferAttribute(N.subarray(a, a + SLAB_STEP), 3));
+    part.computeVertexNormals();
+    part.rotateX(Math.PI / 2);
+    yield;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  geo.computeVertexNormals();
-  yield;
-  return geo.rotateX(Math.PI / 2);
+  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  return geo;
 }
 
 /**
