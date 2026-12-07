@@ -28,8 +28,11 @@ const RATE = DAY / (DAY_MS / 1000);
 const EDGE = 25;
 const WALK = 2 * H;
 const RETARGETS = 3;
-/** Routes built a frame (ms, within core/framebudget.js), also after a jump: the walkers left waiting get theirs next frames. */
-const ROUTE_MS = 1;
+/**
+ * Crowd placement and route building a frame (ms, within core/framebudget.js). After a jump every walker is placed
+ * again, over as many frames as that takes, and walkers left waiting for a route get theirs in the next frames.
+ */
+const CROWD_MS = 1;
 const SLICES = 20;
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
 
@@ -169,7 +172,7 @@ export function addCrowd(data, group, paint, ground) {
   let hud = null;
   const queue = [];
   const active = [];
-  let slice = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
+  let slice = 0, placing = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
@@ -498,16 +501,24 @@ export function addCrowd(data, group, paint, ground) {
       wet = isWet;
       day = nowDay;
       retargets = RETARGETS;
-      const per = full ? roster.length : Math.ceil(roster.length / SLICES);
-      for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], full);
-      slice = (slice + per) % roster.length;
-      const end = until(ROUTE_MS);
+      if (full) placing = roster.length;
+      const end = until(CROWD_MS);
+      if (placing) {
+        do {
+          coarse(roster[slice], true);
+          slice = (slice + 1) % roster.length;
+        } while (--placing && performance.now() < end);
+      } else {
+        const per = Math.ceil(roster.length / SLICES);
+        for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], false);
+        slice = (slice + per) % roster.length;
+      }
       while (queue.length && performance.now() < end) {
         const [c, leg] = queue.shift();
         leg.queued = false;
         if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
         leg.route = buildRoute(nav, c, leg, signals, realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate);
-        coarse(c, full);
+        coarse(c, placing > 0);
       }
       const step = clamp(dt, 0.001, 0.1);
       time += step;
