@@ -57,6 +57,7 @@ import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
 import { Inventory } from './ui/inventory/inventory.js';
 import { Hud } from './ui/hud.js';
+import { Cinematic } from './ui/cinematic.js';
 import { Cash } from './ui/cash.js';
 import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
@@ -583,7 +584,7 @@ const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, ava
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
 const roster = roomList(net);
 const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
@@ -622,7 +623,7 @@ function dressShore() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing || !!cinematic.el, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
 const meets = new Meets({ raceHud, raceMode, scene, data, player: P, physics, bike, cam, views: VIEWS, sound, toast, tips, net, mapTiles, state: () => state });
 const lines = new ParkourLines({ raceHud, raceMode, scene, physics, player: P, cam, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, state: () => state });
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, gear: !!clubGear.active, rod: engaged.fishing(), study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, poster: !!posters.placing, decor: decor.editing, home: units.keyed }));
@@ -1481,6 +1482,7 @@ const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !club
 } });
 const fightNudge = new FightNudge({ playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, skin: () => fight.skin.name, host: () => $('tip-stack'), track: trackOffer });
 const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, host: () => $('tip-stack'), track: trackOffer }) : null;
+const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
@@ -2172,6 +2174,7 @@ function frame(now) {
     saveNudge.tick(dt);
     fightNudge.tick(dt);
     homeNudge?.tick(dt);
+    cinematic.update(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
     marks.update(state === 'play');
     touch?.update();

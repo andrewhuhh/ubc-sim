@@ -806,7 +806,7 @@ body.held-open:not(.intro) #prompt { visibility: hidden; }
 .map-attr { position: absolute; left: 0; bottom: 0; margin: 0; padding: var(--ui-s1) var(--ui-s2) calc(var(--ui-s3) + var(--ui-s0)) var(--ui-s4); border-top-right-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ph-ink-2); font-size: var(--ui-t-2xs); }
 .map-attr a { color: inherit; }
 
-body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#fish-bite):not(#fish-tackle):not(#fish-reel), body.ui-off #chat:not(.open) { display: none !important; }
+body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#fish-bite):not(#fish-tackle):not(#fish-reel):not(.ui-crit), body.ui-off #chat:not(.open) { display: none !important; }
 body.no-labels .label.building, body.no-labels .label.poi, body.no-labels .label.player, body.no-labels .npc-tag.name,
 body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lbl-places .label.site, body.no-labels .label.site, body.no-lbl-people .label.player, body.no-lbl-people .npc-tag.name { display: none !important; }
 #fish-bite, #fish-tackle, #fish-reel { left: 0; top: 0; width: 0; height: 0; --fr-edge: var(--ui-scrim-3); }
