@@ -37,7 +37,7 @@ async function enter(g, room, x = 0) {
   ws.accept();
   ws.addEventListener('message', (e) => { if (typeof e.data === 'string') p.text.push(JSON.parse(e.data)); });
   await until(() => p.text.find((m) => m[0] === 'w'));
-  ws.send(JSON.stringify([0, ['h', 'id-' + g.account.slice(0, 8), '', { top: 'tee' }, [0, x, 1, 0, 0, 0, 0, 0], 0, null]]));
+  ws.send(JSON.stringify([0, ['h', 'id-' + g.account.slice(0, 8), '', { top: 'tee' }, [0, x, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
   return p;
 }
 

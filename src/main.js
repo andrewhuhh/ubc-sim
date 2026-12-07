@@ -691,6 +691,7 @@ function start(onboarded = false) {
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
+  net.setPlaying(true);
   touch?.fullscreen();
   held.close();
   if (phone.screen === 'onboard') phone.lockscreen();
