@@ -19,6 +19,8 @@ import { uploadUsed, claimUpload, bytesOf } from '../render/instanceupload.js';
 const CELL = 32;
 /** Forest floor made per refill (ms); cells left over are made by the next frames' refills. */
 const FOREST_MS = 1;
+/** Instances each plant pool holds from boot (High peaks near 750 on the unlock-check route), so pools rarely grow in play. */
+const POOL = 1024;
 const FERNS = 0.12 * QUALITY.decor;
 const SALAL = 0.02 * QUALITY.decor;
 const SHRUB_COLORS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40', '#6a8a3e'].map((c) => new THREE.Color(c));
@@ -337,7 +339,7 @@ export function addVegetation(data, group) {
     s.mesh = m;
     s.cap = cap;
   };
-  for (const pair of slots) for (const s of pair) make(s, 256);
+  for (const pair of slots) for (const s of pair) make(s, POOL);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const picks = [];
   let cx = Infinity, cz = Infinity, rev = -1;
