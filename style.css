@@ -1538,6 +1538,29 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .db-rows i { flex: none; min-width: var(--ui-s5); color: var(--ph-ink-2); font-style: normal; font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
 .db-rows .me span, .db-rows .me b { font-weight: var(--ui-w-bold); }
 .db-rows .me { box-shadow: inset 3px 0 0 var(--ui-gold); margin-inline: calc(-1 * var(--ui-inset)); padding-inline: var(--ui-inset); }
+.nl { display: flex; flex-direction: column; gap: var(--ui-s2); padding-top: var(--ui-s2); }
+.nl-tabs { display: flex; }
+.nl-tabs button { flex: 1; }
+.nl-pane { display: flex; flex-direction: column; }
+.nl-head { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s0); padding: var(--ui-s3) var(--ui-inset); border-block: 3px double var(--ph-ink); text-align: center; color: var(--ph-ink); }
+.nl-head small { color: var(--ph-ink-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
+.nl-head b { font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-print); }
+.nl-head span { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
+.nl-rows b, .nl-loss b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.nl-rows .ui-row { gap: var(--ui-s2); }
+.nl-rows span { display: flex; align-items: center; gap: var(--ui-s2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-rows i { flex: none; min-width: var(--ui-s5); color: var(--ph-ink-2); font-style: normal; font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
+.nl-rows small { display: inline-flex; align-items: center; gap: var(--ui-s0); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.nl-rows small::before { content: ''; flex: none; width: var(--ui-s2); height: var(--ui-s2); border-radius: 50%; background: var(--tier); }
+.nl-race span { flex-direction: column; align-items: flex-start; gap: 0; }
+.nl-race small::before { display: none; }
+.nl-new { flex: none; padding: 0 var(--ui-s1); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-tight) var(--ui-font-display); font-style: normal; text-transform: uppercase; }
+.nl-more span { color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.nl-past { padding: 0; list-style: none; }
+.nl-past button { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.nl-past small { color: var(--ph-ink-2); }
+.nl-back { align-self: flex-start; margin-bottom: var(--ui-s2); }
+.nl-empty { margin: var(--ui-s5) 0; color: var(--ph-ink-2); text-align: center; }
 .db-empty { margin: var(--ui-s4) 0; font-size: var(--ui-t-md); color: var(--ph-ink-2); text-align: center; }
 #inventory { --inv-canvas: #3d4654; --inv-stitch: #c9b98a; --inv-paper: #f7f0de; --inv-kraft: #eadfc1; --inv-card: #fffaf0; --inv-ink: #33291b; --inv-soft: #5e5140; --inv-blue: var(--ui-ink); position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); color: var(--inv-ink); }
 .inv-veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 16, 26, 0.55), rgba(12, 16, 26, 0.35) 55%, rgba(12, 16, 26, 0.05) 80%, rgba(12, 16, 26, 0)); backdrop-filter: blur(6px) saturate(0.85); -webkit-mask-image: linear-gradient(90deg, #000 52%, rgba(0, 0, 0, 0.3) 70%, transparent 82%); mask-image: linear-gradient(90deg, #000 52%, rgba(0, 0, 0, 0.3) 70%, transparent 82%); animation: nb-dim var(--ui-dur-4) var(--ui-ease-out) both; }

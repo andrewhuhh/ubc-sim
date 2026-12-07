@@ -25,6 +25,7 @@ import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed }
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
 import { adminDigest } from './digest.js';
+import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -154,6 +155,12 @@ const ROUTES = {
   'GET /api/admin/funnel': adminFunnel,
   'POST /api/funnel/who': postWho,
   'GET /api/admin/digest': adminDigest,
+  'GET /api/newsletter': getNewsletter,
+  'GET /api/newsletter/live': getLive,
+  'GET /api/newsletter/me': newsletterMe,
+  'POST /api/newsletter/me': newsletterMe,
+  'GET /api/admin/newsletter': adminNewsletter,
+  'POST /api/admin/newsletter': adminPublish,
 };
 
 /**
