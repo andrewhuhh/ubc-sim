@@ -6,7 +6,7 @@ import { PaintMarks } from '../render/bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
-import { until } from '../core/framebudget.js';
+import { until, takeTurn } from '../core/framebudget.js';
 import { REACH } from '../core/interact.js';
 import { gameNow } from '../net/clock.js';
 import { DAY_MS } from '../core/gametime.js';
@@ -175,6 +175,7 @@ export function addCrowd(data, group, paint, ground) {
   let slice = 0, placing = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
+  let moved = false;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), lift = new THREE.Vector3(), qt = new THREE.Quaternion(), aimDir = new THREE.Vector3();
   const rail = { x: 0, z: 0, dx: 0, dz: 1, s: 0, moving: false };
@@ -490,14 +491,17 @@ export function addCrowd(data, group, paint, ground) {
       }
       if (now >= DAY) { now -= DAY; nowDay = (nowDay + 1) % 7; }
       const isWet = weather === 'rain' || weather === 'snow';
-      let full = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
-      if (full) fight.calmAll();
+      const jumped = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
+      if (jumped) fight.calmAll();
       lastFocus.copy(focus);
+      let full = moved || jumped;
       if (Math.abs(now - before) > 30 * 60 && Math.abs(now - before) < DAY - 30 * 60) {
         for (const c of [...active]) deactivate(c);
         full = true;
       }
       if (wet == null) full = true;
+      moved = full && !takeTurn();
+      if (moved) full = false;
       wet = isWet;
       day = nowDay;
       retargets = RETARGETS;

@@ -4,12 +4,13 @@
  * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
  */
 const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024;
-let end = Infinity, spent = 0;
+let end = Infinity, spent = 0, turned = false;
 
 /** Starts a frame's allowance. */
 export function startFrame() {
   end = performance.now() + FRAME_MS;
   spent = 0;
+  turned = false;
 }
 
 /**
@@ -38,5 +39,16 @@ export function spendUpload(bytes) {
 export function claimUpload(bytes) {
   if (spent && spent + bytes > FRAME_BYTES) return false;
   spent += bytes;
+  return true;
+}
+
+/**
+ * Whether a step that can't be split but can wait a frame (the crowd starting over after a teleport, a new near-cell
+ * window) may run this frame: one such step a frame, so those a teleport sets off land on successive frames, not one.
+ */
+export function takeTurn() {
+  if (end === Infinity) return true;
+  if (turned) return false;
+  turned = true;
   return true;
 }

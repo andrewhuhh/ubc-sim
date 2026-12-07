@@ -6,7 +6,7 @@ import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
 import { addHedge } from './vegetation.js';
 import { uploadOnce } from '../render/canvasart.js';
-import { claimUpload, until } from '../core/framebudget.js';
+import { claimUpload, takeTurn, until } from '../core/framebudget.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
@@ -296,7 +296,7 @@ export function addYards({ lots, group }) {
     colliders.remove('yard:' + k);
   };
 
-  let shown = null;
+  let shown = null, going = null;
   const R = QUALITY.yardCells;
   return {
     drives,
@@ -305,6 +305,8 @@ export function addYards({ lots, group }) {
       if (!focus) return;
       const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL), want = ix + ',' + iz;
       if (want === shown) return;
+      if (want !== going && shown !== null && !takeTurn()) return;
+      going = want;
       const keep = new Set();
       for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (runs.has(ix + i + ',' + (iz + j))) keep.add(ix + i + ',' + (iz + j));
       const end = shown === null ? Infinity : until(BUILD_MS);

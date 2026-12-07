@@ -7,6 +7,7 @@ import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 import { PUSH } from './vegetation.js';
 import { NearCover } from './nearcover.js';
+import { takeTurn } from '../core/framebudget.js';
 import { TILE as MAP_TILE, tilesTouched } from './tiledata.js';
 
 const TILE = 96;
@@ -198,7 +199,7 @@ export function addGrass(data, group, renderer) {
         b.mesh.geometry.boundingSphere.center.set(focus.x + rx, heightAt(focus.x + rx, focus.z + rz), focus.z + rz);
       }
       const g = uniforms.uGrassGround.value;
-      if (Math.abs(focus.x - g.x - HSTEP * (HN - 1) / 2) < 6 && Math.abs(focus.z - g.y - HSTEP * (HN - 1) / 2) < 6) return;
+      if (Math.abs(focus.x - g.x - HSTEP * (HN - 1) / 2) < 6 && Math.abs(focus.z - g.y - HSTEP * (HN - 1) / 2) < 6 || !takeTurn()) return;
       g.set(Math.round(focus.x / HSTEP - (HN - 1) / 2) * HSTEP, Math.round(focus.z / HSTEP - (HN - 1) / 2) * HSTEP);
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = heightAt(g.x + i * HSTEP, g.y + j * HSTEP);
       ground.needsUpdate = true;

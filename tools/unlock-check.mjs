@@ -6,37 +6,53 @@
 // at driving speed (two teleports, a stop at the Ladner Clock Tower) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update takes more
-// than LIMIT_MS of main-thread CPU (process.threadCpuUsage, less the garbage collection inside it); or on a frame that
-// uploads more than UPLOAD_MAX bytes of buffers and textures.
+// than LIMIT_MS of wall time less the garbage collection inside it; or on a frame that uploads more than UPLOAD_MAX
+// bytes of buffers and textures.
+// Each slow frame is listed with what else happened inside it: garbage collection, the main thread losing the CPU to
+// another thread or process (nonvoluntary context switches), the thread waiting (voluntary ones) and major page faults.
+// When only frame times fail the tier runs once more and both passes are printed; it passes only when the second pass
+// does and no point on the route was slow in both, since a slow frame that repeats at the same point is world work.
 // node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2;
-// Known follow-up: on High the frame a teleport lands on (every resident ground and paint tile changes visibility, the
-// crowd and near cover start over) can take just over LIMIT_MS; it is listed, not failed, on these tiers.
-const JUMP_KNOWN = ['high'];
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
   const only = args.includes('--tier') ? [args[args.indexOf('--tier') + 1]] : TIERS;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-'));
   let failed = 0;
-  const run = (tier) => {
+  const run = (tier, pass) => {
+    const out = path.join(dir, tier + '-' + pass + '.json');
+    let code = 0;
     try {
-      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: tier } });
-      return 0;
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: tier, UNLOCK_OUT: out } });
     } catch (e) {
-      return e.status || 1;
+      code = e.status || 1;
     }
+    return { code, ...(fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { slow: [] }) };
   };
   for (const tier of only) {
-    let code = run(tier);
+    const first = run(tier, 1);
+    let code = first.code;
     if (code === TIMING) {
-      console.log('unlock ' + tier + ': only frame times failed, which a busy machine can cause; running it again');
-      code = run(tier);
+      console.log('unlock ' + tier + ': first pass failed on frame times only; running it again');
+      const second = run(tier, 2), again = [];
+      for (const f of first.slow) {
+        const ms = Math.max(0, ...(second[f.what] || []).slice(Math.max(0, f.i - 2), f.i + 3));
+        console.log('  first pass frame ' + f.i + ' ' + f.what + ' ' + f.ms.toFixed(1) + ' ms (' + f.cause + '); second pass at that point ' + ms.toFixed(1) + ' ms');
+        if (ms > LIMIT_MS) again.push(f);
+      }
+      code = second.code || (again.length ? 1 : 0);
+      console.log('unlock ' + tier + ': first pass failed, second pass ' + (second.code ? 'failed' : 'passed') + (again.length ? ', ' + again.length + ' point(s) slow in both: fails' : code ? '' : ', no point slow in both'));
     }
     if (code) failed++;
   }
+  fs.rmSync(dir, { recursive: true, force: true });
   process.exit(failed ? 1 : 0);
 }
 
@@ -134,7 +150,7 @@ for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
 
-// --report: time inside the streaming entry points that can be reached from here.
+// Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
 const timed = (obj, key, name) => {
   const f = obj[key];
@@ -172,11 +188,11 @@ if (REPORT) {
   THREE.BufferAttribute.prototype.onUploadCallback = function () {
     if (unlocked.on) touched.add('new ' + (this.made || '?'));
   };
-  timed((await S('world/tiles.js')).TileLayer.prototype, 'update', 'ground tiles');
-  timed((await S('world/nearcover.js')).NearCover.prototype, 'update', 'near cover');
-  timed(world.buildings, 'update', 'near buildings');
-  for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors.' + k);
 }
+timed((await S('world/tiles.js')).TileLayer.prototype, 'update', 'ground tiles');
+timed((await S('world/nearcover.js')).NearCover.prototype, 'update', 'near cover');
+timed(world.buildings, 'update', 'near buildings');
+for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors.' + k);
 
 // Points to drive through; null teleports to the next point; 'stop' stands still for STOP_S.
 const ROUTE = [[0, 0], [700, -300], [300, -1200], null, [-900, -1500], [-668.8, -778.4], 'stop', [-200, 400], null, [1100, 1400], [600, 900]];
@@ -196,15 +212,31 @@ const sent = () => {
   for (const v of bytes.values()) s += v;
   return s;
 };
+// What the main thread went through apart from running: [voluntary context switches (it waited), nonvoluntary ones
+// (another thread or process took the CPU), major page faults]. Linux only; elsewhere a slow frame lists GC alone.
+const status = (() => {
+  try {
+    return fs.openSync('/proc/thread-self/status', 'r');
+  } catch {
+    return null;
+  }
+})();
+const statusBuf = Buffer.alloc(4096);
+const sched = () => {
+  if (status === null) return [0, 0, 0];
+  const text = statusBuf.toString('latin1', 0, fs.readSync(status, statusBuf, 0, statusBuf.length, 0));
+  return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], process.resourceUsage().majorPageFault];
+};
+const since = (a, b) => b.map((v, k) => v - a[k]);
 const compiledBy = new Map();
 const frame = () => {
   for (const k in lap) lap[k] = 0;
   touched.clear();
-  const w0 = performance.now();
+  const s0 = sched(), w0 = performance.now();
   world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
-  const w1 = performance.now();
+  const w1 = performance.now(), s1 = sched(), i0 = performance.now();
   interiors.update(1 / 60, focus, 0);
-  const w2 = performance.now(), b0 = sent(), p0 = renderer.info.programs.length;
+  const w2 = performance.now(), s2 = sched(), b0 = sent(), p0 = renderer.info.programs.length;
   renderer.render(scene, camera);
   if (unlocked.on && renderer.info.programs.length > p0) {
     const fresh = new Set(renderer.info.programs.slice(p0));
@@ -215,7 +247,7 @@ const frame = () => {
       }
     });
   }
-  return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], interiors: w2 - w1, interiorsAt: [w1, w2], up: sent() - b0, laps: REPORT ? { ...lap } : null, who: REPORT ? [...touched] : null };
+  return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s1, s2), up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
 };
 
 place(...ROUTE[0]);
@@ -260,14 +292,25 @@ const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b)
 const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
 const compiled = renderer.info.programs.filter((p) => !warmed.has(p)).map((p) => 'a program for ' + (compiledBy.get(p) || p.name || 'an object no longer in the scene'));
 const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
-const hard = fails.length, known = [];
-for (const f of frames) {
-  f.world = Math.max(0, f.world - gcIn(f.worldAt));
-  f.interiors = Math.max(0, f.interiors - gcIn(f.interiorsAt));
-  if (f.world > LIMIT_MS && f.jump && JUMP_KNOWN.includes(TIER)) known.push('frame ' + f.n + ' at ' + spot(f) + ': world.update took ' + f.world.toFixed(1) + ' ms on landing from a teleport');
-  else if (f.world > LIMIT_MS) fails.push('frame ' + f.n + ' at ' + spot(f) + ': world.update took ' + f.world.toFixed(1) + ' ms');
-  if (f.interiors > LIMIT_MS) fails.push('frame ' + f.n + ' at ' + spot(f) + ': interiors.update took ' + f.interiors.toFixed(1) + ' ms');
-}
+const hard = fails.length, slow = [];
+// Why a slow world or interiors update was slow: what else happened inside it, and where the timed entry points spent it.
+const cause = (f, what, gcMs) => {
+  const [waited, lost, faults] = f[what + 'Sched'];
+  const parts = [lost && 'lost the CPU ' + lost + 'x to another thread or process', waited && 'waited ' + waited + 'x', faults && faults + ' major page faults', gcMs >= 0.1 && 'GC ' + gcMs.toFixed(1) + ' ms (not counted)'].filter(Boolean);
+  const laps = Object.entries(f.laps).filter(([k, v]) => v >= 0.5 && k.startsWith('interiors') === (what === 'interiors')).map(([k, v]) => k + ' ' + v.toFixed(1) + ' ms');
+  return (parts.length ? parts.join(', ') : 'no GC, CPU loss, wait or page fault inside it') + (laps.length ? '; in ' + laps.join(', ') : '');
+};
+frames.forEach((f, i) => {
+  for (const what of ['world', 'interiors']) {
+    const gcMs = gcIn(f[what + 'At']);
+    f[what] = Math.max(0, f[what] - gcMs);
+    if (f[what] <= LIMIT_MS) continue;
+    const why = cause(f, what, gcMs);
+    slow.push({ i, what, ms: f[what], cause: why });
+    fails.push('frame ' + f.n + ' at ' + spot(f) + (f.jump ? ', landing from a teleport' : '') + ': ' + what + '.update took ' + f[what].toFixed(1) + ' ms (' + why + ')');
+  }
+});
+if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
@@ -276,7 +319,7 @@ if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
   for (const f of frames) f.who = f.who.filter((w) => seen.get(w) < frames.length / 5);
-  if (process.env.UNLOCK_DUMP) (await import('node:fs')).writeFileSync(process.env.UNLOCK_DUMP, JSON.stringify(frames));
+  if (process.env.UNLOCK_DUMP) fs.writeFileSync(process.env.UNLOCK_DUMP, JSON.stringify(frames));
   for (const k of ['world', 'interiors', 'up']) {
     console.log('worst ' + k + ':');
     for (const f of [...frames].sort((a, b) => b[k] - a[k]).slice(0, 8)) console.log('  frame ' + f.n + ' ' + spot(f) + ': world ' + f.world.toFixed(2) + ' ms, interiors ' + f.interiors.toFixed(2) + ' ms, ' + (f.up / 1024).toFixed(0) + ' KB  ' + Object.entries(f.laps).filter(([, v]) => v > 0.2).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ') + (k === 'up' ? '  updated by ' + f.who.join(', ') : ''));
@@ -290,10 +333,8 @@ if (REPORT) {
 if (fails.length) {
   console.log('unlock ' + summary);
   for (const f of fails.slice(0, 30)) console.log('  ' + f);
-  for (const k of known) console.log('  known: ' + k);
   if (fails.length > 30) console.log('  ... and ' + (fails.length - 30) + ' more');
   process.exit(timingOnly ? TIMING : 1);
 }
 console.log('unlock ok: ' + summary);
-for (const k of known) console.log('  known: ' + k);
 process.exit(0);

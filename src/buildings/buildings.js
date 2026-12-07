@@ -19,7 +19,7 @@ import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 import { uploadOnce } from '../render/canvasart.js';
-import { until } from '../core/framebudget.js';
+import { until, takeTurn } from '../core/framebudget.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
@@ -1286,8 +1286,11 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       if (!focus) return;
       const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL);
       const want = ix + ',' + iz;
-      if (want !== (target ? target.want : shown?.want)) target = want === shown?.want ? null : windowAt(ix, iz);
       const boot = shown === null;
+      if (want !== (target ? target.want : shown?.want)) {
+        if (want === shown?.want) target = null;
+        else if (boot || takeTurn()) target = windowAt(ix, iz);
+      }
       const B = { end: boot ? Infinity : until(BUDGET_MS), bytes: boot ? Infinity : UPLOAD_BYTES };
       if (target) advance(B);
       tidy(B);
