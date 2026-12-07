@@ -1,7 +1,8 @@
 // Bakes the thumbnail sheets the game paints from instead of drawing thumbnails live (render/thumbsheets.js), one set
 // per user (tools/thumbsets.mjs SETS): Parcels (one WebP per box theme, every piece in every variant), the
 // inventory's clothing (per theme and wear band) and its other items (per category), both again at 288 px for the
-// detail page (clothesBig, itemsBig), and a new player's first Look closet page (lookFirst). Each cell is drawn in headless
+// detail page (clothesBig, itemsBig), a new player's first Look closet page (lookFirst), and the Decor app's furniture
+// (decor, decorBig at 288 px). Each cell is drawn in headless
 // Chromium by the game's own thumbnailer (render/dressroom.js Thumbs) from the same model and view as the live
 // thumbnail, so baked and live match. The sheets are committed under data/thumbs/: Workers Builds has no browser to
 // draw them. A sheet is stale once the catalog or the drawing code moves on (tools/thumbsets.mjs). pin-release hashes them under h/
@@ -34,6 +35,7 @@ import { BAND_WEAR } from '/src/ui/inventory/tiledata.js';
 import { bagItemModel, ITEM_VIEW } from '/src/ui/inventory/itemmodel.js';
 import { LootModels } from '/src/activities/fishing/fishmodels.js';
 import { BY_ID } from '/src/activities/fishing/fishloot.js';
+import { decorShot } from '/src/activities/residences/decorshot.js';
 let fish = null;
 const piece = (key) => { const [id, v] = key.split(':'); return [PIECE[id], v === '' ? undefined : +v]; };
 const SHOT = {
@@ -45,6 +47,8 @@ const SHOT = {
     return { object: bagItemModel({ k, id: id.replace('*', ''), shiny: id.endsWith('*') }, fish), view: ITEM_VIEW };
   },
 };
+SHOT.decor = (key) => decorShot(key);
+SHOT.decorBig = SHOT.decor;
 SHOT.clothesBig = SHOT.clothes;
 SHOT.itemsBig = SHOT.items;
 SHOT.lookFirst = (key) => SHOT.clothes(key, 'first.0');

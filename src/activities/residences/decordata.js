@@ -88,3 +88,9 @@ export const GRID = 0.25;
 export const DECOR_AREA = 2.3, DECOR_MIN = 6, DECOR_MAX = 24;
 /** The most pieces an account owns, placed or packed away. */
 export const DECOR_OWN = 40;
+
+/** The baked thumbnail sheets (tools/bake-thumbs.mjs, activities/residences/decorshot.js): every piece once, in catalogue order, as phone list cells and at detail size. */
+export const DECOR_THUMBS = { size: 128, cols: 16, index: 'data/thumbs/decor/index.json' };
+export const DECOR_THUMBS_BIG = { size: 288, cols: 16, index: 'data/thumbs/decor-288/index.json' };
+/** The sheets' cells, by sheet id: one sheet, `all`. */
+export const decorSheets = () => ({ all: DECOR_PIECES.map((p) => p.id) });

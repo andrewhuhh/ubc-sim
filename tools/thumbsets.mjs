@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (f) => pathToFileURL(path.join(ROOT, f)).href;
-const DATA = ['src/player/cosmeticdata.js', 'src/player/boxdata.js'];
+const DATA = ['src/player/cosmeticdata.js', 'src/player/boxdata.js', 'src/activities/residences/decordata.js'];
 const IMPORT = /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/gm;
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
 
@@ -18,6 +18,7 @@ const { PIECE, PATTERNS, SLOTS } = await import(at('src/player/cosmeticdata.js')
 const parcels = await import(at('src/ui/parcels/sheetdata.js'));
 const tiles = await import(at('src/ui/inventory/tiledata.js'));
 const { itemOf } = await import(at('src/economy/prices.js'));
+const decor = await import(at('src/activities/residences/decordata.js'));
 const GARMENT = ['src/player/garments.js', 'src/render/dressroom.js', 'src/ui/parcels/pieceshot.js'];
 const pieces = (keys) => JSON.stringify([...new Set(keys.map((k) => k.split(':')[0]))].map((id) => PIECE[id]));
 
@@ -30,6 +31,8 @@ export const SETS = {
   clothes: { spec: tiles.CLOTHES, sheets: tiles.clothesSheets, entries: GARMENT, extra: [PATTERNS, SLOTS], data: (id, keys) => pieces(keys) + tiles.BAND_WEAR[+id.split('.')[1]] },
   items: { spec: tiles.ITEMS, sheets: tiles.itemSheets, entries: ['src/ui/inventory/itemmodel.js', 'src/render/dressroom.js', 'src/activities/fishing/fishmodels.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => itemOf({ k: k.split(':')[0], id: k.split(':')[1].replace('*', '') }))) },
 };
+SETS.decor = { spec: decor.DECOR_THUMBS, sheets: decor.decorSheets, entries: ['src/activities/residences/decorshot.js', 'src/render/dressroom.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => decor.DECOR_PIECE[k])) };
+SETS.decorBig = { ...SETS.decor, spec: decor.DECOR_THUMBS_BIG };
 SETS.clothesBig = { ...SETS.clothes, spec: tiles.CLOTHES_BIG };
 SETS.itemsBig = { ...SETS.items, spec: tiles.ITEMS_BIG };
 SETS.lookFirst = { ...SETS.clothes, spec: tiles.LOOK_FIRST, sheets: () => ({ first: tiles.lookFirstKeys() }), data: (id, keys) => pieces(keys) + tiles.BAND_WEAR[0] };
