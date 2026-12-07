@@ -9,11 +9,12 @@ import { FIGHT } from '../../src/activities/ballfight/fightdata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
-import { announce, broadcast, recordEvent, casinoEvent, catchEvent, roundEvent } from '../news.js';
+import { announce, broadcast, recordEvent, casinoEvent, catchEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 import { BY_ID as FISH, TIERS } from '../../src/activities/fishing/fishloot.js';
 import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
+import { FUNGI, RARITY } from '../../src/activities/foraging/fungiloot.js';
 
 const ORIGIN = 'https://ubcsim.test';
 /** Polls fn every 10 ms until it is truthy, for at least ms; counts its own waits, so a faked Date can't stall it. */
@@ -213,6 +214,29 @@ describe('realtime regions', () => {
     expect(feed(b)).toHaveLength(2);
     expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
 
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
+  it('announces a Rare or better mushroom the Worker settled from a forage, and not a common one', async () => {
+    expect(forageEvent('x', 'shaggy', 1.2)).toBe(null);
+    expect(forageEvent('x', 'winecap', 1.2)).toBe(null);
+    expect(forageEvent('x', 'gold', 1.2)).toBe(null);
+    expect([...new Set(FUNGI.filter((f) => forageEvent('x', f.id, 1)).map((f) => TIERS[RARITY[f.tier]]))].sort()).toEqual(['Legendary', 'Rare']);
+    expect(forageEvent('x', 'thunderbird', 4.25)).toEqual({ kind: 'forage', account: 'x', id: 'thunderbird', kg: 4.25 });
+
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await greeted(room, a, b);
+    const forage = (n, id) => a.c.call('POST', '/api/econ', { body: { cid: 'woods', room, acts: [{ n, t: 'forage', id }] } });
+    expect((await forage(1, 'shaggy')).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 2600));
+    const rare = (await forage(2, 'chanterelle')).data.results[0];
+    expect(rare.ok).toBe(true);
+    const finds = (p) => feed(p).flat().filter((it) => it.k === 'forage');
+    await until(() => finds(b).length && finds(a).length, 4000);
+    expect(finds(b)).toEqual([{ k: 'forage', id: 'chanterelle', kg: rare.kg, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) }]);
+    expect(finds(a)).toEqual(finds(b));
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 

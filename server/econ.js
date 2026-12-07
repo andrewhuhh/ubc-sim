@@ -5,7 +5,7 @@ import { gearOf } from '../src/economy/gear.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
-import { announce, catchEvent, fabledEvent, whereIs } from './news.js';
+import { announce, catchEvent, fabledEvent, forageEvent, whereIs } from './news.js';
 import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { countCatches } from './stats.js';
@@ -124,6 +124,8 @@ export async function econ(request, env, now = Date.now()) {
       if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
       if (it) news.push(it);
+      const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
+      if (found) news.push(found);
       if (r.ok && a.t === 'land' && r.line) landed.push(r.line);
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });

@@ -1,18 +1,17 @@
 import * as THREE from 'three';
-import { dismissable, autoclose, expired } from '../../ui/ui.js';
+import { FindCard } from '../../ui/kit/findcard.js';
+import { fungiFind } from './fungifind.js';
 import { pointInRing } from '../../world/physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
-import { FUNGI, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
+import { FUNGI, BY_ID, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
 import { makeCluster, hashString, random } from './fungimodel.js';
 import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { gameNow } from '../../net/clock.js';
 import { now as realNow } from '../../core/realtime.js';
 import { Studio } from '../../render/studio.js';
-import { price } from '../../economy/prices.js';
-import { money } from '../../economy/wallet.js';
 import { FULL } from '../../economy/inventory.js';
 
 const SAFE_RADIUS = 250;
@@ -22,18 +21,12 @@ const DRAW_RADIUS = 220;
 const BATCH_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true });
 BATCH_MATERIAL.userData.instanced = 'color';
 
-const BY_ID = Object.fromEntries(FUNGI.map((it) => [it.id, it]));
-
 const season = () => gameNow().season;
 
 function weighted(items, weight, rand) {
   let r = rand() * items.reduce((sum, item) => sum + weight(item), 0);
   for (const item of items) if ((r -= weight(item)) <= 0) return item;
   return items[items.length - 1];
-}
-
-function fmtKg(kg) {
-  return kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg';
 }
 
 function bounds(area) {
@@ -82,12 +75,9 @@ export class Fungi {
     this.cultivated = this.loadCultivated();
     this.spawns = [];
     this.near = null;
-    this.remoteFinds = new Map();
     this.checkAt = 0;
-    this.cardUntil = 0;
-    this.buildHud();
+    this.card = new FindCard(document.getElementById('hud'), 'fungi-card');
     this.refresh(false);
-    this.attachNet(ctx.net);
   }
 
   get log() {
@@ -113,16 +103,6 @@ export class Fungi {
       localStorage.setItem(SPAWN_KEY, JSON.stringify({ window: this.window, rain: this.rainEnriched, harvested: [...this.harvested] }));
     } catch {}
     saves.set('cultivatedFungi', this.cultivated);
-  }
-
-  buildHud() {
-    const card = document.createElement('div');
-    card.id = 'fungi-card';
-    card.hidden = true;
-    card.innerHTML = '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span></div><b class="fc-price"></b>';
-    document.getElementById('hud').append(card);
-    this.card = dismissable(card);
-    this.icon = card.querySelector('img');
   }
 
   validGround(x, z, kinds, deep = false) {
@@ -280,48 +260,13 @@ export class Fungi {
       const { kg, prev } = r, record = prev == null || kg > prev;
       this.showCard(spawn.spec, kg, record ? (prev == null ? 'First find' : 'Heaviest yet') : '');
       this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
-      this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
     });
     return true;
   }
 
-  iconOf(spec) {
-    if (!this.ctx.renderer) return '';
-    this.icons ??= new Map();
-    if (!this.icons.has(spec.id)) {
-      this.studio ??= new Studio(this.ctx.renderer);
-      this.icons.set(spec.id, this.studio.icon(this.model(spec.id), { elev: 0.5 }));
-    }
-    return this.icons.get(spec.id);
-  }
-
+  /** The find card (ui/kit/findcard.js), the same nudge as a landed catch; `best` is 'First find' or 'Heaviest yet'. */
   showCard(spec, kg, best) {
-    const el = this.card, grade = el.querySelector('.fc-grade');
-    this.icon.src = this.iconOf(spec);
-    el.className = 'tier' + spec.tier;
-    el.querySelector('.fc-name').textContent = spec.name;
-    el.querySelector('.fc-size').textContent = fmtKg(kg);
-    grade.className = 'fc-grade' + (spec.toxic ? ' toxic' : '');
-    grade.innerHTML = [best && '<b>' + best + '</b>', spec.toxic && '<b>Toxic</b>'].filter(Boolean).join(' · ');
-    el.querySelector('.fc-price').textContent = money(price({ k: 'fungi', id: spec.id, kg }));
-    el.hidden = false;
-    void el.offsetWidth;
-    el.classList.add('pop');
-    this.cardUntil = performance.now() + (spec.tier >= 2 ? 6500 : 5000);
-    autoclose(el, this.cardUntil - performance.now());
-  }
-
-  attachNet(net) {
-    net?.on('fungifind', (data, id, peer) => {
-      const spec = BY_ID[data?.id];
-      if (!spec || !peer) return;
-      const now = performance.now();
-      if (now - (this.remoteFinds.get(id) || 0) < 4000) return;
-      this.remoteFinds.set(id, now);
-      const kg = Math.max(spec.kg[0], Math.min(spec.kg[1] * 1.25, Number(data.kg) || spec.kg[0]));
-      const what = spec.tier === 3 ? ' discovered the ' + spec.name + '!' : ' harvested a ' + fmtKg(kg) + ' ' + spec.name + ' cluster!';
-      this.ctx.chat?.system(peer.name + what);
-    });
+    this.card.show(fungiFind(spec, kg, best));
   }
 
   update(now = performance.now()) {
@@ -338,7 +283,7 @@ export class Fungi {
       this.refresh(true);
       this.save();
     }
-    if (this.cardUntil && expired(this.card)) { this.card.hidden = true; this.cardUntil = 0; }
+    this.card.update();
     if (now < this.checkAt) return;
     this.checkAt = now + 180;
     let nearest = null, best = 2.2;
