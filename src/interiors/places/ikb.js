@@ -546,6 +546,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   fin(L3, ch, '#8b8d8c');
   for (let k = 0; k < 26; k++) for (let j = 0; j < 3; j++) room.box(ch[0] + 2 + k * 1.15, 5.6 + j * 1.15, ly(L3) + 0.02, 0.8, 0.012, 0.8, ['#1e1e1e', '#8a8a86', '#efece4'][(k + j) % 3], { rot: Math.PI / 4 });
   const wallTop = IKB_H.walls, ridge = IKB_H.ridge, halfT = (ch[3] - ch[2]) / 2, mt = (ch[2] + ch[3]) / 2;
+  const free = (make) => make && room.free.add(make);
   for (const t of [ch[2] - 0.15, ch[3] + 0.15]) {
     room.box((ch[0] + ch[1]) / 2, t, ly(L3), ch[1] - ch[0], 3.0, 0.3, C.stone);
     room.box((ch[0] + ch[1]) / 2, t, ly(L3) + 3.0, ch[1] - ch[0], 0.2, 0.4, '#c4b48e');
@@ -566,18 +567,18 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     room.box(s, mt, ly(L3), 0.3, wallTop - ly(L3), ch[3] - ch[2], C.plaster, { above: true });
     room.box(s + (s < 10 ? 0.16 : -0.16), mt, ly(L3) + 6, 0.04, wallTop - ly(L3) - 4, 4.2, '#e8b860', { mat: 'glow', above: true });
     const gab = new THREE.Shape([new THREE.Vector2(-halfT, 0), new THREE.Vector2(halfT, 0), new THREE.Vector2(0, ridge - wallTop)]);
-    room.free.add(room.add(() => new THREE.ExtrudeGeometry(gab, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0), C.plaster, s, wallTop, mt));
+    free(room.add(() => new THREE.ExtrudeGeometry(gab, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0), C.plaster, s, wallTop, mt));
   }
   const pitch = Math.atan2(ridge - wallTop, halfT), slope = Math.hypot(ridge - wallTop, halfT);
   for (const side of [-1, 1]) {
-    room.free.add(room.add(() => new THREE.BoxGeometry(ch[1] - ch[0], 0.08, slope).rotateX(side * pitch), '#efe6d2', (ch[0] + ch[1]) / 2, (wallTop + ridge) / 2 - 0.1, mt + side * (halfT / 2)));
+    free(room.add(() => new THREE.BoxGeometry(ch[1] - ch[0], 0.08, slope).rotateX(side * pitch), '#efe6d2', (ch[0] + ch[1]) / 2, (wallTop + ridge) / 2 - 0.1, mt + side * (halfT / 2)));
   }
   for (let k = 0; k < 9; k++) {
     const s = ch[0] + 1.6 + k * ((ch[1] - ch[0] - 3.2) / 8);
     room.box(s, mt, wallTop - 0.5, 0.35, 0.4, ch[3] - ch[2], C.truss, { above: true });
-    for (const side of [-1, 1]) room.free.add(room.add(() => new THREE.BoxGeometry(0.3, 0.45, slope).rotateX(side * pitch), C.truss, s, (wallTop + ridge) / 2 - 0.35, mt + side * (halfT / 2)));
+    for (const side of [-1, 1]) free(room.add(() => new THREE.BoxGeometry(0.3, 0.45, slope).rotateX(side * pitch), C.truss, s, (wallTop + ridge) / 2 - 0.35, mt + side * (halfT / 2)));
     room.box(s, mt, wallTop, 0.25, ridge - wallTop - 0.4, 0.25, C.truss, { above: true });
-    for (const side of [-1, 1]) room.free.add(room.add(() => new THREE.TorusGeometry(2.6, 0.12, 4, 12, Math.PI / 2).rotateY(Math.PI / 2).rotateX(side > 0 ? 0 : Math.PI / 2), C.truss, s, wallTop - 0.4, mt + side * 0.1));
+    for (const side of [-1, 1]) free(room.add(() => new THREE.TorusGeometry(2.6, 0.12, 4, 12, Math.PI / 2).rotateY(Math.PI / 2).rotateX(side > 0 ? 0 : Math.PI / 2), C.truss, s, wallTop - 0.4, mt + side * 0.1));
     for (const t of [mt - 3.5, mt + 3.5]) bake(room, 'ikbLantern', s, t, L3, { y: 6.2, solid: false });
   }
   for (const t of [1.2, 3.6, 9.4, 11.8]) for (const s of [-1.8, 3.4, 18.6, 23.8]) { bake(room, 'ikbLongTable', s, t, L3); for (const ds of [-1.2, 0, 1.2]) { bake(room, 'ikbSlatChair', s + ds, t - 0.85, L3); bake(room, 'ikbSlatChair', s + ds, t + 0.85, L3, { rot: Math.PI }); } room.spot('table', s, t, L3); }
