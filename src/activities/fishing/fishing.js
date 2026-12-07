@@ -428,15 +428,17 @@ export class Fishing {
   get prompt() {
     if (!this.equipped) return this.zone ? K.hint('rod') + ' Fish' : '';
     switch (this.state) {
-      case 'idle': return 'Hold ' + castKeys() + ' to cast';
+      case 'idle': return TOUCH ? '' : 'Hold ' + castKeys() + ' to cast';
       case 'charge': return 'Release to cast';
       case 'wait': {
         const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
+        if (TOUCH) return '';
         if (work) return 'Tap ' + castKeys() + work + ' · hold to reel in';
         return 'Hold ' + castKeys() + ' to reel in';
       }
-      case 'snag': return (this.castRod?.tackle?.rip ? 'Hold ' + castKeys() + ' in the red to rip free' : 'Sweep the view side to side to pull free') + ' · ' + K.hint('rod') + ' Cut line';
-      case 'bite': return castKeys() + (TOUCH ? ' Hook' : '');
+      case 'snag': if (TOUCH) return K.hint('rod') + ' Cut line';
+        return (this.castRod?.tackle?.rip ? 'Hold ' + castKeys() + ' in the red to rip free' : 'Sweep the view side to side to pull free') + ' · ' + K.hint('rod') + ' Cut line';
+      case 'bite': return TOUCH ? '' : castKeys();
       case 'reel': return '';
       default: return '';
     }
@@ -510,6 +512,7 @@ export class Fishing {
     if (this.state === 'idle' && s !== 'idle') this.ctx.tips.hide('cast');
     this.state = s;
     this.t = 0;
+    if (TOUCH && s === 'wait' && this.castRod) this.ctx.tips.show(this.castRod.id);
   }
 
   cast() {
@@ -1034,7 +1037,7 @@ export class Fishing {
     this.snagged = { yaw: this.ctx.cam.yaw, dir: 0, run: 0, done: false, sweeps: 0, ten: 0, rip: 0, red: this.castRod.fight?.red ?? [0.7, 0.95], prog: 0 };
     this.tone('sawtooth', 190, 80, 0.3, 0.06);
     this.noise(0.2, 'lowpass', 900, 300, 0.06, 0.8, 0, this.land);
-    this.ctx.tips.show('snag');
+    this.ctx.tips.show(TOUCH && this.castRod?.tackle?.rip ? 'redline' : 'snag');
     this.setState('snag');
     this.sendRod();
   }
