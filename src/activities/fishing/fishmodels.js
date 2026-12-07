@@ -518,6 +518,11 @@ export class LootModels {
     this.photos = new Map();
   }
 
+  /** Builds the shapes of `items` now, at boot, so an ambusher's first catch builds nothing mid-fight. */
+  prime(items) {
+    for (const it of items) this.get(it);
+  }
+
   get(item) {
     let d = this.cache.get(item.id);
     if (d) return d;

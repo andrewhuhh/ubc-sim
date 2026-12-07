@@ -430,7 +430,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(cast(fresh(), {}, () => 0).am).toBe(undefined);
     expect(cast(fresh(), {}, seeded(1), { amb: 1 }).am).toBe(undefined);
     let s, meter, line;
-    for (let seed = 1; seed < 5000 && !line?.am; seed++) { s = veteran(); meter = {}; line = cast(s, meter, seeded(seed)); }
+    for (let seed = 1; seed < 5000 && FISH[line?.am?.id]?.tier !== 4; seed++) { s = veteran(); meter = {}; line = cast(s, meter, seeded(seed)); }
     expect(FISH[line.am.id].tier).toBe(4);
     expect(FISH[line.id].tier).toBeLessThan(4);
     let now = T0 + line.b.at;

@@ -1,5 +1,5 @@
-// The Fabled tier (tier 5, above Legendary): three creatures of local legend that only the Predator rig can meet.
-// After a won fight against a Legendary on the rig, a Fabled that can appear at that spot right now takes it with
+// The Fabled tier (tier 5, above Legendary): three creatures of local legend. After a won fight against a Legendary on
+// any rod, a Fabled that can appear at that spot right now takes it with
 // chance FABLED_ODDS.p and a third fight starts (fabled.js rolls it, economy/actions.js runs it on the server).
 // They never bite on their own and never join LOOT, so no spot's odds, frenzy or notebook page counts them until one
 // is caught. Pure data: fishloot.js (BY_ID), the rules, the price table and the Worker all load it.
@@ -21,5 +21,8 @@ export const FABLED = [
     'Every broken line in the Strait has a story. This one had teeth the size of your hand, and it let you go first.'),
 ];
 
-/** The chance a Fabled takes a won Legendary, and the rod that has to be fishing (roddata.js). */
-export const FABLED_ODDS = { p: 0.01, rod: 'predator' };
+/**
+ * The chance a Fabled takes a won Legendary, on any rod. Off the rod named here (roddata.js) the line gives way after
+ * each of the fight's first four stages with chance `snap`, so a Fabled off the Predator rig is seldom landed.
+ */
+export const FABLED_ODDS = { p: 0.01, rod: 'predator', snap: 0.5 };

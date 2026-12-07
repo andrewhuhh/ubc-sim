@@ -32,4 +32,7 @@ export const PHOTO_RATE = {
   greensturgeon: 0.00955,
   kingofsalmon: 0.00114,
   salmonshark: 0.000645,
+  blueshark: 0.009,
+  thresher: 0.0012,
+  mako: 0.001,
 };

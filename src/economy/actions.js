@@ -24,7 +24,7 @@ import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.js';
 import { ROD } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
-import { fabledOf, fabledPar } from '../activities/fishing/fabled.js';
+import { fabledOf, fabledPar, cutOf } from '../activities/fishing/fabled.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -644,7 +644,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p) || fabledOf(zone, real, it, rod, rand, dev);
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic) || fabledOf(zone, real, it, rod, rand, dev);
       if (am) line.am = am;
       const sn = rollSnag(rod, zone, line.b.at, rand);
       if (sn != null) line.sn = sn;
@@ -706,15 +706,21 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: true, sk: 0 };
       }
       if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
+      if (meter && line.cut) {
+        meter.sk = 0;
+        return { ok: false, err: 'snapped' };
+      }
       const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {}, rod = ROD[line.rod] || null, fab = c.item.tier === 5;
       const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar() : parOf(c);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       const x = line.am && FISH[line.am.id];
-      if (x && x.tier > c.item.tier && x.tier >= 4) {
+      if (x && x.tier > c.item.tier && x.tier >= 3) {
         const k = temperOf(x), zone = ZONES[line.zone];
         const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.fx ? { fx: 1 } : {}) };
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
         if (fb) next.am = fb;
+        const cut = x.tier === 5 && cutOf(rod, rand);
+        if (cut) next.cut = cut;
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }
