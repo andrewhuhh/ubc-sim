@@ -27,7 +27,7 @@ export const FABLED = [
 
 /**
  * The chance a Fabled takes a won Legendary (`p`) or a won treasure (`treasure`), on any rod. Off the rod named here
- * (roddata.js) the line gives way after each of the fight's first four stages with chance `snap` (or the rod's own
- * `snap`), so a Fabled off the Predator rig is seldom landed.
+ * (roddata.js) the line gives way after each stage that leads to another (four of the five) with chance `snap`, so a
+ * Fabled off the Predator rig is landed one time in sixteen.
  */
 export const FABLED_ODDS = { p: 0.01, treasure: 0.02, rod: 'predator', snap: 0.5 };

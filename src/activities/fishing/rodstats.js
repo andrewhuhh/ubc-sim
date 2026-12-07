@@ -1,7 +1,7 @@
 // What each rod is good and bad at, for the rod card (rodcard.js): four 1-5 bars and short pros and cons, all worked
 // out from its roddata.js fields so a new rod's card follows its numbers. The starter rod (null) scores 2 on every bar
 // but Legendaries.
-import { AMBUSH, TREASURE_ODDS, TIERS } from './fishloot.js';
+import { AMBUSH, TREASURE_ODDS } from './fishloot.js';
 import { FABLED_ODDS } from './fableddata.js';
 import { LINE } from '../../economy/actions.js';
 
@@ -27,10 +27,9 @@ export function rodTraits(rod) {
   if (!rod) return { pro, con };
   const { cast: C, bite: B, fight: F, ambush: A, streak: S, tackle: T } = rod;
   if (rod.scrap) pro.push('Treasure ' + times(rod.scrap.treasure / TREASURE_ODDS) + ' as likely');
-  if (rod.twin) pro.push(Math.round(rod.twin.p * 100) + '% of fish up to ' + TIERS[rod.twin.tier] + ' come in pairs');
+  if (rod.twin) pro.push(Math.round(rod.twin.p * 100) + '% of fish come in pairs');
   if (rod.deep) pro.push('Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size', 'Deep-water fish without a perfect cast');
   if (F?.rise < 1) pro.push('Line takes ' + times(1 / F.rise) + ' the strain');
-  if (rod.snap < FABLED_ODDS.snap) pro.push('A Fabled snaps the line less');
   if (A) pro.push('Ambushes ' + times(A.p / AMBUSH.p) + ' as likely, ' + Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% Legendary');
   if (rod.id === FABLED_ODDS.rod) pro.push('Holds a Fabled the whole fight');
   if (C?.far) pro.push('Perfect casts fly ' + C.far + ' m');

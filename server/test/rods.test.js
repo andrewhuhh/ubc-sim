@@ -57,12 +57,11 @@ describe('the deep-sea rod', () => {
 });
 
 describe('the twin rig', () => {
-  it('doubles half the fish up to Rare, never an ambusher, junk, treasure or an Epic', () => {
+  it('doubles half the landed fish of every tier, ambushers too, never junk, treasure or a Fabled', () => {
     const always = () => 0, rod = ROD.twin;
-    expect(twinOf(rod, { id: 'herring' }, always)).toBe(true);
-    expect(twinOf(rod, { id: 'coho' }, always)).toBe(true);
-    expect(twinOf(rod, { id: 'lingcod' }, always)).toBe(false);
-    expect(twinOf(rod, { id: 'herring', amb: 'x' }, always)).toBe(false);
+    for (const id of ['herring', 'rockfish', 'coho', 'lingcod', 'tyee', 'bluefin', 'dungeness']) expect(twinOf(rod, { id }, always)).toBe(true);
+    expect(twinOf(rod, { id: 'tyee', amb: 'herring' }, always)).toBe(true);
+    expect(twinOf(rod, { id: 'caddy' }, always)).toBe(false);
     expect(twinOf(rod, { id: 'boot' }, always)).toBe(false);
     expect(twinOf(rod, { id: 'bottle' }, always)).toBe(false);
     expect(twinOf(null, { id: 'herring' }, always)).toBe(false);
@@ -72,14 +71,15 @@ describe('the twin rig', () => {
     expect(n / 10000).toBeCloseTo(rod.twin.p, 1);
   });
 
-  it('puts the second fish in the bag on the server', () => {
+  it('puts the second fish in the bag on the server, credited once in the notebook and records', () => {
     const s = owner('twin');
     let line, meter;
     for (let seed = 1; seed < 500; seed++) {
       meter = {};
       line = apply(s, { t: 'cast', zone: 'tower', d: 4, rod: 'twin' }, { now: T0, meter, rand: seeded(seed), server: true }).line;
-      if (FISH[line.id].kind === 'fish' && FISH[line.id].tier <= 2 && !FISH[line.id].release && !line.am) break;
+      if (FISH[line.id].kind === 'fish' && !FISH[line.id].release && !line.am) break;
     }
+    const total = s.fishbook.total;
     let now = T0 + line.b.at;
     expect(apply(s, { t: 'hook', r: 0 }, { now, meter, server: true }).ok).toBe(true);
     now += parOf(catchOf(line.id, line.kg)) * 1000 + 20;
@@ -88,6 +88,8 @@ describe('the twin rig', () => {
     expect(r.twin).toMatchObject({ k: 'catch', id: line.id, kg: line.kg });
     expect(s.backpack.items.filter((e) => e.id === line.id)).toHaveLength(2);
     expect(s.fishbook.species[line.id].n).toBe(1);
+    expect(s.fishbook.total).toBe(total + 1);
+    expect(s.line).toBeFalsy();
   });
 });
 
@@ -113,11 +115,18 @@ describe('the dredge rod and the Hoarder', () => {
     expect(price({ k: 'trophy', id: 'hoarder', kg: 500 })).toBeGreaterThan(0);
   });
 
-  it('snaps less on rods with their own snap odds', () => {
-    const rand = seeded(6), n = (rod) => { let k = 0; for (let i = 0; i < 20000; i++) k += cutOf(rod, rand) === 0 ? 1 : 0; return k / 20000; };
-    expect(n(ROD.dredge)).toBeCloseTo(0.75 ** 4, 1);
-    expect(n(ROD.heavy)).toBeCloseTo(0.75 ** 4, 1);
-    expect(n(null)).toBeCloseTo(0.5 ** 4, 1);
+  it('rolls a 50% Fabled snap after every stage that leads to another on every rod but the Predator rig', () => {
+    expect(FABLED_ODDS.snap).toBe(0.5);
+    for (const rod of [null, ...Object.values(ROD)]) {
+      const rand = seeded(6), n = [0, 0, 0, 0, 0], N = 20000;
+      for (let i = 0; i < N; i++) n[cutOf(rod, rand)]++;
+      if (rod?.id === 'predator') {
+        expect(n[0]).toBe(N);
+        continue;
+      }
+      for (let k = 1; k <= 4; k++) expect(n[k] / N).toBeCloseTo(0.5 ** k, 1);
+      expect(n[0] / N).toBeCloseTo(0.5 ** 4, 1);
+    }
   });
 
   it('puts the Hoarder on the line on the server when it takes a landed treasure, with a snap rolled for the rod', () => {
