@@ -327,13 +327,15 @@ export class Presence extends DurableObject {
 
   /**
    * RPC from the Worker (server/bans.js): closes a banned account's tabs with BAN.kick and answers the room it was last
-   * in and every room any player is in now, so the ban can reach them all.
+   * in and every room any player is in now, so the ban can reach them all. A staff kick (close STAFF.kick.close) first
+   * tells the tabs ['!', { k: 'kick' }].
    */
-  ban(id) {
+  ban(id, close = BAN.kick) {
     const a = this.accts.get(id);
     const seen = this.where(id);
+    if (close !== BAN.kick && a?.conns.size) this.all(a, ['!', { k: 'kick' }]);
     for (const ws of [...(a?.conns || [])]) {
-      try { ws.close(BAN.kick, 'banned'); } catch {}
+      try { ws.close(close, close === BAN.kick ? 'banned' : 'kicked'); } catch {}
       this.drop(ws);
     }
     return seen;
@@ -367,6 +369,17 @@ export class Presence extends DurableObject {
     const rooms = new Set();
     for (const o of this.accts.values()) if (o.room) rooms.add(o.room);
     return { room, rooms: [...rooms] };
+  }
+
+  /** RPC from the Worker (server/staff.js): where an online account is, [code, room, x, z, away], or null when offline. */
+  locate(id) {
+    const a = this.accts.get(id);
+    return a?.conns.size ? this.entry(a) : null;
+  }
+
+  /** RPC from the Worker (server/staff.js): which of these accounts are online, as booleans in the same order. */
+  live(ids) {
+    return ids.map((id) => !!this.accts.get(id)?.conns.size);
   }
 
   /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */

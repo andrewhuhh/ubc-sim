@@ -877,10 +877,10 @@ export class Region extends DurableObject {
    * RPC from the Worker (server/bans.js): closes the banned account's sockets here with BAN.kick and, with a notice
    * ({ name, n }: the player's name and a line in net/banlines.js), tells everyone in the room as a system line.
    */
-  ban(account, notice) {
+  ban(account, notice, close = BAN.kick) {
     for (const c of [...this.conns.values()]) {
       if (c.account !== account) continue;
-      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      try { c.ws.close(close, close === BAN.kick ? 'banned' : 'kicked'); } catch {}
       this.drop(c.ws);
     }
     if (!notice || !Number.isInteger(notice.n)) return;

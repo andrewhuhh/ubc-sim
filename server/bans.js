@@ -104,24 +104,25 @@ async function muteLive(env, accountId, until) {
 
 /**
  * Closes the account's sockets everywhere it can be: Presence, its room's Region (and the base rooms and its unit),
- * Casino and Race objects, and posts `notice` ({ name, n }) to every room Presence has a player in. Never throws;
- * resolves false when any object refused the call.
+ * Casino and Race objects, and posts `notice` ({ name, n }) to every room Presence has a player in. `close` is the
+ * close code (BAN.kick, or STAFF.kick.close for a staff kick). Never throws; resolves false when any object refused
+ * the call.
  */
-async function enforce(env, accountId, notice) {
+async function enforce(env, accountId, notice, close = BAN.kick) {
   let seen = { room: null, rooms: null };
   try {
-    seen = await presence(env).ban(accountId);
+    seen = await presence(env).ban(accountId, close);
   } catch (err) {
     console.error('ban presence', String(err));
   }
   const rooms = new Set([...BASE_ROOMS, ...(seen.rooms || []).filter((r) => !r.startsWith(HOME_ROOM))]);
   const mine = new Set([...BASE_ROOMS, ...(seen.room && !seen.room.startsWith(HOME_ROOM) ? [seen.room] : [])]);
   const calls = [];
-  for (const room of rooms) calls.push(env.REGION.get(env.REGION.idFromName(regionName(room))).ban(accountId, notice));
-  calls.push(env.REGION.get(env.REGION.idFromName(regionName(unitRoom(accountId)))).ban(accountId, null));
+  for (const room of rooms) calls.push(env.REGION.get(env.REGION.idFromName(regionName(room))).ban(accountId, notice, close));
+  calls.push(env.REGION.get(env.REGION.idFromName(regionName(unitRoom(accountId)))).ban(accountId, null, close));
   for (const room of mine) {
-    calls.push(env.CASINO.get(env.CASINO.idFromName(room)).ban(accountId));
-    for (const c of COURSES) calls.push(env.RACE.get(env.RACE.idFromName(raceName(room, c.id))).ban(accountId));
+    calls.push(env.CASINO.get(env.CASINO.idFromName(room)).ban(accountId, close));
+    for (const c of COURSES) calls.push(env.RACE.get(env.RACE.idFromName(raceName(room, c.id))).ban(accountId, close));
   }
   let ok = !!seen.rooms;
   for (const r of await Promise.allSettled(calls)) {
@@ -220,6 +221,24 @@ export async function adminBan(request, env, now = Date.now()) {
     return json({ kicked });
   }
   throw new HttpError(400, 'bad_action');
+}
+
+/**
+ * POST /api/admin/kick { code | id }: a staff kick (STAFF.can kick, on players ranked below the actor). Closes every
+ * socket the player has (room, Presence and its calls, party, race, casino) with STAFF.kick.close and no ban, so they
+ * can reconnect at once; their tabs are told first and show one line. Counts toward the hourly cap, logged as 'kick';
+ * the same staff member may kick the same player once per STAFF.kick.cooldown (429 cooldown with retryAt).
+ */
+export async function adminKick(request, env, now = Date.now()) {
+  const actor = await requireRole(request, env, 'kick');
+  const acct = await target(env, await readJson(request));
+  const last = await env.DB.prepare("SELECT MAX(at) AS at FROM staff_actions WHERE actor = ? AND action = 'kick' AND target = ? AND at > ?")
+    .bind(actor.id, acct.id, now - STAFF.kick.cooldown).first('at');
+  if (last != null) throw new HttpError(429, 'cooldown', { retryAt: last + STAFF.kick.cooldown });
+  await guard(env, actor, 'kick', acct, {}, now);
+  const kicked = await enforce(env, acct.id, null, STAFF.kick.close);
+  await audit(env, actor, 'kick', acct.id, {}, now);
+  return json({ kicked });
 }
 
 /**

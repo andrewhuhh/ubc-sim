@@ -444,9 +444,10 @@ export class Chat {
     else this.add(name, text, 'peer', code, code, 'party');
   }
 
-  /** A moderation notice from the server (server/autoban.js), for this player alone. */
+  /** A moderation notice from the server (server/autoban.js's warning, a staff kick), for this player alone. */
   moderation(n) {
     if (n?.k === 'warn') this.system('Warning: keep chat respectful or you will be muted');
+    else if (n?.k === 'kick') this.system('Disconnected by a moderator');
   }
 
   /** A line for you alone (a limit, a mute, a big opening): shown in every channel. */

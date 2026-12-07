@@ -107,6 +107,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=fightmap[&arg=<season 0-3>]` | The minimap and the Map app canvas around the Nest and Buchanan ball fight zones before joining, tinted for the season (default fall), on plain land |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
 | `ui=chat[&arg=closed\|noparty\|nearby\|long][&touch=1]` | The chat's channel tabs with stand-in Global, Party and Nearby lines: open on Global (the default) with a news line, unread counts and the first-time tip, closed with the unread chips, on Party out of a party, on Nearby, or open on Nearby after 40 more lines (`long`, what `tools/chatscroll-test.mjs` scrolls) |
+| `ui=mod[&arg=log]` | The Mod app as a mod against stand-in admin routes: the Players tab after a search, its first row tracked, or the Log tab with locate, kick and mute rows |
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=fighthud` | The ball fight HUD over a fighter, full, low (a pip just lost, charges reloading, a KO) and regenerating: the charges' arc under the crosshair, your pips at the bottom, the fighter's pip stack on their left |
 | `ui=touch[&arg=fight\|gear\|foot]` | The touch layout over the real HUD markup: in a ball fight (default: throw, swing, jump, leave), holding club gear, or on foot; shoot with `--viewport 844x390` |
