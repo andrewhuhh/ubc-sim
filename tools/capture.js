@@ -186,6 +186,14 @@ const UI = {
   /** A course's starting grid (arg: course id, grandloop by default) from data alone: top-down, world x right and z down, for 1, 2, 6 and 12 entrants; the start line in white, the heading to the first checkpoint in gold, each slot as its racer's footprint. */
   /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
   /** The bus route board at UBC Exchange with the 99 at the stand and three found stops; arg 'veil' shows the ride veil to one of them instead. */
+  /** The paint tin's swatch strip (ui/paintbar.js) on the third colour, the walls on the first. */
+  async paintbar() {
+    const [{ PaintBar }, { PAINTS }, { HOME }, { money }] = await Promise.all([import('../src/ui/paintbar.js'), import('../src/activities/residences/homedata.js'), import('../src/economy/prices.js'), import('../src/economy/format.js')]);
+    const bar = new PaintBar(PAINTS);
+    bar.show({ pick() {}, paint() {}, cancel() {} });
+    bar.set(2, 0, 'Paint · ' + money(HOME.paint), true);
+    await new Promise((r) => setTimeout(r, 400));
+  },
   async busboard(arg) {
     localStorage.clear();
     const { BusStops } = await import('../src/world/busstops.js');
@@ -1190,7 +1198,8 @@ async function interior(spec) {
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
  * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
- * object as the pick does (render/highlight.js, its materials warmed with the room's). The room's materials are drawn once first, as the game's warm-up does, and the
+ * object as the pick does (render/highlight.js, its materials warmed with the room's); &paint=<i>[&at=<s>] rolls paint
+ * colour i on (paintRun). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -1222,6 +1231,13 @@ async function unit(spec) {
   cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
   const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const q = new URLSearchParams(location.search), { Highlight } = await import('../src/render/highlight.js'), hl = new Highlight(scene);
+  let avatar = null;
+  if (q.has('paint')) {
+    const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
+    avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Me' });
+    avatar.setVisible(true);
+    avatar.tag.visible = false;
+  }
   const warm = [...roomMaterials().list, ...hl.materials].map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
   warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
   scene.add(...warm);
@@ -1246,6 +1262,7 @@ async function unit(spec) {
   }
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
+  const painted = avatar ? await paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, yaw, s, t }) : undefined;
   const t0 = performance.now();
   for (let i = 0; i < 30; i++) {
     renderer.render(scene, cam);
@@ -1255,7 +1272,38 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, compiled, buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+}
+
+/**
+ * &paint=<colour index>[&at=<s>] on a unit target: a player stands 1.4 m ahead of the eye and rolls that colour on
+ * (residences/painting.js PaintStroke), stopping at `at` seconds into the stroke or at its end. The player is drawn
+ * once first (the game warms its programs at boot), then the stroke must compile nothing: roller, tin and walls' paint.
+ */
+async function paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, yaw, s, t }) {
+  const [{ PaintStroke, wallPoint }, { PAINTS }] = await Promise.all([import('../src/activities/residences/painting.js'), import('../src/activities/residences/homedata.js')]);
+  const a = (yaw * Math.PI) / 180, ps = s + Math.sin(a) * 1.4, pt = t + Math.cos(a) * 1.4, dt = 1 / 30, until = Number(q.get('at') || Infinity);
+  avatar.root.position.set((ps - W / 2) * K, 0, -pt * K);
+  avatar.root.rotation.y = Math.PI - a;
+  scene.add(avatar.root);
+  for (let i = 0; i < 30; i++) {
+    avatar.animate(dt, 'ground', 0, { vel: new THREE.Vector3(), vy: 0 });
+    avatar.root.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  const before = renderer.info.programs.length;
+  const stroke = new PaintStroke({ avatar, look, P, from: P.wall, to: PAINTS[Number(q.get('paint'))], at: wallPoint(P, ps, pt) });
+  for (let time = 0; time < until; time += dt) {
+    const going = stroke.update(dt);
+    avatar.animate(dt, 'ground', 0, { vel: new THREE.Vector3(), vy: 0 });
+    avatar.root.updateMatrixWorld(true);
+    look.update(sun.intensity);
+    renderer.render(scene, cam);
+    if (!going) break;
+  }
+  const compiled = renderer.info.programs.length - before;
+  if (compiled) throw new Error('painting compiled ' + compiled + ' programs');
+  return compiled;
 }
 
 /** A derby's awards as the server gives them (server/derby.js awards): a Chinook trophy and the badge. */

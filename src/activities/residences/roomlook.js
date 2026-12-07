@@ -31,6 +31,8 @@ const DAYLIGHT = { power: 5, color: '#e6eeff', sun: 2.4 };
 const BAKE = { cell: 0.2, disc: 0.3, soft: 0.6 };
 /** What the room gives off on its own, so corners the lights miss aren't black (units.js's flat look used #3a3832). */
 const GLOW = '#24221e';
+/** The paint's spreading edge (m): its soft blend and the darker wet band behind it. */
+const PAINT_EDGE = { soft: 0.12, wet: 0.45 };
 /** The storage doors: how far they swing open (rad) over `time` s, the dark inside's colour and depth (m) behind them. */
 const CLOSET = { open: Math.PI * 0.5, time: 0.25, dark: '#2a241d', inside: 0.004 };
 
@@ -246,17 +248,41 @@ const SHADE_GLSL = `{
   reflectedLight.indirectSpecular *= roomShade;
   reflectedLight.directDiffuse *= mix(1.0, roomShade, 0.35);
 }`;
-/** The uniforms every room material shares: the room's size and shade span, and the baked lights' colours times strength. */
-const ROOM = { uRoom: { value: new THREE.Vector4(1, 1, 1, SHADE.span) }, uWarm: { value: new THREE.Color() }, uDay: { value: new THREE.Color() } };
-function shaded(material) {
+/**
+ * The walls' paint over their baked vertex colour, for the paint tin (painting.js): while uPaintOn is set, the wall
+ * shows uPaintTo within uPaintR (m) of uPaintAt and uPaintFrom beyond, with a soft wet edge, so a new colour spreads
+ * from the roller across every wall, and a colour shows (preview, or bought since the room was built) without a rebuild.
+ */
+const PAINT_GLSL = `
+  if (uPaintOn > 0.5) {
+    float pd = distance(vRoomP, uPaintAt), pm = 1.0 - smoothstep(uPaintR - ${PAINT_EDGE.soft.toFixed(2)}, uPaintR, pd);
+    float wet = pm * (1.0 - smoothstep(uPaintR - ${PAINT_EDGE.wet.toFixed(2)}, uPaintR - ${PAINT_EDGE.soft.toFixed(2)}, pd));
+    diffuseColor.rgb = diffuseColor.rgb / max(vColor.rgb, vec3(1e-3)) * mix(uPaintFrom, uPaintTo, pm) * (1.0 - 0.12 * wet);
+  }`;
+/** The uniforms every room material shares: the room's size and shade span, the baked lights' colours times strength, and the walls' paint (PAINT_GLSL). */
+const ROOM = {
+  uRoom: { value: new THREE.Vector4(1, 1, 1, SHADE.span) }, uWarm: { value: new THREE.Color() }, uDay: { value: new THREE.Color() },
+  uPaintOn: { value: 0 }, uPaintFrom: { value: new THREE.Color() }, uPaintTo: { value: new THREE.Color() }, uPaintAt: { value: new THREE.Vector3() }, uPaintR: { value: 0 },
+};
+/** Sets the walls' paint (PAINT_GLSL): from and to colours, the room-local point it spreads from and its radius (m); null hands the walls back to their baked colour. */
+export function paintWalls(p) {
+  ROOM.uPaintOn.value = p ? 1 : 0;
+  if (!p) return;
+  ROOM.uPaintFrom.value.set(p.from);
+  ROOM.uPaintTo.value.set(p.to ?? p.from);
+  if (p.at) ROOM.uPaintAt.value.fromArray(p.at);
+  ROOM.uPaintR.value = p.r ?? 1e3;
+}
+function shaded(material, wall = false) {
   const base = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     Object.assign(shader.uniforms, ROOM);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bake;\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake = bake;\nvRoomP = position;\nvRoomN = normal;');
-    shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;\nuniform vec4 uRoom;\nuniform vec3 uWarm, uDay;').replace('#include <aomap_fragment>', SHADE_GLSL + '\n#include <aomap_fragment>');
+    shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;\nuniform vec4 uRoom;\nuniform vec3 uWarm, uDay;\nuniform float uPaintOn, uPaintR;\nuniform vec3 uPaintFrom, uPaintTo, uPaintAt;').replace('#include <aomap_fragment>', SHADE_GLSL + '\n#include <aomap_fragment>');
+    if (wall) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + PAINT_GLSL);
   };
-  material.customProgramCacheKey = () => key + '-room';
+  material.customProgramCacheKey = () => key + (wall ? '-room-wall' : '-room');
   return material;
 }
 
@@ -359,11 +385,27 @@ export function roomMaterials() {
   const kinds = {};
   for (const [kind, [tex, o]] of Object.entries(LOOKS)) {
     const map = tex ? textureOf(tex) : null;
-    kinds[kind] = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }));
+    kinds[kind] = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }), kind === 'wall');
   }
   const pane = new THREE.MeshStandardMaterial({ color: '#d6e6f2', roughness: 0.08, transparent: true, opacity: 0.55, emissive: DAYLIGHT.color, emissiveIntensity: 0, depthWrite: false });
   const fixture = new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: CEILING_LIGHT.color, emissiveIntensity: 1.4 });
   return (MATERIALS = { kinds, pane, fixture, list: [...Object.values(kinds), pane, fixture] });
+}
+
+/** The light a prop carries in the room: a fixed share of the ceiling light and the daylight, since it moves through the bake. */
+const PROP_LIGHT = [0.45, 0.2];
+/**
+ * A small prop in the room's own materials (the paint roller and tin, painting.js), so it compiles nothing: boxes
+ * [x, y, z, w, h, d, colour, finish] in its own metres, x right, y up, z forward, centred on x, y, z.
+ */
+export function roomProp(boxes) {
+  const mats = roomMaterials(), into = {}, group = new THREE.Group();
+  for (const [x, y, z, w, h, d, col, kind] of boxes) {
+    const bucket = (into[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });
+    add(bucket, rounded(w, h, d, BEVEL[kind] ?? 0.004).translate(x, y, z), col, TILE[kind] ?? 1, false, () => PROP_LIGHT);
+  }
+  for (const bucket of Object.values(into)) group.add(Object.assign(new THREE.Mesh(geometryOf(bucket), mats.kinds[bucket.kind]), { castShadow: true, receiveShadow: true }));
+  return group;
 }
 
 /**
@@ -373,6 +415,7 @@ export function roomMaterials() {
  */
 export function fineRoom(P, paint) {
   const [W, D, H] = P.size, group = new THREE.Group(), all = [...roomBoxes(P, paint), ...skirting(P)], buckets = {}, glass = [], mats = roomMaterials();
+  paintWalls(null);
   group.name = 'room-fine';
   const floorKind = boards(P.floor) ? 'planks' : 'carpet', bake = baker(P, all, W, H, D);
   const bucketOf = (kind, into = buckets) => (into[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });

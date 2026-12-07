@@ -131,6 +131,7 @@ import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
 import { Decor } from './activities/residences/decor.js';
+import { Painter } from './activities/residences/painting.js';
 import { decorApp } from './ui/phone/decor.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
@@ -145,7 +146,7 @@ import { connect, saveProfile, rename as renameAccount, account, onAccount } fro
 import { trackFunnel, funnelLoaded } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_POSTERS } from './activities/absent.js';
+import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
 import { Posters } from './activities/posters/posters.js';
 import { postersApp } from './ui/phone/posters.js';
 import { openPosterEditor } from './ui/posters/editor.js';
@@ -410,9 +411,10 @@ const engaged = {
   poster: () => posters.busy,
   realm: () => !!realm.inside || !!realm.fading || !!realm.pending,
   feedback: () => feedback.open,
+  paint: () => painter.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.feedback() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
+const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
 let focusView = false;
 
 const busStops = new BusStops({
@@ -520,7 +522,7 @@ world.crowd.attach({ gear: clubGear, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro', booting = true;
-let handbook = null, held = null, parcels = null;
+let handbook = null, held = null, parcels = null, painter = NO_PAINTER;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
@@ -1315,8 +1317,9 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound }) : NO_DECOR;
+if (residencesOn) painter = new Painter({ units, avatar, toast, release: () => { keys.clear(); unlockPointer(); }, lock: lockIfFree });
 units.resume(spawnAt);
 const openLocker = () => held.open('inventory', { still: true }) && (inventory.setTab('locker'), true);
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
@@ -2007,6 +2010,7 @@ function frame(now) {
   lobbies.update();
   units.update(dt);
   decor.update();
+  painter.update(dt);
   realm.update(dt);
   prof.lap('residences');
   carry.update(dt);
@@ -2124,7 +2128,7 @@ function frame(now) {
 }
 
 
-guardUpdates({ killcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, realm, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+guardUpdates({ killcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, world, props, shore, interiors, shopStaff, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
 const loop = keepAlive(frame);
 requestAnimationFrame(loop);
 

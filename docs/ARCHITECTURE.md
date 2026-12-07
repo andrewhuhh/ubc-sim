@@ -214,7 +214,7 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 
 ### Who is busy (`engaged` in `main.js`)
 
-`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `gear`, `fight`, `driving`, `vehicleNear`, `table`, `held`, `parcel`, `study`, `sport`, `poster`, `realm`, `feedback`). `held` means a held object other than the phone is out; the phone never counts. `sport` means the player is holding a basketball (`activities/sports/`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `gear`, `fight`, `driving`, `vehicleNear`, `table`, `held`, `parcel`, `study`, `sport`, `poster`, `realm`, `feedback`, `paint`). `held` means a held object other than the phone is out; the phone never counts. `sport` means the player is holding a basketball (`activities/sports/`). `paint` means the paint tin's swatch strip is open or the roller stroke runs (`activities/residences/painting.js`); it is part of `focused()`, so no prompt shows and E does nothing else meanwhile. Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
 
 | System | Blocked while |
 | --- | --- |

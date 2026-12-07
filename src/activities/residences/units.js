@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
-import { roomBoxes, fineRoom, roomMaterials, WALL, PLAQUE } from './roomlook.js';
+import { roomBoxes, fineRoom, roomMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { zoneAt } from './zones.js';
@@ -12,9 +12,7 @@ import { baseOf, heightAt } from '../../world/terrain.js';
 import { colliders, ARCH, RIM } from '../../world/colliders.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { keyLive } from '../../economy/actions.js';
-import { price, category, HOME } from '../../economy/prices.js';
-import { money } from '../../economy/format.js';
-import { repaint } from '../../economy/home.js';
+import { price, category } from '../../economy/prices.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
 import { addEmitter } from '../../render/emitters.js';
@@ -87,7 +85,7 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
 export class Units {
-  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), decorate() starting decor.js's edit mode } */
+  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip } */
   constructor(ctx) {
     this.ctx = ctx;
     this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
@@ -101,7 +99,7 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) this.paintRoom(this.room);
+      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) paintWalls({ from: (this.room.paint = this.paintOf(this.room.unit)) });
       if (this.room) this.dress(this.room);
     });
     this.update(0);
@@ -304,16 +302,17 @@ export class Units {
     return [{ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null }];
   }
 
+  /** Where the player stands in the room, unit-local [s, t]. */
+  planPos() {
+    const P = this.ctx.player.pos;
+    return this.room ? plan(this.room.pl, P.x, P.z) : [0, 0];
+  }
+
   /** What a zone's prompt says and does, or null when it has nothing to offer. */
   use(b, k, hint, actions) {
     if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
     if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
-    if (k === 'paint') {
-      return { prompt: hint + ' Repaint · ' + money(HOME.paint), act: () => {
-        const r = repaint(((this.home?.paint || 0) + 1) % PAINTS.length);
-        if (!r.ok) this.ctx.toast?.(r.err === 'funds' ? 'Not enough on your meal plan' : 'Can\'t repaint now', 1800);
-      } };
-    }
+    if (k === 'paint') return { prompt: hint + ' Repaint', act: () => this.ctx.paint?.() };
     if (k === 'decor') return this.home?.decor?.length ? { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() } : null;
     if (k !== 'bed') return null;
     const here = this.wake === b.unit.id;
