@@ -9,6 +9,7 @@ import { isClear, clearNear } from './clear.js';
 import { bakedTrees } from './chunks.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 import { uploadOnce } from '../render/canvasart.js';
+import { uploadUsed } from '../render/instanceupload.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -858,8 +859,7 @@ export function addTrees(group, trees, renderer) {
       }
       for (const m of meshes) {
         m.visible = m.count > 0;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        uploadUsed(m);
       }
       nearCut.value.set(cx, cz, FAR, CONE);
     },

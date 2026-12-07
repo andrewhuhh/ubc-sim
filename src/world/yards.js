@@ -6,9 +6,12 @@ import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
 import { addHedge } from './vegetation.js';
 import { uploadOnce } from '../render/canvasart.js';
+import { claimUpload } from '../render/instanceupload.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
+/** Yard cells built a frame in play (ms); a cell's fences show once built, when their upload fits the frame's allowance. */
+const BUILD_MS = 1;
 const ROW = { picket: 0, iron: 1, boards: 2, stone: 3, solid: 5 };
 const tints = (list) => list.map((c) => new THREE.Color(c));
 const STYLES = {
@@ -123,7 +126,7 @@ class Mesher {
 /**
  * Lot dressing from data/lots.json: driveways (one merged mesh) and property gating, the back-yard fences, gates and
  * the OSM fences and walls in residential zones (OSM hedges are world/vegetation.js's). Fences are built per 64 m cell
- * near the focus and merged into one mesh; picket and privacy panels are breakable (world/propdata.js fence), iron and
+ * near the focus, a mesh each; picket and privacy panels are breakable (world/propdata.js fence), iron and
  * stone are hard. Hedge lots plant soft hedges through addHedge. Gates stand open, so they are walk-through.
  */
 export function addYards({ lots, group }) {
@@ -184,14 +187,12 @@ export function addYards({ lots, group }) {
 
   const map = atlas();
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }));
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });
-  mesh.frustumCulled = false;
-  mesh.name = 'yard-fences';
-  group.add(mesh);
+  const depth = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });
+  const fences = new THREE.Group();
+  fences.name = 'yard-fences';
+  group.add(fences);
 
-  const built = new Map(), active = new Map(), downed = new Map();
+  const built = new Map(), shownCells = new Map(), downed = new Map();
   const build = (key) => {
     const M = new Mesher(), panels = [], solids = [];
     for (const it of runs.get(key) || []) {
@@ -227,12 +228,12 @@ export function addYards({ lots, group }) {
     return { arrays: M.arrays(), panels, solids };
   };
   const setPanel = (key, i, on) => {
-    const c = active.get(key), p = built.get(key)?.panels[i];
-    if (c === undefined || !p) return;
-    const attr = mesh.geometry.attributes.position, src = built.get(key).arrays.position;
+    const m = shownCells.get(key), p = built.get(key)?.panels[i];
+    if (!m || !p) return;
+    const attr = m.geometry.attributes.position, src = built.get(key).arrays.position;
     for (let v = p.v0; v < p.v1; v++) {
-      if (on) attr.setXYZ(c + v, src[v * 3], src[v * 3 + 1], src[v * 3 + 2]);
-      else attr.setXYZ(c + v, p.mx, p.y - 50, p.mz);
+      if (on) attr.setXYZ(v, src[v * 3], src[v * 3 + 1], src[v * 3 + 2]);
+      else attr.setXYZ(v, p.mx, p.y - 50, p.mz);
     }
     attr.needsUpdate = true;
   };
@@ -266,47 +267,54 @@ export function addYards({ lots, group }) {
       });
     });
   };
-  const merge = () => {
-    const keys = [...active.keys()], total = keys.reduce((n, k) => n + built.get(k).arrays.position.length / 3, 0);
-    const geo = new THREE.BufferGeometry();
-    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) {
-      const out = new Float32Array(total * size);
-      let o = 0;
-      for (const k of keys) {
-        active.set(k, o / size);
-        out.set(built.get(k).arrays[name], o);
-        o += built.get(k).arrays[name].length;
-      }
-      geo.setAttribute(name, new THREE.BufferAttribute(out, size));
-    }
-    mesh.geometry.dispose();
-    mesh.geometry = geo;
+  const cellBytes = (k) => Object.values(built.get(k).arrays).reduce((n, a) => n + a.byteLength, 0);
+  const show = (k) => {
+    const { arrays } = built.get(k), geo = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) geo.setAttribute(name, new THREE.BufferAttribute(name === 'position' ? arrays.position.slice() : arrays[name], size));
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    m.customDepthMaterial = depth;
+    m.frustumCulled = false;
+    fences.add(m);
+    shownCells.set(k, m);
+    register(k);
     for (const id of downed.keys()) {
       const j = id.lastIndexOf(':');
-      setPanel(id.slice(0, j), Number(id.slice(j + 1)), false);
+      if (id.slice(0, j) === k) setPanel(k, Number(id.slice(j + 1)), false);
     }
+  };
+  const hide = (k) => {
+    const m = shownCells.get(k);
+    fences.remove(m);
+    m.geometry.dispose();
+    shownCells.delete(k);
+    colliders.remove('yard:' + k);
   };
 
   let shown = null;
   const R = QUALITY.yardCells;
   return {
     drives,
-    fences: mesh,
+    fences,
     update(focus) {
       if (!focus) return;
       const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL), want = ix + ',' + iz;
       if (want === shown) return;
-      shown = want;
       const keep = new Set();
       for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (runs.has(ix + i + ',' + (iz + j))) keep.add(ix + i + ',' + (iz + j));
-      for (const k of [...active.keys()]) if (!keep.has(k)) { active.delete(k); colliders.remove('yard:' + k); }
+      const end = shown === null ? Infinity : performance.now() + BUILD_MS;
       for (const k of keep) {
-        if (active.has(k)) continue;
-        if (!built.has(k)) built.set(k, build(k));
-        active.set(k, 0);
-        register(k);
+        if (built.has(k)) continue;
+        if (performance.now() > end) return;
+        built.set(k, build(k));
       }
-      merge();
+      for (const k of [...shownCells.keys()]) if (!keep.has(k)) hide(k);
+      for (const k of keep) {
+        if (shownCells.has(k)) continue;
+        if (shown !== null && !claimUpload(cellBytes(k))) return;
+        show(k);
+      }
+      shown = want;
       for (const k of built.keys()) {
         const [x, z] = k.split(',').map(Number);
         if (Math.abs(x - ix) > R + 3 || Math.abs(z - iz) > R + 3) built.delete(k);

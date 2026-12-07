@@ -9,29 +9,50 @@ export const PAINTED = [];
 export const drapeLater = (t, drape) => (chunked() ? { ops: [], poly(pts, normal, col) { this.ops.push(pts, normal, col); } } : drape(t));
 
 const landing = [], settle = [];
-let loading = 0, booted = false;
-const BUDGET_MS = 3;
-/** A tile is read or built this far (m) past its show range, and disposed once the focus is KEEP m further out. */
-const PREFETCH = 96, KEEP = 160;
+let loading = 0;
+/** Boot lands tiles this many ms a frame, so the loader keeps drawing. */
+const SLICE_MS = 40;
 
 /**
- * One merged mesh per tile of ground paint (t.p/n/c from drape) and small parts (t.parts, baked), streamed by
- * distance (docs/STREAMING.md). Returns show(near): near(at, pad) says whether a tile's anchors (t.at) are in range,
- * pad metres further out. A tile is made once it comes within PREFETCH of its range: read from this tier's baked chunk
- * when this device has cached it (decoded on the boot worker), else draped here, a few ms a frame once the game is
- * ready (before then, everything near the spawn lands before Play: main.js awaits paintSettled). Past PREFETCH + KEEP
- * its mesh is disposed; the data stays, so it can be made again. The builder only places colliders and props.
+ * Readies a resident geometry for the GPU: normals packed into normalized int8 and colours into normalized uint16
+ * (18 rather than 36 bytes a vertex with positions), and every array but the positions freed once uploaded. Positions
+ * and the index stay for raycasts (posters snap to paving).
+ */
+export function keepOnGpu(g) {
+  const pack = (name, Type, scale) => {
+    const a = g.attributes[name];
+    if (!a || !(a.array instanceof Float32Array)) return;
+    const out = new Type(a.array.length);
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(Math.max(-1, Math.min(1, a.array[i])) * scale);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, true));
+  };
+  pack('normal', Int8Array, 127);
+  pack('color', Uint16Array, 65535);
+  for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') a.onUpload(dropArray);
+  return g;
+}
+function dropArray() {
+  this.array = null;
+}
+
+/**
+ * One merged mesh per tile of ground paint (t.p/n/c from drape) and small parts (t.parts, baked), resident for the
+ * whole session (docs/STREAMING.md): the first show() asks for every tile, read from this tier's baked chunk when this
+ * device has cached it (decoded on the boot worker) or draped here, and main.js awaits paintSettled before Play, so
+ * the warm-up uploads them all. After that show(near) only sets each mesh's visibility: near(at, pad) says whether a
+ * tile's anchors (t.at) are in range. Nothing is built, decoded or uploaded in play. The builder only places colliders and props.
  */
 export function paintTiles(tiles, { mat, name, group, own, drape }) {
   const add = (e, g) => {
-    const m = new THREE.Mesh(g, mat);
+    if (!g) return;
+    const m = new THREE.Mesh(keepOnGpu(g), mat);
     m.name = name;
     m.receiveShadow = true;
     m.visible = e.show;
     m.userData.at = e.at;
     group.add(m);
     own?.objects.push(m);
-    e.m = m;
+    e.m.push(m);
   };
   const local = (e) => {
     const t = e.t, o = t.d.ops;
@@ -41,10 +62,7 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
       t.d = d;
     }
     const props = t.parts?.length ? bake(t.parts) : null;
-    if (!t.p.length && !props) {
-      e.empty = true;
-      return;
-    }
+    if (!t.p.length && !props) return null;
     const join = (arr, attr) => (props ? [...arr, ...props.attributes[attr].array] : arr);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(join(t.p, 'position'), 3));
@@ -52,12 +70,10 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(join(t.c, 'color'), 3));
     g.computeBoundingSphere();
     props?.dispose();
-    add(e, g);
+    return g;
   };
   const land = (e, meshes) => {
-    e.busy = false;
-    if (!e.want || e.m) return;
-    if (!meshes) return local(e);
+    if (!meshes) return add(e, local(e));
     for (const c of meshes) {
       const g = new THREE.BufferGeometry();
       for (const [a, arr] of Object.entries(c.attrs)) g.setAttribute(a, new THREE.BufferAttribute(arr, c.sizes[a]));
@@ -67,50 +83,38 @@ export function paintTiles(tiles, { mat, name, group, own, drape }) {
     }
   };
   const request = (e) => {
-    e.busy = true;
     if (!e.file) return landing.push([e, null]);
     loading++;
     loadChunk(e.file).then((m) => landing.push([e, m]), () => landing.push([e, null])).finally(() => loading--);
   };
-  const drop = (e) => {
-    group.remove(e.m);
-    e.m.geometry.dispose();
-    if (own) own.objects.splice(own.objects.indexOf(e.m), 1);
-    e.m = null;
-  };
   const list = [];
   for (const [key, t] of tiles) {
-    const e = { t, m: null, at: t.at, show: false, want: false, busy: false, empty: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, land };
+    const e = { t, m: [], at: t.at, show: false, file: chunked() ? chunkFile('paint', name, String(key)) : null, land };
     list.push(e);
-    PAINTED.push({ name, key: String(key), build: () => (local(e), e.m) });
+    PAINTED.push({ name, key: String(key), build: () => { const g = local(e); return g && new THREE.Mesh(g, mat); } });
   }
   group.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
+  let asked = false;
   return (near) => {
+    if (!asked) {
+      asked = true;
+      for (const e of list) request(e);
+    }
     for (const e of list) {
       e.show = near(e.at, 0);
-      if (near(e.at, PREFETCH)) {
-        e.want = true;
-        if (!e.m && !e.busy && !e.empty) request(e);
-      } else if (!near(e.at, PREFETCH + KEEP)) {
-        e.want = false;
-        if (e.m) drop(e);
-      }
-      if (e.m) e.m.visible = e.show;
+      for (const m of e.m) m.visible = e.show;
     }
   };
 }
 
-/** Make the requested tiles: every one until the game is ready, then a few ms a frame. Call once a frame. */
+/** Lands the requested tiles, SLICE_MS a frame; only boot requests any. Call once a frame. */
 export function pumpPaint() {
-  const end = booted ? performance.now() + BUDGET_MS : Infinity;
+  const end = performance.now() + SLICE_MS;
   while (landing.length && performance.now() <= end) {
     const [e, m] = landing.shift();
     e.land(e, m);
   }
-  if (!loading && !landing.length && settle.length) {
-    booted = true;
-    while (settle.length) settle.pop()();
-  }
+  if (!loading && !landing.length && settle.length) while (settle.length) settle.pop()();
 }
 
 /** Holds paintSettled until `p` settles: another layer's first tiles (world/groundtiles.js). */

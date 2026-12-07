@@ -8,6 +8,7 @@ import { isClear, clearNear } from './clear.js';
 import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
 import { uploadOnce } from '../render/canvasart.js';
+import { uploadUsed } from '../render/instanceupload.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -205,7 +206,7 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
         }
       }
       for (const m of [...near, ...mid]) {
-        m.instanceMatrix.needsUpdate = true;
+        uploadUsed(m);
         m.computeBoundingSphere();
       }
     },

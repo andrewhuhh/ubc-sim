@@ -2,9 +2,8 @@ import { releaseUrl } from './loading.js';
 
 // Boot work that is pure computation runs on one module worker (core/bootworker.js) while the main thread builds the
 // world, and decodes baked world chunks. Each job's result arrives as a promise; if the worker can't start or fails,
-// `fallback` computes it here. The worker stops after IDLE_MS with nothing to do.
-let worker = null, seq = 0, idle = 0;
-const IDLE_MS = 5000;
+// `fallback` computes it here. The worker lives until closeOffThread() at unlock, so nothing in play starts it again.
+let worker = null, seq = 0;
 const pending = new Map();
 
 function fail() {
@@ -22,7 +21,6 @@ export function offThread(job, fallback, args) {
         pending.delete(data.id);
         if (data.error) p?.fallback().then(p.resolve);
         else p?.resolve(data.result);
-        if (!pending.size) idle = setTimeout(() => { worker?.terminate?.(); worker = null; }, IDLE_MS);
       };
       worker.onerror = fail;
     } catch {
@@ -30,10 +28,15 @@ export function offThread(job, fallback, args) {
     }
   }
   if (!worker) return fallback();
-  clearTimeout(idle);
   return new Promise((resolve) => {
     const id = ++seq;
     pending.set(id, { resolve, fallback });
     worker.postMessage({ id, job, args });
   });
+}
+
+/** Stops the worker for good (play unlocking): a job still running finishes here, and later jobs run here too. */
+export function closeOffThread() {
+  worker?.terminate?.();
+  fail();
 }

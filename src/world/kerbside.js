@@ -7,6 +7,7 @@ import { tag } from './props.js';
 import { trafficRoutes } from './trafficplan.js';
 import { gameAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
+import { uploadUsed } from '../render/instanceupload.js';
 
 const BIN = { w: 0.58, d: 0.72, h: 1.02, gap: 0.74 };
 const CARTS = ['#2b2e31', '#2f7d3a', '#2a5fa8'];
@@ -185,7 +186,7 @@ export function addKerbside({ data, lots, group }) {
     for (const m of T.meshes) {
       m.count = j;
       m.visible = j > 0;
-      m.instanceMatrix.needsUpdate = true;
+      uploadUsed(m);
       m.computeBoundingSphere();
     }
   };

@@ -5,7 +5,7 @@ import { AO_TILE, AO_SPAN, AO_MARGIN, bakeOcclusionTile, bakeHeightTile, occlusi
 import { colliders, SOLID, TOP, RAY, WALL, MESH, BRUSH } from './colliders.js';
 import { heightAt, GROUND } from './terrain.js';
 
-const BUDGET = 2, LEAD = 192, STRIP = 32;
+const BUDGET = 1, LEAD = 192, STRIP = 32;
 const mod = (v) => ((v % AO_SPAN) + AO_SPAN) % AO_SPAN;
 
 /**

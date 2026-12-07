@@ -10,12 +10,17 @@ import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
+import { uploadUsed, claimUpload, bytesOf } from '../render/instanceupload.js';
 
 // Bushes, hedges and forest-floor ferns as instanced card clusters: alpha-cut leaf cards around a solid core up close,
 // the core alone further out, nothing past the far ring. Plants come from the data's veg key (shrubs and hedges seen
 // on the canopy height map and in OSM) and from the placement API below, which other modules may call at any time.
 
 const CELL = 32;
+/** Forest floor made per refill (ms); cells left over are made by the next frames' refills. */
+const FOREST_MS = 1;
+/** Instances each plant pool holds from boot (High peaks near 750 on the unlock-check route), so pools rarely grow in play. */
+const POOL = 1024;
 const FERNS = 0.12 * QUALITY.decor;
 const SALAL = 0.02 * QUALITY.decor;
 const SHRUB_COLORS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40', '#6a8a3e'].map((c) => new THREE.Color(c));
@@ -334,7 +339,7 @@ export function addVegetation(data, group) {
     s.mesh = m;
     s.cap = cap;
   };
-  for (const pair of slots) for (const s of pair) make(s, 256);
+  for (const pair of slots) for (const s of pair) make(s, POOL);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const picks = [];
   let cx = Infinity, cz = Infinity, rev = -1;
@@ -344,6 +349,7 @@ export function addVegetation(data, group) {
     const NEAR = QUALITY.treeNear * 0.7, FAR = QUALITY.treeFar * 0.85;
     const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
     const counts = slots.map((pair) => pair.map(() => 0));
+    const end = performance.now() + FOREST_MS;
     const pick = (p) => {
       const d = Math.hypot(p.x - fx, p.z - fz);
       const lod = p.kind === FERN ? (d < QUALITY.fernFar ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
@@ -355,11 +361,21 @@ export function addVegetation(data, group) {
       const k = (ix + i) * 65536 + iz + j, close = Math.abs(i) <= fc && Math.abs(j) <= fc;
       const cell = cells.get(k) || (close && woods.grid.has(k) ? cellOf((ix + i + 0.5) * CELL, (iz + j + 0.5) * CELL) : null);
       if (!cell) continue;
-      if (close && !cell.forest) forest(cell);
+      if (close && !cell.forest) {
+        if (performance.now() < end) forest(cell);
+        else dirty = true;
+      }
       for (const p of cell.plants) pick(p);
-      if (close) for (const p of cell.forest) pick(p);
+      if (close && cell.forest) for (const p of cell.forest) pick(p);
     }
-    slots.forEach((pair, k) => pair.forEach((s, l) => { s.n = 0; if (counts[k][l] > s.cap) make(s, Math.ceil(counts[k][l] * 1.4)); }));
+    const grow = slots.flatMap((pair, k) => pair.flatMap((s, l) => (counts[k][l] > s.cap ? [[s, Math.ceil(counts[k][l] * 1.4)]] : [])));
+    const geoBytes = (g) => bytesOf(...Object.values(g.attributes).map((a) => a.array), ...(g.index ? [g.index.array] : []));
+    if (grow.length && !claimUpload(grow.reduce((n, [s, cap]) => n + cap * 88 + geoBytes(s.geo), 0))) {
+      dirty = true;
+      return;
+    }
+    for (const [s, cap] of grow) make(s, cap);
+    for (const pair of slots) for (const s of pair) s.n = 0;
     for (let i = 0; i < picks.length; i += 2) {
       const p = picks[i], s = slots[p.kind][picks[i + 1]], m = s.mesh, a = m.geometry.attributes.aPlant.array;
       m.setMatrixAt(s.n, m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.rot), scl.set(p.sx, p.sy, p.sz)));
@@ -373,9 +389,7 @@ export function addVegetation(data, group) {
       const m = s.mesh;
       m.count = s.n;
       m.visible = s.n > 0;
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor.needsUpdate = true;
-      m.geometry.attributes.aPlant.needsUpdate = true;
+      uploadUsed(m, m.geometry.attributes.aPlant);
     }
   };
 

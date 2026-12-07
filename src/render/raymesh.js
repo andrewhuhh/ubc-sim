@@ -1,10 +1,17 @@
 const LEAF = 6;
 
+const STEP = 4096;
+
 export class TriBVH {
   constructor(pos, tags = null) {
+    for (const run = TriBVH.build(pos, tags, this); !run.next().done;);
+  }
+
+  /** Builds the same tree as the constructor in steps: a generator that yields after about STEP triangles of work and returns the tree. */
+  static *build(pos, tags = null, bvh = Object.create(TriBVH.prototype)) {
     const n = Math.floor(pos.length / 9);
-    this.pos = pos;
-    this.tags = tags;
+    bvh.pos = pos;
+    bvh.tags = tags;
     const idx = new Uint32Array(n), cen = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       idx[i] = i;
@@ -12,19 +19,35 @@ export class TriBVH {
       cen[i * 3] = (pos[o] + pos[o + 3] + pos[o + 6]) / 3;
       cen[i * 3 + 1] = (pos[o + 1] + pos[o + 4] + pos[o + 7]) / 3;
       cen[i * 3 + 2] = (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3;
+      if (i % STEP === STEP - 1) yield;
     }
     const cap = 2 * n + 2;
-    this.box = new Float32Array(cap * 6);
-    this.node = new Uint32Array(cap * 2);
-    this.idx = idx;
-    this.count = 0;
-    this.split(0, n, cen);
-    this.box = this.box.slice(0, this.count * 6);
-    this.node = this.node.slice(0, this.count * 2);
-    this.stack = new Uint32Array(256);
-    this.hit = { tri: -1, tag: 0, nx: 0, ny: 0, nz: 0 };
+    bvh.box = new Float32Array(cap * 6);
+    bvh.node = new Uint32Array(cap * 2);
+    bvh.idx = idx;
+    bvh.count = 0;
+    const todo = [[0, n, -1]];
+    let work = 0;
+    while (todo.length) {
+      const [start, end, parent] = todo.pop();
+      const id = bvh.count;
+      if (parent >= 0) bvh.node[parent * 2 + 1] = id;
+      const mid = bvh.split(start, end, cen);
+      work += end - start;
+      if (mid >= 0) todo.push([mid, end, id], [start, mid, -1]);
+      if (work >= STEP) {
+        work = 0;
+        yield;
+      }
+    }
+    bvh.box = bvh.box.slice(0, bvh.count * 6);
+    bvh.node = bvh.node.slice(0, bvh.count * 2);
+    bvh.stack = new Uint32Array(256);
+    bvh.hit = { tri: -1, tag: 0, nx: 0, ny: 0, nz: 0 };
+    return bvh;
   }
 
+  /** Adds the node for [start, end): a leaf (returns -1) or an inner node whose children are [start, mid) and [mid, end) (returns mid). */
   split(start, end, cen) {
     const id = this.count++, { pos, idx, box, node } = this;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -53,7 +76,7 @@ export class TriBVH {
     if (end - start <= LEAF || Math.max(ex, ey, ez) < 1e-4) {
       node[id * 2] = start;
       node[id * 2 + 1] = 0x80000000 | (end - start);
-      return id;
+      return -1;
     }
     const axis = ex >= ey && ex >= ez ? 0 : ey >= ez ? 1 : 2;
     const mid = axis === 0 ? (cx0 + cx1) / 2 : axis === 1 ? (cy0 + cy1) / 2 : (cz0 + cz1) / 2;
@@ -68,9 +91,7 @@ export class TriBVH {
       }
     }
     if (i === start || i === end) i = (start + end) >> 1;
-    this.split(start, i, cen);
-    node[id * 2 + 1] = this.split(i, end, cen);
-    return id;
+    return i;
   }
 
   ray(ax, ay, az, dx, dy, dz, best = 1, skip = null) {

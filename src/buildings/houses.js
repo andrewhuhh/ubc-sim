@@ -313,23 +313,29 @@ export function houseRoof(rec, ctx) {
   return { top: plan.eave, parts };
 }
 
-export function buildHouse(rec, out, ctx, r) {
+/** A house's near geometry, in steps: a generator that yields between parts and returns false when the plan doesn't fit. */
+export function* buildHouse(rec, out, ctx, r) {
   const plan = planHouse(rec, ctx, r);
   if (!plan) return false;
+  yield;
   const { o, ring, eave, trim, terrace, F, roofs, crosses, main, ds, front } = plan;
   const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
   const W = out.wall('house');
   const T = out.trim;
 
   facadeWalls(W, ring, 0.4, eave, F);
+  yield;
   band(T, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
+  yield;
   band(T, ring, offsetRing(ring, 0.035), eave - 0.32, eave, trim, trim);
   cornerBoards(T, ring, 0.4, eave - 0.32, trim);
   const gw = gableWall(W, { ...F, plain: true });
+  yield;
 
   for (const { x0, x1, yc, hy, kk, alongS, ends } of roofs) {
     if (plan.template === 'hip') hipRoof(out, P, x0, x1, yc, hy, eave, kk, OV, alongS, rec.shingle, trim, gw, ends);
     else gableRoof(out, P, x0, x1, yc, hy, eave, kk, OV, RAKE, alongS, rec.shingle, trim, gw, ends);
+    yield;
   }
   const drawCross = (x) => crossGable(out, P, x.cs, x.w, x.front, eave, x.kk, x.ov, rec.shingle, trim, gw);
   if (plan.garage) garageDoor(T, P, plan.garage.s, plan.garage.t, plan.garage.w, GARAGE[Math.floor(r() * GARAGE.length)], trim);
@@ -347,6 +353,7 @@ export function buildHouse(rec, out, ctx, r) {
         const x = crosses.find((x) => x.q === q && Math.abs(x.cs - (ds - uw * 0.12)) < 1e-9);
         if (x) drawCross(x);
         if (alongS && i % 2 === 1) chimney(T, P, q.s0 + uw * i, (q.t0 + q.t1) / 2, eave, top + 0.8);
+        yield;
       }
     }
     return true;
@@ -354,7 +361,10 @@ export function buildHouse(rec, out, ctx, r) {
   const { q } = main;
   const ls = q.s1 - q.s0;
   const tf = front(ds);
-  for (const x of crosses) drawCross(x);
+  for (const x of crosses) {
+    drawCross(x);
+    yield;
+  }
   if (r() < 0.65 && ls > 5) porch(out, P, ds, tf, Math.min(ls - 1.4, 2.6 + r() * 2.2), eave, rec, trim, DECK);
   door(T, P, ds, tf, 0.4, doorCol(), trim, null);
   if (r() < 0.6) {

@@ -20,38 +20,45 @@ const HN = 64;
 const HSTEP = (TILE + 12) / (HN - 1);
 const COVER = { farm: [200, 230], grass: [255, 150], park: [255, 140], garden: [235, 165], scrub: [255, 255], wood: [90, 210], pitch: [170, 60] };
 
-function paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, buildings }) {
-  const fill = (poly, [d, h]) => {
+/** The grass mask of one map tile as paint steps (world/nearcover.js), each `(g, tx, tz)` drawing a little of it: black ground, land, areas by cover, then roads, fountains and buildings cut out in black. */
+function maskSteps(i, j, px, { land, areas, roads, fountains, buildings }) {
+  const fill = (g, tx, tz, poly, [d, h]) => {
     g.fillStyle = 'rgb(' + d + ',' + h + ',0)';
     polyPath(g, poly, tx, tz);
     g.fill('evenodd');
   };
-  g.fillStyle = '#000000';
-  g.fillRect(x0, z0, w, h);
-  fill(land, [175, 170]);
-  for (const a of areas) fill(a, COVER[a.t] || [0, 0]);
-  g.strokeStyle = '#000000';
-  g.lineCap = g.lineJoin = 'round';
-  for (const r of roads) {
-    g.lineWidth = r.w * SCALE + 2;
-    g.beginPath();
-    g.moveTo(tx(r.p[0]), tz(r.p[1]));
-    for (let i = 2; i < r.p.length; i += 2) g.lineTo(tx(r.p[i]), tz(r.p[i + 1]));
-    g.stroke();
-  }
-  g.fillStyle = '#000000';
-  for (const p of fountains) {
-    g.beginPath();
-    g.arc(tx(p.x), tz(p.z), fountainR(p) * SCALE + 1, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.lineWidth = 1.5;
-  for (const b of buildings) {
-    g.fillStyle = '#000000';
-    polyPath(g, b, tx, tz);
-    g.fill('evenodd');
-    g.stroke();
-  }
+  return [
+    (g, tx, tz) => {
+      g.fillStyle = '#000000';
+      g.fillRect(tx(i * MAP_TILE), tz(j * MAP_TILE), px, px);
+      fill(g, tx, tz, land, [175, 170]);
+    },
+    ...areas.map((a) => (g, tx, tz) => fill(g, tx, tz, a, COVER[a.t] || [0, 0])),
+    ...roads.map((r) => (g, tx, tz) => {
+      g.strokeStyle = '#000000';
+      g.lineCap = g.lineJoin = 'round';
+      g.lineWidth = r.w * SCALE + 2;
+      g.beginPath();
+      g.moveTo(tx(r.p[0]), tz(r.p[1]));
+      for (let k = 2; k < r.p.length; k += 2) g.lineTo(tx(r.p[k]), tz(r.p[k + 1]));
+      g.stroke();
+    }),
+    ...fountains.map((p) => (g, tx, tz) => {
+      g.fillStyle = '#000000';
+      g.beginPath();
+      g.arc(tx(p.x), tz(p.z), fountainR(p) * SCALE + 1, 0, Math.PI * 2);
+      g.fill();
+    }),
+    ...buildings.map((b) => (g, tx, tz) => {
+      g.fillStyle = '#000000';
+      g.strokeStyle = '#000000';
+      g.lineCap = g.lineJoin = 'round';
+      g.lineWidth = 1.5;
+      polyPath(g, b, tx, tz);
+      g.fill('evenodd');
+      g.stroke();
+    }),
+  ];
 }
 
 const fountainR = (p) => (p.n === 'Martha Piper Fountain' ? 19 : 5);
@@ -66,15 +73,15 @@ function maskLists(data) {
   };
 }
 
-function nearMask(data) {
-  const near = new NearCover(SCALE, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+function nearMask(data, renderer) {
+  const near = new NearCover(SCALE, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, renderer);
   const all = maskLists(data), tiles = new Map();
   const at = (k) => tiles.get(k) || tiles.set(k, { land: all.land, areas: [], roads: [], fountains: [], buildings: [] }).get(k);
   for (const a of all.areas) for (const k of tilesTouched(a.p)) at(k).areas.push(a);
   for (const r of all.roads) for (const k of tilesTouched(r.p, r.w + 4)) at(k).roads.push(r);
   for (const p of all.fountains) for (const k of tilesTouched([p.x, p.z], fountainR(p) + 2)) at(k).fountains.push(p);
   for (const b of all.buildings) for (const k of tilesTouched(b.p, 2)) at(k).buildings.push(b);
-  near.draw = (g, tx, tz, scale, i, j) => paintMask(g, tx, tz, [tx(i * MAP_TILE), tz(j * MAP_TILE), near.px, near.px], at(i + '_' + j));
+  near.draw = (i, j) => maskSteps(i, j, near.px, at(i + '_' + j));
   return near;
 }
 
@@ -146,8 +153,8 @@ const LAYERS = [
   { tile: NEAR_TILE, step: STEP / 2, blades: QUALITY.grassNearBlades, blocks: 2 },
 ];
 
-export function addGrass(data, group) {
-  const near = nearMask(data);
+export function addGrass(data, group, renderer) {
+  const near = nearMask(data, renderer);
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;

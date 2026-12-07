@@ -55,6 +55,7 @@ import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
 import { AREA_STYLE, ROAD_STYLE, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
+import { uploadFrame } from '../render/instanceupload.js';
 
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
@@ -319,7 +320,7 @@ export async function buildWorld(data, renderer) {
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
-  const nearCover = new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+  const nearCover = new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }, renderer);
   const cover = coverMaterial(data, nearCover);
   tiled(group, terrain.geometry, cover, 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
@@ -415,7 +416,7 @@ export async function buildWorld(data, renderer) {
   addTreeColliders(data.trees, forest);
   const backyards = addBackyards({ data, lots, group });
   await bootStep('trees', group);
-  const grass = addGrass(data, group);
+  const grass = addGrass(data, group, renderer);
   await bootStep('grass', group);
   const plants = addVegetation(data, group);
   await bootStep('vegetation', group);
@@ -478,6 +479,7 @@ export async function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
     update(dt, time, hour, focus, weather, look = weather) {
+      uploadFrame();
       updateWind(dt, look);
       contact.update(focus);
       ground.update(focus);
