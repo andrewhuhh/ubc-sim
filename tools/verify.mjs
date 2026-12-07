@@ -1,6 +1,6 @@
 // Runs every repository check the merge gate requires, the same way locally and in CI (.github/workflows/ci.yml):
 // syntax of every .js/.mjs under src/, server/ and tools/, every tools/*-check.mjs (found by name, so a new check joins
-// the gate by being added; MANUAL lists the slow ones run by hand), the changelog fragments (tools/changelog.mjs --check) and the API tests (vitest). Checks run in parallel, then the SOLO ones (which time frames) one at a time; the summary lists each with its time.
+// the gate by being added; MANUAL lists the slow ones run by hand), the changelog fragments (tools/changelog.mjs --check) and the API tests (vitest). Checks run in parallel, then the SOLO ones one at a time (they read data/world/, which world-check re-bakes as it runs, or time frames); the summary lists each with its time.
 // node tools/verify.mjs            everything
 // node tools/verify.mjs --no-api   skip the API tests (no node_modules needed)
 // node tools/verify.mjs rods ui    only the checks whose names contain one of the words (plus syntax)
@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const only = args.filter((a) => !a.startsWith('--'));
 const api = !args.includes('--no-api') && !only.length;
 
-const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['unlock-check.mjs']);
+const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['near-cells-check.mjs', 'unlock-check.mjs']);
 
 const walk = (dir) =>
   fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
