@@ -18,6 +18,7 @@ import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
+import { activeBan } from './session.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -346,6 +347,20 @@ export class Region extends DurableObject {
     if (scope !== 'global') this.logChat(c, scope, text, verdict, sent, now);
     const out = this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z });
     if (scope === 'global') out.then((wait) => this.logChat(c, scope, text, wait ? 'dropped:flood' : verdict, sent, now));
+  }
+
+  /**
+   * A ball fight call to Global for `zone` (server/fight.js call): refused with why 'global' for a guest who can't post
+   * to Global yet, 'muted' while muted and 'banned' with an active ban; else Presence.fightCall builds and posts the line
+   * and answers { line } or a refusal ({ why, wait }). A posted line goes to the chat log in Global. Never throws.
+   */
+  async callGlobal(c, zone, now) {
+    if (!c.account || now < c.open) return { why: 'global' };
+    if (muted(c, now)) return { why: 'muted' };
+    if (await activeBan(this.env, c.account, now).catch(() => null)) return { why: 'banned' };
+    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || 'Player', room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
+    if (r?.line) this.logChat(c, 'global', r.line, 'ok', null, now);
+    return r;
   }
 
   /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party. Never throws. */
