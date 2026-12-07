@@ -13,3 +13,23 @@ export function opensChat(e, playing) {
   if (FIELDS.includes(t?.tagName) || t?.isContentEditable) return false;
   return !((e.code === 'Enter' || e.code === 'NumpadEnter') && t?.closest?.('button, summary, a'));
 }
+
+/**
+ * What Tab does in the open chat input: 'complete' while a slash command's suggestions are showing (the command layer
+ * takes it), else +1 or -1 (Shift) to move to the next or previous channel; null for any other key or a held repeat.
+ */
+export function chatTab(e, { value = '', completing = false } = {}) {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return null;
+  if (value.startsWith('/') && completing) return 'complete';
+  return e.repeat ? null : e.shiftKey ? -1 : 1;
+}
+
+/** The channel `dir` steps from `scope` in `scopes`, skipping Party while you are in none. */
+export function stepScope(scopes, scope, dir, party) {
+  const n = scopes.length, i = Math.max(0, scopes.indexOf(scope));
+  for (let k = 1; k <= n; k++) {
+    const s = scopes[(((i + dir * k) % n) + n) % n];
+    if (s !== 'party' || party) return s;
+  }
+  return scope;
+}

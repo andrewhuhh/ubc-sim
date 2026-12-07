@@ -102,6 +102,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=chatcmds[&arg=name\|pick][&touch=1]` | Chat open with the command list after `/`, the names `/pay lu` offers (`name`), or the pick list an ambiguous name raises (`pick`) |
 | `ui=bank[&touch=1]` | The Bank's send form as `/pay` opens it, friend, amount and memo filled in |
 | `ui=feedback[&arg=bug\|idea\|other\|kudos][&touch=1]` | The feedback dialog, optionally with a kind picked, on desktop or touch |
+| `ui=chat[&arg=closed\|noparty\|global][&touch=1]` | The chat's channel tabs with stand-in Local, Party and Global lines: open on Local with unread counts and the first-time tip, closed with the unread chips, on Party out of a party, or on Global with a news line |
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=halo` | The ball fight's arcs around the charge ring: calm, under fire, rested (dim), a KO with its callout, and the gold ticks of a basket made |
 | `ui=charge` | The charge ring around the crosshair at a few fills (with a mark, on the mark, full, the gold flash) and the ball fight's out-of-zone countdown |

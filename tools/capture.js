@@ -638,6 +638,35 @@ const UI = {
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
   },
+  /**
+   * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Local, Party and Global: open on
+   * Local with unread counts and the first-time tip (default), closed with the unread chips (closed), on Party out of a
+   * party (noparty) or on Global with room news (global).
+   */
+  async chat(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => arg !== 'noparty', open: noop };
+    chat.setScope(arg === 'noparty' ? 'party' : arg === 'global' ? 'global' : 'local');
+    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
+    chat.receive('bring bait', 'p2', { name: 'Mika', code: 'MIKA234' });
+    if (arg !== 'noparty') chat.partyLine('Tess', 'meet at the nest', 'TESS234');
+    chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
+    chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
+    chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+    if (arg !== 'closed') chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
   async editor(arg) {
     const { openPosterEditor } = await import('../src/ui/posters/editor.js');

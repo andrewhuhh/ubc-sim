@@ -476,7 +476,14 @@ export function staffCan(role, perm, ms) {
   return ms != null && ms <= v;
 }
 
-export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+/**
+ * Chat channels (['e', 'chat', text, scope], scope one of CHAT.scopes, local when missing): a local line reaches the
+ * players within `local` metres of where the sender stood when it was sent (server/region.js), a party line the
+ * sender's party, a global line every player online in any room (server/presence.js). Global lines take their own
+ * bucket per account, `global.burst` then one per `global.ms`, on top of the room chat's, and a new player
+ * (CHAT_GUARD.fresh) reads Global but can't post to it.
+ */
+export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50, local: 50, scopes: ['local', 'party', 'global'], global: { burst: 2, ms: 10000 } };
 /**
  * Why a player is reported (POST /api/report `reason`, its label in the report picker, the Discord alert and the Mod
  * app), and the optional `note` of at most `noteMax` characters, required for `other`.

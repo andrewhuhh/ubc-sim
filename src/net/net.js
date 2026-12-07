@@ -400,11 +400,12 @@ export function createNet(opts = {}) {
     get status() { return status; },
     get kind() { return transport?.kind || null; },
     get population() { return transport?.population || peers.size + 1; },
-    send(type, data, to) {
+    /** Sends an event; `more`, when given, rides after the data (a chat line's channel). */
+    send(type, data, to, more) {
       if (SYSTEM.has(type)) return;
       const tid = to ? tracks.get(to)?.tid : undefined;
       if (to && !tid) return;
-      raw(['e', String(type), data ?? null], tid);
+      raw(more === undefined ? ['e', String(type), data ?? null] : ['e', String(type), data ?? null, more], tid);
     },
     on(type, cb) {
       if (!handlers.has(type)) handlers.set(type, new Set());

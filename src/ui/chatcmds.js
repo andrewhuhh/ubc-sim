@@ -339,10 +339,11 @@ export function chatCommands(ctx) {
     dismissed = false;
     update();
   };
+  chat.completing = () => shown;
   chat.keys = (e) => {
-    if (e.code === 'Tab' && chat.input.value.startsWith('/')) {
+    if (e.code === 'Tab' && shown && chat.input.value.startsWith('/')) {
       e.preventDefault();
-      if (shown) fill(sel);
+      fill(sel);
       return true;
     }
     if (!shown || (e.code !== 'ArrowDown' && e.code !== 'ArrowUp')) return false;
