@@ -191,6 +191,16 @@ export function addYards({ lots, group }) {
   const fences = new THREE.Group();
   fences.name = 'yard-fences';
   group.add(fences);
+  /** Adds a fence mesh to the group. The first, left empty, is the one the boot warm-up draws, so the programs and atlas are on the GPU before a cell shows. */
+  const cellMesh = (geo) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    m.customDepthMaterial = depth;
+    m.frustumCulled = false;
+    fences.add(m);
+    return m;
+  };
+  cellMesh(new THREE.BufferGeometry());
 
   const built = new Map(), shownCells = new Map(), downed = new Map();
   const build = (key) => {
@@ -271,12 +281,7 @@ export function addYards({ lots, group }) {
   const show = (k) => {
     const { arrays } = built.get(k), geo = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) geo.setAttribute(name, new THREE.BufferAttribute(name === 'position' ? arrays.position.slice() : arrays[name], size));
-    const m = new THREE.Mesh(geo, mat);
-    m.castShadow = m.receiveShadow = true;
-    m.customDepthMaterial = depth;
-    m.frustumCulled = false;
-    fences.add(m);
-    shownCells.set(k, m);
+    shownCells.set(k, cellMesh(geo));
     register(k);
     for (const id of downed.keys()) {
       const j = id.lastIndexOf(':');
