@@ -1,11 +1,12 @@
 // The Mod app, on the home screen only for staff (account.role): the report queue (open chat reports grouped by player,
-// with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and the moderation buttons the role allows, then Resolve or Dismiss), active bans, mutes and
+// with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and the moderation buttons the role allows, then Resolve or Dismiss), a player search by name or code (online first, with Track and Kick), active bans, mutes and
 // timeouts with Lift, recent autoban actions with Reverse and Confirm, and the audit log. Each tab shows only for a
 // role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js).
 import { STAFF, REPORT, staffCan } from '../../net/protocol.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
+import { staffTrack } from '../../net/locate.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -13,7 +14,7 @@ styles.href = new URL('src/ui/phone/modpanel.css', document.baseURI).href;
 document.head.append(styles);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const TABS = [['reports', 'Reports', 'reports'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['log', 'Log', 'audit']];
+const TABS = [['reports', 'Reports', 'reports'], ['find', 'Players', 'kick'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['log', 'Log', 'audit']];
 const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.' };
 const KIND = { mute: 'Mute', ban: 'Ban', timeout: 'Timeout' };
 const AUTO = { warn: 'Warning', mute: 'Mute', ban: 'Ban', review: 'Review' };
@@ -32,20 +33,22 @@ const who = (name, code, role) => '<b>' + esc(name || 'Player') + badge(role) + 
 const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + (code ? ' data-code="' + esc(code) + '"' : '') + extra + '>' + text + '</button>';
 
 export function modPanelApp({ toast }) {
-  let el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0;
+  let el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '';
   const mod = modActs({ toast });
+  staffTrack.listen((why, name) => { if (why) toast(why === 'offline' ? (name || 'Player') + ' went offline' : 'Tracking ended', 2000); });
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
   const sync = () => {
     phone?.showApp('mod', isStaff());
     if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
   };
 
-  const PATHS = { reports: 'queue', active: 'bans', auto: 'autoban', log: 'audit' };
+  const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', log: 'audit' };
   const load = async () => {
     const n = ++gen;
-    data = null;
+    data = tab === 'find' && !query ? { players: [] } : null;
     draw();
-    const q = tab === 'active' ? '?active=1&page=' + page : '?page=' + page;
+    if (data) return;
+    const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : '?page=' + page;
     const r = await call('GET', '/admin/' + PATHS[tab] + q).catch(() => null);
     if (n !== gen) return;
     data = r?.ok ? r.data : { error: true };
@@ -62,6 +65,9 @@ export function modPanelApp({ toast }) {
       : p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
     '<div class="mp-acts">' + (mod.can(p.code) ? mod.buttons(p.code, btn) : '') +
     (staffCan(account.role, 'resolve') ? btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') : '') + '</div></li>';
+
+  const found = (p) => '<li class="ui-row stack mp-item"><div class="mp-top"><span class="mp-who">' + who(p.name, p.code, p.role) + '</span><span class="mp-code">' + (p.online ? 'Online' : 'Offline') + '</span></div>' +
+    (mod.can(p.code) ? '<div class="mp-acts">' + mod.buttons(p.code, btn) + '</div>' : '') + '</li>';
 
   const active = (b) => {
     const kind = b.kind === 'mute' ? 'mute' : b.expires_at == null ? 'ban' : 'timeout';
@@ -89,11 +95,12 @@ export function modPanelApp({ toast }) {
     if (!data) body = '<p class="ui-empty">Loading…</p>';
     else if (data.error) body = '<p class="ui-empty">Couldn\'t load.</p>';
     else {
-      const rows = tab === 'reports' ? data.players.map(report) : tab === 'active' ? data.bans.map(active) : tab === 'auto' ? data.actions.map(auto) : data.actions.map(log);
-      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : 'Nothing here.') + '</p>';
+      const rows = tab === 'reports' ? data.players.map(report) : tab === 'find' ? data.players.map(found) : tab === 'active' ? data.bans.map(active) : tab === 'auto' ? data.actions.map(auto) : data.actions.map(log);
+      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : tab === 'find' && !query ? '' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : tab === 'find' ? 'No players found.' : 'Nothing here.') + '</p>';
       if (page > 0 || data.more) body += '<div class="mp-pager">' + btn('prev', null, icon('chevron-left', 'sm'), ' ghost icon', page > 0 ? ' aria-label="Newer"' : ' aria-label="Newer" disabled') + '<span>Page ' + (page + 1) + '</span>' + btn('next', null, icon('chevron-right', 'sm'), ' ghost icon', data.more ? ' aria-label="Older"' : ' aria-label="Older" disabled') + '</div>';
     }
-    el.innerHTML = '<div class="mp">' + head + body + '</div>';
+    const find = tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
+    el.innerHTML = '<div class="mp">' + head + find + body + '</div>';
   };
 
   const post = async (path, body) => {
@@ -142,6 +149,12 @@ export function modPanelApp({ toast }) {
       el = root;
       phone = host;
       el.addEventListener('click', click);
+      el.addEventListener('submit', (e) => {
+        e.preventDefault();
+        query = String(new FormData(e.target).get('q') || '').trim();
+        mod.reset();
+        load();
+      });
       onAccount(sync);
       sync();
     },

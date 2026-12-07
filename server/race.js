@@ -262,11 +262,11 @@ export class Race extends DurableObject {
     if (m[0] === 'quit') return this.leave(c, true);
   }
 
-  /** RPC from the Worker (server/bans.js): takes a banned account out of the lobby or race and closes it with BAN.kick. */
-  async ban(account) {
+  /** RPC from the Worker (server/bans.js): takes a banned account out of the lobby or race and closes it with BAN.kick (or a staff kick's close code). */
+  async ban(account, close = BAN.kick) {
     for (const c of this.conns()) {
       if (c.account !== account) continue;
-      try { c.ws.close(BAN.kick, 'banned'); } catch {}
+      try { c.ws.close(close, close === BAN.kick ? 'banned' : 'kicked'); } catch {}
       this.byWs.delete(c.ws);
       await this.leave(c);
     }

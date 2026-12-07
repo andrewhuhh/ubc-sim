@@ -33,3 +33,5 @@
 .ph-decor-facts .ph-decor-tag { height: calc(var(--ui-s5) - var(--ui-s0)); padding: 0 var(--ui-s2); font-size: var(--ui-t-xs); }
 .ph-decor-acts { display: flex; gap: var(--ui-gap-sm); }
 .ph-decor-acts > * { flex: 1; justify-content: center; }
+.ph-decor-lamps { display: flex; flex-wrap: wrap; gap: var(--ui-gap-sm); }
+.ph-decor-lamps .ui-btn.on { background: var(--ui-gold); color: var(--ui-on-gold); }

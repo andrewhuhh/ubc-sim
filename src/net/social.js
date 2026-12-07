@@ -3,6 +3,7 @@
 // delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
 import { PRESENCE } from './protocol.js';
 import { account, onAccount, call, kicked } from './account.js';
+import { staffKicked, holdOpen } from './kick.js';
 import { note } from '../core/diag.js';
 
 const PING_EVERY = 30000;
@@ -189,6 +190,7 @@ export class Social {
   }
 
   open() {
+    if (holdOpen(() => this.open())) return;
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + PRESENCE.path;
     const ws = (this.ws = new WebSocket(url));
     let ping = 0;
@@ -209,6 +211,7 @@ export class Social {
       this.up = false;
       this.online.clear();
       this.emit('presence');
+      if (staffKicked(e.code, () => this.open())) return;
       setTimeout(() => this.open(), this.backoff);
       this.backoff = Math.min(BACKOFF_MAX, this.backoff * 2);
     };

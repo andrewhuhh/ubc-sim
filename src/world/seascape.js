@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { WATER, surfPhase, wetLine } from '../render/water.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
+import { inLane } from './aircraftdata.js';
 
 // The sea's decorative life around the player: boats from tankers to paddlers, whales and orcas, fish schools under
 // the surface, crabs on the wet sand and the sound of the surf. Client-local and random; nothing here is shared,
@@ -14,6 +15,8 @@ const pick = (list) => list[Math.floor(rand() * list.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const depthAt = (x, z) => WATER_LEVEL - heightAt(x, z);
+/** Depth for a boat of length len steering or spawning: the floatplane lane (world/aircraftdata.js) counts as dry. */
+const roomAt = (x, z, len) => (inLane(x, z, len / 2) ? -1 : depthAt(x, z));
 const WL = WATER_LEVEL;
 
 /**
@@ -375,12 +378,12 @@ export class Seascape {
     this.shore = keep;
   }
 
-  /** A sea point between near and far m from (px, pz) at least depth deep, toward yaw when given. */
-  seaSpot(px, pz, near, far, depth, yaw = null) {
+  /** A sea point between near and far m from (px, pz) at least depth deep and len clear of the floatplane lane, toward yaw when given. */
+  seaSpot(px, pz, near, far, depth, yaw = null, len = 0) {
     for (let k = 0; k < 14; k++) {
       const a = yaw != null && k < 9 ? yaw + range(-0.9, 0.9) : rand() * TAU, r = range(near, far);
       const x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r;
-      if (depthAt(x, z) >= depth) return { x, z };
+      if (roomAt(x, z, len) >= depth) return { x, z };
     }
     return null;
   }
@@ -410,10 +413,10 @@ export class Seascape {
       const T = b.T;
       if (!b.on) {
         if ((T.day && night) || (T.coast && this.coast > T.coast) || rand() > dt * 0.5) continue;
-        const s = this.seaSpot(px, pz, T.near, T.far, T.depth + 0.5, T.coast ? null : yaw + Math.PI * (rand() < 0.5 ? 1 : 0));
+        const s = this.seaSpot(px, pz, T.near, T.far, T.depth + 0.5, T.coast ? null : yaw + Math.PI * (rand() < 0.5 ? 1 : 0), T.len);
         if (!s || this.boats.some((o) => o.on && Math.hypot(o.x - s.x, o.z - s.z) < Math.max(T.len, o.T.len) * 1.5)) continue;
         let h = rand() * TAU;
-        for (let k = 0; k < 8 && depthAt(s.x + Math.sin(h) * T.look, s.z + Math.cos(h) * T.look) < T.depth; k++) h += TAU / 8;
+        for (let k = 0; k < 8 && roomAt(s.x + Math.sin(h) * T.look, s.z + Math.cos(h) * T.look, T.len) < T.depth; k++) h += TAU / 8;
         Object.assign(b, { on: true, x: s.x, z: s.z, h, v: range(...T.speed), turn: 0 });
         b.group.visible = true;
       }
@@ -422,7 +425,7 @@ export class Seascape {
         b.group.visible = false;
         continue;
       }
-      const probe = (da) => depthAt(b.x + Math.sin(b.h + da) * T.look, b.z + Math.cos(b.h + da) * T.look);
+      const probe = (da) => roomAt(b.x + Math.sin(b.h + da) * T.look, b.z + Math.cos(b.h + da) * T.look, T.len);
       if (b.v > 0.05 && probe(0) < T.depth) {
         if (!b.turn) b.turn = probe(0.7) > probe(-0.7) ? 1 : -1;
         b.h += b.turn * (6 / T.look + 0.05) * dt;
