@@ -2,7 +2,7 @@ import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
-import { Chat, YOU, cleanText } from './chat.js';
+import { Chat, YOU, SHINY, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
@@ -150,9 +150,10 @@ export class Multiplayer {
       this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
-      if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
-      const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
-      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
+      const fish = (it.shiny ? [SHINY, ' '] : []).concat({ text: f.name, color: TIER_COLORS[f.tier] });
+      if (it.amb) return this.chat.notice([who, ' landed the ', ...fish, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
+      const a = it.shiny ? ' caught a ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
+      this.chat.notice([who, a, ...fish].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'derby' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
       this.chat.notice([who, who === YOU ? ' lead the derby: ' : ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');

@@ -64,6 +64,7 @@ import { watchKicks } from './ui/kicked.js';
 import { Social } from './net/social.js';
 import { chatMenu } from './ui/chatmenu.js';
 import { chatCommands } from './ui/chatcmds.js';
+import { chatDms } from './ui/chatdms.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -1481,7 +1482,7 @@ const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => sta
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
-social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
+social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 watchKicks();
@@ -1492,7 +1493,7 @@ const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
-chatCommands({ chat: mp.chat, social, safety: mp.safety, net, people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
+chatCommands({ chat: mp.chat, social, safety: mp.safety, net, dms: chatDms({ chat: mp.chat, social, tips }), people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
 transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {

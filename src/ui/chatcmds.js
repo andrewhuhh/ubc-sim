@@ -10,7 +10,8 @@ import { cleanCode, REPORT, RT, XFER } from '../net/protocol.js';
 import { money } from '../economy/format.js';
 import { EMOTES } from '../player/emotedata.js';
 import { safetyAct } from './phone/safetyacts.js';
-import { FRIEND_ERRORS, DM_ERRORS, NEW_PLAYER } from './phone/socialerrors.js';
+import { FRIEND_ERRORS } from './phone/socialerrors.js';
+import { KEEP } from '../net/chat.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -53,11 +54,11 @@ export function resolve(text, people) {
 }
 
 /**
- * ctx: { chat, social, safety, net, people (phone/people.js), party, flip (CoinFlip), bank (the Bank app), emotes,
+ * ctx: { chat, social, safety, net, dms (ui/chatdms.js), people (phone/people.js), party, flip (CoinFlip), bank (the Bank app), emotes,
  * call(code), ping(), profile({ code, name, wager? }), phone(app), toast, tips }
  */
 export function chatCommands(ctx) {
-  const { chat, social, safety, net, party, flip, bank, emotes, toast, tips } = ctx;
+  const { chat, social, safety, net, dms, party, flip, bank, emotes, toast, tips } = ctx;
   let last = null, sel = 0, rows = [], picks = null, dismissed = false, shown = false;
   social.listen('message', (m) => { last = { code: m.from, name: m.name }; });
 
@@ -68,6 +69,7 @@ export function chatCommands(ctx) {
     if (kind === 'incoming') for (const f of social.incoming) add(f.code, f.name);
     if (kind === 'player' || kind === 'peer') for (const p of net.peers.values()) add(p.code, p.name);
     if (kind === 'player' || kind === 'friend') for (const f of social.friends.values()) add(f.code, f.name);
+    if (kind === 'player') for (const t of social.threads) add(t.code, t.name);
     if (kind === 'online') for (const f of social.friends.values()) if (social.online.has(f.code)) add(f.code, f.name);
     return [...seen.values()];
   };
@@ -93,12 +95,10 @@ export function chatCommands(ctx) {
   };
   const online = () => (social.ready ? null : "Can't reach the server");
 
+  /** A DM goes to its conversation tab, which chat then shows. */
   const dm = (who, body) => {
-    social.send(who.code, body).then((r) => {
-      if (!r.error) return chat.notice(['To ', { text: who.name, color: 'var(--ui-text-strong)' }, ': ' + body], 'system');
-      if (DM_ERRORS[r.error] !== '') chat.system(DM_ERRORS[r.error] || "Couldn't send. Try again.");
-      if (NEW_PLAYER.has(r.error)) tips?.show('newchat');
-    });
+    dms.send(who, body);
+    dms.show(who);
   };
   const friendAct = (act, who) => {
     social.act(act, who.code).then((err) => {
@@ -132,11 +132,14 @@ export function chatCommands(ctx) {
       if (c) return void chat.notice([{ text: '/' + c.name + ' ' + c.args, color: 'var(--ui-text-strong)' }, ' ' + c.label], 'system');
       helpLine();
     } },
-    { name: 'msg', args: '<player> <text>', label: 'Message', kinds: ['player', 'text'], run: (rest) => {
-      const usage = '/msg <player> <text>';
+    { name: 'msg', args: '<player> [text]', label: 'Message', kinds: ['player', 'text'], run: (rest) => {
+      const usage = '/msg <player> [text]';
       const r = find('/msg ', rest, 'player', usage);
       if (r.err) return r.err;
-      if (!r.rest) return usage;
+      if (!r.rest) {
+        dms.show(r.hit);
+        return KEEP;
+      }
       return online() ?? dm(r.hit, r.rest);
     } },
     { name: 'w', alias: 'msg' },
