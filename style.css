@@ -211,6 +211,8 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat-log li.roster { padding: 1px var(--ui-s2); border-color: transparent; background: var(--ui-scrim-1); color: var(--ui-text-2); font-size: var(--ui-t-sm); }
 #chat-log li b.friend { color: var(--ui-friend); font-weight: 700; }
 #chat-log li b.you { color: var(--ui-you); font-weight: 700; }
+#chat-log li.roster.first { box-shadow: inset var(--ui-newcomer-mark) 0 0 var(--ui-newcomer); color: var(--ui-text); }
+#chat-log li.first b.who { color: var(--ui-newcomer); }
 #chat-log li.old { opacity: 0; }
 #chat.open #chat-log li b.go, body.touch #chat-log li:not(.old) b.go { cursor: pointer; pointer-events: auto; }
 #chat-log li b.go { text-decoration: underline; text-underline-offset: var(--ui-s0); }
