@@ -939,7 +939,7 @@ async function firstPerson(spec) {
   const [id, lookId = 'plain'] = spec.split('@'), shot = FP[id];
   if (!shot) throw new Error('fp shots: ' + Object.keys(FP).join(', '));
   if (!FP_LOOK[lookId]) throw new Error('fp looks: ' + Object.keys(FP_LOOK).join(', '));
-  const [{ Avatar }, { DEFAULT_LOOK }, { CameraRig }, { stage: room }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/player/camera.js'), import('../src/render/dressroom.js')]);
+  const [{ Avatar }, { DEFAULT_LOOK }, { CameraRig, BASE_FOV }, { stage: room }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/player/camera.js'), import('../src/render/dressroom.js')]);
   const avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Me', ...FP_LOOK[lookId] });
   const scene = new THREE.Scene(), lights = new LightRig();
   lights.set(LIGHTS.day);
@@ -957,10 +957,10 @@ async function firstPerson(spec) {
   if (shot.run) return fpRun(shot, avatar, scene);
   const vel = new THREE.Vector3(0, 0, shot.speed);
   const P = { pos: new THREE.Vector3(), vel, heading: 0, riding: !!shot.riding, swimming: !!shot.swimming };
-  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 7000);
   const cam = { yaw: Math.PI + (shot.yaw || 0), pitch: shot.pitch, view: 0, fpView: true };
   const rig = new CameraRig({
-    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }],
+    camera, cam, player: P, avatar, baseFov: BASE_FOV, views: [{ fp: true }],
     physics: { solidAt: () => false }, interiors: { inside: false, open: new Map() }, rolling: () => false, flip: () => 0,
   });
   const dt = 1 / 60;
@@ -990,17 +990,17 @@ async function firstPerson(spec) {
  * capture also reports the camera's angular velocity (deg/s, max and p95) over the run.
  */
 async function fpRun(shot, avatar, scene) {
-  const [{ CameraRig }, { Tumble }, { GRAVITY, JUMP }] = await Promise.all([import('../src/player/camera.js'), import('../src/player/tumble.js'), import('../src/player/movedata.js')]);
+  const [{ CameraRig, BASE_FOV }, { Tumble }, { GRAVITY, JUMP }] = await Promise.all([import('../src/player/camera.js'), import('../src/player/tumble.js'), import('../src/player/movedata.js')]);
   const TURN = Math.PI * 2, dt = 1 / 60, ledge = shot.run === 'tumble' ? 8 : 0;
   if (ledge) scene.add(new THREE.Mesh(new THREE.BoxGeometry(6, ledge, 6).translate(0, ledge / 2, -2), new THREE.MeshStandardMaterial({ color: '#8b8f86', roughness: 1 })));
   const T = new Tumble(), tr = { flip: 0, kind: null, goal: 0 };
   const P = { pos: new THREE.Vector3(0, ledge, 0), vel: new THREE.Vector3(), heading: 0, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
-  const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 7000);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 7000);
   const cam = { yaw: Math.PI, pitch: shot.pitch, view: 0, fpView: true, ads: 0, shoulder: 1, lastMouse: 0 };
   const none = () => null;
   const rig = new CameraRig({
-    camera, cam, player: P, avatar, baseFov: 65, views: [{ fp: true }], bike: { speed: 0 },
-    settings: { shake: true, shakeAmt: 50, fov: 65, speedFx: 'full' }, killcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    camera, cam, player: P, avatar, baseFov: BASE_FOV, views: [{ fp: true }], bike: { speed: 0 },
+    settings: { shake: true, shakeAmt: 50, fov: BASE_FOV, speedFx: 'full' }, killcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
     vehicles: { cockpit() {}, view() {} }, interiors: { inside: false, open: new Map() },
     physics: { solidAt: () => false, terrainAt: () => 0, groundAt: (x, z) => (ledge && Math.abs(x) < 3 && z > -5 && z < 1 ? ledge : 0), contains: () => false },
     state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,

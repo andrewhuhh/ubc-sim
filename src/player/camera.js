@@ -7,6 +7,8 @@ import { drift } from '../render/noise.js';
 import { LEVEL } from '../render/speedfx.js';
 import { wrap } from './tumble.js';
 
+export const BASE_FOV = 90;
+export const OLD_BASE_FOV = 65;
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
 const SHOULDER_TIME = 0.3;
