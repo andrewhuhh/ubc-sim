@@ -347,10 +347,10 @@ export class Stall {
     });
   }
 
-  /** The target a ray points at: the one nearest the ray within about 17°, or null. */
-  pick(ray) {
+  /** The target a ray points at: the one nearest the ray within about 17° (or under `lim`, as a tangent), or null. */
+  pick(ray, lim = Math.tan(AIM)) {
     this.root.updateWorldMatrix(true, false);
-    let best = null, ba = Math.tan(AIM);
+    let best = null, ba = lim;
     for (const t of this.targets) {
       const v = _v.copy(t.at).applyMatrix4(this.root.matrixWorld).sub(ray.origin), along = v.dot(ray.direction);
       if (along < 0.3) continue;

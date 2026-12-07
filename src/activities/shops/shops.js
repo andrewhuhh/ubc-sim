@@ -10,6 +10,7 @@ import { propMaterial } from '../kit/socialkit.js';
 import { SHOPS, CARTS, TIMES, SHOP_CHAT } from './shopdata.js';
 import { RESEARCHERS, researcherAt } from './researchdata.js';
 import { Stall, STALLS } from './stall.js';
+import { Aim, off } from '../kit/aim.js';
 import { CATEGORIES, category, nameOf, itemOf, conditionOf, piecePrice } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, buysItem, GLUT } from '../../economy/actions.js';
 import { hourAt } from '../../core/gametime.js';
@@ -27,6 +28,7 @@ const group = (e) => kind(e) + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
 const first = (s) => s.short ?? s.name.split(' ')[0];
 const _n = new THREE.Vector3();
+const KEEPER = { kind: 'keeper' };
 
 export class Shops {
   constructor(ctx) {
@@ -88,14 +90,11 @@ export class Shops {
     this.materials = [this.stalls.material, ...this.signMats, ...this.stallMats, ...this.cast.materials];
     this.near = null;
     this.clock = 0;
-    this.ray = new THREE.Raycaster();
-    this.pointer = null;
+    this.aim = new Aim(ctx);
     this.peers = new Map();
-    addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     addEventListener('click', (e) => {
-      if (document.pointerLockElement || e.target.id !== 'scene' || !this.near?.stall || this.ctx.busy?.()) return;
-      this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
-      const t = this.near.stall.pick(this.aim(true));
+      if (!this.near?.stall || this.ctx.busy?.() || !this.aim.click(e)) return;
+      const t = this.near.stall.pick(this.aim.ray(true));
       if (!t) return;
       this.near.stall.setFocus(t);
       this.act();
@@ -287,25 +286,17 @@ export class Shops {
     return { title: shop.title, buys: Object.keys(shop.buys).map((c) => CATEGORIES[c]).join(', '), time, glut, next };
   }
 
-  /** The ray the player aims with: the screen centre, or a free cursor that moved in the last few seconds. */
-  aim(cursor = false) {
-    const cam = this.ctx.camera, p = this.pointer;
-    if ((cursor || (!document.pointerLockElement && p && performance.now() - p.t < 4000)) && p) {
-      const r = this.ctx.canvas?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
-      this.ray.setFromCamera(new THREE.Vector2(((p.x - r.left) / r.width) * 2 - 1, -((p.y - r.top) / r.height) * 2 + 1), cam);
-    } else {
-      cam.updateMatrixWorld();
-      this.ray.ray.origin.setFromMatrixPosition(cam.matrixWorld);
-      cam.getWorldDirection(this.ray.ray.direction);
-    }
-    return this.ray.ray;
+  /** What a tap on s's counter picks: the thing under the finger, or KEEPER when it lands on the seller and nearer them than any. */
+  tapped(s, ray, lim) {
+    const k = off(ray, _n.set(s.npc.x, s.npc.y + 1.2 * s.npc.scale, s.npc.z)), on = k < lim * 2;
+    return s.stall.pick(ray, on ? Math.min(k, lim) : lim) ?? (on ? KEEPER : null);
   }
 
   get target() {
     const prompt = this.prompt;
     if (!prompt) return null;
     const { npc, stall } = this.near, t = stall?.focus;
-    const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray' || t?.kind === 'board';
+    const counter = t?.box || t?.rod || t?.bag || t?.poster || t?.kind === 'tray' || t?.kind === 'board';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
     const quick = this.quickSale(this.near), n = !quick && t?.kind === 'box' && stall.bulk(t.box);
     const hold = quick ? { act: () => this.sellAll(), label: 'Hold: sell all (' + money(quick.c) + ')' } : n ? { act: () => stall.holdBuy(), label: stall.bulkLabel(t.box, n) } : null;
@@ -327,7 +318,7 @@ export class Shops {
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : K.hint('interact') + ' Chat with ' + first(s);
     }
     const t = s.stall.focus;
-    if (t?.box || t?.rod || t?.bag) return s.stall.prompt;
+    if (t?.box || t?.rod || t?.bag || t?.poster) return s.stall.prompt;
     if (t?.kind === 'board') return K.hint('interact') + ' Sell to ' + first(s);
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
@@ -346,7 +337,7 @@ export class Shops {
       return true;
     }
     const t = s.stall.focus;
-    if (t?.box || t?.rod || t?.bag) return s.stall.buy();
+    if (t?.box || t?.rod || t?.bag || t?.poster) return s.stall.buy();
     if (t?.kind === 'board') {
       this.ctx.sellAt?.();
       return true;
@@ -419,7 +410,11 @@ export class Shops {
     if (near?.research && this.ctx.state() === 'play') this.ctx.tips?.show('research');
     if (near !== this.near) this.near?.stall?.setFocus(null);
     this.near = near;
-    if (near?.stall) near.stall.setFocus(this.ctx.busy?.() || this.ctx.state() !== 'play' ? null : near.stall.pick(this.aim()));
+    if (near?.stall && (this.ctx.busy?.() || this.ctx.state() !== 'play')) near.stall.setFocus(null);
+    else {
+      const t = this.aim.focus(near?.stall && near, (ray) => near.stall.pick(ray), (ray, lim) => this.tapped(near, ray, lim));
+      near?.stall?.setFocus(t === KEEPER ? null : t);
+    }
     this.clock -= dt;
     const refresh = this.clock <= 0;
     if (refresh) this.clock = 1;

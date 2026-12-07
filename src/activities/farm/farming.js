@@ -305,8 +305,8 @@ export class Farming {
     }
   }
 
-  pickDrawer(station, ray) {
-    let best = null, ba = Math.tan(AIM);
+  pickDrawer(station, ray, lim = Math.tan(AIM)) {
+    let best = null, ba = lim;
     for (const target of station.targets) {
       const at = _v.copy(target.at).add(station.root.position), v = at.clone().sub(ray.origin), along = v.dot(ray.direction);
       if (along < 0.3 || at.clone().sub(ray.origin).dot(target.normal) > 0) continue;
@@ -527,7 +527,7 @@ export class Farming {
       }
       this.save();
     }
-    const focus = this.nearStation && !this.ctx.busy?.() ? this.pickDrawer(this.nearStation, this.aim.ray()) : null;
+    const at = this.nearStation, focus = this.ctx.busy?.() ? null : this.aim.focus(at, (ray, lim) => this.pickDrawer(at, ray, lim));
     if (focus !== this.focus) this.focus = focus;
     if (this.nearStation) this.refreshStation(this.nearStation);
     if (now < this.checkAt) return;
