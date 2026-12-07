@@ -21,6 +21,11 @@ export function until(ms) {
   return Math.min(now + ms, Math.max(end, now + MIN_MS));
 }
 
+/** Milliseconds left of this frame's time allowance (Infinity before the first frame). */
+export function timeLeft() {
+  return end - performance.now();
+}
+
 /** Counts bytes this frame uploads that can't wait (drawn-instance refills). */
 export function spendUpload(bytes) {
   spent += bytes;
