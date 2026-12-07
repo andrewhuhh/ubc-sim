@@ -1,6 +1,7 @@
 import { gameAt, tideState, skyLive } from '../../core/gametime.js';
 import { SKY } from '../../core/skydata.js';
 import { FABLED } from './fableddata.js';
+import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
@@ -181,6 +182,7 @@ export const LOOT = [
   junk('cone', 'Traffic cone', [1.2, 2], 0.9, 'Engineering students were here.', { t: 'cone' }),
   junk('can', 'Pop can', [0.02, 0.03], 1.4, 'Ten cents at the return-it depot.', { t: 'can' }),
   junk('kelp', 'Bull kelp', [0.5, 3], 1.6, 'Not junk, technically. Smells like it though.', { t: 'kelp' }, { water: 'sea', mod: { rain: 1.2, rock: 1.6 } }),
+  ...EVENT_FISH,
 ];
 
 /** Every catch by id: LOOT and the Fabled (fableddata.js), which never bite on their own. */
@@ -275,10 +277,11 @@ const pick = (list, rand) => {
  * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes and hidden windows,
- * and `shiny` is the shiny chance.
+ * and `shiny` is the shiny chance, raised by the sky events live in `real` (eventfish.js skyShiny).
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS } = {}) {
   const long = tags.has('perfect') && rod?.cast;
+  odds *= skyShiny(real);
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
@@ -359,7 +362,7 @@ export const recordable = (it) => !!it && it.kind !== 'junk' && it.kind !== 'tre
 export const rarityOf = (it, shiny = false) => it.tier * 100 + (shiny ? 50 : 0) + 10 / Math.max(1, it.w);
 
 /** Conditions a notebook entry learns about a species. */
-export const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect'];
+export const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect', ...SKY_TAGS];
 
 /** Excellent catches of one species that master it (the second star), which unlocks its rod finish. */
 export const MASTERY = 5;
