@@ -2,7 +2,7 @@ import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
-import { Chat, cleanText } from './chat.js';
+import { Chat, YOU, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
@@ -58,6 +58,8 @@ export class Multiplayer {
     this.chat = new Chat({ net: this.net, players: this.players, safety: this.safety, enabled: chat, name: () => this.look.name, onClose: onChatClose, tips });
     this.count = -1;
     this.announce = announce;
+    /** The local player's friend code, which feed lines about them carry (main.js wires it to social). */
+    this.me = () => null;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });
     this.net.on('leave', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'disconnected' && why !== 'far') notify(p.name + ' left'); });
     this.net.on('roster', (news, id) => {
@@ -109,8 +111,9 @@ export class Multiplayer {
     this.feedOn = on;
   }
 
-  /** A player's name as a chat part: highlighted when they are a friend. */
+  /** A player's name as a chat part: YOU for the local player, highlighted when they are a friend. */
   who(name, code) {
+    if (code && code === this.me()) return YOU;
     const n = cleanText(name).slice(0, 18) || 'Player';
     return this.players.isFriend(code) ? { friend: n } : n;
   }
@@ -140,12 +143,12 @@ export class Multiplayer {
     const who = this.who(it.name, it.code);
     if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
-      if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, ' that ambushed their catch'], 'roster');
+      if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'derby' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
-      this.chat.notice([who, ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
+      this.chat.notice([who, who === YOU ? ' lead the derby: ' : ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {

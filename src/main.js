@@ -564,6 +564,7 @@ const roster = roomList(net);
 const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
 mp.players.isFriend = (code) => social.isFriend(code);
+mp.me = () => social.code;
 setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });

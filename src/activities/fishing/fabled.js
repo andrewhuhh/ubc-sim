@@ -261,14 +261,14 @@ export function fabledPar() {
 
 /**
  * The chat line telegraphing a Fabled fight to everyone (net/multiplayer.js, or fishing.js with no region), as chat
- * notice parts: `who` is the player's name part, `st` 'on', 'won' or 'lost', `zone` the spot's name. A 'lost' with a null
+ * notice parts: `who` is the player's name part (or the local player's, net/chat.js YOU), `st` 'on', 'won' or 'lost', `zone` the spot's name. A 'lost' with a null
  * `id` leaves the creature unnamed (its loser had never caught it and it never breached). Null otherwise.
  */
 export function fabledNotice(st, who, id, zone) {
   const f = FAB[id];
   if (typeof zone !== 'string' || (!f && (st !== 'lost' || id != null))) return null;
   const name = f ? { text: f.name, color: TIER_COLORS[f.tier] } : 'Something enormous';
-  if (st === 'on') return [who, ' has something enormous on the line at ' + zone];
+  if (st === 'on') return [who, (who?.you ? ' have' : ' has') + ' something enormous on the line at ' + zone];
   if (st === 'won') return [who, ' landed ', name, ' at ' + zone + '!'];
   if (st === 'lost') return [name, ' got away from ', who, ' at ' + zone];
   return null;
