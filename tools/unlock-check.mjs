@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2;
+const TIERS = ['low', 'lean', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -40,7 +40,7 @@ if (!TIER) {
 await import('./browserish.mjs');
 const { stubGL } = await import('./stubgl.mjs');
 const { PerformanceObserver } = await import('node:perf_hooks');
-location.search = '?quality=' + TIER;
+location.search = TIER === 'lean' ? '?quality=low&lean=1' : '?quality=' + TIER;
 
 const unlocked = { on: false, events: new Map() };
 const where = () => (new Error().stack.split('\n').slice(3).find((l) => l.includes('/src/')) || '').trim().replace(/.*\/src\//, 'src/').replace(/\)$/, '');
