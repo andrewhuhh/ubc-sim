@@ -22,6 +22,8 @@ const form = document.getElementById('shell');
 const input = form.querySelector('input'), go = form.querySelector('button'), hint = form.querySelector('.bd-hint');
 const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
 const session = connect();
+/** Whether the boot has a memory floor (store key 'lean') to retry on; without one a crash waits for Keep trying. */
+const LEAN = false;
 const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let picked = null, locked = true, noGL = false;
 crumbStart(store.get('lean', false));
@@ -70,16 +72,19 @@ function appStep() {
   });
 }
 
-/** A previous load killed mid-boot: report it, and on touch retry on the memory floor. Resolves to its name, if it had one. */
+/** A previous load killed mid-boot: report it, and on touch retry on the memory floor (or wait for Keep trying). Resolves to its name, if it had one. */
 async function crashStep() {
   const crash = await lastCrash();
   if (!crash) return null;
   session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.step));
   if (TOUCH) {
-    store.set('lean', true);
-    crumbStep('shell', { lean: true });
-    if (crash.lean) root.dataset.boot = 'hold';
-    await lowMemory(crash.lean);
+    const hold = crash.lean || !LEAN;
+    if (LEAN) {
+      store.set('lean', true);
+      crumbStep('shell', { lean: true });
+    }
+    if (hold) root.dataset.boot = 'hold';
+    await lowMemory(hold);
   }
   return crash.name;
 }
