@@ -7,7 +7,7 @@
 // to fightpay.settle(), which records and pays it.
 //
 // From a client: ['e', 'bf', { on: 1 | 0 }] join (standing in a zone) or leave, ['e', 'bf', { inside: 1 | 0 }] entered or
-// left an interior (which counts as outside the zone), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
+// left an interior (outside the zone unless FIGHT.interiorsInBounds), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
 // { id, swing: 1 } a swing), ['e', 'hit', { target, shot, point, dir }] and ['e', 'spawn', {}] back from a knockout.
 // To the player: [0, ['e', 'bf', { on, zone, lock, wait, why, v: 1 }]] (why: 'zone' not in one, 'lock' leaving too soon,
 // 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room: [tid, ['e', 'bf', { from,
@@ -21,10 +21,16 @@
 // fighters placed that ends on the score or the clock is a room news line, { k: 'fightround', z, kos, n } (Region.post)
 // from the winner, unless settle() shouted it to every room.
 //
+// Announce in Global: ['e', 'bfcall', {}] from a fighter, or a player standing in a zone, whose zone has no round live
+// or showing results and has fewer than CALL.full fighters. The region refuses guests who can't post to Global, mutes
+// and bans (Region.callGlobal), Presence the account's and the zone's cooldowns (Presence.fightCall), and Presence
+// builds the line and posts it to Global. The caller hears [0, ['e', 'bfcall', { ok: 1 } | { why, wait? }]]; a zone
+// called stays 'called' on its round's board (Round.called) for the zone cooldown.
+//
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
 // fight_hours and fight_players in one batch when the hour turns (flush(), migration 0038).
-import { FIGHT, ROUND, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
+import { FIGHT, ROUND, CALL, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
 import { Round } from './fightround.js';
 import { settle } from './fightpay.js';
 
@@ -193,10 +199,32 @@ export class Fights {
   message(c, type, d, now) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
     if (type === 'bf') return this.mode(c, d, now);
+    if (type === 'bfcall') return this.call(c, now);
     if (!this.in(c)) return;
     if (type === 'shot') return this.shot(c, d, now);
     if (type === 'hit') return this.hit(c, d, now);
     if (type === 'spawn') return this.spawn(c, now);
+  }
+
+  /** Announce in Global for c's zone (see the header); answers c and resolves when done. */
+  async call(c, now) {
+    const f = this.of(c), zone = f.zone >= 0 ? f.zone : c.pos ? zoneAt(c.pos.x, c.pos.z) : -1;
+    const tell = (d) => this.host.text(c, [0, ['e', 'bfcall', { ...d, v: 1 }]]);
+    if (zone < 0) return tell({ why: 'zone' });
+    const r = this.rounds.get(zone);
+    if (r && r.ph !== 'open' && r.ph !== 'count') return tell({ why: 'live' });
+    if ((r?.fighters ?? 0) >= CALL.full) return tell({ why: 'full' });
+    if (r && now < r.called) return tell({ why: 'called', wait: r.called - now });
+    if (f.calling) return;
+    f.calling = true;
+    try {
+      const res = await this.host.callGlobal(c, zone, now);
+      if (res?.line || res?.why === 'called') this.round(zone).called = now + (res.line ? CALL.zoneMs : res.wait);
+      tell(res?.line ? { ok: 1 } : { why: res?.why || 'error', ...(res?.wait ? { wait: res.wait } : {}) });
+      if (res?.line || res?.why === 'called') this.sync(zone, now, true);
+    } finally {
+      f.calling = false;
+    }
   }
 
   reply(c, f, extra = {}, now = Date.now()) {
@@ -226,7 +254,7 @@ export class Fights {
       if (f.zone >= 0) return this.reply(c, f, {}, now);
       if (now < f.rejoin) return this.reply(c, f, { why: 'cooldown' }, now);
       const zone = c.pos ? zoneAt(c.pos.x, c.pos.z) : -1;
-      if (zone < 0 || f.inside) return this.reply(c, f, { why: 'zone' }, now);
+      if (zone < 0 || (f.inside && !FIGHT.interiorsInBounds)) return this.reply(c, f, { why: 'zone' }, now);
       Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, lock: 0, outAt: 0, since: now });
       const row = this.count(c, zone, 'joins', 1, now);
       if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
@@ -266,7 +294,7 @@ export class Fights {
     const f = c.bf;
     if (!f || f.zone < 0 || !c.pos) return;
     if (mode != null) f.mode = mode;
-    const out = f.inside || AWAY.has(f.mode) || !inZone(ZONES[f.zone], c.pos.x, c.pos.z);
+    const out = (f.inside && !FIGHT.interiorsInBounds) || AWAY.has(f.mode) || !inZone(ZONES[f.zone], c.pos.x, c.pos.z);
     if (out && !f.outAt && !(f.down && now - f.down < FIGHT.downMax * 1000)) {
       f.outAt = now;
       f.timer = setTimeout(() => {

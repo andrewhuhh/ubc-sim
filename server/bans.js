@@ -247,7 +247,11 @@ export async function adminPlayers(request, env, now = Date.now()) {
   return json({ players: results.map((p) => ({ ...p, signed_in: !!p.signed_in, banned: !!p.banned, muted: !!p.muted })) });
 }
 
-/** GET /api/admin/reports?days=7: chat reports, newest first, with the reporter and the reported player and their lines. */
+/**
+ * GET /api/admin/reports?days=7: chat reports, newest first, with the reporter and the reported player and their lines:
+ * `log` the lines from the server's chat log (server/chatlog.js) with the original text of replaced ones, when the
+ * report has them, and `lines` the text as it went out (or as the reporter's client sent it, for older reports).
+ */
 export async function adminReports(request, env, now = Date.now()) {
   await requireRole(request, env, 'reports');
   const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || 7));
@@ -258,7 +262,7 @@ export async function adminReports(request, env, now = Date.now()) {
     reports: results.map((r) => {
       let d = {};
       try { d = JSON.parse(r.detail); } catch {}
-      return { id: r.id, at: r.at, by: { name: r.by_name, code: r.by_code }, about: { name: d.name, code: d.code }, reason: d.reason ?? null, note: d.note || '', lines: d.lines || [], dms: d.dms || [] };
+      return { id: r.id, at: r.at, by: { name: r.by_name, code: r.by_code }, about: { name: d.name, code: d.code }, reason: d.reason ?? null, note: d.note || '', lines: d.lines || [], log: d.log || [], dms: d.dms || [] };
     }),
   });
 }

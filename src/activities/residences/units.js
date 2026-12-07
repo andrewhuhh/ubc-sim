@@ -5,6 +5,7 @@ import { roomBoxes, fineRoom, roomMaterials, decorMaterials, paintWalls, WALL, P
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { zoneAt } from './zones.js';
+import { entranceGeometry } from './entrance.js';
 import { REALM_Y } from './realm.js';
 import { merge } from '../kit/clubkit.js';
 import { baseOf, heightAt } from '../../world/terrain.js';
@@ -17,6 +18,9 @@ import { store } from '../../core/store.js';
 import { addEmitter } from '../../render/emitters.js';
 import { unitRoom } from '../../net/protocol.js';
 import { account } from '../../net/account.js';
+import { stat, stats } from '../../core/stats.js';
+import { outline } from '../../render/highlight.js';
+import { Beam } from '../races/beam.js';
 
 // The units: each residence's entrance on its facade (by the lobby kit, homedata.js `door`), and the room itself
 // (unitplan.js), which is a realm (realm.js) of its own: E at the entrance takes the live key holder in, E at the
@@ -30,10 +34,10 @@ const NEAR = 30, LEAVE = 45;
 const REACH = 1.6;
 /** Plaque size (m) and how big a hung find may be. */
 const FIT = 0.34;
-/** The entrance frame and canopy on the facade. */
-const FRAME_OUT = '#e8e4da', CANOPY = '#002145';
 /** The most decor pieces that light the room around them. */
 const GLOWS = 3;
+/** Until the player first walks in, a column of light stands on their door: its colour and radius (m, near). */
+const BEAM = '#7fd8ff', BEAM_R = 0.8;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
 const WAKE = 'homewake';
 /** The unit whose room the player is in (a unit id), kept while inside so a reload wakes there. */
@@ -87,7 +91,9 @@ export class Units {
     this.ctx = ctx;
     this.material = decorMaterials().placed;
     /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor materials (the ghost too) and the room's, textures drawn here. */
-    this.materials = [...decorMaterials().list, ...roomMaterials().list];
+    this.beam = new Beam(ctx.scene);
+    this.beam.u.uR.value = BEAM_R;
+    this.materials = [...decorMaterials().list, ...roomMaterials().list, this.beam.mat];
     this.fronts = new Map();
     this.room = null;
     this.held = -1;
@@ -113,22 +119,33 @@ export class Units {
 
   /** The facade entrance: a frame, a canopy and a shut glass door on the building's wall. */
   front(unit) {
-    const pl = placeOf(unit, this.ctx.physics), fw = pl.P.door[1], ft = 0.06, group = new THREE.Group();
+    const pl = placeOf(unit, this.ctx.physics), group = new THREE.Group();
     group.position.set(pl.wall.x, pl.y, pl.wall.z);
     group.rotation.y = pl.yaw;
-    const geometry = merge([
-      [new THREE.BoxGeometry(0.14, 2.4, 0.2).translate(-fw / 2 - 0.07, 1.2, ft), FRAME_OUT], [new THREE.BoxGeometry(0.14, 2.4, 0.2).translate(fw / 2 + 0.07, 1.2, ft), FRAME_OUT],
-      [new THREE.BoxGeometry(fw + 0.28, 0.16, 0.2).translate(0, 2.32, ft), FRAME_OUT], [new THREE.BoxGeometry(fw + 0.9, 0.12, 0.9).translate(0, 2.5, ft + 0.35), CANOPY], [new THREE.BoxGeometry(fw + 0.92, 0.04, 0.04).translate(0, 2.46, ft + 0.8), '#f2a900'],
-      [new THREE.BoxGeometry(fw, 2.24, 0.04).translate(0, 1.12, ft - 0.04), '#26313a'], [new THREE.BoxGeometry(0.04, 0.3, 0.05).translate(fw / 2 - 0.12, 1.05, ft), '#9aa0a6'],
-    ]);
+    const geometry = entranceGeometry(pl.P.door[1]);
     group.add(new THREE.Mesh(geometry, this.material));
     this.ctx.scene.add(group);
-    const f = { unit, pl, group, geometry, x: pl.wall.x + pl.n.x * 0.6, z: pl.wall.z + pl.n.z * 0.6 };
+    const f = { unit, pl, group, geometry, x: pl.wall.x + pl.n.x * 0.6, z: pl.wall.z + pl.n.z * 0.6, glow: null };
     this.fronts.set(unit.id, f);
     return f;
   }
 
+  /** Whether the account's own entrance glows: its key is live and the player has not yet walked in through it. */
+  get glowing() {
+    const h = this.home;
+    return !!h?.unit && keyLive(h, now()) && hasKey(h.unit) && !(stats()['home.enter'] > 0);
+  }
+
+  /** Where the account's own entrance is, for the maps, while its key is live; null otherwise or inside. */
+  markers() {
+    const h = this.home, unit = UNIT[h?.unit];
+    if (!unit || this.room || !keyLive(h, now())) return {};
+    const [x, z, yaw] = unit.door;
+    return { home: { x: x - Math.sin(yaw) * 2.4, z: z - Math.cos(yaw) * 2.4, name: unit.building } };
+  }
+
   dropFront(f) {
+    f.glow?.();
     f.group.removeFromParent();
     f.geometry.dispose();
     this.fronts.delete(f.unit.id);
@@ -157,6 +174,7 @@ export class Units {
       return false;
     }
     store.set(INSIDE, unit.id);
+    stat('home.enter');
     return true;
   }
 
@@ -348,6 +366,11 @@ export class Units {
       if (!f && d < NEAR) this.front(unit);
       else if (f && d > LEAVE) this.dropFront(f);
     }
+    const glowing = this.glowing, f = this.fronts.get(this.home?.unit), glow = !!f && glowing;
+    if (f && glow !== !!f.glow) f.glow = glow ? outline(f.group) : (f.glow(), null);
+    const at = glowing && this.markers().home;
+    if (!at) this.beam.hide();
+    else if (this.beam.pos?.x !== at.x || this.beam.pos?.z !== at.z) this.beam.place({ x: at.x, z: at.z, base: heightAt(at.x, at.z), color: BEAM });
   }
 }
 
