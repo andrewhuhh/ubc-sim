@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
-import { roomBoxes, fineRoom, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
+import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { zoneAt } from './zones.js';
@@ -12,6 +12,7 @@ import { baseOf, heightAt } from '../../world/terrain.js';
 import { colliders, ARCH, RIM } from '../../world/colliders.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { keyLive } from '../../economy/actions.js';
+import { setLights, setLamp } from '../../economy/home.js';
 import { price, category } from '../../economy/prices.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
@@ -38,6 +39,10 @@ const FIT = 0.34;
 const GLOWS = 3;
 /** Until the player first walks in, a column of light stands on their door: its colour and radius (m, near). */
 const BEAM = '#7fd8ff', BEAM_R = 0.8;
+/** A lamp piece's own light: power per unit of its glow, reach and floor pool (m, plan), and how near (m) E switches it. */
+const LAMP = { power: 2, range: 2.4, pool: 1.0, reach: 1.3 };
+/** How long (ms) a frame may spend building a prepared room (prepare). */
+const PREP_MS = 1.5;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
 const WAKE = 'homewake';
 /** The unit whose room the player is in (a unit id), kept while inside so a reload wakes there. */
@@ -82,6 +87,10 @@ const plan = (pl, x, z) => {
 const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price(b) - price(a)).slice(0, n);
 const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
+/** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
+const hungKey = (h, b) => (h?.unit === b.unit.id ? shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join() : '');
+const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r].join()).join(';');
+
 /** The kit's door point, facing out: where the player stands before going in and after coming out. */
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
@@ -102,8 +111,13 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) paintWalls({ from: (this.room.paint = this.paintOf(this.room.unit)) });
-      if (this.room) this.dress(this.room);
+      const b = this.room;
+      if (!b) return;
+      if (b.look && b.paint !== this.paintOf(b.unit)) paintWalls({ from: (b.paint = this.paintOf(b.unit)) });
+      const hung = hungKey(s.home, b), decor = decorKey(s.home);
+      if (hung !== b.hungKey) this.dress(b);
+      else if (decor !== b.decorKey) this.furnish(b);
+      else this.light(b);
     });
     this.update(0);
   }
@@ -151,19 +165,35 @@ export class Units {
     this.fronts.delete(f.unit.id);
   }
 
-  /** Goes into the account's own unit: `at` is 'entry' (inside the door) or 'bed'. */
-  enter(unit, at = 'entry', instant = false) {
+  /**
+   * Goes into the account's own unit: `at` is 'entry' (inside the door) or 'bed'. `from` is where the room's door lets
+   * the player out ({ x, z, heading }, the kit by default), checked again on the way out by `ok(x, z)`, which falls back
+   * to the kit. A room prepare() built is used as it stands; otherwise it is built behind the fade.
+   */
+  enter(unit, at = 'entry', instant = false, from = null) {
     const h = this.home;
     if (this.room || h?.unit !== unit.id || !keyLive(h, now()) || !hasKey(unit.id)) return false;
-    const b = this.build(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
+    const ready = this.prep?.unit === unit && this.prep.b;
+    this.unprep(!!ready);
+    const b = ready || this.make(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
+    this.room = b;
+    this.ceiling(b);
+    if (ready) this.furnish(b);
+    else this.dress(b);
     const [ex, ez] = at === 'bed' ? world(pl, bs, bt) : world(pl, ds, 0.45);
     b.key = unitRoom(account.id || 'guest');
+    const kit = kitOf(unit), back = from ? { ...kit, x: from.x, z: from.z, heading: from.heading } : kit;
     const ok = this.ctx.realm.enter({
       room: b.key,
       group: b.group,
       cg: b.cg,
       at: { x: ex, y: pl.y, z: ez, heading: pl.yaw + Math.PI },
-      back: kitOf(unit),
+      back,
+      out: () => {
+        const spot = from && !this.ctx.ok?.(from.x, from.z) ? kit : back;
+        if (from) this.ctx.landed?.(spot, spot !== kit);
+        return spot;
+      },
       build: () => this.paintRoom(b),
       live: () => this.home?.unit === unit.id && keyLive(this.home, now()),
       lapsed: 'Your lease has ended',
@@ -178,8 +208,8 @@ export class Units {
     return true;
   }
 
-  /** Sets the room up for its realm: the group, the lamp and the hung finds; its look and colliders come with paintRoom once the screen is black (Realm's build). */
-  build(unit) {
+  /** A unit's room group, not yet shown: its hung finds and look come with dress() and paintRoom(), or prepare(). */
+  make(unit) {
     const pl = roomOf(unit), group = new THREE.Group(), cg = 'realm:unit:' + unit.id;
     group.name = 'realm-unit';
     group.position.set(pl.G.x, pl.y, pl.G.z);
@@ -187,24 +217,143 @@ export class Units {
     group.scale.setScalar(pl.k);
     const hung = new THREE.Group();
     group.add(hung);
-    const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
-    const lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
-    const b = { unit, pl, group, hung, cg, lamp, look: null, paint: null, decor: null, glows: [], closet: false };
-    this.room = b;
-    this.dress(b);
+    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, glows: [], shapes: [], closet: false, hungKey: null, decorKey: null };
+  }
+
+  /** The room's ceiling lamp, lit as it is shown. */
+  ceiling(b) {
+    const pl = b.pl, [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
+    b.lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
+  }
+
+  /**
+   * The lamp pieces' lights (decor pieces with `glow`): a small pool of light round each one that is switched on
+   * (home.decor[i].o), at most GLOWS, as emitters the light pool (render/lightpool.js) lights with its fixed real lights,
+   * so switching one changes no light count and compiles nothing.
+   */
+  light(b) {
+    for (const g of b.glows) g.remove();
+    b.glows = [];
+    const h = this.home, pl = b.pl, P = pl.P;
+    if (h?.unit !== b.unit.id) return;
+    for (const [i, e] of (h.decor || []).entries()) {
+      const piece = DECOR_PIECE[e.id];
+      if (i === this.held || e.s == null || !piece?.glow || e.o === 0 || b.glows.length >= GLOWS) continue;
+      const [, , , , , y1] = extent(piece, P, { s: e.s, t: e.t, r: e.r }), [x, z] = world(pl, e.s, e.t);
+      b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: LAMP.power * piece.glow, range: LAMP.range * pl.k, floor: pl.y, pool: LAMP.pool * pl.k, rank: 1 }));
+    }
+  }
+
+  /** Faced-pick candidates for the lamp pieces out in the room within reach: E switches each, outlined by its own shape. */
+  lamps(b, hint) {
+    const h = this.home, pl = b.pl, P = pl.P, me = this.ctx.player.pos, out = [];
+    if (h?.unit !== b.unit.id) return out;
+    for (const [i, e] of (h.decor || []).entries()) {
+      const piece = DECOR_PIECE[e.id];
+      if (i === this.held || e.s == null || !piece?.glow) continue;
+      const [x, z] = world(pl, e.s, e.t);
+      if (Math.hypot(me.x - x, me.z - z) > LAMP.reach * pl.k) continue;
+      const on = e.o !== 0;
+      b.shapes[i] ??= merge(pieceBoxes(piece, P, { s: e.s, t: e.t, r: e.r }).map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - P.size[0] / 2, y + hh / 2, -t), c]));
+      b.group.updateMatrixWorld();
+      out.push({ key: 'lamp:' + i, x, z, r: 0.25 * pl.k, prompt: hint + (on ? ' Turn off' : ' Turn on'), act: () => setLamp(i, !on), hl: { geometry: b.shapes[i], matrix: b.group.matrixWorld } });
+    }
+    return out;
+  }
+
+  /**
+   * Starts building the home's room ahead of going in (residences/recall.js, during the channel): each update() runs
+   * slices of it (the hung finds one at a time, then roomlook.js fineRoomSteps) for at most PREP_MS, then hands its
+   * meshes to the GPU one a frame through a stage the size of a point, so going in builds and uploads nothing.
+   */
+  prepare(unit) {
+    if (this.room || this.prep?.unit === unit) return;
+    this.unprep();
+    this.prep = { unit, it: this.preparing(unit), b: null, staged: null, queue: null };
+  }
+
+  /** Drops a prepared room that was not used (the channel was cancelled); `kept` keeps the room itself (enter took it). */
+  unprep(kept = false) {
+    const p = this.prep;
+    if (!p) return;
+    this.prep = null;
+    this.unstage(p);
+    if (kept) return;
+    const b = p.b || p.part;
+    if (!b) return;
+    b.look?.dispose();
+    this.clearHung(b);
+  }
+
+  *preparing(unit) {
+    const b = this.make(unit), h = this.home, P = b.pl.P;
+    this.prep.part = b;
+    yield;
+    const list = h?.unit === unit.id ? shown(h.items, P.hooks.length) : [];
+    for (let i = 0; i < list.length; i++) {
+      this.hang(b, list[i], i);
+      yield;
+    }
+    b.hungKey = hungKey(h, b);
+    b.paint = this.paintOf(unit);
+    b.look = yield* fineRoomSteps(P, b.paint);
+    b.group.add(b.look.group);
     return b;
+  }
+
+  stepPrep() {
+    const p = this.prep;
+    if (!p) return;
+    if (p.queue) return this.stagePrep(p);
+    const t0 = performance.now();
+    while (performance.now() - t0 < PREP_MS) {
+      const r = p.it.next();
+      if (!r.done) continue;
+      p.b = r.value;
+      p.queue = [];
+      r.value.group.traverse((o) => o.isMesh && p.queue.push(o));
+      this.stage ??= Object.assign(new THREE.Group(), { name: 'residence-stage' });
+      this.stage.scale.setScalar(1e-6);
+      return;
+    }
+  }
+
+  /** Moves the next prepared mesh onto the stage for a frame (so the renderer uploads it) and the last one back. */
+  stagePrep(p) {
+    this.unstage(p);
+    const m = p.queue.pop();
+    if (!m) return;
+    p.staged = { m, parent: m.parent, culled: m.frustumCulled };
+    if (!this.stage.parent) this.ctx.scene.add(this.stage);
+    m.frustumCulled = false;
+    this.stage.add(m);
+  }
+
+  unstage(p) {
+    const s = p.staged;
+    if (s) {
+      s.parent.add(s.m);
+      s.m.frustumCulled = s.culled;
+      p.staged = null;
+    }
+    if (!p.queue?.length) this.stage?.removeFromParent();
+  }
+
+  /** Whether a prepared room is fully built and handed to the GPU. */
+  get prepared() {
+    return !!this.prep?.b && !this.prep.queue.length && !this.prep.staged;
   }
 
   /** (Re)builds the room's look (roomlook.js) and solid colliders in the unit's current paint. */
   paintRoom(b) {
     const pl = b.pl, k = pl.k;
-    if (b.look) {
+    colliders.remove(b.cg);
+    if (!b.look || b.paint !== this.paintOf(b.unit)) {
       b.look?.dispose();
-      colliders.remove(b.cg);
+      b.paint = this.paintOf(b.unit);
+      b.look = fineRoom(pl.P, b.paint);
+      b.group.add(b.look.group);
     }
-    b.paint = this.paintOf(b.unit);
-    b.look = fineRoom(pl.P, b.paint);
-    b.group.add(b.look.group);
     const all = roomBoxes(pl.P, b.paint), [W, D, H] = pl.P.size, [fx, fz] = world(pl, W / 2, D / 2), hw = (W / 2 + WALL) * k, hd = (D / 2 + WALL) * k;
     colliders.obb(fx, fz, pl.r.x, pl.r.z, hw, hd, pl.y - 0.4, pl.y, RIM, b.cg);
     colliders.obb(fx, fz, pl.r.x, pl.r.z, hw, hd, pl.y + H * k, pl.y + H * k + 0.3, RIM, b.cg);
@@ -221,7 +370,7 @@ export class Units {
     store.set(INSIDE, null);
     if (!b) return;
     this.room = null;
-    b.lamp.remove();
+    b.lamp?.remove();
     colliders.remove(b.cg);
     b.group.removeFromParent();
     b.look?.dispose();
@@ -246,19 +395,22 @@ export class Units {
     this.furnish(b);
     const h = this.home;
     if (h?.unit !== b.unit.id) return;
-    const P = b.pl.P, W = P.size[0], list = shown(h.items, P.hooks.length);
-    list.forEach((e, i) => {
-      const obj = this.ctx.model?.(e);
-      if (!obj) return;
-      const [s, t, y, f] = P.hooks[i], box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-      const k = FIT / Math.max(size.x, size.y, size.z, 1e-3), holder = new THREE.Group();
-      obj.position.sub(c);
-      holder.add(obj);
-      holder.scale.setScalar(k);
-      holder.position.set(s - W / 2 + f * 0.16, y + PLAQUE[1] / 2, -(t - (f ? 0 : 0.16)));
-      holder.rotation.y = f === 1 ? Math.PI / 2 : f === -1 ? -Math.PI / 2 : Math.PI;
-      b.hung.add(holder);
-    });
+    shown(h.items, b.pl.P.hooks.length).forEach((e, i) => this.hang(b, e, i));
+    b.hungKey = hungKey(h, b);
+  }
+
+  /** Hangs one locker find on hook i as its own model. */
+  hang(b, e, i) {
+    const P = b.pl.P, W = P.size[0], obj = this.ctx.model?.(e);
+    if (!obj) return;
+    const [s, t, y, f] = P.hooks[i], box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const k = FIT / Math.max(size.x, size.y, size.z, 1e-3), holder = new THREE.Group();
+    obj.position.sub(c);
+    holder.add(obj);
+    holder.scale.setScalar(k);
+    holder.position.set(s - W / 2 + f * 0.16, y + PLAQUE[1] / 2, -(t - (f ? 0 : 0.16)));
+    holder.rotation.y = f === 1 ? Math.PI / 2 : f === -1 ? -Math.PI / 2 : Math.PI;
+    b.hung.add(holder);
   }
 
   /** Builds the decor that is out (but the piece in hand, `held`): one merged mesh, a solid collider per floor piece, and a few lights. */
@@ -275,11 +427,9 @@ export class Units {
         const [s0, s1, t0, t1, y0, y1] = extent(piece, P, at), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
         colliders.obb(x, z, pl.r.x, pl.r.z, ((s1 - s0) / 2) * pl.k, ((t1 - t0) / 2) * pl.k, pl.y + y0 * pl.k, pl.y + y1 * pl.k, ARCH, cg);
       }
-      if (piece.glow && b.glows.length < GLOWS) {
-        const [, , , , y0, y1] = extent(piece, P, at), [x, z] = world(pl, e.s, e.t);
-        b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: 0.35 * piece.glow, range: 4 * pl.k, floor: pl.y, pool: 1.6 * pl.k, rank: 1 }));
-      }
     });
+    this.light(b);
+    b.decorKey = decorKey(h);
     if (!boxes.length) return;
     b.decor = new THREE.Mesh(merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])), this.material);
     b.decor.castShadow = b.decor.receiveShadow = true;
@@ -290,6 +440,8 @@ export class Units {
     colliders.remove(b.cg + ':decor');
     for (const g of b.glows) g.remove();
     b.glows = [];
+    for (const g of b.shapes) g?.dispose();
+    b.shapes = [];
     if (!b.decor) return;
     b.decor.removeFromParent();
     b.decor.geometry.dispose();
@@ -311,10 +463,12 @@ export class Units {
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
-    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions);
-    if (!use) return null;
-    const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
-    return [{ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null }];
+    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions), out = this.lamps(b, hint);
+    if (use) {
+      const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
+      out.unshift({ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null });
+    }
+    return out.length ? out : null;
   }
 
   /** Where the player stands in the room, unit-local [s, t]. */
@@ -326,6 +480,10 @@ export class Units {
   /** What a zone's prompt says and does, or null when it has nothing to offer. */
   use(b, k, hint, actions) {
     if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
+    if (k === 'switch') {
+      const dark = !!this.home?.dark;
+      return { prompt: hint + (dark ? ' Lights on' : ' Lights off'), act: () => setLights(dark) };
+    }
     if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
     if (k === 'paint') return { prompt: hint + ' Repaint', act: () => this.ctx.paint?.() };
     if (k === 'decor') return { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() };
@@ -358,8 +516,11 @@ export class Units {
       const b = this.room;
       b.closet &&= !!this.ctx.closetOpen?.();
       b.look?.doors(b.closet);
-      return b.look?.update(sunOf(this.ctx.scene));
+      const lights = !this.home?.dark;
+      if (b.lamp) b.lamp.on = lights ? 1 : 0;
+      return b.look?.update(sunOf(this.ctx.scene), { lights, hour: this.ctx.hour?.() ?? 12 });
     }
+    this.stepPrep();
     const P = this.ctx.player.pos;
     for (const unit of UNITS) {
       const [x, z] = unit.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(unit.id);
