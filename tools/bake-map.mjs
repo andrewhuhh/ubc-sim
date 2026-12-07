@@ -17,14 +17,15 @@ const { planStreets } = await import('../src/world/streets.js');
 const { addLandmarks } = await import('../src/landmarks/landmarks.js');
 const { drawMap, MAP_WATER } = await import('../src/ui/map.js');
 const { district: d } = await import('../src/core/district.js');
+const { SOURCES } = await import('../src/world/tiledata.js');
 const { MAP_SCALE, MAP_TILE, MAP_LEVELS, MAP_FAR_LEVEL, levelScale, tileSpan, tileKey } = await import('../src/ui/maptiles.js');
 
 const hash = (b) => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
 
 const t0 = Date.now();
 await loadTerrain(d.terrain);
-const data = JSON.parse(fs.readFileSync(path.join(ROOT, d.data), 'utf8'));
-data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, d.lots), 'utf8'));
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.campus), 'utf8'));
+data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.lots), 'utf8'));
 plantRealTrees(data);
 prepareFarm(data);
 addPools(data, new THREE.Group());

@@ -20,9 +20,10 @@ A walkable, stylised UBC Point Grey campus in the browser, in the spirit of [Sta
 
 ## Run locally
 
-There is no build step. A static server runs the game without the API:
+The game loads its map as 512 m tiles cut from `data/`, so bake them once (and again after a data rebuild), then a static server runs the game without the API:
 
 ```sh
+node tools/bake-world.mjs     # data/world/
 python3 -m http.server 8000   # http://localhost:8000
 ```
 

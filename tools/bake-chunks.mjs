@@ -43,6 +43,7 @@ const { PAINTED } = await import('../src/world/painttiles.js');
 const { GROUND } = await import('../src/world/bakedground.js');
 const { encodeChunk, decodeChunk } = await import('../src/world/chunkcodec.js');
 const { district: d } = await import('../src/core/district.js');
+const { SOURCES } = await import('../src/world/tiledata.js');
 await MeshoptEncoder.ready;
 
 const caps = { maxTextureSize: 4096, isWebGL2: true, getMaxAnisotropy: () => 4, getMaxPrecision: () => 'highp', maxSamples: 4 };
@@ -50,8 +51,8 @@ const renderer = new Proxy({ capabilities: caps, extensions: { has: () => false,
 
 const t0 = Date.now();
 await loadTerrain(d.terrain);
-const data = JSON.parse(fs.readFileSync(path.join(ROOT, d.data), 'utf8'));
-data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, d.lots), 'utf8'));
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.campus), 'utf8'));
+data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.lots), 'utf8'));
 plantRealTrees(data, nearLine);
 prepareArchery(data);
 prepareFarm(data);

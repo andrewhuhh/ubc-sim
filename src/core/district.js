@@ -1,1 +1,1 @@
-export const district = { name: 'UBC Point Grey', sub: 'Campus', data: 'data/campus.json', lots: 'data/lots.json', world: 'data/world/ubc/', map: 'data/map/ubc/', terrain: 'data/terrain.bin', spot: 'spot' };
+export const district = { name: 'UBC Point Grey', sub: 'Campus', world: 'data/world/ubc/', map: 'data/map/ubc/', terrain: 'data/terrain.bin', spot: 'spot' };

@@ -1,17 +1,16 @@
-// Splits each district's data into 512 m tiles plus a small index (docs/STREAMING.md). The game reads them with
-// ?tiles=1. Run by wrangler's custom build after stamp-version, so data/world/ is always baked from the deployed data.
-// Locally: node tools/bake-world.mjs
+// Splits each district's data into 512 m tiles plus a small index (docs/STREAMING.md): the only form the game loads
+// (world/tileload.js). Run by wrangler's custom build after stamp-version, so data/world/ is always baked from the
+// deployed data. Locally (once, and after a data rebuild): node tools/bake-world.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { splitWorld, TILE } from '../src/world/tiledata.js';
+import { splitWorld, SOURCES, TILE } from '../src/world/tiledata.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DISTRICTS = { ubc: { campus: 'data/campus.json', lots: 'data/lots.json' } };
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 10);
 
-for (const [name, files] of Object.entries(DISTRICTS)) {
+for (const [name, files] of Object.entries(SOURCES)) {
   const t0 = Date.now();
   const sources = Object.fromEntries(Object.entries(files).map(([k, f]) => [k, JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'))]));
   const { rest, counts, tiles } = splitWorld(sources);
