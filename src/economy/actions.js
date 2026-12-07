@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
-import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
+import { UNIT, LOCKER_MAX, PAINTS, RECALL } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
@@ -265,7 +265,11 @@ function remove(bag, us) {
  * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
  * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
  * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
- * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key.
+ * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key. { t: 'recall' }
+ * stamps home.recall: the home key's recall to the room, refused without a live key (`locked`) or the key in the backpack
+ * (`no_key`) and within RECALL.cooldown of the last (`cooldown`, with `wait` ms).
+ * { t: 'homelights', on } switches the room's ceiling light (home.dark when off) and { t: 'decorlight', i, on } a lamp
+ * piece's light (decor[i].o 0 when off, kept through moves), both with a live key.
  * Each of lease, homebuy and homesell keeps the backpack's residence key in step with the home (syncKey); the key is
  * bound (prices.js BOUND), so sell, take, stow, pack and order never move it.
  * Decor (activities/residences/decordata.js, decorfit.js, prices.js DECOR), all with a live key: { t: 'decorbuy', id } buys a
@@ -344,7 +348,8 @@ function decorSpot(home, piece, i, req) {
 /** Puts home.decor[i] out at `at`; new bedding packs the old away. */
 function putDecor(home, piece, i, at) {
   if (piece.kind === 'bed') home.decor.forEach((x, j) => { if (j !== i && DECOR_PIECE[x.id].kind === 'bed') home.decor[j] = { id: x.id }; });
-  home.decor[i] = { id: home.decor[i].id, ...at };
+  const e = home.decor[i];
+  home.decor[i] = { id: e.id, ...(e.o === 0 ? { o: 0 } : {}), ...at };
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
 
@@ -507,6 +512,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       else delete home.paint;
       return { ok: true, c: HOME.paint };
     }
+    case 'recall': {
+      const home = s.home;
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!bag.items.some((e) => e.k === 'key' && e.id === home.unit)) return { ok: false, err: 'no_key' };
+      const wait = home.recall ? home.recall + RECALL.cooldown - now : 0;
+      if (wait > 0) return { ok: false, err: 'cooldown', wait };
+      home.recall = now;
+      return { ok: true };
+    }
     case 'decorbuy': {
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
@@ -539,6 +553,21 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       home.decor.push({ id: a.id });
       putDecor(home, piece, i, spot.at);
       return { ok: true, c, i, at: spot.at };
+    }
+    case 'homelights': {
+      const home = s.home;
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (a.on) delete home.dark;
+      else home.dark = 1;
+      return { ok: true };
+    }
+    case 'decorlight': {
+      const home = s.home, i = int(a.i), e = home.decor?.[i];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!e || !DECOR_PIECE[e.id]?.glow) return { ok: false, err: 'bad_item' };
+      if (a.on) delete e.o;
+      else e.o = 0;
+      return { ok: true };
     }
     case 'decorclear': {
       const home = s.home, i = int(a.i), e = home.decor?.[i];
@@ -839,6 +868,8 @@ export function cleanState(src, cap = WALLET_MAX) {
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
     if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;
+    if (Number.isSafeInteger(h.recall) && h.recall > 0) s.home.recall = h.recall;
+    if (h.dark === 1) s.home.dark = 1;
     if (Number.isSafeInteger(h.since) && h.since > 0) s.home.since = h.since;
     else if (s.home.until > HOME.week) s.home.since = s.home.until - HOME.week;
     const key = items.find((x) => x?.k === 'key' && x.id === h.unit);
@@ -851,7 +882,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     decor.forEach(({ id, at }, i) => {
       const piece = DECOR_PIECE[id], spot = P && at.s != null ? seat(piece, P, Number(at.s), Number(at.t), at.r) : null;
       if (!spot || placed(s.home).length >= cap || (piece.kind === 'bed' && placed(s.home).some((o) => o.piece.kind === 'bed'))) return;
-      if (!fits(P, placed(s.home), piece, spot)) s.home.decor[i] = { id, ...spot };
+      if (!fits(P, placed(s.home), piece, spot)) s.home.decor[i] = { id, ...(piece.glow && at.o === 0 ? { o: 0 } : {}), ...spot };
     });
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));

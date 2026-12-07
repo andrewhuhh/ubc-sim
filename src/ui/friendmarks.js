@@ -1,9 +1,11 @@
 // Friends in the world: a name label over every online friend in your room at any distance (players out of the
-// region's view come from presence), an edge-of-screen arrow for the friends you track, and their map dots.
+// region's view come from presence), an edge-of-screen arrow for the friends you track, and their map dots. A player
+// staff track (net/locate.js) is drawn the same way, as a tracked friend.
 import * as THREE from 'three';
 import { store } from '../core/store.js';
 import { HOME_ROOM } from '../net/protocol.js';
 import { atHome } from '../activities/residences/homedata.js';
+import { staffTrack } from '../net/locate.js';
 
 const MAX_PINS = 2;
 const NEAR_TAG = 160;
@@ -25,7 +27,7 @@ export class FriendMarks {
   }
 
   pinned(code) {
-    return this.pins.has(code);
+    return this.pins.has(code) || staffTrack.tracking(code);
   }
 
   toggle(code) {
@@ -43,10 +45,11 @@ export class FriendMarks {
     if (net.status === 'off') return [];
     const peers = new Map();
     for (const p of net.peers.values()) if (p.code && p.state) peers.set(p.code, p);
-    const out = [];
-    for (const [code, o] of social.online) {
-      const f = social.friends.get(code);
-      if (!f) continue;
+    const out = [], t = staffTrack.target;
+    const seen = [...social.online].filter(([code]) => social.friends.has(code));
+    if (t && !seen.some(([code]) => code === t.code)) seen.push([t.code, t]);
+    for (const [code, o] of seen) {
+      const f = social.friends.get(code) || { name: o.name };
       const peer = peers.get(code);
       const home = !peer && o.room === HOME_ROOM && !net.room.startsWith(HOME_ROOM) ? atHome(o.x, o.z) : null;
       if (!peer && !home && o.room !== net.room) continue;
@@ -58,7 +61,7 @@ export class FriendMarks {
 
   /** Map dots for friends the region doesn't send (in-view players are already drawn from net.peers). */
   markers() {
-    return this.list().filter((f) => !f.peer).map((f) => ({ x: f.x, z: f.z, name: f.name, color: f.color, friend: true, pinned: this.pins.has(f.code) }));
+    return this.list().filter((f) => !f.peer).map((f) => ({ x: f.x, z: f.z, name: f.name, color: f.color, friend: true, pinned: this.pinned(f.code) }));
   }
 
   /** Where a friend is, for the map, or null. */
@@ -94,12 +97,12 @@ export class FriendMarks {
       this.arrow(f, d, onScreen, ndcX, ndcY, W, H);
     }
     for (const [code, tag] of this.tags) if (!live.has(code)) { tag.remove(); this.tags.delete(code); }
-    for (const [code, el] of this.arrows) if (!live.has(code) || !this.pins.has(code)) { el.remove(); this.arrows.delete(code); }
+    for (const [code, el] of this.arrows) if (!live.has(code) || !this.pinned(code)) { el.remove(); this.arrows.delete(code); }
   }
 
   arrow(f, d, onScreen, ndcX, ndcY, W, H) {
     let el = this.arrows.get(f.code);
-    if (!this.pins.has(f.code) || onScreen) {
+    if (!this.pinned(f.code) || onScreen) {
       if (el) el.hidden = true;
       return;
     }

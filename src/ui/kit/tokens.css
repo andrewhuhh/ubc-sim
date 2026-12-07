@@ -150,6 +150,8 @@
   --ui-blue-fill: #2a6cc0;
   --ui-friend: #7dff9b;
   --ui-you: #7ee6ee;
+  --ui-newcomer: var(--ui-gold-hi);
+  --ui-newcomer-mark: 2px;
   --ui-party: #d4a8ff;
   --ui-paper: #fbf7ee;
   --ui-paper-2: #f4ead2;
@@ -214,7 +216,7 @@
       text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0,
       on-green (navy on green-ink) 8.6. Text on gold, gold-ink or green-ink fills takes on-gold or on-green, never white.
       tools/contrast-audit.mjs measures the rendered text of every ui= capture against these minimums.
-    Over the world, always with --ui-hud-shadow: hud-ink, gold-hi, friend, you, up-hi and down-hi.
+    Over the world, always with --ui-hud-shadow: hud-ink, gold-hi (and newcomer), friend, you, up-hi and down-hi.
     Not for text: text-3 (4.0, disabled and decorative only), gold (fills only), green (fills and meters).
     Fabled: fabled-hi over the world with --ui-hud-shadow; fabled (1.4) for fills and glows only; fabled-ink on paper 6.0.
     In .ui-print: ink on paper 13.5, text-2 on paper 5.6, gold-ink on paper 5.4.

@@ -256,7 +256,7 @@ export class Chat {
     }
   }
 
-  open() {
+  open(text = '') {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
     this.root.classList.add('open');
@@ -270,6 +270,11 @@ export class Chat {
     this.drawTabs();
     this.full = window.visualViewport?.height ?? innerHeight;
     this.input.focus();
+    if (text) {
+      this.input.value = text;
+      this.input.setSelectionRange(text.length, text.length);
+      this.edited?.();
+    }
     this.fit();
     this.pinned = true;
     this.log.scrollTop = this.log.scrollHeight;
@@ -513,7 +518,8 @@ export class Chat {
   }
 
   /**
-   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), YOU (the
+   * A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), { who: name, code }
+   * (a name that opens onName's menu, like a peer's), YOU (the
    * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
    * joins ('roster') in Global, the rest in every channel.
    */
@@ -529,6 +535,10 @@ export class Chat {
         if (p.friend) {
           b.className = 'friend';
           b.textContent = p.friend;
+        } else if (p.who) {
+          b.className = 'who';
+          b.textContent = p.who;
+          b.dataset.code = p.code;
         } else if (p.you) {
           b.className = 'you';
           b.textContent = li.childNodes.length ? 'you' : 'You';

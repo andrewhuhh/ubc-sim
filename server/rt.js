@@ -4,6 +4,7 @@ import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
 import { isVpn } from './vpn.js';
+import { firstEntry } from './funnel.js';
 import { sfuMode } from './sfu.js';
 
 function upgrade(request) {
@@ -25,9 +26,11 @@ export async function realtime(request, env) {
   const s = await requireSession(env, request), accountId = s.accountId;
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
-  const acct = await loadAccount(env, accountId, s.vpn || isVpn(request));
+  const vpn = s.vpn || isVpn(request);
+  const acct = await loadAccount(env, accountId, vpn);
+  const first = !room.startsWith('realm:') && (await firstEntry(env, accountId, vpn || !!s.mute));
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute) } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
