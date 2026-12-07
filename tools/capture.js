@@ -1704,7 +1704,9 @@ async function home(spec) {
     import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/homedata.js'), import('../src/ui/map.js'),
   ]);
   const { Beam } = await import('../src/activities/races/beam.js');
-  if (spec !== 'door') throw new Error('home views: door');
+  if (spec === 'channel' || spec === 'arrive') return rapture(spec);
+  if (spec === 'bar') return recallBar();
+  if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar');
   const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
@@ -1755,6 +1757,125 @@ async function home(spec) {
   map.draw();
   await frames(2);
   return { compiled };
+}
+
+/**
+ * The home key's recall (?home=channel|arrive): two players on a plaza under the recall's column of light
+ * (activities/residences/rapture.js): `channel` is the player 5 s into the 6 s channel, lifting, beside a peer just
+ * starting; `arrive` is the player coming down 0.4 s into an arrival beside a peer landing just ahead of them. The
+ * avatars and the column's material are drawn first, as the warm-up does, and the capture fails if the effect then
+ * compiles a program. It also builds Brock Commons' room as recall.js does during the channel (roomlook.js
+ * fineRoomSteps a slice at a time within units.js PREP_MS) and reports the frames it took, its longest frame and its longest slice.
+ */
+async function rapture(spec) {
+  const [{ Rapture }, { Avatar }, { DEFAULT_LOOK }, { UNIT_PLANS }, { fineRoomSteps, roomMaterials }] = await Promise.all([
+    import('../src/activities/residences/rapture.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+    import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/roomlook.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#7f98b4');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#5d564c', 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#8d8a80', roughness: 1 })));
+  const me = new Avatar({ ...DEFAULT_LOOK, name: 'Me' }), peer = new Avatar({ ...DEFAULT_LOOK, name: 'Mina', topColor: '#c8102e' });
+  for (const [a, x] of [[me, -0.9], [peer, 1.3]]) {
+    a.setVisible(true);
+    a.tag.visible = false;
+    a.root.position.set(x, 0, 0);
+    a.root.rotation.y = 0.35;
+    scene.add(a.root);
+  }
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 2000);
+  cam.position.set(0.4, 1.8, 7.4);
+  cam.lookAt(0.2, 1.7, 0);
+  const fx = new Rapture({ scene, net: null, self: () => me, avatarOf: (id) => (id === 'mina' ? peer : null) });
+  const warm = fx.materials.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.6, 3));
+  scene.add(...warm);
+  const dt = 1 / 60, pose = () => {
+    for (const a of [me, peer]) {
+      a.root.position.y = 0;
+      a.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+      a.root.updateMatrixWorld(true);
+    }
+  };
+  for (let i = 0; i < 4; i++) {
+    pose();
+    renderer.render(scene, cam);
+  }
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length;
+  const run = (s) => {
+    for (let t = 0; t < s; t += dt) {
+      pose();
+      fx.update(dt);
+    }
+  };
+  if (spec === 'channel') {
+    fx.play('me', 'c');
+    run(4.4);
+    fx.play('mina', 'c', false);
+    run(0.6);
+  } else {
+    fx.play('mina', 'a', false);
+    run(0.05);
+    fx.play('me', 'a');
+    run(0.4);
+  }
+  me.root.updateMatrixWorld(true);
+  peer.root.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the recall effect compiled ' + compiled + ' programs the warm-up missed');
+  roomMaterials();
+  const P = UNIT_PLANS.brock, it = fineRoomSteps(P, P.wall), PREP_MS = 1.5;
+  let n = 0, slice = 0, frame = 0, total = 0, done = false;
+  while (!done) {
+    await frames(1);
+    n++;
+    const t0 = performance.now();
+    while (performance.now() - t0 < PREP_MS) {
+      const s0 = performance.now(), r = it.next(), d = performance.now() - s0;
+      slice = Math.max(slice, d);
+      if ((done = r.done)) break;
+    }
+    const f = performance.now() - t0;
+    frame = Math.max(frame, f);
+    total += f;
+  }
+  stage.classList.add('model');
+  stage.append(out);
+  return { compiled, lift: +(me.root.position.y).toFixed(2), prep: { frames: n, maxFrameMs: +frame.toFixed(2), maxSliceMs: +slice.toFixed(2), totalMs: Math.round(total) } };
+}
+
+/**
+ * The top bar's house button (?home=bar) on a live key, ready and cooling down, and the channel's countdown pill 2.5 s
+ * in, as residences/recall.js draws them over a stand-in HUD.
+ */
+async function recallBar() {
+  const { Recall } = await import('../src/activities/residences/recall.js');
+  document.body.insertAdjacentHTML('beforeend', '<div id="hud" style="position:fixed;inset:0;background:linear-gradient(#9fb6c9,#6f8597)"><div id="hud-btns"></div></div>');
+  const hud = document.getElementById('hud'), bar = document.getElementById('hud-btns');
+  bar.insertAdjacentHTML('beforeend', '<button class="hud-btn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="10" height="18" rx="2"/></svg></button>');
+  const units = { inside: false, glowing: true, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+  const make = (wait) => {
+    const r = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar });
+    Object.defineProperty(r, 'unit', { get: () => ({ id: 'brock' }) });
+    Object.defineProperty(r, 'cooling', { get: () => wait });
+    return r;
+  };
+  const ready = make(0), cooling = make(204000);
+  ready.start();
+  ready.update(2.5);
+  cooling.update(0);
+  await frames(2);
 }
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
