@@ -186,9 +186,7 @@ export function addYards({ lots, group }) {
 
   const map = atlas();
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }));
-  const blank = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) blank.setAttribute(name, new THREE.Float32BufferAttribute(3 * size, size));
-  const mesh = new THREE.Mesh(blank, mat);
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });
   mesh.frustumCulled = false;
