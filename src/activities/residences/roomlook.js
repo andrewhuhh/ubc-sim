@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
+import { frontOf, faceDir, closetOf } from './zones.js';
+import { bedOf } from './decorfit.js';
 
 // How a residence room looks in its realm (units.js; tools/capture.js ?unit= draws it alone). The realm is the whole
 // frame while the player is in it, so the room spends what the outdoors can't: the plan's boxes (unitplan.js) bevelled
@@ -34,12 +36,12 @@ const CLOSET = { open: Math.PI * 0.5, time: 0.25, dark: '#2a241d', inside: 0.004
 
 /** A plan box with the unit's paint, [s, t, y, w, h, d, colour, solid, part]; part names what it is (unitplan.js). */
 export function roomBoxes(P, wall = P.wall) {
-  const [W, D, H] = P.size, [ds, dw] = P.door, out = P.boxes.map((b) => (b[6] === 'wall' ? [...b.slice(0, 6), wall, b[7], 'wall'] : b));
+  const [W, D, H] = P.size, [ds, dw] = P.door, out = P.boxes.map((b) => (b[6] === 'wall' ? [...b.slice(0, 6), wall, b[7], b[8] ?? 'wall'] : b));
   out.push([W / 2, D / 2, -0.02, W + 2 * WALL, 0.02, D + 2 * WALL, P.floor, false, 'floor'], [W / 2, D / 2, H, W + 2 * WALL, 0.04, D + 2 * WALL, CEILING, false, 'ceiling']);
   out.push([-WALL / 2, D / 2, 0, WALL, H, D, wall, true, 'shell'], [W + WALL / 2, D / 2, 0, WALL, H, D, wall, true, 'shell'], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, wall, true, 'shell']);
   const l = ds - dw / 2, rgt = ds + dw / 2;
   out.push([l / 2, -WALL / 2, 0, l, H, WALL, wall, true, 'shell'], [(rgt + W) / 2, -WALL / 2, 0, W - rgt, H, WALL, wall, true, 'shell'], [ds, -WALL / 2, 2.1, dw, H - 2.1, WALL, wall, false, 'shell']);
-  out.push([ds, -0.03, 0, dw - 0.04, 2.08, 0.05, DOOR, true, 'door'], [ds + dw / 2 - 0.16, 0.03, 1.0, 0.12, 0.03, 0.04, STEEL, false]);
+  out.push([ds, -0.03, 0, dw - 0.04, 2.08, 0.05, DOOR, true, 'door'], [ds + dw / 2 - 0.16, 0.03, 1.0, 0.12, 0.03, 0.04, STEEL, false, 'handle']);
   out.push([l - 0.04, 0.01, 0, 0.08, 2.18, 0.02, TRIM, false], [rgt + 0.04, 0.01, 0, 0.08, 2.18, 0.02, TRIM, false], [ds, 0.01, 2.1, dw + 0.16, 0.08, 0.02, TRIM, false]);
   for (const [s, t, y, f] of P.hooks) out.push([s + f * 0.015, t - (f ? 0 : 0.015), y, f ? 0.03 : PLAQUE[0], PLAQUE[1], f ? PLAQUE[0] : 0.03, FRAME, false]);
   return out;
@@ -59,7 +61,7 @@ function finishOf(b) {
   if (_hsl.s < 0.12 && _hsl.l > 0.45 && _hsl.l < 0.65 && Math.min(w, h, d) < 0.1) return 'metal';
   return 'plain';
 }
-const FINISH = { bed: 'wood', headboard: 'wood', mattress: 'fabric', duvet: 'fabric', pillow: 'fabric', cushion: 'fabric', sofa: 'fabric', rug: 'fabric', desk: 'wood', drawers: 'wood', wardrobe: 'wood', doors: 'wood', door: 'wood', cabinets: 'plain', uppers: 'plain', fridge: 'metal', heater: 'plain', handle: 'metal' };
+const FINISH = { tin: 'metal', lid: 'wall', carton: 'plain', bed: 'wood', headboard: 'wood', mattress: 'fabric', duvet: 'fabric', pillow: 'fabric', cushion: 'fabric', sofa: 'fabric', rug: 'fabric', desk: 'wood', drawers: 'wood', wardrobe: 'wood', doors: 'wood', door: 'wood', cabinets: 'plain', uppers: 'plain', fridge: 'metal', heater: 'plain', handle: 'metal' };
 
 /**
  * A box with rounded edges and corners (radius r), its faces cut into `seg` bands each side so the rounding has
@@ -77,12 +79,6 @@ function rounded(w, h, d, r, seg = 2) {
     nor.setXYZ(i, q.x, q.y, q.z);
   }
   return g;
-}
-
-/** Which way a piece's front faces: along its shallow axis, towards the room's middle. */
-function frontOf(P, s, t, w, d) {
-  const [W, D] = P.size;
-  return w <= d ? { axis: 's', sign: s < W / 2 ? 1 : -1 } : { axis: 't', sign: t < D / 2 ? 1 : -1 };
 }
 
 /** Boxes on a piece's front face, as plan boxes: `along` (offset, width) across it and up (y, height), standing `out` m proud. */
@@ -108,7 +104,7 @@ function detail(P, b) {
     const pulls = [0, 1, 2].map((i) => [0, 0.14, y + ((i + 0.62) * h) / 3, 0.018, 0.022, STEEL, 'handle']);
     return { add: onFront(b, f, [...fronts, ...pulls]) };
   }
-  if (part === 'doors') return doorLeaves(P, b, f, long);
+  if (part === 'doors') return doorLeaves(P, b, faceDir(P, b), long);
   if (part === 'cabinets' || part === 'uppers' || part === 'fridge') {
     const leaves = part === 'fridge' ? 1 : Math.max(1, Math.round(long / 0.55)), lw = long / leaves, items = [];
     const y0 = part === 'cabinets' ? y + 0.1 : y + 0.02, y1 = y + h - 0.02;
@@ -371,7 +367,7 @@ export function roomMaterials() {
 }
 
 /**
- * The fine room for plan P in wall colour `paint`: { group (room-local, under the realm's scaled group), update(sun)
+ * The fine room for plan P in wall colour `paint`: { group (room-local, under the realm's scaled group), objects, update(sun)
  * (the sky's sun intensity: the window's daylight follows it; the closet doors swing), doors(open), dispose() }. Only geometry is made here: the materials
  * are roomMaterials()'s and the light is baked, so entering compiles nothing.
  */
@@ -380,7 +376,15 @@ export function fineRoom(P, paint) {
   group.name = 'room-fine';
   const floorKind = boards(P.floor) ? 'planks' : 'carpet', bake = baker(P, all, W, H, D);
   const bucketOf = (kind, into = buckets) => (into[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });
-  const [ls, lt] = P.locker, closet = all.filter((b) => b[8] === 'doors').reduce((a, b) => (!a || Math.hypot(b[0] - ls, b[1] - lt) < Math.hypot(a[0] - ls, a[1] - lt) ? b : a), null);
+  const closet = closetOf(P), bed = bedOf(P), objectOf = (b) => {
+    const [s, t, y, , , , , , part] = b;
+    if (closet && (b === closet.face || b === closet.body)) return 'closet';
+    if (part === 'door' || (part === 'handle' && t < 0.1)) return 'leave';
+    if (part === 'tin' || part === 'lid') return 'paint';
+    if (part === 'carton') return 'decor';
+    if (bed && y < 1 && Math.abs(s - bed.s) <= bed.w / 2 + 0.05 && Math.abs(t - bed.t) <= bed.d / 2 + 0.05) return 'bed';
+    return null;
+  };
   const draw = (b, into, front) => {
     const [s, t, y, w, h, d, col, , part] = b;
     if (!col) return;
@@ -393,15 +397,15 @@ export function fineRoom(P, paint) {
     g.translate(s - W / 2, y + h / 2, -t);
     add(bucketOf(kind, into), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => (front && nx * front[0] + nz * front[1] < 0 ? bake.at(x, yy, z, -nx, ny, -nz, shell) : bake.at(x, yy, z, nx, ny, nz, shell)));
   };
-  const hinged = [];
+  const hinged = [], parts = {};
   for (const b of all) {
-    const more = b[8] && detail(P, b);
-    if (!more?.replace) draw(b);
-    for (const x of more?.add ?? []) draw(x);
+    const key = objectOf(b), into = key ? (parts[key] ??= {}) : buckets, more = b[8] && detail(P, b);
+    if (!more?.replace) draw(b, into);
+    for (const x of more?.add ?? []) draw(x, into);
     for (const leaf of more?.leaves ?? []) {
-      const into = b === closet ? {} : buckets;
-      for (const x of leaf.boxes) draw(x, into, into === buckets ? null : leaf.front);
-      if (into !== buckets) hinged.push({ ...leaf, buckets: into });
+      const swings = b === closet?.face, own = swings ? {} : into;
+      for (const x of leaf.boxes) draw(x, own, swings ? leaf.front : null);
+      if (swings) hinged.push({ ...leaf, buckets: own });
     }
   }
   const meshes = [], put = (into, parent) => {
@@ -413,13 +417,21 @@ export function fineRoom(P, paint) {
     }
   };
   put(buckets, group);
+  const objects = {};
+  for (const key of ['leave', 'closet', 'bed', 'paint', 'decor']) {
+    if (!parts[key] && !(key === 'closet' && hinged.length)) continue;
+    objects[key] = new THREE.Group();
+    objects[key].name = 'room-' + key;
+    put(parts[key] ?? {}, objects[key]);
+    group.add(objects[key]);
+  }
   const doors = hinged.map(({ hinge: [hs, ht], swing, buckets: into }) => {
     const pivot = new THREE.Group(), inner = new THREE.Group();
     pivot.position.set(hs - W / 2, 0, -ht);
     inner.position.set(W / 2 - hs, 0, ht);
     pivot.add(inner);
     put(into, inner);
-    group.add(pivot);
+    objects.closet.add(pivot);
     return { pivot, swing };
   });
   let open = false, k = 0, last = 0;
@@ -436,6 +448,8 @@ export function fineRoom(P, paint) {
 
   return {
     group,
+    /** The room's interactive objects (zones.js keys: leave, closet, bed, paint, decor), each its own group for the pick's outline. */
+    objects,
     /** Points the shared uniforms at this room (one room is drawn at a time) and lets the window follow the sun. */
     update(sun) {
       const t = performance.now() / 1000, dt = last ? Math.min(0.1, t - last) : 0;

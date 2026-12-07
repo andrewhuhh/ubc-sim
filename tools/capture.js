@@ -1189,7 +1189,8 @@ async function interior(spec) {
  * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
- * metres, yaw 0 facing into the room; &open=1 swings the closet doors open. The room's materials are drawn once first, as the game's warm-up does, and the
+ * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
+ * object as the pick does (render/highlight.js, its materials warmed with the room's). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -1220,7 +1221,8 @@ async function unit(spec) {
   cam.position.set((s - W / 2) * K, 1.65, -t * K);
   cam.rotation.set((pitch * Math.PI) / 180, (-yaw * Math.PI) / 180, 0, 'YXZ');
   const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const warm = roomMaterials().list.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
+  const q = new URLSearchParams(location.search), { Highlight } = await import('../src/render/highlight.js'), hl = new Highlight(scene);
+  const warm = [...roomMaterials().list, ...hl.materials].map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { castShadow: true, receiveShadow: true, frustumCulled: false }));
   warm.forEach((m, i) => m.position.set(i * 0.15, 1.65, -1));
   scene.add(...warm);
   renderer.render(scene, cam);
@@ -1231,7 +1233,11 @@ async function unit(spec) {
   look.update(sun.intensity);
   renderer.render(scene, cam);
   sync();
-  if (new URLSearchParams(location.search).has('open')) {
+  if (q.has('glow')) {
+    hl.show({ object: look.objects[q.get('glow') || 'closet'] });
+    renderer.render(scene, cam);
+  }
+  if (q.has('open')) {
     look.doors(true);
     for (const end = performance.now() + 400; performance.now() < end; await new Promise((r) => setTimeout(r, 16))) {
       look.update(sun.intensity);

@@ -76,6 +76,11 @@ export class Highlight {
     this.time = 0;
   }
 
+  /** What the loader's warm-up compiles (main.js warmMaterials), so the first outline compiles nothing. */
+  get materials() {
+    return [hullMat, rimMat];
+  }
+
   hullsOf(object) {
     let list = this.hulls.get(object);
     if (list) return list;

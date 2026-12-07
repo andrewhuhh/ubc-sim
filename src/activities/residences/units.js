@@ -4,6 +4,7 @@ import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
 import { roomBoxes, fineRoom, roomMaterials, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
+import { zoneAt } from './zones.js';
 import { REALM_Y } from './realm.js';
 import { paintMaterial } from '../../render/paint.js';
 import { merge } from '../kit/clubkit.js';
@@ -72,6 +73,11 @@ function roomOf(unit) {
 
 /** Unit-local (s, t) to world [x, z]. */
 export const world = (pl, s, t) => [pl.G.x + (pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t) * pl.k, pl.G.z + (pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t) * pl.k];
+/** World (x, z) to unit-local [s, t], world's inverse. */
+const plan = (pl, x, z) => {
+  const dx = (x - pl.G.x) / pl.k, dz = (z - pl.G.z) / pl.k;
+  return [dx * pl.r.x + dz * pl.r.z + pl.P.size[0] / 2, -(dx * pl.n.x + dz * pl.n.z)];
+};
 
 /** What the hooks hang: trophy mounts first, then treasure, then the most valuable, from the locker. */
 const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price(b) - price(a)).slice(0, n);
@@ -284,33 +290,34 @@ export class Units {
     if (this.room) this.furnish(this.room);
   }
 
-  /** Faced-pick candidates: in the room, its door (out), bed, locker and paint, their reach scaled with the room; outside, the own unit's entrance. */
+  /**
+   * Faced-pick candidates: in the room, the one prompt of the zone the player stands in (zones.js: the doorway, the
+   * closet's face, the bed's sides, the paint tin, the decor box), its object outlined; outside, the own unit's entrance.
+   */
   target(hint, actions) {
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
-    const pl = b.pl, out = [], reach = REACH * pl.k;
-    const [ds] = pl.P.door, [dx, dz] = world(pl, ds, 0.3);
-    if (Math.hypot(P.x - dx, P.z - dz) < reach) out.push({ key: 'out:' + b.unit.id, x: dx, z: dz, prompt: hint + ' Leave', act: () => this.ctx.realm.leave() });
-    const [ls, lt] = pl.P.locker, [lx, lz] = world(pl, ls, lt);
-    if (Math.hypot(P.x - lx, P.z - lz) < reach) {
-      out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } });
-    }
-    const [px, pz] = world(pl, ds, 0.6);
-    if (Math.hypot(P.x - px, P.z - pz) < reach) {
-      out.push({ key: 'paint:' + b.unit.id, x: px, z: pz, prompt: hint + ' Repaint · ' + money(HOME.paint), act: () => {
+    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions);
+    if (!use) return null;
+    const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
+    return [{ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null }];
+  }
+
+  /** What a zone's prompt says and does, or null when it has nothing to offer. */
+  use(b, k, hint, actions) {
+    if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
+    if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
+    if (k === 'paint') {
+      return { prompt: hint + ' Repaint · ' + money(HOME.paint), act: () => {
         const r = repaint(((this.home?.paint || 0) + 1) % PAINTS.length);
         if (!r.ok) this.ctx.toast?.(r.err === 'funds' ? 'Not enough on your meal plan' : 'Can\'t repaint now', 1800);
-      } });
+      } };
     }
-    const [ex, ez] = world(pl, ds, 0.9);
-    if (this.home?.decor?.length && Math.hypot(P.x - ex, P.z - ez) < reach) out.push({ key: 'decor:' + b.unit.id, x: ex, z: ez, prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() });
-    const [bs, bt] = pl.P.bed, [bx, bz] = world(pl, bs, bt);
-    if (Math.hypot(P.x - bx, P.z - bz) < reach + 0.4 * pl.k) {
-      const here = this.wake === b.unit.id;
-      out.push({ key: 'bed:' + b.unit.id, x: bx, z: bz, prompt: hint + (here ? ' Stop waking here' : ' Wake up here'), act: () => this.setWake(here ? null : b.unit.id) });
-    }
-    return out;
+    if (k === 'decor') return this.home?.decor?.length ? { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() } : null;
+    if (k !== 'bed') return null;
+    const here = this.wake === b.unit.id;
+    return { prompt: hint + (here ? ' Stop waking here' : ' Wake up here'), act: () => this.setWake(here ? null : b.unit.id) };
   }
 
   /** The entrance of the account's own unit, for the live key holder only. */
