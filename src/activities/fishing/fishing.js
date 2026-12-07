@@ -11,6 +11,7 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
+import { fishHud, paintTackle } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
@@ -59,6 +60,9 @@ const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!',
 const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run' };
 /** How long a reel alert stays (ms) before it shrinks and fades out over ALERT_FADE (--ui-dur-5); a run or breach alert holds until this long after the fish stops pulling. */
 const ALERT_HOLD = { warn: 1100, run: 1000, breach: 1000, other: 1700 }, ALERT_FADE = 400;
+/** Fight cues tied to a state of the fight: each shows while its state holds and clears ALERT_LIVE ms after it ends. */
+const ALERT_WHILE = { warn: (m) => m.warn, run: (m) => m.run > 0, breach: (m) => m.run > 0, coil: (m) => !!m.coil, ink: (m) => m.ink > 0, thrash: (m) => m.thrash > 0 };
+const ALERT_LIVE = 150;
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
 /** The catch on the reel rail, one white silhouette per tier (common to Fabled); junk shows as a common. */
@@ -333,25 +337,10 @@ export class Fishing {
 
   buildHud() {
     const hud = document.getElementById('hud');
-    const el = (tag, id, html = '') => {
-      const e = document.createElement(tag);
-      e.id = id;
-      e.hidden = true;
-      e.innerHTML = html;
-      hud.append(e);
-      return e;
-    };
     this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
     this.card = new FindCard(hud, 'fish-card');
-    this.el = {
-      bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
-      tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
-      reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
-      card: this.card.el,
-    };
-    const r = this.el.reel;
-    Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
+    this.el = { ...fishHud(hud), card: this.card.el };
   }
 
   bindInput() {
@@ -516,7 +505,7 @@ export class Fishing {
     this.aim.visible = false;
     this.meter.hide();
     this.view.hide();
-    for (const k of ['bite', 'reel', 'tackle']) this.el[k].hidden = true;
+    for (const k of ['bite', 'reel', 'tackle', 'dead']) this.el[k].hidden = true;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
     this.fp.visible = false;
@@ -594,7 +583,7 @@ export class Fishing {
   waitBite(pressed) {
     const line = this.bait.line, b = line.b, since = serverNow() - line.at, rod = this.castRod, tk = rod?.tackle;
     const T = TEMPERS[b.k] || TEMPERS.nibbler;
-    if (pressed && !tk?.beat && since - this.nibAt < NIB_TELL) {
+    if (pressed && !tk?.beat && !tk?.drop && since - this.nibAt < NIB_TELL) {
       this.missed(true);
       this.lineOut();
       return;
@@ -725,7 +714,7 @@ export class Fishing {
 
   onFight(ev, m) {
     const named = !m.fab || namedLoss(this.book.data, m.fab, m.seen);
-    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m, named) : PHASES[m.phase]) + '!' : (!named && VEILED[ev]) || ALERTS[ev], ALERT_KIND[ev] || ev);
+    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m, named) : PHASES[m.phase]) + '!' : (!named && VEILED[ev]) || ALERTS[ev], ALERT_KIND[ev] || ev, ev);
     switch (ev) {
       case 'coil':
       case 'thrash':
@@ -776,14 +765,16 @@ export class Fishing {
     }
   }
 
-  alert(text, kind) {
-    const el = this.el.alert;
+  /** Shows a fight cue. One tied to a state (`ev` in ALERT_WHILE) lasts as long as that state; any other holds ALERT_HOLD. */
+  alert(text, kind, ev = null) {
+    const el = this.el.alert, live = ALERT_WHILE[ev] || null;
     el.textContent = text;
-    el.className = 'fr-alert ' + kind;
+    el.className = 'fr-alert ' + kind + (live ? ' live' : '');
     void el.offsetWidth;
     el.classList.add('pop');
     this.alertKind = kind;
-    this.alertUntil = performance.now() + (ALERT_HOLD[kind] ?? ALERT_HOLD.other);
+    this.alertLive = live;
+    this.alertUntil = performance.now() + (live ? ALERT_LIVE : ALERT_HOLD[kind] ?? ALERT_HOLD.other);
   }
 
   finish(result) {
@@ -1031,7 +1022,7 @@ export class Fishing {
   /** A tap on the reel works the lure: it hops `hop` m back and, on a spoon, keeps the beat. */
   tap(tk, since) {
     const zone = ZONES[this.bait.line.zone], before = tk.beat ? rhythmOf(this.castRod, zone, this.work).hot : 0;
-    if (this.work.length < SNAG.taps) this.work.push(Math.round(since));
+    if (this.work.length < SNAG.taps && !(since - (this.work.at(-1) ?? -Infinity) < SNAG.gap)) this.work.push(Math.round(since));
     this.pull(tk.hop);
     this.hop = 1;
     if (!tk.beat) return this.click();
@@ -1117,7 +1108,17 @@ export class Fishing {
       return { k: 'hot' + (hot >= tk.full ? ' full' : '') + (performance.now() < (this.jerkUntil || 0) ? ' jerk' : ''), name: 'Hot hand', v: hot / tk.full };
     }
     const v = this.sunk(line);
-    return { k: (tk.drop ? 'depth' : 'slack') + (v > 0.7 ? ' warn' : ''), name: tk.drop ? 'Depth' : 'Slack', v };
+    if (tk.drop) {
+      const since = serverNow() - line.at, g = Math.min(1, tk.drop / sitOf(rod, ZONES[line.zone], line.at));
+      return { k: 'jig' + (v < g ? ' drop' : v > 0.7 ? ' warn' : '') + (since - this.nibAt < NIB_TELL ? ' nib' : ''), name: 'Jig', v, g };
+    }
+    return { k: 'slack' + (v > 0.7 ? ' warn' : ''), name: 'Slack', v };
+  }
+
+  /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
+  deadLine() {
+    if (!this.equipped || this.state !== 'wait' || this.bait || !this.wet) return '';
+    return this.gear === 'gone' ? 'Line gone' : 'No bait';
   }
 
   /** How far (0 to 1) a sinking or dragging lure has gone toward a snag since it was last worked. */
@@ -1458,6 +1459,11 @@ export class Fishing {
         y = this.land.y - 0.08 - this.dip * 0.1;
         r.bobber.rotation.y = this.time * 14;
       } else if (tk) y = this.land.y - 0.2 - this.dip * 0.1;
+      if (s === 'wait' && !line) {
+        y = this.land.y + (tk ? -0.05 : 0.03);
+        sag = 0.35;
+      }
+      r.bobber.rotation.z = s === 'wait' && !line && !tk ? 1.35 : 0;
       this.bob.set(x, y, z);
     } else if (s === 'reel' && this.mg) {
       const fab = this.mg.fab, k = fab ? 0 : this.mg.prog * 0.6;
@@ -1481,6 +1487,7 @@ export class Fishing {
       sag = 0.02;
     }
     if (!(s === 'wait' || s === 'bite') || !this.castRod?.tackle?.beat) r.bobber.rotation.y = 0;
+    if (s !== 'wait') r.bobber.rotation.z = 0;
     r.line.visible = true;
     r.bobber.visible = this.gear !== 'gone';
     r.bobber.position.copy(this.bob);
@@ -1506,26 +1513,24 @@ export class Fishing {
     const perfect = this.rod?.cast?.perfect ?? PERFECT;
     if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
     else this.meter.hide();
-    const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg;
-    const at = tk || biting || m ? this.anchor(camera) : null;
+    const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg, dead = this.deadLine();
+    const at = tk || biting || m || dead ? this.anchor(camera) : null;
     el.tackle.hidden = !tk || !at;
     el.bite.hidden = !biting || !at;
     el.reel.hidden = !m || !at;
+    el.dead.hidden = !dead || !at;
     if (!at) return;
-    for (const e of [el.tackle, el.bite, el.reel]) if (!e.hidden) e.style.transform = at;
-    if (tk) {
-      el.tackle.className = tk.k;
-      el.tkBar.style.setProperty('--v', tk.v.toFixed(3));
-      el.tkTen.style.setProperty('--v', (tk.ten ?? 0).toFixed(3));
-    }
+    for (const e of [el.tackle, el.bite, el.reel, el.dead]) if (!e.hidden) e.style.transform = at;
+    if (dead && el.deadName.textContent !== dead) el.deadName.textContent = dead;
+    if (tk) paintTackle(el, tk);
     if (!m) return;
     el.reel.classList.toggle('run', m.run > 0);
     el.reel.classList.toggle('warn', !!m.warn);
     el.reel.classList.toggle('red', !!m.red);
     if (el.alert.textContent) {
       const now = performance.now();
-      if (m.run > 0 && (this.alertKind === 'run' || this.alertKind === 'breach')) this.alertUntil = Math.max(this.alertUntil, now + ALERT_HOLD[this.alertKind]);
-      if (now > this.alertUntil + ALERT_FADE) el.alert.textContent = '';
+      if (this.alertLive?.(m)) this.alertUntil = now + ALERT_LIVE;
+      if (now > this.alertUntil + (this.alertLive ? ALERT_LIVE : ALERT_FADE)) el.alert.textContent = '';
       else el.alert.classList.toggle('out', now > this.alertUntil);
     }
     el.reel.style.setProperty('--t', m.tension.toFixed(3));

@@ -257,7 +257,8 @@ function remove(bag, us) {
  * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
  * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
- * fishing/tackle.js: a jig's bite comes on the drop, a lure that snagged first can't be hooked, and a full hot hand is
+ * fishing/tackle.js: a jig's bite comes on the drop, and a jig hooked up to one drop before the server's bite counts as
+ * hooked that far late, never early; a lure that snagged first can't be hooked, and a full hot hand is
  * kept on the line); { t: 'miss', nib } gives up the line after a missed bite (`nib`: a struck nibble),
  * which a strict rod counts against the streak; { t: 'reelin', w, how } gives up a line that had no bite: a snagged lure
  * only with `how` 'cut' (the next cast waits SNAG.cut) or 'free' (worked free, no sooner than freeMs after the snag),
@@ -706,15 +707,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snagged' };
       }
       if (rod?.tackle?.beat && rhythmOf(rod, zone, w.filter((x) => x <= bite)).hot >= rod.tackle.full) line.hh = 1;
-      const t = now - line.at - bite;
-      if (t < -LINE.lag || t > line.b.win + LINE.slow) {
+      const t = now - line.at - bite, early = t < -LINE.lag;
+      if ((early && !(t >= -LINE.lag - (rod?.tackle?.drop ?? 0))) || t > line.b.win + LINE.slow) {
         delete meter.line;
         const strict = rod?.strict;
         if (strict === 'any' || (strict === 'nibble' && t < 0)) meter.sk = 0;
         return { ok: false, err: t < 0 ? 'early' : 'late' };
       }
       line.hk = now;
-      line.hr = Math.max(num(a.r, 0, LINE.slow) ?? 0, t - LINE.lag);
+      line.hr = Math.max(num(a.r, 0, LINE.slow) ?? 0, t - LINE.lag, early ? -t - LINE.lag : 0);
       return { ok: true };
     }
     case 'miss': {
