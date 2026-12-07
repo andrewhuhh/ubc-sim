@@ -123,6 +123,7 @@ import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
 import { TrackOffer } from './ui/marks/track.js';
+import { FightNudge, zoneSnap } from './activities/ballfight/fightnudge.js';
 import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
@@ -1450,12 +1451,13 @@ profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
 const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
 phone.addApp(partyScreen);
-const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), doors: allDoors(data.entrances) });
+const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
 const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
 const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !clubGear.active && !fight.active, resolve: (t) => {
   const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
   return p ? { name: t.name, x: p.x, z: p.z } : null;
 } });
+const fightNudge = new FightNudge({ playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, skin: () => fight.skin.name, host: () => $('tip-stack'), track: trackOffer });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
@@ -2121,6 +2123,7 @@ function frame(now) {
     hud.update(dt);
     tips.tick(dt);
     saveNudge.tick(dt);
+    fightNudge.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
     marks.update(state === 'play');
     touch?.update();

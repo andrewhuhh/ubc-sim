@@ -232,6 +232,7 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 | Sports (dribbling, kicking, heading, holding and shooting a ball; a held basketball is put down) | indoors, fishing, club, seated, gear, fight, driving, table, held, parcel, study, realm (riding, swimming or climbing also) |
 | Emotes (the emote key and wheel, `player/emotes.js`) | driving, fishing, club, seated, gear, fight, table, held, parcel, study, sport (riding, swimming or climbing also) |
 | Save nudge (`ui/phone/savenudge.js`) | driving, fishing, club, gear, fight, study, sport, table, parcel (also any focused view, a held object, a race, the drone or open chat) |
+| Fight-zone nudge (`activities/ballfight/fightnudge.js`) | driving, fishing, club, gear, fight, study, sport, table, parcel (also any focused view, a held object, a race, the drone, open chat, a notification or a tip on screen) |
 
 `realm` is set while the player is in a residence realm or fading in or out of one (`activities/residences/realm.js`). Besides the systems above it blocks joining a ball fight, calling the bike, unstuck and equipping a rod (`fishWhy`), and while it is set `resolveTarget` offers only the unit's own targets (door, bed, locker, paint, Decorate), or only the decorating prompt while the edit mode is up (`decor.editing`). Entering is refused while any of fishing, club, seated, paintball, driving, table, held, parcel, study or sport is set.
 
