@@ -14,7 +14,11 @@ const INTERIORS = true;
 
 const OPEN_R = 40;
 const CLOSE_R = 52;
-const BUILD_MS = 4;
+const BUILD_MS = 1;
+// Bytes of interior geometry not yet on the GPU added to the scene per drawn frame (Room splits meshes to fit).
+const UPLOAD = 256 << 10;
+// Door panels per pooled panel mesh: two a door.
+const PANELS = 64;
 const KEEP = 3;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
@@ -223,6 +227,13 @@ export class Interiors {
     };
     this.materials = Object.values(this.mats).filter((m, i, a) => a.indexOf(m) === i);
     this.panelGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.panelPool = Array.from({ length: MAX_OPEN }, () => this.panelMesh(PANELS));
+    this.drawn = new WeakSet();
+    const drawn = this.drawn;
+    this.onDrawn = function (renderer, scene, camera, geometry) {
+      drawn.add(this);
+      drawn.add(geometry);
+    };
     physics.extra.push(this);
     physics.interiors = this;
     cutShell(world.group);
@@ -356,61 +367,131 @@ export class Interiors {
   }
 
   /**
-   * Opens e: lays it out now (colliders, spots, levels), then builds its meshes a few milliseconds a frame from the next
-   * frame on (pump) and shows it once they're done. now builds them at once (the player is at the door); meshes kept
-   * from a recent visit show at once.
+   * Opens e over the next frames: pump lays it out (colliders, spots, levels) and builds its meshes (or takes the ones
+   * kept from a recent visit) a millisecond or so a frame, then stage adds the meshes to the scene a budget of uploads a
+   * frame and opens the doors once all of them have drawn. Its doors stay shut until then. now does it all at once (tools).
    */
   openEntry(e, now = false) {
-    this.prepare(e);
-    const key = 'interior:' + e.id, kept = this.kept.get(e.id);
+    const st = { e, key: 'interior:' + e.id, kept: this.kept.get(e.id) || null };
     this.kept.delete(e.id);
-    const st = own(key, () => {
-      const room = new Room(e, { materials: this.mats, group: key, draws: !kept });
-      e.build(room, e);
-      e.levels = room.levels;
-      this.frames(room);
-      const portals = this.portals(e, room);
-      return { e, key, room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y };
-    });
-    if (kept) {
-      st.room.settle();
-      st.group = kept;
-      return this.show(st);
-    }
-    st.build = st.room.building();
+    st.build = this.opening(st);
     this.pending = st;
-    if (now) this.pump(Infinity);
+    if (now) this.pump(Infinity, true);
   }
 
-  /** Builds the pending interior for up to ms, and shows it when it's done. */
-  pump(ms) {
+  *opening(st) {
+    const { e } = st;
+    this.prepare(e);
+    yield;
+    const room = new Room(e, { materials: this.mats, group: st.key, draws: !st.kept });
+    yield;
+    yield* room.laying(e.build, e);
+    e.levels = room.levels;
+    this.frames(room);
+    yield;
+    const portals = this.portals(e, room);
+    Object.assign(st, { room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y });
+    if (st.kept) {
+      room.settle();
+      return st.kept;
+    }
+    yield;
+    return yield* room.building();
+  }
+
+  /** Runs the pending interior's build for up to ms, then stages it (or, at once, shows it). */
+  pump(ms, now = false) {
     const st = this.pending, t0 = performance.now();
-    if (!st) return;
+    if (!st?.build) return;
     for (;;) {
-      const r = st.build.next();
+      const r = own(st.key, () => st.build.next());
       if (r.done) {
-        this.pending = null;
         st.build = null;
         st.group = r.value;
-        return this.show(st);
+        if (now) {
+          this.pending = null;
+          this.scene.add(st.group);
+          return this.show(st);
+        }
+        st.wait = st.group.children.filter((o) => o.isMesh);
+        st.added = [];
+        for (const m of st.wait) st.group.remove(m);
+        this.scene.add(st.group);
+        return;
       }
       if (performance.now() - t0 > ms) return;
     }
   }
 
-  /** Drops the pending build (the player left before it finished). */
-  drop() {
-    release(this.pending.key);
-    colliders.remove(this.pending.key);
+  /** Bytes a mesh would upload at its first draw: its geometry and instances, unless drawn before. */
+  uploadOf(m) {
+    let n = 0;
+    if (!this.drawn.has(m.geometry)) {
+      for (const a of Object.values(m.geometry.attributes)) n += a.array.byteLength;
+      if (m.geometry.index) n += m.geometry.index.array.byteLength;
+    }
+    if (m.isInstancedMesh && !this.drawn.has(m)) n += m.instanceMatrix.array.byteLength + (m.instanceColor?.array.byteLength || 0);
+    return n;
+  }
+
+  /**
+   * Adds the pending interior's built meshes to the scene, up to bytes of uploads a frame and only once the ones added
+   * before have drawn (so a frame the scene isn't drawn adds nothing). Undrawn meshes draw unculled, so each uploads in
+   * the frame it's added; once every one has drawn the interior shows.
+   */
+  stage(bytes) {
+    const st = this.pending;
+    if (st.added.some((m) => !this.drawn.has(m))) return;
+    let used = 0;
+    while (st.wait.length) {
+      const m = st.wait[0], n = this.uploadOf(m);
+      if (used && used + n > bytes) break;
+      used += n;
+      st.wait.shift();
+      m.frustumCulled = false;
+      m.onBeforeRender = this.onDrawn;
+      st.group.add(m);
+      st.added.push(m);
+    }
+    if (st.wait.length || st.added.some((m) => !this.drawn.has(m))) return;
+    this.unstage(st);
     this.pending = null;
+    this.show(st);
+  }
+
+  unstage(st) {
+    for (const m of st.added) {
+      m.frustumCulled = true;
+      delete m.onBeforeRender;
+    }
+    for (const m of st.wait) st.group.add(m);
+    st.wait = st.added = null;
+  }
+
+  /** Drops the pending interior (the player left before it opened), keeping its meshes when it has them. */
+  drop() {
+    const st = this.pending;
+    this.pending = null;
+    release(st.key);
+    colliders.remove(st.key);
+    if (st.wait) this.unstage(st);
+    if (st.group) this.scene.remove(st.group);
+    const group = st.group || st.kept;
+    if (group) this.keep(st.e.id, group);
+  }
+
+  panelMesh(n) {
+    const m = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, n);
+    m.frustumCulled = false;
+    m.count = 0;
+    return m;
   }
 
   show(st) {
-    const e = st.e;
-    st.panels = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, Math.max(1, st.doors.length * 2));
-    st.panels.frustumCulled = false;
+    const e = st.e, n = st.doors.length * 2;
+    st.panels = (n <= PANELS && this.panelPool.pop()) || this.panelMesh(Math.max(n, PANELS));
+    st.panels.count = n;
     st.group.add(st.panels);
-    this.scene.add(st.group);
     e.rec.open = true;
     e.rec.doors = [...st.doors, ...st.portals];
     for (const w of e.wings || []) {
@@ -519,7 +600,11 @@ export class Interiors {
         st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.compose(p, q, sc));
       }
     });
-    st.panels.instanceMatrix.needsUpdate = true;
+    if (!st.doors.length) return;
+    const im = st.panels.instanceMatrix;
+    im.clearUpdateRanges();
+    im.addUpdateRange(0, st.doors.length * 32);
+    im.needsUpdate = true;
   }
 
   /**
@@ -550,7 +635,8 @@ export class Interiors {
     colliders.remove(st.key);
     this.scene.remove(st.group);
     st.group.remove(st.panels);
-    st.panels.dispose();
+    if (st.panels.instanceMatrix.count === PANELS) this.panelPool.push(st.panels);
+    else st.panels.dispose();
     this.keep(st.e.id, st.group);
     st.e.rec.open = false;
     st.e.rec.doors = null;
@@ -584,10 +670,7 @@ export class Interiors {
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
-    if (this.pending) {
-      if (this.dist(this.pending.e.rec, pos) === 0) this.pump(Infinity);
-      return;
-    }
+    if (this.pending) return;
     for (const [d, rec] of want) {
       if (this.open.size >= MAX_OPEN) {
         let far = null;
@@ -595,7 +678,7 @@ export class Interiors {
         if (!far || this.dist(far.e.rec, pos) <= d + 4) break;
         this.close(far);
       }
-      this.openEntry(this.entries.get(rec), d === 0);
+      this.openEntry(this.entries.get(rec));
       return true;
     }
     return false;
@@ -619,7 +702,10 @@ export class Interiors {
       this.tick = REFRESH;
       opened = this.refresh(pos);
     }
-    if (!opened) this.pump(BUILD_MS);
+    if (!opened && this.pending) {
+      if (this.pending.wait) this.stage(UPLOAD);
+      else this.pump(BUILD_MS);
+    }
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     for (const st of this.open.values()) this.posePanels(st, dt);
     this.updatePrompt(pos);

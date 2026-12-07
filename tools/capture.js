@@ -1362,7 +1362,7 @@ async function interior(spec) {
   const vc = { vertexColors: true, side: THREE.DoubleSide };
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
   const room = new Room(entry, { materials, group: 'capture' });
-  build(room, entry);
+  room.layout(build, entry);
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);

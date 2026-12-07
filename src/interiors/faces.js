@@ -10,6 +10,8 @@ export const NUDGE = 0.003;
 /** Faces closer than this are one plane. */
 const PLANE_TOL = 0.001;
 const BIN = 0.004, Q = 256, QN = 2 * Q + 1, DB = 1 << 17, CELL = 2;
+/** Units of work between yields (a candidate pair, a triangle pair compared; an overlap clipped counts 16). */
+const WORK = 1024;
 
 /** Overlap area of triangles a and b (9 floats each from P at offsets i and j), both in the plane with normal n. */
 function overlap(P, i, j, nx, ny, nz) {
@@ -64,23 +66,26 @@ export function* settling(parts) {
       const h = heads.get(key);
       next[k] = h ?? -1;
       heads.set(key, k);
-      if ((k & 8191) === 0) yield;
+      if ((k & 1023) === 0) yield;
     }
   }
   // Conflicts: pairs of parts with overlapping same-facing faces within PLANE_TOL, per plane group.
-  const moves = new Map(), chain = (h) => {
-    const out = [];
-    for (let i = h ?? -1; i >= 0; i = next[i]) out.push(i);
-    return out;
-  };
-  let work = 0, groups = 0;
+  const moves = new Map();
+  let work = 0;
   for (const [key, h] of heads) {
-    if ((++groups & 63) === 0) yield;
-    const all = chain(h).concat(chain(heads.get(key + 1)));
+    if (++work > WORK) { work = 0; yield; }
+    const all = [];
+    for (const head of [h, heads.get(key + 1)]) {
+      for (let i = head ?? -1; i >= 0; i = next[i]) {
+        all.push(i);
+        if (++work > WORK) { work = 0; yield; }
+      }
+    }
     if (all.every((i) => part[i] === part[all[0]])) continue;
     // Each part's faces in this plane, as one box; parts whose boxes overlap in the plane are tested triangle by triangle.
     const byPart = new Map();
     for (const i of all) {
+      if (++work > WORK) { work = 0; yield; }
       if (!A[i]) continue;
       let f = byPart.get(part[i]);
       if (!f) byPart.set(part[i], (f = { p: part[i], tris: [], lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], d: D[i] }));
@@ -97,12 +102,15 @@ export function* settling(parts) {
     const [u, v] = flat === 0 ? [2, 1] : flat === 2 ? [0, 1] : flat === 1 ? [0, 2] : [ax, 1];
     const cells = new Map(), seen = new Set(), cand = [];
     for (const f of byPart.values()) {
+      if (++work > WORK) { work = 0; yield; }
       const u0 = Math.floor(f.lo[u] / CELL), u1 = Math.floor(f.hi[u] / CELL), v0 = Math.floor(f.lo[v] / CELL), v1 = Math.floor(f.hi[v] / CELL);
       for (let a = u0; a <= u1; a++) {
         for (let b = v0; b <= v1; b++) {
+          if (++work > WORK) { work = 0; yield; }
           const c = a * 65536 + b, list = cells.get(c);
           if (!list) { cells.set(c, [f]); continue; }
           for (const g of list) {
+            if (++work > WORK) { work = 0; yield; }
             const pk = Math.min(f.p, g.p) * parts.length + Math.max(f.p, g.p);
             if (!seen.has(pk)) { seen.add(pk); cand.push([f, g]); }
           }
@@ -113,17 +121,19 @@ export function* settling(parts) {
     if (!cand.length) continue;
     const pairs = new Map();
     for (const [f, g] of cand) {
+      if (++work > WORK) { work = 0; yield; }
       let apart = Math.abs(f.d - g.d) > PLANE_TOL;
       for (let c = 0; c < 3 && !apart; c++) apart = c !== flat && Math.min(f.hi[c], g.hi[c]) - Math.max(f.lo[c], g.lo[c]) < 1e-4;
       if (apart) continue;
       let hit = false;
       for (const i of f.tris) {
         for (const j of g.tris) {
+          if (++work > WORK) { work = 0; yield; }
           if (Math.abs(D[i] - D[j]) > PLANE_TOL || N[i * 3] * N[j * 3] + N[i * 3 + 1] * N[j * 3 + 1] + N[i * 3 + 2] * N[j * 3 + 2] < 0.9999) continue;
           let away = false;
           for (let c = 0; c < 3 && !away; c++) away = c !== flat && Math.min(box[i * 6 + 3 + c], box[j * 6 + 3 + c]) - Math.max(box[i * 6 + c], box[j * 6 + c]) < 1e-4;
           if (away) continue;
-          if (++work % 1024 === 0) yield;
+          work += 15;
           if (overlapOf(parts, part, off, i, j, N) >= 1e-4) { hit = true; break; }
         }
         if (hit) break;
@@ -143,6 +153,7 @@ export function* settling(parts) {
       for (const q of near.get(p)) if (rank.has(q)) r = Math.max(r, rank.get(q) + 1);
       rank.set(p, r);
       if (!r) continue;
+      if (++work > WORK) { work = 0; yield; }
       const i = byPart.get(p).tris[0], list = moves.get(p) || moves.set(p, []).get(p);
       const same = list.find((m) => Math.abs(m[3] - D[i]) <= PLANE_TOL && m[0] * N[i * 3] + m[1] * N[i * 3 + 1] + m[2] * N[i * 3 + 2] > 0.9999);
       if (same) same[4] = Math.max(same[4], r * NUDGE);
@@ -154,6 +165,7 @@ export function* settling(parts) {
   for (const [p, list] of moves) {
     const P = parts[p].attributes.position.array;
     for (let v = 0; v < P.length; v += 3) {
+      if ((work += list.length) > WORK) { work = 0; yield; }
       let dx = 0, dy = 0, dz = 0;
       for (const [nx, ny, nz, d, o] of list) {
         if (Math.abs(nx * P[v] + ny * P[v + 1] + nz * P[v + 2] - d) > PLANE_TOL * 2) continue;

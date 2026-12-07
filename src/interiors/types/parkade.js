@@ -1,6 +1,6 @@
 import { template } from '../templates.js';
 import { COLORS } from '../room.js';
-import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
+import { TYPES, vehicleGeometry, vehicleBuilding } from '../../world/vehicles.js';
 import { baseOf, heightAt, GROUND } from '../../world/terrain.js';
 import { DECK, isDeck, decks } from '../../buildings/buildkit.js';
 
@@ -31,6 +31,16 @@ function car(T, paint) {
   const k = T.kind + ':' + paint.getHexString();
   if (!cache.has(k)) cache.set(k, vehicleGeometry(T, paint));
   return cache.get(k);
+}
+
+/** Has room make car(T, paint) in steps before its parts are made. */
+function warmCar(room, T, paint) {
+  const k = T.kind + ':' + paint.getHexString();
+  room.warm('car:' + k, function* () {
+    if (cache.has(k)) return;
+    const v = yield* vehicleBuilding(T, paint);
+    if (!cache.has(k)) cache.set(k, v);
+  });
 }
 
 // A painted seven-segment glyph on one face of a column: (s, t) the face centre, (us, ut) along the face.
@@ -115,6 +125,7 @@ template('parkade', (room, entry) => {
         if (r() < fill * (n > 1 ? 1.5 - i / (n - 1) : 1)) {
           const T = pickCar(r), paint = T.paints[Math.floor(r() * T.paints.length)];
           const rot = (row.face > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06, tc = back + row.face * ((T.m?.L ?? 4.6) / 2 + 0.55 + r() * 0.3);
+          warmCar(room, T, paint);
           room.geometry(() => car(T, paint).geo, sc + (r() - 0.5) * 0.3, y, tc, rot);
           room.geometry(() => car(T, paint).glass, sc, y, tc, rot, 'glass');
         }

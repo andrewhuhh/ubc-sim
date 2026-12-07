@@ -1,6 +1,6 @@
 import { override } from '../templates.js';
 import { POST } from '../../world/colliders.js';
-import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
+import { TYPES, vehicleGeometry, vehicleBuilding } from '../../world/vehicles.js';
 import { NAME, LEVELS, NAMES, L, SPLIT, PORTAL, PED, LOBBY, NE_STAIR, LIFT, W_CORE } from './rosegarden/plan.js';
 import { C, wallRun, words, disc, guard } from './rosegarden/kit.js';
 import { cores, ceil, payStation, sign, crossWalls } from './rosegarden/cores.js';
@@ -34,6 +34,15 @@ const car = (T, p) => {
   const k = T.kind + ':' + p;
   if (!cache.has(k)) cache.set(k, vehicleGeometry(T, T.paints[p]));
   return cache.get(k);
+};
+/** Has room make car(T, p) in steps before its parts are made. */
+const warmCar = (room, T, p) => {
+  const k = T.kind + ':' + p;
+  room.warm('car:' + k, function* () {
+    if (cache.has(k)) return;
+    const v = yield* vehicleBuilding(T, T.paints[p]);
+    if (!cache.has(k)) cache.set(k, v);
+  });
 };
 const inRect = (r, s, t, m = 0) => s > r[0] - m && s < r[1] + m && t > r[2] - m && t < r[3] + m;
 const overlaps = (a, b, m = 0) => a[0] < b[1] + m && a[1] > b[0] - m && a[2] < b[3] + m && a[3] > b[2] - m;
@@ -212,6 +221,7 @@ override({ name: NAME }, (room) => {
       if (r() >= fill * (accessible || ev ? 0.6 : 1)) return;
       const T = CARS[Math.floor(r() * CARS.length)], p = Math.floor(r() * T.paints.length);
       const rot = (row.face > 0 ? Math.PI : 0) + (r() - 0.5) * 0.05, tc = back + row.face * (T.L / 2 + 0.3 + r() * Math.max(0, DEPTH - T.L - 0.45)), sj = sc + (r() - 0.5) * 0.25;
+      warmCar(room, T, p);
       room.geometry(() => car(T, p).geo, sj, y, tc, rot);
       room.geometry(() => car(T, p).glass, sj, y, tc, rot, 'glass');
       room.solid(sj, tc, y + 0.25, y + Math.min(1.0, T.H - 0.45), T.W - 0.2, T.L - 0.2, rot);

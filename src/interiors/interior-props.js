@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../buildings/buildkit.js';
-import { settle } from './faces.js';
+import { settling } from './faces.js';
 
 const WOOD = '#b98a5e';
 const DARK = '#4a4f57';
@@ -8,7 +8,12 @@ const METAL = '#9aa1a8';
 const WHITE = '#f2efe8';
 const BOOKS = ['#8c2f2f', '#2f4f8c', '#3f7a4a', '#c9a24a', '#6b3f7a', '#d8d2c0', '#a0522d', '#2c6e7a', '#b8473a', '#44506b'];
 
+/** A prop part: pushes a function that makes it, so propBuilding can make a prop's parts a few at a time. */
 function part(list, geo, color, x, y, z, ry = 0) {
+  list.push(() => made(geo, color, x, y, z, ry));
+}
+
+function made(geo, color, x, y, z, ry = 0) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   g.deleteAttribute('uv');
   if (ry) g.rotateY(ry);
@@ -16,12 +21,12 @@ function part(list, geo, color, x, y, z, ry = 0) {
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  list.push(g);
+  return g;
 }
 
-const box = (L, w, h, d, x, y, z, color, ry) => part(L, new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, ry);
-const cyl = (L, r0, r1, h, x, y, z, color, seg = 8) => part(L, new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y + h / 2, z);
-const blob = (L, r, x, y, z, color) => part(L, new THREE.IcosahedronGeometry(r, 0), color, x, y, z);
+const box = (L, w, h, d, x, y, z, color, ry) => L.push(() => made(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, ry));
+const cyl = (L, r0, r1, h, x, y, z, color, seg = 8) => L.push(() => made(new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y + h / 2, z));
+const blob = (L, r, x, y, z, color) => L.push(() => made(new THREE.IcosahedronGeometry(r, 0), color, x, y, z));
 
 function merge(list) {
   const out = new THREE.BufferGeometry();
@@ -196,11 +201,19 @@ export function registerProps(defs, foot = {}) {
 
 const cache = new Map();
 export function propGeometry(kind) {
-  if (!cache.has(kind)) {
-    const list = [];
-    DEFS[kind](list);
-    settle(list);
-    cache.set(kind, merge(list));
-  }
+  if (!cache.has(kind)) for (const it = propBuilding(kind); !it.next().done; );
   return cache.get(kind);
+}
+
+/** Makes kind's geometry for propGeometry in steps (nothing when it's made already). */
+export function* propBuilding(kind) {
+  if (cache.has(kind)) return;
+  const list = [];
+  DEFS[kind](list);
+  for (let i = 0; i < list.length; i++) {
+    if (typeof list[i] === 'function') list[i] = list[i]();
+    if (i % 8 === 0) yield;
+  }
+  yield* settling(list);
+  if (!cache.has(kind)) cache.set(kind, merge(list));
 }

@@ -2,8 +2,18 @@ import * as THREE from 'three';
 
 /** One vertex-coloured geometry from [geometry, matrix, colour] parts (furniture, vehicles). */
 export function bake(parts) {
+  for (const it = baking(parts); ;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** bake() in steps: yields every few parts. */
+export function* baking(parts) {
   const pos = [], nrm = [], col = [];
+  let k = 0;
   for (const [geo, m, c] of parts) {
+    if (++k % 8 === 0) yield;
     const g = geo.index ? geo.toNonIndexed() : geo;
     g.applyMatrix4(m);
     const p = g.attributes.position.array, n = g.attributes.normal.array;

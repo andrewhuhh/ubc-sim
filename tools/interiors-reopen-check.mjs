@@ -37,7 +37,8 @@ world.storefronts = addStorefronts({ data, group: fronts });
 useStorefronts(world.storefronts);
 const physics = new Physics(data);
 for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
-const interiors = new Interiors(data, world, physics, new THREE.Scene());
+const scene = new THREE.Scene();
+const interiors = new Interiors(data, world, physics, scene);
 
 const fails = [];
 let reopened = 0;
@@ -66,6 +67,8 @@ interiors.on('open', (e) => opened.add(e.name));
 const tick = () => {
   try {
     interiors.update(1 / 30, pos, 0);
+    // The frame's render: every mesh in the scene draws (Interiors stages a new interior's meshes by their first draws).
+    scene.traverseVisible((o) => o.isMesh && o.onBeforeRender(null, scene, null, o.geometry, o.material, null));
     return true;
   } catch (err) {
     fails.push('Ladner Clock Tower walk at ' + pos.toArray().map((v) => v.toFixed(1)) + ': ' + err.message);

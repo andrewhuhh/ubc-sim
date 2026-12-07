@@ -1,9 +1,12 @@
-import { propGeometry, FOOT } from '../interior-props.js';
+import { propGeometry, propBuilding, FOOT } from '../interior-props.js';
 import { placedPart } from '../room.js';
 
 export function bake(room, kind, s, t, level = 0, { rot = 0, y = 0, color = null, solid = true } = {}) {
   const ly = room.ly(level) + y;
-  if (room.draws) room.parts.paint.push(() => placedPart(propGeometry(kind), s, ly, t, rot, color));
+  if (room.draws) {
+    room.warm('prop:' + kind, () => propBuilding(kind));
+    room.parts.paint.push(() => placedPart(propGeometry(kind), s, ly, t, rot, color));
+  }
   const f = FOOT[kind];
   if (solid && f && f[2] > 0) room.solid(s, t, ly, ly + f[2], f[0], f[1], rot);
 }
