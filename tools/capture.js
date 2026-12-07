@@ -305,6 +305,21 @@ const UI = {
     }
     await frames(4);
   },
+  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`) or on foot (`foot`). Shoot with a phone viewport, e.g. --viewport 844x390. */
+  async touch(arg = 'fight') {
+    const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
+    const gear = arg === 'gear', fight = arg === 'fight', none = () => false;
+    const t = new TouchControls({
+      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    });
+    t.update();
+    await frames(4);
+  },
   /** The end of a ball fight round and the round's HUD. `podium` (default) is the results shot at Thunderbird Stadium in
    * `&season=` (snow, leaf, balloon or petal): the podium, the top 3 cheering in their looks, names and KOs over their heads, your pay and the
    * next round's count in the letterbox; `hud` is the round strip mid-round, the countdown, the solo line and the held-open board. */
@@ -1011,6 +1026,8 @@ const FP = {
   tumble: { run: 'tumble', pitch: 0.8 },
   roll: { run: 'roll', pitch: 0.2 },
   jump: { run: 'jump', pitch: 0.2 },
+  throw: { run: 'throw', pitch: 0.15 },
+  throwside: { run: 'throw', pitch: 0.15, side: true },
 };
 /** Looks for first-person shots: the default look, or a high collar, a scarf, a wide hat and a backpack. */
 const FP_LOOK = {
@@ -1068,7 +1085,7 @@ async function firstPerson(spec) {
 }
 
 /**
- * Scripted first-person runs (fp=backflip|tumble|roll): the player's body driven through the real Tumble and the
+ * Scripted first-person runs (fp=backflip|tumble|roll|jump|throw): the player's body driven through the real Tumble and the
  * trick roll, the view through the whole CameraRig.update at 60 Hz. The shot is a strip of frames across the move; the
  * capture also reports the camera's angular velocity (deg/s, max and p95) over the run.
  */
@@ -1077,6 +1094,7 @@ async function fpRun(shot, avatar, scene) {
   const TURN = Math.PI * 2, dt = 1 / 60, ledge = shot.run === 'tumble' ? 8 : 0;
   if (ledge) scene.add(new THREE.Mesh(new THREE.BoxGeometry(6, ledge, 6).translate(0, ledge / 2, -2), new THREE.MeshStandardMaterial({ color: '#8b8f86', roughness: 1 })));
   const T = new Tumble(), tr = { flip: 0, kind: null, goal: 0 };
+  const ball = shot.run === 'throw' ? (await import('../src/activities/ballfight/fightlook.js')).skinMaterial(new THREE.MeshStandardMaterial({ color: '#ffffff' })) : null;
   const P = { pos: new THREE.Vector3(0, ledge, 0), vel: new THREE.Vector3(), heading: 0, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 7000);
   const cam = { yaw: Math.PI, pitch: shot.pitch, view: 0, fpView: true, ads: 0, shoulder: 1, lastMouse: 0 };
@@ -1110,6 +1128,11 @@ async function fpRun(shot, avatar, scene) {
       if (s.k === 0 && t >= 0.2) { P.vel.set(0, 9, 4); P.grounded = false; s.k = 1; }
       return { fwdIn: 1 };
     } },
+    throw: { dur: 1.3, at: [0.25, 0.32, 0.36, 0.42, 0.48, 0.56, 0.76, 1.28], step(t, s) {
+      avatar.holdBall(ball);
+      if (s.k < 4 && t >= 0.3 + 0.2 * s.k) { avatar.throwBall(); s.k++; }
+      return {};
+    } },
     roll: { dur: 1.6, at: [0.15, 1.2], step(t, s) {
       if (s.k === 0 && t >= 0.2) { tr.kind = 'roll'; tr.goal = TURN; s.k = 1; }
       P.vel.z = tr.kind === 'roll' ? 6 : Math.max(0, P.vel.z - 12 * dt);
@@ -1118,7 +1141,7 @@ async function fpRun(shot, avatar, scene) {
   }[shot.run];
   const W = 320, H = 180, N = 8, strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 2, className: 'shot wide' });
   const g = strip.getContext('2d'), tile = Object.assign(document.createElement('canvas'), { width: W, height: H });
-  const times = Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
+  const times = script.at.length === N ? script.at : Array.from({ length: N }, (_, i) => script.at[0] + ((script.at[1] - script.at[0]) * i) / (N - 1));
   const rates = [], whips = [], prev = new THREE.Quaternion(), rel = new THREE.Vector3(), last = new THREE.Vector3(), s = { k: 0 };
   let n = 0;
   stage.classList.add('model');
@@ -1148,6 +1171,11 @@ async function fpRun(shot, avatar, scene) {
     avatar.animate(dt, mode, hs, { flip: tr.flip, trick: tr.kind, tumble: T, vy: P.vel.y, vel: P.vel });
     avatar.root.updateMatrixWorld(true);
     rig.update(dt);
+    if (shot.side) {
+      avatar.hide(0);
+      camera.position.set(-1.5, 1.55, 1.1);
+      camera.lookAt(0, 1.3, 0.1);
+    }
     camera.updateMatrixWorld(true);
     if (i) rates.push(THREE.MathUtils.radToDeg(prev.angleTo(camera.quaternion)) / dt);
     prev.copy(camera.quaternion);
