@@ -8,25 +8,37 @@ export function bake(parts) {
   }
 }
 
-/** bake() in steps: yields every other part. */
+const STEP_VERTS = 4096;
+
+/** bake() in steps: yields after about STEP_VERTS vertices and before the bounds. */
 export function* baking(parts) {
-  const pos = [], nrm = [], col = [];
-  let k = 0;
+  let total = 0;
+  for (const [geo] of parts) total += geo.index ? geo.index.count : geo.attributes.position.count;
+  const pos = new Float32Array(total * 3), nrm = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let o = 0, since = 0;
   for (const [geo, m, c] of parts) {
-    if (++k % 2 === 0) yield;
+    if (since >= STEP_VERTS) {
+      since = 0;
+      yield;
+    }
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(m);
     const p = g.attributes.position.array, n = g.attributes.normal.array;
+    pos.set(p, o);
+    nrm.set(n, o);
     for (let i = 0; i < p.length; i += 3) {
-      pos.push(p[i], p[i + 1], p[i + 2]);
-      nrm.push(n[i], n[i + 1], n[i + 2]);
-      col.push(c.r, c.g, c.b);
+      col[o + i] = c.r;
+      col[o + i + 1] = c.g;
+      col[o + i + 2] = c.b;
     }
+    o += p.length;
+    since += p.length / 3;
   }
+  yield;
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }

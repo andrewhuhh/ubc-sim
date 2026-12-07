@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const only = args.filter((a) => !a.startsWith('--'));
 const api = !args.includes('--no-api') && !only.length;
 
-const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['near-cells-check.mjs', 'unlock-check.mjs']);
+const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['near-cells-check.mjs', 'pin-check.mjs', 'unlock-check.mjs']);
 
 const walk = (dir) =>
   fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
