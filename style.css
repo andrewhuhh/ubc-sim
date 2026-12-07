@@ -99,7 +99,8 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 #recall[hidden] { display: none; }
 #recall .rc-ring { width: var(--ui-s5); height: var(--ui-s5); border-radius: 50%; background: conic-gradient(var(--ui-gold) calc(var(--k, 0) * 1turn), var(--ui-scrim-2) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s1)), var(--ui-navy) calc(100% - var(--ui-s1))); mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s1)), var(--ui-navy) calc(100% - var(--ui-s1))); }
 #recall .rc-text { font-variant-numeric: tabular-nums; }
-#home-btn[hidden] { display: none; }
+#home-btn[hidden], #decor-btn[hidden] { display: none; }
+#decor-btn.on { background: var(--ui-gold); color: var(--ui-on-gold); }
 #home-btn.on { background: var(--ui-gold); color: var(--ui-on-gold); }
 #home-btn:disabled { opacity: 0.5; cursor: default; }
 #home-btn .hb-wait { position: absolute; left: 50%; bottom: calc(-1 * var(--ui-s4)); transform: translateX(-50%); padding: 0 var(--ui-s1); border-radius: var(--ui-r-sm); background: var(--ui-surface-hud); color: var(--ui-text-2); font: var(--ui-w-bold) var(--ui-t-xs)/var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }

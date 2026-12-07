@@ -1,5 +1,5 @@
 export const NO_LOBBIES = { open: false, target: () => null, update() {} };
-export const NO_UNITS = { inside: false, materials: [], target: () => null, markers: () => ({}), resume() {}, update() {} };
+export const NO_UNITS = { inside: false, keyed: false, materials: [], target: () => null, markers: () => ({}), resume() {}, update() {} };
 export const NO_PAINTER = { busy: false, start: () => false, update() {} };
 export const NO_DECOR = { editing: false, start: () => false, tryOn: () => false, target: () => null, update() {} };
 export const NO_REALM = { inside: null, fading: null, pending: null, leave() {}, update() {} };
