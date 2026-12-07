@@ -477,6 +477,31 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  async guide(arg) {
+    localStorage.clear();
+    const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
+    phone.openApp('tips', arg || undefined);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The desktop HUD buttons from index.html (#hud-btns) with their live key chips, over a sky. */
+  async hudbtns() {
+    localStorage.clear();
+    const [{ refresh }, html] = await Promise.all([import('../src/core/bindings.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    for (const el of [...hud.children]) if (el.id !== 'hud-btns') el.remove();
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    refresh(hud);
+    await frames(4);
+  },
   async controls(arg) {
     localStorage.clear();
     const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');

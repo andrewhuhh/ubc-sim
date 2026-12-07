@@ -252,7 +252,7 @@ export class Chat {
     }
   }
 
-  open() {
+  open(text = '') {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
     this.root.classList.add('open');
@@ -266,6 +266,11 @@ export class Chat {
     this.drawTabs();
     this.full = window.visualViewport?.height ?? innerHeight;
     this.input.focus();
+    if (text) {
+      this.input.value = text;
+      this.input.setSelectionRange(text.length, text.length);
+      this.edited?.();
+    }
     this.fit();
     this.pinned = true;
     this.log.scrollTop = this.log.scrollHeight;

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { opensChat, chatTab, stepScope, CHAT_TABS } = await import('../src/core/chatkey.js');
+const { opensChat, chatText, chatTab, stepScope, CHAT_TABS } = await import('../src/core/chatkey.js');
 const { CHAT } = await import('../src/net/protocol.js');
 
 const body = { tagName: 'BODY', closest: () => null };
@@ -26,8 +26,18 @@ const rows = [
   ['held key repeats', key('KeyT', { repeat: true }), true, false],
   ['title, loading or onboarding', key('KeyT'), false, false],
   ['another key', key('KeyY'), true, false],
+  ['gameplay, /', key('Slash'), true, true],
+  ['held screen, / with a button focused', key('Slash', { target: button }), true, true],
+  ['chat input focused, /: types', key('Slash', { target: field('INPUT') }), true, false],
+  ['a text area focused, /', key('Slash', { target: field('TEXTAREA') }), true, false],
+  ['/ repeats', key('Slash', { repeat: true }), true, false],
+  ['/ on the title, loading or onboarding', key('Slash'), false, false],
+  ['the Tips key never opens chat', key('F2'), true, false],
 ];
 for (const [name, e, playing, want] of rows) assert.equal(opensChat(e, playing), want, name);
+assert.equal(chatText(key('Slash')), '/', 'the command key opens chat with / typed');
+assert.equal(chatText(key('KeyT')), '', 'the chat key opens it empty');
+assert.equal(chatText(key('Enter')), '', 'Enter opens it empty');
 
 // Tab in the open chat input: slash-command suggestions take it, otherwise it steps the channel (Shift steps back).
 const tab = (o = {}) => ({ key: 'Tab', repeat: false, shiftKey: false, ...o });
