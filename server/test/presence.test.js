@@ -110,6 +110,21 @@ describe('presence', () => {
     pb.ws.close(1000);
   });
 
+  it('delivers a DM once, to the recipient only, as the stored message plus the sender\'s name (chat tabs and Messages read the same)', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    const pa = await connect(a), pb = await connect(b);
+    const sent = await a.call('POST', '/api/messages', { body: { to: b.code, body: 'meet at the nest' } });
+    expect(sent.status).toBe(201);
+    const m = await until(() => pb.got.find((x) => x[0] === 'm'));
+    expect(m[1]).toEqual({ ...sent.data.message, name: 'Ann' });
+    expect(Object.keys(sent.data.message).sort()).toEqual(['at', 'body', 'from', 'id', 'read', 'to']);
+    await sleep(50);
+    expect(pb.got.filter((x) => x[0] === 'm')).toHaveLength(1);
+    expect(pa.got.some((x) => x[0] === 'm')).toBe(false);
+    pa.ws.close(1000);
+    pb.ws.close(1000);
+  });
+
   it('relays call signals between friends only, and tells the callee\'s other tabs when one answers', async () => {
     const a = await player('Ann'), b = await player('Bo'), c = await player('Cy');
     await befriend(a, b);

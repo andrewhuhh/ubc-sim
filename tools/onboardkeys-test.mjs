@@ -61,6 +61,7 @@ window.mountChat = () => {
   input.addEventListener('keydown', (e) => { if (e.key === 'Tab' && suggesting && input.value.startsWith('/')) e.preventDefault(); });
   chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam' });
   chat.completing = () => suggesting;
+  chat.keys = (e) => suggesting && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (log.push('pick'), e.preventDefault(), true);
   window.chat = chat;
   chat.party = { has: () => inParty, open: noop };
 };
@@ -153,7 +154,7 @@ try {
   await tap('KeyT');
   check((await cs()).open && (await cs()).focus && (await cs()).scope === 'global', 'channels: chat opens on Global for a player who never picked a tab');
   check((await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'))) === null, 'channels: the default is not stored as a pick');
-  check((await page.evaluate(() => [...document.querySelectorAll('.chat-tab')].map((b) => b.firstChild.textContent).join(','))) === 'Global,Party,Nearby', 'channels: tabs read Global, Party, Nearby');
+  check((await page.evaluate(() => [...document.querySelectorAll('.chat-tab:not(.chat-new)')].map((b) => b.firstChild.textContent).join(','))) === 'Global,Party,Nearby', 'channels: tabs read Global, Party, Nearby');
   check((await cs()).hint, 'channels: the Tab hint shows while the input has focus');
   check((await cs()).placeholder.includes('/ for commands'), 'channels: the placeholder points to / for commands (' + (await cs()).placeholder + ')');
   const rects = [];
@@ -192,6 +193,37 @@ try {
   check((await count('nearby')) === nearbyBefore + 1 && (await cs()).scope === 'party', 'channels: with chat closed Tab is Nearby\'s and the channel stays');
   const kept = await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'));
   check(kept === '"party"', 'channels: the channel is kept between sessions (' + kept + ')');
+
+  // Conversation tabs follow the channels in Tab order; picking one is never kept as the channel.
+  await page.evaluate(() => { window.chatSet({ party: false }); window.chat.openDm('WESWES1', 'wesley'); window.chat.setScope('local'); });
+  await tap('KeyT');
+  await tap('Tab');
+  check((await cs()).scope === 'dm:WESWES1' && (await cs()).placeholder.startsWith('To wesley'), 'dm tabs: Tab steps from Nearby into a conversation tab ' + JSON.stringify(await cs()));
+  await tap('Tab');
+  check((await cs()).scope === 'global', 'dm tabs: Tab wraps from the last conversation to Global');
+  await page.keyboard.press('Shift+Tab');
+  check((await cs()).scope === 'dm:WESWES1', 'dm tabs: Shift+Tab steps back into it');
+  check((await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'))) === '"global"', 'dm tabs: a conversation tab is never stored; the last channel picked stays');
+
+  // Input history: Up and Down walk your own lines with the command list closed; with it up, they move its pick.
+  await page.evaluate(() => { const c = window.chat; c.history.length = 0; c.remember('hi all'); c.remember('/who'); c.hpos = c.history.length; window.chatSet({ value: 'half typed', suggesting: false }); });
+  await tap('ArrowUp');
+  check((await cs()).value === '/who', 'history: Up recalls the last line');
+  await page.evaluate(() => window.chatSet({ suggesting: true }));
+  await tap('ArrowUp');
+  check((await cs()).value === 'hi all', 'history: an untouched recalled line keeps walking with the list up');
+  await page.evaluate(() => window.chatSet({ value: '/w', suggesting: true }));
+  const picks = await count('pick');
+  await tap('ArrowDown');
+  check((await count('pick')) === picks + 1 && (await cs()).value === '/w', 'history: with the list up on a typed line, Down moves the pick');
+  await page.evaluate(() => window.chatSet({ value: 'hi all', suggesting: false }));
+  await page.evaluate(() => { window.chat.hpos = 0; window.chat.draft = 'half typed'; });
+  await tap('ArrowDown');
+  await tap('ArrowDown');
+  check((await cs()).value === 'half typed', 'history: Down past the newest restores the draft');
+  check(JSON.parse(await page.evaluate(() => localStorage.getItem('ubcsim.chathist'))).join('|') === 'hi all|/who', 'history: kept in localStorage');
+  await page.evaluate(() => { window.chatSet({ value: '' }); window.chat.closeDm('WESWES1'); window.chat.setScope('party'); });
+  await tap('Escape');
 
   // The command key: / opens chat with / typed, Esc closes it; the Tips guidebook is on its own key.
   const chats = await count('chat');
