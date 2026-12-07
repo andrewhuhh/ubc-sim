@@ -1,5 +1,5 @@
 // Magnetic snapping: turns a point the player picked (a map click, the world point a ping hit) into the place they most
-// likely meant. In order: a bus stop, a named point place (shops and activity places weigh more), the door of the
+// likely meant. In order: a bus stop, a ball fight zone's middle, a named point place (shops and activity places weigh more), the door of the
 // building under the point (else its middle), the smallest named area or site holding it (not the
 // campus itself, SNAP.wide), else the point itself. Returns
 // { x, z, name, building } with name null when nothing named is near.
@@ -14,8 +14,8 @@ const inRing = (p, x, z) => {
   return c;
 };
 
-/** ctx: { places: [{ name, x, z, kind, poly? }], physics, stops: (x, z, r) => stop | null, doors: flat [x, z, ...] } */
-export function snapper({ places, physics, stops, doors = [] }) {
+/** ctx: { places: [{ name, x, z, kind, poly? }], physics, stops: (x, z, r) => stop | null, zones: (x, z, r) => { x, z, name } | null, doors: flat [x, z, ...] } */
+export function snapper({ places, physics, stops, zones, doors = [] }) {
   const points = places.filter((p) => !SNAP.skip.includes(p.kind) && !p.poly);
   const span = (poly) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -40,6 +40,8 @@ export function snapper({ places, physics, stops, doors = [] }) {
   return (x, z, r) => {
     const stop = stops?.(x, z, r);
     if (stop) return { x: stop.x, z: stop.z, name: stop.name ? stop.name + ' stop' : null, building: null };
+    const zone = zones?.(x, z, r);
+    if (zone) return { ...zone, building: null };
     let best = null, score = Infinity;
     for (const p of points) {
       const d = Math.hypot(p.x - x, p.z - z) / (SNAP.weight[p.kind] || 1);
