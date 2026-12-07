@@ -24,6 +24,9 @@ import { Podium } from './podium.js';
 // the balls fly past and is never hit. Each zone runs deathmatch rounds (the region keeps them): fightround.js shows
 // yours, and when one ends with a winner the podium (podium.js) takes the camera for the results.
 
+/** What a refused Announce in Global says (server/fight.js call). */
+const CALL_LINES = { cooldown: 'Announce again in {min} min', called: 'Already announced', global: 'Can’t post to Global yet', muted: 'You’re muted', live: 'Round in progress', full: 'Fight is full' };
+
 /** The neutral instance colour (the skin shader colours the ball). */
 const WHITE = '#ffffff';
 const BALL = 1.8, AIM = RANGE, HAND = new THREE.Vector3(-0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
@@ -75,7 +78,7 @@ export class BallFight {
     this.rimmed = new Set();
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
-    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play');
+    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play', () => this.net?.send('bfcall', {}));
     this.podium = new Podium({ scene: ctx.scene, camera: ctx.camera, avatar: ctx.avatar, selfId: () => this.selfId, look: (id) => (id === this.selfId ? ctx.avatar.look : this.net?.peers?.get(id)?.look) || null });
     this.bindInput();
   }
@@ -308,6 +311,13 @@ export class BallFight {
       if (!d || from || !vouched(d) || !Number.isInteger(d.zone)) return;
       if (Number.isSafeInteger(d.paid)) return this.podium.paid(d.paid);
       this.onRound(d);
+    });
+    net.on('bfcall', (d, from) => {
+      if (!d || from || !vouched(d)) return;
+      if (d.ok || d.why === 'called') this.round.announced();
+      const min = Math.max(1, Math.ceil((d.wait || 0) / 60000));
+      const line = d.ok ? '' : CALL_LINES[d.why]?.replace('{min}', min) ?? 'Can’t announce now';
+      if (line) this.ctx.toast(line, 1800);
     });
     net.on('shot', (d) => {
       if (!d || d.from === this.selfId || !vouched(d)) return;

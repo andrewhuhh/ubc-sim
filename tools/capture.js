@@ -351,7 +351,7 @@ const UI = {
     const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
     if (arg === 'hud') {
       stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';
-      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
+      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Announced', { zone, ph: 'open', left: 0, called: 540e3, board: [board[1], board[2]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
       for (const [name, d] of panes) {
         const c = Object.assign(document.createElement('div'), { id: 'hud' });
         c.style.cssText = 'position:relative;width:640px;height:' + (name === 'Board' ? 420 : name === 'Countdown' ? 320 : 200) + 'px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -831,6 +831,7 @@ const UI = {
     chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
     if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
     if (arg !== 'closed') chat.open();
     await new Promise((done) => setTimeout(done, 300));

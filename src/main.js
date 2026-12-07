@@ -1474,6 +1474,8 @@ social.listen('message', (m) => { if (!messages.viewing(m.from)) notices.post(me
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 social.listen('global', (from, text) => mp.chat.global(from, text));
+social.listen('fightcall', (d) => mp.chat.fightCall(d));
+mp.chat.onGo = (go, v) => (go === 'who' ? openProfile({ code: v }) : v && marks.track(v));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);

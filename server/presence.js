@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { SfuLinks, sfuMode } from './sfu.js';
+import { CALL, ZONES as FIGHT_ZONES, callLine, seasonSkin } from '../src/activities/ballfight/fightdata.js';
 
 const CONNS_MAX = 5000;
 const TABS_MAX = 6;
@@ -317,6 +318,39 @@ export class Presence extends DurableObject {
       for (const ws of a.conns) try { ws.send(out); } catch {}
     }
     return {};
+  }
+
+  /**
+   * RPC from a Region (server/region.js callGlobal): a ball fight call to Global for fight zone `zone` in `room`, once
+   * per CALL.accountMs per account and once per CALL.zoneMs per zone and room (both kept in storage, so they outlast
+   * hibernation). Builds the line from the name, the zone and the season's ball and sends ['gf', { code, name, z, ball,
+   * line }] to every tab, the caller's too, but those the caller blocks or is blocked by. Answers { line } or { why:
+   * 'cooldown' | 'called' | 'zone', wait? } (ms).
+   */
+  async fightCall({ account, code, name, room, zone }) {
+    const place = FIGHT_ZONES[zone];
+    if (!place || !account) return { why: 'zone' };
+    const now = Date.now();
+    if (!this.calls) {
+      const kept = await this.ctx.storage.get('fightCalls');
+      this.calls ??= kept || {};
+    }
+    for (const [k, until] of Object.entries(this.calls)) if (until <= now) delete this.calls[k];
+    const mine = 'a:' + account, spot = 'z:' + room + ':' + zone;
+    if (this.calls[mine] > now) return { why: 'cooldown', wait: this.calls[mine] - now };
+    if (this.calls[spot] > now) return { why: 'called', wait: this.calls[spot] - now };
+    this.calls[mine] = now + CALL.accountMs;
+    this.calls[spot] = now + CALL.zoneMs;
+    await this.ctx.storage.put('fightCalls', this.calls);
+    const ball = seasonSkin(now).name, line = callLine(name, place.name, ball);
+    const r = await this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all();
+    const blocked = new Set(r.results.map((x) => x.id));
+    const out = JSON.stringify(['gf', { code, name, z: zone, ball, line }]);
+    for (const a of this.accts.values()) {
+      if (blocked.has(a.id)) continue;
+      for (const ws of a.conns) try { ws.send(out); } catch {}
+    }
+    return { line };
   }
 
   /** RPC from the Worker: a new message for this account. */
