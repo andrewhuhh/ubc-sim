@@ -11,6 +11,8 @@ import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
+import { skyStarting } from '../src/core/gametime.js';
+import { SKY } from '../src/core/skydata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js';
 import { Parties } from './party.js';
@@ -55,13 +57,17 @@ TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
+/** Accepted announced travels kept per connection (Region.fixes), newest last. */
+const HOPS = 8;
 const FLAG_MS = 30000;
 const COMBAT = new Set(RT.combat);
 /**
  * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
  * naming up to NEWS.names players per side. A leave waits NEWS.rejoin ms and is dropped, with the join, if the player
- * comes back in that time, so reloads and reconnects stay quiet. A first-ever entry (server/funnel.js firstEntry) is
- * also named on the batch's `first` side, at most NEWS.firsts batches a room per NEWS.firstMs; past that, a plain join.
+ * comes back in that time, so reloads and reconnects stay quiet. A join is announced only once the player is in play
+ * (hello msg[7], set when the game starts, not while it loads), and a leave only for a join that was. A first-ever entry
+ * (server/funnel.js firstEntry) is also named on the batch's `first` side, at most NEWS.firsts batches a room per
+ * NEWS.firstMs; past that, a plain join.
  */
 const NEWS = { every: 2000, rejoin: 30000, names: 24, firsts: 2, firstMs: 60000 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
@@ -70,6 +76,7 @@ const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
 /**
  * Frenzy news: the region's alarm wakes at each frenzy start (frenzy.js) while anyone is connected and announces the
  * frenzies that started since the one stored as `frenzyAt`, up to FRENZY_LATE ms ago, so each goes out once per room.
+ * Rare sky events (core/gametime.js skyStarting, starting on whole minutes) go out the same way from `skyAt` on the minute alarm.
  */
 const FRENZY_LATE = 60000;
 const FRENZY_AHEAD = 7200000;
@@ -153,7 +160,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, first: a.first || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, first: a.first || 0, announced: a.announced || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -173,11 +180,11 @@ export class Region extends DurableObject {
   hello(c, msg) {
     const first = !c.hello, claim = msg[2];
     this.setHello(c, msg);
+    if (!c.announced) this.queueRoster(c, true, msg[7] === 1);
     this.keep(c);
     if (first) {
       this.reviewSoon = true;
       this.schedule();
-      this.queueRoster(c, true);
       this.parties.seen(c);
       if (this.fightsOpen) this.fights.roster(c);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
@@ -185,7 +192,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw, first: c.first, announced: c.announced }); } catch {}
   }
 
   /**
@@ -546,6 +553,8 @@ export class Region extends DurableObject {
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
+      if (c.pos) (c.hops ||= []).push({ fx: c.pos.x, fz: c.pos.z, x, z, at: now });
+      if (c.hops?.length > HOPS) c.hops.shift();
       return take(MOVE.span);
     }
     if (tp !== m.tp && draw(c.jumps, JUMPS.burst, JUMPS.ms, now)) return take(MOVE.span);
@@ -581,15 +590,26 @@ export class Region extends DurableObject {
     this.ctx.waitUntil?.(logAnomaly(this.env, c.account, { kind: 'rt_' + kind, detail: { ...detail, n } }, now));
   }
 
-  /** Queues a join (or a delayed leave) for the next roster batch; a second tab of the same player is not announced. */
-  queueRoster(c, join) {
+  /**
+   * Queues a join (once playing) or a delayed leave (only after an announced join) for the next roster batch. A second
+   * tab of an announced player, or a reconnect within NEWS.rejoin of its leave, counts as announced without a line.
+   */
+  queueRoster(c, join, playing = false) {
     const key = c.account || c.id;
     if (!key) return;
-    for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
+    const twin = [...this.conns.values()].some((o) => o !== c && o.announced && (o.account || o.id) === key);
     if (join) {
-      if (!this.gone.delete(key)) this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
+      if (twin || this.gone.delete(key)) {
+        c.announced = 1;
+        c.first = 0;
+        return;
+      }
+      if (!playing) return;
+      c.announced = 1;
+      this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
       c.first = 0;
     } else {
+      if (!c.announced || twin) return;
       const i = this.joins.findIndex((j) => j.tid === c.tid);
       if (i >= 0) this.joins.splice(i, 1);
       else this.gone.set(key, { at: Date.now(), who: [c.name, c.code] });
@@ -607,7 +627,9 @@ export class Region extends DurableObject {
    * { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others) or { kind: 'derby', account, id, kg }
    * (a derby lead taken from another player, server/derby.js) or { kind: 'forage', account, id, kg } (a Rare or better mushroom, server/news.js forageEvent), announced only while the player is connected here, and
-   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
+   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so are
+   * { kind: 'sky', id, start } for a scheduled rare sky event (alarm()) and { kind: 'sky', id, start, end, forced, off? } for one
+   * staff forced or ended (server/sky.js, broadcast to every room), and
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
    * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and so does a ball fight round's paid win
    * { kind: 'fightwin', account, name, code, zone, kos, n } (server/fightpay.js, broadcast to every room); and { kind: 'record', account, rec, v, id } (an all-time
@@ -632,6 +654,14 @@ export class Region extends DurableObject {
       const z = FIGHT_ZONES.findIndex((f) => f.id === e.zone);
       if (z < 0 || typeof e.name !== 'string' || !Number.isSafeInteger(e.kos) || !Number.isSafeInteger(e.n) || e.n < 2) return;
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fightwin', name: e.name.slice(0, 24), code: typeof e.code === 'string' ? e.code.slice(0, 12) : null, z, kos: e.kos, n: e.n }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
+    if (e.kind === 'sky') {
+      const w = e.forced ? (SKY.events[e.id] && Number.isSafeInteger(e.start) && Number.isSafeInteger(e.end) && e.end > e.start && e.end - e.start <= SKY.forcedMax ? e : null)
+        : Number.isSafeInteger(e.start) ? skyStarting(e.start - 1, e.start).find((x) => x.id === e.id) : null;
+      if (!w) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'sky', id: w.id, start: w.start, end: w.end, ...(e.forced ? { f: 1 } : {}), ...(e.off ? { off: 1 } : {}) }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }
@@ -680,12 +710,30 @@ export class Region extends DurableObject {
     const due = starting(last, now);
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
+    const skyLast = Math.max((await this.ctx.storage.get('skyAt')) ?? 0, now - FRENZY_LATE), sky = skyStarting(skyLast, now);
+    if (sky.length) await this.ctx.storage.put('skyAt', sky.at(-1).start);
+    for (const w of sky) this.announce({ kind: 'sky', id: w.id, start: w.start });
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     await this.arm();
+  }
+
+  /**
+   * Every connection of an account in this region: [{ tid, opened (ms it connected), x, z, mode, at (null before the
+   * region placed it), hops: [{ fx, fz, x, z, at }] (its last HOPS accepted announced travels, from where to where) }].
+   * An RPC method for Courier (server/courier.js), which binds a job to the connection that picked it up.
+   */
+  fixes(account) {
+    const out = [];
+    for (const o of this.conns.values()) {
+      if (!account || o.account !== account) continue;
+      const placed = o.pos && o.mv;
+      out.push({ tid: o.tid, opened: o.at || 0, x: placed ? o.pos.x : null, z: placed ? o.pos.z : null, mode: placed ? MODES[o.mv.mode] ?? null : null, at: placed ? o.mv.at : null, hops: o.hops || [] });
+    }
+    return out;
   }
 
   /**

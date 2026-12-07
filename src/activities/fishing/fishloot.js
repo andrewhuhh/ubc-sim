@@ -1,4 +1,5 @@
-import { gameAt, tideState } from '../../core/gametime.js';
+import { gameAt, tideState, skyLive } from '../../core/gametime.js';
+import { SKY } from '../../core/skydata.js';
 import { FABLED } from './fableddata.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
@@ -163,6 +164,13 @@ export const LOOT = [
   fish('kingofsalmon', 'King-of-the-salmon', 4, [2, 8], [100, 180], 2, 0.94, { len: 9, W: 0.35, back: '#d8dce0', belly: '#f0f2f4', spots: '#8a929a', fin: '#d8352a', tail: 'eel', dorsal: 'eel', eye: 1.4, prof: [0.65, 1, 0.95, 0.75, 0.45, 0.12] }, { req: ['highTide'], mod: { fog: 3, twilight: 1.6, summer: 1.4 }, shiny: 'gold', release: true, note: 'A silver ribbon with scarlet fins. The old stories say it leads the salmon home. You let it lead.' }),
   fish('salmonshark', 'Salmon shark', 4, [80, 220], [180, 300], 2, 0.96, { len: 5.2, W: 0.65, back: '#3a3e48', belly: '#f0f0ee', spots: '#5a5e66', tail: 'moon', dorsal: 'shark', fins: 'shark', prof: [0.45, 0.95, 1, 0.75, 0.38, 0.15] }, { req: ['twilight'], mod: { summer: 2, fall: 1.8 }, shiny: 'opal', release: true, note: 'Warm-blooded and fast, chasing the salmon runs in at dusk.' }),
   fish('ironjaw', 'Old Ironjaw', 4, [28, 36], [130, 150], 2, 0.95, { len: 4.6, W: 0.52, head: 0.9, back: '#4a4a32', belly: '#c8c098', spots: '#2a2a1a', fin: '#6a5a3a', dorsal: 'long', tail: 'square', prof: [0.52, 0.98, 1, 0.75, 0.45, 0.25] }, { where: ['tower'], req: ['lowTide', 'night'], shiny: 'gold', note: 'The giant lingcod of Tower Beach, scarred with forty years of broken lines.' }),
+  fish('albacore', 'Albacore tuna', 3, [6, 28], [65, 120], 1.4, 0.76, { len: 3.4, W: 0.62, back: '#24345a', belly: '#e6eaf0', fin: '#e8e2c8', tail: 'moon', dorsal: 'long', prof: [0.5, 0.95, 1, 0.72, 0.36, 0.14] }, { mod: { summer: 2, fall: 1.6, day: 1.2 }, shiny: 'gold', note: 'Long pectoral fins and a run that empties the reel. They ride the warm water in late summer.' }),
+  fish('blueshark', 'Blue shark', 3, [25, 110], [180, 300], 1.2, 0.78, { len: 7, W: 0.42, back: '#2a5a9a', belly: '#f0f2f6', tail: 'shark', dorsal: 'shark', fins: 'shark', snout: true, prof: [0.32, 0.8, 1, 0.78, 0.42, 0.15] }, { mod: { summer: 1.8, night: 1.3 }, shiny: 'opal', release: true, note: 'Slim, cobalt and curious. It follows the salmon in from the open Pacific.' }),
+  fish('bluefin', 'Pacific bluefin tuna', 4, [140, 420], [180, 270], 2, 0.97, { len: 3.6, W: 0.7, back: '#1c2a4a', belly: '#e8ecf0', spots: '#9aa8b8', fin: '#f2c230', tail: 'moon', dorsal: 'long', prof: [0.45, 0.95, 1, 0.72, 0.34, 0.12] }, { mod: { summer: 2, fall: 1.5, day: 1.2 }, shiny: 'gold', note: 'A warm summer pulls one north every few years. Built like a torpedo, and it pulls like one.' }),
+  fish('thresher', 'Common thresher shark', 4, [120, 340], [300, 560], 2, 0.96, { len: 8.5, W: 0.5, back: '#5a5a6a', belly: '#ecebf0', tail: 'whip', dorsal: 'shark', fins: 'shark', prof: [0.4, 0.9, 1, 0.72, 0.4, 0.16] }, { mod: { summer: 2.2, day: 1.4 }, shiny: 'opal', release: true, note: 'Half of it is tail. It stuns herring with one crack of it, like a whip.' }),
+  fish('swordfish', 'Broadbill swordfish', 4, [90, 330], [200, 360], 2, 0.97, { len: 6, W: 0.55, back: '#3a3a52', belly: '#d8d4dc', tail: 'moon', dorsal: 'shark', snout: true, prof: [0.2, 0.75, 1, 0.78, 0.4, 0.14] }, { mod: { night: 1.8, fall: 1.4, fog: 1.3 }, shiny: 'gold', note: 'It hunts in the dark with a sword for a nose. Most fishers here never see one.' }),
+  fish('mako', 'Shortfin mako', 4, [60, 260], [180, 320], 2, 0.97, { len: 5.4, W: 0.62, back: '#2c4a78', belly: '#f2f2f4', tail: 'moon', dorsal: 'shark', fins: 'shark', teeth: true, prof: [0.42, 0.95, 1, 0.74, 0.36, 0.14] }, { mod: { summer: 1.6, twilight: 1.6 }, shiny: 'opal', release: true, note: 'The fastest shark in the sea, and it jumps. Keep your hands clear.' }),
+  fish('barndoor', 'Barn-door halibut', 4, [90, 210], [180, 250], 2, 0.95, { ...FLAT, len: 2.5, back: '#3e3a30', belly: '#f4f1e8', spots: '#2a2620', tail: 'moon' }, { mod: { sand: 1.6, winter: 1.5, lowTide: 1.3 }, shiny: 'opal', note: 'A halibut as big as the door it is named for. It takes the bait and the afternoon.' }),
 
   junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.', { t: 'card', color: '#002145' }),
   junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.', { t: 'book' }),
@@ -178,7 +186,11 @@ export const LOOT = [
 /** Every catch by id: LOOT and the Fabled (fableddata.js), which never bite on their own. */
 export const BY_ID = Object.fromEntries([...LOOT, ...FABLED].map((it) => [it.id, it]));
 
-/** The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. */
+/**
+ * The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. A
+ * rare sky event live at `at` (gametime.js skyLive: 'meteors', 'aurora', 'bioglow', 'snowfall') adds its id; a `sea`
+ * one ('bioglow') only at a sea spot.
+ */
 export function conditions(zone, weather, at = Date.now()) {
   const { hour, season, year } = gameAt(at);
   const tags = new Set([zone.id, zone.kind, weather, season]);
@@ -190,6 +202,7 @@ export function conditions(zone, weather, at = Date.now()) {
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
   const tide = tideState(at);
   if (tide) tags.add(tide + 'Tide');
+  for (const id of skyLive(at)) if (!SKY.events[id].sea || !zone.fresh) tags.add(id);
   return tags;
 }
 
@@ -205,8 +218,8 @@ export const TEMPERS = {
   cautious: { wait: [8.5, 0.65], clamp: [2.5, 32], nib: [1, 3], win: 0.95, tell: [0.14, 0.5] },
 };
 const TEMPER = Object.fromEntries(Object.entries({
-  striker: 'sculpin tidepoolsculpin cabezon redirishlord rockfish blackrockfish brownrockfish pugetrockfish quillback bocaccio yellowtail canary tiger vermilion lingcod bluelingcod ironjaw wolfeel dogfish pacificcod hake midshipman bass snapper salmonshark',
-  runner: 'pink coho chum sockeye chinook blackmouth tyee steelhead cutthroat rainbow blueback kingofsalmon sturgeon greensturgeon sevengill soupfin grasscarp carp',
+  striker: 'mako blueshark sculpin tidepoolsculpin cabezon redirishlord rockfish blackrockfish brownrockfish pugetrockfish quillback bocaccio yellowtail canary tiger vermilion lingcod bluelingcod ironjaw wolfeel dogfish pacificcod hake midshipman bass snapper salmonshark',
+  runner: 'albacore bluefin thresher swordfish pink coho chum sockeye chinook blackmouth tyee steelhead cutthroat rainbow blueback kingofsalmon sturgeon greensturgeon sevengill soupfin grasscarp carp',
   nibbler: 'ratfish hagfish lamprey catfish petrale dover arrowtooth showa ogon tancho kumonryu butterfly midnightkoi snowkoi',
 }).flatMap(([k, ids]) => ids.split(' ').map((id) => [id, k])));
 /** A species' temperament: its own, or Nibbler below Rare and Cautious from Rare up. */
@@ -230,7 +243,7 @@ export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = nul
 
 export function pool(zone, tags) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect') || tags.has('deep')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
@@ -269,7 +282,8 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (force) list = [[force, 1]];
+  if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
+  else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
@@ -281,7 +295,8 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   }
   const it = pick(list, rand);
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
-  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : 1.7), kg = kgOf(it, size);
+  const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
+  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : 1.7) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < odds;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
@@ -292,23 +307,30 @@ const kgOf = (it, size) => {
 };
 
 /**
- * The ambush: after a won fight on an Epic-or-lower fish, a Legendary that can bite at the spot right now takes it
- * with chance `p`, and a second fight starts `beat` ms later. Never in a player's first `after` catches.
+ * The ambush ladder: after a won fight, a bigger predator that can bite at the spot right now may take the catch, and
+ * a second fight starts `beat` ms later. A Common or Uncommon catch is taken with chance `p`, by an Epic predator
+ * (PREDATORS) with chance `epic` and a Legendary otherwise; a Rare or Epic one only by a Legendary, with chance `p`; a
+ * Legendary only by a Fabled (fabled.js). Never in a player's first `after` catches. A rod's `ambush` (roddata.js)
+ * sets its own `p` and `epic`.
  */
-export const AMBUSH = { p: 0.01, after: 10, beat: 1600 };
+export const AMBUSH = { p: 0.01, after: 10, beat: 1600, epic: 0.5 };
+
+/** The Epic fish that ambush: the hunters among them, not the koi, rays or bottom grazers. */
+export const PREDATORS = new Set(['lingcod', 'bluelingcod', 'chinook', 'halibut', 'yelloweye', 'sablefish', 'tiger', 'vermilion', 'sevengill', 'soupfin', 'albacore', 'blueshark']);
 
 /** The trash ambush: a won junk catch is taken by the Bin Eel (never in a pool, never by treasure) with chance `p`, in the same player-catch window as AMBUSH. */
 export const TRASH_AMBUSH = { p: 0.02 };
 
-/** The spot's Legendaries that could take a hooked fish in `tags`, with their weights. */
-export const ambushers = (zone, tags) => pool(zone, tags).filter(([it, w]) => it.tier === 4 && it.kind !== 'junk' && it.kind !== 'treasure' && w > 0);
+/** The spot's fish of `tier` that could take a hooked fish in `tags`, with their weights: its Legendaries (no junk or treasure), or its Epic PREDATORS. */
+export const ambushers = (zone, tags, tier = 4) => pool(zone, tags).filter(([it, w]) => it.tier === tier && it.kind !== 'junk' && it.kind !== 'treasure' && (tier === 4 || PREDATORS.has(it.id)) && w > 0);
 
 /**
- * Rolls whether a Legendary ambushes the hooked `it` once it is won, for a player with `caught` catches in their
- * notebook: { id, kg, shiny } of the Legendary, or null. `p` is the chance (a Predator rig raises it). `force` skips
- * the chance and the first-catches rule (dev only).
+ * Rolls whether a predator ambushes the hooked `it` once it is won, for a player with `caught` catches in their
+ * notebook: { id, kg, shiny } of the Epic or Legendary, or null. `p` is the chance and `epic` the Epic share of
+ * ambushes on Common and Uncommon catches (a Predator rig raises the one and lowers the other). `force` skips the
+ * chance and the first-catches rule (dev only).
  */
-export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p) {
+export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p, epic = AMBUSH.epic) {
   if (it?.kind === 'junk') {
     if (!force && (caught < AMBUSH.after || !(rand() < TRASH_AMBUSH.p))) return null;
     const x = LOOT.find((l) => l.trash);
@@ -316,7 +338,7 @@ export function ambushOf(zone, tags, it, caught, rand = Math.random, force = fal
   }
   if (!it || it.kind === 'treasure' || it.tier > 3) return null;
   if (!force && (caught < AMBUSH.after || !(rand() < p))) return null;
-  const list = ambushers(zone, tags);
+  const list = ambushers(zone, tags, it.tier <= 1 && rand() < epic ? 3 : 4);
   if (!list.length) return null;
   const x = pick(list, rand), kg = kgOf(x, Math.pow(rand(), 1.7));
   return { id: x.id, kg, shiny: !!x.shiny && rand() < SHINY_ODDS };
@@ -485,7 +507,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   m.red = !!R?.red && m.run <= 0 && m.tension >= R.red[0] && m.tension < R.red[1];
   if (F.stamina) m.stamina = clamp(m.stamina + ((m.inside ? -0.2 : 0.04) - (m.red ? R.burn : 0)) * dt, 0, 1);
   const final = m.phase === 3;
-  const gain = gainOf(F, m.d, m.stamina, final) * (m.red ? R.gain : 1);
+  const gain = gainOf(F, m.d, m.stamina, final) * (m.red ? R.gain : 1) * (R?.pace ?? 1);
   const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1) * (R?.loss ?? 1);
   if (m.run <= 0) m.prog = clamp(m.prog + (m.inside ? gain : -loss) * dt, 0, 1);
   if (m.prog <= 0) {

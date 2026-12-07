@@ -71,6 +71,13 @@ export const MENU = {
   dabao: { hargow: 725, bao: 425, boba: 650 },
 };
 export const WAGE = 50;
+/**
+ * Courier jobs (activities/courier/courierdata.js, server/courier.js), in cents: a tier pays `base` plus `perKm` of the
+ * straight-line distance. On time adds a tip the server rolls up to `tip` of that; late pays `late` of it and no tip.
+ * The first `full` jobs of a Vancouver day pay in full, the rest up to `max` pay `after` of it; PAYOUTS.courier meters it.
+ */
+export const COURIER = { near: { base: 250, perKm: 300 }, mid: { base: 400, perKm: 400 }, far: { base: 700, perKm: 450 }, tip: 0.3, late: 0.5, full: 15, max: 30, after: 0.5 };
+export const courierPay = (tier, dist) => (COURIER[tier] ? Math.round(COURIER[tier].base + (COURIER[tier].perKm * dist) / 1000) : 0);
 
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);

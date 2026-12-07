@@ -20,6 +20,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Day/night cycle, sun and moon | `core/gametime.js` `DAY_MS`, `render/sky.js` | 20 min a day | G |
 | Seasons and months (sky, tree colour, UBC Farm field look, sunset table, mushroom seasons) | `gametime.js` `gameAt`, `world/trees.js`, `farm/farm.js`, `kit/venuekit.js` `sunsetHour`, `foraging/fungi.js` | 8 game days a season | G |
 | Weather schedule (spells, events, temperature) | `gametime.js` `weatherAt` | 1–3 spells per 40 real min | G (a decorative schedule cut in fixed real blocks) |
+| Rare sky events (meteor shower, aurora, bioluminescent water, snowfall) | `gametime.js` `skyEventsAt`, tuned in `core/skydata.js` `SKY` | one roll per kind per real day; 20–40 real min shown (a night event only in the dark) | R (rolled on real days; night events read the game sun) |
 | Weather easing between spells | `EASE_MS` in `render/weathermix.js` | 90 s blend centred on each switch | R |
 | Tide | `gametime.js` `tideAt`, `world/world.js`, `render/water.js` | 1 h cycle | G (a decorative cycle) |
 | Night lighting, landmark and fountain lights, audio ambience | `landmarks/*.js`, `audio/audio.js` | by game hour | G |

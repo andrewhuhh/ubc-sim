@@ -2,7 +2,7 @@ import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
-import { Chat, YOU, cleanText } from './chat.js';
+import { Chat, YOU, SHINY, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
@@ -13,6 +13,9 @@ import { BY_ID as FUNGI, RARITY } from '../activities/foraging/fungiloot.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
 import { COURSES } from '../activities/races/coursedata.js';
 import { ZONES as FIGHT_ZONES } from '../activities/ballfight/fightzones.js';
+import { SKY } from '../core/skydata.js';
+import { forceSky } from '../core/gametime.js';
+import { now as serverNow } from '../core/realtime.js';
 import { generatedName } from './autoname.js';
 
 const STATUS = {
@@ -70,7 +73,7 @@ export class Multiplayer {
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'sky') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -114,7 +117,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off, and so does a rare sky event starting (sky; a forced one, f, is laid over the schedule too). */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -129,6 +132,13 @@ export class Multiplayer {
       const [pre, post = ''] = line.split('{name}');
       this.chat.notice([pre, { text: name, color: 'var(--ui-red)' }, post], 'system');
       this.toast?.(pre + name + post, 6000);
+      return;
+    }
+    if (it.k === 'sky') {
+      const e = SKY.events[it.id];
+      if (!e) return;
+      if (it.f) forceSky([{ id: it.id, start: it.start, end: it.end }], true);
+      if (!it.off && !(it.end <= serverNow())) this.chat.notice([{ text: e.label, color: e.color }, ' · ' + e.hint], 'roster');
       return;
     }
     if (it.k === 'frenzy') {
@@ -152,9 +162,10 @@ export class Multiplayer {
       this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
-      if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
-      const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
-      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
+      const fish = (it.shiny ? [SHINY, ' '] : []).concat({ text: f.name, color: TIER_COLORS[f.tier] });
+      if (it.amb) return this.chat.notice([who, ' landed the ', ...fish, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
+      const a = it.shiny ? ' caught a ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
+      this.chat.notice([who, a, ...fish].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'forage' && FUNGI[it.id]) {
       const f = FUNGI[it.id], a = f.tier === 3 ? ' found the ' : /^[aeiou]/i.test(f.name) ? ' found an ' : ' found a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[RARITY[f.tier]] }].concat(it.kg > 0 && it.kg < 100 ? ' · ' + fmtKg(it.kg) : []), 'roster');

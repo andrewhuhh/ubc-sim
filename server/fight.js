@@ -10,8 +10,8 @@
 // left an interior (outside the zone unless FIGHT.interiorsInBounds), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
 // { id, swing: 1 } a swing), ['e', 'hit', { target, shot, point, dir }] and ['e', 'spawn', {}] back from a knockout.
 // To the player: [0, ['e', 'bf', { on, zone, lock, wait, why, v: 1 }]] (why: 'zone' not in one, 'lock' leaving too soon,
-// 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room: [tid, ['e', 'bf', { from,
-// on, zone, v: 1 }]] as fighters come and go, and on a first hello [0, ['e', 'bf', { list: [[id, zone, pips], ...], v: 1 }]].
+// 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room, from the region so players out of the fighter's view take it too: [0, ['e', 'bf', { from,
+// on, zone, v: 1 }]] as fighters come and go, and on a first hello and every join [0, ['e', 'bf', { list: [[id, zone, pips], ...], v: 1 }]].
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
 // 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
 // knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player
@@ -267,11 +267,11 @@ export class Fights {
 
   /** Tells the whole room a fighter came or went, so labels can show their pips. */
   news(c, f) {
-    const out = JSON.stringify([c.tid, ['e', 'bf', { from: c.id, on: f.zone >= 0 ? 1 : 0, zone: f.zone, v: 1 }]]);
+    const out = JSON.stringify([0, ['e', 'bf', { from: c.id, on: f.zone >= 0 ? 1 : 0, zone: f.zone, v: 1 }]]);
     for (const o of this.host.conns.values()) if (o !== c && o.hello) this.host.send(o, out);
   }
 
-  /** The fighters in the room, for a player who just arrived. */
+  /** The fighters in the room, for a player who just arrived or joined. */
   roster(c) {
     const list = [];
     for (const o of this.host.conns.values()) if (o !== c && this.in(o) && o.id) list.push([o.id, o.bf.zone, this.pips(o, Date.now())]);
@@ -293,6 +293,7 @@ export class Fights {
       const row = this.count(c, zone, 'joins', 1, now);
       if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
       this.reply(c, f, {}, now);
+      this.roster(c);
       this.news(c, f);
       this.round(zone).join(c, now);
       this.sync(zone, now, true);

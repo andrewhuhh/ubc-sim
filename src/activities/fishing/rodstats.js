@@ -1,7 +1,8 @@
 // What each rod is good and bad at, for the rod card (rodcard.js): four 1-5 bars and short pros and cons, all worked
 // out from its roddata.js fields so a new rod's card follows its numbers. The starter rod (null) scores 2 on every bar
 // but Legendaries.
-import { AMBUSH } from './fishloot.js';
+import { AMBUSH, TREASURE_ODDS } from './fishloot.js';
+import { FABLED_ODDS } from './fableddata.js';
 import { LINE } from '../../economy/actions.js';
 
 const pips = (v) => Math.max(1, Math.min(5, Math.round(v)));
@@ -11,7 +12,7 @@ const times = (m) => (Math.round(m * 10) / 10).toString().replace(/\.0$/, '') + 
 /** A rod's four bars: how far it casts, how soon fish bite, how easy its fights are, and how often a Legendary ambushes. */
 export function rodBars(rod) {
   const d = (rod?.cast?.far ?? LINE.far) * (rod?.reach ?? 1);
-  const f = rod?.fight, ease = ((f?.bar ?? 1) / (f?.loss ?? 1)) * (f?.red ? f.gain : 1) * (rod?.line ?? 1);
+  const f = rod?.fight, ease = ((f?.bar ?? 1) / (f?.loss ?? 1)) * (f?.red ? f.gain : 1) * (f?.pace ?? 1) / Math.sqrt(f?.rise ?? 1);
   return [
     ['Range', pips(2 + (d - LINE.far) / 12)],
     ['Bites', pips(2 + (1 - (rod?.bite?.wait ?? 1)) * 5)],
@@ -25,19 +26,30 @@ export function rodTraits(rod) {
   const pro = [], con = [];
   if (!rod) return { pro, con };
   const { cast: C, bite: B, fight: F, ambush: A, streak: S, tackle: T } = rod;
-  if (A) pro.push('Legendary ambush ' + times(A.p / AMBUSH.p) + ' as likely');
+  if (rod.scrap) pro.push('Treasure ' + times(rod.scrap.treasure / TREASURE_ODDS) + ' as likely');
+  if (rod.twin) pro.push(Math.round(rod.twin.p * 100) + '% of fish come in pairs');
+  if (rod.deep) pro.push('Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size', 'Deep-water fish without a perfect cast');
+  if (F?.rise < 1) pro.push('Line takes ' + times(1 / F.rise) + ' the strain');
+  if (A) pro.push('Ambushes ' + times(A.p / AMBUSH.p) + ' as likely, ' + Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% Legendary');
+  if (rod.id === FABLED_ODDS.rod) pro.push('Holds a Fabled the whole fight');
   if (C?.far) pro.push('Perfect casts fly ' + C.far + ' m');
   if (rod.reach > 1) pro.push('Casts ' + times(rod.reach) + ' as far');
   if (C && C.junk === 0) pro.push('No junk on a perfect cast');
   if (C?.size > 1) pro.push('Bigger fish on a perfect cast');
   if (B?.wait < 1) pro.push('Bites ' + pct(B.wait) + ' sooner');
+  if (B?.win > 1) pro.push('Hook window ' + pct(B.win) + ' longer');
   if (rod.fast) pro.push('Quick hooks start the fight ahead');
   if (F?.red) pro.push('Holding in the red lands fish faster', 'Near-snaps keep the grade');
   if (S) pro.push('Shiny odds climb on a streak of ' + S.from + '+');
   if (T?.beat) pro.push('An even retrieve adds to the streak');
   if (T?.rip) pro.push('Rips free of snags');
   if (rod.par < LINE.par) pro.push('Lands fish faster');
-  if (rod.salt) con.push('Sea only');
+  if (rod.scrap) con.push('Catches no fish');
+  if (rod.deep) con.push('Boat only, ' + rod.deep.off + ' m+ offshore');
+  else if (rod.salt) con.push('Sea only');
+  if (F?.pace < 1) con.push('Fights last ' + times(1 / F.pace) + ' as long');
+  if (rod.reach < 1) con.push('Casts ' + pct(rod.reach) + ' shorter');
+  if (B?.wait > 1) con.push('Bites ' + pct(B.wait) + ' slower');
   if (C?.speed > 1) con.push('Power bar ' + times(C.speed) + ' faster');
   if (C?.miss < 1) con.push('Slow wind-in on a missed cast');
   if (B?.win < 1) con.push('Hook window ' + pct(B.win) + ' shorter');

@@ -106,7 +106,9 @@ body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(v
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch .chat-seg { flex: 1; }
 body.touch .chat-x { flex: none; width: calc(var(--ui-hit) - var(--ui-s1)); height: calc(var(--ui-hit) - var(--ui-s1)); min-height: 0; padding: 0; font-size: var(--ui-t-lg); }
-body.touch .chat-seg .chat-tab { flex: 1; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s2); }
+body.touch .chat-seg .chat-tab { flex: 1 0 auto; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s2); }
+body.touch .chat-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
+body.touch .chat-seg::-webkit-scrollbar { display: none; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
 body.touch #cash { top: var(--t-a0); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); }
 body.touch #cash b { font-size: var(--ui-t-md); }
@@ -131,6 +133,13 @@ body.touch #fps { top: auto; bottom: var(--ui-s1); left: 50%; transform: transla
 body.touch #labels .label.building { font-size: var(--ui-t-xs); }
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
 body.touch.held-open #touch :is(.t-top, .t-voice), body.touch.phone-up #touch :is(.t-top, .t-voice), body.touch.book-open #touch :is(.t-top, .t-voice) { visibility: hidden; }
+/* Cinematic mode (ui/cinematic.js): the buttons hide while the move stick, look drag and action pad keep working unseen; the corner chip brings the UI back and fades until the next tap. */
+body.touch.ui-off #touch :is(.t-top, .t-voice, .t-ctx) { display: none; }
+body.touch.ui-off #touch :is(.t-pad, .t-stick) { opacity: 0; }
+#cine-chip { position: fixed; top: calc(var(--st) + var(--ui-s2)); right: calc(var(--sr) + var(--ui-s2)); z-index: var(--ui-z-hud-over); min-height: var(--ui-hit); padding: 0 var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); color: var(--ui-hud-ink); opacity: 0.6; transition: opacity var(--ui-dur-5) var(--ui-ease-out); }
+#cine-chip.dim { opacity: 0; pointer-events: none; }
+body.touch #tip-stack .cine-go { pointer-events: auto; }
+body.touch .cine-nudge::before { display: none; }
 body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visibility: hidden; }
 @media (min-width: 601px) {
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + var(--ui-s4)); }

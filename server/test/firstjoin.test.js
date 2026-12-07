@@ -26,8 +26,8 @@ async function guest(name, headers) {
   return { c, account, name };
 }
 
-/** Connects a guest to a room and says hello. */
-async function enter(g, room, x = 0) {
+/** Connects a guest to a room and says hello, in play unless playing is false (still loading). */
+async function enter(g, room, x = 0, playing = true) {
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + g.c.jar.token } }), env);
   expect(res.status).toBe(101);
   const ws = res.webSocket;
@@ -35,7 +35,7 @@ async function enter(g, room, x = 0) {
   ws.accept();
   ws.addEventListener('message', (e) => { if (typeof e.data === 'string') p.text.push(JSON.parse(e.data)); });
   await until(() => p.text.find((m) => m[0] === 'w'));
-  ws.send(JSON.stringify([0, ['h', 'id-' + g.name, g.name, { top: 'tee' }, [0, x, 1, 0, 0, 0, 0, 0], 0, null]]));
+  ws.send(JSON.stringify([0, ['h', 'id-' + g.name, g.name, { top: 'tee' }, [0, x, 1, 0, 0, 0, 0, 0], 0, null, playing ? 1 : 0]]));
   return p;
 }
 
@@ -128,4 +128,33 @@ describe('first-time join news', () => {
     expect(c.news.join.n).toBe(2);
     for (const s of [w, ...a.ps, ...b.ps, ...c.ps]) s.ws.close(1000);
   }, 30000);
+
+  it('announces a join only once the player starts, and a leave only after an announced join', async () => {
+    const room = newRoom();
+    const w = await watcher(room);
+    const lo = await guest('Lo');
+    const bounce = await enter(lo, room, 100, false);
+    await sleep(2500);
+    bounce.ws.close(1000);
+    await sleep(2500);
+    expect(roster(w)).toEqual([]);
+
+    const st = await guest('St');
+    const p = await enter(st, room, 200, false);
+    await sleep(2500);
+    expect(roster(w)).toEqual([]);
+    p.ws.send(JSON.stringify([0, ['h', 'id-St', 'St', { top: 'tee' }, [0, 200, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
+    const news = await until(() => roster(w)[0], 4000);
+    expect(news.join.names.map((n) => n[0])).toEqual(['St']);
+    expect(news.first.names.map((n) => n[0])).toEqual(['St']);
+    p.ws.send(JSON.stringify([0, ['h', 'id-St', 'St', { top: 'polo' }, [0, 200, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
+    await sleep(2500);
+    expect(roster(w)).toHaveLength(1);
+    p.ws.close(1000);
+    const left = await until(() => roster(w)[1], 35000);
+    expect(left.leave.names.map((n) => n[0])).toEqual(['St']);
+    expect(left.join).toBeNull();
+    expect(roster(w)).toHaveLength(2);
+    w.ws.close(1000);
+  }, 60000);
 });

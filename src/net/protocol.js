@@ -109,7 +109,7 @@ export const FUNNEL = {
   path: '/funnel',
   window: 24 * 3600e3,
   steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
-  acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors'],
+  acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
@@ -316,6 +316,7 @@ export function cleanSave(blob) {
 // { k: 'fightround', z, kos, n } (a ball fight round won at zone index z with kos knockouts among n fighters placed, not shouted) from server/fight.js;
 // { k: 'fightwin', name, code, z, kos, n } (a paid ball fight round won at zone index z with kos knockouts among n fighters) from server/fightpay.js, to every room, shown even with the feed off;
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
+// { k: 'sky', id, start, end, f?, off? } a rare sky event (core/skydata.js SKY) starting, from the region alarm, or one staff forced (f) or ended (off), to every room.
 // { k: 'issue', n, tally? } (server/tops.js: an issue or the midweek tally published) carries no player and goes to every room; { k: 'record', rec: 'rich', c }
 // or { k: 'record', rec: 'fish', id, kg } is an all-time record its holder just took.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),

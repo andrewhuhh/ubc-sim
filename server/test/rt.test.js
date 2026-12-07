@@ -26,8 +26,8 @@ const until = async (fn, ms = 2000) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
-/** A player's feed batches without frenzy lines, which the region alarm posts to every room whenever a frenzy starts. */
-const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2].filter((it) => it.k !== 'frenzy')).filter((b) => b.length);
+/** A player's feed batches without frenzy or sky event lines, which the region alarm posts to every room whenever one starts. */
+const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2].filter((it) => it.k !== 'frenzy' && it.k !== 'sky')).filter((b) => b.length);
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 /** Waits until the room's Region has taken every player's hello, so room news reaches them. */
 const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r) => ps.every((p) => [...r.conns.values()].some((o) => o.tid === p.tid && o.hello))));
@@ -55,7 +55,7 @@ async function player(room, x, z, name) {
     writeState(dv, 1, a);
     ws.send(buf);
   };
-  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null]);
+  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
   return p;
 }
 
@@ -168,7 +168,7 @@ describe('realtime regions', () => {
     await new Promise((r) => setTimeout(r, 100));
     const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + di.c.jar.token } }), env);
     res.webSocket.accept();
-    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null]]));
+    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
     others[1].ws.close(1000);
     await new Promise((r) => setTimeout(r, 2500));
     expect(roster(a)).toHaveLength(1);
