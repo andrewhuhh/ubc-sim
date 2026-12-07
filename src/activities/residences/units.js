@@ -170,7 +170,7 @@ export class Units {
     group.add(hung);
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     const lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
-    const b = { unit, pl, group, hung, cg, lamp, look: null, paint: null, decor: null, glows: [] };
+    const b = { unit, pl, group, hung, cg, lamp, look: null, paint: null, decor: null, glows: [], closet: false };
     this.room = b;
     this.dress(b);
     return b;
@@ -294,7 +294,7 @@ export class Units {
     if (Math.hypot(P.x - dx, P.z - dz) < reach) out.push({ key: 'out:' + b.unit.id, x: dx, z: dz, prompt: hint + ' Leave', act: () => this.ctx.realm.leave() });
     const [ls, lt] = pl.P.locker, [lx, lz] = world(pl, ls, lt);
     if (Math.hypot(P.x - lx, P.z - lz) < reach) {
-      out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open locker', act: actions.locker });
+      out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } });
     }
     const [px, pz] = world(pl, ds, 0.6);
     if (Math.hypot(P.x - px, P.z - pz) < reach) {
@@ -333,7 +333,12 @@ export class Units {
   }
 
   update() {
-    if (this.room) return this.room.look?.update(sunOf(this.ctx.scene));
+    if (this.room) {
+      const b = this.room;
+      b.closet &&= !!this.ctx.closetOpen?.();
+      b.look?.doors(b.closet);
+      return b.look?.update(sunOf(this.ctx.scene));
+    }
     const P = this.ctx.player.pos;
     for (const unit of UNITS) {
       const [x, z] = unit.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(unit.id);

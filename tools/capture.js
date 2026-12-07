@@ -1160,7 +1160,7 @@ async function interior(spec) {
  * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
- * metres, yaw 0 facing into the room. The room's materials are drawn once first, as the game's warm-up does, and the
+ * metres, yaw 0 facing into the room; &open=1 swings the closet doors open. The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -1202,6 +1202,13 @@ async function unit(spec) {
   look.update(sun.intensity);
   renderer.render(scene, cam);
   sync();
+  if (new URLSearchParams(location.search).has('open')) {
+    look.doors(true);
+    for (const end = performance.now() + 400; performance.now() < end; await new Promise((r) => setTimeout(r, 16))) {
+      look.update(sun.intensity);
+      renderer.render(scene, cam);
+    }
+  }
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
   const t0 = performance.now();

@@ -1315,10 +1315,10 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, decorate: () => decor.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound }) : NO_DECOR;
 units.resume(spawnAt);
-const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
+const openLocker = () => held.open('inventory', { still: true }) && (inventory.setTab('locker'), true);
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell, toast });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
