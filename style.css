@@ -109,6 +109,7 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 .note-acts:not([data-armed]) kbd { display: none; }
 .note-act { gap: var(--ui-gap-xs); cursor: pointer; }
 html.touch .note-act { min-height: var(--ui-hit-touch); }
+.note-acts.ask { display: flex; flex-wrap: wrap; justify-content: center; margin: var(--ui-s2) 0 0; }
 #minimap { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t)); width: var(--ui-minimap); height: var(--ui-minimap); border: var(--ui-bw-strong) solid var(--ui-navy); border-radius: var(--ui-r-pill); box-shadow: 0 0 0 1px var(--ui-gold), var(--ui-shadow), var(--ui-halo); }
 #map-key { left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--ui-minimap) / 2); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap)); bottom: auto; transform: translate(-50%, -50%); }
 #cash b[hidden] { display: none; }
@@ -491,6 +492,8 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-notes .ui-row { justify-content: flex-start; }
 .ph-notes .ui-row > span:not(.ui-item-icon, .note-acts) { flex: 1; min-width: 0; }
 .ph-notes .note-acts { margin: 0; }
+.ph-notes .ui-row.ask { flex-wrap: wrap; }
+.ph-notes .ui-row.ask .note-acts { flex-basis: 100%; justify-content: flex-start; }
 .ph-notes b { display: block; overflow: hidden; color: var(--ui-text); font-weight: var(--ui-w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .ph-notes p { margin: var(--ui-s0) 0; font-size: var(--ui-t-sm); color: var(--ui-text-2); }
 .ph-notes [data-note] { cursor: pointer; }

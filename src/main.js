@@ -120,7 +120,7 @@ import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
 import { TrackOffer } from './ui/marks/track.js';
-import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote } from './ui/notices.js';
+import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
 import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -161,6 +161,7 @@ import { updateBanner } from './ui/updatebanner.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { SaveNudge } from './ui/phone/savenudge.js';
+import { whoAsk } from './ui/phone/whoask.js';
 import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
@@ -1364,11 +1365,9 @@ setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
-const saveNudge = new SaveNudge({
-  playing: () => state === 'play',
-  free: () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')(),
-  send: (note) => notices.post(openNote(note, 'Add email')),
-});
+const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
+const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
+whoAsk(remoteLook, { playing: () => state === 'play', free: () => atEase() && !notices.live, send: (keys, answer) => notices.post(whoNote(keys, answer)) });
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,

@@ -87,7 +87,8 @@ export const FEEDBACK = { path: '/feedback', max: 1000, kinds: ['bug', 'idea', '
  * in batches, as [key, age ms]: `steps` in funnel order, then 'act:<kind>' for each of `acts`. `quits` are the states
  * a first page session can end in; `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
  * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
- * link) and `apps` (in-app browsers) are the values an arrival may carry.
+ * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
+ * question (ui/phone/whoask.js), posted once to `whoPath`.
  */
 export const FUNNEL = {
   path: '/funnel',
@@ -102,6 +103,8 @@ export const FUNNEL = {
   tiers: ['low', 'medium', 'high', 'ultra'],
   links: ['invite', 'room'],
   apps: ['tiktok', 'instagram', 'facebook', 'snapchat'],
+  whoPath: '/funnel/who',
+  who: ['student', 'alum', 'incoming', 'visiting', 'skip'],
 };
 
 /**

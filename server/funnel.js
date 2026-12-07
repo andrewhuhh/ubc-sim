@@ -11,6 +11,15 @@ import { requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
 
 const DAY = 864e5;
+/** Digest days run on Vancouver standard time (UTC-8) all year, so a day never shifts with daylight time. */
+export const DAY_OFFSET = -8 * 3600e3;
+/** The digest day number of ms (days since 1970-01-01, UTC-8). */
+export const digestDay = (ms) => Math.floor((ms + DAY_OFFSET) / DAY);
+const activeSql = 'INSERT OR IGNORE INTO active (day, account_id, back) SELECT ?, id, created_at < ? FROM accounts WHERE id = ?';
+const active = (env, accountId, now) => {
+  const day = digestDay(now);
+  return env.DB.prepare(activeSql).bind(day, day * DAY - DAY_OFFSET, accountId);
+};
 const STEPS = new Set(FUNNEL.steps), ACTS = new Set(FUNNEL.acts.map((a) => 'act:' + a)), QUITS = new Set(FUNNEL.quits);
 const TAG = /^[a-z0-9._-]{1,40}$/, HOST = /^[a-z0-9.-]{1,80}$/;
 const pick = (v, ok) => (typeof v === 'string' && ok(v) ? v : null);
@@ -52,8 +61,8 @@ const deviceHash = async (id) => (await sha256('device|' + id)).slice(0, 24);
 export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, now = Date.now() }) {
   try {
     if (!created) {
-      await env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
-        .bind(now, DAY, accountId, now, DAY, now, (FUNNEL.days + 1) * DAY).run();
+      await env.DB.batch([active(env, accountId, now), env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
+        .bind(now, DAY, accountId, now, DAY, now, (FUNNEL.days + 1) * DAY)]);
       return;
     }
     const hashes = await Promise.all(devices.map(deviceHash));
@@ -67,6 +76,7 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
     const batch = [
       env.DB.prepare('INSERT OR IGNORE INTO inbound (account_id, created_at, ref, utm_source, utm_medium, utm_campaign, link, app, dev, device, prior) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(accountId, now, a.ref, a.src, a.med, a.camp, a.link, a.app, a.dev, device ? await deviceHash(device) : null, prior),
+      active(env, accountId, now),
     ];
     if (prior) batch.push(env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
       .bind(now, DAY, prior, now, DAY, now, (FUNNEL.days + 1) * DAY));
@@ -118,19 +128,33 @@ export async function postFunnel(request, env, now = Date.now()) {
   return json({ ok: true, stored: batch.length });
 }
 
+/**
+ * POST /api/funnel/who { who }: the new player's one answer to the identity question (FUNNEL.who, skip included), kept on
+ * their inbound row. The first answer stands; an account without an inbound row stores nothing.
+ */
+export async function postWho(request, env) {
+  const { accountId } = await requireSession(env, request);
+  const body = await readJson(request);
+  if (!FUNNEL.who.includes(body?.who)) throw new HttpError(400, 'bad_who');
+  const r = await env.DB.prepare('UPDATE inbound SET who = ? WHERE account_id = ? AND who IS NULL').bind(body.who, accountId).run();
+  return json({ ok: true, stored: r.meta.changes > 0 });
+}
+
 /** The source a cohort row is grouped under: its link, else utm_source, else in-app browser, else referrer host, else direct. */
 const SOURCE = "CASE WHEN i.link IS NOT NULL THEN 'link:' || i.link WHEN i.utm_source IS NOT NULL THEN 'utm:' || i.utm_source WHEN i.app IS NOT NULL THEN 'app:' || i.app WHEN i.ref IS NOT NULL THEN 'ref:' || i.ref ELSE 'direct' END";
-const GROUPS = {
+export const GROUPS = {
   source: SOURCE,
   utm: "coalesce(i.utm_source, '-') || ' / ' || coalesce(i.utm_medium, '-') || ' / ' || coalesce(i.utm_campaign, '-')",
   ref: "coalesce(i.ref, '(none)')",
   dev: "coalesce(i.dev, '?') || ' ' || coalesce(i.tier, '?')",
+  device: "coalesce(i.dev, '?')",
+  who: "coalesce(i.who, '(not asked)')",
   day: "date(i.created_at / 1000, 'unixepoch')",
   social: "CASE WHEN i.near_on = 1 THEN 'inviter in sight' WHEN i.link IS NOT NULL THEN 'link, inviter not seen' WHEN i.peers > 0 THEN 'others in sight' WHEN i.peers = 0 THEN 'alone' ELSE 'never played' END",
 };
 
 /** Per group: accounts, those tied to an earlier account, milestone reach, and returns over the accounts old enough for each. */
-const cohortSql = (by) => `
+export const cohortSql = (by) => `
 WITH c AS (SELECT i.account_id, i.created_at, i.prior, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1),
 m AS (SELECT account_id, max(key = 'loaded') loaded, max(key = 'play') play, max(key = 'move') move, max(key = 'm5') m5, max(key = 'm15') m15, max(key = 'm30') m30,
   max(key = 'chat') chat, max(key = 'friend') friend, max(key = 'party') party, max(key LIKE 'act:%') act
@@ -146,7 +170,7 @@ SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
 FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
 
 /**
- * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|day|social]: accounts made in the window, grouped (cohorts by
+ * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who]: accounts made in the window, grouped (cohorts by
  * `by`, by sign-up day and by device), each milestone's reach and median minutes after sign-up, the quit points of
  * first sessions, and how many distinct devices made them. Returns count only accounts old enough: e1 for day 1,
  * e7 for day 7, e30 for day 30.

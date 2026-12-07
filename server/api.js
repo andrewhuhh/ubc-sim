@@ -21,7 +21,8 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
-import { arrivalOf, recordVisit, postFunnel, adminFunnel } from './funnel.js';
+import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel } from './funnel.js';
+import { adminDigest } from './digest.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -141,6 +142,8 @@ const ROUTES = {
   'GET /api/admin/feedback': adminFeedback,
   'POST /api/funnel': postFunnel,
   'GET /api/admin/funnel': adminFunnel,
+  'POST /api/funnel/who': postWho,
+  'GET /api/admin/digest': adminDigest,
 };
 
 /**
