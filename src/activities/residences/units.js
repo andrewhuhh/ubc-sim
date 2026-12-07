@@ -131,6 +131,12 @@ export class Units {
     return !!this.room && this.ctx.realm.inside?.room === this.room.key;
   }
 
+  /** Whether the player is inside their own room with its live key, so the decor box (and the furnish key) works. */
+  get keyed() {
+    const h = this.home;
+    return this.inside && keyLive(h, now()) && hasKey(h.unit);
+  }
+
   /** The facade entrance: a frame, a canopy and a shut glass door on the building's wall. */
   front(unit) {
     const pl = placeOf(unit, this.ctx.physics), group = new THREE.Group();
