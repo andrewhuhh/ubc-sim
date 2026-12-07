@@ -10,7 +10,7 @@ import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
-import { uploadUsed } from '../render/instanceupload.js';
+import { uploadUsed, claimUpload, bytesOf } from '../render/instanceupload.js';
 
 // Bushes, hedges and forest-floor ferns as instanced card clusters: alpha-cut leaf cards around a solid core up close,
 // the core alone further out, nothing past the far ring. Plants come from the data's veg key (shrubs and hedges seen
@@ -366,7 +366,14 @@ export function addVegetation(data, group) {
       for (const p of cell.plants) pick(p);
       if (close && cell.forest) for (const p of cell.forest) pick(p);
     }
-    slots.forEach((pair, k) => pair.forEach((s, l) => { s.n = 0; if (counts[k][l] > s.cap) make(s, Math.ceil(counts[k][l] * 1.4)); }));
+    const grow = slots.flatMap((pair, k) => pair.flatMap((s, l) => (counts[k][l] > s.cap ? [[s, Math.ceil(counts[k][l] * 1.4)]] : [])));
+    const geoBytes = (g) => bytesOf(...Object.values(g.attributes).map((a) => a.array), ...(g.index ? [g.index.array] : []));
+    if (grow.length && !claimUpload(grow.reduce((n, [s, cap]) => n + cap * 88 + geoBytes(s.geo), 0))) {
+      dirty = true;
+      return;
+    }
+    for (const [s, cap] of grow) make(s, cap);
+    for (const pair of slots) for (const s of pair) s.n = 0;
     for (let i = 0; i < picks.length; i += 2) {
       const p = picks[i], s = slots[p.kind][picks[i + 1]], m = s.mesh, a = m.geometry.attributes.aPlant.array;
       m.setMatrixAt(s.n, m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.rot), scl.set(p.sx, p.sy, p.sz)));
