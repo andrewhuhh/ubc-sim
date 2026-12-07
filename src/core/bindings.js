@@ -8,7 +8,7 @@ const SLOTS = 2;
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash when some context makes both live at once, checked over every combination of the
 // context flags the layers read. Layers whose contexts exclude each other can reuse keys: the world and a
-// casino table, club gear and fishing. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
+// casino table, club gear and fishing, the rod out and planting. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
 // suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
 // everything else, and the camera's drone keeps only the movement keys it flies on.
 export const LAYERS = [
@@ -16,6 +16,8 @@ export const LAYERS = [
   { id: 'world', label: 'World', in: 'always', off: 'table' },
   { id: 'gear', label: 'Club gear', in: 'world', on: 'gear' },
   { id: 'fishing', label: 'Fishing', in: 'world', off: 'gear' },
+  { id: 'rod', label: 'Rod out', in: 'fishing', on: 'rod' },
+  { id: 'planting', label: 'Planting', in: 'world', off: 'rod' },
   { id: 'foot', label: 'Out of a vehicle', in: 'world', off: 'driving' },
   { id: 'vehicle', label: 'Driving', in: 'world', on: 'driving' },
   { id: 'lobby', label: 'Race lobby', in: 'world', on: 'lobby' },
@@ -69,14 +71,14 @@ export const ALL_ACTIONS = [
   { id: 'book', label: 'Inventory', layer: 'world', keys: ['KeyI'] },
   { id: 'parcels', label: 'Parcels', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
-  { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
+  { id: 'plant', label: 'Plant seeds', layer: 'planting', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
   { id: 'reload', label: 'Reload', layer: 'gear', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
   { id: 'aim', label: 'Aim', layer: 'gear', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['dismiss'] },
   { id: 'abandon', label: 'Quit the race (hold)', layer: 'race', keys: ['Backspace'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat; hold to swap rods)', layer: 'fishing', keys: ['KeyR'], shares: ['flashlight', 'horn'] },
-  { id: 'cast', label: 'Cast / reel (also left mouse)', layer: 'fishing', keys: [] },
+  { id: 'cast', label: 'Cast / reel back (also left mouse)', layer: 'rod', keys: ['KeyV'] },
   { id: 'kick', label: 'Kick or shoot a ball (hold for more, also left mouse)', layer: 'foot', keys: [] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n, layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'tableGo', label: 'Deal, spin, sit, check, call or bid', layer: 'table', keys: ['Space'] },

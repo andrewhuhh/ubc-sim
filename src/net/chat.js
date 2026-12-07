@@ -87,7 +87,7 @@ export class Chat {
     this.peers = new Map();
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.isComposing) return;
+      if (e.isComposing || this.keys?.(e)) return;
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
         e.preventDefault();
         this.submit();
@@ -158,26 +158,35 @@ export class Chat {
     this.isOpen = false;
     this.root.classList.remove('open');
     this.input.value = '';
+    this.edited?.();
     this.input.blur();
     this.log.scrollTop = this.log.scrollHeight;
     this.onClose?.();
   }
 
-  /** Sends chat lines that start with /name to fn(rest) instead of the room. */
+  /**
+   * Sends chat lines that start with /name to fn(rest) instead of the room. A string fn returns is shown as an error and
+   * chat stays open on the line; anything else closes chat.
+   */
   command(name, fn) {
     (this.commands ||= new Map()).set(name, fn);
+  }
+
+  /** A line starting with / is a command and never reaches the room, known or not. */
+  run(text) {
+    const [, name, rest] = /^\/(\S*)\s*([^]*)$/.exec(text);
+    const fn = this.commands?.get(name.toLowerCase());
+    if (!fn) return this.system(name ? 'Unknown command /' + name + ' · /help' : 'Type a command · /help');
+    if (!take(this.mine)) return this.system('Slow down a little, one message a second');
+    const out = fn(rest.trim());
+    if (typeof out === 'string') return this.system(out);
+    this.close();
   }
 
   submit() {
     const text = cleanText(this.input.value);
     if (!text) return this.close();
-    const cmd = /^\/(\w+)\s+(.+)$/.exec(text);
-    const fn = cmd && this.commands?.get(cmd[1].toLowerCase());
-    if (fn) {
-      if (take(this.mine)) fn(cmd[2]);
-      else return this.system('Slow down a little, one message a second');
-      return this.close();
-    }
+    if (text.startsWith('/')) return this.run(text);
     if (!take(this.mine)) {
       this.system('Slow down a little, one message a second');
       return;

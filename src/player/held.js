@@ -69,6 +69,7 @@ export class Held {
     this.goal = null;
     this.cur = null;
     this.flat = false;
+    this.still = false;
     this.t = 0;
     this.stowed = false;
     this.tapT = TAP;
@@ -97,7 +98,7 @@ export class Held {
   }
 
   get focus() {
-    if (!this.cur || this.flat || this.t <= 0 || this.objs.get(this.cur).free) return null;
+    if (!this.cur || this.flat || this.still || this.t <= 0 || this.objs.get(this.cur).free) return null;
     const { avatar } = this.ctx, o = this.out, view = this.objs.get(this.cur).view;
     avatar.body.localToWorld(view ? o.eye.copy(view) : o.eye.set(-RIGHT, EYE_Y, -BACK));
     avatar.body.localToWorld(o.at.copy(this.objs.get(this.cur).at || avatar.carryAt));
@@ -105,10 +106,12 @@ export class Held {
     return o;
   }
 
-  open(id) {
+  /** Opens object id in hand; { still: true } keeps the camera where it is (the UI opens over the current view). */
+  open(id, { still = false } = {}) {
     const obj = this.objs.get(id);
     if (!obj || this.ctx.blocked(obj)) return false;
     if (this.goal === id) return true;
+    this.still = still;
     if (this.goal) return this.swap(id);
     const P = this.ctx.player;
     this.flat = TOUCH || !!(P.driving || P.riding || P.swimming);

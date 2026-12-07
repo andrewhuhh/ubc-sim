@@ -1,6 +1,7 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
 // track (an arrow on screen) and find on the map. A name opens the player's profile; your own row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
+import { FRIEND_ERRORS } from './socialerrors.js';
 import { face, paintFaces } from '../face.js';
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
@@ -9,7 +10,6 @@ import { requestedBtn, confirmCancel, selfRow } from './people.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
-const ERRORS = { not_found: 'No player with that code.', self: "That's your code.", rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
 
 export function friendsApp({ social, where, me, marks, message, ping, call, profile, toast }) {
   let el = null, timer = 0, html = '', note = '';
@@ -84,14 +84,14 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
         if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         b.disabled = true;
         const err = await social.act(act, code);
-        if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
+        if (err) toast(FRIEND_ERRORS[err] || "Couldn't do that. Try again.", 1800);
         redraw();
       });
       el.addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = e.target.elements.code;
         const err = await social.act('add', input.value);
-        note = err ? ERRORS[err] || "Couldn't send the request." : social.isFriend(input.value.replace(/[\s-]/g, '').toUpperCase()) ? 'Added.' : 'Request sent.';
+        note = err ? FRIEND_ERRORS[err] || "Couldn't send the request." : social.isFriend(input.value.replace(/[\s-]/g, '').toUpperCase()) ? 'Added.' : 'Request sent.';
         if (!err) input.value = '';
         redraw();
       });

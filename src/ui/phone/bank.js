@@ -90,8 +90,8 @@ export function bankApp({ transfers, social, mask, open }) {
     paintFaces(el);
   };
   const redraw = () => { html = ''; draw(); };
-  const start = (kind, code = null) => {
-    form = { kind, code, c: 0, memo: '', confirm: false };
+  const start = (kind, code = null, fill = {}) => {
+    form = { kind, code, c: fill.c || 0, memo: fill.memo || '', confirm: false };
     note = '';
   };
 
@@ -127,8 +127,8 @@ export function bankApp({ transfers, social, mask, open }) {
     name: 'Bank',
     icon: ICONS.bank,
     draw,
-    /** Opens the form on friend \`code\` the next time the app opens. */
-    compose: (code, kind = 'send') => start(kind, code),
+    /** Opens the form on friend \`code\` the next time the app opens, with { c, memo } filled in; the player still sends and confirms. */
+    compose: (code, kind = 'send', fill) => start(kind, code, fill),
     back() {
       if (!form) return false;
       form = null;

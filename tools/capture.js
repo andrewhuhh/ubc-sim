@@ -43,6 +43,54 @@ const UI = {
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
+  /** Chat open with the command list (ui/chatcmds.js): every command after / (no arg), names for /pay (name), or the pick list an ambiguous name raises (pick). */
+  async chatcmds(arg) {
+    localStorage.clear();
+    const [{ Chat }, { chatCommands }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/ui/chatcmds.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div></div>');
+    const people = [['LUCA4K2', 'Lucas Chan'], ['LUNA7Q3', 'Luna Park'], ['SAMX2M8', 'Sam'], ['SAMR9P4', 'Sam'], ['MAYA3H6', 'Maya']];
+    const friends = new Map(people.slice(0, 2).map(([code, name]) => [code, { code, name }]));
+    const net = { kind: 'relay', status: 'online', on() {}, send() {}, peers: new Map(people.map(([code, name], i) => [i, { code, name, state: { x: 20 * i, z: 0 } }])) };
+    const social = { code: 'ME7Q4KX', ready: true, friends, incoming: [], threads: [], online: new Map([...friends.keys()].map((c) => [c, {}])), listen() {},
+      relation: (c) => (friends.has(c) ? 'friend' : null), isFriend: (c) => friends.has(c), name: (c) => friends.get(c)?.name || null };
+    const safety = { onMute() {}, isMuted: () => false, hear() {}, show: (t) => t, reported: new Set() };
+    const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Andrew', onClose() {}, tips: null });
+    chat.command('p', () => {});
+    chatCommands({ chat, social, safety, net, people: { dist: (x, z) => Math.hypot(x, z) }, toast() {}, tips: null, party: {}, flip: {}, bank: {}, emotes: {}, call() {}, ping() {}, profile() {}, phone() {} });
+    chat.add('Maya', 'anyone fishing at spanish banks?', 'peer', 1, 'MAYA3H6');
+    chat.open();
+    const type = (v) => { chat.input.value = v; chat.input.dispatchEvent(new Event('input')); };
+    if (arg === 'pick') {
+      type('/msg sa meet at the nest');
+      chat.run(chat.input.value);
+    } else type(arg === 'name' ? '/pay lu' : '/');
+    await frames(4);
+  },
+  /** The Bank form as /pay opens it: friend, amount and memo filled in, waiting on Send and Confirm. */
+  async bank() {
+    localStorage.clear();
+    const [{ Phone }, { bankApp }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/bank.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const friends = new Map([['LUCA4K2', { code: 'LUCA4K2', name: 'Lucas Chan' }], ['MAYA3H6', { code: 'MAYA3H6', name: 'Maya' }]]);
+    const social = { friends, name: (c) => friends.get(c)?.name || null, listen() {} };
+    const transfers = { open: [], history: [], waiting: [], verified: true, left: 500000, listen() {}, refresh() {} };
+    const root = Object.assign(document.createElement('div'), { id: 'phone' });
+    document.body.append(root);
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Andrew', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const bank = bankApp({ transfers, social, mask: (t) => t, open() {} });
+    phone.addApp(bank);
+    root.classList.add('held-in');
+    bank.compose('LUCA4K2', 'send', { c: 1250, memo: 'lunch' });
+    phone.openApp('bank');
+    await frames(4);
+  },
   /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
   async report(arg) {
     const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);
@@ -117,7 +165,10 @@ const UI = {
     root.classList.add('held-in');
     const [view, at] = String(arg).split('.');
     if (view === 'home') phone.home();
-    else phone.openApp(view === 'friends' ? 'friends' : 'near');
+    else if (view === 'flip') {
+      profile.show({ code: players[0].code, name: players[0].name, look: players[0].look, wager: 1250 });
+      phone.openApp('profile');
+    } else phone.openApp(view === 'friends' ? 'friends' : 'near');
     if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
       await frames(2);
       root.querySelector(view === 'me' || view === 'edit' ? '.nm-me' : '[data-act="profile"][data-code="' + (view === 'friend' ? players[0].code : 'CODE004') + '"]').click();
@@ -1156,7 +1207,7 @@ async function interior(spec) {
  * Residence rooms (?unit=<id>[@<view>]): a unit's room as its realm draws it (activities/residences/roomlook.js), at
  * ROOM_SCALE, alone under a daytime stand-in for the sky's sun and hemisphere, seen from the player's eye 1.65 m up.
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
- * metres, yaw 0 facing into the room. The room's materials are drawn once first, as the game's warm-up does, and the
+ * metres, yaw 0 facing into the room; &open=1 swings the closet doors open. The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -1198,6 +1249,13 @@ async function unit(spec) {
   look.update(sun.intensity);
   renderer.render(scene, cam);
   sync();
+  if (new URLSearchParams(location.search).has('open')) {
+    look.doors(true);
+    for (const end = performance.now() + 400; performance.now() < end; await new Promise((r) => setTimeout(r, 16))) {
+      look.update(sun.intensity);
+      renderer.render(scene, cam);
+    }
+  }
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
   const t0 = performance.now();
