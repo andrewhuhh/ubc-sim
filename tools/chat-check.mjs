@@ -67,6 +67,15 @@ assert.match(chat_src(), /local: 'Nearby'/, 'the local scope shows as Nearby');
 const chat = chat_src();
 assert.ok(/chatTab\(e, \{ value: this\.input\.value, completing: !!this\.completing\?\.\(\) \}\)/.test(chat), 'the chat input asks chatTab, with the command layer\'s completing()');
 assert.ok(chat.indexOf("e.stopPropagation();") < chat.indexOf('chatTab(e'), 'Tab in the chat input never reaches the Nearby key');
+assert.match(chat, /stepScope\(this\.order\(\), /, 'Tab steps through the conversation tabs too');
+assert.match(chat, /return \[\.\.\.SCOPES, \.\.\.this\.dms\.map/, 'conversation tabs come after Global, Party and Nearby');
+assert.match(chat, /const DM_TABS = 4;/, 'at most four conversation tabs');
+assert.match(chat, /if \(isDm\(scope\)\) \{[^}]*\} else \{\n\s+this\.unread\[scope\] = 0;\n\s+store\.set\('chatscope', scope\);/, 'only a channel is kept as the pick, never a conversation');
+assert.match(chat, /const HISTORY = 50;/, 'about 50 lines of input history');
+assert.ok(chat.indexOf('this.walk(e, true) || this.keys?.(e) || this.walk(e)') > 0, 'an untouched recalled line walks ahead of the command list, which takes the arrows before history');
+const dms = readFileSync('src/ui/chatdms.js', 'utf8');
+assert.match(dms, /social\.send\(who\.code, text\)/, 'a DM from chat goes through social.send, like Messages');
+assert.ok(!/\bcall\(|fetch\(|conversation\(/.test(dms), 'conversation tabs never fetch: they show what social already holds');
 
 const main = readFileSync('src/main.js', 'utf8');
 const chatAt = main.indexOf('opensChat(e,'), heldAt = main.indexOf('held.keydown(e)'), busAt = main.indexOf('if (busStops.open) return;');
@@ -79,5 +88,6 @@ assert.ok(leaveAt > 0 && leaveAt < playAt, "start() leaves the onboarding screen
 assert.match(main, /opensChat\(e, state === 'play' && phone\.screen !== 'onboard'\)/, 'the chat key waits for the onboarding to close');
 const test = readFileSync('tools/onboardkeys-test.mjs', 'utf8');
 assert.ok(test.includes("if (phone.screen === 'onboard') phone.lockscreen();\n  state = 'play';"), 'tools/onboardkeys-test.mjs plays through the same start() steps as main.js');
+assert.match(main, /social\.listen\('message', \(m\) => \{ if \(!messages\.viewing\(m\.from\) && !mp\.chat\.shows\(\)\) notices\.post\(messageNote/, 'the inbound DM toast shows only where chat can\'t');
 
 console.log('chat-check: ok');

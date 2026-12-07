@@ -93,6 +93,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | --- | --- |
 | `ui=inventory[&arg=key\|expired]` | The real inventory panel with a seeded backpack (fish, a shiny, a mushroom, a Stylebox, a Compass card) and its baked tiles; `key` or `expired` adds a Brock Commons lease whose key the save cleaner backfills, open on its detail page |
 | `ui=rods[&arg=peek\|swap\|tools][&rod=<id>]` | The rod card (`activities/fishing/rodcard.js`, bars and pros and cons from `rodstats.js`) for the Predator rig or `<id>`: over the prompt as at a fish buyer's stall (`peek`, the default), under the rod quickswap with every rod (`swap`), or on the rod's page in the backpack's Tools (`tools`) |
+| `ui=fishhud[&arg=jig\|sink\|nib\|dead]` | The fishing HUD over a bobber (`activities/fishing/fishhud.js`): the jig's water column falling through the green (`jig`), sinking toward a snag (`sink`), a nibble on it (`nib`), or the dead-line chip (`dead`) |
 | `ui=findcard[&arg=common\|rare\|top\|toxic]` | The found nudge (`ui/kit/findcard.js`) as fishing's catch card (`activities/fishing/catchfind.js`) over foraging's find card (`activities/foraging/fungifind.js`): a coho and an oyster mushroom, a chinook and a first-find chanterelle (`rare`, the default), a shiny sturgeon and the Thunderbird's Nest, or a lost line and a toxic fly agaric |
 | `ui=display[&arg=<tier>\|advanced]` | Settings, Display with the preset switched from the boot tier (High) to Medium or `<tier>`, showing the Applies on reload row; `advanced` also opens Advanced with its On reload tags |
 | `ui=controls[&arg=<sens>][&touch=1]` | Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity on touch, and Invert Y) over the key bindings; `<sens>` sets the sensitivity and turns Invert Y on |
@@ -131,6 +132,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
+| `model=rod:<id>\|starter` | A rod (`activities/fishing/roddata.js`) lying flat with its lure at six times size, e.g. `rod:deep` |
 | `sky=jet[@zoom\|@night]`, `sky=heli`, `sky=seaplane[@land]`, `sky=sweep[&quality=<tier>]` | Aircraft (`world/aircraft.js`) at a moment of the shared schedule over a stand-in sea and sky: a jet and its contrail from the ground (`@zoom` through a 1.5° lens), a helicopter on the Helijet route, a floatplane's takeoff run or landing (`@land`) with its wake; `sweep` times `update` over two hours of the schedule and reports its cost, the draws and triangles added and anything compiled or uploaded after the warm-up draw |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
 | `model=prop:newsboard` | The newsletter's bulletin board with the stand-in midweek tally pinned to it |

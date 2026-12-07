@@ -21,6 +21,7 @@ const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/ki
 <script type="module">
 import { Chat } from '/src/net/chat.js';
 import { chatCommands } from '/src/ui/chatcmds.js';
+import { chatDms } from '/src/ui/chatdms.js';
 import { opensChat, chatText } from '/src/core/chatkey.js';
 const log = (window.calls = []);
 const on = {};
@@ -29,12 +30,17 @@ const net = { kind: 'relay', status: 'online', on: (k, fn) => (on[k] = fn), send
   peers: new Map([[1, peer('LUCAS01', 'Lucas Chan')], [2, peer('SAMSAM1', 'Sam')], [3, peer('SAMSAM2', 'Sam')], [4, peer('BLOCKD1', 'Blocky')], [5, peer('MAYAMA1', 'Maya')]]) };
 const safety = { muted: new Set(), reported: new Set(), onMute() {}, isMuted: (c) => safety.muted.has(c), hear() {}, show: (t) => t, mute: (c) => safety.muted.add(c), report: async (c, why) => { log.push(['report', c, why]); return null; } };
 const friends = new Map([['LUCAS01', { code: 'LUCAS01', name: 'Lucas Chan' }]]);
-const social = { code: 'MEMEME1', ready: true, friends, incoming: [], threads: [], online: new Map([['LUCAS01', {}]]), listen() {},
+const fns = {};
+let id = 0;
+const social = { code: 'MEMEME1', ready: true, friends, incoming: [], threads: [], online: new Map([['LUCAS01', {}]]),
+  listen: (k, fn) => (fns[k] ||= []).push(fn), emit: (k, v) => (fns[k] || []).forEach((fn) => fn(v)), history: () => [], markRead: (c) => log.push(['read', c]),
   relation: (c) => (c === 'BLOCKD1' ? 'blocked' : friends.has(c) ? 'friend' : null), isFriend: (c) => friends.has(c), name: (c) => friends.get(c)?.name || null,
-  act: async (a, c) => { log.push(['act', a, c]); return null; }, send: async (c, body) => { log.push(['dm', c, body]); return { message: {} }; } };
+  act: async (a, c) => { log.push(['act', a, c]); return null; },
+  send: async (c, body) => { log.push(['dm', c, body]); const message = { id: ++id, from: 'MEMEME1', to: c, body }; social.emit('sent', message); return { message }; } };
+window.social = social;
 const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Me', onClose: () => {}, tips: null });
 chat.command('p', (t) => (t ? void log.push(['party say', t]) : '/p <text>'));
-chatCommands({ chat, social, safety, net, people: { dist: (x, z) => Math.hypot(x, z) }, toast: (t) => log.push(['toast', t]), tips: { show: (id) => log.push(['tip', id]) },
+chatCommands({ chat, social, safety, net, dms: chatDms({ chat, social, tips: null }), people: { dist: (x, z) => Math.hypot(x, z) }, toast: (t) => log.push(['toast', t]), tips: { show: (id) => log.push(['tip', id]) },
   party: { id: null, ready: true, canInvite: true, has: () => false, invite: (c) => log.push(['invite', c]), leave() {} },
   flip: { refuse: () => null }, bank: { compose: (c, k, f) => log.push(['compose', c, k, f]) }, emotes: { ready: () => true, play: (id) => log.push(['emote', id]) },
   call: (c) => log.push(['call', c]), ping: () => log.push(['ping']), profile: (p) => log.push(['profile', p]), phone: (a) => log.push(['phone', a]) });
@@ -146,6 +152,23 @@ async function run(type, launcher, touch) {
     await page.evaluate((s) => window.chat.setScope(s), scope);
     await page.keyboard.press('Escape');
     check(!(await isOpen()), tag + ': the next Esc closes chat');
+
+    await fresh();
+    await page.evaluate(() => { const c = window.chat; c.history.length = 0; c.remember('first line'); c.remember('/who'); c.remember('/who'); c.hpos = c.history.length; });
+    check((await page.evaluate(() => window.chat.history.length)) === 2, tag + ': a repeated line is kept once');
+    await input.type('draft');
+    await page.keyboard.press('ArrowUp');
+    check((await val()) === '/who' && (await shown()), tag + ': Up recalls the last line (the list comes up for a command)');
+    await page.keyboard.press('ArrowUp');
+    check((await val()) === 'first line', tag + ': Up again walks back past the list while the recalled line is untouched');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    check((await val()) === 'draft', tag + ': Down past the newest brings the draft back');
+    await fresh();
+    await input.type('/');
+    await page.keyboard.press('ArrowDown');
+    check((await val()) === '/' && (await shown()), tag + ': with the list up, Down moves its pick, not history');
+    await page.keyboard.press('Escape');
     check(!(await sent()).length, tag + ': nothing reached the room');
   } else {
     await page.locator('.chat-cmds .cc-row', { hasText: '/profile' }).tap();
@@ -180,6 +203,30 @@ async function run(type, launcher, touch) {
   check(r.calls.some((c) => c[0] === 'profile' && c[1].code === 'LUCAS01' && c[1].wager === 500), tag + ': /flip opens the profile with the stake filled in');
   r = await line('/msg lucas chan see you at the nest');
   check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'LUCAS01' && c[2] === 'see you at the nest') && !r.calls.some((c) => c[0] === 'send'), tag + ': /msg sends a DM, not a room line');
+  check((await page.evaluate(() => window.chat.scope)) === 'dm:LUCAS01' && (await page.locator('#chat-log li.dm.self', { hasText: 'see you at the nest' }).count()) === 1, tag + ': /msg opens the conversation tab and the line shows there');
+  r = await line('/msg maya');
+  check(r.open && r.value === '' && !r.calls.some((c) => c[0] === 'dm') && (await page.evaluate(() => window.chat.scope)) === 'dm:MAYAMA1', tag + ': /msg with no text opens the tab and keeps chat open');
+  r = await line('hey maya');
+  check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'MAYAMA1' && c[2] === 'hey maya') && !r.calls.some((c) => c[0] === 'send'), tag + ': a line in a conversation tab is a DM, not a room line');
+  check(JSON.stringify(await page.locator('.chat-tab').evaluateAll((b) => b.map((x) => x.dataset.scope || x.textContent))) === '["global","party","local","dm:LUCAS01","dm:MAYAMA1","+"]', tag + ': conversation tabs follow Global, Party and Nearby, then +');
+  await page.evaluate(() => {
+    window.social.threads.unshift({ code: 'SAMSAM1', name: 'Sam', unread: 2 });
+    window.social.emit('message', { id: 99, from: 'SAMSAM1', to: 'MEMEME1', name: 'Sam', body: 'yo' });
+  });
+  check((await page.locator('.chat-tab[data-scope="dm:SAMSAM1"] .chat-n').textContent()) === '2', tag + ': an inbound DM opens its tab with the unread count');
+  r = await line('/ms hi');
+  check(r.open && /did you mean \/msg/.test(r.line), tag + ': /ms suggests /msg');
+  await fresh();
+  if (!touch) {
+    await page.evaluate(() => window.chat.setScope('local'));
+    await page.keyboard.press('Tab');
+    check((await page.evaluate(() => window.chat.scope)) === 'dm:LUCAS01', tag + ': Tab steps from Nearby into the conversation tabs');
+    await page.locator('.chat-tab[data-scope="dm:MAYAMA1"]').click({ button: 'middle' });
+    check(!(await page.locator('.chat-tab[data-scope="dm:MAYAMA1"]').count()), tag + ': a middle click closes a conversation tab');
+  }
+  await page.locator('.chat-tab[data-scope="dm:LUCAS01"] .chat-shut').click();
+  check(!(await page.locator('.chat-tab[data-scope="dm:LUCAS01"]').count()) && !(await page.evaluate(() => window.chat.scope)).startsWith('dm:LUCAS01'), tag + ': × closes a conversation tab');
+  await page.evaluate(() => window.chat.setScope('global'));
   r = await line('/msg sa hi');
   check(r.open && /Which one/.test(r.line), tag + ': an ambiguous name asks');
   await page.waitForTimeout(20);

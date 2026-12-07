@@ -55,7 +55,7 @@ async function player(room, x, z, name) {
     writeState(dv, 1, a);
     ws.send(buf);
   };
-  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null]);
+  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
   return p;
 }
 
@@ -168,7 +168,7 @@ describe('realtime regions', () => {
     await new Promise((r) => setTimeout(r, 100));
     const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + di.c.jar.token } }), env);
     res.webSocket.accept();
-    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null]]));
+    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
     others[1].ws.close(1000);
     await new Promise((r) => setTimeout(r, 2500));
     expect(roster(a)).toHaveLength(1);
