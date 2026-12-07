@@ -111,6 +111,7 @@ export class Region extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
       this.conc = (await ctx.storage.get('conc')) ?? null;
+      this.fights.stats = (await ctx.storage.get('fightStats')) ?? null;
     });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -561,6 +562,8 @@ export class Region extends DurableObject {
    * (a derby lead taken from another player, server/derby.js), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
+   * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and { kind: 'record', account, rec, v, id } (an all-time
+   * record, server/tops.js) is announced like a catch, only while its holder is connected here.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
@@ -568,6 +571,12 @@ export class Region extends DurableObject {
       const c = this.player(e.account, e.name);
       if (!c || FISH[e.id]?.tier !== 5 || !ZONES[e.zone] || !FABLED_ST.has(e.st)) return;
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', ...(e.anon && e.st === 'lost' ? {} : { id: e.id }), zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
+    if (e.kind === 'issue') {
+      if (!Number.isSafeInteger(e.n) || e.n < 0) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'issue', n: e.n, ...(e.tally ? { tally: 1 } : {}) }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }
@@ -588,6 +597,10 @@ export class Region extends DurableObject {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
     } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
       item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };
+    } else if (e.kind === 'record' && e.rec === 'rich' && Number.isSafeInteger(e.v) && e.v > 0) {
+      item = { k: 'record', rec: 'rich', c: e.v };
+    } else if (e.kind === 'record' && e.rec === 'fish' && FISH[e.id] && Number.isFinite(e.v) && e.v > 0 && e.v < 1000) {
+      item = { k: 'record', rec: 'fish', id: e.id, kg: Math.round(e.v * 100) / 100 };
     } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
       const t = e.whoAccount ? this.player(e.whoAccount) : null;
       item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
@@ -611,6 +624,8 @@ export class Region extends DurableObject {
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
+    if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
+    else await this.fights.save();
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     await this.arm();
@@ -876,6 +891,7 @@ export class Region extends DurableObject {
     if (!this.conns.size) {
       this.flushChat();
       this.flushConc();
+      this.ctx.waitUntil?.(this.fights.idle());
     }
     this.schedule();
   }

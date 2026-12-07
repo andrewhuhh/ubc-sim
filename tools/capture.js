@@ -548,6 +548,42 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
+  /**
+   * The Newsletter app (ui/phone/newsletter.js) against stand-in newsletter routes: issue (No. 12, ties on the boards,
+   * the anonymous loss, new fish records, race bests), midweek, past (the list), live (the week so far), note (the
+   * publish notice on the phone's banner) or hud (the same on the HUD toast with the phone away).
+   */
+  async news(arg = 'issue') {
+    localStorage.clear();
+    const hud = arg === 'hud';
+    await fakeNewsletter();
+    const [{ Phone }, { Notices }, { newsletterApp, issueNote }, { latest }, { fillToast }, { autoclose }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'),
+      import('../src/ui/phone/newsletter.js'), import('../src/net/newsletter.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    const el = document.getElementById('toast');
+    const toast = (text, ms = 2600, intent) => {
+      fillToast(el, text, intent);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    };
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    root.hidden = hud;
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => !hud, putAway: noop, buzz: noop, play: noop });
+    phone.addApp(newsletterApp());
+    if (arg === 'note' || hud) {
+      phone.home();
+      new Notices({ phone, el, toast, out: () => !hud, open: noop }).post(issueNote(latest()));
+    } else phone.openApp('news', arg);
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(6);
+  },
   async notes(arg = 'hud') {
     localStorage.clear();
     const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
@@ -708,6 +744,21 @@ const UI = {
     if (arg === 'wheel') $('.pe-wheel').click();
     await frames(4);
   },
+  /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
+  async fightmap(arg) {
+    const [{ Minimap, FullMap }, { ZONES, SKINS }] = await Promise.all([import('../src/ui/map.js'), import('../src/activities/ballfight/fightdata.js')]);
+    const skin = SKINS[Number(arg ?? 2) & 3];
+    document.body.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:24px;padding:24px;align-items:flex-start"><canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:560px;height:420px"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div></div>');
+    const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
+    const fightZones = ZONES.map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: skin.rim }));
+    const nest = ZONES.find((z) => z.id === 'nest');
+    const m = { player: { x: nest.x - 150, z: nest.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
+    new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
+    const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
+    map.view = { x: (nest.x - 690) / 2, z: (nest.z - 865) / 2, k: 0.9 };
+    map.draw();
+    await frames(2);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -723,6 +774,7 @@ const UI = {
       { k: 'fabled', st: 'on', id: 'caddy', zone: 'spanish', ...me },
       { k: 'fabled', st: 'lost', id: 'caddy', zone: 'spanish', ...me },
       { k: 'derby', id: 'lingcod', kg: 14.6, ...me },
+      { k: 'ko', who: 'Theo', wc: 'FRIEND2', z: 3, ...mina },
       { k: 'flip', c: 4000, who: 'Ann', wc: 'MECODE2', ...mina },
       { k: 'win', game: 'Blackjack', c: 25000, ...theo },
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },
@@ -765,6 +817,17 @@ const PROPS = {
     group.add(post);
     new DerbyProps({ scene: group, ground: () => 0, signs: [{ x: 0.9, z: 0.4, face: 0 }], spots: [{ x: -0.8, z: -7 }], open: () => true });
     return { object: group, view: { yaw: 0.35, elev: 0.12, pad: 1.1 } };
+  },
+  /** The newsletter's bulletin board (activities/newsletter/board.js) with a stand-in issue pinned to it. */
+  async newsboard() {
+    await fakeNewsletter();
+    const [{ NewsBoard }, { loadNewsletter }] = await Promise.all([import('../src/activities/newsletter/board.js'), import('../src/net/newsletter.js')]);
+    await loadNewsletter();
+    const group = new THREE.Group();
+    const board = new NewsBoard({ scene: group, ground: () => 0, open: () => true, player: { pos: { x: 0, y: 0, z: 0 } }, read: () => {}, place: { x: 0, z: 0 } });
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: board.at.face + 0.3, elev: 0.08, pad: 1.05 } };
   },
   async ubcsign() {
     const [{ addUbcSign, UBC_SIGN }, { Merge, T }] = await Promise.all([import('../src/landmarks/ubcsign.js'), import('../src/landmarks/shapes.js')]);
@@ -1313,6 +1376,38 @@ const AWARD_ITEMS = [
 ];
 
 /** Answers the events routes (server/events.js) for a stand-in derby at phase (soon, live or over), on a server clock set to match, and loads the list. */
+/** Stand-in newsletter routes: issue No. 12 (ties, the anonymous loss, fresh records, race bests), this week's tally, eleven past issues and a Live view. */
+async function fakeNewsletter() {
+  const { weekStart, weekKey, after } = await import('../src/net/topsclock.js');
+  const now = Date.UTC(2026, 6, 16, 4), start = weekStart(now), last = after(start, -7);
+  const r = (rank, name, v, o = {}) => ({ rank, name, v, ...o });
+  const issue = {
+    v: 1, kind: 'issue', n: 12, week: weekKey(last), from: last, to: start, at: start + 60e3,
+    sections: [
+      { id: 'rich', rows: [r(1, 'maya.k', 1_284_050), r(2, 'Koerner Ghost', 902_000), r(3, 'Andrew', 511_275)] },
+      { id: 'peak', rows: [r(1, 'maya.k', 1_402_000), r(2, 'wreckbeach', 1_150_000), r(3, 'Koerner Ghost', 902_000)] },
+      { id: 'casino', rows: [r(1, 'Priya', 48_000), r(1, 'Bus 99 Survivor', 48_000), r(3, 'Jordan', 21_500)] },
+      { id: 'loss', c: 62_000, n: 3 },
+      { id: 'fish', rows: [r(1, 'nitobe_fan', 214), r(2, 'Sophie L', 180), r(3, 'Kai', 97), r(3, 'Andrew', 97)] },
+      { id: 'big', rows: [{ rank: 1, name: 'wreckbeach', item: 'chinook', kg: 19.4, fresh: 1 }] },
+      { id: 'small', rows: [{ rank: 1, name: 'Kai', item: 'herring', kg: 0.04 }] },
+      { id: 'rare', rows: [{ rank: 1, name: 'maya.k', item: 'lingcod', kg: 11.2, shiny: 1, fresh: 1 }] },
+      { id: 'race', routes: [{ route: 'grandloop', ms: 388_400, rows: [{ name: 'Jordan' }] }, { route: 'stairs', ms: 41_700, rows: [{ name: 'Priya' }, { name: 'Kai' }] }] },
+    ],
+  };
+  const tally = { ...issue, kind: 'tally', n: undefined, week: weekKey(start), from: start, to: after(start, 7), at: after(start, 3), sections: issue.sections.filter((s) => s.id !== 'peak') };
+  const live = { ...tally, kind: 'live', at: now, sections: tally.sections.filter((s) => !['big', 'small', 'rare'].includes(s.id)) };
+  const issues = Array.from({ length: 11 }, (_, i) => [12 - i, weekKey(after(last, -7 * i)), after(last, -7 * i + 7)]);
+  const real = window.fetch;
+  window.fetch = async (url, o) => {
+    const u = new URL(url, location.href);
+    if (!u.pathname.startsWith('/api/newsletter')) return real(url, o);
+    const body = u.pathname.endsWith('/live') ? { now, live } : u.pathname.endsWith('/me') ? { hidden: false } : u.searchParams.has('n') ? { issue } : { now, issue, tally, issues };
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+  };
+  await (await import('../src/net/newsletter.js')).loadNewsletter();
+}
+
 async function fakeEvents(phase) {
   const { EVENTS, titleOf, endOf } = await import('../src/activities/events/eventdata.js');
   const d = EVENTS[0], start = d.start, end = endOf(d);
