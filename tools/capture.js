@@ -341,6 +341,55 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** The title loader (index.html #backdrop, ui/loader.js) while a boot stage runs (default world), over a title shot. */
+  async loader(arg) {
+    arg ||= 'world';
+    localStorage.clear();
+    const html = await (await fetch('index.html')).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.body.prepend(doc.getElementById('backdrop'));
+    const root = document.documentElement, phone = matchMedia('(orientation: portrait)').matches;
+    Object.assign(root.dataset, { shot: 'clock', boot: 'load' });
+    document.querySelector('.bd-title > span').textContent = 'Ladner Clock Tower';
+    const img = document.querySelector('.bd-pan img');
+    await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (phone ? 'phone' : 'desktop') + '.webp' }));
+    img.classList.add('in');
+    const { STAGES, stageEnd } = await import('../src/core/bootclock.js');
+    const { startLoader } = await import('../src/ui/loader.js');
+    startLoader();
+    for (const s of STAGES.slice(0, STAGES.indexOf(arg))) stageEnd(s);
+    await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
+  /**
+   * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
+   * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
+   * 'hold' the note once the floor ran out too.
+   */
+  async loadgate(arg) {
+    arg ||= 'inapp';
+    localStorage.clear();
+    const html = await (await fetch('index.html')).text();
+    const start = html.indexOf('<div id="backdrop">'), end = html.indexOf('<script>', start);
+    document.body.insertAdjacentHTML('afterbegin', html.slice(start, end));
+    const root = document.documentElement, ua = navigator.userAgent;
+    root.dataset.shot = 'clock';
+    document.querySelector('#backdrop .bd-title > span').textContent = 'Ladner Clock Tower';
+    const img = document.querySelector('#backdrop .bd-pan img');
+    await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
+    img.classList.add('in');
+    const [{ inAppGate, lowMemory }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg === 'inapp') {
+      if (!appOf(ua)) throw new Error('not an in-app browser: ' + ua);
+      root.dataset.boot = 'inapp';
+      inAppGate(/\b(iPhone|iPad|iPod)\b/.test(ua));
+    } else {
+      root.dataset.boot = arg === 'hold' ? 'hold' : 'load';
+      document.documentElement.style.setProperty('--load', '0.3');
+      lowMemory(arg === 'hold');
+    }
+    await frames(4);
+  },
   /** The loader phone's first onboarding step over a title shot's wallpaper (clock, chan or fountain; index.html #backdrop). */
   async onboard(arg = 'clock') {
     localStorage.clear();
@@ -393,7 +442,8 @@ const UI = {
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
-   * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request.
+   * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
+   * identity question on the HUD toast and whotray that question in the tray under a friend request.
    */
   /**
    * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
@@ -433,13 +483,13 @@ const UI = {
   },
   async notes(arg = 'hud') {
     localStorage.clear();
-    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
+    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
       import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale';
+    const hud = arg === 'hud' || arg === 'stale' || arg === 'who';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -470,6 +520,14 @@ const UI = {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       notices.post(partyNote(party, 'CODE002', 'maya.k'));
     } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'who' || arg === 'whotray') {
+      const { FUNNEL } = await import('../src/net/protocol.js');
+      if (arg === 'whotray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(whoNote(FUNNEL.who, noop));
+    }
     else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();

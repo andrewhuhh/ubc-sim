@@ -1,4 +1,6 @@
 import { QUALITY } from './quality.js';
+import { markStage } from './bootclock.js';
+import { crumbStep } from './bootcrumb.js';
 
 const MODE = new URLSearchParams(location.search).get('perf');
 const BOOT_PERF = MODE === 'boot' || MODE === 'bench';
@@ -12,8 +14,10 @@ const MB = (b) => Math.round(b / 1048576 * 10) / 10;
 const usedHeap = () => performance.memory?.usedJSHeapSize ?? null;
 
 export function bootMark(name, group) {
-  if (!BOOT_PERF) return;
+  crumbStep(name);
   const at = performance.now();
+  markStage(name, at);
+  if (!BOOT_PERF) return;
   const m = { name, ms: at - last, at, heap: usedHeap() };
   if (group) {
     const from = ranges.get(group) ?? 0;
@@ -42,7 +46,11 @@ export function bootStep(name, group) {
 }
 
 export function bootFrame(name) {
-  if (BOOT_PERF) requestAnimationFrame(() => marks.push({ name, at: performance.now(), event: true }));
+  requestAnimationFrame(() => {
+    const at = performance.now();
+    markStage(name, at);
+    if (BOOT_PERF) marks.push({ name, at, event: true });
+  });
 }
 
 const BPP = { 0x8058: 4, 0x8c43: 4, 0x881a: 8, 0x8814: 16, 0x8229: 1, 0x822b: 2, 0x822d: 2, 0x822e: 4, 0x8230: 8, 0x88f0: 4, 0x81a6: 4, 0x8cac: 4, 0x8cad: 8, 0x8d48: 1, 0x81a5: 2, 0x1908: 4, 0x1907: 4, 0x1909: 1, 0x190a: 2 };

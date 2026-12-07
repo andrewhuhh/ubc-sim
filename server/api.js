@@ -15,6 +15,7 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { postBoot, adminBoot } from './boot.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 import { adminAutoban, adminAutobanAct } from './autoban.js';
@@ -22,7 +23,8 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
-import { arrivalOf, recordVisit, postFunnel, adminFunnel } from './funnel.js';
+import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
+import { adminDigest } from './digest.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -53,7 +55,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
-  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device }), markVisit(env, accountId)]);
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };
@@ -129,6 +131,8 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'POST /api/boot': postBoot,
+  'GET /api/admin/boot': adminBoot,
   'POST /api/rtc': postRtc,
   'GET /api/admin/rtc': adminRtc,
   'GET /api/admin/bans': adminBans,
@@ -146,6 +150,8 @@ const ROUTES = {
   'GET /api/admin/feedback': adminFeedback,
   'POST /api/funnel': postFunnel,
   'GET /api/admin/funnel': adminFunnel,
+  'POST /api/funnel/who': postWho,
+  'GET /api/admin/digest': adminDigest,
 };
 
 /**

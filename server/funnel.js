@@ -11,7 +11,24 @@ import { requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
 
 const DAY = 864e5;
-const STEPS = new Set(FUNNEL.steps), ACTS = new Set(FUNNEL.acts.map((a) => 'act:' + a)), QUITS = new Set(FUNNEL.quits);
+/** Digest days run on Vancouver standard time (UTC-8) all year, so a day never shifts with daylight time. */
+export const DAY_OFFSET = -8 * 3600e3;
+/** The digest day number of ms (days since 1970-01-01, UTC-8). */
+export const digestDay = (ms) => Math.floor((ms + DAY_OFFSET) / DAY);
+const activeSql = 'INSERT OR IGNORE INTO active (day, account_id, back) SELECT ?, id, created_at < ? FROM accounts WHERE id = ?';
+const active = (env, accountId, now) => {
+  const day = digestDay(now);
+  return env.DB.prepare(activeSql).bind(day, day * DAY - DAY_OFFSET, accountId);
+};
+const STEPS = new Set(FUNNEL.steps), ACTS = new Set(FUNNEL.acts.map((a) => 'act:' + a)), QUITS = new Set(FUNNEL.quits), FAILS = new Set(FUNNEL.fails);
+const DETAIL = /[^\w .:/@#()[\]{}+\-=,|']/g;
+/** Crawlers, link previewers, headless browsers and scripts by user agent, and any request Cloudflare verifies as a bot. */
+const BOT = /bot\b|bot\/|crawl|spider|slurp|preview|externalhit|headless|lightpanda|phantom|puppeteer|playwright|curl\/|wget|python|go-http|node-fetch|undici|axios|okhttp|java\/|libwww|httpclient/i;
+
+/** Whether a session request comes from a bot, which gets an account but no inbound row, so it never counts as an arrival. */
+export function isBot(request) {
+  return !!request.cf?.verifiedBotCategory || BOT.test(request.headers.get('User-Agent') || '');
+}
 const TAG = /^[a-z0-9._-]{1,40}$/, HOST = /^[a-z0-9.-]{1,80}$/;
 const pick = (v, ok) => (typeof v === 'string' && ok(v) ? v : null);
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null);
@@ -47,13 +64,14 @@ const deviceHash = async (id) => (await sha256('device|' + id)).slice(0, 24);
  * Records a session start (POST /api/session). For a new account: its inbound row with a hash of `device` (the id the
  * browser keeps from now on), and the earlier account last seen on one of the device ids it came with (`devices`), which
  * gets this day marked as seen. Otherwise the account's day since sign-up is marked seen while it is FUNNEL.days old or
- * younger. Never throws: the funnel must not fail a sign-in.
+ * younger. A bot (isBot) gets no inbound row. Never throws: the funnel must not fail a sign-in.
  */
-export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, now = Date.now() }) {
+export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, bot = false, now = Date.now() }) {
   try {
+    if (bot) return;
     if (!created) {
-      await env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
-        .bind(now, DAY, accountId, now, DAY, now, (FUNNEL.days + 1) * DAY).run();
+      await env.DB.batch([active(env, accountId, now), env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
+        .bind(now, DAY, accountId, now, DAY, now, (FUNNEL.days + 1) * DAY)]);
       return;
     }
     const hashes = await Promise.all(devices.map(deviceHash));
@@ -67,6 +85,7 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
     const batch = [
       env.DB.prepare('INSERT OR IGNORE INTO inbound (account_id, created_at, ref, utm_source, utm_medium, utm_campaign, link, app, dev, device, prior) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(accountId, now, a.ref, a.src, a.med, a.camp, a.link, a.app, a.dev, device ? await deviceHash(device) : null, prior),
+      active(env, accountId, now),
     ];
     if (prior) batch.push(env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
       .bind(now, DAY, prior, now, DAY, now, (FUNNEL.days + 1) * DAY));
@@ -87,9 +106,10 @@ export async function serverMilestone(env, ids, key, now = Date.now()) {
 }
 
 /**
- * POST /api/funnel { s, ms: [[key, age ms]], quit?: [state, age ms], info?: { tier, peers, near } }: stores each
+ * POST /api/funnel { s, ms: [[key, age ms]], quit?: [state, age ms], fail?: [kind, detail], info?: { tier, peers, near } }: stores each
  * milestone the account hasn't reached yet, dated now minus its age (at most FUNNEL.maxAge, never before sign-up).
- * s is the page session (1 for the one that made the account); only that one sets the quit point. Answers
+ * s is the page session (1 for the one that made the account); only that one sets the quit point. A load failure
+ * (FUNNEL.fails) is taken from any page session until the account has loaded, and no later quit replaces it. Answers
  * { closed: true } once the account is past FUNNEL.window or has no inbound row, so the client stops.
  */
 export async function postFunnel(request, env, now = Date.now()) {
@@ -107,7 +127,9 @@ export async function postFunnel(request, env, now = Date.now()) {
     batch.push(insert.bind(accountId, key, at(m[1]), s));
   }
   const quit = Array.isArray(body?.quit) && s === 1 ? pick(body.quit[0], (v) => QUITS.has(v)) : null;
-  if (quit) batch.push(env.DB.prepare('UPDATE inbound SET quit = ?, quit_at = ? WHERE account_id = ?').bind(quit, at(body.quit[1]), accountId));
+  const fails = FUNNEL.fails.map(() => '?').join(', ');
+  if (quit) batch.push(env.DB.prepare('UPDATE inbound SET quit = ?, quit_at = ? WHERE account_id = ? AND (quit IS NULL OR quit NOT IN (' + fails + '))').bind(quit, at(body.quit[1]), accountId, ...FUNNEL.fails));
+  const fail = Array.isArray(body?.fail) ? pick(body.fail[0], (v) => FAILS.has(v)) : null;
   const info = body?.info && typeof body.info === 'object' ? body.info : null;
   if (info) {
     const tier = pick(info.tier, (v) => FUNNEL.tiers.includes(v)), peers = int(info.peers, 0, 999), near = info.near === true ? 1 : info.near === false ? 0 : null;
@@ -115,22 +137,48 @@ export async function postFunnel(request, env, now = Date.now()) {
       .bind(tier, peers, near, accountId));
   }
   if (batch.length) await env.DB.batch(batch);
-  return json({ ok: true, stored: batch.length });
+  if (fail) await recordFail(env, accountId, fail, typeof body.fail[1] === 'string' ? body.fail[1].replace(DETAIL, '').slice(0, 80) : null, now);
+  return json({ ok: true, stored: batch.length + (fail ? 1 : 0) });
+}
+
+/** Sets a load failure as the quit point, unless the account already reached 'loaded' or a failure is already kept. */
+async function recordFail(env, accountId, kind, detail, now) {
+  const where = " WHERE account_id = ? AND (quit IS NULL OR quit NOT IN (" + FUNNEL.fails.map(() => '?').join(', ') + ")) AND NOT EXISTS (SELECT 1 FROM milestones WHERE account_id = inbound.account_id AND key = 'loaded')";
+  try {
+    await env.DB.prepare('UPDATE inbound SET quit = ?, quit_at = ?, fail = ?' + where).bind(kind, now, detail, accountId, ...FUNNEL.fails).run();
+  } catch (err) {
+    if (!/no such column: fail/.test(String(err?.message))) throw err;
+    await env.DB.prepare('UPDATE inbound SET quit = ?, quit_at = ?' + where).bind(kind, now, accountId, ...FUNNEL.fails).run();
+  }
+}
+
+/**
+ * POST /api/funnel/who { who }: the new player's one answer to the identity question (FUNNEL.who, skip included), kept on
+ * their inbound row. The first answer stands; an account without an inbound row stores nothing.
+ */
+export async function postWho(request, env) {
+  const { accountId } = await requireSession(env, request);
+  const body = await readJson(request);
+  if (!FUNNEL.who.includes(body?.who)) throw new HttpError(400, 'bad_who');
+  const r = await env.DB.prepare('UPDATE inbound SET who = ? WHERE account_id = ? AND who IS NULL').bind(body.who, accountId).run();
+  return json({ ok: true, stored: r.meta.changes > 0 });
 }
 
 /** The source a cohort row is grouped under: its link, else utm_source, else in-app browser, else referrer host, else direct. */
 const SOURCE = "CASE WHEN i.link IS NOT NULL THEN 'link:' || i.link WHEN i.utm_source IS NOT NULL THEN 'utm:' || i.utm_source WHEN i.app IS NOT NULL THEN 'app:' || i.app WHEN i.ref IS NOT NULL THEN 'ref:' || i.ref ELSE 'direct' END";
-const GROUPS = {
+export const GROUPS = {
   source: SOURCE,
   utm: "coalesce(i.utm_source, '-') || ' / ' || coalesce(i.utm_medium, '-') || ' / ' || coalesce(i.utm_campaign, '-')",
   ref: "coalesce(i.ref, '(none)')",
   dev: "coalesce(i.dev, '?') || ' ' || coalesce(i.tier, '?')",
+  device: "coalesce(i.dev, '?')",
+  who: "coalesce(i.who, '(not asked)')",
   day: "date(i.created_at / 1000, 'unixepoch')",
   social: "CASE WHEN i.near_on = 1 THEN 'inviter in sight' WHEN i.link IS NOT NULL THEN 'link, inviter not seen' WHEN i.peers > 0 THEN 'others in sight' WHEN i.peers = 0 THEN 'alone' ELSE 'never played' END",
 };
 
 /** Per group: accounts, those tied to an earlier account, milestone reach, and returns over the accounts old enough for each. */
-const cohortSql = (by) => `
+export const cohortSql = (by) => `
 WITH c AS (SELECT i.account_id, i.created_at, i.prior, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1),
 m AS (SELECT account_id, max(key = 'loaded') loaded, max(key = 'play') play, max(key = 'move') move, max(key = 'm5') m5, max(key = 'm15') m15, max(key = 'm30') m30,
   max(key = 'chat') chat, max(key = 'friend') friend, max(key = 'party') party, max(key LIKE 'act:%') act
@@ -146,10 +194,10 @@ SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
 FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
 
 /**
- * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|day|social]: accounts made in the window, grouped (cohorts by
+ * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who]: accounts made in the window, grouped (cohorts by
  * `by`, by sign-up day and by device), each milestone's reach and median minutes after sign-up, the quit points of
- * first sessions, and how many distinct devices made them. Returns count only accounts old enough: e1 for day 1,
- * e7 for day 7, e30 for day 30.
+ * first sessions, the load failures by kind, browser and detail (`fails`), and how many distinct devices made them.
+ * Returns count only accounts old enough: e1 for day 1, e7 for day 7, e30 for day 30.
  */
 export async function adminFunnel(request, env, now = Date.now()) {
   await requireAdmin(request, env);
@@ -164,6 +212,8 @@ export async function adminFunnel(request, env, now = Date.now()) {
     env.DB.prepare('SELECT m.key, count(*) n, sum(m.s = 1) first, group_concat((m.at - i.created_at) / 1000) secs FROM milestones m JOIN inbound i ON i.account_id = m.account_id WHERE i.created_at > ? GROUP BY m.key').bind(since),
     env.DB.prepare("SELECT coalesce(quit, '(not seen)') quit, count(*) n FROM inbound WHERE created_at > ? GROUP BY quit ORDER BY n DESC").bind(since),
   ]);
+  const fails = await env.DB.prepare('SELECT quit, coalesce(app, dev, \'?\') k, fail, count(*) n FROM inbound WHERE created_at > ? AND quit IN (' + FUNNEL.fails.map(() => '?').join(', ') + ') GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 60')
+    .bind(since, ...FUNNEL.fails).all().catch(() => ({ results: [] }));
   const order = [...FUNNEL.steps, ...FUNNEL.acts.map((a) => 'act:' + a)], got = new Map(curve.results.map((r) => [r.key, r]));
   const median = (s) => {
     const v = String(s || '').split(',').map(Number).filter(Number.isFinite).sort((a, b) => a - b);
@@ -175,5 +225,6 @@ export async function adminFunnel(request, env, now = Date.now()) {
     cohorts: groups.results, byDay: byDay.results, byDev: byDev.results,
     curve: order.filter((k) => got.has(k) || FUNNEL.steps.includes(k)).map((k) => ({ key: k, n: got.get(k)?.n ?? 0, first: got.get(k)?.first ?? 0, medianMin: median(got.get(k)?.secs) })),
     quits: quits.results,
+    fails: fails.results,
   });
 }

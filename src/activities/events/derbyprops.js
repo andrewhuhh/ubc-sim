@@ -1,6 +1,6 @@
 // A fishing derby in the world while GET /api/events shows one: a poster stand at a few fixed campus places
 // (eventdata.js POSTERS) and a countdown placard on every fishing spot's sign post. Built once behind the loader, only
-// when the boot fetch listed a derby; nothing is built after play starts. Everything is one merged mesh with one
+// when the boot fetch listed a derby; nothing is built after play starts. One merged mesh per 512 m tile, all with one
 // material over one small canvas: the poster's art, the placard (redrawn at most once a minute) and a wood swatch the
 // stands' frames sample.
 import * as THREE from 'three';
@@ -16,6 +16,7 @@ const POSTER = [V(POSTER_H), V(0)], PLACARD = [V(POSTER_H + PLACARD_H), V(POSTER
 const NAVY = '#0c2340', GOLD = '#f2b632', CREAM = '#f6efdf';
 const MINUTE = 60e3;
 const STAND = { w: 1.02, h: 1.12, y: 1.12, post: 1.75, gap: 0.48 };
+const TILE = 512;
 
 /** The derby the props show: the first shown one of kind 'derby', or null. */
 export const shownDerby = (list) => list.find((e) => e.kind === 'derby') || null;
@@ -166,7 +167,7 @@ export class DerbyProps {
   constructor(ctx) {
     this.ctx = ctx;
     this.ev = shownDerby(events());
-    this.mesh = null;
+    this.meshes = [];
     this.stands = [];
     if (!this.ev) return;
     const cv = document.createElement('canvas');
@@ -180,10 +181,12 @@ export class DerbyProps {
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
     this.material = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.8 })));
-    const parts = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    const tiles = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
     const place = (list, x, z, face) => {
       m.compose(p.set(x, ctx.ground(x, z), z), q.setFromAxisAngle(up, face), s);
-      for (const g of list) parts.push(g.applyMatrix4(m));
+      const key = Math.floor(x / TILE) + ':' + Math.floor(z / TILE);
+      if (!tiles.has(key)) tiles.set(key, []);
+      for (const g of list) tiles.get(key).push(g.applyMatrix4(m));
     };
     for (const spot of ctx.spots || []) {
       const at = standSpot(spot, ctx.open);
@@ -194,11 +197,14 @@ export class DerbyProps {
       colliders.obb(at.x, at.z, Math.cos(at.face), -Math.sin(at.face), STAND.w / 2, 0.05, y, y + STAND.post, POST, 'events');
     }
     for (const sign of ctx.signs || []) place(placardParts(), sign.x, sign.z, sign.face);
-    if (!parts.length) return;
-    this.mesh = new THREE.Mesh(merge(parts), this.material);
-    this.mesh.castShadow = true;
-    this.mesh.name = 'derby-props';
-    ctx.scene.add(this.mesh);
+    if (!tiles.size) return;
+    for (const [key, parts] of tiles) {
+      const mesh = new THREE.Mesh(merge(parts), this.material);
+      mesh.castShadow = true;
+      mesh.name = 'derby-props:' + key;
+      ctx.scene.add(mesh);
+      this.meshes.push(mesh);
+    }
     this.shown = placardText(this.ev, serverNow()).join('|');
     this.timer = setInterval(() => this.tick(), MINUTE);
     onEvents((list) => {

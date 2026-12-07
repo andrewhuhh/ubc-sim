@@ -93,7 +93,7 @@ import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
-import { setProgress, setStage, loaded, reveal, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { loaded, reveal, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { bootMark, bootStep, breathe, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { loadWorldData } from './world/tileload.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
@@ -120,7 +120,7 @@ import { Marks } from './ui/marks/marks.js';
 import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
 import { TrackOffer } from './ui/marks/track.js';
-import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, openNote } from './ui/notices.js';
+import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
 import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -154,6 +154,7 @@ import { nameGate } from './ui/phone/namegate.js';
 import { Feedback } from './ui/feedback.js';
 import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, settle } from './ui/shell.js';
+import { onLoaderText } from './ui/loader.js';
 import { GpuTime } from './core/gputime.js';
 import { FrameBench } from './core/framebench.js';
 import { gpuProbe } from './core/gpuprobe.js';
@@ -162,6 +163,7 @@ import { updateBanner } from './ui/updatebanner.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { SaveNudge } from './ui/phone/savenudge.js';
+import { whoAsk } from './ui/phone/whoask.js';
 import { Tips } from './ui/tips.js';
 import { loadEvents } from './net/events.js';
 import { POSTERS } from './activities/events/eventdata.js';
@@ -201,6 +203,7 @@ import { Transfers } from './net/transfers.js';
 import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
+bootMark('code');
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
@@ -290,10 +293,7 @@ $('phone').hidden = false;
 if (firstRun) phone.onboard(!!shellName());
 else phone.lockscreen();
 new ControlsPanel($('keybinds'));
-const setStatus = (t) => {
-  phone.setStatus(t, false);
-  setStage(t);
-};
+onLoaderText((t) => phone.setStatus(t, false));
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
@@ -324,14 +324,10 @@ const BASE_FOV = 65;
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
 
 bootMark('startup');
-setStatus('Loading campus…');
-setProgress(0.03);
-const [[data, lots], , mapIndex] = await Promise.all([loadWorldData(district, 0.03, 0.7), loadTerrain(district.terrain), loadMapIndex(district.map), loadChunkIndex(district)]);
+const [[data, lots], , mapIndex] = await Promise.all([loadWorldData(district), loadTerrain(district.terrain), loadMapIndex(district.map), loadChunkIndex(district)]);
 data.lots = lots;
 const trafficPlanned = primeTraffic(data);
 bootMark('fetch+parse');
-setStatus('Building campus…');
-setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
 plantRealTrees(data, nearLine);
@@ -1373,11 +1369,9 @@ setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
-const saveNudge = new SaveNudge({
-  playing: () => state === 'play',
-  free: () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')(),
-  send: (note) => notices.post(openNote(note, 'Add email')),
-});
+const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
+const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
+whoAsk(remoteLook, { playing: () => state === 'play', free: () => atEase() && !notices.live, send: (keys, answer) => notices.post(whoNote(keys, answer)) });
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
@@ -2120,8 +2114,6 @@ function frame(now) {
 
 requestAnimationFrame(frame);
 
-setStatus('Preparing shaders…');
-setProgress(0.9);
 await warming;
 await paintSettled();
 warmed = true;
@@ -2133,8 +2125,6 @@ const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !
 sound.prepare();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
-setStatus('Almost ready…');
-setProgress(0.95);
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
 post.render(scene, camera);
@@ -2152,7 +2142,6 @@ greetDerby((n) => notices.post(n));
 if (devQuery.has('autostart')) start(true);
 if (benchFirst) benchOnce();
 remoteLook.then(() => { if (account.online) study.load(); });
-setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
 graphicsPanel = new GraphicsPanel({
   preset: $('opt-graphics'),

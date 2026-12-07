@@ -112,4 +112,28 @@ describe('inbound funnel', () => {
     expect(r.data.totals.n).toBeGreaterThanOrEqual(2);
     expect((await client(ORIGIN).call('GET', '/api/admin/funnel?by=nope', { headers: ADMIN })).status).toBe(400);
   });
+  it('keeps no inbound row for crawlers, headless browsers and scripts', async () => {
+    const ua = (v) => ({ 'User-Agent': v });
+    const bots = await Promise.all(['Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) Chrome/158.0 Mobile Safari/537.36 (compatible; Googlebot/2.1)', 'curl/8.5.0', 'Lightpanda/1.0', 'Mozilla/5.0 HeadlessChrome/158.0'].map((v) => guest({ dev: 'phone' }, ua(v))));
+    for (const b of bots) expect(await inbound(b.id)).toBeNull();
+    const human = await guest({ dev: 'phone' }, ua('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1'));
+    expect(await inbound(human.id)).toMatchObject({ dev: 'phone' });
+  });
+
+  it('keeps a load failure from any page session until the account loads, and no quit replaces it', async () => {
+    const c = await guest({ dev: 'phone', app: 'instagram' });
+    await c.call('POST', '/api/funnel', { body: { s: 1, ms: [], quit: ['name', 0] } });
+    expect(await inbound(c.id)).toMatchObject({ quit: 'name', fail: null });
+    await c.call('POST', '/api/funnel', { body: { s: 2, ms: [], fail: ['crash', 'prepare data<script>'] } });
+    expect(await inbound(c.id)).toMatchObject({ quit: 'crash', fail: 'prepare datascript' });
+    await c.call('POST', '/api/funnel', { body: { s: 1, ms: [], quit: ['loader', 0], fail: ['bogus', 'x'] } });
+    await c.call('POST', '/api/funnel', { body: { s: 2, ms: [], fail: ['error', 'later'] } });
+    expect(await inbound(c.id)).toMatchObject({ quit: 'crash', fail: 'prepare datascript' });
+    const d = await guest({ dev: 'phone' });
+    await d.call('POST', '/api/funnel', { body: { s: 1, ms: [['loaded', 0]] } });
+    await d.call('POST', '/api/funnel', { body: { s: 1, ms: [], fail: ['gl-lost', 'play'] } });
+    expect(await inbound(d.id)).toMatchObject({ quit: null, fail: null });
+    const r = await client(ORIGIN).call('GET', '/api/admin/funnel?days=1', { headers: ADMIN });
+    expect(r.data.fails).toContainEqual({ quit: 'crash', k: 'instagram', fail: 'prepare datascript', n: expect.any(Number) });
+  });
 });

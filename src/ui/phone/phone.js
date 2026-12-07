@@ -569,8 +569,8 @@ export class Phone {
     const now = Date.now();
     this.el.empty.hidden = this.notes.length > 0;
     this.el.notes.hidden = !this.notes.length;
-    const acts = (n) => (!n.acts || n.done || n.stale?.() ? '' : '<span class="note-acts">' + n.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i ? 'ghost' : 'primary') + '" data-i="' + i + '">' + esc(a.label) + '</button>').join('') + '</span>');
-    this.el.notes.innerHTML = this.notes.map((n, i) => '<li class="ui-row"' + (n.open || n.acts ? ' data-note="' + i + '"' : '') + '><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label ?? n.from) + '</b>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') + '<small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + acts(n) + '</li>').join('');
+    const acts = (n) => (!n.acts || n.done || n.stale?.() ? '' : '<span class="note-acts' + (n.ask ? ' ask' : '') + '">' + n.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i || n.ask ? 'ghost' : 'primary') + '" data-i="' + i + '">' + esc(a.label) + '</button>').join('') + '</span>');
+    this.el.notes.innerHTML = this.notes.map((n, i) => '<li class="ui-row' + (n.ask && !n.done ? ' ask' : '') + '"' + (n.open || n.acts ? ' data-note="' + i + '"' : '') + '><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label ?? n.from) + '</b>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') + '<small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + acts(n) + '</li>').join('');
   }
 
   /** Opens a pending tappable notification (notify) if one is still fresh; true when it did. */

@@ -3,7 +3,8 @@
 // is away the HUD toast carries them. The newest note on screen takes the interact key whenever no world target has an
 // E action (resolveTarget in main.js), and its first act shows that key while it holds it. Every answer re-checks its
 // note first (stale) and says why it can't run instead of acting on a withdrawn request, an expired invite or an
-// ended call. The builders below turn each source's event into a note.
+// ended call. A question (ask) shows every answer plain and never takes E, so no answer is favoured or picked by
+// accident. The builders below turn each source's event into a note.
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 
@@ -41,8 +42,8 @@ export class Notices {
   /** Puts note's acts on el (the HUD toast or the phone banner) and makes it the newest note on screen. */
   attach(el, note, close) {
     const box = document.createElement('span');
-    box.className = 'note-acts';
-    box.innerHTML = note.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i ? 'ghost' : 'primary') + '" data-i="' + i + '">' + (!i && !TOUCH && K.bound('interact').length ? K.hint('interact') : '') + '<span></span></button>').join('');
+    box.className = note.ask ? 'note-acts ask' : 'note-acts';
+    box.innerHTML = note.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i || note.ask ? 'ghost' : 'primary') + '" data-i="' + i + '">' + (!i && !note.ask && !TOUCH && K.bound('interact').length ? K.hint('interact') : '') + '<span></span></button>').join('');
     note.acts.forEach((a, i) => { box.children[i].lastChild.textContent = a.label; });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]');
@@ -62,7 +63,7 @@ export class Notices {
   /** The interact target for resolveTarget when nothing in the world shows a prompt: E answers the newest note, or null. */
   target() {
     const t = this.live;
-    return t ? { key: 'notice', notice: true, act: () => this.answer(t.note, 0) } : null;
+    return t && !t.note.ask ? { key: 'notice', notice: true, act: () => this.answer(t.note, 0) } : null;
   }
 
   /** Shows the interact key on the newest note's first act while it holds E. */
@@ -131,6 +132,12 @@ export const flipNote = (flip, text) => ({
   icon: 'coins', label: text, open: ['flip'],
   stale: () => (flip.cur?.dir === 'in' && flip.cur.phase === 'ask' ? null : 'That flip has expired'),
   acts: [{ label: 'Open', open: ['flip'] }],
+});
+
+/** The one identity question (ui/phone/whoask.js): FUNNEL.who's answers, Skip last; answer(key) keeps the pick. */
+export const whoNote = (keys, answer) => ({
+  icon: 'graduation-cap', from: 'Quick question', text: 'Are you a UBC student, alum, incoming, or just visiting?', ask: true,
+  acts: keys.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => { answer(k); } })),
 });
 
 /** Any note with somewhere to go: one act that opens it (Open unless label says otherwise). */

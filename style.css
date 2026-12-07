@@ -109,6 +109,7 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 .note-acts:not([data-armed]) kbd { display: none; }
 .note-act { gap: var(--ui-gap-xs); cursor: pointer; }
 html.touch .note-act { min-height: var(--ui-hit-touch); }
+.note-acts.ask { display: flex; flex-wrap: wrap; justify-content: center; margin: var(--ui-s2) 0 0; }
 #minimap { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t)); width: var(--ui-minimap); height: var(--ui-minimap); border: var(--ui-bw-strong) solid var(--ui-navy); border-radius: var(--ui-r-pill); box-shadow: 0 0 0 1px var(--ui-gold), var(--ui-shadow), var(--ui-halo); }
 #map-key { left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--ui-minimap) / 2); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap)); bottom: auto; transform: translate(-50%, -50%); }
 #cash b[hidden] { display: none; }
@@ -301,10 +302,18 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 .bd-load { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); transition: opacity var(--ui-dur-5) var(--ui-ease-out); }
 #backdrop.ready .bd-load { opacity: 0; }
 .bd-stage { font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); opacity: 0.9; }
+.bd-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-s2); }
+.bd-eta { font-size: var(--ui-t-sm); opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bd-bar { display: block; height: var(--ui-s1); border-radius: var(--ui-r-pill); background: color-mix(in srgb, var(--ui-white) 22%, transparent); overflow: hidden; }
 .bd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ui-gold); transform: scaleX(var(--load, 0)); transform-origin: left; transition: transform var(--ui-dur-4) var(--ui-ease-in-out); }
 /* The first-load shell (ui/shell.js): the name step, then a loader that only animates transform, so it keeps moving while the page is busy. */
-html[data-boot="name"] .bd-load, html:not([data-boot="name"]) #shell { display: none; }
+html[data-boot="name"] .bd-load, html[data-boot="inapp"] .bd-load, html[data-boot="hold"] .bd-load, html:not([data-boot="name"]) #shell { display: none; }
+/* ui/loadgate.js: the in-app browser's way out and the low-memory note, in the title's column. */
+.bd-note { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); pointer-events: auto; }
+.bd-note p { margin: 0; font-size: var(--ui-t-md); line-height: 1.4; }
+.bd-note .bd-note-head { font-size: var(--ui-t-ml); font-weight: var(--ui-w-bold); }
+.bd-note .bd-field .ui-btn { flex: 1; text-shadow: none; }
+.bd-note + .bd-load { margin-top: var(--ui-s2); }
 #shell { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); pointer-events: auto; text-shadow: none; }
 .bd-field { display: flex; gap: var(--ui-s2); }
 .bd-field .ui-input { flex: 1; min-height: var(--ui-s7); font-size: var(--ui-t-lg); }
@@ -491,6 +500,8 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-notes .ui-row { justify-content: flex-start; }
 .ph-notes .ui-row > span:not(.ui-item-icon, .note-acts) { flex: 1; min-width: 0; }
 .ph-notes .note-acts { margin: 0; }
+.ph-notes .ui-row.ask { flex-wrap: wrap; }
+.ph-notes .ui-row.ask .note-acts { flex-basis: 100%; justify-content: flex-start; }
 .ph-notes b { display: block; overflow: hidden; color: var(--ui-text); font-weight: var(--ui-w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .ph-notes p { margin: var(--ui-s0) 0; font-size: var(--ui-t-sm); color: var(--ui-text-2); }
 .ph-notes [data-note] { cursor: pointer; }

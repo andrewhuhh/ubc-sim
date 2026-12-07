@@ -4,7 +4,7 @@ import { joinWorld } from './tiledata.js';
 import { fetchRelease, setProgress } from '../core/loading.js';
 
 /** [campus, lots] for the district, from data/world/<district>/ (lots is null where the district has none). */
-export async function loadWorldData(district, from, to) {
+export async function loadWorldData(district) {
   const base = district.world;
   const res = await fetchRelease(base + 'index.json');
   if (!res.ok) throw new Error(base + 'index.json ' + res.status + ': bake the world tiles first (node tools/bake-world.mjs)');
@@ -15,7 +15,7 @@ export async function loadWorldData(district, from, to) {
     const r = await fetchRelease(base + f);
     if (!r.ok) throw new Error(base + f + ' ' + r.status);
     const t = await r.json();
-    setProgress(from + (to - from) * (++done / files.length));
+    setProgress(++done / files.length);
     return t;
   }));
   const out = joinWorld(index.rest, index.counts, tiles);
