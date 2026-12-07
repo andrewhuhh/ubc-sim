@@ -30,7 +30,9 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     paintFaces(who);
     view.querySelector('[data-act="report"]').textContent = safety.reported.has(code) ? 'Reported' : 'Report';
     log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me">' + esc(said(m.body)) : 'them">' + esc(safety.show(said(m.body)))) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
-    if (scroll) log.scrollTop = log.scrollHeight;
+    if (!scroll) return;
+    log.scrollTop = log.scrollHeight;
+    log.lastElementChild?.scrollIntoView({ block: 'nearest' });
   };
   const openThread = async (c) => {
     code = c;
