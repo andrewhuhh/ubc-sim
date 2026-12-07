@@ -79,11 +79,15 @@ function opening(room, r, k, u0, u1, h) {
   return { x, z, ex, ez, nx: ez, nz: -ex, y: room.y, level: null, w: u1 - u0, h, panels: false, frame: false, steps: false, edge: k, u, s: qs, t: qt, es, et };
 }
 
-override({ name: NAME }, (room) => {
+override({ name: NAME }, function* (room) {
   room.levels = LEVELS.slice();
   room.names = NAMES.slice();
   const r = room.rand, ly = (i) => room.ly(i);
-  const prints = LEVELS.map((y, i) => (i <= L.L5 ? room.printAt(y) : null));
+  const prints = [];
+  for (let i = 0; i < LEVELS.length; i++) {
+    prints.push(i <= L.L5 ? room.printAt(LEVELS[i]) : null);
+    yield;
+  }
   const deck = (i) => (i === L.L4 ? C.deck4 : C.deck);
   const ramps = RAMPS.map((q) => ({ ...q, rect: rampRect(q) }));
   const holes = (i) => ramps.filter((q) => q.from + 1 === i).map((q) => q.rect);
@@ -103,6 +107,7 @@ override({ name: NAME }, (room) => {
     }
   }
 
+  yield;
   // Floors: Levels 1 to 3 over the whole footprint, Level 4 over it too (the lid of the garden part, under the soil),
   // Level 5 and the roof under the plaza only.
   for (let i = L.L1; i <= L.L5; i++) room.slab(i, null, { color: deck(i), under: C.ceiling, poly: prints[i === L.L4 ? L.L3 : i] });
@@ -112,13 +117,14 @@ override({ name: NAME }, (room) => {
     room.hole(q.from + 1, q.rect);
   }
 
-  for (let i = L.L1; i <= L.L5; i++) level(i);
-  cores(room);
+  for (let i = L.L1; i <= L.L5; i++) yield* level(i);
+  yield* cores(room);
 
-  function level(i) {
+  function* level(i) {
     const y = ly(i), top = ceil(room, i), ring = prints[i], wall = inset(ring, 0.35), n = ring.length / 2;
     const ko = keep(i), up = ramps.filter((q) => q.from === i), down = holes(i), next = holes(i + 1);
     room.label(i, [-60, 60, -40, 40], NAMES[i]);
+    yield;
 
     // Perimeter walls (door gaps on their level; at Level 3 the west core's shaft stands in for the wall). On Level 4
     // the north-facing wall (the far plaza end, facing back toward Marine Drive) carries the "Movement" mural, circles on
@@ -133,6 +139,7 @@ override({ name: NAME }, (room) => {
       return 0.1 * Math.tan(turn / 2) + 0.005;
     };
     for (let k = 0; k < n; k++) {
+      yield;
       const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(ring[b] - ring[a], ring[b + 1] - ring[a + 1]);
       if (len < 0.3) continue;
       const gaps = room.doors.filter((d) => (d.level ?? L.L3) === i && d.edge === k).map((d) => [d.u, d.w + 0.1, d.h]);
@@ -153,6 +160,7 @@ override({ name: NAME }, (room) => {
         const t0 = Math.min(p[1], q[1]) + 1.4, t1 = Math.max(p[1], q[1]) - 1.4;
         let m = 0;
         for (let t = t0; t < t1; t += 2.3 + r() * 0.8, m++) {
+          if (m % 4 === 3) yield;
           const rad = 0.6 + r() * 0.4;
           const ls = p[0] + ((t - p[1]) * es) / et, d = 0.105;
           disc(room, ls - et * d, y + rad + 0.25 + r() * Math.max(0, top - y - 2 * rad - 0.5), t + es * d, rad, cols[m % 4], Math.atan2(-et, es));
@@ -169,6 +177,7 @@ override({ name: NAME }, (room) => {
     // Ramps up from here: side walls that follow the ramp; holes from the ramps up to here: guards along their sides
     // and across their low end.
     for (const q of up) {
+      yield;
       const [s0, s1, t0, t1] = q.rect, h0 = ly(i), h1 = ly(i + 1);
       for (const tw of [t0 - 0.12, t1 + 0.12]) sideWall(s0, s1, tw, h0, h1, ceil(room, i));
     }
@@ -186,6 +195,7 @@ override({ name: NAME }, (room) => {
     for (const row of ROWS) {
       const aisle = row.face > 0 ? [row.t[1], row.t[1] + 6.6] : [row.t[0] - 6.6, row.t[0]];
       for (let k = 0; k < BAYS; k++) {
+        if (k % 4 === 0) yield;
         const s = S0 + k * BAY, rect = [s, s + BAY, row.t[0], row.t[1]];
         if (![[s, row.t[0]], [s + BAY, row.t[0]], [s, row.t[1]], [s + BAY, row.t[1]]].every(([a, c]) => inRing(wallIn, a, c))) continue;
         if (ko.some((o) => overlaps(rect, o, 0.3)) || busy.some((o) => overlaps(rect, o)) || busy.some((o) => overlaps([s, s + BAY, ...aisle], o, -0.6))) continue;
@@ -233,6 +243,7 @@ override({ name: NAME }, (room) => {
     for (let j = 0; j * GRID <= BAYS; j++) {
       const s = S0 + j * GRID * BAY;
       for (const t of COL_T) {
+        yield;
         if (!free(s, t, 0.8)) continue;
         room.cyl(s, t, y, 0.3, 1.2, C.base, { solid: true, seg: 16 });
         room.cyl(s, t, y + 1.2, 0.3, 0.7, C.column, { solid: true, seg: 16 });
@@ -247,6 +258,7 @@ override({ name: NAME }, (room) => {
         run = null;
       };
       for (let t = -32; t <= 32; t += 0.25) {
+        if (t % 8 === 0) yield;
         if (free(s, t, 0.5)) run ??= t;
         else flush(t - 0.25);
       }
@@ -256,10 +268,12 @@ override({ name: NAME }, (room) => {
       const tm = (a0 + a1) / 2;
       let pipe = null;
       for (let j = 0; j * GRID < BAYS; j++) {
+        yield;
         const s = S0 + (j * GRID + 1.5) * BAY;
         if (free(s, tm, 0.6)) room.light(s, tm, i, { power: j % 2 ? 0 : 0.3, range: 11, w: 1.2, d: 0.16, drop: i === L.L5 ? 0.25 : 0 });
       }
       for (let s = -50; s <= 52; s += 0.5) {
+        if (s % 8 === 0) yield;
         const ok = free(s, tm + 1.2, 0.3);
         if (ok) pipe ??= s;
         if ((!ok || s >= 52) && pipe != null) {
@@ -268,6 +282,7 @@ override({ name: NAME }, (room) => {
         }
       }
     }
+    yield;
     for (const sx of i <= L.L3 ? [-48.1, 47.9] : [0.9, 47.9]) {
       for (let t = -24; t <= 25; t += 7) if (free(sx, t, 0.6)) room.light(sx, t, i, { power: 0.2, range: 10, w: 1.2, d: 0.16, drop: i === L.L5 ? 0.25 : 0 });
     }
@@ -275,6 +290,7 @@ override({ name: NAME }, (room) => {
     // Level signs where the ramps arrive, and on Level 3 the pay station by the east pedestrian door, its "PAY BY
     // PLATE" wrap on the nearest column, lane lines from the portal and an EXIT over each pedestrian door.
     for (const q of ramps.filter((q) => q.from + 1 === i)) sign(room, i, q.rect[1] + 1.2, (q.rect[2] + q.rect[3]) / 2, -1, 0, 'LEVEL ' + (i + 1));
+    yield;
     if (i === L.L3) {
       payStation(room, i, -50.9, -21.9, 1, 0);
       for (const t of [-11.5, -8.6, 1.45]) room.box(-50.5, t, y, 6, 0.01, 0.1, C.line);

@@ -60,7 +60,7 @@ function pickCar(r) {
   return CARS[0];
 }
 
-template('parkade', (room, entry) => {
+template('parkade', function* (room, entry) {
   const r = room.rand;
   const deck = isDeck(entry.b);
   if (deck) {
@@ -79,6 +79,7 @@ template('parkade', (room, entry) => {
     room.shell({ walls: false, floors: false });
     room.levels.forEach((_, i) => room.slab(i, null, { color: C.deck, under: C.ceiling }));
   } else room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
+  yield;
 
   // Stall rows across t: [stall, aisle, stall] modules, back to back, centred in the deck.
   const mods = Math.max(1, Math.floor((t1 - t0) / (2 * DEPTH + AISLE)));
@@ -115,6 +116,7 @@ template('parkade', (room, entry) => {
     for (const row of rows) {
       const near = row.aisle[0] === ra0;
       for (let k = 0; k <= bays; k++) {
+        if (k % 4 === 0) yield;
         const s = sm + k * BAY;
         room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.035, DEPTH - 1.2, C.line);
         if (k === bays) break;
@@ -137,6 +139,7 @@ template('parkade', (room, entry) => {
       const s = sm + k * BAY;
       for (const t of lines) {
         if (t < t0 + 0.4 || t > t1 - 0.4) continue;
+        yield;
         room.box(s, t, y, 0.5, top - y + (deck ? 0.1 : 0), 0.5, C.column, { solid: true });
         room.box(s, t, y, 0.54, 0.9, 0.54, C.hazard);
         room.box(s, t, y + 0.9, 0.54, 0.12, 0.54, C.black);
@@ -151,6 +154,7 @@ template('parkade', (room, entry) => {
         room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: 0.3, range: 10, w: BAY * GRID - 1.2, d: 0.16, color: '#f4f7ff', drop: deck ? 0.1 : 0 });
       }
     }
+    yield;
     // Level colour stripe along the parapet, and the stair/lift core in one corner.
     room.box(core.s - 0.2, core.t - 0.2, y, 4.4, top - y, 0.2, C.core, { solid: true });
     room.box(core.s - 2.3, core.t + 0.9, y, 0.2, top - y, 2.2, C.core, { solid: true });
