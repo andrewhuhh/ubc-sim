@@ -167,7 +167,13 @@ export class TouchControls {
     const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
-        b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
+        let wasOpen = false;
+        b.addEventListener('pointerdown', () => { wasOpen = !!this.ctx.chatOpen?.(); });
+        b.addEventListener('click', () => {
+          if (wasOpen) this.ctx.closeChat();
+          else if (this.playing()) this.key(K.code('chat'), 'keydown');
+          wasOpen = false;
+        });
         continue;
       }
       b.addEventListener('pointerdown', (e) => {
