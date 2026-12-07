@@ -7,7 +7,7 @@
 // floor. A box is [s, t, y, w, h, d, colour, solid] with its base at y; colour 'wall' takes the unit's paint and null
 // draws nothing (a collider only). units.js draws them in the unit's realm.
 // `door` is the entrance's centre s and width; `bed` where the player wakes; `locker` where they stand at the
-// wardrobe's face; `lamp` the bedside light; `hooks` the display plaques [s, t, y, facing], facing +1 for a plaque on a
+// wardrobe's face; `paint` and `decor` where the paint tin and the decor box stand (their boxes are added below); `lamp` the bedside light; `hooks` the display plaques [s, t, y, facing], facing +1 for a plaque on a
 // wall seen looking +s, -1 looking -s, 0 on a wall seen looking +t. tools/unitplan-check.mjs keeps every box inside the
 // unit and the door, bed and locker points reachable. A box may carry a ninth entry naming its part ('bed', 'mattress',
 // 'desk', 'drawers', 'doors', 'cabinets', ...), which roomlook.js gives detail; colliders and decor rules ignore it.
@@ -170,7 +170,7 @@ export const UNIT_PLANS = {
       ...deskLamp(2.6, 2.45), ...chair(2.3, 3.0, -1),
       [1.6, 2.6, 0, 1.0, 0.01, 1.5, '#b33f40', false],
     ],
-    bed: [0.55, 3.2], locker: [2.1, 0.8], lamp: [2.6, 2.45, 1.15],
+    bed: [0.55, 3.2], locker: [2.1, 0.8], paint: [2.9, 1.95], decor: [2.9, 3.8], lamp: [2.6, 2.45, 1.15],
     hooks: [[0.02, 1.1, 1.55, 1], [0.02, 1.8, 1.55, 1]],
   },
   hemlesem: {
@@ -186,7 +186,7 @@ export const UNIT_PLANS = {
       ...bikeHook(3.2, 1.3),
       [1.6, 3.9, 0, 0.8, 0.01, 1.3, '#b33f40', false],
     ],
-    bed: [0.52, 3.9], locker: [2.2, 2.5], lamp: [2.75, 4.15, 1.15],
+    bed: [0.52, 3.9], locker: [2.2, 2.5], paint: [3, 3.65], decor: [3, 5.55], lamp: [2.75, 4.15, 1.15],
     hooks: [[0.02, 3.6, 1.6, 1], [0.02, 4.5, 1.6, 1]],
   },
   vanier: {
@@ -199,7 +199,7 @@ export const UNIT_PLANS = {
       [2.98, 3.1, 1.45, 0.02, 0.6, 0.9, '#b98a55', false],
       [1.5, 2.3, 0, 0.9, 0.01, 1.2, '#4f6b52', false],
     ],
-    bed: [0.52, 3.0], locker: [1.0, 0.9], lamp: [2.6, 2.7, 1.15],
+    bed: [0.52, 3.0], locker: [1.0, 0.9], paint: [2.8, 1.7], decor: [2.55, 4], lamp: [2.6, 2.7, 1.15],
     hooks: [[0.02, 1.85, 1.6, 1], [2.98, 1.6, 1.6, -1]],
   },
   vaniershared: {
@@ -212,7 +212,7 @@ export const UNIT_PLANS = {
       ...glazing(2.1, 4.98, 2.2, 0.95, 1.2), ...heater(2.1, 5.0, 1.8),
       [2.1, 2.6, 0, 1.4, 0.01, 1.6, '#6b5b4b', false],
     ],
-    bed: [3.68, 2.6], locker: [3.7, 1.05], lamp: [3.05, 4.75, 1.15],
+    bed: [3.68, 2.6], locker: [3.7, 1.05], paint: [0.2, 0.85], decor: [0.2, 4.2], lamp: [3.05, 4.75, 1.15],
     hooks: [[4.18, 1.4, 1.6, -1]],
   },
   orchard: {
@@ -227,7 +227,7 @@ export const UNIT_PLANS = {
       ...glazing(1.6, 6.38, 2.5, 0.45, 1.95), ...heater(1.6, 6.4, 1.2),
       ...bikeHook(3.2, 1.4),
     ],
-    bed: [0.52, 4.1], locker: [2.2, 2.55], lamp: [2.7, 4.35, 1.15],
+    bed: [0.52, 4.1], locker: [2.2, 2.55], paint: [0.75, 2.3], decor: [3, 3.75], lamp: [2.7, 4.35, 1.15],
     hooks: [[0.02, 3.1, 1.6, 1], [0.02, 3.9, 1.6, 1], [0.02, 4.7, 1.6, 1]],
   },
   orchardshared: {
@@ -242,7 +242,7 @@ export const UNIT_PLANS = {
       ...glazing(2.1, 6.58, 3.0, 0.45, 1.95), ...heater(2.1, 6.6, 1.0),
       ...bikeHook(4.2, 5.2),
     ],
-    bed: [3.68, 2.85], locker: [3.68, 1.05], lamp: [3.05, 6.35, 1.15],
+    bed: [3.68, 2.85], locker: [3.68, 1.05], paint: [2.05, 1.7], decor: [0.2, 4.7], lamp: [3.05, 6.35, 1.15],
     hooks: [[4.18, 4.5, 1.6, -1], [0.02, 4.9, 1.6, 1]],
   },
   gage: {
@@ -262,7 +262,7 @@ export const UNIT_PLANS = {
       ...deskFar(1.9, 6.78, 1.1), ...chairFar(1.9, 6.2), ...deskLamp(2.2, 6.85),
       ...glazingSide(0.02, 5.85, 1.2, 0.9, 1.2),
     ],
-    bed: [0.52, 5.8], locker: [2.1, 5.65], lamp: [2.2, 6.85, 1.15],
+    bed: [0.52, 5.8], locker: [2.1, 5.65], paint: [3.25, 4.85], decor: [3.35, 6.52], lamp: [2.2, 6.85, 1.15],
     hooks: [[0.02, 6.85, 1.6, 1], [0.8, 7.03, 1.6, 0], [3.1, 7.03, 1.6, 0]],
   },
   fairview: {
@@ -277,7 +277,7 @@ export const UNIT_PLANS = {
       ...desk(3.04, 8.45, 0.9), ...chair(2.55, 8.5, -1), ...deskLamp(2.95, 8.15),
       ...glazing(1.7, 8.98, 1.4, 0.85, 1.3),
     ],
-    bed: [0.52, 7.9], locker: [2.7, 7.64], lamp: [2.95, 8.15, 1.15],
+    bed: [0.52, 7.9], locker: [2.7, 7.64], paint: [0.2, 6.15], decor: [2.17, 6.35], lamp: [2.95, 8.15, 1.15],
     hooks: [[0.02, 7.3, 1.6, 1], [0.02, 8.2, 1.6, 1], [2.9, 8.98, 1.6, 0]],
   },
   ponderosa: {
@@ -293,7 +293,7 @@ export const UNIT_PLANS = {
       ...glazing(2.6, 7.78, 2.6, 0.5, 1.9), ...heater(2.6, 7.8, 1.4),
       [2.0, 5.6, 0, 1.4, 0.01, 1.8, '#c9bfae', false],
     ],
-    bed: [0.75, 6.6], locker: [0.9, 3.42], lamp: [4.15, 5.1, 1.15],
+    bed: [0.75, 6.6], locker: [0.9, 3.42], paint: [2.05, 0.9], decor: [2.05, 2.3], lamp: [4.15, 5.1, 1.15],
     hooks: [[0.02, 4.0, 1.6, 1], [0.02, 4.8, 1.6, 1], [4.58, 4.6, 1.6, -1], [4.58, 6.7, 1.6, -1]],
   },
   saltwater: {
@@ -308,7 +308,7 @@ export const UNIT_PLANS = {
       ...glazing(2.4, 7.98, 2.8, 0.35, 2.1),
       [2.6, 5.0, 0, 1.6, 0.01, 1.4, '#7d8c84', false],
     ],
-    bed: [3.8, 7.0], locker: [0.95, 3.52], lamp: [0.3, 4.8, 1.15],
+    bed: [3.8, 7.0], locker: [0.95, 3.52], paint: [2.15, 0.4], decor: [2.15, 1.9], lamp: [0.3, 4.8, 1.15],
     hooks: [[4.78, 4.6, 1.6, -1], [4.78, 5.4, 1.6, -1], [0.02, 6.6, 1.6, 1], [0.02, 7.4, 1.6, 1]],
   },
   brock: {
@@ -324,7 +324,7 @@ export const UNIT_PLANS = {
       ...desk(0.31, 5.6, 1.6), ...chair(0.85, 5.7, 1), ...deskLamp(0.3, 5.0),
       ...glazing(2.3, 7.58, 2.4, 0.35, 2.05),
     ],
-    bed: [3.6, 6.5], locker: [3.75, 3.42], lamp: [4.35, 5.5, 1.0],
+    bed: [3.6, 6.5], locker: [3.75, 3.42], paint: [2.55, 0.7], decor: [2.55, 2.1], lamp: [4.35, 5.5, 1.0],
     hooks: [[4.58, 4.1, 1.55, -1], [4.58, 4.9, 1.55, -1], [0.02, 4.1, 1.55, 1], [0.02, 6.9, 1.55, 1]],
   },
   wesbrook: {
@@ -343,7 +343,12 @@ export const UNIT_PLANS = {
       ...bedFrame(4.95, 7.3, 1.6, 2.05, C.throw), [6.25, 6.6, 0, 0.45, 0.55, 0.42, C.oak, false],
       ...glazing(5.2, 8.38, 2.0, 0.6, 1.8),
     ],
-    bed: [4.95, 7.2], locker: [1.1, 3.52], lamp: [0.4, 7.9, 1.9],
+    bed: [4.95, 7.2], locker: [1.1, 3.52], paint: [3.8, 0.2], decor: [2.45, 0.6], lamp: [0.4, 7.9, 1.9],
     hooks: [[0.02, 3.8, 1.6, 1], [0.02, 4.6, 1.6, 1], [0.02, 5.4, 1.6, 1], [0.02, 6.2, 1.6, 1], [0.02, 7.0, 1.6, 1], [3.73, 6.0, 1.6, -1], [3.73, 6.8, 1.6, -1], [3.73, 7.6, 1.6, -1]],
   },
 };
+
+/** The paint tin (its lid in the wall's paint) and the decor box the plans' `paint` and `decor` points stand for. */
+const paintTin = ([s, t]) => [[s, t, 0, 0.3, 0.32, 0.3, '#8d949b', true, 'tin'], [s, t, 0.32, 0.31, 0.03, 0.31, 'wall', false, 'lid']];
+const decorBox = ([s, t]) => [[s, t, 0, 0.4, 0.38, 0.4, '#b58a5a', true, 'carton'], [s, t, 0.38, 0.4, 0.006, 0.07, '#d9cfb4', false, 'carton']];
+for (const P of Object.values(UNIT_PLANS)) P.boxes.push(...paintTin(P.paint), ...decorBox(P.decor));
