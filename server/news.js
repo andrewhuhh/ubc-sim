@@ -4,7 +4,8 @@
 // reaches it. Events name the player by account (or by name), and the Region announces them only while that player is
 // connected there: { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
 // (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss),
-// { kind: 'race', account | name, route, ms, n }, and { kind: 'derby', account, id, kg } (a derby lead taken, server/derby.js). Frenzy starts ({ kind: 'frenzy', id, start })
+// { kind: 'race', account | name, route, ms, n }, { kind: 'derby', account, id, kg } (a derby lead taken, server/derby.js) and
+// { kind: 'forage', account, id, kg } (a mushroom picked, server/econ.js). Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
 // ({ kind: 'fabled', account, id, zone, st }: 'on' when one takes a player's Legendary, 'won' or 'lost' when that fight ends).
 // The newsletter (server/tops.js) adds two: { kind: 'issue', n, tally? } when an issue or the midweek tally publishes,
@@ -13,9 +14,13 @@
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { presence } from './social.js';
 import { BY_ID as FISH, namedLoss } from '../src/activities/fishing/fishloot.js';
+import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
 
 /** A landed catch worth announcing (NEWS.minTier, Rare, to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
 export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= NEWS.minTier && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
+
+/** A picked mushroom worth announcing (Rare and up on the fish scale, fungiloot.js RARITY: tier 2, and tier 3's discovery), or null. */
+export const forageEvent = (account, id, kg) => (RARITY[FUNGI[id]?.tier] >= NEWS.minTier ? { kind: 'forage', account, id, ...(kg > 0 ? { kg: Math.round(kg * 1000) / 1000 } : {}) } : null);
 
 /**
  * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act

@@ -1051,6 +1051,27 @@ const UI = {
     map.draw();
     await frames(2);
   },
+  /**
+   * The found nudge (ui/kit/findcard.js) as fishing's catch card and foraging's find card show it, one above the other on a
+   * sky backdrop: arg 'common' (a coho beside an oyster mushroom), 'rare' (default: a chinook beside a first-find
+   * chanterelle), 'top' (a shiny sturgeon beside the Thunderbird's Nest) or 'toxic' (a lost line beside a fly agaric).
+   */
+  async findcard(arg = 'rare') {
+    localStorage.clear();
+    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    const hud = () => {
+      const h = Object.assign(document.createElement('div'), { id: 'hud' });
+      h.style.cssText = 'position:relative;width:100vw;height:50vh';
+      stage.append(h);
+      return h;
+    };
+    const [[fid, kg, shiny, lost], [mid, mkg, best]] = { common: [['coho', 3.4], ['oyster', 0.8, '']], rare: [['chinook', 11.2], ['chanterelle', 1.4, 'First find']], top: [['sturgeon', 182, 1], ['thunderbird', 5.2, 'First find']], toxic: [['coho', 0, 0, 1], ['amanita', 0.9, 'Heaviest yet']] }[arg];
+    new FindCard(hud(), 'fish-card').show(catchFind({ item: FISH[fid], kg, cm: kg ? Math.round(40 + kg * 6) : 0, shiny: !!shiny }, !lost, false, true));
+    new FindCard(hud(), 'fungi-card').show(fungiFind(FUNGI[mid], mkg, best));
+    await new Promise((done) => setTimeout(done, 500));
+    await frames(4);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -1072,6 +1093,8 @@ const UI = {
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },
+      { k: 'forage', id: 'chanterelle', kg: 1.4, ...mina },
+      { k: 'forage', id: 'thunderbird', kg: 5.2, ...me },
     ]) Multiplayer.prototype.feedLine.call(mp, it);
     await frames(4);
   },
