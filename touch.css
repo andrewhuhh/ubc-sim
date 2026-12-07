@@ -76,8 +76,12 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-top .t-btn svg { width: 21px; height: 21px; }
 
 .t-top, .t-pad, .t-ctx { z-index: var(--ui-z-hud-over); }
-.t-ctx { position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: 46vw; }
-.t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
+.t-ctx { --t-ctx-w: calc(100vw - var(--sl) - var(--sr) - var(--ui-s4) * 2); position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: var(--t-ctx-w); }
+.t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
+.t-pill, .t-pill .tap { display: flex; gap: 0; min-width: 0; }
+.t-pill .t-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.t-pill .t-tail { flex: none; white-space: pre; }
+.t-pill .ui-prompt-stack { min-width: 0; max-width: 100%; }
 .t-pill:active { background: var(--ui-gold); color: var(--ui-on-gold); }
 .t-pill[data-hold] { background-image: linear-gradient(90deg, var(--ui-gold) calc(var(--hold, 0) * 100%), transparent 0); background-position: left bottom; background-size: 100% var(--ui-s1); background-repeat: no-repeat; }
 
@@ -130,9 +134,12 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 
 @media (orientation: portrait) {
-  .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 3); }
-  body.touch :is(#fish-card, #fungi-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--t-ctx-h, 0px)); }
+  .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
+  body.touch :is(#fish-card, #fungi-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
   #touch.pb .t-ctx { bottom: calc(var(--sb) + 184px); }
+}
+@media (orientation: landscape) {
+  .t-ctx { --t-ctx-w: calc(100vw - 2 * (max(var(--sl), var(--sr)) + var(--ui-s7) * 5)); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch {
