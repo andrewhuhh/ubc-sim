@@ -310,7 +310,7 @@ export class Units {
     if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
     if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
     if (k === 'paint') return { prompt: hint + ' Repaint', act: () => this.ctx.paint?.() };
-    if (k === 'decor') return this.home?.decor?.length ? { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() } : null;
+    if (k === 'decor') return { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() };
     if (k !== 'bed') return null;
     const here = this.wake === b.unit.id;
     return { prompt: hint + (here ? ' Stop waking here' : ' Wake up here'), act: () => this.setWake(here ? null : b.unit.id) };

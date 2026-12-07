@@ -34,7 +34,7 @@ export const PASSIVE = [
   { id: 'farm', when: { paced: true }, skip: { stat: 'farm.picked' }, text: () => 'Head to UBC Farm to harvest some crops' },
   { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Take a seed packet from a seed cabinet' },
   { id: 'residence', when: { paced: true }, skip: { stat: 'home.board' }, text: () => 'Rent a room at a residence noticeboard' },
-  { id: 'decorate', when: { now: 'home' }, skip: { stat: 'home.decor' }, text: () => 'Buy furniture in the phone\'s Decor app to decorate your room' },
+  { id: 'decorate', when: { now: 'home' }, skip: { stat: 'home.decor' }, text: () => 'Open the decor box in your room to decorate' },
   { id: 'blackjack', when: { paced: true }, skip: { stat: 'blackjack.hand' }, text: () => 'Head to Wreck Beach and try your hand at blackjack' },
 ];
 

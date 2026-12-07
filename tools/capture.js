@@ -195,12 +195,17 @@ const UI = {
   /** The charge ring around the crosshair at a few fills (a shot with its mark, on the mark, a full windup, the gold flash) over a sky, and the ball fight's out-of-zone countdown. */
   /** The bus route board at UBC Exchange with the 99 at the stand and three found stops; arg 'veil' shows the ride veil to one of them instead. */
   /** The paint tin's swatch strip (ui/paintbar.js) on the third colour, the walls on the first. */
-  /** The decorating bar (ui/decorbar.js): arg buy is a piece you don't own in hand (Buy and its price), else one of yours. */
+  /**
+   * The decorating dock (ui/decorbar.js): the decor box's tray (a bookshelf packed away, then the shop) over the bar. arg buy
+   * has the beanbag, which you don't own, in hand (Buy and its price); else your bookshelf.
+   */
   async decorbar(arg) {
-    const [{ DecorBar }, { decorPrice }, { money }] = await Promise.all([import('../src/ui/decorbar.js'), import('../src/economy/prices.js'), import('../src/economy/format.js')]);
-    const bar = new DecorBar();
+    const [{ DecorBar }, { decorPrice }, { money }, { DECOR_PIECES }] = await Promise.all([import('../src/ui/decorbar.js'), import('../src/economy/prices.js'), import('../src/economy/format.js'), import('../src/activities/residences/decordata.js')]);
+    const bar = new DecorBar(), buy = arg === 'buy';
     bar.show({});
-    bar.set({ turn: true, store: true, next: true, place: true, buy: arg === 'buy' ? 'Buy · ' + money(decorPrice('beanbag')) : null });
+    bar.set({ turn: true, store: true, next: false, place: true, buy: buy ? 'Buy · ' + money(decorPrice('beanbag')) : null });
+    bar.fill(buy ? [['bookshelf', '1']] : [], DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), buy ? 'beanbag' : 'bookshelf');
+    await bar.thumbs.load('all');
     await new Promise((r) => setTimeout(r, 400));
   },
   async paintbar() {

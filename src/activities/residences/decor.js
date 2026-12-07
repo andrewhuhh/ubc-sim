@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DECOR_PIECE } from './decordata.js';
+import { DECOR_PIECE, DECOR_PIECES } from './decordata.js';
 import { seat, fits, extent, pieceBoxes, wallAt, bedOf, decorCap, WALK } from './decorfit.js';
 import { merge } from '../kit/clubkit.js';
 import { placeDecor, clearDecor, buyPlaceDecor } from '../../economy/home.js';
@@ -12,7 +12,8 @@ import { stat } from '../../core/stats.js';
 import { DecorBar } from '../../ui/decorbar.js';
 import { TOUCH } from '../../core/quality.js';
 
-// Decorating your own room (units.js) with the pieces bought in the phone's Decor app (decordata.js): an edit mode, only
+// Decorating your own room (units.js) from the decor box or the phone's Decor app, with your pieces or the shop's (decordata.js,
+// both in the box's tray, ui/decorbar.js): an edit mode, only
 // inside your own unit's realm, where a ghost of the piece in hand follows the view on the 0.25 m grid, turns in quarter
 // turns and goes down where decorfit.js says it fits (the economy rules check the same, economy/actions.js decorplace).
 // With nothing in hand, the view picks a piece that is out to pick up or pack away. A piece you don't own yet can be
@@ -25,7 +26,7 @@ const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your m
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Vector3();
 
 export class Decor {
-  /** ctx: { units, camera, player, toast, sound } */
+  /** ctx: { units, camera, player, toast, sound, tips } */
   constructor(ctx) {
     this.ctx = ctx;
     this.editing = false;
@@ -74,7 +75,9 @@ export class Decor {
     if (!this.editing) {
       this.editing = true;
       pushEsc(this.esc);
-      this.bar.show({ done: () => this.stop(), turn: () => this.turn(), store: () => this.store(), next: () => this.next(), place: () => this.use() });
+      this.bar.show({ done: () => this.stop(), turn: () => this.turn(), store: () => this.store(), next: () => this.next(), place: () => this.use(), pick: (id) => this.choose(id) });
+      this.fill();
+      this.ctx.tips?.show('decorbox', this.bar.dock);
     }
     b.group.add(this.ghost);
     if (i >= 0) this.take(i);
@@ -88,6 +91,20 @@ export class Decor {
     this.take(-1);
     this.trial = id;
     return true;
+  }
+
+  /** A tray piece: your first one of it packed away, else a trial of it from the shop. */
+  choose(id) {
+    const i = this.list.findIndex((e) => e.id === id && e.s == null);
+    if (i >= 0) this.take(i);
+    else this.tryOn(id);
+  }
+
+  /** The tray: your pieces packed away by kind with how many, then the whole shop with prices, the one in hand marked. */
+  fill() {
+    const packed = new Map();
+    this.list.forEach((e, j) => { if (e.s == null && j !== this.i && DECOR_PIECE[e.id]) packed.set(e.id, (packed.get(e.id) || 0) + 1); });
+    this.bar.fill([...packed].map(([id, n]) => [id, String(n)]), DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), this.hand()?.id || null);
   }
 
   /** The piece in hand, { id, r }, or null: a trial piece or one of yours. */
@@ -123,7 +140,7 @@ export class Decor {
       const j = (((from < 0 ? -1 : from) + k) % n + n) % n;
       if (this.list[j].s == null && j !== from) return this.take(j);
     }
-    if (from < 0) this.ctx.toast?.(n ? 'Everything is out' : 'Buy decor in the phone\'s Decor app', 2000);
+    if (from < 0 && n) this.ctx.toast?.('Everything is out', 2000);
   }
 
   turn() {
@@ -210,6 +227,7 @@ export class Decor {
     const units = this.ctx.units, b = units.room;
     if (!units.inside || !b) return this.stop();
     if (this.i >= 0 && !this.list[this.i]) this.take(-1);
+    this.fill();
     const e = this.hand();
     const P = b.pl.P, [W, D] = P.size, hit = this.aim(b), packed = this.list.some((e, j) => e.s == null && j !== this.i);
     if (!e) {
@@ -265,7 +283,7 @@ export class Decor {
     const k = (id) => K.hint(id), e = this.hand(), name = (i) => DECOR_PIECE[this.list[i]?.id]?.name || '', held = DECOR_PIECE[e?.id]?.name || '';
     if (!e) {
       if (this.hover >= 0) return { prompt: k('decorPlace') + ' Pick up ' + name(this.hover) + ' · ' + k('decorStore') + ' Pack away' };
-      return { prompt: this.list.some((x) => x.s == null) ? k('decorNext') + ' Take out a piece' : 'Buy decor in the phone\'s Decor app' };
+      return { prompt: this.list.some((x) => x.s == null) ? k('decorNext') + ' Take out a piece' : 'Pick a piece' };
     }
     if (TOUCH) return { prompt: this.why ? WHY[this.why] : held };
     if (this.why) return { prompt: WHY[this.why] + (DECOR_PIECE[e.id].kind === 'floor' ? ' · ' + k('decorTurn') + ' Turn' : '') };
