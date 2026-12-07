@@ -1019,7 +1019,7 @@ async function fpRun(shot, avatar, scene) {
   const none = () => null;
   const rig = new CameraRig({
     camera, cam, player: P, avatar, baseFov: BASE_FOV, views: [{ fp: true }], bike: { speed: 0 },
-    settings: { shake: true, shakeAmt: 50, fov: BASE_FOV, speedFx: 'full' }, killcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    settings: { shake: true, shakeAmt: 50, fov: BASE_FOV, speedFx: 'full' }, knockcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
     vehicles: { cockpit() {}, view() {} }, interiors: { inside: false, open: new Map() },
     physics: { solidAt: () => false, terrainAt: () => 0, groundAt: (x, z) => (ledge && Math.abs(x) < 3 && z > -5 && z < 1 ? ledge : 0), contains: () => false },
     state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,
