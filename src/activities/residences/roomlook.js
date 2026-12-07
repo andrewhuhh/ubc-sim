@@ -29,6 +29,8 @@ const DAYLIGHT = { power: 5, color: '#e6eeff', sun: 2.4 };
 const BAKE = { cell: 0.2, disc: 0.3, soft: 0.6 };
 /** What the room gives off on its own, so corners the lights miss aren't black (units.js's flat look used #3a3832). */
 const GLOW = '#24221e';
+/** The storage doors: how far they swing open (rad) over `time` s, the dark inside's colour and depth (m) behind them. */
+const CLOSET = { open: Math.PI * 0.5, time: 0.25, dark: '#2a241d', inside: 0.004 };
 
 /** A plan box with the unit's paint, [s, t, y, w, h, d, colour, solid, part]; part names what it is (unitplan.js). */
 export function roomBoxes(P, wall = P.wall) {
@@ -106,15 +108,15 @@ function detail(P, b) {
     const pulls = [0, 1, 2].map((i) => [0, 0.14, y + ((i + 0.62) * h) / 3, 0.018, 0.022, STEEL, 'handle']);
     return { add: onFront(b, f, [...fronts, ...pulls]) };
   }
-  if (part === 'doors' || part === 'cabinets' || part === 'uppers' || part === 'fridge') {
-    const leaves = part === 'fridge' ? 1 : Math.max(1, Math.round(long / (part === 'doors' ? 0.5 : 0.55))), lw = long / leaves, items = [];
+  if (part === 'doors') return doorLeaves(P, b, f, long);
+  if (part === 'cabinets' || part === 'uppers' || part === 'fridge') {
+    const leaves = part === 'fridge' ? 1 : Math.max(1, Math.round(long / 0.55)), lw = long / leaves, items = [];
     const y0 = part === 'cabinets' ? y + 0.1 : y + 0.02, y1 = y + h - 0.02;
     for (let i = 0; i < leaves; i++) {
       const u = -long / 2 + lw * (i + 0.5), edge = i % 2 ? -lw / 2 + 0.06 : lw / 2 - 0.06;
-      if (part !== 'doors' && part !== 'fridge') items.push([u, lw - 0.008, y0, y1 - y0, 0.018, col, 'plain']);
+      if (part !== 'fridge') items.push([u, lw - 0.008, y0, y1 - y0, 0.018, col, 'plain']);
       const hy = part === 'uppers' ? y + 0.06 : part === 'cabinets' ? y1 - 0.12 : y + Math.min(1.05, h * 0.5);
-      items.push([u + (leaves > 1 || part === 'fridge' ? edge : 0), 0.016, hy, part === 'doors' || part === 'fridge' ? 0.32 : 0.1, 0.03, STEEL, 'handle']);
-      if (part === 'doors' && i) items.push([-long / 2 + lw * i, 0.006, y + 0.01, h - 0.02, 0.004, '#3a3128', 'plain']);
+      items.push([u + (leaves > 1 || part === 'fridge' ? edge : 0), 0.016, hy, part === 'fridge' ? 0.32 : 0.1, 0.03, STEEL, 'handle']);
     }
     return { add: onFront(b, f, items) };
   }
@@ -124,6 +126,25 @@ function detail(P, b) {
     return { add: onFront(b, f, items) };
   }
   return null;
+}
+
+/**
+ * A wardrobe's or closet's doors (plan box b, its face): hinged leaves in pairs, each { boxes, hinge: [s, t], swing },
+ * front the room-local way out of the face, swing the sign of the turn about y that takes its free edge into the room,
+ * and the dark inside they shut over.
+ */
+function doorLeaves(P, b, f, long) {
+  const [s, t, y, w, h, d, col] = b, depth = f.axis === 's' ? w : d, n = Math.max(1, Math.round(long / 1.0)) * 2, lw = long / n;
+  const at = (u, o, uw, yy, yh, od) => (f.axis === 's' ? [s + o * f.sign, t + u, yy, od, yh, uw] : [s + u, t + o * f.sign, yy, uw, yh, od]);
+  const leaves = [];
+  for (let i = 0; i < n; i++) {
+    const u = -long / 2 + lw * (i + 0.5), side = i % 2 ? 1 : -1, hu = u + (side * lw) / 2;
+    const boxes = [[...at(u, CLOSET.inside / 2, lw - 0.006, y, h, depth - CLOSET.inside), col, false, 'doors'], ...onFront(b, f, [[u - side * (lw / 2 - 0.06), 0.016, y + Math.min(1.05, h * 0.5), 0.32, 0.03, STEEL, 'handle']])];
+    const hinge = f.axis === 's' ? [s + (depth / 2) * f.sign, t + hu] : [s + hu, t + (depth / 2) * f.sign];
+    const [ex, ez] = f.axis === 's' ? [0, side] : [-side, 0], [fx, fz] = f.axis === 's' ? [f.sign, 0] : [0, -f.sign];
+    leaves.push({ boxes, hinge, front: [fx, fz], swing: Math.sign(ez * fx - ex * fz) });
+  }
+  return { replace: true, add: [[...at(0, (CLOSET.inside - depth) / 2, long, y, h, CLOSET.inside), CLOSET.dark, false]], leaves };
 }
 
 /** Skirting along the outer walls, broken at the entrance. */
@@ -351,15 +372,16 @@ export function roomMaterials() {
 
 /**
  * The fine room for plan P in wall colour `paint`: { group (room-local, under the realm's scaled group), update(sun)
- * (the sky's sun intensity: the window's daylight follows it), dispose() }. Only geometry is made here: the materials
+ * (the sky's sun intensity: the window's daylight follows it; the closet doors swing), doors(open), dispose() }. Only geometry is made here: the materials
  * are roomMaterials()'s and the light is baked, so entering compiles nothing.
  */
 export function fineRoom(P, paint) {
   const [W, D, H] = P.size, group = new THREE.Group(), all = [...roomBoxes(P, paint), ...skirting(P)], buckets = {}, glass = [], mats = roomMaterials();
   group.name = 'room-fine';
   const floorKind = boards(P.floor) ? 'planks' : 'carpet', bake = baker(P, all, W, H, D);
-  const bucketOf = (kind) => (buckets[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });
-  const draw = (b) => {
+  const bucketOf = (kind, into = buckets) => (into[kind] ??= { kind, pos: [], nor: [], uv: [], col: [], bake: [], idx: [] });
+  const [ls, lt] = P.locker, closet = all.filter((b) => b[8] === 'doors').reduce((a, b) => (!a || Math.hypot(b[0] - ls, b[1] - lt) < Math.hypot(a[0] - ls, a[1] - lt) ? b : a), null);
+  const draw = (b, into, front) => {
     const [s, t, y, w, h, d, col, , part] = b;
     if (!col) return;
     let kind = finishOf(b);
@@ -369,20 +391,38 @@ export function fineRoom(P, paint) {
     if (part === 'ceiling') kind = 'ceiling';
     const g = shell ? new THREE.BoxGeometry(w, h, d, cells(w), cells(h), cells(d)) : rounded(w, h, d, part === 'pillow' || part === 'mattress' || part === 'duvet' ? Math.min(0.08, h / 2) : BEVEL[kind] ?? 0.01);
     g.translate(s - W / 2, y + h / 2, -t);
-    add(bucketOf(kind), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => bake.at(x, yy, z, nx, ny, nz, shell));
+    add(bucketOf(kind, into), g, col, TILE[kind] ?? 1, kind === 'wood', (x, yy, z, nx, ny, nz) => (front && nx * front[0] + nz * front[1] < 0 ? bake.at(x, yy, z, -nx, ny, -nz, shell) : bake.at(x, yy, z, nx, ny, nz, shell)));
   };
+  const hinged = [];
   for (const b of all) {
     const more = b[8] && detail(P, b);
     if (!more?.replace) draw(b);
     for (const x of more?.add ?? []) draw(x);
+    for (const leaf of more?.leaves ?? []) {
+      const into = b === closet ? {} : buckets;
+      for (const x of leaf.boxes) draw(x, into, into === buckets ? null : leaf.front);
+      if (into !== buckets) hinged.push({ ...leaf, buckets: into });
+    }
   }
-  const meshes = [];
-  for (const bucket of Object.values(buckets)) {
-    const mesh = new THREE.Mesh(geometryOf(bucket), mats.kinds[bucket.kind]);
-    mesh.castShadow = mesh.receiveShadow = true;
-    meshes.push(mesh);
-    group.add(mesh);
-  }
+  const meshes = [], put = (into, parent) => {
+    for (const bucket of Object.values(into)) {
+      const mesh = new THREE.Mesh(geometryOf(bucket), mats.kinds[bucket.kind]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      meshes.push(mesh);
+      parent.add(mesh);
+    }
+  };
+  put(buckets, group);
+  const doors = hinged.map(({ hinge: [hs, ht], swing, buckets: into }) => {
+    const pivot = new THREE.Group(), inner = new THREE.Group();
+    pivot.position.set(hs - W / 2, 0, -ht);
+    inner.position.set(W / 2 - hs, 0, ht);
+    pivot.add(inner);
+    put(into, inner);
+    group.add(pivot);
+    return { pivot, swing };
+  });
+  let open = false, k = 0, last = 0;
   if (glass.length) {
     const bucket = { pos: [], nor: [], uv: [], col: [], bake: [], idx: [] };
     for (const [s, t, y, w, h, d] of glass) add(bucket, new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), '#ffffff', 1);
@@ -398,11 +438,20 @@ export function fineRoom(P, paint) {
     group,
     /** Points the shared uniforms at this room (one room is drawn at a time) and lets the window follow the sun. */
     update(sun) {
-      const k = Math.max(0, Math.min(1, sun / DAYLIGHT.sun));
+      const t = performance.now() / 1000, dt = last ? Math.min(0.1, t - last) : 0;
+      last = t;
+      const was = k;
+      k = Math.max(0, Math.min(1, k + ((open ? 1 : -1) * dt) / CLOSET.time));
+      if (k !== was) for (const d of doors) d.pivot.rotation.y = d.swing * CLOSET.open * (k * k * (3 - 2 * k));
+      const day = Math.max(0, Math.min(1, sun / DAYLIGHT.sun));
       ROOM.uRoom.value.set(W, H, D, SHADE.span);
       ROOM.uWarm.value.set(CEILING_LIGHT.color).multiplyScalar(CEILING_LIGHT.power);
-      ROOM.uDay.value.set(DAYLIGHT.color).multiplyScalar(DAYLIGHT.power * k);
-      mats.pane.emissiveIntensity = 0.25 * k;
+      ROOM.uDay.value.set(DAYLIGHT.color).multiplyScalar(DAYLIGHT.power * day);
+      mats.pane.emissiveIntensity = 0.25 * day;
+    },
+    /** Swings the closet's doors open (true) or shut over CLOSET.time; update() moves them. */
+    doors(on) {
+      open = !!on;
     },
     dispose() {
       group.removeFromParent();

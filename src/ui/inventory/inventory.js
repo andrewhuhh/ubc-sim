@@ -35,7 +35,7 @@ const TABS = [
   ['boxes', 'Boxes', ['boxes']],
   ['clothing', 'Clothing', ['clothing']],
   ['tools', 'Tools', ['tools', 'keys']],
-  ['locker', 'Locker', ['locker']],
+  ['locker', 'Closet', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
 const SORTS = [['value', 'Value'], ['rarity', 'Rarity'], ['new', 'Newest'], ['name', 'Name'], ['count', 'Count']];
@@ -363,7 +363,7 @@ export class Inventory {
     const things = this.groups.filter((g) => g.kind !== 'tool' && g.kind !== 'locker');
     const worth = things.reduce((s, g) => s + g.total, 0);
     const locker = this.ctx.locker?.();
-    this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '') + (locker ? ' · Locker ' + locker.items.length + '/' + locker.cap : '');
+    this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '') + (locker ? ' · Closet ' + locker.items.length + '/' + locker.cap : '');
     for (const b of this.tabs.children) {
       const id = b.dataset.tab, c = id === 'all' ? things.length : this.groups.filter((g) => g.tab === id).length;
       b.querySelector('i').textContent = c && id !== 'tools' ? c : '';
@@ -715,7 +715,7 @@ export class Inventory {
     if (what === 'use') return g.tool.use();
     if (what === 'stow' || what === 'stowall' || what === 'unstow' || what === 'unstowall') {
       const us = (what.endsWith('all') ? g.list : g.list.slice(-1)).map((x) => x.u), r = what.startsWith('un') ? unstow(us) : stow(us);
-      if (!r.ok) ctx.toast?.(r.err === 'room' ? 'Locker full' : r.err === 'full' ? 'Backpack full' : 'Locker locked', 1800);
+      if (!r.ok) ctx.toast?.(r.err === 'room' ? 'Closet full' : r.err === 'full' ? 'Backpack full' : 'Closet locked', 1800);
       else ctx.sound?.tick?.();
       return this.fill();
     }
