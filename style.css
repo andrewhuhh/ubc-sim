@@ -212,6 +212,10 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat-log li b.friend { color: var(--ui-friend); font-weight: 700; }
 #chat-log li b.you { color: var(--ui-you); font-weight: 700; }
 #chat-log li.old { opacity: 0; }
+#chat.open #chat-log li b.go, body.touch #chat-log li:not(.old) b.go { cursor: pointer; pointer-events: auto; }
+#chat-log li b.go { text-decoration: underline; text-underline-offset: var(--ui-s0); }
+#chat-log li b.go.at { color: var(--ui-gold-hi); }
+#chat-log li.system.call { background: var(--ui-surface-hud); }
 #chat-input { display: none; pointer-events: auto; width: 100%; box-shadow: var(--ui-ring), var(--ui-shadow-sm); border-color: var(--ui-gold-ink); }
 #chat.open #chat-input { display: block; }
 #chat-log li.global { border-color: var(--ui-blue); }
@@ -299,6 +303,9 @@ body.held-open #bf-cross, body.phone-up #bf-cross, body.knocked #bf-cross, body.
 #bf-round.paused .clock { opacity: var(--ui-hud-rest); }
 #bf-round .wait, #bf-round.solo > div:not(.wait) { display: none; }
 #bf-round.solo .wait { display: block; min-width: 0; font: var(--ui-w-bold) var(--ui-t-md) / var(--ui-lh-1) var(--ui-font-display); padding: var(--ui-s1) 0; }
+#bf-call { left: 50%; top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-s7) + var(--ui-s1)); transform: translateX(-50%); background: var(--ui-surface-hud); box-shadow: var(--ui-accent-edge); color: var(--ui-hud-ink); pointer-events: auto; cursor: pointer; }
+#bf-call.count { top: calc(24% + var(--ui-s7) + var(--ui-s4)); }
+#bf-call:disabled { box-shadow: none; color: var(--ui-text-2); cursor: default; }
 #bf-count { left: 50%; top: 24%; z-index: var(--ui-z-hud-over); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); pointer-events: none; }
 #bf-count span { font: var(--ui-w-heavy) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
 #bf-count b { font: var(--ui-w-heavy) calc(var(--ui-t-3xl) * 2) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
