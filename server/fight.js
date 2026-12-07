@@ -16,7 +16,7 @@
 //
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
-// fight_hours and fight_players in one batch when the hour turns (flush(), migration 0037).
+// fight_hours and fight_players in one batch when the hour turns (flush(), migration 0038).
 import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn, throwSpeed } from '../src/activities/ballfight/fightdata.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that); swings at most one per SWING ms. */
