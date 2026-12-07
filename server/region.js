@@ -458,7 +458,8 @@ export class Region extends DurableObject {
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'flip', account, whoAccount, net } (a coin flip duel won
-   * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
+   * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others) or { kind: 'derby', account, id, kg }
+   * (a derby lead taken from another player, server/derby.js), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
    */
@@ -486,6 +487,8 @@ export class Region extends DurableObject {
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
+    } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
+      item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };
     } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
       const t = e.whoAccount ? this.player(e.whoAccount) : null;
       item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
@@ -779,7 +782,7 @@ export class Region extends DurableObject {
 }
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
-const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
+const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : it.k === 'derby' ? it.kg : 0);
 
 /** Whether c's account is muted (server/bans.js) at now. */
 const muted = (c, now) => c.mute === -1 || c.mute > now;

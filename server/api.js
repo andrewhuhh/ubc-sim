@@ -8,6 +8,7 @@ import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
 import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
+import { getEvents, getBoard, adminEvents, adminSchedule, markVisit } from './events.js';
 import { getTransfers, postTransfers } from './etransfer.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
@@ -52,7 +53,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
-  const visit = recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device });
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };
@@ -110,6 +111,10 @@ const ROUTES = {
   'GET /api/race': raceSocket,
   'GET /api/race/board': raceBoard,
   'GET /api/fish/records': fishRecords,
+  'GET /api/events': getEvents,
+  'GET /api/events/board': getBoard,
+  'GET /api/admin/events': adminEvents,
+  'POST /api/admin/events': adminSchedule,
   'GET /api/friends': getFriends,
   'GET /api/player': getPlayer,
   'POST /api/friends': postFriends,
