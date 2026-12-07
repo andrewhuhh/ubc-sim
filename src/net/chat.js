@@ -10,9 +10,13 @@ import { account, serverNow } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 120;
+/** How near the newest line (px) the open log counts as pinned to it, so new lines keep it scrolled down. */
+const PIN_SLACK = 8;
 const SCOPES = CHAT.scopes;
 const LABEL = { local: 'Local', party: 'Party', global: 'Global' };
 const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global: 'Everyone online' };
+/** The placeholder's nudge to the command list; alone on touch, where the input is too narrow for the channel hint too. */
+const COMMANDS = '/ for commands';
 const FADE = 8000;
 const BURST = CHAT.burst;
 const RATE = CHAT.rate;
@@ -127,7 +131,10 @@ export class Chat {
       }
     });
     this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
-    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who')) e.preventDefault(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
+    this.pinned = true;
+    this.log.addEventListener('scroll', () => { if (this.isOpen) this.pinned = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < PIN_SLACK; });
+    if (TOUCH) for (const t of [window.visualViewport, window].filter(Boolean)) t.addEventListener('resize', () => this.fit());
     this.log.addEventListener('click', (e) => {
       const who = e.target.closest('.who');
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
@@ -153,14 +160,17 @@ export class Chat {
 
   /**
    * The channel tabs between the log and the input (shown while chat is open) and the unread chips under the log
-   * (while it is closed). A press on a tab keeps the input focused, so chat stays open.
+   * (while it is closed): a kit segmented control (.ui-seg). A press on a tab keeps the input focused, so chat stays
+   * open. The Tab key hint shows only while the input has focus, the only time Tab steps the channel.
    */
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.setAttribute('role', 'tablist');
-    this.tabs.innerHTML = SCOPES.map((sc) => '<button type="button" role="tab" class="chat-tab" data-scope="' + sc + '">' + LABEL[sc] + '<span class="chat-n" hidden></span></button>').join('')
-      + (TOUCH ? '' : '<kbd class="ui-key xs">Tab</kbd>');
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist">' + SCOPES.map((sc) => '<button type="button" role="tab" class="chat-tab" data-scope="' + sc + '">' + LABEL[sc] + '<span class="chat-n" hidden></span></button>').join('') + '</div>'
+      + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
+    this.input.addEventListener('focus', typing);
+    this.input.addEventListener('blur', typing);
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
       const b = e.target.closest('.chat-tab');
@@ -189,18 +199,19 @@ export class Chat {
     if (!this.tabs) return;
     const party = this.inParty(), blocked = this.scope === 'party' && !party;
     this.root.dataset.scope = this.scope;
-    for (const b of this.tabs.children) {
+    for (const b of this.tabs.querySelectorAll('.chat-tab')) {
       const sc = b.dataset.scope;
-      if (!sc) continue;
       b.setAttribute('aria-selected', String(sc === this.scope));
+      b.classList.toggle('on', sc === this.scope);
       b.classList.toggle('off', sc === 'party' && !party);
       const n = b.lastChild;
       n.hidden = !this.unread[sc];
       n.textContent = this.unread[sc] > 9 ? '9+' : String(this.unread[sc]);
     }
+    if (blocked && this.input.offsetHeight) this.noParty.style.height = this.input.offsetHeight + 'px';
     this.noParty.hidden = !blocked;
     this.root.classList.toggle('noparty', blocked);
-    this.input.placeholder = HINT[this.scope];
+    this.input.placeholder = TOUCH ? COMMANDS : HINT[this.scope] + ' · ' + COMMANDS;
     const waiting = SCOPES.filter((sc) => sc !== this.scope && this.unread[sc]);
     this.chips.innerHTML = waiting.map((sc) => '<span data-scope="' + sc + '">' + LABEL[sc] + ' ' + (this.unread[sc] > 9 ? '9+' : this.unread[sc]) + '</span>').join('');
     this.chips.hidden = !waiting.length;
@@ -246,6 +257,8 @@ export class Chat {
     this.unread[this.scope] = 0;
     this.drawTabs();
     this.input.focus();
+    this.fit();
+    this.pinned = true;
     this.log.scrollTop = this.log.scrollHeight;
     this.tips?.show('chatscopes');
     return true;
@@ -258,8 +271,21 @@ export class Chat {
     this.input.value = '';
     this.edited?.();
     this.input.blur();
+    this.fit();
+    this.pinned = true;
     this.log.scrollTop = this.log.scrollHeight;
     this.onClose?.();
+  }
+
+  /**
+   * On touch, the open log takes the room left below it down to the visible bottom (the visual viewport, so a raised
+   * keyboard shrinks it), as --chat-room for touch.css; closed, it goes back to its HUD height.
+   */
+  fit() {
+    if (!TOUCH) return;
+    if (!this.isOpen) return this.root.style.removeProperty('--chat-room');
+    const vv = window.visualViewport, bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+    this.root.style.setProperty('--chat-room', Math.floor(bottom - this.log.getBoundingClientRect().top) + 'px');
   }
 
   /**
@@ -476,6 +502,9 @@ export class Chat {
     this.log.append(li);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
     setTimeout(() => li.classList.add('old'), FADE);
-    this.log.scrollTop = this.log.scrollHeight;
+    if (!this.isOpen || this.pinned || li.classList.contains('self')) {
+      this.log.scrollTop = this.log.scrollHeight;
+      this.pinned = true;
+    }
   }
 }

@@ -1,5 +1,5 @@
 /* The feedback dialog (src/ui/feedback.js). */
-.fb .ui-dialog-body { display: flex; flex-direction: column; gap: var(--ui-gap-lg); padding-top: var(--ui-s2); }
+.fb .ui-dialog-body { display: flex; flex-direction: column; gap: var(--ui-gap-lg); padding-top: calc(var(--ui-s2) + var(--ui-ring-w)); }
 .fb .ui-dialog-head { padding-right: calc(var(--ui-pad) + var(--ui-x-size)); }
 .fb-kind { display: flex; }
 .fb-kind button { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-width: 0; padding: 0 var(--ui-inset-xs); }
