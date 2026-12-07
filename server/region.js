@@ -11,6 +11,7 @@ import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js';
 import { Parties } from './party.js';
 import { Fights } from './fight.js';
 import { offend } from './autoban.js';
@@ -562,7 +563,8 @@ export class Region extends DurableObject {
    * (a derby lead taken from another player, server/derby.js), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
    * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
-   * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and { kind: 'record', account, rec, v, id } (an all-time
+   * The newsletter's { kind: 'issue', n, tally } goes to everyone at once, and so does a ball fight round's paid win
+   * { kind: 'fightwin', account, name, code, zone, kos, n } (server/fightpay.js, broadcast to every room); and { kind: 'record', account, rec, v, id } (an all-time
    * record, server/tops.js) is announced like a catch, only while its holder is connected here.
    */
   announce(e) {
@@ -577,6 +579,13 @@ export class Region extends DurableObject {
     if (e.kind === 'issue') {
       if (!Number.isSafeInteger(e.n) || e.n < 0) return;
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'issue', n: e.n, ...(e.tally ? { tally: 1 } : {}) }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
+    if (e.kind === 'fightwin') {
+      const z = FIGHT_ZONES.findIndex((f) => f.id === e.zone);
+      if (z < 0 || typeof e.name !== 'string' || !Number.isSafeInteger(e.kos) || !Number.isSafeInteger(e.n) || e.n < 2) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fightwin', name: e.name.slice(0, 24), code: typeof e.code === 'string' ? e.code.slice(0, 12) : null, z, kos: e.kos, n: e.n }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }

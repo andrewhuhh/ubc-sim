@@ -75,7 +75,7 @@ export class Multiplayer {
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'ban') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -119,7 +119,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight knockout, a newsletter out or an all-time record; a Fabled telegraph and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight knockout, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -139,6 +139,10 @@ export class Multiplayer {
     if (it.k === 'frenzy') {
       const f = FISH[it.id], z = ZONES[it.zone];
       if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');
+      return;
+    }
+    if (it.k === 'fightwin' && FIGHT_ZONES[it.z] && Number.isSafeInteger(it.kos) && Number.isSafeInteger(it.n)) {
+      this.chat.notice([this.who(it.name, it.code), ' won the fight at ' + FIGHT_ZONES[it.z].name + ' · ' + it.kos + ' KOs, ' + it.n + ' fighters'], 'system');
       return;
     }
     if (it.k === 'issue' && Number.isSafeInteger(it.n)) {

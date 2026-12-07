@@ -42,7 +42,8 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
  * own acts instead (see apply). A source marked `server` is paid only by server code through grant()
- * (server/econ.js), never from POST /api/econ. Ball fights pay nothing.
+ * (server/econ.js), never from POST /api/econ: `fight` is a ball fight round's placing (server/fightpay.js), its meter the
+ * daily cap (burst plus perMin refill, about $75 a day).
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
@@ -54,6 +55,7 @@ export const PAYOUTS = {
   dabao: { max: 6000, burst: 12000, perMin: 4000 },
   spin: { max: 4000, burst: 8000, perMin: 3000 },
   choir: { max: 4000, burst: 8000, perMin: 3000 },
+  fight: { max: 2500, burst: 7500, perMin: 52, server: true },
 };
 
 /**
