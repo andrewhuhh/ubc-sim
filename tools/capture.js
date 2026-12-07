@@ -119,6 +119,73 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked) or the Log tab (log), from stand-in answers. */
+  async mod(arg = 'find') {
+    localStorage.clear();
+    const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
+    const now = Date.now();
+    const answers = {
+      find: { players: [{ code: 'TARA7Q2', name: 'Tara', role: null, online: true }, { code: 'TARO5K9', name: 'Taro', role: null, online: true }, { code: 'TAR3M8B', name: 'Tarquin', role: null, online: false }] },
+      audit: { actions: [
+        { id: 3, at: now - 60000, actor: 'm', role: 'mod', action: 'locate', actor_name: 'Moe', actor_code: 'MOE2K4Q', target_name: 'Tara', target_code: 'TARA7Q2', detail: {} },
+        { id: 2, at: now - 300000, actor: 'm', role: 'mod', action: 'kick', actor_name: 'Moe', actor_code: 'MOE2K4Q', target_name: 'Taro', target_code: 'TARO5K9', detail: {} },
+        { id: 1, at: now - 3600000, actor: 'h', role: 'helper', action: 'mute', actor_name: 'Hal', actor_code: 'HAL8P3W', target_name: 'Taro', target_code: 'TARO5K9', detail: { ms: 3600000 } },
+      ], page: 0, more: false },
+      locate: { code: 'TARA7Q2', name: 'Tara', room: 'world', x: 100, z: -40, away: false },
+      queue: { players: [], page: 0, more: false },
+    };
+    window.fetch = async (url) => {
+      const key = /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
+      return new Response(JSON.stringify(answers[key] || {}), { status: answers[key] ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+    };
+    Object.assign(account, { online: true, role: 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
+    const root = Object.assign(document.createElement('div'), { id: 'phone' });
+    document.body.append(root);
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Moe', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const app = modPanelApp({ toast() {} });
+    phone.addApp(app);
+    root.classList.add('held-in');
+    phone.showApp('mod', true);
+    phone.openApp('mod');
+    await frames(2);
+    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : 'find') + '"]');
+    tab?.click();
+    await frames(2);
+    if (arg !== 'log') {
+      await staffTrack.start('TARA7Q2', 'Tara');
+      const input = root.querySelector('.mp-find input');
+      input.value = 'Tar';
+      input.form.requestSubmit();
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    await frames(4);
+  },
+  /** The staff kick screen over a Presence socket (net/social.js) on a stand-in WebSocket: window.kickTest.opened lists the sockets opened, and drop(code) closes the newest as the server would. */
+  async kick() {
+    localStorage.clear();
+    const opened = [];
+    window.WebSocket = class {
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        opened.push(this);
+        setTimeout(() => this.onopen?.(), 0);
+      }
+      send() {}
+      close(code = 1000) {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        this.onclose?.({ code });
+      }
+    };
+    window.fetch = async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+    const [{ Social }, { watchKicks }] = await Promise.all([import('../src/net/social.js'), import('../src/ui/kicked.js')]);
+    watchKicks();
+    const social = new Social({ where: () => null });
+    social.open();
+    window.kickTest = { opened, drop: (code) => opened.at(-1).close(code) };
+    await frames(2);
+  },
   /** The report picker in a dialog (the phone apps' Report), or inside the chat-name menu (menu), with a reason picked. */
   async report(arg) {
     const [{ reportForm, reportDialog, pickReason }, { TOUCH }] = await Promise.all([import('../src/ui/phone/reportpick.js'), import('../src/core/quality.js')]);

@@ -2,14 +2,15 @@
 // route by permission; a staff action then passes `guard` (only on players ranked below the actor; within the role's
 // hourly cap, STAFF.caps, past which it is refused and Discord told) and is written to staff_actions with the actor and
 // the role they held. Also the Mod app's own routes: the report queue (open chat reports grouped by player, resolve or
-// dismiss), the audit log, and promoting and demoting staff.
+// dismiss), the audit log, promoting and demoting staff, finding players and locating online ones.
 import { STAFF, CHATLOG, staffRank, staffCan, cleanCode } from '../src/net/protocol.js';
 import { HttpError, json, readJson, sha256 } from './http.js';
 import { findSession } from './session.js';
 import { capAlert } from './alerts.js';
+import { presence } from './social.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
-const COUNTED = new Set(['mute', 'timeout', 'ban', 'unban', 'unmute', 'reverse', 'confirm']);
+const COUNTED = new Set(['mute', 'timeout', 'ban', 'unban', 'unmute', 'reverse', 'confirm', 'kick']);
 
 /**
  * Admin and staff calls need `Authorization: Bearer <ADMIN_KEY>` (scripts; acts as an admin, and alone may make or
@@ -137,6 +138,44 @@ export async function adminAudit(request, env) {
       'FROM staff_actions s LEFT JOIN accounts a ON a.id = s.actor LEFT JOIN accounts t ON t.id = s.target ORDER BY s.id DESC LIMIT ? OFFSET ?',
   ).bind(STAFF.page + 1, n * STAFF.page).all();
   return json({ actions: results.slice(0, STAFF.page).map((r) => ({ ...r, detail: parse(r.detail) })), page: n, more: results.length > STAFF.page });
+}
+
+/**
+ * GET /api/admin/find?q=: staff (STAFF.can kick) look up players by friend code or a name containing q, at most 10,
+ * online first: { players: [{ code, name, role, online }] }.
+ */
+export async function adminFind(request, env) {
+  await requireRole(request, env, 'kick');
+  const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 40);
+  if (!q) throw new HttpError(400, 'bad_query');
+  const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const { results } = await env.DB.prepare(
+    "SELECT id, code, name, role FROM accounts WHERE code IS NOT NULL AND (code = ? OR name LIKE ? ESCAPE '\\') ORDER BY code = ? DESC, updated_at DESC LIMIT 25",
+  ).bind(q.toUpperCase(), like, q.toUpperCase()).all();
+  const live = results.length ? await presence(env).live(results.map((r) => r.id)) : [];
+  const players = results.map((r, i) => ({ code: r.code, name: r.name, role: r.role ?? null, online: !!live[i] }));
+  return json({ players: players.filter((p) => p.online).concat(players.filter((p) => !p.online)).slice(0, 10) });
+}
+
+/**
+ * POST /api/admin/locate { code | id, start? }: where an online player is, friend or not, for staff whose role may
+ * locate (mod and admin), on players ranked below them: { code, name, room, x, z, away }. Their away flag doesn't hide
+ * them and they aren't told. The role is checked on every ask, so a tracker (net/locate.js, every STAFF.locate.poll)
+ * stops at the first ask after a demotion (403); an offline player answers 404 offline. A start ({ start: true }), or
+ * any ask STAFF.locate.audit after this staff member's last 'locate' row for the player, is logged as 'locate'.
+ */
+export async function adminLocate(request, env, now = Date.now()) {
+  const actor = await requireRole(request, env, 'locate');
+  const body = await readJson(request);
+  const acct = await target(env, body);
+  await guard(env, actor, 'locate', acct, {}, now);
+  const at = await presence(env).locate(acct.id);
+  if (!at) throw new HttpError(404, 'offline');
+  const logged = body.start !== true && (await env.DB.prepare("SELECT 1 AS y FROM staff_actions WHERE actor = ? AND action = 'locate' AND target = ? AND at > ? LIMIT 1")
+    .bind(actor.id, acct.id, now - STAFF.locate.audit).first('y'));
+  if (!logged) await audit(env, actor, 'locate', acct.id, {}, now);
+  const [, room, x, z, away] = at;
+  return json({ code: acct.code, name: acct.name, room, x, z, away: !!away });
 }
 
 /**
