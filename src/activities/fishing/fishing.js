@@ -3,7 +3,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, LOOT, PREDATORS, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
@@ -174,6 +174,7 @@ export class Fishing {
     for (const z of PONDS) z.pond = this.findPond(ctx.areas || [], z);
     this.coast = ctx.coast ? new Coast(ctx.coast, ctx.areas || []) : null;
     this.models = new LootModels(ctx.renderer, BY_ID);
+    this.models.prime(LOOT.filter((it) => it.tier === 4 || PREDATORS.has(it.id)));
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
     this.frenzies = this.coast ? new FrenzyView({ scene: ctx.scene, models: this.models, player: ctx.player, now: serverNow }) : null;
