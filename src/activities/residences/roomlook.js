@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
-import { frontOf, faceDir, closetOf } from './zones.js';
+import { frontOf, faceDir, closetOf, switchOf } from './zones.js';
 import { bedOf } from './decorfit.js';
 
 // How a residence room looks in its realm (units.js; tools/capture.js ?unit= draws it alone). The realm is the whole
@@ -27,6 +27,13 @@ const SHADE = { floor: 0.5, span: 0.45 };
  */
 const CEILING_LIGHT = { power: 7, color: '#ffd6a6', drop: 0.2, shade: 0.42 };
 const DAYLIGHT = { power: 5, color: '#e6eeff', sun: 2.4 };
+/**
+ * The window's light through the day (roomSky): the warm low sun of dawn and dusk, around these hours (centre, half
+ * width, h), and the moonlight that stays at night, a share of the daylight's power, so a dark room is dim, not black.
+ * `pane` is the glass's sky colour by day, at golden hour and at night. OFF is the ceiling light's bake share when switched off.
+ */
+const WINDOW = { dawn: [6.5, 1.6], dusk: [18.8, 1.8], gold: '#ffb27a', moon: '#8fa3d6', moonPower: 0.1, pane: ['#cfe3f6', '#ffb37a', '#1c2a4a'] };
+const OFF = { warm: 0.03, fixture: 0.03 };
 /** The bake: shell cell size (m), the fitting's sample radius (m), and the falloff's softening (m²) near a source. */
 const BAKE = { cell: 0.2, disc: 0.3, soft: 0.6 };
 /** What the room gives off on its own, so corners the lights miss aren't black (units.js's flat look used #3a3832). */
@@ -63,7 +70,7 @@ function finishOf(b) {
   if (_hsl.s < 0.12 && _hsl.l > 0.45 && _hsl.l < 0.65 && Math.min(w, h, d) < 0.1) return 'metal';
   return 'plain';
 }
-const FINISH = { tin: 'metal', lid: 'wall', carton: 'plain', bed: 'wood', headboard: 'wood', mattress: 'fabric', duvet: 'fabric', pillow: 'fabric', cushion: 'fabric', sofa: 'fabric', rug: 'fabric', desk: 'wood', drawers: 'wood', wardrobe: 'wood', doors: 'wood', door: 'wood', cabinets: 'plain', uppers: 'plain', fridge: 'metal', heater: 'plain', handle: 'metal' };
+const FINISH = { switch: 'plain', tin: 'metal', lid: 'wall', carton: 'plain', bed: 'wood', headboard: 'wood', mattress: 'fabric', duvet: 'fabric', pillow: 'fabric', cushion: 'fabric', sofa: 'fabric', rug: 'fabric', desk: 'wood', drawers: 'wood', wardrobe: 'wood', doors: 'wood', door: 'wood', cabinets: 'plain', uppers: 'plain', fridge: 'metal', heater: 'plain', handle: 'metal' };
 
 /**
  * A box with rounded edges and corners (radius r), its faces cut into `seg` bands each side so the rounding has
@@ -302,6 +309,21 @@ function shaded(material, wall = false) {
   return material;
 }
 
+const _sky = { light: new THREE.Color(), pane: new THREE.Color(), power: 0 }, _a = new THREE.Color(), _b = new THREE.Color();
+const bump = (h, [c, w]) => Math.max(0, 1 - Math.abs(h - c) / w);
+/**
+ * The window's light at game hour `hour` with daylight `day` (0 to 1, the sky's sun): its colour (daylight, warmed
+ * towards WINDOW.gold around dawn and dusk, moonlight once the sun is down), its strength (never below the moon's) and
+ * the glass's sky colour. Uniforms only: the room's materials don't change.
+ */
+export function roomSky(hour, day) {
+  const gold = Math.max(bump(hour, WINDOW.dawn), bump(hour, WINDOW.dusk)), dusk = gold * gold * (3 - 2 * gold), night = 1 - Math.min(1, day * 4);
+  _sky.light.set(DAYLIGHT.color).lerp(_a.set(WINDOW.gold), dusk * 0.8).lerp(_b.set(WINDOW.moon), night);
+  _sky.power = Math.max(WINDOW.moonPower, day);
+  _sky.pane.set(WINDOW.pane[0]).lerp(_a.set(WINDOW.pane[1]), dusk).lerp(_b.set(WINDOW.pane[2]), night);
+  return _sky;
+}
+
 /** The room's finishes: [texture kind or null, MeshStandardMaterial options]. */
 const LOOKS = {
   wood: ['wood', { roughness: 0.55, bump: 0.5 }],
@@ -500,8 +522,11 @@ export function* fineRoomSteps(P, paint) {
     }
   };
   yield* put(buckets, group);
+  const sw = switchOf(P);
+  parts.switch = {};
+  for (const b of [[sw.s, 0.008, sw.y - 0.065, 0.085, 0.13, 0.016, '#f3f1ea', false, 'switch'], [sw.s, 0.02, sw.y - 0.02, 0.022, 0.04, 0.012, '#dcd8ce', false, 'switch']]) yield* draw(b, parts.switch);
   const objects = {};
-  for (const key of ['leave', 'closet', 'bed', 'paint', 'decor']) {
+  for (const key of ['leave', 'switch', 'closet', 'bed', 'paint', 'decor']) {
     if (!parts[key] && !(key === 'closet' && hinged.length)) continue;
     objects[key] = new THREE.Group();
     objects[key].name = 'room-' + key;
@@ -536,17 +561,20 @@ export function* fineRoomSteps(P, paint) {
     /** The room's interactive objects (zones.js keys: leave, closet, bed, paint, decor), each its own group for the pick's outline. */
     objects,
     /** Points the shared uniforms at this room (one room is drawn at a time) and lets the window follow the sun. */
-    update(sun) {
+    /** `lights` false dims the ceiling light to a trace; `hour` (the game clock) colours the window's light and its glass. */
+    update(sun, { lights = true, hour = 12 } = {}) {
       const t = performance.now() / 1000, dt = last ? Math.min(0.1, t - last) : 0;
       last = t;
       const was = k;
       k = Math.max(0, Math.min(1, k + ((open ? 1 : -1) * dt) / CLOSET.time));
       if (k !== was) for (const d of doors) d.pivot.rotation.y = d.swing * CLOSET.open * (k * k * (3 - 2 * k));
-      const day = Math.max(0, Math.min(1, sun / DAYLIGHT.sun));
+      const day = Math.max(0, Math.min(1, sun / DAYLIGHT.sun)), sky = roomSky(hour, day);
       ROOM.uRoom.value.set(W, H, D, SHADE.span);
-      ROOM.uWarm.value.set(CEILING_LIGHT.color).multiplyScalar(CEILING_LIGHT.power);
-      ROOM.uDay.value.set(DAYLIGHT.color).multiplyScalar(DAYLIGHT.power * day);
-      mats.pane.emissiveIntensity = 0.25 * day;
+      ROOM.uWarm.value.set(CEILING_LIGHT.color).multiplyScalar(CEILING_LIGHT.power * (lights ? 1 : OFF.warm));
+      ROOM.uDay.value.copy(sky.light).multiplyScalar(DAYLIGHT.power * sky.power);
+      mats.pane.emissive.copy(sky.pane);
+      mats.pane.emissiveIntensity = 0.2 + 0.35 * day;
+      mats.fixture.emissiveIntensity = lights ? 1.4 : OFF.fixture;
     },
     /** Swings the closet's doors open (true) or shut over CLOSET.time; update() moves them. */
     doors(on) {

@@ -9,7 +9,9 @@ import { bedOf } from './decorfit.js';
 // CELL grid, so the per-frame test is one lookup. Plan metres throughout (the realm draws them ROOM_SCALE times).
 
 /** Grid step (m); the doorway's margin each side and depth; the closet zone's margin each side and depth; the bed band; the radius round the tin and box. */
-export const ZONE = { cell: 0.05, door: [0.1, 0.85], closet: [0.1, 1.0], bed: 0.7, item: 0.85 };
+export const ZONE = { cell: 0.05, door: [0.1, 0.85], closet: [0.1, 1.0], bed: 0.7, item: 0.85, switch: 0.6 };
+/** The light switch beside the door: how far past the door's edge (m) and its plate's height (centre, m). */
+const SWITCH = { off: 0.2, y: 1.12 };
 /** Boxes this tall (top, m) block the view to an object. */
 const SIGHT = 1.0;
 
@@ -39,6 +41,18 @@ export function closetOf(P) {
   return face ? { face, body: bodyOf(P, face), f: faceDir(P, face) } : null;
 }
 
+/**
+ * The light switch on the door wall, beside the door on the side that is clear (no box within reach of the plate
+ * between 0.95 and 1.3 m and less than 0.3 m into the room) and inside the room: { s, t, y }, plan metres; t is the
+ * wall's inner face. Pure, so zones, the look and the tools share it.
+ */
+export function switchOf(P) {
+  const [W] = P.size, [ds, dw] = P.door;
+  const clear = (s) => s > 0.12 && s < W - 0.12 && !P.boxes.some((b) => b[6] && Math.abs(b[0] - s) < b[3] / 2 + 0.08 && b[1] - b[5] / 2 < 0.3 && b[2] < 1.3 && b[2] + b[4] > 0.95);
+  const right = ds + dw / 2 + SWITCH.off, left = ds - dw / 2 - SWITCH.off;
+  return { s: clear(right) || !clear(left) ? right : left, t: 0, y: SWITCH.y };
+}
+
 /** Whether segment a to b crosses rect r (slab test). */
 function crosses(as, at, bs, bt, [s0, s1, t0, t1]) {
   let lo = 0, hi = 1;
@@ -56,10 +70,11 @@ function crosses(as, at, bs, bt, [s0, s1, t0, t1]) {
   return true;
 }
 
-/** The plan's zones: [{ k, at: [s, t] the object's point, has(s, t) }], k one of leave, closet, bed, paint, decor. */
+/** The plan's zones: [{ k, at: [s, t] the object's point, has(s, t) }], k one of leave, switch, closet, bed, paint, decor. */
 export function zonesOf(P) {
-  const [ds, dw] = P.door, out = [], [dm, dd] = ZONE.door;
+  const [ds, dw] = P.door, out = [], [dm, dd] = ZONE.door, sw = switchOf(P);
   out.push({ k: 'leave', at: [ds, 0], has: (s, t) => inRect(s, t, [ds - dw / 2 - dm, ds + dw / 2 + dm, 0, dd]) });
+  out.push({ k: 'switch', at: [sw.s, 0], has: (s, t) => Math.hypot(s - sw.s, t) < ZONE.switch });
   const c = closetOf(P);
   if (c) {
     const [s, t, , w, , d] = c.face, f = c.f, depth = f.axis === 's' ? w : d, long = (f.axis === 's' ? d : w) / 2 + ZONE.closet[0], deep = ZONE.closet[1];

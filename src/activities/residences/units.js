@@ -12,6 +12,7 @@ import { baseOf, heightAt } from '../../world/terrain.js';
 import { colliders, ARCH, RIM } from '../../world/colliders.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { keyLive } from '../../economy/actions.js';
+import { setLights, setLamp } from '../../economy/home.js';
 import { price, category } from '../../economy/prices.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
@@ -38,6 +39,8 @@ const FIT = 0.34;
 const GLOWS = 3;
 /** Until the player first walks in, a column of light stands on their door: its colour and radius (m, near). */
 const BEAM = '#7fd8ff', BEAM_R = 0.8;
+/** A lamp piece's own light: power per unit of its glow, reach and floor pool (m, plan), and how near (m) E switches it. */
+const LAMP = { power: 2, range: 2.4, pool: 1.0, reach: 1.3 };
 /** How long (ms) a frame may spend building a prepared room (prepare). */
 const PREP_MS = 1.5;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
@@ -84,6 +87,10 @@ const plan = (pl, x, z) => {
 const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price(b) - price(a)).slice(0, n);
 const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
+/** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
+const hungKey = (h, b) => (h?.unit === b.unit.id ? shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join() : '');
+const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r].join()).join(';');
+
 /** The kit's door point, facing out: where the player stands before going in and after coming out. */
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
@@ -104,8 +111,13 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      if (this.room?.look && this.room.paint !== this.paintOf(this.room.unit)) paintWalls({ from: (this.room.paint = this.paintOf(this.room.unit)) });
-      if (this.room) this.dress(this.room);
+      const b = this.room;
+      if (!b) return;
+      if (b.look && b.paint !== this.paintOf(b.unit)) paintWalls({ from: (b.paint = this.paintOf(b.unit)) });
+      const hung = hungKey(s.home, b), decor = decorKey(s.home);
+      if (hung !== b.hungKey) this.dress(b);
+      else if (decor !== b.decorKey) this.furnish(b);
+      else this.light(b);
     });
     this.update(0);
   }
@@ -165,7 +177,7 @@ export class Units {
     this.unprep(!!ready);
     const b = ready || this.make(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
     this.room = b;
-    this.light(b);
+    this.ceiling(b);
     if (ready) this.furnish(b);
     else this.dress(b);
     const [ex, ez] = at === 'bed' ? world(pl, bs, bt) : world(pl, ds, 0.45);
@@ -205,13 +217,48 @@ export class Units {
     group.scale.setScalar(pl.k);
     const hung = new THREE.Group();
     group.add(hung);
-    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, glows: [], closet: false };
+    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, glows: [], shapes: [], closet: false, hungKey: null, decorKey: null };
   }
 
   /** The room's ceiling lamp, lit as it is shown. */
-  light(b) {
+  ceiling(b) {
     const pl = b.pl, [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     b.lamp = addEmitter({ x: lx, y: pl.y + (ly + 0.15) * pl.k, z: lz, color: '#ffd9a0', power: 0.6, range: 6 * pl.k, floor: pl.y, pool: 2.5 * pl.k, rank: 1.2 });
+  }
+
+  /**
+   * The lamp pieces' lights (decor pieces with `glow`): a small pool of light round each one that is switched on
+   * (home.decor[i].o), at most GLOWS, as emitters the light pool (render/lightpool.js) lights with its fixed real lights,
+   * so switching one changes no light count and compiles nothing.
+   */
+  light(b) {
+    for (const g of b.glows) g.remove();
+    b.glows = [];
+    const h = this.home, pl = b.pl, P = pl.P;
+    if (h?.unit !== b.unit.id) return;
+    for (const [i, e] of (h.decor || []).entries()) {
+      const piece = DECOR_PIECE[e.id];
+      if (i === this.held || e.s == null || !piece?.glow || e.o === 0 || b.glows.length >= GLOWS) continue;
+      const [, , , , , y1] = extent(piece, P, { s: e.s, t: e.t, r: e.r }), [x, z] = world(pl, e.s, e.t);
+      b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: LAMP.power * piece.glow, range: LAMP.range * pl.k, floor: pl.y, pool: LAMP.pool * pl.k, rank: 1 }));
+    }
+  }
+
+  /** Faced-pick candidates for the lamp pieces out in the room within reach: E switches each, outlined by its own shape. */
+  lamps(b, hint) {
+    const h = this.home, pl = b.pl, P = pl.P, me = this.ctx.player.pos, out = [];
+    if (h?.unit !== b.unit.id) return out;
+    for (const [i, e] of (h.decor || []).entries()) {
+      const piece = DECOR_PIECE[e.id];
+      if (i === this.held || e.s == null || !piece?.glow) continue;
+      const [x, z] = world(pl, e.s, e.t);
+      if (Math.hypot(me.x - x, me.z - z) > LAMP.reach * pl.k) continue;
+      const on = e.o !== 0;
+      b.shapes[i] ??= merge(pieceBoxes(piece, P, { s: e.s, t: e.t, r: e.r }).map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - P.size[0] / 2, y + hh / 2, -t), c]));
+      b.group.updateMatrixWorld();
+      out.push({ key: 'lamp:' + i, x, z, r: 0.25 * pl.k, prompt: hint + (on ? ' Turn off' : ' Turn on'), act: () => setLamp(i, !on), hl: { geometry: b.shapes[i], matrix: b.group.matrixWorld } });
+    }
+    return out;
   }
 
   /**
@@ -247,6 +294,7 @@ export class Units {
       this.hang(b, list[i], i);
       yield;
     }
+    b.hungKey = hungKey(h, b);
     b.paint = this.paintOf(unit);
     b.look = yield* fineRoomSteps(P, b.paint);
     b.group.add(b.look.group);
@@ -348,6 +396,7 @@ export class Units {
     const h = this.home;
     if (h?.unit !== b.unit.id) return;
     shown(h.items, b.pl.P.hooks.length).forEach((e, i) => this.hang(b, e, i));
+    b.hungKey = hungKey(h, b);
   }
 
   /** Hangs one locker find on hook i as its own model. */
@@ -378,11 +427,9 @@ export class Units {
         const [s0, s1, t0, t1, y0, y1] = extent(piece, P, at), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
         colliders.obb(x, z, pl.r.x, pl.r.z, ((s1 - s0) / 2) * pl.k, ((t1 - t0) / 2) * pl.k, pl.y + y0 * pl.k, pl.y + y1 * pl.k, ARCH, cg);
       }
-      if (piece.glow && b.glows.length < GLOWS) {
-        const [, , , , y0, y1] = extent(piece, P, at), [x, z] = world(pl, e.s, e.t);
-        b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: 0.35 * piece.glow, range: 4 * pl.k, floor: pl.y, pool: 1.6 * pl.k, rank: 1 }));
-      }
     });
+    this.light(b);
+    b.decorKey = decorKey(h);
     if (!boxes.length) return;
     b.decor = new THREE.Mesh(merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])), this.material);
     b.decor.castShadow = b.decor.receiveShadow = true;
@@ -393,6 +440,8 @@ export class Units {
     colliders.remove(b.cg + ':decor');
     for (const g of b.glows) g.remove();
     b.glows = [];
+    for (const g of b.shapes) g?.dispose();
+    b.shapes = [];
     if (!b.decor) return;
     b.decor.removeFromParent();
     b.decor.geometry.dispose();
@@ -414,10 +463,12 @@ export class Units {
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
-    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions);
-    if (!use) return null;
-    const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
-    return [{ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null }];
+    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions), out = this.lamps(b, hint);
+    if (use) {
+      const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
+      out.unshift({ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null });
+    }
+    return out.length ? out : null;
   }
 
   /** Where the player stands in the room, unit-local [s, t]. */
@@ -429,6 +480,10 @@ export class Units {
   /** What a zone's prompt says and does, or null when it has nothing to offer. */
   use(b, k, hint, actions) {
     if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
+    if (k === 'switch') {
+      const dark = !!this.home?.dark;
+      return { prompt: hint + (dark ? ' Lights on' : ' Lights off'), act: () => setLights(dark) };
+    }
     if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
     if (k === 'paint') return { prompt: hint + ' Repaint', act: () => this.ctx.paint?.() };
     if (k === 'decor') return { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() };
@@ -461,7 +516,9 @@ export class Units {
       const b = this.room;
       b.closet &&= !!this.ctx.closetOpen?.();
       b.look?.doors(b.closet);
-      return b.look?.update(sunOf(this.ctx.scene));
+      const lights = !this.home?.dark;
+      if (b.lamp) b.lamp.on = lights ? 1 : 0;
+      return b.look?.update(sunOf(this.ctx.scene), { lights, hour: this.ctx.hour?.() ?? 12 });
     }
     this.stepPrep();
     const P = this.ctx.player.pos;
