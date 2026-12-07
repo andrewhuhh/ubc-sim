@@ -15,7 +15,9 @@ const ICONS = {
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
-  paintball: svg('<path d="M12 3c3.6 4.2 6 7.4 6 10.4A6 6 0 0 1 6 13.4C6 10.4 8.4 7.2 12 3z"/>'),
+  throw: svg('<circle cx="15" cy="12" r="5.5"/><path d="M2.5 9h5M2 12h5M2.5 15h5"/>'),
+  swing: svg('<path d="M4 18a12 12 0 0 1 14-14"/><path d="M13.5 3.5 18 4l-.5 4.5"/><circle cx="16" cy="16" r="4"/>'),
+  leave: svg('<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/>'),
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
   bag: svg('<path d="M6 9a6 6 0 0 1 12 0v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M9.5 4.6V3.5h5v1.1M9 14h6v3.5H9z"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
@@ -56,7 +58,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), BALLFIGHT_OPEN ? btn('paintball', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -65,6 +67,8 @@ export class TouchControls {
       btn('trick', 'Flip or roll', 't-trick t-mv'),
       btn('crouch', 'Crouch, or slide while sprinting (hold)', 't-crouch t-mv'),
       btn('fire', 'Fire', 't-big t-fire t-pb'),
+      btn('throw', 'Throw', 't-big t-fire t-fb'),
+      btn('swing', 'Swing', 't-aim t-fb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
       '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
@@ -112,7 +116,7 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Hold fire to wind up a throw, tap aim to swing') : '',
+      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Throw button to throw, swing button to bonk up close') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul>',
     ].join('');
@@ -178,7 +182,9 @@ export class TouchControls {
         } else if (act === 'sling') ctx.sling(true);
         else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
-        else if (act === 'paintball') ctx.fight.toggle();
+        else if (act === 'leave') ctx.fight.toggle();
+        else if (act === 'throw') this.throw(e);
+        else if (act === 'swing') ctx.fight.swing();
         else if (act === 'fire') this.fire(e);
         else if (act === 'aim') this.aim();
         else if (act === 'swap') ctx.clubGear.select(ctx.clubGear.slot + 1);
@@ -194,15 +200,13 @@ export class TouchControls {
         } else if (act === 'sling') ctx.sling(false);
         else if (hold[act]) this.key(K.code(hold[act]), 'keyup');
         else if (act === 'kick') ctx.sports.release();
-        if (act === 'fire') {
-          this.looks.delete(e.pointerId);
-          ctx.clubGear.releaseFire();
-        }
+        if (act === 'fire') ctx.clubGear.releaseFire();
+        if (act === 'fire' || act === 'throw') this.looks.delete(e.pointerId);
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
       b.addEventListener('lostpointercapture', up);
-      if (act === 'fire') b.addEventListener('pointermove', (e) => this.pointerMove(e));
+      if (act === 'fire' || act === 'throw') b.addEventListener('pointermove', (e) => this.pointerMove(e));
       if (act === 'ping') {
         let last = null;
         b.addEventListener('pointerdown', (e) => { last = [e.clientX, e.clientY]; });
@@ -326,16 +330,21 @@ export class TouchControls {
   }
 
   fire(e) {
-    const pb = this.ctx.clubGear, fight = this.ctx.fight;
-    if (!pb.active && !fight.active) return;
+    const pb = this.ctx.clubGear;
+    if (!pb.active) return;
     this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pb.active) pb.pressFire();
-    else fight.throw();
+    pb.pressFire();
+  }
+
+  /** The ball fight's throw: a throw per tap, and a drag from the button keeps looking. */
+  throw(e) {
+    if (!this.ctx.fight.active) return;
+    this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.ctx.fight.throw();
   }
 
   aim() {
     const pb = this.ctx.clubGear;
-    if (this.ctx.fight.active && !pb.active) return this.ctx.fight.swing();
     if (!pb.active) return;
     if (pb.toggleAim) pb.pressAds('touch');
     else if (pb.adsHeld.has('touch')) pb.releaseAds('touch');
@@ -372,7 +381,7 @@ export class TouchControls {
       return;
     }
     const pb = this.ctx.clubGear, fighting = this.ctx.fight.active, armed = pb.active || fighting;
-    this.root.classList.toggle('pb', armed);
+    this.root.classList.toggle('pb', pb.active);
     this.root.classList.toggle('fight', fighting);
     const rod = !armed && !!this.ctx.fishing?.equipped;
     if (rod) this.ctx.fishing.touchSweep = this.move.x;
@@ -389,7 +398,8 @@ export class TouchControls {
     this.show('chat', !!this.ctx.chatty?.());
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
-    if (this.btns.paintball) this.show('paintball', fighting);
+    if (this.btns.leave) this.show('leave', fighting);
+    this.show('view', !fighting);
     this.btns.swap.hidden = pb.list.length < 2;
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
