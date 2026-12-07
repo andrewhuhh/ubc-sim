@@ -4,17 +4,15 @@
 const NAME = 'ubc-chunks';
 const HASHED = /\.[0-9a-f]{12}\.[a-z]+$/;
 
-export async function cachedFetch(url) {
-  if (!HASHED.test(url) || !globalThis.caches) return fetch(url);
+/** Downloads a hashed release file into the cache unless it is there; settles once it is stored, failed or `signal` aborted it. */
+export async function store(url, signal) {
+  if (!HASHED.test(url) || !globalThis.caches) return;
   try {
-    const cache = await caches.open(NAME), hit = await cache.match(url);
-    if (hit) return hit;
-    const res = await fetch(url);
-    if (res.ok) cache.put(url, res.clone()).catch(() => {});
-    return res;
-  } catch {
-    return fetch(url);
-  }
+    const cache = await caches.open(NAME);
+    if (await cache.match(url)) return;
+    const res = await fetch(url, { signal });
+    if (res.ok) await cache.put(url, res);
+  } catch {}
 }
 
 /** The cached response for a hashed release file, or null (never touches the network). */

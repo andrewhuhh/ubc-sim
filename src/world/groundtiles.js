@@ -1,13 +1,12 @@
-// The campus ground (areas and roads draped on the terrain), streamed by 512 m tile (docs/STREAMING.md). The mesh
-// exists only for the tiles within `radius` of the player: each is read from this tier's baked chunk
-// (tools/bake-chunks.mjs) when this device has cached it, else draped here, and disposed once the player is 128 m past
-// the radius. Beyond it the ground-cover texture shows the same areas and roads: at full resolution in the 3 x 3 tiles
+// The campus ground (areas and roads draped on the terrain) in 512 m tiles (docs/STREAMING.md), every tile made at
+// boot and kept: each is read from this tier's baked chunk (tools/bake-chunks.mjs) when this device has cached it, else
+// draped here, and only the tiles within `radius` of the player are shown. Beyond it the ground-cover texture shows the same areas and roads: at full resolution in the 3 x 3 tiles
 // around the player (world/nearcover.js, painted per tile) and at the whole-map cover's quarter resolution elsewhere.
 import * as THREE from 'three';
 import { TileLayer } from './tiles.js';
 import { TILE, tilesTouched } from './tiledata.js';
 import { chunked, chunkFile, loadChunk } from './chunks.js';
-import { holdPaint } from './painttiles.js';
+import { holdPaint, releaseAfterUpload } from './painttiles.js';
 import { AREA_STYLE, ROAD_STYLE } from './groundlayers.js';
 import { tiled } from '../render/far.js';
 import { polyPath } from '../ui/map.js';
@@ -64,7 +63,8 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
   const made = (geo) => {
     if (!geo) return null;
     const meshes = tiled(new THREE.Group(), geo, mat, TILE);
-    return { objects: meshes, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
+    if (meshes.length) releaseAfterUpload(meshes[0].geometry);
+    return { objects: meshes };
   };
   const fromChunk = (c) => {
     const geo = new THREE.BufferGeometry();
@@ -83,7 +83,7 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
     radius,
     load: async (i, j) => {
       const file = chunkFile('ground', 'campus', i + '_' + j);
-      if (!file) return chunked() ? { objects: [], dispose() {} } : null;
+      if (!file) return chunked() ? { objects: [] } : null;
       const [c] = (await loadChunk(file)) || [];
       return c ? made(fromChunk(c)) : null;
     },
