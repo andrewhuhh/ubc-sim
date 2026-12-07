@@ -262,36 +262,46 @@ const UI = {
     ui.setHud(v.hud());
     await frames(4);
   },
-  /** The ball fight's Halo around the charge ring: calm (a pip and a charge coming back), under fire (a pip just lost, four charges reloading, the ring at 62%), rested (full and idle), a KO, and a basket made. */
-  async halo() {
-    const [{ ChargeRing }, { FightHud }] = await Promise.all([import('../src/activities/sports/chargering.js'), import('../src/activities/ballfight/fighthud.js')]);
-    stage.style.cssText = 'display:flex;flex-wrap:wrap;width:900px;background:linear-gradient(#8fb6d9,#c9d8e4 60%,#6d7f5a 60%)';
-    const cell = () => {
-      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
-      c.style.cssText = 'position:relative;width:180px;height:180px;transform:translateZ(0)';
-      stage.append(c);
-      return c;
-    };
+  /** The ball fight's HUD in three states, each with a fighter in front: full (all at rest), low (one pip left, a pip just lost, charges spent and reloading, a KO scored) and regenerating (a pip coming back in mint, the charges full). The charges sit on the arc under the crosshair, your pips at the bottom, and the fighter's own pips stack on their left in the same colours. */
+  async fighthud() {
+    const [{ FightHud, peerStack, setStack }, { Avatar }, { DEFAULT_LOOK }, { draw: shoot, LightRig, LIGHTS }] = await Promise.all([import('../src/activities/ballfight/fighthud.js'), import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/render/dressroom.js')]);
+    stage.style.cssText = 'display:flex;gap:8px;width:1296px;background:#1b2230';
+    const scene = new THREE.Scene(), lights = new LightRig();
+    lights.set(LIGHTS.day);
+    lights.aim(0.6);
+    const avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Theo', topColor: '#b8322a', top: 'tee' });
+    avatar.tag.visible = false;
+    for (let t = 0; t < 1; t += 1 / 60) avatar.animate(1 / 60, 'ground', 0, { vel: new THREE.Vector3(), vy: 0 });
+    avatar.root.rotation.y = 0.3;
+    avatar.root.updateMatrixWorld(true);
+    scene.add(lights.group, avatar.root);
+    const cam = new THREE.PerspectiveCamera(20, 0.5, 0.1, 100);
+    cam.position.set(0, 1.0, 8);
+    cam.lookAt(0, 0.95, 0);
     const states = [
-      { pips: 2, regen: 0.55, ammo: [1, 1, 1, 1, 0.4] },
-      { pips: 1, regen: 0.05, ammo: [1, 0.15, 0.4, 0.7, 0.9], lost: 1, ring: [0.62, { at: 0.75, tol: 0.06 }], winding: true },
-      { pips: 3, regen: 0, ammo: [1, 1, 1, 1, 1] },
-      { pips: 3, regen: 0, ammo: [1, 1, 1, 0.6, 1], ko: 'Priya' },
-      { make: true },
+      { name: 'Full', pips: 3, regen: 0, ammo: [1, 1, 1, 1, 1], peer: [3, false] },
+      { name: 'Low', pips: 1, regen: 0.05, ammo: [1, 0.15, 0.4, 0, 0], lost: 1, ko: 'Priya', peer: [1, false] },
+      { name: 'Regenerating', pips: 2, regen: 0.55, ammo: [1, 1, 1, 1, 0.6], peer: [2, true] },
     ];
     for (const st of states) {
-      const c = cell(), ring = new ChargeRing(c);
-      ring.el.style.position = ring.ticksEl.style.position = 'absolute';
-      if (st.ring) ring.show(...st.ring);
-      if (st.ko || st.make) ring.tick(true);
-      ring.update(0.016);
-      if (st.make) continue;
+      const c = Object.assign(document.createElement('div'), { innerHTML: '<div id="bf-cross" style="position:absolute"></div>' });
+      c.style.cssText = 'position:relative;width:426px;height:340px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
+      stage.append(c);
+      const fig = Object.assign(document.createElement('canvas'), { width: 120, height: 240 });
+      fig.style.cssText = 'position:absolute;left:153px;top:58px;width:120px;height:240px';
+      c.prepend(fig);
+      await shoot(fig, scene, cam, LIGHTS.day);
+      const stack = peerStack();
+      stack.style.transform = 'translate(172px,140px) translate(-100%,-50%)';
+      c.append(stack);
+      setStack(stack, st.peer[0], false, st.peer[1]);
       const hud = new FightHud(c);
-      hud.koEl.style.position = 'absolute';
+      hud.root.style.position = hud.hpEl.style.position = hud.koEl.style.position = 'absolute';
       hud.show(true);
-      hud.draw(st.pips, st.regen, st.ammo, false, !!st.winding);
+      hud.draw(st.pips, st.regen, st.ammo, false);
       if (st.lost != null) hud.lost(st.lost);
       if (st.ko) hud.ko(st.ko);
+      c.insertAdjacentHTML('beforeend', '<span class="ui-hudtext" style="position:absolute;left:10px;top:8px;font:700 13px var(--ui-font)">' + st.name + '</span>');
     }
     await frames(4);
   },
