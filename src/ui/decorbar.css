@@ -1,23 +1,38 @@
-.dc-bar {
+.dc-dock {
   position: fixed;
   left: 50%;
   bottom: calc(var(--ui-safe-b) + var(--ui-s7) + var(--ui-s5) + var(--ui-s7) + var(--ui-gap-sm));
   z-index: var(--ui-z-hud-over);
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-gap-sm);
+  max-width: calc(100% - var(--ui-s5));
+  transform: translateX(-50%);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+.dc-dock[hidden] { display: none; }
+.dc-bar, .dc-tray {
+  display: flex;
   gap: var(--ui-gap-sm);
   padding: var(--ui-gap-xs);
   border: var(--ui-border);
-  border-radius: var(--ui-r-pill);
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-sm);
-  color: var(--ui-text);
-  font-family: var(--ui-font);
-  transform: translateX(-50%);
-  max-width: calc(100% - var(--ui-s5));
 }
-.dc-bar[hidden] { display: none; }
+.dc-bar { max-width: 100%; flex-wrap: wrap; justify-content: center; border-radius: var(--ui-r-pill); }
 .dc-bar .ui-btn { border-radius: var(--ui-r-pill); white-space: nowrap; }
 .dc-bar .ui-btn[disabled] { opacity: 0.5; }
+.dc-bar .ui-btn[hidden] { display: none; }
 .dc-bar.dc-icons .ui-btn span { display: none; }
 .dc-bar.dc-icons .ui-btn.dc-buy span { display: inline; }
-.dc-bar .ui-btn[hidden] { display: none; }
+.dc-tray { max-width: 100%; align-items: center; overflow-x: auto; border-radius: var(--ui-r-xl); scrollbar-width: none; }
+.dc-pieces { display: flex; flex: none; gap: var(--ui-s1); }
+.dc-sep { flex: none; align-self: stretch; width: var(--ui-bw); margin: var(--ui-s1) 0; background: var(--ui-line-soft); }
+.dc-piece { position: relative; flex: none; width: var(--ui-s7); height: var(--ui-s7); padding: 0; border: 0; border-radius: var(--ui-r); background: var(--ui-sunken); box-shadow: none; cursor: pointer; }
+.dc-piece canvas { display: block; width: 100%; height: 100%; }
+.dc-piece:hover { background: var(--ui-raised); }
+.dc-piece.on { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-surface), 0 0 0 calc(var(--ui-bw-strong) * 2) var(--ui-gold); }
+.dc-piece b { position: absolute; right: var(--ui-s0); bottom: var(--ui-s0); padding: var(--ui-bw-hair) var(--ui-s0); border-radius: var(--ui-r-xs); background: var(--ui-scrim-2); color: var(--ui-white); font: var(--ui-w-bold) var(--ui-t-2xs) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
+.dc-piece b.own { background: var(--ui-gold); color: var(--ui-on-gold); }
