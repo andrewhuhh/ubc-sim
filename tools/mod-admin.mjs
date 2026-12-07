@@ -15,6 +15,7 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs reverse <action id>  lifts an automatic mute or ban and clears the offences behind it
 //   ADMIN_KEY=... node tools/mod-admin.mjs confirm <action id>  makes a review a permanent ban
 //   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
+//   ADMIN_KEY=... node tools/mod-admin.mjs chat <who> [--hours 24]   their room, Global and party lines from the chat log (originals of replaced lines)
 //   ADMIN_KEY=... node tools/mod-admin.mjs role <who> <helper|mod|admin|none>   promote or demote staff (STAFF in src/net/protocol.js)
 // Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a timeout or mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
@@ -30,6 +31,7 @@ const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <c
   reverse <action id>                           undo an automatic mute or ban, clear its offences
   confirm <action id>                           make a review a permanent ban
   offences [--days 7]                           filter evasion: disguised names and chat, retried names
+  chat <who> [--hours 24]                       their logged room, Global and party lines
   role <who> <helper|mod|admin|none>            promote or demote staff
 <who> is a friend code, an account id or an exact display name.`;
 process.on('uncaughtException', (err) => {
@@ -43,14 +45,14 @@ const opt = (name, flag = false) => {
   return flag ? args.splice(at, 1) && true : args.splice(at, 2)[1];
 };
 const base = (opt('--url') || 'https://ubcsim.ca').replace(/\/+$/, '');
-const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), quiet = opt('--quiet', true), open = opt('--open', true);
+const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), hours = opt('--hours'), quiet = opt('--quiet', true), open = opt('--open', true);
 const [cmd, ...rest] = args;
 const role = cmd === 'role' ? rest.pop() : null;
 const arg = rest.join(' ').trim();
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
-const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm', 'role'];
+const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm', 'role', 'chat'];
 if (!key || ![...NEEDS, 'list', 'reports', 'auto', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
@@ -63,6 +65,7 @@ const call = async (path, init = {}) => {
 };
 const when = (t) => (t == null ? '-' : new Date(t).toISOString().slice(0, 16).replace('T', ' '));
 const until = (t) => (t == null || t === -1 ? 'permanent' : 'until ' + when(t));
+const said = (l) => [when(l.at), l.room, l.verdict, JSON.stringify(l.text), l.sent != null ? 'shown as ' + JSON.stringify(l.sent) : ''].join('  ').trim();
 const line = (p) => [p.code || p.id, JSON.stringify(p.name || ''), p.signed_in ? 'signed in' : 'guest', 'joined ' + when(p.created_at), 'seen ' + when(p.seen),
   p.reports + ' reports', p.dms + ' DMs/7d', p.banned ? 'BANNED ' + until(p.ban_until) : '', p.muted ? 'MUTED ' + until(p.mute_until) : ''].join('  ');
 
@@ -106,7 +109,8 @@ if (cmd === 'find') {
   if (!reports.length) console.log('No chat reports.');
   for (const r of reports) {
     console.log('#' + r.id + '  ' + when(r.at) + '  ' + (r.about.name || '?') + ' ' + (r.about.code || '') + '  reported by ' + (r.by.name || '?') + ' ' + (r.by.code || ''));
-    for (const l of r.lines) console.log('    say: ' + l);
+    if (r.log?.length) for (const l of r.log) console.log('    ' + said(l));
+    else for (const l of r.lines) console.log('    say: ' + l);
     for (const d of r.dms) console.log('    dm ' + d.from + ': ' + d.body);
   }
 } else if (cmd === 'offences') {
@@ -116,6 +120,11 @@ if (cmd === 'find') {
     console.log(['#' + o.id, when(o.at), o.kind, o.why, o.rule, o.where, (o.name || '?') + ' ' + (o.code || o.account), JSON.stringify(o.text), o.n > 1 ? 'x' + o.n : ''].join('  '));
     if (o.names) console.log('    tried: ' + o.names.map((n) => JSON.stringify(n)).join(', '));
   }
+} else if (cmd === 'chat') {
+  const { code, id } = await who(arg);
+  const out = await call('chat?' + new URLSearchParams({ ...(code ? { code } : { id }), ...(hours ? { hours: String(Number(hours)) } : {}) }));
+  console.log((out.player.name || '?') + ' ' + (out.player.code || '') + ', last ' + out.hours + 'h: ' + out.lines.length + ' lines');
+  for (const l of out.lines.reverse()) console.log('  ' + said(l));
 } else {
   const { label, ...target } = await who(arg);
   const post = (body) => call('bans', { method: 'POST', body: JSON.stringify({ action: cmd, ...target, ...body }) });

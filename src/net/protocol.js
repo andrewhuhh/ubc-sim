@@ -497,6 +497,14 @@ export function staffCan(role, perm, ms) {
  */
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50, local: 50, scopes: ['local', 'party', 'global'], global: { burst: 2, ms: 10000 } };
 /**
+ * The server-side chat log (server/chatlog.js, D1 chat_log), read by staff alone: each Region holds the room, Global
+ * and party lines it accepted, replaced or dropped (a mute or a flood) and writes them together every `flushMs`, or at
+ * once past `batch` lines, so chat never waits on D1. The minute cron deletes rows older than `days`. A report
+ * attaches the reported player's last `reportLines` logged lines from the reporter's room, Global and party; the staff
+ * route reads at most `hoursMax` hours (`hours` by default) and `max` lines.
+ */
+export const CHATLOG = { days: 30, flushMs: 5000, batch: 100, reportLines: 20, hours: 24, hoursMax: 24 * 30, max: 500, verdicts: ['ok', 'masked', 'replaced:slur', 'replaced:harass', 'dropped:muted', 'dropped:flood'] };
+/**
  * Why a player is reported (POST /api/report `reason`, its label in the report picker, the Discord alert and the Mod
  * app), and the optional `note` of at most `noteMax` characters, required for `other`.
  */
@@ -520,7 +528,7 @@ export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn:
 /**
  * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
  * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
- * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come
+ * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is logged like it (CHATLOG). Pings come
  * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
  * A ping carries its kind as an index into `pings.types` (the ping wheel's slots, clockwise from the top; ui/marks/markdata.js).
  */
