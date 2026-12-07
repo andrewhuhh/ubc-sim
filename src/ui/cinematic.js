@@ -1,9 +1,10 @@
-// Cinematic mode is the hide UI state (Hud.setUi, body.ui-off). This module owns its nudge and, on touch, the mode
-// itself. The nudge (when, in ui/cinetrigger.js) shows once in the tip stack: "<hide UI key> Cinematic mode" on
-// desktop, a pill that turns it on on touch. On touch there is no hide UI key, so the mode is entered from the pill or
-// Settings > Display. Every HUD box hides; the move stick, look drag and action pad keep working unseen. A faint corner
-// chip brings the UI back. It fades after CHIP_MS and any tap shows it again. Esc (the Esc stack) brings it back too.
-// Critical notices (.ui-crit: the incoming call, race countdown and result, the fight's knockout) still show on touch.
+// Cinematic mode is the hide UI state (Hud.setUi, body.ui-off). This module owns its nudge, its Esc entry and, on
+// touch, the mode itself. The nudge (when, in ui/cinetrigger.js) shows once in the tip stack: "<hide UI key> Cinematic
+// mode" on desktop, a pill that turns it on on touch. On touch there is no hide UI key, so the mode is entered from the
+// pill or Settings > Display. Every HUD box hides; the move stick, look drag and action pad keep working unseen. A faint
+// corner chip brings the UI back. It fades after CHIP_MS and any tap shows it again. On both, Esc (the Esc stack)
+// brings the UI back, and critical notices (.ui-crit: the incoming call, race countdown and result, the fight's
+// knockout) still show.
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
@@ -66,21 +67,18 @@ export class Cinematic {
     this.ctx.hud.setUi(false);
   }
 
-  /** Hud.setUi ran: hiding the UI disqualifies the nudge for good; on touch, the chip and the Esc entry follow the mode. */
+  /** Hud.setUi ran: hiding the UI disqualifies the nudge for good; the Esc entry and, on touch, the chip follow the mode. */
   changed(on) {
     if (!on) {
       this.trigger.used();
       this.close();
     }
-    if (!TOUCH) return;
     this.on = !on;
-    if (this.on) {
-      pushEsc(this.esc);
-      this.wake();
-    } else {
-      popEsc(this.esc);
-      clearTimeout(this.fadeAt);
-    }
+    if (this.on) pushEsc(this.esc);
+    else popEsc(this.esc);
+    if (!TOUCH) return;
+    if (this.on) this.wake();
+    else clearTimeout(this.fadeAt);
     this.sync();
   }
 

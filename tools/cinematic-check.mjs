@@ -3,8 +3,10 @@
 // most once in total, and that using cinematic mode disqualifies it for good. Then, with the real Hud and Cinematic on a
 // stand-in DOM, that pressing the hide UI key saves the flag and keeps the nudge away, that the desktop nudge names the
 // bound key, and (re-run with ?touch=1) that the touch pill turns the mode on, the corner chip shows, Esc restores the
-// UI through the Esc stack and the chip goes.
+// UI through the Esc stack and the chip goes. Both platforms: Esc leaves hide UI first, and critical notices are tagged
+// .ui-crit, which hide UI keeps on screen.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -21,12 +23,13 @@ const classes = () => {
 const element = (tag = 'div') => {
   const el = {
     tagName: tag.toUpperCase(), style: { setProperty() {} }, dataset: {}, classList: classes(), children: [], hidden: false, isConnected: true,
-    firstElementChild: { textContent: '' }, textContent: '', innerHTML: '', offsetWidth: 0, events: {},
+    firstElementChild: { textContent: '' }, textContent: '', html: '', offsetWidth: 0, events: {},
+    get innerHTML() { return el.html; }, set innerHTML(v) { el.html = v; el.children = Array.from(v.matchAll(/<button/g), () => element('button')); },
     set className(v) { v.split(' ').filter(Boolean).forEach((c) => el.classList.add(c)); }, get className() { return ''; },
-    get firstChild() { return el.children[0] ?? element(); },
+    get firstChild() { return el.children[0] ?? element(); }, get lastChild() { return el.children.at(-1) ?? element(); },
     append(...c) { for (const x of c) { el.children.push(x); x.parent = el; } }, remove() { const p = el.parent; if (p) p.children.splice(p.children.indexOf(el), 1); el.parent = null; },
     addEventListener(type, fn) { (el.events[type] ??= []).push(fn); }, click() { (el.events.click || []).forEach((fn) => fn({ stopPropagation() {}, target: el })); },
-    setAttribute() {}, removeAttribute() {}, querySelector: () => null, closest: () => null, matches: () => false,
+    setAttribute() {}, removeAttribute() {}, querySelector: () => null, closest: () => null, matches: () => false, replaceChildren(...c) { el.children = [...c]; }, insertAdjacentHTML() {},
   };
   return el;
 };
@@ -40,7 +43,7 @@ Object.assign(globalThis, {
   document: {
     body: element('body'), documentElement: element('html'), hidden: false, pointerLockElement: null,
     getElementById: (id) => { if (!byId.has(id)) byId.set(id, Object.assign(element(), { id })); return byId.get(id); },
-    createElement: element, addEventListener() {}, querySelector: () => null, hasFocus: () => true,
+    createElement: element, createTextNode: (t) => ({ textContent: t }), addEventListener() {}, querySelector: () => null, hasFocus: () => true,
   },
 });
 
@@ -127,6 +130,34 @@ if (!touch) {
   assert.deepEqual(saved(), { shown: 1, used: 1 }, 'desktop: the key press is saved');
   key(K.code('hideUi'));
   assert.equal(body.contains('ui-off'), false, 'desktop: and shows it again');
+
+  // Desktop seams: Esc leaves hide UI first (the Esc stack), then does what it did before; critical notices still show.
+  const { setEscBase } = await import('../src/core/escape.js');
+  let based = 0;
+  setEscBase(() => { based++; });
+  key(K.code('hideUi'));
+  key('Escape');
+  assert.equal(body.contains('ui-off'), false, 'desktop: the first Esc shows the UI again');
+  assert.equal(based, 0, 'desktop: and does nothing else');
+  key('Escape');
+  assert.equal(based, 1, 'desktop: the next Esc does what Esc did before (Settings)');
+  key(K.code('hideUi'));
+  key(K.code('hideUi'));
+  key('Escape');
+  assert.equal(based, 2, 'desktop: F1 off again leaves no Esc entry behind');
+  const [{ Notices, callNote, friendNote }, { fillToast }] = await Promise.all([import('../src/ui/notices.js'), import('../src/ui/toast.js')]);
+  const toastEl = document.getElementById('toast');
+  const notices = new Notices({ phone: { ctx: {}, notify() {}, renderNotes() {} }, el: toastEl, toast: (text) => fillToast(toastEl, text), out: () => false, open() {} });
+  notices.post(callNote({ call: { phase: 'ringing' } }, 'Maya is calling'));
+  assert.equal(toastEl.classList.contains('ui-crit'), true, 'an incoming call is a critical notice');
+  notices.post(friendNote({ relation: () => 'incoming', isFriend: () => false }, { code: 'x', name: 'Theo' }));
+  assert.equal(toastEl.classList.contains('ui-crit'), false, 'a friend request is not');
+  fillToast(toastEl, 'Caught a coho');
+  assert.equal(toastEl.classList.contains('ui-crit'), false, 'a plain toast is not');
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const hide = css.split('\n').find((l) => l.startsWith('body.ui-off') && l.includes('#hud >'));
+  assert.match(hide, /#hud > :not\(#chat\)[^,]*:not\(\.ui-crit\)/, 'hide UI keeps .ui-crit on screen');
+  assert.equal(/body\.ui-off[^{]*\.ui-crit[^{]*\{[^}]*display:\s*none/.test(css.replace(hide, '')), false, 'no rule hides .ui-crit under hide UI on either platform');
   store.clear();
   cine.trigger.saved = {};
   host.children.length = 0;
@@ -183,6 +214,6 @@ if (!touch) {
     process.stderr.write(r.stdout + r.stderr);
     process.exit(1);
   }
-  console.log('cinematic-check: triggers, once in total, disqualify, desktop key and touch mode ok');
+  console.log('cinematic-check: triggers, once in total, disqualify, desktop key, Esc and critical notices, touch mode ok');
 }
 process.exit(0);
