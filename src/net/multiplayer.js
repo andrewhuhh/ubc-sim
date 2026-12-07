@@ -119,7 +119,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight knockout, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
@@ -172,8 +172,8 @@ export class Multiplayer {
       if (!route) return;
       const s = it.ms / 1000, m = Math.floor(s / 60);
       this.chat.notice([who, ' won the ' + route.name + ' in ' + m + ':' + (s - m * 60).toFixed(1).padStart(4, '0') + ' · ' + it.n + ' racers'], 'roster');
-    } else if (it.k === 'ko' && FIGHT_ZONES[it.z]) {
-      this.chat.notice([who, ' KO\'d ', this.who(it.who, it.wc), ' at ' + FIGHT_ZONES[it.z].name], 'roster');
+    } else if (it.k === 'fightround' && FIGHT_ZONES[it.z] && Number.isSafeInteger(it.kos) && Number.isSafeInteger(it.n)) {
+      this.chat.notice([who, ' won the fight at ' + FIGHT_ZONES[it.z].name + ' · ' + it.kos + ' KOs, ' + it.n + ' fighters'], 'roster');
     } else if (it.k === 'flip' && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' in a coin flip' + (it.who ? ' against ' : '')].concat(it.who ? [this.who(it.who, it.wc)] : []), 'roster');
     }

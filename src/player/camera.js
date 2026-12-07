@@ -297,9 +297,14 @@ export class CameraRig {
 
   update(dt) {
     const { camera, cam, views, player: P, bike, avatar, interiors, clubGear, settings, baseFov, knockcam } = this.ctx;
-    if (knockcam.active) {
+    const podium = this.ctx.fight?.podium;
+    if (knockcam.active || podium?.active) {
       this.clip(false);
-      knockcam.aim(camera);
+      if (knockcam.active) knockcam.aim(camera);
+      else {
+        avatar.hide(0);
+        podium.aim(camera);
+      }
       this.mode = null;
       cam.fpView = false;
       this.ctx.vehicles.cockpit(null);

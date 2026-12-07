@@ -596,23 +596,16 @@ describe('realtime regions', () => {
       for (const p of [a, b]) p.ws.close(1000);
     });
 
-    it('posts a knockout to room news once per zone within the cooldown', async () => {
-      const { room, a, b } = await pair();
+    it('posts no knockout to room news (the round result is the news line)', async () => {
+      const { a, b } = await pair();
       await join(a);
       await join(b);
       await volley(a, 3);
       await until(() => ev(b, 'shot').length >= 3);
       for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
-      const ko = (p) => feed(p).flat().filter((it) => it.k === 'ko');
-      expect(await until(() => ko(b)[0])).toMatchObject({ k: 'ko', name: 'Ann', who: 'Bo', z: ZONES.indexOf(NEST) });
-      await runInDurableObject(region(room), (r) => {
-        const [ca, cb] = [a, b].map((p) => r.conns.get(p.tid));
-        r.fights.knock(cb, ca, Date.now());
-        r.fights.knock(ca, cb, Date.now());
-      });
+      await until(() => ev(b, 'out').length);
       await wait(2500);
-      expect(ko(a)).toHaveLength(1);
-      expect(ko(b)).toHaveLength(1);
+      for (const p of [a, b]) expect(feed(p).flat().filter((it) => it.k === 'ko')).toEqual([]);
       for (const p of [a, b]) p.ws.close(1000);
     });
 

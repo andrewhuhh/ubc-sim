@@ -1,14 +1,14 @@
 // Checks the seasonal ball fight zones (activities/ballfight/fightdata.js): the baked file matches what
 // tools/fight-zones.mjs makes from the current data, no zone touches a school, childcare, the hospital or a residence
 // (with MARGIN m to spare) or another zone, and every respawn point sits inside its zone on open ground: off the
-// beach, out of buildings and water, and clear of tree trunks.
+// beach, out of buildings and water, and clear of tree trunks; so does each zone's podium, with room around it.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { ZONES, EXCLUDE, FIGHT, inZone, excluded } from '../src/activities/ballfight/fightdata.js';
 
 const ROOT = new URL('../', import.meta.url);
 const data = JSON.parse(readFileSync(new URL('data/campus.json', ROOT)));
-const MARGIN = 10, TRUNK = 1.5, WATER = -1.1;
+const MARGIN = 10, TRUNK = 1.5, WATER = -1.1, PODIUM_R = 2.4;
 const bad = [];
 
 const baked = readFileSync(new URL('src/activities/ballfight/fightzones.js', ROOT), 'utf8');
@@ -43,6 +43,19 @@ for (const z of ZONES) {
   ids.add(z.id);
   for (const e of EXCLUDE) if (gap(e.p, z.x, z.z) < z.r + MARGIN) bad.push(z.id + ' is within ' + MARGIN + ' m of ' + e.kind + ' ' + e.name);
   for (const o of ZONES) if (o !== z && Math.hypot(o.x - z.x, o.z - z.z) < o.r + z.r) bad.push(z.id + ' overlaps ' + o.id);
+  const [px, py, pz, yaw] = z.podium || [];
+  if (![px, py, pz, yaw].every(Number.isFinite)) bad.push(z.id + ' has no podium');
+  else {
+    for (let a = -PODIUM_R; a <= PODIUM_R; a += PODIUM_R / 2) for (let b = -PODIUM_R; b <= PODIUM_R; b += PODIUM_R / 2) {
+      const x = px + a, sz = pz + b, at = z.id + ' podium ' + x + ',' + sz;
+      if (!inZone(z, x, sz)) bad.push(at + ' is outside its zone');
+      if (excluded(x, sz)) bad.push(at + ' is in an excluded area');
+      if (data.buildings.some((b) => inRing(b.p, x, sz))) bad.push(at + ' is in a building');
+      if (water.some((w) => inRing(w.p, x, sz))) bad.push(at + ' is in water');
+    }
+    if (trees.some((t) => Math.hypot(t[0] - px, t[1] - pz) < PODIUM_R + TRUNK)) bad.push(z.id + ' podium is on a tree');
+    if (!(py > WATER + 0.5)) bad.push(z.id + ' podium is at sea level');
+  }
   if (z.spawns.length < 3) bad.push(z.id + ' has ' + z.spawns.length + ' respawn points (3 or more)');
   for (const [x, y, sz] of z.spawns) {
     const at = z.id + ' respawn ' + x + ',' + sz;

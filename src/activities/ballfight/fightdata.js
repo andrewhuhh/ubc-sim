@@ -27,6 +27,15 @@ export const FIGHT = {
   markLife: 5,
 };
 
+/**
+ * Rounds, per zone (server/fightround.js): `count` s after a 2nd fighter joins, a round runs `live` s or until someone
+ * reaches `first` KOs, starting everyone where they stand with full health and charges and `shield` s of shield.
+ * Down to one fighter, the clock stops for `grace` s and then the round ends with no contest. `results` s of results
+ * (the podium) follow, then the next countdown when 2 or more are still fighting. A round with `feedAt` or more fighters
+ * placed is a room news line.
+ */
+export const ROUND = { count: 10, live: 300, first: 20, shield: 2, grace: 30, results: 12, feedAt: 3 };
+
 /** How far a ball flies before it is gone, in metres. */
 export const RANGE = FIGHT.speed * FIGHT.life;
 

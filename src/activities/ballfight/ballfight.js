@@ -7,10 +7,12 @@ import { ChargeRing } from '../sports/chargering.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
-import { FIGHT, ZONES, RANGE, zoneAt } from './fightdata.js';
+import { FIGHT, ROUND, ZONES, RANGE, zoneAt } from './fightdata.js';
 import { FightFx, skinMaterial, lookAt } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
 import { FightHud, peerStack, setStack } from './fighthud.js';
+import { FightRound } from './fightround.js';
+import { Podium } from './podium.js';
 
 // The seasonal ball fight, client side. Walk into a zone (fightdata.js) and the prompt offers the fight; P joins or
 // leaves (the region, server/fight.js, decides). A fight is always seen in first person (the camera rig forces it
@@ -19,7 +21,8 @@ import { FightHud, peerStack, setStack } from './fighthud.js';
 // charges reload on their own; three pips of health come back after a lull. A hit never pushes you: movement stays
 // fluid. A knockout shows the first-person knock screen (knockcam.js), then respawns at the zone point the region
 // picked. Fighters wear a seasonal rim and show their pips in a stack beside them to anyone near the zone; everyone else sees
-// the balls fly past and is never hit.
+// the balls fly past and is never hit. Each zone runs deathmatch rounds (the region keeps them): fightround.js shows
+// yours, and when one ends with a winner the podium (podium.js) takes the camera for the results.
 
 /** The neutral instance colour (the skin shader colours the ball). */
 const WHITE = '#ffffff';
@@ -71,7 +74,14 @@ export class BallFight {
     this.rimmed = new Set();
     ({ skin: this.skin, weights: this.weights } = lookAt(FOLIAGE.uFoliageYear.value));
     this.buildHud();
+    this.round = new FightRound(document.getElementById('hud'), () => this.active && !this.stowed && this.ctx.state() === 'play');
+    this.podium = new Podium({ scene: ctx.scene, camera: ctx.camera, avatar: ctx.avatar, selfId: () => this.selfId, look: (id) => (id === this.selfId ? ctx.avatar.look : this.net?.peers?.get(id)?.look) || null });
     this.bindInput();
+  }
+
+  /** Warmed in the loader: the podium's. */
+  get materials() {
+    return this.podium.materials;
   }
 
   get active() {
@@ -185,6 +195,7 @@ export class BallFight {
     this.zone = -1;
     this.el.cross.hidden = true;
     this.hud.show(false);
+    this.round.clear();
     this.el.out.hidden = true;
     this.ctx.avatar.rim(this.skin.rim, 0);
     if (why === 'out') this.ctx.toast('Out of the fight', 1800);
@@ -205,7 +216,7 @@ export class BallFight {
 
   /** Left click: throws one ready charge at once toward what the crosshair is over, compensating the small drop. */
   throw() {
-    if (this.down || this.zone < 0 || this.time - this.thrownAt < FIGHT.cadence) return;
+    if (this.down || this.zone < 0 || this.time - this.thrownAt < FIGHT.cadence || this.round.ph === 'done') return;
     const i = this.ready();
     if (i < 0) {
       this.hud.empty();
@@ -271,6 +282,7 @@ export class BallFight {
     const vouched = (d) => this.net?.kind !== 'relay' || d?.v === 1;
     net.on('up', () => {
       this.fighters.clear();
+      this.podium.hide();
       if (this.zone >= 0) this.exit();
     });
     net.on('bf', (d, from) => {
@@ -290,6 +302,11 @@ export class BallFight {
       else if (!d.on && this.zone >= 0) this.exit(d.why);
       else if (!d.on && d.why === 'cooldown') this.ctx.toast('Rejoin in ' + Math.ceil((d.wait || 0) / 1000) + ' s', 1400);
       else if (d.on && d.why === 'lock') this.ctx.toast('Leave in ' + Math.ceil(this.locked) + ' s', 1400);
+    });
+    net.on('bfr', (d, from) => {
+      if (!d || from || !vouched(d) || !Number.isInteger(d.zone)) return;
+      if (Number.isSafeInteger(d.paid)) return this.podium.paid(d.paid);
+      this.onRound(d);
     });
     net.on('shot', (d) => {
       if (!d || d.from === this.selfId || !vouched(d)) return;
@@ -343,6 +360,25 @@ export class BallFight {
       this.players?.avatarOf?.(d.from)?.unflop();
     });
     return this;
+  }
+
+  /** The region's word on a zone's round: a start refills everyone where they stand, and an end with a winner raises the podium. */
+  onRound(d) {
+    const prev = this.round.zone === d.zone ? this.round.ph : '';
+    this.round.set(d, this.zone, this.selfId, this.time);
+    if (d.ph === 'live' && prev === 'count' && d.zone === this.zone) {
+      if (!this.down) {
+        this.pips = this.base = FIGHT.pips;
+        this.hitAt = -1e9;
+        this.charges.fill(0);
+        this.shield = this.time + ROUND.shield;
+      }
+      for (const f of this.fighters.values()) if (f.zone === d.zone && !f.down) Object.assign(f, { pips: FIGHT.pips, base: FIGHT.pips, hitAt: -1e9, shield: this.time + ROUND.shield });
+    }
+    if (d.ph !== 'done') return this.podium.hide();
+    if (this.podium.active || d.why === 'empty') return;
+    const top = (Array.isArray(d.board) ? d.board : []).filter((r) => Array.isArray(r) && r[4] > 0).sort((a, b) => a[4] - b[4]).map(([id, name, kos]) => ({ id, name: String(name).slice(0, 24), kos: kos | 0 }));
+    this.podium.show(d.zone, this.skin.id, top, top.length >= 2, Number(d.left) || ROUND.results * 1000);
   }
 
   fighter(zone, pips) {
@@ -508,6 +544,8 @@ export class BallFight {
     }
     this.ring.update(dt);
     this.hud.update(dt);
+    this.round.update(this.time);
+    this.podium.update(dt);
     this.updatePeers();
     this.balls.draw(alpha);
     this.splats.update(0.35 + 0.65 * light);
