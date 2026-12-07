@@ -11,7 +11,8 @@ export const NUDGE = 0.003;
 const PLANE_TOL = 0.001;
 const BIN = 0.004, Q = 256, QN = 2 * Q + 1, DB = 1 << 17, CELL = 2;
 /** Units of work between yields (a candidate pair, a triangle pair compared; an overlap clipped counts 16). */
-const WORK = 1024;
+const WORK = 256;
+const SHARDS = 256;
 
 /** Overlap area of triangles a and b (9 floats each from P at offsets i and j), both in the plane with normal n. */
 function overlap(P, i, j, nx, ny, nz) {
@@ -42,9 +43,23 @@ function overlap(P, i, j, nx, ny, nz) {
 /** settle() in steps: yields every few thousand triangles. Returns how many faces moved. */
 export function* settling(parts) {
   let n = 0;
-  for (const g of parts) n += g.attributes.position.array.length / 9;
-  const part = new Int32Array(n), off = new Int32Array(n), N = new Float32Array(n * 3), D = new Float64Array(n), A = new Float32Array(n);
-  const box = new Float32Array(n * 6), next = new Int32Array(n).fill(-1), heads = new Map();
+  for (let p = 0; p < parts.length; p++) {
+    n += parts[p].attributes.position.array.length / 9;
+    if (p % 2048 === 2047) yield;
+  }
+  // Allocated one array a step: on the largest interiors they are megabytes each.
+  const part = new Int32Array(n), off = new Int32Array(n);
+  yield;
+  const N = new Float32Array(n * 3);
+  yield;
+  const D = new Float64Array(n), A = new Float32Array(n);
+  yield;
+  const box = new Float32Array(n * 6);
+  yield;
+  // Plane groups by key, in first-seen order: the map is split so no one Map grows (and rehashes) past a few thousand.
+  const next = new Int32Array(n).fill(-1), shards = Array.from({ length: SHARDS }, () => new Map()), order = [];
+  const heads = (key) => shards[((key % SHARDS) + SHARDS) % SHARDS];
+  yield;
   let k = 0;
   for (let p = 0; p < parts.length; p++) {
     const P = parts[p].attributes.position.array;
@@ -63,19 +78,20 @@ export function* settling(parts) {
         box[k * 6 + 3 + c] = Math.max(P[i + c], P[i + 3 + c], P[i + 6 + c]);
       }
       const key = (((Math.round(nx * Q) + Q) * QN + Math.round(ny * Q) + Q) * QN + Math.round(nz * Q) + Q) * 2 * DB + Math.floor(d / BIN) + DB;
-      const h = heads.get(key);
+      const map = heads(key), h = map.get(key);
+      if (h === undefined) order.push(key);
       next[k] = h ?? -1;
-      heads.set(key, k);
-      if ((k & 1023) === 0) yield;
+      map.set(key, k);
+      if ((k & 255) === 0) yield;
     }
   }
   // Conflicts: pairs of parts with overlapping same-facing faces within PLANE_TOL, per plane group.
   const moves = new Map();
   let work = 0;
-  for (const [key, h] of heads) {
+  for (const key of order) {
     if (++work > WORK) { work = 0; yield; }
     const all = [];
-    for (const head of [h, heads.get(key + 1)]) {
+    for (const head of [heads(key).get(key), heads(key + 1).get(key + 1)]) {
       for (let i = head ?? -1; i >= 0; i = next[i]) {
         all.push(i);
         if (++work > WORK) { work = 0; yield; }

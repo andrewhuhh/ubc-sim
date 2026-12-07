@@ -155,7 +155,7 @@ export class Clip {
     for (let b = 0; b < ny; b++) {
       for (let a = 0; a < nx; a++) if (!c[b * nx + a] && inRing(r, x0 + (a + 0.5) * size, y0 + (b + 0.5) * size)) c[b * nx + a] = 2;
       if (this.cells) return;
-      if (b % 8 === 7) yield;
+      yield;
     }
     this.cells = { c, x0, y0, size, nx, ny };
   }
