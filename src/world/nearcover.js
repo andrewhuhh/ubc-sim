@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { TILE } from './tiledata.js';
+import { until } from '../core/framebudget.js';
 
 const SPAN = 3;
-/** Painting a frame (ms) and uploading a frame (bytes), once the texture is on the GPU. */
+/** Painting a frame (ms, within the frame budget, core/framebudget.js) and uploading a frame (bytes), once the texture is on the GPU. */
 const PAINT_MS = 1, UPLOAD_BYTES = 256 << 10;
 const slot = (i) => ((i % SPAN) + SPAN) % SPAN;
 
@@ -61,7 +62,7 @@ export class NearCover {
       while (this.todo.length || this.tile) this.paint(Infinity);
       this.uniforms.uNearMap.value.needsUpdate = true;
     } else {
-      this.paint(performance.now() + PAINT_MS);
+      this.paint(until(PAINT_MS));
       if (this.todo.length || this.tile) return;
       if (this.strips.length) return this.upload();
     }

@@ -55,6 +55,7 @@ import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
 import { AREA_STYLE, ROAD_STYLE, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
+import { startFrame } from '../core/framebudget.js';
 
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
@@ -478,6 +479,7 @@ export async function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
     update(dt, time, hour, focus, weather, look = weather) {
+      startFrame();
       updateWind(dt, look);
       contact.update(focus);
       ground.update(focus);
