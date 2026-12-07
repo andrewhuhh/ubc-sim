@@ -14,7 +14,7 @@ const INTERIORS = true;
 
 const OPEN_R = 40;
 const CLOSE_R = 52;
-const BUILD_MS = 1;
+const BUILD_MS = 0.75;
 // Bytes of interior geometry not yet on the GPU added to the scene per drawn frame (Room splits meshes to fit).
 const UPLOAD = 256 << 10;
 // Door panels per pooled panel mesh: two a door.
@@ -260,13 +260,19 @@ export class Interiors {
 
   /** Lay out an entry's frame, levels and doors the first time it opens. */
   prepare(e) {
-    if (e.frame) return e;
+    for (const it = this.preparing(e); !it.next().done; );
+    return e;
+  }
+
+  /** prepare() in steps. */
+  *preparing(e) {
+    if (e.frame) return;
     const { b, rec } = e, o = b.frame || frameOf(b.p);
-    e.frame = o;
+    yield;
     if (b.under) {
       // Underground (data.under): the record carries its door level, levels and parts; its layout places every door.
-      Object.assign(e, { under: true, y: b.door, H: rec.H - b.door, levels: b.levels.slice(), doors: [], blocks: b.blocks, aprons: b.aprons, walled: () => false });
-      return e;
+      Object.assign(e, { frame: o, under: true, y: b.door, H: rec.H - b.door, levels: b.levels.slice(), doors: [], blocks: b.blocks, aprons: b.aprons, walled: () => false });
+      return;
     }
     if (b.wings) {
       e.p = b.ip;
@@ -281,6 +287,7 @@ export class Interiors {
     const d2max = 9;
     for (const [x, z, w] of this.ents) {
       if (x < rec.minx - 3 || x > rec.maxx + 3 || z < rec.minz - 3 || z > rec.maxz + 3) continue;
+      yield;
       const [cx, cz, d2] = this.physics.closest(rec, x, z);
       if (d2 > d2max || near.some((p) => Math.hypot(p.x - cx, p.z - cz) < 5) || this.blockedOutside(rec, cx, cz)) continue;
       near.push({ x: cx, z: cz, w });
@@ -288,9 +295,11 @@ export class Interiors {
     near.sort((p, q) => q.w - p.w);
     let doors = near.slice(0, 4);
     if (!doors.length) doors = this.deriveDoors(e);
+    yield;
     let top = base;
     for (const d of doors) top = Math.max(top, this.outsideGround(rec, d.x, d.z));
     for (let s = -o.L / 2 + 1; s < o.L / 2; s += 3) {
+      yield;
       for (let t = -o.W / 2 + 1; t < o.W / 2; t += 3) {
         const x = o.x + Math.cos(o.a) * s - Math.sin(o.a) * t, z = o.z + Math.sin(o.a) * s + Math.cos(o.a) * t;
         if (this.physics.contains(rec, x, z)) top = Math.max(top, heightAt(x, z) + 0.1);
@@ -302,7 +311,7 @@ export class Interiors {
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
     if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
-    return e;
+    e.frame = o;
   }
 
   blockedOutside(rec, x, z) {
@@ -381,7 +390,7 @@ export class Interiors {
 
   *opening(st) {
     const { e } = st;
-    this.prepare(e);
+    yield* this.preparing(e);
     yield;
     const room = new Room(e, { materials: this.mats, group: st.key, draws: !st.kept });
     yield;
