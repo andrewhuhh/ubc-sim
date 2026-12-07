@@ -126,6 +126,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |
+| `model=rod:<id>\|starter` | A rod (`activities/fishing/roddata.js`) lying flat with its lure at six times size, e.g. `rod:deep` |
 | `model=prop:ubcsign` | A world prop's builder run against a stand-in world context, re-centred in an empty scene |
 | `model=prop:newsboard` | The newsletter's bulletin board with the stand-in midweek tally pinned to it |
 | `model=prop:signs[&quality=<tier>\|&lean=1]` | Storefront fascia signs from the real sign atlas at the tier's `art` scale |

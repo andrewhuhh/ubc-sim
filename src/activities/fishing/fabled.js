@@ -6,7 +6,7 @@ import { FABLED, FABLED_ODDS } from './fableddata.js';
 
 export const FAB = Object.fromEntries(FABLED.map((f) => [f.id, f]));
 /** Each creature's signature stage (the third), by its `sign`. */
-export const SIGNS = { coils: 'Coils', ink: 'Ink', bite: 'Bite-through' };
+export const SIGNS = { coils: 'Coils', ink: 'Ink', bite: 'Bite-through', pinch: 'Pinch' };
 export const FABLED_PHASES = ['', 'Hooked', 'Sounding', '', 'Breach', 'Final pull'];
 /** What the signature stage and its moves' alerts show while the creature is unnamed (fishloot.js namedLoss): the same cues, no names. */
 export const VEILED = { sign: 'Fighting back', coil: "It's pulling hard!", unwind: 'Freed!', ink: 'Lost sight!', cut: 'Line cut!' };
@@ -43,15 +43,16 @@ const span = ([a, b], rand) => a + rand() * (b - a);
 export const fabledAt = (zone, tags) => FABLED.filter((f) => f.where.includes(zone.id) && f.when.some((set) => set.every((t) => tags.has(t))));
 
 /**
- * Rolls whether a Fabled takes the Legendary `it` once it is won, on any rod: { id, kg } or null, with chance
- * FABLED_ODDS.p. `force` (dev only, the `?fabled` hook) skips the chance and, where none can appear right now, takes
- * any of the spot's.
+ * Rolls whether a Fabled takes the Legendary or treasure `it` once it is won, on any rod: { id, kg } or null, with
+ * chance FABLED_ODDS.p (FABLED_ODDS.treasure for a treasure), from the Fabled that take that kind of catch. `force`
+ * (dev only, the `?fabled` hook) skips the chance and, where none can appear right now, takes any of the spot's.
  */
 export function fabledOf(zone, tags, it, rod, rand = Math.random, force = false) {
-  if (!it || it.tier !== 4 || it.kind === 'junk' || it.kind === 'treasure') return null;
-  if (!force && !(rand() < FABLED_ODDS.p)) return null;
-  let list = fabledAt(zone, tags);
-  if (!list.length && force) list = FABLED.filter((f) => f.where.includes(zone.id));
+  const takes = it?.kind === 'treasure' ? 'treasure' : it?.tier === 4 && it.kind !== 'junk' ? 'legend' : null;
+  if (!takes) return null;
+  if (!force && !(rand() < (takes === 'treasure' ? FABLED_ODDS.treasure : FABLED_ODDS.p))) return null;
+  let list = fabledAt(zone, tags).filter((f) => f.takes === takes);
+  if (!list.length && force) list = FABLED.filter((f) => f.takes === takes && f.where.includes(zone.id));
   if (!list.length) return null;
   const f = list[Math.floor(rand() * list.length)], [lo, hi] = f.kg;
   return { id: f.id, kg: Math.round(lo + (hi - lo) * Math.pow(rand(), 1.7)) };
@@ -61,11 +62,13 @@ const STAGES = 5;
 
 /**
  * Rolls the stage after which a Fabled's line gives way on `rod`, decided by the server when the Fabled goes on the
- * line: 0 on the Predator rig, else the first of stages 1 to 4 that rolls under FABLED_ODDS.snap, or 0 if none does.
+ * line: 0 on the Predator rig, else the first of stages 1 to 4 that rolls under the rod's `snap` (FABLED_ODDS.snap
+ * by default), or 0 if none does.
  */
 export function cutOf(rod, rand = Math.random) {
   if (rod?.id === FABLED_ODDS.rod) return 0;
-  for (let k = 1; k < STAGES; k++) if (rand() < FABLED_ODDS.snap) return k;
+  const p = rod?.snap ?? FABLED_ODDS.snap;
+  for (let k = 1; k < STAGES; k++) if (rand() < p) return k;
   return 0;
 }
 
@@ -235,7 +238,7 @@ function signature(m, dt, hold, rand, ev) {
       m.fake = rand() < I.fake;
       ev.push('ink');
     }
-  } else if (m.sign === 'bite') {
+  } else if (m.sign === 'bite' || m.sign === 'pinch') {
     const B = P.bite;
     if (m.thrash > 0) {
       if (hold) m.tension += dt * 1.2;

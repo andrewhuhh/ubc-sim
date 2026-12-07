@@ -237,7 +237,7 @@ export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = nul
 
 export function pool(zone, tags) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect') || tags.has('deep')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
@@ -276,7 +276,8 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (force) list = [[force, 1]];
+  if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
+  else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
@@ -288,7 +289,8 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   }
   const it = pick(list, rand);
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
-  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : 1.7), kg = kgOf(it, size);
+  const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
+  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : 1.7) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < odds;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
@@ -499,7 +501,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   m.red = !!R?.red && m.run <= 0 && m.tension >= R.red[0] && m.tension < R.red[1];
   if (F.stamina) m.stamina = clamp(m.stamina + ((m.inside ? -0.2 : 0.04) - (m.red ? R.burn : 0)) * dt, 0, 1);
   const final = m.phase === 3;
-  const gain = gainOf(F, m.d, m.stamina, final) * (m.red ? R.gain : 1);
+  const gain = gainOf(F, m.d, m.stamina, final) * (m.red ? R.gain : 1) * (R?.pace ?? 1);
   const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1) * (R?.loss ?? 1);
   if (m.run <= 0) m.prog = clamp(m.prog + (m.inside ? gain : -loss) * dt, 0, 1);
   if (m.prog <= 0) {

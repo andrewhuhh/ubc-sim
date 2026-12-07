@@ -1022,6 +1022,20 @@ const MODEL = {
     const fish = new LootModels(new THREE.WebGLRenderer(), BY_ID);
     return { object: bagItemModel({ k, id: rest.replace('*', ''), shiny }, fish), view: ITEM_VIEW };
   },
+  /** A specialty rod (activities/fishing/roddata.js) or 'starter' lying flat, with its lure at six times size beside the reel. */
+  async rod(id) {
+    const [{ ROD }, { rodGeometry, rodLook, lureGeometry, ROD_LEN }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodmodel.js')]);
+    const rod = ROD[id];
+    if (!rod && id !== 'starter') throw new Error('no rod ' + id);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), group = new THREE.Group();
+    const blank = new THREE.Mesh(rodGeometry(rod ? rodLook(rod) : undefined), mat);
+    blank.rotation.z = -Math.PI / 2;
+    const lure = new THREE.Mesh(lureGeometry(rod?.tackle?.lure), mat);
+    lure.scale.setScalar(6);
+    lure.position.set(ROD_LEN * 0.45, 0.2, 0);
+    group.add(blank, lure);
+    return { object: group, view: { yaw: 0, elev: 0.5, pad: 1.05 } };
+  },
   async prop(id) {
     const make = PROPS[id];
     if (!make) throw new Error('no prop ' + id);

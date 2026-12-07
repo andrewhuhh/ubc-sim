@@ -21,8 +21,8 @@ import { researchShop } from '../activities/shops/researchdata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
-import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.js';
-import { ROD } from '../activities/fishing/roddata.js';
+import { BOAT_FISH, seaAt, offshoreZone, coastDist } from '../activities/fishing/offshore.js';
+import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, cutOf } from '../activities/fishing/fabled.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
@@ -78,6 +78,15 @@ export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0
 
 /** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
 export const STREAK = { step: 0.05, max: 5 };
+
+/** How far over a species' heaviest a catch may be: the deep-sea rod's `over` (roddata.js). */
+const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.over ?? 1));
+
+/** Whether a split-hook rod's won catch on `line` comes up with a second fish (roddata.js twin): never an ambusher, a Fabled, junk or treasure. */
+export const twinOf = (rod, line, rand) => {
+  const it = FISH[line.id];
+  return !!rod?.twin && !line.amb && (it.kind === 'fish' || it.kind === 'crab') && it.tier <= rod.twin.tier && rand() < rod.twin.p;
+};
 
 /** The shiny chance on a cast with `sk` in a row on `rod`: SHINY_ODDS, climbing to the rod's `streak.shiny` at its max. */
 export function shinyOdds(rod, sk) {
@@ -145,7 +154,7 @@ export function cleanItem(it) {
   if (!def) return null;
   const e = { k: it.k, id: it.id };
   if (it.k === 'catch' || it.k === 'fungi' || it.k === 'photo' || it.k === 'trophy') {
-    const kg = def.kg && num(it.kg, def.kg[0], def.kg[1] * (it.k === 'fungi' ? 1.25 : 1));
+    const kg = def.kg && num(it.kg, def.kg[0], def.kg[1] * (it.k === 'fungi' ? 1.25 : it.k === 'catch' || it.k === 'photo' ? OVERSIZE : 1));
     if (kg !== undefined) e.kg = Math.round(kg * 1000) / 1000;
     if (it.shiny && def.shiny) e.shiny = true;
     if (def.msgs && Number.isInteger(it.m) && it.m >= 0 && it.m < def.msgs.length) e.m = it.m;
@@ -639,6 +648,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
+      if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
@@ -647,15 +657,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         meter.wind = gear?.mods?.reel ? 0 : (d / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1))) * 1000 * LINE.slack;
       }
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
-      const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
-      const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
+      const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
+      const br = thrown && !fz && !rod?.scrap ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
       const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
       if (a.perfect) tags.add('perfect');
+      if (rod?.deep) tags.add('deep');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic) || fabledOf(zone, real, it, rod, rand, dev);
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
       if (am) line.am = am;
       const sn = rollSnag(rod, zone, line.b.at, rand);
       if (sn != null) line.sn = sn;
@@ -745,7 +756,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const e = bag.items.length < bagCap(bag) && (fab ? cleanItem({ k: 'trophy', id: line.id, kg: line.kg, q: g || undefined }) : cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined }));
       const pay = fab ? Math.min(fabledBounty(line.id, g), WALLET_MAX - w.cents) : 0;
       w.cents += pay;
-      return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(fab ? { c: pay } : {}), ...(e ? { item: place(bag, e, a.u, now) } : {}) };
+      const item = e ? place(bag, e, a.u, now) : null;
+      const two = item && twinOf(rod, line, rand) && bag.items.length < bagCap(bag) ? place(bag, cleanItem({ ...e }), null, now) : null;
+      return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(fab ? { c: pay } : {}), ...(item ? { item } : {}), ...(two ? { twin: two } : {}) };
     }
     case 'forage': {
       const spec = FUNGUS[a.id];
