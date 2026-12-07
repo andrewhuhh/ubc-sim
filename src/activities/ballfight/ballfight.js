@@ -29,8 +29,6 @@ const CALL_LINES = { cooldown: 'Announce again in {min} min', called: 'Already a
 
 /** The neutral instance colour (the skin shader colours the ball). */
 const WHITE = '#ffffff';
-/** The knockout puff: bursts up the body, each [height m, direction]. */
-const PUFF = [[0.3, new THREE.Vector3(0, 1, 0)], [0.9, new THREE.Vector3(1, 0.4, 0).normalize()], [0.9, new THREE.Vector3(-1, 0.4, 0).normalize()], [1.5, new THREE.Vector3(0, 1, 0)]];
 const BALL = 1.8, AIM = RANGE, HAND = new THREE.Vector3(-0.28, 1.45, 0.25), UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new Set(['ride', 'sit', 'drive', 'study']);
 const vec = (p) => new THREE.Vector3(p[0], p[1], p[2]);
@@ -390,7 +388,7 @@ export class BallFight {
       const f = this.fighters.get(d.from);
       if (f) Object.assign(f, { down: false, pips: FIGHT.pips, base: FIGHT.pips, hitAt: -1e9, shield: this.time + (Number(d.ms) || 0) / 1000 });
       const avatar = this.players?.avatarOf?.(d.from);
-      if (avatar) this.puff(avatar.root.position);
+      if (avatar) this.fx.puff(avatar.root.position, this.weights);
       avatar?.unflop();
     });
     return this;
@@ -475,11 +473,6 @@ export class BallFight {
     this.pips = this.base = FIGHT.pips;
     this.hitAt = -1e9;
     this.charges.fill(0);
-  }
-
-  /** A seasonal puff where a knocked-out body leaves for its respawn point, so the jump never reads as a disconnect. */
-  puff(at) {
-    for (const [y, n] of PUFF) this.fx.burst(new THREE.Vector3(at.x, at.y + y, at.z), n, this.weights);
   }
 
   /** The countdown: on your start spot facing the middle of the zone, held there until the go. */

@@ -2224,6 +2224,61 @@ async function model(spec) {
   await draw(out, scene, cam, LIGHTS.studio);
 }
 
+/**
+ * The ball fight's knockout puff (?fight=puff[&season=snow|leaf|balloon|petal]): a knocked-out peer on a stand-in pitch
+ * as their seasonal puff (FightFx.puff, activities/ballfight/fightlook.js) goes up where the body leaves for its respawn
+ * point. The scene is drawn first with the fight's effects in it, as the warm-up does, and the capture fails if the
+ * puff then compiles a program. stats: programs compiled by the puff (0) and the particles it drew.
+ */
+async function fightPuff() {
+  const [{ FightFx }, { SKINS, skinWeights }, { Avatar }, { DEFAULT_LOOK }] = await Promise.all([
+    import('../src/activities/ballfight/fightlook.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#5d564c', 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+  const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Mina', topColor: '#c8102e' });
+  peer.setVisible(true);
+  peer.tag.visible = false;
+  scene.add(peer.root);
+  const fx = new FightFx(scene);
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 2000);
+  cam.position.set(0.6, 1.6, 4.6);
+  cam.lookAt(0, 0.9, 0);
+  const season = q.get('season') || 'snow', weights = skinWeights(SKINS.findIndex((k) => k.id === season) + 0.5);
+  const dt = 1 / 60;
+  for (let i = 0; i < 4; i++) {
+    peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+    peer.root.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  fx.update(dt);
+  peer.flop(null);
+  for (let i = 0; i < 30; i++) peer.animate(dt, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+  peer.root.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  fx.puff(peer.root.position, weights);
+  for (let i = 0; i < 12; i++) fx.update(dt);
+  const particles = fx.parts.length;
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the knockout puff compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { compiled, particles };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2236,7 +2291,8 @@ try {
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view]');
+  else if (q.get('fight') === 'puff') stats = await fightPuff();
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
