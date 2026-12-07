@@ -1648,6 +1648,72 @@ async function fakeEvents(phase) {
   await (await import('../src/net/events.js')).loadEvents();
 }
 
+/**
+ * Your residence (?home=door): your own unit's facade entrance (activities/residences/entrance.js) as it stands until
+ * you first walk in, outlined (render/highlight.js, the pick's warmed hull material) under its column of light
+ * (activities/races/beam.js), on a stand-in wall, beside the
+ * minimap and the Map app with your door's house marker (ui/map.js homeIcon). The entrance's and outline's materials
+ * are drawn once first, as the game's warm-up does, and the capture fails if the glowing door then compiles a program.
+ */
+async function home(spec) {
+  const [{ entranceGeometry }, { decorMaterials }, { Highlight, outline }, { UNIT_PLANS }, { UNIT }, { Minimap, FullMap }] = await Promise.all([
+    import('../src/activities/residences/entrance.js'), import('../src/activities/residences/roomlook.js'), import('../src/render/highlight.js'),
+    import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/homedata.js'), import('../src/ui/map.js'),
+  ]);
+  const { Beam } = await import('../src/activities/races/beam.js');
+  if (spec !== 'door') throw new Error('home views: door');
+  const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fb6c9');
+  const sun = new THREE.DirectionalLight('#fff4e2', 2.2);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#7d7466', 1.1), sun, sun.target);
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#8a7a68', roughness: 0.9 }), groundMat = new THREE.MeshStandardMaterial({ color: '#9a9a92', roughness: 1 });
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 0.4).translate(0, 3.5, -0.2), wallMat), ground = new THREE.Mesh(new THREE.BoxGeometry(14, 0.1, 10).translate(0, -0.05, 3), groundMat);
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 100);
+  cam.position.set(3.4, 1.7, 8.5);
+  cam.lookAt(0, 2.4, 0);
+  const hl = new Highlight(scene), beam = new Beam(scene), mats = [...decorMaterials().list, ...hl.materials, beam.mat];
+  beam.u.uR.value = 0.8;
+  const warm = mats.map((m) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m), { frustumCulled: false }));
+  warm.forEach((m, i) => m.position.set(i * 0.15, 1.6, 4));
+  scene.add(wall, ground, ...warm);
+  renderer.render(scene, cam);
+  scene.remove(...warm);
+  const warmed = renderer.info.programs.length;
+  const door = new THREE.Group();
+  door.add(new THREE.Mesh(entranceGeometry(UNIT_PLANS[unit.id].door[1]), decorMaterials().placed));
+  scene.add(door);
+  outline(door);
+  beam.place({ x: 0, z: 0.6, base: 0, color: '#7fd8ff' });
+  for (let i = 0; i < 3; i++) {
+    hl.show(null, 0.05);
+    renderer.render(scene, cam);
+  }
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the glowing door compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  const box = document.createElement('div');
+  box.style.cssText = 'display:flex;gap:16px;padding:16px;align-items:flex-start;background:#0d1620';
+  box.innerHTML = '<canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:420px;height:280px;position:relative"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div>';
+  stage.append(box);
+  const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
+  const [x, z, yaw] = unit.door, homeAt = { x: x - Math.sin(yaw) * 2.4, z: z - Math.cos(yaw) * 2.4, name: unit.building };
+  const m = { player: { x: homeAt.x + 420, z: homeAt.z - 160, heading: Math.PI / 2 }, players: [], home: homeAt };
+  new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
+  const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
+  map.view = { x: homeAt.x + 200, z: homeAt.z - 80, k: 0.6 };
+  map.draw();
+  await frames(2);
+  return { compiled };
+}
+
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 async function model(spec) {
@@ -1676,6 +1742,7 @@ try {
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) await interior(q.get('interior'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
+  else if (q.has('home')) stats = await home(q.get('home'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view]');
   window.capture = { ok: true, stats };
 } catch (e) {
