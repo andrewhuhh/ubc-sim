@@ -138,7 +138,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 
 @media (orientation: portrait) {
   .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
-  body.touch :is(#fish-card, #fungi-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
+  body.touch :is(.find-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
   #touch.pb .t-ctx, #touch.fight .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
 @media (orientation: landscape) {
