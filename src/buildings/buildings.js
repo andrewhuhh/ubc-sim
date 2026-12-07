@@ -8,6 +8,8 @@ import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, in
 import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
+import { NearPool } from './nearpool.js';
+import { NEAR_CAP } from './nearcap.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { materialFor, skinFlag, skinnedMaterial } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
@@ -22,6 +24,9 @@ const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
 const CELL = 100;
 const NEAR = 2;
+/** Near-cell streaming budget per frame after the first window: main-thread time and bytes written to the pools. */
+const BUDGET_MS = 1;
+const UPLOAD_BYTES = 256 * 1024;
 const STYLE_COLORS = {
   standard: ['#d9d5cc', '#cbc6bb', '#e4e1d9', '#cdbfa6', '#b9b2a6', '#c4bdb0', '#9c624f'],
   house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3', '#7d8f9e', '#58665c', '#94503f', '#4a4e54', '#d8c9a8', '#9fae9a', '#c7b08a'],
@@ -423,11 +428,13 @@ function makeContext(data) {
   };
 }
 
-function parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
+function* parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
   solidRing(ring, 0, 0.28, y0, y0 + ph + 0.1);
   facadeWalls(W, ring, y0, y0 + ph, { ...F, plain: true });
   const inner = offsetRing(ring, -0.28);
+  yield;
   innerWall(out.trim, inner, y0, y0 + ph, inside);
+  yield;
   band(out.trim, inner, offsetRing(ring, capOut), y0 + ph, y0 + ph + 0.1, capCol, capCol, true);
 }
 
@@ -594,18 +601,19 @@ function shrub(acc, r, x, y, z, rad, h, col) {
   }
 }
 
-function hedge(L, r, x, z, ux, uz, y0, y1, hl, hw, col) {
+function* hedge(L, r, x, z, ux, uz, y0, y1, hl, hw, col) {
   const h = y1 - y0, nx = uz, nz = -ux;
   for (let u = -hl + 0.45; u <= hl - 0.45; u += 0.9) {
     const cx = x + ux * u, cz = z + uz * u;
     shrub(L, r, cx + nx * (r() - 0.5) * 0.2, y0, cz + nz * (r() - 0.5) * 0.2, hw * 1.15, h * (0.92 + r() * 0.16), col.clone().multiplyScalar(0.9 + r() * 0.2));
+    yield;
   }
 }
 
-function plantings(L, ring, ctx, d, formal, r, blocked, base) {
-  ring.forEach((p, i) => {
-    const e = edgeFrame(p, ring[(i + 1) % ring.length]);
-    if (e.len < 6 || r() > 0.55) return;
+function* plantings(L, ring, ctx, d, formal, r, blocked, base) {
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], e = edgeFrame(p, ring[(i + 1) % ring.length]);
+    if (e.len < 6 || r() > 0.55) continue;
     const at = (u) => {
       const x = p[0] + e.ux * u + e.nx * d, z = p[1] + e.uz * u + e.nz * d;
       return !blocked(i, u) && isClear(x, z, 1) ? [x, z] : null;
@@ -620,7 +628,8 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
         for (let u = u0; open && u <= u1; u += 0.9) open = !!at(u);
         if (!open || !at(u1)) continue;
         const gy = heightAt(mid[0], mid[1]) - base;
-        hedge(L, r, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE);
+        yield* hedge(L, r, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE);
+        yield;
         continue;
       }
       for (let u = u0; u <= u1; u += 1.3 + r() * 0.6) {
@@ -628,9 +637,11 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
         if (!q) continue;
         const rad = 0.55 + r() * 0.4;
         shrub(L, r, q[0], heightAt(q[0], q[1]) - base - 0.15, q[1], rad, rad * (1.3 + r() * 0.5), SHRUBS[Math.floor(r() * SHRUBS.length)]);
+        yield;
       }
+      yield;
     }
-  });
+  }
 }
 
 function supports(acc, b, col) {
@@ -693,14 +704,15 @@ function campusRoof(rec) {
 
 // A parkade's open decks: a spandrel band at every deck edge with open gaps between, the deck soffits and a column every few metres.
 // The parkade interior (interiors/types/parkade.js) lays the deck floors on buildkit.decks' tops.
-function openDecks(out, W, T, b, outer, holes, F, inside) {
+function* openDecks(out, W, T, b, outer, holes, F, inside) {
   const m = b.m || 0, H = b.H, base = baseOf(b), { g, n } = decks(b, (x, z) => heightAt(x, z) + GROUND - base);
   const cap = inside.clone().multiplyScalar(1.15), under = inside.clone().multiplyScalar(0.6);
   for (const ring of [outer, ...holes]) {
-    parapet(out, W, ring, m, g - m + 1.05, F, inside, cap, 0.05);
-    for (let i = 1; i < n; i++) parapet(out, W, ring, g + i * DECK - 0.55, 1.6, F, inside, cap, 0.05);
+    yield* parapet(out, W, ring, m, g - m + 1.05, F, inside, cap, 0.05);
+    for (let i = 1; i < n; i++) yield* parapet(out, W, ring, g + i * DECK - 0.55, 1.6, F, inside, cap, 0.05);
+    yield;
     const lid = g + n * DECK - 0.55;
-    if (H - lid > 0.6) parapet(out, W, ring, lid, H - lid, F, inside, cap, 0.05);
+    if (H - lid > 0.6) yield* parapet(out, W, ring, lid, H - lid, F, inside, cap, 0.05);
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], e = edgeFrame(p, q);
       const k = Math.max(1, Math.round(e.len / 8));
@@ -709,11 +721,16 @@ function openDecks(out, W, T, b, outer, holes, F, inside) {
         box(T, p[0] + e.ux * u - e.nx * d, p[1] + e.uz * u - e.nz * d, e.ux, e.uz, g, H - 0.5, 0.22, 0.22, inside);
       }
     }
+    yield;
   }
-  for (let i = 1; i <= n; i++) fillRing(T, outer, holes, (i < n ? g + i * DECK : H) - 0.4, under, DOWN);
+  for (let i = 1; i <= n; i++) {
+    fillRing(T, outer, holes, (i < n ? g + i * DECK : H) - 0.4, under, DOWN);
+    yield;
+  }
 }
 
-function campus(rec, out, ctx) {
+// A campus building's near geometry, in steps: it yields between parts so buildings.js can spread one building over frames.
+function* campus(rec, out, ctx) {
   const { b, style, kind, wall } = rec;
   const r = rng(rec.seed * 13 + 5);
   const m = b.m || 0, H = b.H;
@@ -738,16 +755,22 @@ function campus(rec, out, ctx) {
   if (podTop) {
     facadeWalls(W, outer, m, podTop, F);
     facadeWalls(W, top, podTop, H, F);
+    yield;
     T.ex = [rec.roofSkin];
     fillRing(T, outer, [top.slice().reverse()], podTop, roofCol);
     T.ex = undefined;
-    parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
+    yield* parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
   } else {
-    if (isDeck(b)) openDecks(out, W, T, b, outer, holes, F, inside);
+    if (isDeck(b)) yield* openDecks(out, W, T, b, outer, holes, F, inside);
     else for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
   }
-  if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
-  else if (!b.sits) fillRing(T, outer, holes, m, inside, DOWN);
+  yield;
+  if (m < 0.5) {
+    for (const ring of [outer, ...holes]) {
+      band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
+      yield;
+    }
+  } else if (!b.sits) fillRing(T, outer, holes, m, inside, DOWN);
 
   const doors = [];
   if (m < 0.5 && !plain && H >= 3.2) {
@@ -760,33 +783,36 @@ function campus(rec, out, ctx) {
       doors.push({ i: c.i, u });
       const d = pout + 0.75, y = baseOf(b) + gy;
       out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
+      yield;
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
-  if (doors.length) plantings(out.leaf, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
+  if (doors.length) yield* plantings(out.leaf, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
 
   if (style === 'gothic' && !plain && !podTop) {
     const col = rec.near.clone().multiplyScalar(0.97);
-    outer.forEach((p, i) => {
-      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
-      if (e.len < 6) return;
+    for (let i = 0; i < outer.length; i++) {
+      const p = outer[i], e = edgeFrame(p, outer[(i + 1) % outer.length]);
+      if (e.len < 6) continue;
       const n = Math.max(1, Math.floor(e.len / bay)), step = e.len / n;
       for (let k = 1; k < n; k++) if (k % 2 === 0 || n <= 3) if (!nearDoor(i, k * step, 2.2)) buttress(T, p, e, k * step, H, col);
-    });
+      yield;
+    }
   }
   if (style === 'glass' && !plain && r() < 0.65 && !b.finned) {
     const fin = new THREE.Color(r() < 0.5 ? '#c9ced1' : '#4a5258');
     const y0 = store ? gh : Math.max(m, ph);
-    outer.forEach((p, i) => {
-      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
+    for (let i = 0; i < outer.length; i++) {
+      const p = outer[i], e = edgeFrame(p, outer[(i + 1) % outer.length]);
       const n = Math.floor(e.len / bay);
-      if (n < 2) return;
+      if (n < 2) continue;
       for (let k = 1; k < n; k++) {
         if (nearDoor(i, k * (e.len / n), 2)) continue;
         const u = k * (e.len / n);
         box(T, p[0] + e.ux * u + e.nx * 0.22, p[1] + e.uz * u + e.nz * 0.22, e.ux, e.uz, y0, H, 0.05, 0.22, fin);
       }
-    });
+      yield;
+    }
   }
   if (style === 'modern' && !alt && !plain && floors > 1 && floors <= 10) {
     const slabCol = rec.near.clone().multiplyScalar(1.03);
@@ -795,6 +821,7 @@ function campus(rec, out, ctx) {
       if (y < podTop + 0.5 && podTop) continue;
       const ring = podTop && y > podTop ? top : outer;
       band(T, ring, offsetRing(ring, 0.22), y - 0.16, y + 0.06, slabCol, slabCol, true);
+      yield;
     }
   }
 
@@ -802,11 +829,11 @@ function campus(rec, out, ctx) {
     const every = r() < 0.5 ? 1 : 2, deep = 1.2 + r() * 0.4, dark = r() < 0.6;
     const slabCol = rec.near.clone().multiplyScalar(0.92), railCol = new THREE.Color(dark ? '#2f3236' : '#e8e6e0');
     const flat = b.p;
-    outer.forEach((p, i) => {
-      const e = edgeFrame(p, outer[(i + 1) % outer.length]), n = Math.floor(e.len / bay);
-      if (n < 2) return;
+    for (let i = 0; i < outer.length; i++) {
+      const p = outer[i], e = edgeFrame(p, outer[(i + 1) % outer.length]), n = Math.floor(e.len / bay);
+      if (n < 2) continue;
       const step = e.len / n, hw = Math.min(step / 2 - 0.25, 1.6);
-      if (hw < 0.9) return;
+      if (hw < 0.9) continue;
       for (let k = (every - 1) * (n % 2 ? 1 : 0); k < n; k += every) {
         const u = (k + 0.5) * step;
         if (nearDoor(i, u, 2.6)) continue;
@@ -819,6 +846,7 @@ function campus(rec, out, ctx) {
           const y = gh + (fl - 1) * fh;
           if (y + 1.2 > H) break;
           if (y - 0.18 < ground + 2.2) continue;
+          if (fl % 2 === 0) yield;
           box(T, ...X(0, deep / 2), e.ux, e.uz, y - 0.18, y, hw, deep / 2, slabCol);
           for (const [s0, s1, d0, d1] of [[-hw, hw, deep - 0.04, deep - 0.04], [-hw + 0.04, -hw + 0.04, 0, deep], [hw - 0.04, hw - 0.04, 0, deep]]) {
             const len = Math.hypot(s1 - s0, d1 - d0), along = s0 !== s1;
@@ -828,31 +856,35 @@ function campus(rec, out, ctx) {
             out.rail.quad([a[0], y, a[1]], [c[0], y, c[1]], [c[0], y + 1.05, c[1]], [a[0], y + 1.05, a[1]], [nx, 0, nz], railCol, [0, 0], [u1, 0], [u1, 1], [0, 1]);
           }
         }
+        yield;
       }
-    });
+    }
   }
   if ((store || kind === 'retail' || kind === 'commercial' || kind === 'supermarket') && m < 0.5 && !plain && H >= 3.5 && style !== 'gothic') {
     const sg = store ? gh : Math.min(H - 0.4, 4.4);
     const band = BANDS[Math.floor(r() * BANDS.length)], cloth = AWNINGS[Math.floor(r() * AWNINGS.length)], stripe = r() < 0.4;
-    outer.forEach((p, i) => {
-      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
+    for (let i = 0; i < outer.length; i++) {
+      const p = outer[i], e = edgeFrame(p, outer[(i + 1) % outer.length]);
       const mx = p[0] + e.ux * e.len / 2 + e.nx * 4, mz = p[1] + e.uz * e.len / 2 + e.nz * 4;
-      if (e.len < 5 || ctx.inside(mx, mz) || ctx.roadDist(mx, mz) > 30) return;
-      if (rec.fronts?.some(([x, z]) => Math.abs((x - p[0]) * e.nx + (z - p[1]) * e.nz) < 1.5 && (x - p[0]) * e.ux + (z - p[1]) * e.uz > -1 && (x - p[0]) * e.ux + (z - p[1]) * e.uz < e.len + 1)) return;
+      if (e.len < 5 || ctx.inside(mx, mz) || ctx.roadDist(mx, mz) > 30) continue;
+      if (rec.fronts?.some(([x, z]) => Math.abs((x - p[0]) * e.nx + (z - p[1]) * e.nz) < 1.5 && (x - p[0]) * e.ux + (z - p[1]) * e.uz > -1 && (x - p[0]) * e.ux + (z - p[1]) * e.uz < e.len + 1)) continue;
       const X = (s, d) => [p[0] + e.ux * s + e.nx * d, p[1] + e.uz * s + e.nz * d];
       let hi = 0;
       for (let s = 0; s <= e.len; s += 2) hi = Math.max(hi, heightAt(...X(s, 1.5)) - baseOf(b));
-      if (hi > sg - HEADROOM) return;
+      if (hi > sg - HEADROOM) continue;
       box(T, ...X(e.len / 2, pout + 0.12), e.ux, e.uz, sg - 0.42, sg + 0.28, e.len / 2 - 0.15, 0.12, band);
       const n = Math.max(1, Math.floor(e.len / bay)), step = e.len / n;
       for (let k = 0; k < n; k++) {
         const u = (k + 0.5) * step;
         if (nearDoor(i, u, 1.8)) continue;
         awning(T, X, u, step / 2 - 0.12, sg - 0.5, pout + 0.1, stripe && k % 2 ? cloth.clone().lerp(WHITE, 0.75) : cloth);
+        if (k % 4 === 3) yield;
       }
-    });
+      yield;
+    }
   }
 
+  yield;
   if (rec.pitched) {
     const { o, hy, k, hip } = campusRoof(rec);
     const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
@@ -869,44 +901,60 @@ function campus(rec, out, ctx) {
   T.ex = [rec.roofSkin];
   fillRing(T, top, topHoles, H, roofCol);
   T.ex = undefined;
+  yield;
   if ((plain && H < 3) || b.bare) return;
   const light = new THREE.Color(FRAME[style]);
   if (style === 'gothic') {
     const stone = rec.near.clone().multiplyScalar(1.1);
     for (const ring of [top, ...topHoles]) {
       band(T, ring, offsetRing(ring, 0.14), H - 0.95, H - 0.72, stone, stone, true);
-      parapet(out, W, ring, H, 0.9, F, inside, stone, 0.08);
+      yield;
+      yield* parapet(out, W, ring, H, 0.9, F, inside, stone, 0.08);
+      yield;
     }
-    top.forEach((p, i) => {
-      const e = edgeFrame(p, top[(i + 1) % top.length]);
-      if (e.len < 1) return;
+    for (let i = 0; i < top.length; i++) {
+      const p = top[i], e = edgeFrame(p, top[(i + 1) % top.length]);
+      if (e.len < 1) continue;
       const count = Math.max(1, Math.floor(e.len / 1.6)), step = e.len / count;
       for (let k = 0; k < count; k++) {
         const u = k * step + step / 2;
         box(T, p[0] + e.ux * u - e.nx * 0.1, p[1] + e.uz * u - e.nz * 0.1, e.ux, e.uz, H + 1.0, H + 1.7, step * 0.25, 0.18, rec.near, stone);
       }
-    });
+      if (i % 8 === 7) yield;
+    }
   } else if (style === 'standard') {
     for (const ring of [top, ...topHoles]) {
       band(T, ring, offsetRing(ring, 0.28), H - 0.5, H, light, light, true);
-      parapet(out, W, ring, H, 0.7, F, inside, light, 0.1);
+      yield;
+      yield* parapet(out, W, ring, H, 0.7, F, inside, light, 0.1);
+      yield;
     }
   } else {
     const cap = style === 'modern' ? rec.near.clone().multiplyScalar(1.04) : new THREE.Color(style === 'glass' ? '#5d666c' : '#3f3b37');
-    for (const ring of [top, ...topHoles]) parapet(out, W, ring, H, style === 'modern' ? 0.55 : 0.6, F, inside, cap, 0.05);
+    for (const ring of [top, ...topHoles]) {
+      yield* parapet(out, W, ring, H, style === 'modern' ? 0.55 : 0.6, F, inside, cap, 0.05);
+      yield;
+    }
   }
+  yield;
   if (H > 6 && area > 120 && !isDeck(b)) {
     const o = obb(b.p);
     if (floors >= 4 && area > 400) {
       const [x, z] = at(o, (r() - 0.5) * o.L * 0.3, (r() - 0.5) * o.W * 0.3);
       if (pointInRing(top.flat(), x, z)) box(T, x, z, Math.cos(o.a), Math.sin(o.a), H, H + 3.2, 2.4, 1.7, rec.near.clone().multiplyScalar(0.9), roofCol.clone().multiplyScalar(0.85));
     }
+    yield;
     roofUnits(T, offsetRing(top, -1.2), topHoles, H, r, Math.min(8, Math.floor(area / 350)), (c) => c.clone().multiplyScalar(0.8));
+    yield;
     for (let i = 0, n = Math.min(6, Math.floor(area / 250)); i < n; i++) {
       const [x, z] = at(o, (r() - 0.5) * o.L * 0.8, (r() - 0.5) * o.W * 0.8);
       if (pointInRing(top.flat(), x, z)) box(T, x, z, 1, 0, H, H + 0.6 + r() * 0.8, 0.14, 0.14, new THREE.Color('#6d7174'));
     }
   }
+}
+
+function* house(rec, out, ctx, r) {
+  if (!(yield* buildHouse(rec, out, ctx, r))) flatHouse(rec, out, ctx, r);
 }
 
 export function addBuildings({ data, group, renderer, special, lots }) {
@@ -1000,19 +1048,19 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   }
   const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', SKINNED_TRIM, skinnedMaterial()], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()], ['rail', RAIL_ATTRS, railMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    const mesh = new THREE.Mesh(undefined, [mat]);
     mesh.castShadow = key !== 'leaf' && key !== 'rail';
     mesh.receiveShadow = true;
-    mesh.visible = false;
     mesh.frustumCulled = false;
+    mesh.name = 'near:' + key;
     group.add(mesh);
-    return { key, spec, mesh, cap: 0, used: 0, slots: new Map(), free: [] };
+    return new NearPool(key, mesh, spec, NEAR_CAP[key] ?? 0);
   });
 
   const startCell = (recs) => {
     const walls = {};
     return {
-      recs, i: 0, walls, solids: [], parts: [],
+      recs, i: 0, walls, solids: [], parts: [], run: null, marks: null, s0: 0, finish: null,
       out: {
         trim: new Acc(SKINNED_TRIM),
         shingle: new Acc(SHINGLE_ATTRS),
@@ -1023,27 +1071,49 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       },
     };
   };
-  const buildNext = (job) => {
-    const rec = job.recs[job.i++], out = job.out, walls = job.walls;
-    const r = rng(rec.seed * 7 + 3);
-    const marks = new Map([out.trim, out.shingle, out.leaf, out.rail, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
-    const s0 = job.solids.length;
+  const accs = ({ out, walls }) => [out.trim, out.shingle, out.leaf, out.rail, ...Object.values(walls)];
+  // One slice of a cell's build: part of a building (campus and buildHouse yield between parts), then its tail.
+  // Returns true once every building of the cell is built.
+  const buildStep = (job) => {
+    if (job.i >= job.recs.length) return true;
+    const rec = job.recs[job.i], out = job.out;
+    if (!job.run) {
+      job.marks = new Map(accs(job).map((acc) => [acc, acc.a.position.length]));
+      job.s0 = job.solids.length;
+      job.run = rec.style === 'house' && (rec.b.m || 0) < 0.5 ? house(rec, out, ctx, rng(rec.seed * 7 + 3)) : campus(rec, out, ctx);
+    }
     SOLIDS.list = job.solids;
-    if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
-      if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
-    } else campus(rec, out, ctx);
-    SOLIDS.list = null;
+    try {
+      if (!job.run.next().done) return false;
+    } finally {
+      SOLIDS.list = null;
+    }
+    const { marks, walls } = job;
     if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
-    for (const acc of [out.trim, out.shingle, out.leaf, out.rail, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+    for (const acc of accs(job)) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
     for (const [key, acc] of [['trim', out.trim], ['shingle', out.shingle], ...Object.entries(walls).map(([st, acc]) => ['wall:' + st, acc])]) {
       const s0 = marks.get(acc) || 0;
-      if (acc.a.position.length > s0) job.parts.push([key, s0, acc.a.position.length, job.i - 1]);
+      if (acc.a.position.length > s0) job.parts.push([key, s0, acc.a.position.length, job.i]);
     }
-    for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
+    for (let i = job.s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
+    job.i++;
+    job.run = null;
+    return job.i >= job.recs.length;
   };
-  const finishCell = ({ out, walls, solids, parts, recs }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), rail: out.rail.arrays(), solids, lights: out.lights };
-    for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
+  // The cell's typed arrays, its hit-test triangles and their BVH, in slices.
+  function* finishCell({ out, walls, solids, parts, recs }) {
+    const res = { solids, lights: out.lights };
+    for (const [key, acc] of [['trim', out.trim], ['shingle', out.shingle], ['leaf', out.leaf], ['rail', out.rail], ...Object.entries(walls).map(([s, acc]) => ['wall:' + s, acc])]) {
+      res[key] = {};
+      for (const name of acc.names) {
+        const src = acc.a[name], arr = (res[key][name] = new Float32Array(src.length));
+        for (let i = 0; i < src.length; i += 32768) {
+          for (let j = i, e = Math.min(src.length, i + 32768); j < e; j++) arr[j] = src[j];
+          yield;
+        }
+        acc.a[name] = null;
+      }
+    }
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     let o = 0;
@@ -1052,115 +1122,162 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       tags.fill(ri * 2 + (key[0] === 'w' ? 1 : 0), o / 9, (o + s1 - s0) / 9);
       o += s1 - s0;
     }
+    yield;
     for (let i = 0; i < pos.length; i += 3) {
       for (let k = 0; k < 3; k++) {
         if (pos[i + k] < box[k]) box[k] = pos[i + k];
         if (pos[i + k] > box[k + 3]) box[k + 3] = pos[i + k];
       }
+      if ((i + 3) % 32769 === 0) yield;
     }
     res.shot = { pos, tags, box, owners: recs.map((r) => r.b), bvh: null };
+    yield;
+    res.shot.bvh = yield* TriBVH.build(pos, tags);
     return res;
-  };
+  }
 
-  const resize = (n, need) => {
-    const cap = Math.ceil(need * 1.4) + 4096;
-    const g = new THREE.BufferGeometry(), old = n.mesh.geometry;
-    let o = 0;
-    const moved = [...n.slots].map(([k, [start, count]]) => {
-      const at = o;
-      o += count;
-      return [k, at, start, count];
-    });
-    for (const [name, size] of Object.entries(n.spec)) {
-      const arr = new Float32Array(cap * size), from = old.attributes[name]?.array;
-      for (const [, at, start, count] of moved) arr.set(from.subarray(start * size, (start + count) * size), at * size);
-      g.setAttribute(name, new THREE.BufferAttribute(arr, size));
-    }
-    old.dispose();
-    n.mesh.geometry = g;
-    n.slots = new Map(moved.map(([k, at, , count]) => [k, [at, count]]));
-    n.free = [];
-    n.cap = cap;
-    n.used = o;
-  };
-  const place = (n, k, part) => {
-    const count = part.position.length / 3;
-    let start;
-    const fit = n.free.findIndex(([, c]) => c >= count);
-    if (fit >= 0) {
-      const [s, c] = n.free[fit];
-      start = s;
-      if (c > count) n.free[fit] = [s + count, c - count];
-      else n.free.splice(fit, 1);
-    } else {
-      if (n.used + count > n.cap) resize(n, n.used + count);
-      start = n.used;
-      n.used += count;
-    }
-    n.slots.set(k, [start, count]);
-    for (const [name, size] of Object.entries(n.spec)) {
-      const attr = n.mesh.geometry.attributes[name];
-      attr.array.set(part[name], start * size);
-      attr.addUpdateRange(start * size, count * size);
-      attr.needsUpdate = true;
-    }
-  };
-  const release = (n, k) => {
-    const [start, count] = n.slots.get(k);
-    n.slots.delete(k);
-    const attr = n.mesh.geometry.attributes.position;
-    attr.array.fill(0, start * 3, (start + count) * 3);
-    attr.addUpdateRange(start * 3, count * 3);
-    attr.needsUpdate = true;
-    const merged = [];
-    for (const f of [...n.free, [start, count]].sort((a, b) => a[0] - b[0])) {
-      const last = merged[merged.length - 1];
-      if (last && last[0] + last[1] === f[0]) last[1] += f[1];
-      else merged.push([f[0], f[1]]);
-    }
-    const tail = merged[merged.length - 1];
-    if (tail && tail[0] + tail[1] === n.used) {
-      n.used = tail[0];
-      merged.pop();
-    }
-    n.free = merged;
-  };
-
-  const cache = new Map(), jobs = new Map(), solid = new Set(), lit = new Map(), meshed = new Set();
+  // A window is the cells within NEAR of the focus cell. `shown` is drawn (its parts live in the pools, its rectangle
+  // cut out of the far shell, its door lights on); `target` is the window being readied: built, written to the pools
+  // hidden and given colliders, all under the frame budget, then swapped in at once (commit). Everything the swap
+  // retires (pool space, colliders) is cleaned up after it, also under the budget.
+  const cache = new Map(), jobs = new Map(), solid = new Map(), lit = new Map(), meshed = new Set();
   const shot = { t: 1, nx: 0, ny: 0, nz: 0, owner: null };
-  let shown = null, pending = null;
-  const swap = (p) => {
-    const want = new Set(p.keys);
-    for (const n of near) {
-      for (const k of [...n.slots.keys()]) if (!want.has(k)) release(n, k);
-      for (const k of p.keys) {
-        const part = cache.get(k)[n.key];
-        if (part && part.position.length && !n.slots.has(k)) place(n, k, part);
+  let shown = null, target = null;
+  const windowAt = (ix, iz) => {
+    const keys = [];
+    for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) if (cells.has(ix + i + ',' + (iz + j))) keys.push([i * i + j * j, ix + i + ',' + (iz + j)]);
+    keys.sort((a, b) => a[0] - b[0]);
+    return { want: ix + ',' + iz, ix, iz, keys: keys.map(([, k]) => k), rect: [ix - NEAR, iz - NEAR, ix + NEAR, iz + NEAR] };
+  };
+  const inRect = (k, r) => {
+    const [x, z] = k.split(',').map(Number);
+    return x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
+  };
+  const kept = (k) => shown?.keys.includes(k) || target?.keys.includes(k);
+  const showWindow = (w) => {
+    for (const [k, handles] of lit) if (!w.keys.includes(k)) { for (const e of handles) e.remove(); lit.delete(k); }
+    for (const k of w.keys) if (!lit.has(k)) lit.set(k, cache.get(k).lights.map(addEmitter));
+    meshed.clear();
+    for (const k of w.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
+    const [x0, z0, x1, z1] = w.rect;
+    if (x0 <= x1 && z0 <= z1) cut.value.set(x0, z0, x1, z1);
+    else cut.value.set(1e9, 1e9, -1e9, -1e9);
+    shown = w;
+  };
+  // Frees pool space for the target: first parts of abandoned targets, then the shown cells outside the target,
+  // which go back to the far shell until the target is swapped in.
+  const makeRoom = (n, count) => {
+    for (const k of [...n.slots.keys()]) if (!kept(k)) n.release(k);
+    if (n.room() >= count || !shown) return;
+    const [a0, b0, a1, b1] = shown.rect, [c0, d0, c1, d1] = target.rect;
+    const rect = [Math.max(a0, c0), Math.max(b0, d0), Math.min(a1, c1), Math.min(b1, d1)];
+    const keys = shown.keys.filter((k) => inRect(k, rect));
+    for (const k of shown.keys) if (!keys.includes(k)) for (const p of near) p.release(k);
+    showWindow({ want: null, keys, rect });
+  };
+  const place = (n, k, part, B) => {
+    if (!part?.position.length) return true;
+    if (!n.slots.has(k) && !n.alloc(k, part)) {
+      makeRoom(n, part.position.length / 3);
+      if (!n.alloc(k, part)) {
+        n.grow(part.position.length / 3 - n.room());
+        n.alloc(k, part);
       }
-      n.mesh.geometry.setDrawRange(0, n.used);
-      n.mesh.visible = n.used > 0;
     }
-    for (const k of solid) if (!want.has(k)) { colliders.remove('bld:' + k); solid.delete(k); }
-    for (const k of p.keys) {
-      if (solid.has(k)) continue;
-      solid.add(k);
-      for (const [x, z, ux, uz, hl, hw, y0, y1, soft] of cache.get(k).solids) {
+    while (n.pending(k)) {
+      const v = Math.floor(B.bytes / n.bpv / 3) * 3;
+      if (v < 3 || performance.now() > B.end) return false;
+      B.bytes -= n.write(k, v) * n.bpv;
+    }
+    return true;
+  };
+  const collide = (k, c, B) => {
+    let i = solid.get(k) ?? 0;
+    const list = c.solids;
+    while (i < list.length) {
+      if (performance.now() > B.end) break;
+      for (const e = Math.min(list.length, i + 64); i < e; i++) {
+        const [x, z, ux, uz, hl, hw, y0, y1, soft] = list[i];
         if (soft) tag([colliders.cyl(x, z, hl, y0, y1, BRUSH, 'bld:' + k)], soft);
         else colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
       }
     }
-    for (const [k, handles] of lit) if (!want.has(k)) { for (const e of handles) e.remove(); lit.delete(k); }
-    for (const k of p.keys) if (!lit.has(k)) lit.set(k, cache.get(k).lights.map(addEmitter));
-    meshed.clear();
-    for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
-    cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
-    shown = p.want;
+    solid.set(k, i);
+    return i === list.length;
+  };
+  const advance = (B) => {
+    let ready = true;
+    for (const k of target.keys) {
+      const c = cache.get(k);
+      if (!c) {
+        ready = false;
+        continue;
+      }
+      if (!collide(k, c, B)) ready = false;
+      for (const n of near) if (!place(n, k, c[n.key], B)) ready = false;
+    }
+    for (const k of target.keys) {
+      if (cache.has(k)) continue;
+      if (!jobs.has(k)) jobs.set(k, startCell(cells.get(k)));
+      const job = jobs.get(k);
+      while (!job.finish) {
+        if (performance.now() > B.end) return;
+        if (buildStep(job)) job.finish = finishCell(job);
+      }
+      for (let step; ;) {
+        if (performance.now() > B.end) return;
+        if ((step = job.finish.next()).done) {
+          cache.set(k, step.value);
+          jobs.delete(k);
+          break;
+        }
+      }
+    }
+    if (ready) commit();
+  };
+  const commit = () => {
+    const w = target;
+    target = null;
+    for (const n of near) {
+      for (const k of [...n.slots.keys()]) if (!w.keys.includes(k)) n.release(k);
+      for (const k of w.keys) n.show(k);
+    }
+    showWindow(w);
     for (const map of [cache, jobs]) {
       for (const k of map.keys()) {
         const [x, z] = k.split(',').map(Number);
-        if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) map.delete(k);
+        if (Math.abs(x - w.ix) > NEAR + 2 || Math.abs(z - w.iz) > NEAR + 2) map.delete(k);
       }
     }
+  };
+  const tidy = (B) => {
+    for (const k of [...solid.keys()]) {
+      if (kept(k)) continue;
+      if (performance.now() > B.end) break;
+      colliders.remove('bld:' + k);
+      solid.delete(k);
+    }
+    for (const n of near) {
+      while (n.hasDirty()) {
+        const v = Math.floor(B.bytes / 12 / 3) * 3;
+        if (v < 3 || performance.now() > B.end) break;
+        B.bytes -= n.zero(v) * 12;
+      }
+      n.refresh();
+    }
+  };
+  // Every cell's vertex count per pool, built synchronously (tools/near-cells-check.mjs sizes NEAR_CAP from it).
+  const measure = () => {
+    const sizes = new Map();
+    for (const [k, recs] of cells) {
+      const job = startCell(recs);
+      while (!buildStep(job));
+      const res = {}, counts = {};
+      for (const [key, acc] of [['trim', job.out.trim], ['shingle', job.out.shingle], ['leaf', job.out.leaf], ['rail', job.out.rail], ...Object.entries(job.walls).map(([s, acc]) => ['wall:' + s, acc])]) res[key] = acc.a.position.length / 3;
+      for (const n of near) counts[n.key] = res[n.key] || 0;
+      sizes.set(k, counts);
+    }
+    return sizes;
   };
 
   return {
@@ -1168,40 +1285,26 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       if (!focus) return;
       const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL);
       const want = ix + ',' + iz;
-      if (want === shown) return;
-      if (!pending || pending.want !== want) {
-        const keys = [];
-        for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) if (cells.has(ix + i + ',' + (iz + j))) keys.push(ix + i + ',' + (iz + j));
-        pending = { want, ix, iz, keys };
-      }
-      const t0 = performance.now(), budget = shown === null ? Infinity : 3;
-      for (const k of pending.keys) {
-        if (cache.has(k)) continue;
-        if (!jobs.has(k)) jobs.set(k, startCell(cells.get(k)));
-        const job = jobs.get(k);
-        while (job.i < job.recs.length) {
-          if (performance.now() - t0 > budget) return;
-          buildNext(job);
-        }
-        cache.set(k, finishCell(job));
-        jobs.delete(k);
-      }
-      swap(pending);
-      pending = null;
+      if (want !== (target ? target.want : shown?.want)) target = want === shown?.want ? null : windowAt(ix, iz);
+      const boot = shown === null;
+      const B = { end: boot ? Infinity : performance.now() + BUDGET_MS, bytes: boot ? Infinity : UPLOAD_BYTES };
+      if (target) advance(B);
+      tidy(B);
     },
     meshed,
     far,
+    measure,
+    pools: near,
     ray(a, b, skipWall) {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
       shot.t = 1;
       shot.owner = null;
-      for (const k of solid) {
+      for (const k of solid.keys()) {
         const c = cache.get(k)?.shot;
         if (!c || !c.tags.length) continue;
         const B = c.box;
         if (x1 < B[0] || x0 > B[3] || y1 < B[1] || y0 > B[4] || z1 < B[2] || z0 > B[5]) continue;
-        c.bvh ||= new TriBVH(c.pos, c.tags);
         const t = c.bvh.ray(a.x, a.y, a.z, dx, dy, dz, shot.t, skipWall && ((tag) => (tag & 1) === 1 && skipWall(c.owners[tag >> 1])));
         const h = c.bvh.hit;
         if (h.tri < 0) continue;
