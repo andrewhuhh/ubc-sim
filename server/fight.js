@@ -7,7 +7,7 @@
 // to fightpay.settle(), which records and pays it.
 //
 // From a client: ['e', 'bf', { on: 1 | 0 }] join (standing in a zone) or leave, ['e', 'bf', { inside: 1 | 0 }] entered or
-// left an interior (which counts as outside the zone), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
+// left an interior (outside the zone unless FIGHT.interiorsInBounds), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
 // { id, swing: 1 } a swing), ['e', 'hit', { target, shot, point, dir }] and ['e', 'spawn', {}] back from a knockout.
 // To the player: [0, ['e', 'bf', { on, zone, lock, wait, why, v: 1 }]] (why: 'zone' not in one, 'lock' leaving too soon,
 // 'cooldown' rejoining too soon, 'out' removed after the countdown, 'closed'). To the room: [tid, ['e', 'bf', { from,
@@ -226,7 +226,7 @@ export class Fights {
       if (f.zone >= 0) return this.reply(c, f, {}, now);
       if (now < f.rejoin) return this.reply(c, f, { why: 'cooldown' }, now);
       const zone = c.pos ? zoneAt(c.pos.x, c.pos.z) : -1;
-      if (zone < 0 || f.inside) return this.reply(c, f, { why: 'zone' }, now);
+      if (zone < 0 || (f.inside && !FIGHT.interiorsInBounds)) return this.reply(c, f, { why: 'zone' }, now);
       Object.assign(f, { zone, charges: new Array(FIGHT.charges).fill(0), hp: null, down: 0, shield: 0, lock: 0, outAt: 0, since: now });
       const row = this.count(c, zone, 'joins', 1, now);
       if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
@@ -266,7 +266,7 @@ export class Fights {
     const f = c.bf;
     if (!f || f.zone < 0 || !c.pos) return;
     if (mode != null) f.mode = mode;
-    const out = f.inside || AWAY.has(f.mode) || !inZone(ZONES[f.zone], c.pos.x, c.pos.z);
+    const out = (f.inside && !FIGHT.interiorsInBounds) || AWAY.has(f.mode) || !inZone(ZONES[f.zone], c.pos.x, c.pos.z);
     if (out && !f.outAt && !(f.down && now - f.down < FIGHT.downMax * 1000)) {
       f.outAt = now;
       f.timer = setTimeout(() => {

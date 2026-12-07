@@ -13,8 +13,9 @@ export { ZONES, EXCLUDE };
  * `height` m above their feet. A knockout shows `knock` s of the knock screen, the region lets the player act again
  * after `downMax` s at most, and respawn gives `shield` s of invincibility that ends early on a throw. Leaving is
  * refused for `exitLock` s after a throw or a hit; outside the zone a player has `outside` s to get back, and a player
- * removed from a fight can't rejoin for `rejoin` s. Peers' pips show within the zone's radius plus `labelReach` m, at
- * `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
+ * removed from a fight can't rejoin for `rejoin` s. With `interiorsInBounds` an interior inside the zone is part of it
+ * (joining, staying and fighting there); off, being in an interior counts as outside the zone. Peers' pips show within
+ * the zone's radius plus `labelReach` m, at `labelIdle` opacity while full. Marks left by a ball last `markLife` s.
  */
 export const FIGHT = {
   pips: 3, regenAfter: 5, regenEvery: 1.5,
@@ -25,6 +26,7 @@ export const FIGHT = {
   exitLock: 5, outside: 4, rejoin: 5,
   labelReach: 20, labelIdle: 0.6,
   markLife: 5,
+  interiorsInBounds: true,
 };
 
 /**
