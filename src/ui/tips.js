@@ -44,7 +44,7 @@ const nudges = {
   decorbox: () => (TOUCH ? 'Tap a piece to hold it.' : 'Hold ' + K.hint('quickCursor') + ' and click a piece to hold it.') + ' A new one is paid for when you place it.',
   poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Hold Place' : 'Hold the left mouse button') + ' to pin it there for a week.',
   party: () => 'Pick the Party tab in chat to talk only to your party.',
-  chatscopes: () => (TOUCH ? 'Tap a tab to pick who hears you.' : 'Pick who hears you: nearby, your party or everyone. <kbd class="ui-key xs">Tab</kbd> switches.'),
+  chatscopes: () => (TOUCH ? 'Tap a tab to pick who hears you.' : 'Pick who hears you: everyone, your party or players nearby. <kbd class="ui-key xs">Tab</kbd> switches.'),
   chatcmds: () => 'Type / for commands.',
   shift: () => (TOUCH ? 'Tap each item on the ticket before the customer gives up.' : 'Press each item\u2019s key on the ticket, such as ' + K.hint('weapon1') + ', before the customer gives up.'),
   rhythm: () => (TOUCH ? 'Tap the matching lane as each arrow reaches the line.' : 'Hit each arrow\u2019s key as it reaches the line. On time builds a combo.'),

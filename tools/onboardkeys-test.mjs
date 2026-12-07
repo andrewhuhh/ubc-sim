@@ -136,16 +136,18 @@ try {
   }
   await inPlay('customize', 0, 1);
 
-  // Channels: Tab in the open chat input steps Local → Global (Party skipped out of one) → Local, and Party in one;
+  // Channels: chat opens on Global; Tab in the open input steps Global → Nearby (Party skipped out of one) → Global, and Party in one;
   // with a slash command's suggestions up it is left to the command layer; Esc closes; with chat closed Tab is Nearby's.
   const cs = () => page.evaluate(() => window.chatState());
   await page.evaluate(() => window.mountChat());
   await tap('KeyT');
-  check((await cs()).open && (await cs()).focus && (await cs()).scope === 'local', 'channels: chat opens on Local by default');
+  check((await cs()).open && (await cs()).focus && (await cs()).scope === 'global', 'channels: chat opens on Global for a player who never picked a tab');
+  check((await page.evaluate(() => localStorage.getItem('ubcsim.chatscope'))) === null, 'channels: the default is not stored as a pick');
+  check((await page.evaluate(() => [...document.querySelectorAll('.chat-tab')].map((b) => b.firstChild.textContent).join(','))) === 'Global,Party,Nearby', 'channels: tabs read Global, Party, Nearby');
   check((await cs()).hint, 'channels: the Tab hint shows while the input has focus');
   check((await cs()).placeholder.includes('/ for commands'), 'channels: the placeholder points to / for commands (' + (await cs()).placeholder + ')');
   const rects = [];
-  for (const sc of ['local', 'party', 'global', 'local']) {
+  for (const sc of ['global', 'party', 'local', 'global']) {
     await page.evaluate((x) => window.chat.setScope(x), sc);
     rects.push(await page.evaluate(() => window.tabRects()));
   }
@@ -154,22 +156,22 @@ try {
   const nearbyAway = await count('nearby');
   check((await cs()).open && !(await cs()).focus && !(await cs()).hint, 'channels: with chat open but the input unfocused, the Tab hint hides ' + JSON.stringify(await cs()));
   await tap('Tab');
-  check((await count('nearby')) === nearbyAway + 1 && (await cs()).scope === 'local', 'channels: with the input unfocused, Tab opens Nearby and the channel stays');
+  check((await count('nearby')) === nearbyAway + 1 && (await cs()).scope === 'global', 'channels: with the input unfocused, Tab opens Nearby and the channel stays');
   await page.evaluate(() => window.chatFocus());
   const nearbyBefore = await count('nearby');
   await tap('Tab');
-  check((await cs()).scope === 'global' && (await cs()).open && (await cs()).focus, 'channels: Tab steps to Global, skipping Party out of a party, and chat stays open');
+  check((await cs()).scope === 'local' && (await cs()).open && (await cs()).focus, 'channels: Tab steps to Nearby, skipping Party out of a party, and chat stays open');
   check((await count('nearby')) === nearbyBefore, 'channels: Tab in the chat input never reaches Nearby');
   await tap('Tab');
-  check((await cs()).scope === 'local', 'channels: Tab wraps to Local');
+  check((await cs()).scope === 'global', 'channels: Tab wraps to Global');
   await page.evaluate(() => window.chatSet({ party: true }));
   await tap('Tab');
   check((await cs()).scope === 'party', 'channels: in a party Tab steps to Party');
   await page.keyboard.press('Shift+Tab');
-  check((await cs()).scope === 'local', 'channels: Shift+Tab steps back');
+  check((await cs()).scope === 'global', 'channels: Shift+Tab steps back');
   await page.evaluate(() => window.chatSet({ value: '/p', suggesting: true }));
   await tap('Tab');
-  check((await cs()).scope === 'local' && (await cs()).value === '/p', 'channels: Tab with command suggestions up leaves the channel alone');
+  check((await cs()).scope === 'global' && (await cs()).value === '/p', 'channels: Tab with command suggestions up leaves the channel alone');
   await page.evaluate(() => window.chatSet({ value: '/p', suggesting: false }));
   await tap('Tab');
   check((await cs()).scope === 'party', 'channels: Tab on a slash line with no suggestions steps the channel');
