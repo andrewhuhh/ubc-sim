@@ -19,18 +19,21 @@ function glulams(room, s0, s1, t, y0, y1, every = 3.2) {
   room.box((s0 + s1) / 2, t, y1 - 0.6, s1 - s0, 0.6, 0.5, GLULAM);
 }
 
-override({ id: 1060 }, (room, entry) => {
+override({ id: 1060 }, function* (room, entry) {
   room.levels = [0, 4.4, 8.6];
   room.names = ['Level 1', 'Level 2', 'Level 3'];
-  room.shell({ wall: '#ece9e2', floor: TILE, ceiling: SLATS, windows: true, band: [0.3, 3.7] });
+  yield* room.shelling({ wall: '#ece9e2', floor: TILE, ceiling: SLATS, windows: true, band: [0.3, 3.7] });
+  yield;
   floor(room, 1, VINYL);
   const y1 = room.levels[1];
 
+  yield;
   const D = [-52.5, -16, 26.2, 42.2];
   room.label(0, D, 'Open Kitchen');
   room.void(1, [D[0] - 1, D[1], D[2] - 1, D[3] + 1]);
   room.slab(0, [D[0] - 1, D[1], D[2] - 1, D[3] + 1], { color: DARK, y: 0.03 });
   slats(room, D[0] + 0.5, D[1] - 0.5, D[2] + 0.5, D[3] - 0.5, 8.6 - 0.3);
+  yield;
   glulams(room, D[0], D[1], D[2] + 0.6, 0, 8.3, 4.8);
   glulams(room, D[0], D[1], D[3] - 0.6, 0, 8.3, 4.8);
   for (let s = D[0] + 3; s < D[1] - 6; s += 4.2) {
@@ -45,6 +48,7 @@ override({ id: 1060 }, (room, entry) => {
       }
       room.spot('table', s, t, 0);
     }
+    yield;
   }
   const ks = D[1] - 2;
   room.box(ks, (D[2] + D[3]) / 2, 0, 1.0, 1.05, 10, '#c8955c', { solid: true });
@@ -54,6 +58,7 @@ override({ id: 1060 }, (room, entry) => {
   for (let k = -1; k <= 1; k++) room.spot('queue', ks - 1.2, (D[2] + D[3]) / 2 + k * 3, 0, { heading: -Math.PI / 2 });
   for (let i = 0; i < 4; i++) room.light(D[0] + 5 + i * 9, (D[2] + D[3]) / 2, 1, { color: '#fff1da', power: 0.7, range: 14 });
 
+  yield;
   const E = [16, 52, 23, 42.2];
   room.label(0, E, 'Commons lounge');
   glulams(room, E[0], E[1], E[3] - 0.7, 0, 4.1);
@@ -66,6 +71,7 @@ override({ id: 1060 }, (room, entry) => {
   room.spot('counter', E[0] + 5, E[2] + 1.6, 0);
   bake(room, 'noticeBoard', E[0] + 9, E[2] + 0.3, 0);
   bake(room, 'bins', E[0] + 12, E[2] + 0.5, 0);
+  yield;
   const sx = E[1] - 8;
   room.label(0, [sx - 3, E[1], E[2], E[3] - 4], 'Social stair');
   room.stairs(0, [sx - 2, sx + 2, E[2] + 1, E[2] + 1 + 8.4], '+t');
@@ -74,12 +80,14 @@ override({ id: 1060 }, (room, entry) => {
     bake(room, 'benchSlat', sx + 3.6, E[2] + 2 + k * 2.8, 0, { y: k * 1.45 + 0.1, color: '#55565a' });
   }
   room.lift(E[0] + 1.5, E[2] + 1.5);
+  yield;
   slats(room, E[0] + 0.5, E[1] - 0.5, E[2] + 0.5, E[3] - 0.5, y1 - 0.3);
   for (let i = 0; i < 3; i++) room.light(E[0] + 6 + i * 11, (E[2] + E[3]) / 2, 0, { color: '#fff1da', power: 0.6, range: 12 });
 
   const bars = [[-14.4, -5.8, -42.6, 24.5], [9, 14.9, -26, 21.4]];
   const kinds = [['Music room', 'Study room', 'Fitness room'], ['Study room', 'Study room', 'Lounge']];
-  bars.forEach(([s0, s1, t0, t1], bi) => {
+  yield;
+  for (const [bi, [s0, s1, t0, t1]] of bars.entries()) {
     for (let f = 0; f < 3; f++) {
       const n = Math.floor((t1 - t0) / 6);
       for (let k = 0; k < n; k++) {
@@ -93,8 +101,9 @@ override({ id: 1060 }, (room, entry) => {
         else { bake(room, 'diningTable', sm, tm, f, { rot: Math.PI / 2, color: '#e4e4e2' }); for (const d of [-1, 1]) bake(room, 'chair', sm + d * 0.7, tm, f, { rot: d > 0 ? -Math.PI / 2 : Math.PI / 2 }); room.spot('table', sm, tm, f); }
       }
       partition(room, f, s1 - (bi ? 0 : 0.01), t0, s1, t1, { color: '#e4e0d8', doors: Array.from({ length: Math.floor((t1 - t0) / 6) }, (_, k) => [s1, t0 + k * 6 + 3, 1.0]) });
+      yield;
     }
-  });
+  }
   room.stairs(0, [-14.2, -10.2, -40, -32], '+t');
   room.stairs(1, [-14.2, -10.2, -30, -22], '-t');
   for (const f of [1, 2]) {
@@ -106,5 +115,6 @@ override({ id: 1060 }, (room, entry) => {
     }
     if (f === 2) { bake(room, 'pingPong', s0 + 8, t0 + 6, f); bake(room, 'foosball', s0 + 15, t0 + 5, f); bake(room, 'poolTable', s0 + 22, t0 + 6, f); bake(room, 'tvWall', s1 - 3, t0 + 1, f); }
     room.light((s0 + s1) / 2, (t0 + t1) / 2, f, { color: '#fff1da', power: 0.6, range: 12 });
+    yield;
   }
 });

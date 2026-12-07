@@ -94,7 +94,7 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
   yield;
   if (hall) {
     room.levels.length = Math.min(room.levels.length, 2);
-    room.shell({ levels: [0], gaps: open });
+    yield* room.shelling({ levels: [0], gaps: open });
     if (room.levels.length > 1) room.slab(1);
     yield;
     for (let s = -room.o.L / 2 + 3; s < room.o.L / 2 - 2; s += 6) for (let t = -room.o.W / 2 + 3; t < room.o.W / 2 - 2; t += 6) if (room.inside(s, t)) room.light(s, t, 0, { power: (Math.round(s / 6) + Math.round(t / 6)) % 2 ? 0 : 0.5 });

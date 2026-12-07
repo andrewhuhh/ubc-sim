@@ -12,7 +12,7 @@ import { mezzanine } from './bookstore/mezz.js';
 // arcade. Laid out from OMB's 2012 development permit set and as-built plans (landmarks/bookstoredata.js; sources per
 // space in the Mapper drive, handoffs/UBCS-327/bookstore).
 
-override({ id: K.id }, (room, entry) => {
+override({ id: K.id }, function* (room, entry) {
   room.levels = LEVELS.slice();
   room.names = ['Lower Level', 'Main Level', 'Mezzanine'];
 
@@ -30,7 +30,9 @@ override({ id: K.id }, (room, entry) => {
   door(-1.6, P.ring, 1.0);
   door(-7.6, P.ring, 1.8, H.conv);
 
-  perimeter(room);
+  yield;
+  yield* perimeter(room);
+  yield;
 
   // Floors: the old store's sales floor, the entrance level's lobby, cafe and stair B hall, the Corner Store and its back
   // room half a flight up, and the mezzanine over the arcade; the stair B and stair A landings join it.
@@ -47,6 +49,7 @@ override({ id: K.id }, (room, entry) => {
   room.slab(MEZZ, [P.vest[0], P.west, P.vest[2], P.stairB[2]], { color: C.polished, under: C.fir });
   room.hole(MEZZ, [P.stairA[0], P.stairA[1] - 0.4, P.stairA[2], P.stairA[3]]);
 
+  yield;
   // Ceilings: the glass box's nail-laminated fir roof deck, the old north bay's ceiling (open to the stair, the cash
   // and apparel strip), the offices' floor over the rest of the old store, and the Corner Store's under the penthouse.
   const top = room.H - SLAB + 0.02;
@@ -56,9 +59,12 @@ override({ id: K.id }, (room, entry) => {
   room.slab(3, [P.lobby[0], 27, P.shaft[2], P.block], { color: C.plenum, under: C.ceiling, y: 2.3 });
   room.slab(3, [-27, P.vest[0], P.vest[2], P.wall], { color: C.plenum, under: C.ceiling, y: H.conv + 3.2 });
 
-  mainLevel(room, indoorShops(entry.b), entry.seed);
-  lowerLevel(room);
-  mezzanine(room);
+  yield;
+  yield* mainLevel(room, indoorShops(entry.b), entry.seed);
+  yield;
+  yield* lowerLevel(room);
+  yield;
+  yield* mezzanine(room);
 });
 
 /**
@@ -66,7 +72,7 @@ override({ id: K.id }, (room, entry) => {
  * the set-back shopfront glass under the canopy, the stair B hall and the Corner Store's walls on the entrance level,
  * the old store's board-formed walls from its sales floor to the roof. The lift block (P.core) is solid.
  */
-function perimeter(room) {
+function* perimeter(room) {
   const r = room.printAt(0), n = r.length / 2, IN = 0.35;
   const gaps = (a, b, c, d) => {
     const len = Math.hypot(c - a, d - b), es = (c - a) / len, et = (d - b) / len;
@@ -103,5 +109,6 @@ function perimeter(room) {
         room.wall(LOW, s0, t0, s1, t1, { h: room.H - SLAB - H.lower, color: C.board, gaps: g });
       }
     }
+    yield;
   }
 }

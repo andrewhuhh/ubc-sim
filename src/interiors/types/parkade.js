@@ -76,9 +76,9 @@ template('parkade', function* (room, entry) {
   for (const d of room.doors) { d.w = Math.min(6, d.w * 2.5); d.panels = false; if (deck) d.frame = false; }
 
   if (deck) {
-    room.shell({ walls: false, floors: false });
+    yield* room.shelling({ walls: false, floors: false });
     room.levels.forEach((_, i) => room.slab(i, null, { color: C.deck, under: C.ceiling }));
-  } else room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
+  } else yield* room.shelling({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
   yield;
 
   // Stall rows across t: [stall, aisle, stall] modules, back to back, centred in the deck.

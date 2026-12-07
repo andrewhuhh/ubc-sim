@@ -64,9 +64,9 @@ override({ id: 426 }, function* (room, entry) {
   // wing's roof its garden and the Great Hall's its own. Level 3 stops at the Great Hall and its foyer (double height):
   // the main block's south-east corner, inside grid line 11, goes with them.
   const band = (i, hh, ms, mt) => (mt > 20 || i === L1 ? [0.12, Math.min(4.4, hh - 0.3)] : [0.95, Math.min(2.8, hh - 0.4)]);
-  room.shell({ wall: C.wall, floor: C.floor, ceiling: C.soffit, levels: [LL, L1, L2], band });
+  yield* room.shelling({ wall: C.wall, floor: C.floor, ceiling: C.soffit, levels: [LL, L1, L2], band });
   yield;
-  room.shell({ wall: C.wall, ceiling: C.soffit, levels: [L3], band, floors: false });
+  yield* room.shelling({ wall: C.wall, ceiling: C.soffit, levels: [L3], band, floors: false });
   yield;
   const [main, garden, strips, hall] = room.blocks;
   if (hall) {

@@ -381,9 +381,7 @@ export class Room {
     this.clipRing = insetRing(this.ring, CLIP_IN);
     this.free = new WeakSet();
     this.held = new WeakSet();
-    const doors = entry.doors.map((d) => this.snap(d)).filter(Boolean), open = doors.filter((d) => !entry.walled?.(d));
-    if (!open.length && doors.length) open.push(this.freeDoor(doors[0], entry.walled) || doors[0]);
-    this.doors = open;
+    this.doors = [];
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
     this.warms = new Map();
@@ -660,7 +658,12 @@ export class Room {
    * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
    * grade: the lowest level height that gets window bands (a basement at street level on a slope sets it lower).
    */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
+  shell(o) {
+    for (const it = this.shelling(o); !it.next().done; );
+  }
+
+  /** shell() in steps: yields after every wall. */
+  *shelling({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
       const r = this.printAt(this.ly(i)), n = walls ? r.length / 2 : 0;
@@ -673,7 +676,9 @@ export class Room {
         const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
+        yield;
       }
+      yield;
     }
     const top = this.printAt(this.H - SLAB, 0);
     if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02, poly: top === this.ring ? null : top });
@@ -768,8 +773,23 @@ export class Room {
     return d;
   }
 
+  /** The entry's doors on the footprint, less the ones something outside blocks (or the clear spot nearest the first). In steps, before the layout. */
+  *placing() {
+    const { doors: list, walled } = this.entry, doors = [], open = [];
+    for (const d of list) {
+      const s = this.snap(d);
+      if (s) doors.push(s);
+    }
+    for (const d of doors) {
+      if (!walled?.(d)) open.push(d);
+      yield;
+    }
+    if (!open.length && doors.length) open.push((yield* this.freeDoor(doors[0], walled)) || doors[0]);
+    this.doors = open;
+  }
+
   /** The clear spot on the footprint nearest a door that something outside blocks. */
-  freeDoor(d0, walled) {
+  *freeDoor(d0, walled) {
     const r = this.printAt(0), n = r.length / 2;
     const spots = [];
     for (let k = 0; k < n; k++) {
@@ -780,7 +800,11 @@ export class Room {
       }
     }
     spots.sort((p, q) => p.d2 - q.d2);
-    return spots.find((p) => !walled(p.d))?.d;
+    for (const p of spots) {
+      yield;
+      if (!walled(p.d)) return p.d;
+    }
+    return undefined;
   }
 
   snap(d) {
@@ -799,8 +823,9 @@ export class Room {
     return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
-  /** Lays the room out with build(room, entry): a layout function, or a generator function that yields where it may pause. In steps. */
+  /** Places the doors, then lays the room out with build(room, entry): a layout function, or a generator function that yields where it may pause. In steps. */
   *laying(build, entry) {
+    yield* this.placing();
     const it = build(this, entry);
     if (it && typeof it.next === 'function') yield* it;
   }

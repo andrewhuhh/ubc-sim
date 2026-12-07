@@ -14,13 +14,14 @@ function court(room, f, s0, s1, t0, t1) {
   for (let k = 0; k < 2; k++) room.box(sm, tm - lt / 4 + k * lt / 2, y + 0.001, ls - 1, 0.004, 0.05, '#f0b323');
 }
 
-function upperGym(room, y1, top) {
+function* upperGym(room, y1, top) {
   const G = [-31, 31.5, -18.6, 18.6];
   room.label(1, G, 'SRC gym');
   room.slab(1, G, { color: HONEY, y: y1 + 0.04 });
   for (const [s0, s1] of [[G[0], G[0] + 20.8], [G[0] + 20.8, G[0] + 41.6], [G[0] + 41.6, G[1]]]) {
     court(room, 1, s0 + 0.4, s1 - 0.4, G[2] + 1, G[3] - 1);
     for (const d of [-1, 1]) bake(room, 'hoop', (s0 + s1) / 2, d * (G[3] - 0.4), 1, { rot: d > 0 ? Math.PI : 0, solid: false });
+    yield;
   }
   for (const t of [G[2] + 0.15, G[3] - 0.15]) room.box((G[0] + G[1]) / 2, t, y1, G[1] - G[0], 2.2, 0.12, PAD);
   for (const s of [G[0] + 0.15, G[1] - 0.15]) room.box(s, 0, y1, 0.12, 2.2, G[3] - G[2], PAD);
@@ -29,6 +30,7 @@ function upperGym(room, y1, top) {
     room.box(s, G[2] + 0.3, y1 + 6.4, 1.6, 3.2, 0.03, BANNERS[k]);
     room.box(s, G[2] + 0.32, y1 + 8.8, 1.0, 0.25, 0.01, '#f2efe8');
   }
+  yield;
   for (let s = G[0] + 2; s < G[1]; s += 8) {
     room.box(s, 0, top - 1.4, 0.3, 1.4, G[3] - G[2], '#8d949b');
     room.box(s, 0, top - 1.45, 0.4, 0.12, G[3] - G[2], '#6f767d');
@@ -40,13 +42,15 @@ function upperGym(room, y1, top) {
   for (let i = 0; i < 4; i++) bake(room, 'benchSlat', G[0] + 6 + i * 15, G[2] + 1.2, 1);
 }
 
-override({ name: 'Student Recreation Centre' }, (room, entry) => {
+override({ name: 'Student Recreation Centre' }, function* (room, entry) {
   const hall = entry.H > 12;
   room.levels = hall ? [0, 5.0] : [0];
   room.names = hall ? ['Main level', 'Upper gym'] : ['Main level'];
-  room.shell({ wall: OFFWHITE, floor: RUBBER, windows: true, band: (i, hh) => (i ? [4.5, hh - 1.2] : [1.0, 3.6]) });
-  if (hall) upperGym(room, room.ly(1), entry.H - 0.4);
+  yield* room.shelling({ wall: OFFWHITE, floor: RUBBER, windows: true, band: (i, hh) => (i ? [4.5, hh - 1.2] : [1.0, 3.6]) });
+  yield;
+  if (hall) yield* upperGym(room, room.ly(1), entry.H - 0.4);
 
+  yield;
   room.label(0, [-31, -14, -19, 19], 'Lobby');
   floor(room, 0, '#bdb7aa');
   bake(room, 'deskCurve', -24, 0, 0, { rot: Math.PI / 2 });
@@ -60,6 +64,7 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
   partition(room, 0, -14, -19, -14, 19, { color: OFFWHITE, doors: [[-14, -8, 2.4], [-14, 8, 2.4]] });
   if (hall) room.stairs(0, [-20, -16, 8, 18], '+t');
 
+  yield;
   room.label(0, [-14, 14, -19, 4], 'BirdCoop Bouldering Centre');
   room.slab(0, [-14, 14, -19, 4], { color: '#26282c', y: 0.04 });
   const PLY = '#c48f55', BLUE = '#3f78a8';
@@ -68,6 +73,7 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
     room.box(s, -18.2 + (i % 2) * 0.3, 0, 3.2, 4.4, 0.25, i % 3 === 1 ? BLUE : PLY, { rot: yaw, solid: true });
     bake(room, 'holds', s, -17.9 + (i % 2) * 0.3, 0, { rot: yaw });
   }
+  yield;
   for (const [s, t, r] of [[-13.6, -12, Math.PI / 2], [-13.6, -8, Math.PI / 2]]) {
     room.box(s, t, 0, 3.6, 4.0, 0.25, PLY, { rot: r, solid: true });
     bake(room, 'holds', s + 0.3, t, 0, { rot: r });
@@ -78,6 +84,7 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
       bake(room, 'holds', s + ds, -7.8 + dt, 0, { rot: r });
     }
   }
+  yield;
   room.box(0, -16.8, 0, 26, 0.3, 2.4, '#2a2c31');
   room.box(0, -7.6, 0, 22, 0.3, 6, '#2a2c31');
   for (let i = 0; i < 3; i++) room.light(-8 + i * 8, -10, 0, { color: '#ffffff', power: 0.7, range: 12 });
@@ -87,12 +94,14 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
   for (let s = -9; s < 10; s += 6) for (const t of [8, 15]) { bake(room, 'pingPong', s, t, 0); room.spot('stand', s - 2, t, 0); }
   room.light(0, 11.5, 0, { color: '#ffffff', power: 0.7, range: 12 });
 
+  yield;
   partition(room, 0, 14, -19, 14, 19, { color: OFFWHITE, doors: [[14, 0, 2.2]] });
   partition(room, 0, 14, 0, 33, 0, { color: OFFWHITE, doors: [[18, 0, 1.8]] });
   room.label(0, [14, 33, -19, 0], 'Dance studio');
   room.slab(0, [14, 33, -19, 0], { color: '#c9a77c', y: 0.04 });
   for (let s = 15; s < 32; s += 2.1) bake(room, 'mirror', s, -19, 0);
   room.box(23.5, -17.8, 1.0, 18, 0.05, 0.08, '#b8bcc0');
+  yield;
   room.label(0, [14, 39, 0, 19], 'Dojo');
   room.slab(0, [14, 33, 0, 19], { color: '#2f5f8f', y: 0.06 });
   room.box(23.5, 9.5, 0.08, 14, 0.04, 14, '#c94a3a');

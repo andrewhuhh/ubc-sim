@@ -9,7 +9,7 @@ template('shell', function* (room) {
     s0 = Math.min(s0, ring[i]); s1 = Math.max(s1, ring[i]);
     t0 = Math.min(t0, ring[i + 1]); t1 = Math.max(t1, ring[i + 1]);
   }
-  room.shell();
+  yield* room.shelling();
   yield;
   const len = Math.min(7.5, room.levels.length > 1 ? (room.levels[1] - room.levels[0]) * 1.7 : 0);
   if (room.levels.length > 1) {

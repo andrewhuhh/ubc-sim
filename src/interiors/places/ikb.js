@@ -174,7 +174,7 @@ class Walls {
   }
 }
 
-override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
+override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   room.levels = LEVELS.slice();
   room.names = ['Level 1', 'Level 2', 'Level 3', 'Level 4'];
   const W = new Walls(room), ly = (f) => room.ly(f), top = (f) => room.top(f);
@@ -200,8 +200,9 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     if (!skip.includes('s1')) rail(f, s1, t0, s1, t1);
   };
 
-  room.shell({ wall: C.white, floor: C.carpet, ceiling: '#f1efe9', windows: true, grade: -3.4, band: (i, hh, s, t) => (i === L1 && t > -20 ? null : [0.15, hh - 0.35]) });
+  yield* room.shelling({ wall: C.white, floor: C.carpet, ceiling: '#f1efe9', windows: true, grade: -3.4, band: (i, hh, s, t) => (i === L1 && t > -20 ? null : [0.15, hh - 0.35]) });
 
+  yield;
   // Entrances: East Mall doors at grade on Level 1, the heritage door on Level 2 up the landmark's granite steps, the
   // Agricultural Road door at the foot of the south-east stair tower and the South Wing's Learners' Walk door.
   room.doors = [];
@@ -217,6 +218,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   room.lift(-12.2, -7.2, { rot: 0 });
   for (const f of [L1, L2, L3, L4]) W.rect(f, [-14.6, -9.8, -11.4, -7.6], { open: ['t1'], color: C.white });
 
+  yield;
   // The feature stair from the East Mall lobby to the Level 2 foyer (no supports between floors, glass balustrades).
   room.stairs(L1, [5.6, 16.4, -25.4, -19.3], '+t', { color: '#7c8186', rail: C.steel });
   ring(L2, [5.6, 16.4, -25.4, -19.3], ['t1']);
@@ -231,6 +233,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   }
   room.void(L4, [13.4, 16.6, -12.8, -5.6]);
   for (const [s, t] of [[4.2, -13.6], [13.9, -13.6], [4.2, -4.8], [21.6, -4.8], [21.6, -13.6]]) for (const f of [L1, L2, L3, L4]) if (f > L1 || t < -15) column(f, s, t);
+  yield;
   // John Nutter's "Atrium": 57 etched starfire-glass panels hung from steel rings down the void to Level 2.
   {
     const cs = (VOID[0] + VOID[1]) / 2, ct = (VOID[2] + VOID[3]) / 2, ceil = top(L4);
@@ -242,6 +245,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     room.box(cs, ct, 0, 1.6, 0.35, 1.6, C.charcoal, { solid: true });
   }
 
+  yield;
   // The south-east stair tower (Belle Verre, 200 blown-glass plates down its crimson walls) and the other stairs.
   const flights = (rect, dirs, levels = [L1, L2, L3]) => levels.forEach((f, k) => {
     const [s0, s1, t0, t1] = rect, half = (s1 - s0) / 2 - 0.1, r = k % 2 ? [s0 + half + 0.2, s1, t0 + 1.4, t1 - 1.4] : [s0, s0 + half, t0 + 1.4, t1 - 1.4];
@@ -256,24 +260,33 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   flights([58.8, 65.0, -29.2, -21.6], ['-t', '+t']);
   tower([58.8, 65.0, -29.2, -21.6], C.crimson, 'South-east stair', [L1, L2, L3, L4]);
   for (const f of [L1, L2, L3, L4]) for (let k = 0; k < 9; k++) room.box(60.2 + (k % 3) * 1.6, -28.95, ly(f) + 0.6 + Math.floor(k / 3) * 1.2, 1.1, 0.9, 0.05, ['#e8c13a', '#e86a2a', '#c8362f', '#3f9a6a', '#2f8a9a', '#3a5ab0', '#7a4aa0', '#d85a8a', '#f0e070'][(k + f * 4) % 9], { mat: 'glow' });
+  yield;
   flights([59.8, 64.4, 10.4, 17.2], ['+t', '-t']);
   tower([59.8, 64.4, 10.4, 17.2], C.white, 'South stair', [L1, L2, L3, L4]);
+  yield;
   flights([-58.6, -53.4, -24.2, -16.2], ['+t', '-t']);
   tower([-58.6, -53.4, -24.2, -16.2], C.white, 'North stair', [L1, L2, L3, L4]);
+  yield;
   flights([-58.6, -53.4, 5.2, 13.2], ['-t', '+t']);
   tower([-58.6, -53.4, 5.2, 13.2], C.white, 'North stair', [L1, L2, L3, L4]);
+  yield;
   flights([-22.2, -15.6, -29.2, -21.4], ['+t', '-t'], [L3]);
   tower([-22.2, -15.6, -29.2, -21.4], C.white, 'Library Stairwell', [L3, L4]);
 
+  yield;
   // ---------- The heritage core ----------
   // Its granite walls stand inside the footprint (landmarks/ikb.js); interior walls face them a hand's width off.
   const heritage = (f, h = null) => {
     W.line(f, CORE.s0 + 0.3, CORE.back - 0.25, CORE.s1 - 0.3, CORE.back - 0.25, { color: C.white, h, gaps: f === L2 ? [[1, 2], [10.8, 3], [21, 2]] : f === L3 ? [[1, 2], [10.8, 3], [21, 2]] : f === L4 ? [] : [[10.8, 2]] });
     W.line(f, CORE.s0 + 0.3, CORE.back + 0.25, CORE.s1 - 0.3, CORE.back + 0.25, { color: f === L3 || f === L4 ? C.stone : C.plaster, h, gaps: f === L2 ? [[1, 2], [10.8, 3], [21, 2]] : f === L3 ? [[1, 2], [10.8, 3], [21, 2]] : f === L4 ? [] : [[10.8, 2]] });
   };
-  for (const f of [L1, L2, L3, L4]) heritage(f);
+  for (const f of [L1, L2, L3, L4]) {
+    heritage(f);
+    yield;
+  }
   for (const f of [L1, L2]) for (const s of [CORE.s0 - 0.25, CORE.s1 + 0.25]) W.line(f, s, CORE.back, s, 19.4, { color: C.white, gaps: f === L2 ? [[4, 2]] : [] });
 
+  yield;
   // ================= Level 1 =================
   label(L1, [CORE.s0, 27.4, -29.66, -15], 'East Mall lobby');
   fin(L1, [-6.2, 27.2, -29.4, -15.2], C.slate);
@@ -283,6 +296,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   sign(L1, 18.6, -28.8, 'Glass Bookcases');
   for (const s of [-1.5, 2.5, 18.8]) bake(room, 'benchSlat', s, -17.2, L1);
   lights(L1, [CORE.s0, 27.4, -29.66, -15], 6);
+  yield;
   // Rare Books & Special Collections and University Archives (reading room on Level 1), the George Bowering Reading Room
   // (2026, in the former Chung Collection room 111), CTLT, the Digitization Centre.
   const rbsc = [0.9, 18.9, -15, 3.2];
@@ -296,6 +310,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   W.rect(L1, [CORE.s0, 0.9, -15, 3.2], { doors: { t0: [[-2.5, 1.8]], s1: [[-6, 1.2]] } });
   label(L1, [CORE.s0, 0.9, -15, 3.2], 'University Archives');
   for (let t = -13; t < 1; t += 1.3) bake(room, 'stackRange', -3.0, t, L1);
+  yield;
   const bowering = [5.2, 17.3, 3.2, 16.4];
   W.rect(L1, bowering, { doors: { t0: [[11, 2]] }, color: C.white });
   label(L1, bowering, 'George Bowering Reading Room');
@@ -308,6 +323,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   label(L1, [CORE.s0, 5.2, 3.2, 29.4], 'Digitization Centre');
   for (let t = 6; t < 26; t += 4) bake(room, 'officeDesk', -0.6, t, L1);
   fin(L1, [CORE.s0 + 0.3, 27.2, -15, 3.2], C.terrazzo);
+  yield;
   // North Wing: the ASRS vault (four cranes in 45 ft racks, two storeys from here up through Level 2), the rare-collections
   // vault and the staff wing (room 142).
   const asrs = [-68.4, -17.2, -14.6, 3.6];
@@ -319,6 +335,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (const t of [-12.2, -7.6, -3.0, 1.4]) {
     room.box(-42.8, t, ly(L1), 50, top(L2) - ly(L1) - 0.2, 1.4, '#7f8a92');
     for (let s = -66; s < -19; s += 0.9) room.box(s, t, ly(L1) + 0.2, 0.04, top(L2) - ly(L1) - 0.6, 1.42, '#5b646b');
+    yield;
   }
   for (const [s, t] of [[-50, -9.9], [-36, -5.3], [-28, -0.8], [-58, -9.9]]) {
     room.box(s, t, ly(L1), 0.6, top(L2) - ly(L1) - 0.3, 0.8, '#e8b52a');
@@ -329,6 +346,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   W.rect(L1, [-58.4, -16.6, 3.6, 19.4], { color: '#cfd2d4', doors: { s1: [[10, 1.6]] } });
   label(L1, [-58.4, -16.6, 3.6, 19.4], 'Rare collections vault');
   label(L1, [-17.2, CORE.s0, -17, 19.4], 'North Wing corridor');
+  yield;
   // South Wing: the 1st Floor Learning Concourse along the classrooms (cherry-clad columns, lime banquettes, high tops).
   const conc1 = [27.4, 68.2, -19, -15];
   label(L1, conc1, '1st Floor Learning Concourse');
@@ -338,11 +356,12 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     W.rect(L1, [a, b, -29.66, -19], { color: '#d9cdb6' });
     label(L1, [a, b, -29.66, -19], n);
     if (b - a < 8) for (let r = 0; r < 3; r++) for (let s = a + 1.2; s < b - 0.8; s += 1.2) bake(room, 'chair', s, -26 + r * 2, L1, { rot: Math.PI });
+    yield;
   }
   for (const s of [31, 36, 41]) { room.box(s, -15.6, ly(L1), 3.0, 0.45, 0.7, C.lime, { solid: true }); room.box(s, -15.2, ly(L1) + 0.45, 3.0, 0.5, 0.16, C.lime); room.spot('seat', s, -15.9, L1, { heading: Math.PI }); }
   for (const s of [30, 34, 38]) room.box(s, -17.4, ly(L1), 0.5, top(L1) - ly(L1), 0.5, C.cherry, { solid: true });
   lights(L1, conc1, 5);
-  const cls = (f, r, name, { rows = 5, face = '-s', doors = {} } = {}) => {
+  const cls = function* (f, r, name, { rows = 5, face = '-s', doors = {} } = {}) {
     W.rect(f, r, { doors, color: C.white });
     label(f, r, name);
     const [s0, s1, t0, t1] = r, along = face[1] === 's';
@@ -350,16 +369,23 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     if (along) {
       room.box(front + dir * 0.15, (t0 + t1) / 2, ly(f) + 0.9, 0.05, 1.3, Math.min(4, t1 - t0 - 2), '#f1f3f4');
       bake(room, 'lectern', front + dir * 1.6, (t0 + t1) / 2, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
-      for (let k = 0; k < rows; k++) for (let t = t0 + 1.4; t < t1 - 1.2; t += 0.9) bake(room, 'chair', front + dir * (3.4 + k * 1.3), t, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+      for (let k = 0; k < rows; k++) {
+        for (let t = t0 + 1.4; t < t1 - 1.2; t += 0.9) bake(room, 'chair', front + dir * (3.4 + k * 1.3), t, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+        yield;
+      }
     } else {
       room.box((s0 + s1) / 2, front + dir * 0.15, ly(f) + 0.9, Math.min(4, s1 - s0 - 2), 1.3, 0.05, '#f1f3f4');
-      for (let k = 0; k < rows; k++) for (let s = s0 + 1.4; s < s1 - 1.2; s += 0.9) bake(room, 'chair', s, front + dir * (3.4 + k * 1.3), f, { rot: dir > 0 ? Math.PI : 0 });
+      for (let k = 0; k < rows; k++) {
+        for (let s = s0 + 1.4; s < s1 - 1.2; s += 0.9) bake(room, 'chair', s, front + dir * (3.4 + k * 1.3), f, { rot: dir > 0 ? Math.PI : 0 });
+        yield;
+      }
     }
   };
-  cls(L1, [27.4, 41.2, -15, -6], 'Parliamentary Classroom 155', { face: '-t', rows: 4, doors: { s1: [[-10.5, 1.6]] } });
-  cls(L1, [27.4, 41.2, -6, 3.2], 'Moresby Classroom 185', { face: '+t', rows: 4, doors: { s1: [[-1.5, 1.6]] } });
+  yield* cls(L1, [27.4, 41.2, -15, -6], 'Parliamentary Classroom 155', { face: '-t', rows: 4, doors: { s1: [[-10.5, 1.6]] } });
+  yield* cls(L1, [27.4, 41.2, -6, 3.2], 'Moresby Classroom 185', { face: '+t', rows: 4, doors: { s1: [[-1.5, 1.6]] } });
   label(L1, [41.2, 47, -15, 10], '1st Floor Learning Concourse');
   for (let t = -12; t < 8; t += 3.2) { bake(room, 'highTable', 44, t, L1); room.spot('stand', 44.8, t, L1); }
+  yield;
   // The Victoria Learning Theatre (182): a fan of curved maple tiers with red tablet chairs, entered from the concourse.
   const thr = [47, 68.2, -15, 10];
   W.rect(L1, thr, { color: C.maple, doors: { s0: [[-12.5, 1.6], [7.5, 1.6]] } });
@@ -376,14 +402,17 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
       room.box(s, t, ly(L1), 0.95, rise, 1.15, '#7d847c', { rot: -a, solid: true });
       bake(room, 'ikbTiers', s, t, L1, { y: rise, rot: Math.PI / 2 - a, solid: false });
     }
+    yield;
   }
   lights(L1, thr, 6, { power: 0.35 });
   W.rect(L1, [47, 53, -15, -9], { doors: { t1: [[49, 1]] } });
   label(L1, [47, 53, -15, -9], 'Control room 181');
+  yield;
   // Emerging Media Lab (183) at the end of the wing: chroma-green walls, screens on stands.
   label(L1, [58.6, 68.2, -21.6, -15], 'Emerging Media Lab 183');
   W.rect(L1, [58.6, 68.2, -21.4, -15], { color: '#3aa64a', doors: { s0: [[-18, 1.6]] } });
   for (const s of [61, 64, 66.6]) { room.box(s, -16.2, ly(L1), 0.6, 1.0, 0.5, C.charcoal); room.box(s, -16.2, ly(L1) + 1.0, 1.3, 0.75, 0.06, '#1c2024'); }
+  yield;
   // The group study rooms 192 to 195 and 191 along the Learners' Walk side.
   W.line(L1, 34.2, 15.2, 59.8, 15.2, { gaps: [[38, 1], [42.5, 1], [46, 1], [49.5, 1], [53.5, 1]] });
   label(L1, [27.4, 59.8, 10, 15.2], '1st Floor Learning Concourse');
@@ -393,10 +422,12 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     bake(room, 'tableSet', (a + b) / 2, 18, L1);
     room.spot('table', (a + b) / 2, 18, L1);
   }
+  yield;
   for (let s = 29; s < 58; s += 3.4) { bake(room, 'booth', s, 12.6, L1); room.spot('seat', s, 12.6, L1); }
   W.line(L1, 27.4, 10, 47, 10, { gaps: [[32, 2], [44, 2]] });
   W.line(L1, 41.2, -15, 41.2, 10, { gaps: [[-10.5, 1.6], [-1.5, 1.6], [6, 1.6]] });
 
+  yield;
   // ================= Level 2 =================
   // The foyer: the open "2nd Floor Learning Concourse" over the lobby stair, refurbished 2023 (grey and olive carpet,
   // mustard and sage booths, white round tables), printers and PCs, exhibits.
@@ -407,12 +438,14 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   W.rect(L2, foyer, { open: ['t1'], doors: { s0: [[-22, 2], [-8, 2]], s1: [[-17, 3], [-6, 3]] } });
   for (const [s, t] of [[-2.5, -24], [0.5, -24], [-2.5, -20], [0.5, -20]]) { bake(room, 'ikbRoundTable', s, t, L2); for (const a of [0, 1.57, 3.14, 4.71]) bake(room, 'ikbBlackChair', s + Math.cos(a) * 1.05, t + Math.sin(a) * 1.05, L2, { rot: -a - Math.PI / 2 }); room.spot('table', s, t, L2); }
   for (const [s, c] of [[-4.6, C.mustard], [-1.4, C.sage], [1.8, C.mustard]]) { room.box(s, -15.2, ly(L2), 2.8, 1.3, 0.12, c, { solid: true }); bake(room, 'booth', s, -14.3, L2); room.spot('seat', s, -14.3, L2); }
+  yield;
   for (let t = -11; t < -3; t += 2.2) { bake(room, 'pcDesk', -4, t, L2, { rot: Math.PI / 2 }); bake(room, 'pcDesk', -0.6, t, L2, { rot: -Math.PI / 2 }); room.spot('seat', -3.2, t, L2, { heading: -Math.PI / 2 }); }
   for (const s of [17.6, 19.4]) bake(room, 'kiosk', s, -16.2, L2);
   sign(L2, 22.6, -23.4, 'Information');
   room.box(24, -14, ly(L2), 2.2, 1.0, 0.7, C.maple, { solid: true });
   label(L2, [21.2, 27.4, -16, -12], 'Emerging Media Lab info booth');
   lights(L2, foyer, 6.5);
+  yield;
   // The heritage entrance hall: the Main Mall vestibule under the Canadian Jubilee window, the twin stone stairs up to
   // the Chapman Commons, the Office of the University Librarian (202) and IKBLC Program Services (203).
   const hall = [CORE.hall[0], CORE.hall[1], CORE.range, 29.66];
@@ -430,6 +463,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   bake(room, 'ikbLantern', 11.1, 25, L2, { y: 4.2, solid: false });
   W.line(L2, CORE.s0 + 0.3, CORE.range, CORE.hall[0] - 0.25, CORE.range, { color: C.plaster });
   W.line(L2, CORE.hall[1] + 0.25, CORE.range, CORE.s1 - 0.3, CORE.range, { color: C.plaster });
+  yield;
   const o202 = [CORE.s0, CORE.hall[0], CORE.back, 29.66], o203 = [CORE.hall[1], CORE.s1, CORE.back, 29.66];
   label(L2, o202, 'Office of the University Librarian 202');
   label(L2, o203, 'IKBLC Program Services 203');
@@ -440,6 +474,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   W.line(L2, CORE.hall[1] + 0.25, CORE.back + 0.25, CORE.hall[1] + 0.25, CORE.range, { color: C.plaster, gaps: [[10, 1.6]] });
   label(L2, [CORE.hall[0], CORE.hall[1], CORE.back, CORE.range], 'Heritage entrance hall');
   fin(L2, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, CORE.back + 0.5, 11.3], '#a39a88');
+  yield;
   // The Chung | Lind Gallery (2024): directly across from the lifts, a dim loop of light-wood pylons and lit vitrines.
   const gal = [27.4, 45.6, -15.3, -3.3];
   W.rect(L2, gal, { color: C.sage, doors: { t0: [[29.6, 2.2]] } });
@@ -455,21 +490,25 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   room.box(40.5, -12.8, ly(L2), 2.6, 0.9, 1.2, '#6f8fa8', { solid: true });
   room.box(40.5, -12.8, ly(L2) + 0.9, 1.6, 0.9, 0.4, '#f2efe6');
   for (const [s, t] of [[32, -6], [38, -12.5], [44, -6.8]]) room.light(s, t, L2, { power: 0.25, range: 5, w: 0.3, d: 0.3, color: '#ffe6c0' });
+  yield;
   const rm = (f, r, name, o = {}) => { W.rect(f, r, { color: C.white, ...o }); label(f, r, name); };
   rm(L2, [33.8, 45.6, -3.3, 5.8], 'Gold River Room 272', { doors: { s0: [[1, 1.6]] } });
   for (let s = 36; s < 45; s += 3) { bake(room, 'tableSet', s, 1.2, L2); room.spot('table', s, 1.2, L2); }
-  cls(L2, [45.6, 57.6, -15.3, 5.6], 'Peace River Classroom 261', { face: '+s', rows: 6, doors: { t0: [[47, 1.6]] } });
+  yield* cls(L2, [45.6, 57.6, -15.3, 5.6], 'Peace River Classroom 261', { face: '+s', rows: 6, doors: { t0: [[47, 1.6]] } });
+  yield;
   for (let k = 0; k < 4; k++) {
     const r = [57.6, 62, -15.3 + k * 5.2, -10.1 + k * 5.2];
     rm(L2, r, 'Study room ' + (263 + k), { doors: { s1: [[r[2] + 2.6, 1]] } });
     bake(room, 'tableSet', 59.8, r[2] + 2.6, L2, { rot: Math.PI / 2 });
   }
+  yield;
   label(L2, [27.4, 68.2, -19.1, -15.3], 'South Wing corridor');
   W.line(L2, 27.4, -19.1, 58.8, -19.1, { gaps: [[33, 1.6], [42.3, 1.6], [51, 1.6]] });
   rm(L2, [27.4, 39.2, -29.66, -19.1], 'Washrooms');
   rm(L2, [39.2, 45.4, -29.66, -19.1], 'Library HR 255');
   rm(L2, [45.4, 56.6, -29.66, -19.1], 'Chilcotin Boardroom 256');
   bake(room, 'diningTable', 51, -24.4, L2);
+  yield;
   // DaBao Dim Sum & Bakery (UBC Food Services, since fall 2024, in the old Ike's Café): the counter against the Gold
   // River block, the mustard-walled dining room along the Learners' Walk windows with doors to the outdoor seating.
   const din = [27.4, 57.6, 5.8, 22.6];
@@ -492,21 +531,28 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     room.box(sc, back + 0.1, ly(L2), W0, 3.6, 0.1, '#3a3c40');
     room.box(sc, back + 0.2, ly(L2) + 2.9, 4.6, 0.6, 0.06, shop.look.fascia);
     room.box(sc, back + 0.24, ly(L2) + 3.15, 3.6, 0.16, 0.02, shop.look.ink, { mat: 'glow' });
+    yield;
     fitShop(put, { W: W0, D, H: 3.8, door: 0, room: shop.look.t?.room ?? 'cafe', template: shop.kind.template, look: { ...shop.look, tier3: shop.kind.tier === 3 }, brand: shop.kind.brand, seed: 2116, venue: 'dabao' });
     label(L2, [sc - W0 / 2, sc + W0 / 2, back, back + D], shop.shop.n);
   }
-  for (let s = 36.2; s < 56; s += 2.2) for (const t of [16.4, 18.6, 20.8]) {
-    if (Math.abs(s - 41.5) < 1 && t > 20) continue;
-    bake(room, 'ikbCafeTable', s, t, L2);
-    bake(room, 'ikbBlackChair', s - 0.55, t, L2, { rot: Math.PI / 2 });
-    bake(room, 'ikbBlackChair', s + 0.55, t, L2, { rot: -Math.PI / 2 });
-    room.spot('table', s, t, L2);
+  yield;
+  for (let s = 36.2; s < 56; s += 2.2) {
+    for (const t of [16.4, 18.6, 20.8]) {
+      if (Math.abs(s - 41.5) < 1 && t > 20) continue;
+      bake(room, 'ikbCafeTable', s, t, L2);
+      bake(room, 'ikbBlackChair', s - 0.55, t, L2, { rot: Math.PI / 2 });
+      bake(room, 'ikbBlackChair', s + 0.55, t, L2, { rot: -Math.PI / 2 });
+      room.spot('table', s, t, L2);
+    }
+    yield;
   }
   bake(room, 'vending', 56.8, 8, L2, { rot: -Math.PI / 2 });
   bake(room, 'vending', 56.8, 9.2, L2, { rot: -Math.PI / 2 });
+  yield;
   lights(L2, din, 4.5, { color: '#f4f6ff', power: 0.5 });
   label(L2, [27.4, 33.8, -3.3, 5.8], '2nd Floor Learning Concourse');
   for (let k = 0; k < 3; k++) bake(room, 'pcDesk', 29, -1.8 + k * 2.4, L2, { rot: Math.PI / 2 });
+  yield;
   // North Wing, Level 2: CTLT's main office (214), Library Administration (241), Fraser River Room (227), Circulation by the ASRS.
   rm(L2, [-58.8, -16, -29.66, -17.4], 'Centre for Teaching, Learning and Technology 214', { doors: { t1: [[-22, 1.6], [-40, 1.6]] } });
   for (let s = -50; s < -20; s += 4) bake(room, 'officeDesk', s, -24, L2);
@@ -516,6 +562,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   label(L2, [-14.2, CORE.s0, -17.4, 19.4], 'Circulation');
   room.box(-10.5, -14.2, ly(L2), 4.0, 1.05, 0.8, C.cherry, { solid: true });
 
+  yield;
   // ================= Level 3 =================
   // The Library Entrance: Qualicum Reading Room 305 (the Chapman Learning Commons Help Desk, writing centre, piano,
   // round shared desks and long window desks), the Learning Lounge strip and the Writing Pavilion by the lifts.
@@ -528,6 +575,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (let s = 3; s < 19; s += 3.8) { bake(room, 'barCounter', s, -28.9, L3); bake(room, 'stool', s - 0.6, -28.2, L3); bake(room, 'stool', s + 0.6, -28.2, L3); room.spot('seat', s, -28.2, L3, { heading: Math.PI }); }
   bake(room, 'piano', 18.8, -19.4, L3);
   for (let t = -28; t < -19; t += 2.2) { bake(room, 'loungeChair', -4.6, t, L3, { rot: Math.PI / 2 }); room.spot('seat', -4.6, t, L3); }
+  yield;
   rm(L3, [16.1, 21.2, -29.66, -23.4], 'Writing Pavilion', { doors: { t1: [[18.6, 1.4]] } });
   room.box(1.2, -10, ly(L3), 0.9, 1.05, 4.6, '#1f2328', { solid: true });
   room.box(1.2, -10, ly(L3) + 1.05, 0.95, 0.04, 4.65, '#2a2e33');
@@ -535,6 +583,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   sign(L3, 1.8, -12.8, 'Help Desk');
   label(L3, [-1.5, 3.5, -13, -7], 'Chapman Learning Commons Help Desk');
   lights(L3, [CORE.s0, 21.2, -29.66, CORE.back], 6.5);
+  yield;
   // The Chapman Learning Commons (300), the 1925 Concourse: 100 x 50 ft, stone-finished walls about 40 ft high, exposed
   // dark trusses to a ridge about 60 ft up, the 25 university-crest clerestory windows, a checkerboard stone aisle,
   // long oak tables with desk lamps, iMac rows and leather club chairs, wrought-iron lanterns.
@@ -545,6 +594,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   room.void(LEVELS.length, [CORE.s0 + 0.3, CORE.s1 - 0.3, CORE.back + 0.3, CORE.range - 0.3]);
   fin(L3, ch, '#8b8d8c');
   for (let k = 0; k < 26; k++) for (let j = 0; j < 3; j++) room.box(ch[0] + 2 + k * 1.15, 5.6 + j * 1.15, ly(L3) + 0.02, 0.8, 0.012, 0.8, ['#1e1e1e', '#8a8a86', '#efece4'][(k + j) % 3], { rot: Math.PI / 4 });
+  yield;
   const wallTop = IKB_H.walls, ridge = IKB_H.ridge, halfT = (ch[3] - ch[2]) / 2, mt = (ch[2] + ch[3]) / 2;
   const free = (make) => make && room.free.add(make);
   for (const t of [ch[2] - 0.15, ch[3] + 0.15]) {
@@ -562,6 +612,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
       room.box(s, t + (t < mt ? 0.16 : -0.16), ly(L3), 1.6, 2.6, 0.05, '#4a3a2a');
       room.box(s, t + (t < mt ? 0.17 : -0.17), ly(L3) + 2.6, 1.1, 0.5, 0.05, '#4a3a2a');
     }
+    yield;
   }
   for (const s of [ch[0] - 0.15, ch[1] + 0.15]) {
     room.box(s, mt, ly(L3), 0.3, wallTop - ly(L3), ch[3] - ch[2], C.plaster, { above: true });
@@ -569,6 +620,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     const gab = new THREE.Shape([new THREE.Vector2(-halfT, 0), new THREE.Vector2(halfT, 0), new THREE.Vector2(0, ridge - wallTop)]);
     free(room.add(() => new THREE.ExtrudeGeometry(gab, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0), C.plaster, s, wallTop, mt));
   }
+  yield;
   const pitch = Math.atan2(ridge - wallTop, halfT), slope = Math.hypot(ridge - wallTop, halfT);
   for (const side of [-1, 1]) {
     free(room.add(() => new THREE.BoxGeometry(ch[1] - ch[0], 0.08, slope).rotateX(side * pitch), '#efe6d2', (ch[0] + ch[1]) / 2, (wallTop + ridge) / 2 - 0.1, mt + side * (halfT / 2)));
@@ -580,8 +632,12 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     room.box(s, mt, wallTop, 0.25, ridge - wallTop - 0.4, 0.25, C.truss, { above: true });
     for (const side of [-1, 1]) free(room.add(() => new THREE.TorusGeometry(2.6, 0.12, 4, 12, Math.PI / 2).rotateY(Math.PI / 2).rotateX(side > 0 ? 0 : Math.PI / 2), C.truss, s, wallTop - 0.4, mt + side * 0.1));
     for (const t of [mt - 3.5, mt + 3.5]) bake(room, 'ikbLantern', s, t, L3, { y: 6.2, solid: false });
+    yield;
   }
-  for (const t of [1.2, 3.6, 9.4, 11.8]) for (const s of [-1.8, 3.4, 18.6, 23.8]) { bake(room, 'ikbLongTable', s, t, L3); for (const ds of [-1.2, 0, 1.2]) { bake(room, 'ikbSlatChair', s + ds, t - 0.85, L3); bake(room, 'ikbSlatChair', s + ds, t + 0.85, L3, { rot: Math.PI }); } room.spot('table', s, t, L3); }
+  for (const t of [1.2, 3.6, 9.4, 11.8]) {
+    for (const s of [-1.8, 3.4, 18.6, 23.8]) { bake(room, 'ikbLongTable', s, t, L3); for (const ds of [-1.2, 0, 1.2]) { bake(room, 'ikbSlatChair', s + ds, t - 0.85, L3); bake(room, 'ikbSlatChair', s + ds, t + 0.85, L3, { rot: Math.PI }); } room.spot('table', s, t, L3); }
+    yield;
+  }
   for (const t of [1.2, 3.6]) { bake(room, 'ikbMacRow', 11, t, L3); bake(room, 'ikbMacRow', 11, t + 1.2, L3, { rot: Math.PI }); room.spot('seat', 11, t - 0.7, L3); }
   for (const [s, t] of [[9.4, 9.0], [12.6, 9.0], [9.4, 10.8], [12.6, 10.8]]) { bake(room, 'ikbClubChair', s, t, L3, { rot: s < 11 ? -Math.PI / 2 : Math.PI / 2 }); room.spot('seat', s, t, L3); }
   room.box(11, 9.9, ly(L3), 0.7, 0.5, 0.7, '#4a4644');
@@ -590,6 +646,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     room.box((s0 + s1) / 2, 11.4, ly(L3), s1 - s0 + 0.4, 1.0, 0.2, C.plaster, { solid: true });
   }
   for (const [s, t] of [[2, 6], [20, 6], [2, 8], [20, 8]]) room.light(s, t, L3, { power: 0.5, range: 12, w: 0.4, d: 0.4, color: '#ffd9a0', drop: -8.5 });
+  yield;
   // Peña (301) and Dodson (302): the 1925 side reading rooms, double height to dark trusses, tall Main Mall windows.
   const pena = [CORE.s0, CORE.hall[0], CORE.range, 29.66], dodson = [CORE.hall[1], CORE.s1, CORE.range, 29.66];
   for (const [r, name, tables] of [[pena, 'Peña Room 301', 'round'], [dodson, 'Dodson Room 302', 'long']]) {
@@ -614,6 +671,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     if (tables === 'long') for (let t = 16.4; t < 27; t += 2.4) bake(room, 'tubChairBlue', s1 - 0.9, t, L3, { rot: -Math.PI / 2 });
     bake(room, 'lectern', sm, t1 - 2.2, L3, { rot: Math.PI });
     room.light(sm, (t0 + t1) / 2, L3, { power: 0.4, range: 9, w: 0.4, d: 0.4, color: '#ffd9a0', drop: -2.8 });
+    yield;
   }
   room.void(L3, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, 19.4, 29.3]);
   room.void(L4, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, CORE.range + 0.3, 29.3]);
@@ -621,6 +679,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   label(L3, [8.3, 13.9, CORE.range, 19.4], 'Heritage stair landing');
   room.box(11.1, 29.3, ly(L2) + 5.0, 4.0, 7.6, 0.05, '#e8c070', { mat: 'glow' });
   for (let k = 0; k < 9; k++) room.box(9.2 + (k % 3) * 1.3, 29.25, ly(L2) + 6.0 + Math.floor(k / 3) * 2.2, 0.8, 1.2, 0.03, k === 4 ? '#c8362f' : ['#2f5a9a', '#9a2f2f', '#2f7a4a', '#c8a03a'][k % 4], { mat: 'glow' });
+  yield;
   // The North Wing, Levels 3 and 4: the Music, Art and Architecture Library (red-ended stacks, window bars, carrels),
   // Circulation and Research Help at its door, Digital Media rooms, group rooms 315-318 and the Ridington Room.
   label(L3, [-53.4, CORE.s0, -29.66, 19.7], 'Music, Art and Architecture Library');
@@ -640,21 +699,28 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
       bake(room, 'ikbRoundTable', (a + b) / 2, -27.2, f);
       room.spot('table', (a + b) / 2, -27.2, f);
     }
-    for (let s = -50; s < -12; s += 3.4) for (let t = -20.6; t < 14; t += 1.7) {
-      if ((s > -30 && s < -19 && t > -3 && t < 12.5 && f === L3) || (s > -18 && t < -3)) continue;
-      bake(room, 'ikbStack', s, t, f);
+    yield;
+    for (let s = -50; s < -12; s += 3.4) {
+      for (let t = -20.6; t < 14; t += 1.7) {
+        if ((s > -30 && s < -19 && t > -3 && t < 12.5 && f === L3) || (s > -18 && t < -3)) continue;
+        bake(room, 'ikbStack', s, t, f);
+      }
+      yield;
     }
     for (let s = -52; s < -8; s += 2.2) { bake(room, 'barCounter', s, 18.8, f); bake(room, 'stool', s, 18.0, f); room.spot('seat', s, 18.0, f, { heading: 0 }); }
     lights(f, [-53.4, CORE.s0, -29.66, 19.7], 6);
+    yield;
   }
   for (const [t0, t1, n] of [[-1.6, 2.2, 'Digital Media Room 323'], [2.2, 6, 'Digital Media Room 324'], [6, 9.6, 'Digital Media Room 325'], [9.6, 12.4, 'DIY Media Studio 326']]) {
     rm(L3, [-29.4, -20.2, t0, t1], n, { doors: { s1: [[(t0 + t1) / 2, 1]] } });
     room.box(-29.1, (t0 + t1) / 2, ly(L3) + 1.0, 0.05, 0.8, 1.6, '#1c2024');
   }
+  yield;
   rm(L3, [-12.8, CORE.s0, 2, 14], 'Room 314', { doors: { s0: [[8, 1.4]] } });
   rm(L3, [-58.8, -53.4, 13.4, 19.7], 'Room 322', { doors: { s1: [[16.5, 1]] } });
   rm(L4, [-58.8, -53.4, 13.4, 19.7], 'Graduate Reading Room 422', { doors: { s1: [[16.5, 1]] } });
   rm(L4, [-30, -14, -2, 12], 'Research Librarians Office 414', { doors: { s1: [[5, 1.4]] } });
+  yield;
   // The Ridington Room (2005): a double-height reading room in the North Wing's bay, gilt-framed portraits of UBC's
   // presidents and chancellors on a grey concrete wall, a spiral stair to the Level 4 mezzanine, John Nutter's
   // compass-etched glass panels by the window wall, oak tables with slat armchairs and lamps.
@@ -674,6 +740,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   room.box(-60.8, -4, top(L4) - 0.1, 15, 0.08, 19, C.maple);
   for (const t of [-8.5, -2, 3.8]) { bake(room, 'readingTable', -63, t, L3); for (const ds of [-1, 0, 1]) bake(room, 'ikbSlatChair', -63 + ds, t - 0.9, L3); room.spot('table', -63, t, L3); }
   for (const t of [-11, -6, -1, 4]) { bake(room, 'armchair', -67.6, t, L3, { rot: -Math.PI / 2, color: '#8a8c8e' }); room.spot('seat', -67.6, t, L3); }
+  yield;
   const spiral = { s: -61.8, t: -10.5 };
   room.cyl(spiral.s, spiral.t, ly(L3), 0.08, LEVELS[3] - LEVELS[2] + 1, C.steel, { solid: true });
   for (let k = 0; k < 22; k++) {
@@ -685,12 +752,14 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (let t = -12; t < 5; t += 1.4) bake(room, 'ikbCarrel', -56.2, t, L4, { rot: Math.PI / 2 });
   for (const f of [L3, L4]) room.light(-61, -4, f, { power: 0.5, range: 12 });
 
+  yield;
   // ---------- South Wing, Levels 3 and 4 ----------
   label(L3, [27.4, 68.2, -18.4, -14.2], 'South Wing corridor');
   W.line(L3, 27.4, -18.4, 58.8, -18.4, { gaps: [[33, 1.6], [45, 1.6], [52, 1.6]] });
   rm(L3, [27.4, 38.8, -29.66, -18.4], 'Washrooms');
   rm(L3, [38.8, 56.6, -29.66, -18.4], 'Room 355', { doors: { t1: [[45, 1.6], [52, 1.6]] } });
   for (let s = 41; s < 55; s += 3.4) { bake(room, 'tableSet', s, -24, L3); room.spot('table', s, -24, L3); }
+  yield;
   // Gateway Programs (Arts One, Science One, Coordinated Arts and Science, 379) and its offices and seminar rooms.
   const gw = [28.4, 68.2, -14.2, 14.6];
   label(L3, gw, 'Gateway Programs 379');
@@ -700,9 +769,11 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     rm(L3, r, n, { doors: { t1: [[(r[0] + r[1]) / 2, 1]] } });
     bake(room, 'officeDesk', (r[0] + r[1]) / 2, (r[2] + r[3]) / 2, L3);
   }
+  yield;
   for (let s = 48; s < 66; s += 3.8) for (const t of [0, 3.4]) { bake(room, 'tableSet', s, t, L3); room.spot('table', s, t, L3); }
   label(L3, [28.4, 59.8, 14.6, 21.2], 'Room 385');
   lights(L3, [27.4, 68.2, -29.66, 21], 6.5);
+  yield;
   // Level 4: the Golden Jubilee Room (400) on top of the glass box over the East Mall entrance (gold swirl carpet,
   // white tables, the bronze book plaque the Queen unveiled in 2002), the School of Information, the silent Musqueam
   // Reading Room (455, McGary Point's weavings) and the Nass Reading Room (459) with Hazelton and Wells classrooms.
@@ -715,6 +786,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
     for (const a of [0.4, 2.0, 3.6, 5.2]) bake(room, 'ikbBlackChair', s + Math.cos(a) * 1.05, t + Math.sin(a) * 1.05, L4, { rot: -a - Math.PI / 2 });
     room.spot('table', s, t, L4);
   }
+  yield;
   for (let s = 16.5; s < 21; s += 1.2) { bake(room, 'barCounter', s, -29.1, L4); room.spot('seat', s, -28.3, L4, { heading: Math.PI }); }
   room.box(24.4, -23.6, ly(L4) + 1.2, 1.6, 0.4, 0.04, '#5a5f66');
   room.box(24.4, -21.4, ly(L4), 1.2, 0.9, 0.6, C.maple, { solid: true });
@@ -723,6 +795,7 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (const [s, t] of [[-1, -16], [9, -16], [18, -16]]) column(L4, s, t, null, 0.5);
   label(L4, [16.8, 27.4, -4.6, CORE.back], 'School of Information entrance');
   lights(L4, gj, 7);
+  yield;
   label(L4, [27.4, 68.2, -18.4, -14.2], 'South Wing corridor');
   W.line(L4, 27.4, -18.4, 58.8, -18.4, { gaps: [[33, 1.6], [45, 1.6]] });
   rm(L4, [27.4, 34.2, -29.66, -18.4], 'Washrooms');
@@ -731,19 +804,23 @@ override({ name: 'Irving K. Barber Learning Centre' }, (room, entry) => {
   for (let s = 36.5; s < 55; s += 4.2) { bake(room, 'longTable', s, -25.4, L4); room.spot('table', s, -25.4, L4); }
   for (let s = 36; s < 55; s += 1.2) { bake(room, 'ikbCarrel', s, -19.4, L4, { rot: Math.PI }); }
   for (const s of [38, 45.4, 52.8]) { room.box(s, -29.2, ly(L4) + 1.0, 1.4, 2.2, 0.04, '#9a9fa4'); room.box(s, -29.15, ly(L4) + 1.15, 1.1, 1.9, 0.03, '#d8d0c0'); for (let k = 0; k < 5; k++) room.box(s, -29.12, ly(L4) + 1.4 + k * 0.32, 1.1, 0.08, 0.02, ['#5a4a3a', '#2f2f32', '#8a7a62'][k % 3]); }
+  yield;
   rm(L4, [28.4, 53, -14.2, -6.4], 'School of Information 470', { doors: { s0: [[-10, 1.6]] } });
   for (let s = 31; s < 52; s += 3.4) bake(room, 'officeDesk', s, -10.3, L4);
   rm(L4, [53, 58, -14.2, -6.4], 'Hazelton Classroom 460', { doors: { s0: [[-8, 1]] } });
   rm(L4, [52.6, 58, -3.2, 8.8], 'Wells Classroom 461', { doors: { s0: [[2.8, 1]] } });
+  yield;
   const nass = [58, 68.2, -14.2, 19.4];
   W.line(L4, 58, -14.2, 58, 19.4, { color: C.maroon, gaps: [[-10, 1.8], [12, 1.8]] });
   label(L4, nass, 'Nass Reading Room 459');
   for (let t = -12; t < 9; t += 1.1) for (const s of [60.2, 63.2]) bake(room, 'ikbCarrel', s, t, L4, { rot: -Math.PI / 2 });
   for (let t = -12; t < 18; t += 1.0) { bake(room, 'stool', 67.4, t, L4); room.spot('seat', 67.4, t, L4, { heading: -Math.PI / 2 }); }
   for (const t of [12.2, 15.6]) { bake(room, 'diningTable', 62, t, L4); room.spot('table', 62, t, L4); }
+  yield;
   for (const [r, n] of [[[29.6, 34.2, -3, 2], 'Office 473'], [[36, 39.6, -3, 2], 'Office 478'], [[41.2, 48.4, -3, 2], 'Group study rooms 483-489'], [[50, 52.6, -3, 2], 'Office 495'], [[29.6, 34.2, 4, 12], 'Terrace Lab'], [[36, 46.4, 13.6, 19.8], 'Room 490'], [[36, 39.6, 4, 12], 'Room 480']]) {
     rm(L4, r, n, { doors: { t0: [[(r[0] + r[1]) / 2, 1]] } });
     bake(room, 'officeDesk', (r[0] + r[1]) / 2, (r[2] + r[3]) / 2, L4);
   }
+  yield;
   lights(L4, [27.4, 68.2, -29.66, 21], 6.5);
 });

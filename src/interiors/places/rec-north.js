@@ -31,18 +31,21 @@ function court(room, s0, s1, t0, t1) {
   }
 }
 
-override({ name: 'Recreation Centre North' }, (room, entry) => {
+override({ name: 'Recreation Centre North' }, function* (room, entry) {
   const L = entry.frame.L / 2 - 1, W = entry.frame.W / 2 - 1;
   room.levels = [0, 4.6, 9.2, 13.2];
   room.names = ['Level 1', 'Level 2', 'Level 3', 'Level 4'];
-  room.shell({ wall: CREAM, floor: RUBBER, ceiling: BLACK, windows: true, band: [1.0, 3.9] });
+  yield* room.shelling({ wall: CREAM, floor: RUBBER, ceiling: BLACK, windows: true, band: [1.0, 3.9] });
+  yield;
   const split = 4;
   const gs0 = split + 1, gs1 = L - 0.5, gt0 = -W + 0.5, gt1 = W - 0.5;
   room.label(0, [split, L, -W, W], 'Gym');
   room.void(1, [split, L + 2, -W - 2, W + 2]);
   room.void(2, [split, L + 2, -W - 2, W + 2]);
   court(room, gs0, (gs0 + gs1) / 2 - 0.5, gt0, gt1);
+  yield;
   court(room, (gs0 + gs1) / 2 + 0.5, gs1, gt0, gt1);
+  yield;
   for (const t of [gt0 + 0.2, gt1 - 0.2]) {
     room.box((gs0 + gs1) / 2, t, 0, gs1 - gs0, 2.0, 0.12, PAD);
     room.box((gs0 + gs1) / 2, t, 2.0, gs1 - gs0, 7.0, 0.1, CREAM);
@@ -55,6 +58,7 @@ override({ name: 'Recreation Centre North' }, (room, entry) => {
   bake(room, 'ballCart', gs0 + 1.5, gt1 - 1.5, 0);
   for (let i = 0; i < 3; i++) bake(room, 'benchSlat', gs0 + 5 + i * 8, gt0 + 1.0, 0);
 
+  yield;
   room.label(0, [-L, split, -W, W], 'Front desk');
   floor(room, 0, '#c9c5ba');
   partition(room, 0, split, -W, split, W, { color: CREAM, doors: [[split, -W * 0.5, 3], [split, W * 0.5, 3]] });
@@ -69,32 +73,43 @@ override({ name: 'Recreation Centre North' }, (room, entry) => {
   bake(room, 'holds', -L + 0.3, 0, 0, { rot: Math.PI / 2 });
   room.box(-L + 2.5, 0, 0, 3.5, 0.4, 8, '#2f5f8f', { solid: true });
   room.label(0, [-L, -L + 6, -6, 6], 'Bouldering');
+  yield;
   room.stairs(0, [-6, -2, -W + 1, -W + 9], '+t');
   room.stairs(1, [-6, -2, W - 9, W - 1], '-t');
   room.stairs(2, [-6, -2, -W + 1, -W + 9], '+t');
   room.lift(-L * 0.2, W - 1.5);
   strips(room, -L + 1, split - 1, -W + 1, W - 1, 4.6 - 0.3, 3);
 
+  yield;
   const area = [-L + 1, -8, -W + 1, W - 1];
   room.label(1, [-L, split, -W, W], 'Cardio');
-  for (const t of [-W + 2, -W + 4.6, W - 4.6, W - 2]) for (let s = area[0] + 0.7; s < area[1]; s += 1.4) bake(room, Math.round(s * 7) % 3 === 0 ? 'elliptical' : 'treadmill', s, t, 1, { rot: t < 0 ? 0 : Math.PI });
+  for (const t of [-W + 2, -W + 4.6, W - 4.6, W - 2]) {
+    for (let s = area[0] + 0.7; s < area[1]; s += 1.4) bake(room, Math.round(s * 7) % 3 === 0 ? 'elliptical' : 'treadmill', s, t, 1, { rot: t < 0 ? 0 : Math.PI });
+    yield;
+  }
   for (let s = area[0] + 2; s < area[1] - 2; s += 1.2) for (const t of [-3, 3]) bake(room, 'spinBike', s, t, 1, { rot: t < 0 ? Math.PI : 0 });
+  yield;
   room.box((area[0] + area[1]) / 2, 0, 4.6 + 0.03, area[1] - area[0] - 2, 0.02, 3.2, '#3f7a4a');
   room.box(-L + 0.2, 0, 4.6 + 0.6, 0.06, 3.0, 1.4, YELLOW);
   strips(room, -L + 1, split - 1, -W + 1, W - 1, 9.2 - 0.3, 3);
 
+  yield;
   room.label(2, [-L, split, -W, W], 'Strength');
   for (const t of [-W + 3, W - 3]) for (let s = area[0] + 2; s < area[1]; s += 4) { bake(room, 'halfRack', s, t, 2, { rot: t < 0 ? 0 : Math.PI }); room.spot('stand', s, t + (t < 0 ? 1.6 : -1.6), 2); }
+  yield;
   for (let s = area[0] + 3; s < area[1] - 2; s += 2.4) for (const t of [-2.5, 2.5]) bake(room, 'benchWhite', s, t, 2);
   for (let s = area[0] + 6; s < area[1] - 4; s += 12) bake(room, 'dumbbellRack', s, 0, 2);
+  yield;
   for (let s = -L + 2; s < -8; s += 2.1) bake(room, 'mirror', s, -W + 0.1, 2);
   bake(room, 'dumbbellRack', -4, -W * 0.3, 2, { rot: Math.PI / 2 });
   bake(room, 'bumperRack', -4, W * 0.3, 2, { rot: Math.PI / 2 });
   strips(room, -L + 1, split - 1, -W + 1, W - 1, 13.2 - 0.3, 3);
 
+  yield;
   room.label(3, [-L, split, -W, W], 'Studio');
   floor(room, 3, '#c9a77c');
   grid(-L + 2, -2, -W + 2, W - 2, 2.2, 2.4, (s, t) => room.box(s, t, 13.2 + 0.03, 0.62, 0.02, 1.8, '#2f5f8f'));
+  yield;
   bake(room, 'matStack', -L + 2, W - 1, 3);
   for (let s = -L + 2; s < -2; s += 2.1) bake(room, 'mirror', s, -W + 0.1, 3);
   room.label(3, [split, L, -W, W], 'Track');

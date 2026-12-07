@@ -38,7 +38,7 @@ override({ name: 'Life Building' }, function* (room, entry) {
   if (doors.length) room.doors = doors;
   yield;
 
-  room.shell({
+  yield* room.shelling({
     wall: C.white, floor: C.concrete, ceiling: C.waffle,
     band: (i, hh, ms, mt) => (i === U ? [0.95, 2.35] : i === M && (ms > 40 || (mt > 30 && ms > 0)) ? [0.12, 3.3] : null),
   });

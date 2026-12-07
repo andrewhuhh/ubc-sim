@@ -8,11 +8,12 @@ const CHARTREUSE = '#a8b820';
 const ESPRESSO = '#4a2e26';
 const DUCT = '#c8ccd0';
 
-override({ id: 747 }, (room, entry) => {
+override({ id: 747 }, function* (room, entry) {
   const S0 = -12.9, S1 = 12.9, T0 = -7.3, T1 = 4.6, top = entry.H - 0.4, M = 3.7;
   room.levels = [0, M];
   room.names = ['Main lounge', 'Mezzanine'];
-  room.shell({ wall: '#efede4', floor: CONCRETE, ceiling: '#d0913a', windows: true, band: (i) => (i ? [0.4, 3.6] : [0.9, 3.4]) });
+  yield* room.shelling({ wall: '#efede4', floor: CONCRETE, ceiling: '#d0913a', windows: true, band: (i) => (i ? [0.4, 3.6] : [0.9, 3.4]) });
+  yield;
 
   for (let s = S0 + 0.4; s < S1; s += 4.3) {
     for (const t of [T0 + 0.4, T1 - 0.4]) room.box(s, t, 0, 0.4, top, 0.4, GLULAM, { solid: true });
@@ -25,6 +26,7 @@ override({ id: 747 }, (room, entry) => {
     room.box(s, t, top - 1.75, 0.6, 0.12, 0.6, '#fffbe8', { mat: 'glow' });
   }
 
+  yield;
   room.label(0, [-4, 5, T0, T1 + 3], 'Main lounge');
   room.void(1, [-4, 5, T0, T1 + 3]);
   for (const [s, t, r] of [[-1.5, 2.6, Math.PI], [2.5, 2.6, Math.PI], [-1.5, -2.2, 0]]) bake(room, 'sofaGrey', s, t, 0, { rot: r, color: COBALT });
@@ -38,6 +40,7 @@ override({ id: 747 }, (room, entry) => {
   room.lift(6.2, T0 + 1.2);
   room.stairs(0, [-4.6, 0.4, T0 + 0.2, T0 + 1.6], '-s', { color: '#b9824a', rail: '#2a3350' });
 
+  yield;
   room.label(0, [S0, -4, T0, T1], 'Kitchen bar');
   room.box(S0 + 0.3, -1.4, 0.9, 0.06, 1.5, 4.2, '#1e3a9a');
   for (let k = 0; k < 3; k++) room.box(S0 + 0.36, -2.6 + k * 1.2, 2.5, 0.06, 0.6, 1.0, '#15171b', { mat: 'glow' });
@@ -48,6 +51,7 @@ override({ id: 747 }, (room, entry) => {
   room.spot('counter', S0 + 1.6, -1.4, 0, { heading: Math.PI / 2 });
   for (const t of [T0 + 2, 2.4]) { bake(room, 'cafeTable', -6.5, t, 0); room.spot('stand', -6.5, t + 0.8, 0); }
 
+  yield;
   room.label(1, [S0, -4, T0, T1], 'Mezzanine');
   room.slab(1, [S0, -4, T0, T1], { color: ESPRESSO, under: '#f2f2ee' });
   room.box(-4, (T0 + T1) / 2 + 0.8, M, 0.04, 1.05, T1 - T0 - 1.6, '#cfe6f0', { mat: 'glass' });
@@ -57,6 +61,7 @@ override({ id: 747 }, (room, entry) => {
   room.spot('stand', -8.5, 0.2, 1);
   room.light(-8.5, -1, 1, { color: '#fff1cc', power: 0.5, range: 9 });
 
+  yield;
   partition(room, 0, 5, T0, 5, T1, { color: CHARTREUSE, doors: [[5, -2, 2.4]] });
   room.label(0, [5, S1, T0, T1], 'Study area');
   room.slab(1, [5, S1, T0, T1], { color: CONCRETE, under: '#f2f2ee' });
@@ -65,6 +70,7 @@ override({ id: 747 }, (room, entry) => {
   room.box(S1 - 0.1, (T0 + T1) / 2, 0, 0.08, M - 0.3, T1 - T0, CHARTREUSE);
   for (const [s, t] of [[7, 2.5], [10, 2.5]]) { bake(room, 'diningTable', s, t, 0); room.spot('stand', s, t - 1, 0); }
   for (let s = 6.4; s < 9.5; s += 1.4) bake(room, 'carrel', s, T0 + 0.8, 0);
+  yield;
   partition(room, 0, 9.6, T0, 9.6, -2.4, { color: '#efede4', doors: [[9.6, -4, 1.2]] });
   partition(room, 0, 9.6, -2.4, S1, -2.4, { color: '#efede4' });
   room.label(0, [9.6, S1, T0, -2.4], 'Meeting room');
