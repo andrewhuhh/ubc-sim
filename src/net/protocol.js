@@ -347,8 +347,8 @@ export const RT = {
   census: { every: 3000, grid: 10, asks: 3, asksMs: 6000, retry: 2500, linger: 20000, sumEvery: 15000, sumMin: 5000 },
 };
 
-/** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss. */
-export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
+/** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss; a catch from tier minTier (Rare) up. */
+export const NEWS = { minWin: 2000, minLoss: 10000, minTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];

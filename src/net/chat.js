@@ -24,6 +24,9 @@ const LIMITS = {
 
 const $ = (id) => document.getElementById(id);
 
+/** The local player as a notice part. */
+export const YOU = { you: 1 };
+
 export function cleanText(v) {
   const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
@@ -301,7 +304,7 @@ export class Chat {
     return li;
   }
 
-  /** A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour) or { text, color } (bold in that colour). */
+  /** A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour), YOU (the local player: "You", or "you" mid-line) or { text, color } (bold in that colour). */
   notice(parts, kind = 'system') {
     if (!this.enabled) return;
     const li = document.createElement('li');
@@ -313,6 +316,9 @@ export class Chat {
         if (p.friend) {
           b.className = 'friend';
           b.textContent = p.friend;
+        } else if (p.you) {
+          b.className = 'you';
+          b.textContent = li.childNodes.length ? 'you' : 'You';
         } else {
           b.textContent = p.text;
           b.style.color = p.color;

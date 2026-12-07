@@ -203,4 +203,37 @@ for (const [keys, swing, shoulder] of [
   assert.deepEqual(K.bound('shoulder'), shoulder);
 }
 
+// V is planting on foot and cast / reel back with a rod out: one context at a time, never both. A save from before
+// cast had a default keeps a custom V elsewhere and leaves cast unbound with a notice.
+assert.ok(!clash('plant', 'cast') && clash('cast', 'map') && clash('plant', 'map') && clash('cast', 'kick') && clash('plant', 'kick'));
+mem.delete('ubcsim.keys');
+K = await boot();
+assert.deepEqual(K.bound('cast'), ['KeyV']);
+assert.deepEqual(K.bound('plant'), ['KeyV']);
+assert.deepEqual(K.users('KeyV', 'cast'), []);
+assert.deepEqual(K.users('KeyV', 'map'), ['plant', 'cast', 'tableStand']);
+for (const rod of [false, true]) {
+  K.context(() => ({ table: false, gear: false, driving: false, rod }));
+  assert.equal(K.is(down('KeyV'), 'cast'), rod);
+  assert.equal(K.is(down('KeyV'), 'plant'), !rod);
+}
+K.context(() => ({ table: true, rod: false }));
+assert.ok(K.is(down('KeyV'), 'tableStand') && !K.is(down('KeyV'), 'plant') && !K.is(down('KeyV'), 'cast'));
+K.context(() => null);
+K.reset();
+const beforeCast = { ...saved().base, cast: [] };
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeCast, keys: {} }));
+K = await boot();
+assert.deepEqual(K.bound('cast'), ['KeyV']);
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeCast, keys: { map: ['KeyV', null], plant: ['KeyP', null] } }));
+const before = (await import('../src/core/bindings.js?' + (n + 1))).notices;
+K = await boot();
+assert.deepEqual(K.bound('cast'), []);
+assert.deepEqual(K.bound('map'), ['KeyV']);
+assert.ok(before.some((t) => t.startsWith('Cast / reel back is unbound because V is your Map')));
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeCast, keys: { plant: ['KeyV', 'KeyP'] } }));
+K = await boot();
+assert.deepEqual(K.bound('cast'), ['KeyV']);
+K.reset();
+
 console.log('bindings-check: ok');
