@@ -15,6 +15,7 @@ import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
 import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
+import { eventId } from '../activities/events/eventdata.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
@@ -154,6 +155,16 @@ export function cleanItem(it) {
   }
   if (it.k === 'seed' && typeof it.s === 'string') e.s = it.s.slice(0, 40);
   if (isCompass(e) && Number.isInteger(it.bal)) e.bal = cardBalance(it);
+  if (it.k === 'award') {
+    e.ev = eventId(it.ev);
+    if (!e.ev) return null;
+    if (typeof it.t === 'string') e.t = it.t.replace(/[^\w '.&-]/g, '').slice(0, 40);
+    if (Number.isSafeInteger(it.d) && it.d > 0) e.d = it.d;
+    if (it.id === 'trophy' && FISH[it.sp]) {
+      e.sp = it.sp;
+      if (Number.isFinite(it.kg) && it.kg > 0) e.kg = Math.round(it.kg * 1000) / 1000;
+    }
+  }
   return e;
 }
 
@@ -299,6 +310,20 @@ export function syncKey(s, at = 0, u) {
     return Object.assign(old, key);
   }
   return place(bag, key, u, at, u != null);
+}
+
+/** Event awards a backpack keeps, outside its room. */
+const AWARDS_MAX = 200;
+
+/**
+ * Gives an event award (eventdata.js AWARDS): the item as cleanItem keeps it. Like the residence key it is bound and
+ * goes in even when the backpack is full. An award the bag already holds for the same event, kind and species is not
+ * given twice. Returns the item, or null when it was malformed or already held.
+ */
+export function giveAward(s, it, at = 0) {
+  const e = it?.k === 'award' ? cleanItem(it) : null;
+  if (!e || s.backpack.items.filter((x) => x.k === 'award').length >= AWARDS_MAX || s.backpack.items.some((x) => x.k === 'award' && x.id === e.id && x.ev === e.ev && (x.sp || null) === (e.sp || null))) return null;
+  return place(s.backpack, e, null, at);
 }
 
 /** Every decor piece packed away: owned, not out in the room. */
@@ -775,6 +800,10 @@ export function cleanState(src, cap = WALLET_MAX) {
   for (const it of items.filter((x) => !bound(x)).slice(0, bagCap(s.backpack))) {
     const e = keptItem(it);
     if (e && !auto && autoMatch(AUTO_DEFAULT, e)) e.lk = 1;
+    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
+  }
+  for (const it of items.filter((x) => x?.k === 'award').slice(0, AWARDS_MAX)) {
+    const e = cleanItem(it);
     if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
   if (auto) s.backpack.auto = auto;

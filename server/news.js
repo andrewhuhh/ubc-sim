@@ -4,7 +4,7 @@
 // reaches it. Events name the player by account (or by name), and the Region announces them only while that player is
 // connected there: { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
 // (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss),
-// and { kind: 'race', account | name, route, ms, n }. Frenzy starts ({ kind: 'frenzy', id, start })
+// { kind: 'race', account | name, route, ms, n }, and { kind: 'derby', account, id, kg } (a derby lead taken, server/derby.js). Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
 // ({ kind: 'fabled', account, id, zone, st }: 'on' when one takes a player's Legendary, 'won' or 'lost' when that fight ends).
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
