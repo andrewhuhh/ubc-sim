@@ -2,7 +2,9 @@
 // fight, each fighter's 5 charges (ready-times, each reloading on its own), 3-pip health with regeneration, knockouts,
 // respawn points and the spawn shield, the exit lock, the out-of-zone countdown and the rejoin cooldown. Rules and
 // zones come from activities/ballfight/fightdata.js. Both sides must be in the same zone's fight for a hit to count:
-// everyone else sees the balls fly past and is never hit. Fights pay nothing.
+// everyone else sees the balls fly past and is never hit. Each zone with fighters runs rounds (server/fightround.js):
+// the region scores knockouts while a round is live, turns throws off for the results, and hands the finished round
+// to fightpay.settle(), which records and pays it.
 //
 // From a client: ['e', 'bf', { on: 1 | 0 }] join (standing in a zone) or leave, ['e', 'bf', { inside: 1 | 0 }] entered or
 // left an interior (which counts as outside the zone), ['e', 'shot', { id, o, dir }] a throw from o along dir at FIGHT.speed (or
@@ -13,20 +15,24 @@
 // Vouched and relayed: 'shot' to everyone who sees the thrower, 'hit' { from, target, shot, point, dir, pips } and
 // 'out' { from, by, name } to everyone who sees either side (the thrower hears its own hit from the region, tid 0; the
 // knocked-out player hears its 'out' only that way, with at: [x, y, z], their respawn point, the zone's farthest from the thrower), 'spawn' { from, ms } to everyone who sees the player.
-// A knockout is also a room news line, { k: 'ko', who, wc, z } (Region.post), rate limited by KO_NEWS.
+// Rounds: [0, ['e', 'bfr', { zone, ph, n, left, paused, grace, why, board, v: 1 }]] (Round.board) to the zone's fighters and
+// everyone standing in the zone, on every phase change, clock change, knockout while live, join and leave; and
+// [0, ['e', 'bfr', { zone, paid: cents, v: 1 }]] to each fighter the round paid. A round with ROUND.feedAt or more
+// fighters placed that ends on the score or the clock is a room news line, { k: 'fightround', z, kos, n } (Region.post)
+// from the winner, unless settle() shouted it to every room.
 //
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
 // fight_hours and fight_players in one batch when the hour turns (flush(), migration 0038).
-import { FIGHT, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
+import { FIGHT, ROUND, ZONES, inZone, zoneAt, farthestSpawn } from '../src/activities/ballfight/fightdata.js';
+import { Round } from './fightround.js';
+import { settle } from './fightpay.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that), and FIGHT.cadence s apart (from JITTER of that, for network jitter); swings at most one per SWING ms. */
 const SLACK = 0.85, JITTER = 0.5;
 const SWING = 400;
 /** A hit lands within TTL ms of its throw, no farther off than the ball can fly in the time since (at SPEED times its speed) plus REACH m of movement lag. */
 const TTL = 2000, REACH = 12, SPEED = 1.25, KEEP = 32;
-/** A knockout is room news ({ k: 'ko', who, wc, z } through the Region's feed) at most once per zone every KO_NEWS ms, on top of the thrower's feed bucket. */
-const KO_NEWS = 30000;
 /** Movement modes that take a fighter out of the zone: riding, seated, driving, studying. */
 const AWAY = new Set([4, 6, 7, 8]);
 
@@ -41,6 +47,66 @@ export class Fights {
     this.host = host;
     this.stats = null;
     this.dirty = false;
+    this.rounds = new Map();
+  }
+
+  /** Zone `zone`'s round, made on first use. */
+  round(zone) {
+    let r = this.rounds.get(zone);
+    if (!r) this.rounds.set(zone, (r = new Round(zone)));
+    return r;
+  }
+
+  /** Moves zone's round on at `now` and tells the zone when anything changed (or `changed` says it did); the timer brings it back at its next deadline. */
+  sync(zone, now = Date.now(), changed = false) {
+    const r = this.rounds.get(zone);
+    if (!r) return;
+    for (let ev, i = 0; (ev = r.step(now)) && i < 4; i++) {
+      changed = true;
+      if (ev === 'live') this.start(r, now);
+      if (ev === 'done') this.finish(r);
+    }
+    if (changed) this.tell(r, now);
+    if (r.timer) clearTimeout(r.timer);
+    r.timer = null;
+    const at = r.wake();
+    if (at) r.timer = setTimeout(() => this.sync(zone, Date.now()), Math.max(0, at - now) + 20);
+    else if (!r.rows.size) this.rounds.delete(zone);
+  }
+
+  /** Who hears zone's round: its fighters and everyone standing in it. */
+  tell(r, now, only = null) {
+    const out = [0, ['e', 'bfr', { ...r.board(now), v: 1 }]];
+    if (only) return this.host.text(only, out);
+    const zone = ZONES[r.zone];
+    for (const o of this.host.conns.values()) if (o.hello && (o.bf?.zone === r.zone || (o.pos && inZone(zone, o.pos.x, o.pos.z)))) this.host.text(o, out);
+  }
+
+  /** A round starts: everyone in it where they stand, with full health and charges and a short shield. */
+  start(r, now) {
+    for (const o of this.host.conns.values()) {
+      const f = o.bf;
+      if (f?.zone !== r.zone || this.down(f, now)) continue;
+      Object.assign(f, { hp: null, shield: now + ROUND.shield * 1000 });
+      f.charges.fill(0);
+    }
+  }
+
+  /** A round ended: settle() records and pays it; the paid hear their pay, and a big enough round is room news. */
+  finish(r) {
+    const round = r.result(this.host.room || '?', ZONES[r.zone].id);
+    const top = r.ranked().filter((w) => w.in);
+    const news = (res) => {
+      for (const [account, cents] of Object.entries(res?.paid || {})) {
+        if (!cents) continue;
+        for (const o of this.host.conns.values()) if (o.account === account) this.host.text(o, [0, ['e', 'bfr', { zone: r.zone, paid: cents, v: 1 }]]);
+      }
+      const win = top[0] && this.host.byId(top[0].id);
+      if (win && !res?.shout && round.reason !== 'empty' && top.length >= ROUND.feedAt) this.host.post?.(win, { k: 'fightround', z: r.zone, kos: top[0].kos, n: top.length });
+    };
+    const run = this.host.env?.DB ? settle(this.host.env, round).then(news) : Promise.resolve(news(null));
+    this.host.ctx?.waitUntil?.(run);
+    this.settling = run;
   }
 
   /** The hour's stats, writing the last hour's first when it has turned. */
@@ -165,7 +231,9 @@ export class Fights {
       const row = this.count(c, zone, 'joins', 1, now);
       if (row) row.peak = Math.max(row.peak, [...this.host.conns.values()].filter((o) => o.bf?.zone === zone).length);
       this.reply(c, f, {}, now);
-      return this.news(c, f);
+      this.news(c, f);
+      this.round(zone).join(c, now);
+      return this.sync(zone, now, true);
     }
     if (f.zone < 0) return this.reply(c, f, {}, now);
     if (now < f.lock || (f.down && now - f.down < FIGHT.downMax * 1000)) return this.reply(c, f, { why: 'lock' }, now);
@@ -176,11 +244,21 @@ export class Fights {
   leave(c, f, now, why) {
     if (f.timer) clearTimeout(f.timer);
     this.close(c, f, now);
+    const zone = f.zone;
     Object.assign(f, { zone: -1, timer: null, outAt: 0, hp: null, down: 0, shield: 0, lock: 0 });
     f.shots.clear();
     if (why) f.rejoin = now + FIGHT.rejoin * 1000;
     this.reply(c, f, why ? { why } : {}, now);
     this.news(c, f);
+    this.out(c, zone, now);
+  }
+
+  /** c is out of zone's round. */
+  out(c, zone, now) {
+    const r = this.rounds.get(zone);
+    if (!r) return;
+    r.leave(c, now);
+    this.sync(zone, now, true);
   }
 
   /** After a movement state (mode as packed) or an interior change: outside the zone starts the countdown, back inside stops it. */
@@ -209,7 +287,7 @@ export class Fights {
 
   shot(c, d, now) {
     const f = c.bf;
-    if (typeof d.id !== 'string' || !d.id || d.id.length > 48 || f.shots.has(d.id) || !c.pos || this.down(f, now)) return;
+    if (typeof d.id !== 'string' || !d.id || d.id.length > 48 || f.shots.has(d.id) || !c.pos || this.down(f, now) || this.rounds.get(f.zone)?.ph === 'done') return;
     if (d.swing) {
       if (now - f.swing < SWING) return this.host.flag(c, 'fire', { w: 'swing' });
       f.swing = now;
@@ -221,6 +299,7 @@ export class Fights {
       f.charges[i] = now + FIGHT.reload * SLACK * 1000;
     }
     this.count(c, f.zone, d.swing ? 'swings' : 'throws', 1, now);
+    if (!d.swing) this.rounds.get(f.zone)?.throw(c);
     f.shield = 0;
     f.lock = now + FIGHT.exitLock * 1000;
     f.shots.set(d.id, { swing: !!d.swing, at: now, pos: { ...c.pos }, hit: new Set() });
@@ -247,7 +326,7 @@ export class Fights {
     }
     if (why) return why === 'party' || why === 'target' ? undefined : this.host.flag(c, 'hit', { why });
     const g = t.bf;
-    if (this.down(g, now) || now < g.shield || this.down(f, now)) return;
+    if (this.down(g, now) || now < g.shield || this.down(f, now) || this.rounds.get(f.zone)?.ph === 'done') return;
     s.hit.add(t.tid);
     f.lock = g.lock = now + FIGHT.exitLock * 1000;
     const hp = this.health(g, now);
@@ -285,10 +364,10 @@ export class Fights {
     const ev = { from: t.id, by: s.id, name: t.name, v: 1 };
     this.both(s, t, t, ['e', 'out', ev], t);
     this.host.text(t, [0, ['e', 'out', { ...ev, at: g.spawn }]]);
-    const news = (this.koNews ||= new Map());
-    if (now - (news.get(g.zone) ?? -Infinity) < KO_NEWS) return;
-    news.set(g.zone, now);
-    this.host.post?.(s, { k: 'ko', who: t.name, wc: t.code, z: g.zone });
+    const r = this.rounds.get(g.zone);
+    if (!r?.scoring) return;
+    if (r.ko(s, t, now)) r.end('score', now) && this.finish(r);
+    this.sync(g.zone, now, true);
   }
 
   /** Back from a knockout: the shield starts, charges and health are full, and the jump to the respawn point is allowed. */
@@ -319,8 +398,10 @@ export class Fights {
   drop(c) {
     if (!this.in(c)) return;
     if (c.bf.timer) clearTimeout(c.bf.timer);
-    this.close(c, c.bf, Date.now());
+    const now = Date.now(), zone = c.bf.zone;
+    this.close(c, c.bf, now);
     c.bf.zone = -1;
     this.news(c, c.bf);
+    this.out(c, zone, now);
   }
 }

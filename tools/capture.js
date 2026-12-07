@@ -305,6 +305,60 @@ const UI = {
     }
     await frames(4);
   },
+  /** The end of a ball fight round and the round's HUD. `podium` (default) is the results shot at Thunderbird Stadium in
+   * `&season=` (snow, leaf, balloon or petal): the podium, the top 3 cheering in their looks, names and KOs over their heads, your pay and the
+   * next round's count in the letterbox; `hud` is the round strip mid-round, the countdown, the solo line and the held-open board. */
+  async fightround(arg = 'podium') {
+    const [{ Podium }, { FightRound }, { ZONES }, { DEFAULT_LOOK }, { draw: shoot, LightRig, LIGHTS }] = await Promise.all([import('../src/activities/ballfight/podium.js'), import('../src/activities/ballfight/fightround.js'), import('../src/activities/ballfight/fightdata.js'), import('../src/player/look.js'), import('../src/render/dressroom.js')]);
+    await document.fonts.ready;
+    const zone = ZONES.findIndex((z) => z.id === 'stadium');
+    const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
+    if (arg === 'hud') {
+      stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';
+      const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
+      for (const [name, d] of panes) {
+        const c = Object.assign(document.createElement('div'), { id: 'hud' });
+        c.style.cssText = 'position:relative;width:640px;height:' + (name === 'Board' ? 420 : name === 'Countdown' ? 320 : 200) + 'px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
+        stage.append(c);
+        const r = new FightRound(c, () => true);
+        r.set(d, zone, 'me', 0);
+        r.update(0);
+        if (name === 'Board') r.open(true);
+        c.insertAdjacentHTML('beforeend', '<span class="ui-hudtext" style="position:absolute;left:10px;bottom:8px;font:700 13px var(--ui-font)">' + name + '</span>');
+      }
+      await frames(4);
+      return;
+    }
+    const W = 1280, H = 720, season = q.get('season') || 'snow';
+    stage.style.cssText = 'position:relative;width:' + W + 'px;height:' + H + 'px;overflow:hidden;transform:translateZ(0)';
+    Object.defineProperty(window, 'innerWidth', { value: W, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: H, configurable: true });
+    const scene = new THREE.Scene(), lights = new LightRig();
+    lights.set(LIGHTS.day);
+    lights.aim(-0.6);
+    scene.add(lights.group);
+    scene.background = new THREE.Color('#a9c6de');
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 }));
+    scene.add(ground);
+    const looks = { maya: { topColor: '#f2a900', pantsColor: '#2f3a4a', top: 'hoodie', hair: 'short', skin: '#e0b48f' }, me: { topColor: '#002145', pantsColor: '#5b4a3a', top: 'tee', skin: '#c58c63', hair: 'long', hairColor: '#1a1410' }, theo: { topColor: '#e8e4da', pantsColor: '#2f3a4a', top: 'jacket', skin: '#8a5a3c' } };
+    const me = { root: { visible: true } };
+    const pod = new Podium({ scene, avatar: me, selfId: () => 'me', look: (id) => ({ ...DEFAULT_LOOK, ...looks[id] }) });
+    pod.show(zone, season, board.filter((r) => r[4]).sort((a, b) => a[4] - b[4]).map(([id, name, kos]) => ({ id, name, kos })), true, 12e3);
+    pod.paid(1200);
+    pod.root.position.set(0, 0, 0);
+    pod.root.updateMatrixWorld(true);
+    pod.base.set(0, 0, 0);
+    for (let t = 0; t < +(q.get('t') ?? 4); t += 1 / 60) pod.update(1 / 60);
+    const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 400);
+    pod.aim(cam);
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    stage.append(cv);
+    await shoot(cv, scene, cam, LIGHTS.day);
+    const el = document.getElementById('bf-podium');
+    el.style.position = 'absolute';
+    stage.append(el);
+    await frames(4);
+  },
   async racegrid(arg) {
     const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
     const def = COURSES.find((c) => c.id === (arg || 'grandloop'));

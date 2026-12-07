@@ -312,7 +312,7 @@ export function cleanSave(blob) {
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), { k: 'derby', id, kg } (a derby lead taken), all through Region.announce (server/news.js);
-// { k: 'ko', who, wc, z } (the knocked-out player's name and code, ball fight zone index) from server/fight.js knock;
+// { k: 'fightround', z, kos, n } (a ball fight round won at zone index z with kos knockouts among n fighters placed, not shouted) from server/fight.js;
 // { k: 'fightwin', name, code, z, kos, n } (a paid ball fight round won at zone index z with kos knockouts among n fighters) from server/fightpay.js, to every room, shown even with the feed off;
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // { k: 'issue', n, tally? } (server/tops.js: an issue or the midweek tally published) carries no player and goes to every room; { k: 'record', rec: 'rich', c }
