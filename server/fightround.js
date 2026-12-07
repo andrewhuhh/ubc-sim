@@ -7,7 +7,7 @@
 // Rows are kept by account (a guest by player id): a fighter who leaves keeps a greyed row with the score frozen and
 // picks it back up on rejoining the same round. Places go to the fighters still in at the end, by KOs, then fewer
 // downs, then who reached the score first.
-import { ROUND } from '../src/activities/ballfight/fightdata.js';
+import { ROUND, CALL } from '../src/activities/ballfight/fightdata.js';
 
 const S = 1000;
 
@@ -23,6 +23,7 @@ export class Round {
     this.reason = '';
     this.n = 0;
     this.rows = new Map();
+    this.called = 0;
   }
 
   key(c) {
@@ -180,6 +181,8 @@ export class Round {
     return {
       zone: this.zone, ph: this.ph, n: this.n, left, ...(this.paused ? { paused: 1, grace: Math.max(0, this.paused + ROUND.grace * S - now) } : {}),
       ...(this.ph === 'done' ? { why: this.reason } : {}),
+      ...(now < this.called ? { called: this.called - now } : {}),
+      ...(this.fighters >= CALL.full ? { full: 1 } : {}),
       board: this.ranked().map((r) => [r.id, r.name, r.kos, r.downs, places.get(r)]),
     };
   }

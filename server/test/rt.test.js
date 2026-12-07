@@ -648,6 +648,44 @@ describe('realtime regions', () => {
       expect(await join(b)).toMatchObject({ on: 0, why: 'cooldown' });
       for (const p of [a, b]) p.ws.close(1000);
     }, 30000);
+
+    it('keeps a fighter in an interior within the zone in the fight, hitting and being hit (FIGHT.interiorsInBounds)', async () => {
+      expect(FIGHT.interiorsInBounds).toBe(true);
+      const { a, b } = await pair();
+      b.send(0, ['e', 'bf', { inside: 1 }]);
+      expect(await join(b)).toMatchObject({ on: 1, zone: ZONES.indexOf(NEST) });
+      await join(a);
+      a.send(0, ['e', 'bf', { inside: 1 }]);
+      throwAt(a, 'ann:1');
+      await until(() => ev(b, 'shot').length);
+      await wait(400);
+      hit(a, 'id-Bo', 'ann:1');
+      expect(await until(() => ev(b, 'hit')[0])).toMatchObject({ shot: 'ann:1', from: 'id-Ann', pips: 2 });
+      b.send(0, ['e', 'shot', { id: 'bo:1', o: [NEST.x + 30, 1.5, NEST.z], dir: [-1, 0, 0] }]);
+      await until(() => ev(a, 'shot').length);
+      await wait(400);
+      b.send(0, ['e', 'hit', { target: 'id-Ann', shot: 'bo:1', point: [NEST.x, 1.2, NEST.z], dir: [-1, 0, 0] }]);
+      expect(await until(() => ev(a, 'hit').find((d) => d.shot === 'bo:1'))).toMatchObject({ from: 'id-Bo', target: 'id-Ann', pips: 2 });
+      await wait(FIGHT.outside * 1000 + 800);
+      expect([...ev(a, 'bf'), ...ev(b, 'bf')].filter((d) => d.why === 'out')).toEqual([]);
+      for (const p of [a, b]) p.ws.close(1000);
+    }, 30000);
+
+    it('counts an interior as outside the zone with FIGHT.interiorsInBounds off', async () => {
+      FIGHT.interiorsInBounds = false;
+      try {
+        const { a, b } = await pair();
+        b.send(0, ['e', 'bf', { inside: 1 }]);
+        expect(await join(b)).toMatchObject({ on: 0, why: 'zone' });
+        b.send(0, ['e', 'bf', { inside: 0 }]);
+        await join(a);
+        a.send(0, ['e', 'bf', { inside: 1 }]);
+        expect(await until(() => ev(a, 'bf').find((d) => d.why === 'out'), FIGHT.outside * 1000 + 2000)).toMatchObject({ on: 0 });
+        for (const p of [a, b]) p.ws.close(1000);
+      } finally {
+        FIGHT.interiorsInBounds = true;
+      }
+    }, 30000);
   });
 
   it('serves STUN-only ICE servers without TURN secrets', async () => {

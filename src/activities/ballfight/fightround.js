@@ -6,7 +6,9 @@ import { ZONES, ROUND } from './fightdata.js';
 // top centre with your place and KOs, the clock and the leader's KOs (the runner-up's while you lead); alone, a line
 // that waits for a 2nd fighter; the countdown before a round; and the board, held open on the players key (a tap on
 // the strip on touch) with every fighter's KOs and downs, those who left greyed. The region keeps the clock: `left`
-// is counted down here.
+// is counted down here. Before a round (waiting for a 2nd fighter, under the strip, or counting down, under the count)
+// and with fewer than CALL.full fighters, Announce in Global (onCall) calls others to the zone; once the zone is called
+// it reads Announced until the zone's cooldown is over.
 
 const ORD = ['th', 'st', 'nd', 'rd'];
 const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ORD[n % 10] || 'th');
@@ -14,9 +16,11 @@ const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagNa
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export class FightRound {
-  /** hud: the #hud element; on(): whether the board key should open the board now. */
-  constructor(hud, on) {
+  /** hud: the #hud element; on(): whether the board key should open the board now; onCall(): Announce in Global pressed. */
+  constructor(hud, on, onCall) {
     this.on = on;
+    this.onCall = onCall;
+    this.calledAt = 0;
     this.zone = -1;
     this.ph = '';
     this.rows = [];
@@ -36,8 +40,18 @@ export class FightRound {
     board.id = 'bf-board';
     board.className = 'ui-panel';
     board.hidden = true;
-    hud.append(strip, count, board);
-    this.el = { strip, count, board, num: count.querySelector('b'), clock: strip.querySelector('.clock'), wait: strip.querySelector('.wait'), me: strip.querySelector('.me'), lead: strip.querySelector('.lead') };
+    const call = document.createElement('button');
+    call.type = 'button';
+    call.id = 'bf-call';
+    call.className = 'ui-chip sm';
+    call.hidden = true;
+    call.addEventListener('pointerdown', (e) => e.stopPropagation());
+    call.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!this.called) this.onCall?.();
+    });
+    hud.append(strip, count, board, call);
+    this.el = { strip, count, board, call, num: count.querySelector('b'), clock: strip.querySelector('.clock'), wait: strip.querySelector('.wait'), me: strip.querySelector('.me'), lead: strip.querySelector('.lead') };
     strip.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.open(this.el.board.hidden);
@@ -63,6 +77,8 @@ export class FightRound {
     this.ph = d.ph;
     this.paused = !!d.paused;
     this.frozen = (Number(d.left) || 0) / 1000;
+    this.calledAt = d.called > 0 ? time + d.called / 1000 : 0;
+    this.full = !!d.full;
     this.ends = time + this.frozen;
     this.rows = (Array.isArray(d.board) ? d.board : []).filter((r) => Array.isArray(r) && typeof r[0] === 'string').map(([id, name, kos, downs, place]) => ({ id, name: String(name).slice(0, 24), kos: kos | 0, downs: downs | 0, place: place | 0 }));
     this.drawStrip();
@@ -78,8 +94,31 @@ export class FightRound {
     this.zone = -1;
     this.ph = '';
     this.rows = [];
-    this.el.strip.hidden = this.el.count.hidden = true;
+    this.calledAt = 0;
+    this.el.strip.hidden = this.el.count.hidden = this.el.call.hidden = true;
     this.open(false);
+  }
+
+  /** Whether the zone was called to Global and its cooldown is still on. */
+  get called() {
+    return this.time < this.calledAt;
+  }
+
+  /** The zone was just called: Announced for the next `ms`. */
+  announced(ms) {
+    this.calledAt = this.time + ms / 1000;
+    this.drawCall();
+  }
+
+  drawCall() {
+    const { call } = this.el;
+    const show = this.zone >= 0 && (this.ph === 'open' || this.ph === 'count') && !this.full;
+    call.classList.toggle('count', this.ph === 'count');
+    call.hidden = !show;
+    if (!show) return;
+    const text = this.called ? 'Announced' : 'Announce in Global';
+    if (call.textContent !== text) call.textContent = text;
+    call.disabled = this.called;
   }
 
   get left() {
@@ -98,6 +137,7 @@ export class FightRound {
     strip.classList.toggle('solo', this.ph === 'open');
     strip.classList.toggle('paused', !!this.paused);
     wait.textContent = this.ph === 'open' ? 'Waiting for a 2nd fighter' : '';
+    this.drawCall();
     if (!live) return;
     const mine = this.rows.find((r) => r.id === this.self);
     const placed = this.top;
@@ -142,6 +182,10 @@ export class FightRound {
         void this.el.num.offsetWidth;
         this.el.num.classList.add('tick');
       }
+    }
+    if (this.calledAt && !this.called) {
+      this.calledAt = 0;
+      this.drawCall();
     }
     const text = this.ph === 'live' ? clock(this.left * 1000) : this.ph === 'done' ? 'Final' : '';
     if (this.el.clock.textContent !== text) this.el.clock.textContent = text;

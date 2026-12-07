@@ -60,6 +60,26 @@ const rimMat = new THREE.ShaderMaterial({
   blending: THREE.AdditiveBlending,
 });
 
+/**
+ * A standing outline on every mesh of `object`, in the faced pick's hull material (so it compiles nothing the warm-up
+ * missed) and pulsing with it. Returns a function that takes it off.
+ */
+export function outline(object) {
+  const hulls = [];
+  object.traverse((m) => {
+    if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.isBatchedMesh || m.userData.hull || !m.geometry.attributes.normal) return;
+    hulls.push(m);
+  });
+  const list = hulls.map((m) => {
+    const h = new THREE.Mesh(m.geometry, hullMat);
+    h.userData.hull = true;
+    h.renderOrder = 3;
+    m.add(h);
+    return h;
+  });
+  return () => { for (const h of list) h.removeFromParent(); };
+}
+
 export class Highlight {
   constructor(scene) {
     this.hulls = new WeakMap();

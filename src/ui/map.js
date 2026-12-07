@@ -198,6 +198,31 @@ function busIcon(g, x, y, found) {
   g.globalAlpha = 1;
 }
 
+/** Your own residence's door (activities/residences/units.js markers): a gold house on a navy disc with a white ring. */
+function homeIcon(g, x, y, s = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  g.beginPath();
+  g.arc(0, 0, 8, 0, Math.PI * 2);
+  g.fillStyle = '#002145';
+  g.fill();
+  g.lineWidth = 2;
+  g.strokeStyle = '#ffffff';
+  g.stroke();
+  g.fillStyle = '#f2a900';
+  g.beginPath();
+  g.moveTo(-5, -0.5);
+  g.lineTo(0, -5);
+  g.lineTo(5, -0.5);
+  g.closePath();
+  g.fill();
+  g.fillRect(-3.5, -1, 7, 5);
+  g.fillStyle = '#002145';
+  g.fillRect(-1, 1.5, 2, 2.5);
+  g.restore();
+}
+
 function waypointDot(g, x, y, r) {
   g.beginPath();
   g.moveTo(x, y - r);
@@ -387,6 +412,7 @@ export class Minimap {
       const [x, y] = clampEdge(toScreen(f.x, f.z));
       frenzyDot(g, x, y, 6);
     }
+    if (m.home) homeIcon(g, ...clampEdge(toScreen(m.home.x, m.home.z)), 0.85);
     for (const w of m.waypoints || []) {
       const [x, y] = clampEdge(toScreen(w.x, w.z));
       waypointDot(g, x, y, 6);
@@ -659,6 +685,7 @@ export class FullMap {
       }
       g.globalAlpha = 1;
     } else this.pinged = null;
+    if (m.home) homeIcon(g, ...this.toScreen(m.home.x, m.home.z));
     for (const w of m.waypoints || []) {
       const [x, y] = this.toScreen(w.x, w.z);
       waypointDot(g, x, y, 8);

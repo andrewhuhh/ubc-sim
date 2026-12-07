@@ -16,7 +16,9 @@ import { Parties } from './party.js';
 import { Fights } from './fight.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
+import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
+import { activeBan } from './session.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -106,6 +108,7 @@ export class Region extends DurableObject {
     this.conc = null;
     this.talk = new Map();
     this.blocks = new Map();
+    this.chatLog = new ChatLog(env, ctx);
     this.parties = new Parties(this);
     this.fights = new Fights(this);
     this.fightsOpen = BALLFIGHT_OPEN;
@@ -299,7 +302,9 @@ export class Region extends DurableObject {
    * with a slur or harassment is an offence (server/offences.js chatOffence) and goes out as a generated line
    * (net/silly.js), to the sender too as ['e', 'said', line]. A repeat of one of the account's last lines, and
    * from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
-   * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text; a replaced line counts as dropped.
+   * ['e', 'limit', { why, wait }] to the sender alone. The counts go to chat_counts (a replaced line counts as dropped), and
+   * the line, with its original text and verdict, to the chat log (server/chatlog.js) when it is sent, replaced or
+   * dropped for a mute or a flood (a global line once Presence takes it or refuses it with a wait).
    * msg[3] is the line's scope (CHAT.scopes, local when missing): see deliver. A party line from someone in no party is
    * dropped with limit 'party', a global line from a new player with limit 'global'.
    */
@@ -310,6 +315,7 @@ export class Region extends DurableObject {
     const scope = SCOPES.has(msg[3]) ? msg[3] : 'local';
     if (muted(c, now)) {
       this.text(c, [0, ['e', 'muted', c.mute]]);
+      this.logChat(c, scope, text, 'dropped:muted', null, now);
       return this.countChat(now, false);
     }
     const shut = scope === 'party' ? !this.parties.of.get(c.account) : scope === 'global' && now < c.open;
@@ -321,6 +327,7 @@ export class Region extends DurableObject {
     if (!draw(t.bucket, CHAT_BURST, CHAT_MS, now)) {
       this.flag(c, 'chat', { burst: CHAT_BURST });
       this.offend(c, 'flood', { where: 'room' });
+      this.logChat(c, scope, text, 'dropped:flood', null, now);
       return this.countChat(now, false);
     }
     const caught = chatOffence(this.env, c, c.account, 'room', text, [...this.conns.values()].filter((o) => o !== c && o.hello).map((o) => o.name), now);
@@ -336,20 +343,54 @@ export class Region extends DurableObject {
     this.countChat(now, !caught);
     const line = caught ? (t.silly = sillyLine(t.silly)) : text;
     if (caught) this.text(c, [0, ['e', 'said', line]]);
-    this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z });
+    const verdict = verdictOf(text, caught), sent = caught ? line : null;
+    if (scope !== 'global') this.logChat(c, scope, text, verdict, sent, now);
+    const out = this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z });
+    if (scope === 'global') out.then((wait) => this.logChat(c, scope, text, wait ? 'dropped:flood' : verdict, sent, now));
+  }
+
+  /**
+   * A ball fight call to Global for `zone` (server/fight.js call): refused with why 'global' for a guest who can't post
+   * to Global yet, 'muted' while muted and 'banned' with an active ban; else Presence.fightCall builds and posts the line
+   * and answers { line } or a refusal ({ why, wait }). A posted line goes to the chat log in Global. Never throws.
+   */
+  async callGlobal(c, zone, now) {
+    if (!c.account || now < c.open) return { why: 'global' };
+    if (muted(c, now)) return { why: 'muted' };
+    if (await activeBan(this.env, c.account, now).catch(() => null)) return { why: 'banned' };
+    const r = await presence(this.env).fightCall({ account: c.account, code: c.code, name: c.name || 'Player', room: this.room || 'world', zone }).catch((err) => (console.error('fight call', err), null));
+    if (r?.line) this.logChat(c, 'global', r.line, 'ok', null, now);
+    return r;
+  }
+
+  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party. Never throws. */
+  logChat(c, scope, text, verdict, sent, now) {
+    const party = scope === 'party' && this.parties.of.get(c.account);
+    this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : this.room || 'world', text, verdict, sent, now);
+  }
+
+  /**
+   * RPC from the Worker (server/social.js postReport): writes the pending chat log lines and answers the channels a
+   * report from this account reads, this room and the account's party here when it has one.
+   */
+  async reportRooms(account) {
+    await this.chatLog.flush();
+    const party = this.parties.of.get(account);
+    return [this.room || 'world', ...(party ? ['party:' + party.id] : [])];
   }
 
   /**
    * Sends a chat line that passed every check to its scope only, never to an account that blocks the sender or that
    * the sender blocks: local to the tabs here within CHAT.local metres of `at` (where the sender stood when it was
    * sent; nobody when unknown), party to the other members' tabs as a party say, global to Presence, which fans it out
-   * to every room and holds the global bucket (a refusal comes back as limit 'global' with its wait).
+   * to every room and holds the global bucket (a refusal comes back as limit 'global' with its wait). Resolves with
+   * that wait for a global line, else undefined.
    */
   async deliver(c, scope, line, at) {
     if (scope === 'global') {
       const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, text: line }).catch((err) => (console.error('global chat', err), null));
       if (r?.wait) this.text(c, [0, ['e', 'limit', { why: 'global', wait: r.wait }]]);
-      return;
+      return r?.wait;
     }
     const blocked = await this.blocked(c.account);
     if (scope === 'party') {
@@ -899,6 +940,7 @@ export class Region extends DurableObject {
     if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
     if (!this.conns.size) {
       this.flushChat();
+      this.chatLog.flush();
       this.flushConc();
       this.ctx.waitUntil?.(this.fights.idle());
     }
