@@ -32,5 +32,8 @@ export const buyDecor = (id) => act({ t: 'decorbuy', id });
 /** Puts decor piece i out at unit-local (s, t), r quarter turns, or moves it there. Returns { ok, at } or { ok: false, err }. */
 export const placeDecor = (i, s, t, r) => act({ t: 'decorplace', i, at: [s, t, r] });
 
+/** Buys a decor piece and puts it out at (s, t), r quarter turns, in one step: charged only if it goes down. Returns { ok, c, i, at } or { ok: false, err }. */
+export const buyPlaceDecor = (id, s, t, r) => act({ t: 'decorbuyplace', id, at: [s, t, r] });
+
 /** Packs decor piece i away. Returns { ok } or { ok: false, err }. */
 export const clearDecor = (i) => act({ t: 'decorclear', i });

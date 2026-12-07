@@ -16,6 +16,8 @@
   max-width: calc(100% - var(--ui-s5));
 }
 .dc-bar[hidden] { display: none; }
-.dc-bar .ui-btn { border-radius: var(--ui-r-pill); }
+.dc-bar .ui-btn { border-radius: var(--ui-r-pill); white-space: nowrap; }
 .dc-bar .ui-btn[disabled] { opacity: 0.5; }
 .dc-bar.dc-icons .ui-btn span { display: none; }
+.dc-bar.dc-icons .ui-btn.dc-buy span { display: inline; }
+.dc-bar .ui-btn[hidden] { display: none; }

@@ -392,6 +392,21 @@ export function roomMaterials() {
   return (MATERIALS = { kinds, pane, fixture, list: [...Object.values(kinds), pane, fixture] });
 }
 
+/**
+ * Decor's materials, made once and shared by every room (units.js lists them for the loader's warm-up): `placed`, the
+ * flat-shaded vertex-colour paint material the pieces that are out merge into (also the entrance's), and `ghost`, the
+ * see-through piece in hand while decorating (decor.js), tinted by its colour so a blocked spot compiles nothing.
+ */
+/** Indoors gets no sky light from above, so decor carries a little of its own: the ceiling lights, without a real light. */
+const ROOM_GLOW = '#3a3832';
+let DECOR_MATERIALS = null;
+export function decorMaterials() {
+  if (DECOR_MATERIALS) return DECOR_MATERIALS;
+  const placed = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
+  const ghost = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
+  return (DECOR_MATERIALS = { placed, ghost, list: [placed, ghost] });
+}
+
 /** The light a prop carries in the room: a fixed share of the ceiling light and the daylight, since it moves through the bake. */
 const PROP_LIGHT = [0.45, 0.2];
 /**

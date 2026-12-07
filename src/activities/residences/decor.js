@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { DECOR_PIECE } from './decordata.js';
 import { seat, fits, extent, pieceBoxes, wallAt, bedOf, decorCap, WALK } from './decorfit.js';
 import { merge } from '../kit/clubkit.js';
-import { placeDecor, clearDecor } from '../../economy/home.js';
+import { placeDecor, clearDecor, buyPlaceDecor } from '../../economy/home.js';
+import { decorPrice } from '../../economy/prices.js';
+import { money } from '../../economy/format.js';
+import { decorMaterials } from './roomlook.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { stat } from '../../core/stats.js';
@@ -12,11 +15,13 @@ import { TOUCH } from '../../core/quality.js';
 // Decorating your own room (units.js) with the pieces bought in the phone's Decor app (decordata.js): an edit mode, only
 // inside your own unit's realm, where a ghost of the piece in hand follows the view on the 0.25 m grid, turns in quarter
 // turns and goes down where decorfit.js says it fits (the economy rules check the same, economy/actions.js decorplace).
-// With nothing in hand, the view picks a piece that is out to pick up or pack away.
+// With nothing in hand, the view picks a piece that is out to pick up or pack away. A piece you don't own yet can be
+// tried (tryOn): its ghost goes in hand the same way, and putting it down buys it in one step (economy/actions.js
+// decorbuyplace), so nothing is charged until it is placed.
 
 /** How far (m) from the camera the view reaches into the room. */
 const REACH = 6;
-const WHY = { blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended' };
+const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your meal plan', blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended' };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Vector3();
 
 export class Decor {
@@ -25,13 +30,14 @@ export class Decor {
     this.ctx = ctx;
     this.editing = false;
     this.i = -1;
+    this.trial = null;
     this.r = 0;
     this.spot = null;
     this.why = null;
     this.hover = -1;
     this.key = '';
     this.bar = new DecorBar();
-    this.mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
+    this.mat = decorMaterials().ghost;
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.ghost.visible = false;
     this.ghost.renderOrder = 2;
@@ -72,8 +78,21 @@ export class Decor {
     }
     b.group.add(this.ghost);
     if (i >= 0) this.take(i);
-    else if (!this.list.some((e) => e.s != null)) this.next();
+    else if (i === -1 && !this.list.some((e) => e.s != null)) this.next();
     return true;
+  }
+
+  /** Starts the edit mode with a piece you don't own in hand, bought only when it goes down. */
+  tryOn(id) {
+    if (!DECOR_PIECE[id] || !this.start(-2)) return false;
+    this.take(-1);
+    this.trial = id;
+    return true;
+  }
+
+  /** The piece in hand, { id, r }, or null: a trial piece or one of yours. */
+  hand() {
+    return this.trial ? { id: this.trial } : this.list[this.i] || null;
   }
 
   stop() {
@@ -89,6 +108,7 @@ export class Decor {
   /** Puts piece i in hand (-1: empty hands); one that is out leaves the room until it goes down again or is dropped. */
   take(i) {
     this.i = i;
+    this.trial = null;
     this.r = this.list[i]?.r ?? 0;
     this.key = '';
     this.spot = null;
@@ -107,13 +127,14 @@ export class Decor {
   }
 
   turn() {
-    if (this.i < 0 || DECOR_PIECE[this.list[this.i]?.id]?.kind === 'wall') return;
+    if (DECOR_PIECE[this.hand()?.id]?.kind === 'wall' || !this.hand()) return;
     this.r = (this.r + 1) % 4;
     this.key = '';
   }
 
   /** Packs the piece in hand, or the one in view, away. */
   store() {
+    if (this.trial) return this.take(-1);
     const i = this.i >= 0 ? this.i : this.hover;
     if (i < 0) return;
     if (this.list[i]?.s != null) {
@@ -126,6 +147,7 @@ export class Decor {
 
   /** Puts the piece in hand down, or picks up the one in view. */
   use() {
+    if (this.trial) return this.buy();
     if (this.i < 0) {
       if (this.hover >= 0) this.take(this.hover);
       return;
@@ -136,6 +158,18 @@ export class Decor {
     if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it there', 1800);
     stat('home.decor');
     this.ctx.sound?.chime?.([660, 880]);
+    this.take(-1);
+  }
+
+  /** Buys the trial piece where its ghost stands: charged only if it goes down there. */
+  buy() {
+    if (!this.spot) return;
+    if (this.why) return this.ctx.toast?.(WHY[this.why], 1600);
+    const id = this.trial, r = buyPlaceDecor(id, this.spot.s, this.spot.t, this.spot.r);
+    if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it there', 1800);
+    stat('home.decor');
+    this.ctx.sound?.chime?.([784, 988]);
+    this.ctx.toast?.(DECOR_PIECE[id].name + ' · ' + money(r.c), 1800);
     this.take(-1);
   }
 
@@ -176,14 +210,15 @@ export class Decor {
     const units = this.ctx.units, b = units.room;
     if (!units.inside || !b) return this.stop();
     if (this.i >= 0 && !this.list[this.i]) this.take(-1);
+    const e = this.hand();
     const P = b.pl.P, [W, D] = P.size, hit = this.aim(b), packed = this.list.some((e, j) => e.s == null && j !== this.i);
-    if (this.i < 0) {
+    if (!e) {
       this.hover = this.pick(P, hit);
       this.bar.set({ turn: false, store: this.hover >= 0, next: packed, place: this.hover >= 0 });
       return;
     }
     this.hover = -1;
-    const e = this.list[this.i], piece = DECOR_PIECE[e.id], r = piece.kind === 'wall' ? hit.wall ?? wallAt(P, hit.s, hit.t) : this.r;
+    const piece = DECOR_PIECE[e.id], r = piece.kind === 'wall' ? hit.wall ?? wallAt(P, hit.s, hit.t) : this.r;
     let { s, t } = hit;
     if (piece.kind !== 'wall' && piece.kind !== 'bed') {
       const [w, d] = r % 2 ? [piece.size[1], piece.size[0]] : piece.size;
@@ -191,13 +226,13 @@ export class Decor {
       t = Math.min(D - d / 2, Math.max(d / 2, t));
     }
     const spot = seat(piece, P, s, t, r);
-    this.bar.set({ turn: piece.kind !== 'wall' && piece.kind !== 'bed', store: true, next: packed, place: !!spot });
+    this.bar.set({ turn: piece.kind !== 'wall' && piece.kind !== 'bed', store: true, next: packed, place: !!spot, buy: this.trial ? 'Buy · ' + money(decorPrice(this.trial)) : null });
     if (!spot) {
       this.spot = null;
       this.ghost.visible = false;
       return;
     }
-    const key = this.i + ':' + spot.s + ':' + spot.t + ':' + spot.r + ':' + this.list.length;
+    const key = (this.trial || this.i) + ':' + spot.s + ':' + spot.t + ':' + spot.r + ':' + this.list.length;
     if (key !== this.key) {
       this.key = key;
       this.spot = spot;
@@ -227,13 +262,13 @@ export class Decor {
 
   /** The prompt line while decorating, ahead of every other target; the keys act on their own (no E act). */
   target() {
-    const k = (id) => K.hint(id), e = this.list[this.i], name = (i) => DECOR_PIECE[this.list[i]?.id]?.name || '';
+    const k = (id) => K.hint(id), e = this.hand(), name = (i) => DECOR_PIECE[this.list[i]?.id]?.name || '', held = DECOR_PIECE[e?.id]?.name || '';
     if (!e) {
       if (this.hover >= 0) return { prompt: k('decorPlace') + ' Pick up ' + name(this.hover) + ' · ' + k('decorStore') + ' Pack away' };
       return { prompt: this.list.some((x) => x.s == null) ? k('decorNext') + ' Take out a piece' : 'Buy decor in the phone\'s Decor app' };
     }
-    if (TOUCH) return { prompt: this.why ? WHY[this.why] : name(this.i) };
+    if (TOUCH) return { prompt: this.why ? WHY[this.why] : held };
     if (this.why) return { prompt: WHY[this.why] + (DECOR_PIECE[e.id].kind === 'floor' ? ' · ' + k('decorTurn') + ' Turn' : '') };
-    return { prompt: k('decorPlace') + ' Place ' + name(this.i) + (['floor', 'flat', 'top'].includes(DECOR_PIECE[e.id].kind) ? ' · ' + k('decorTurn') + ' Turn' : '') + ' · ' + k('decorStore') + ' Pack away' };
+    return { prompt: k('decorPlace') + (this.trial ? ' Buy and place ' : ' Place ') + held + (['floor', 'flat', 'top'].includes(DECOR_PIECE[e.id].kind) ? ' · ' + k('decorTurn') + ' Turn' : '') + ' · ' + k('decorStore') + ' Pack away' };
   }
 }
