@@ -1521,7 +1521,7 @@ const leave = new LeaveNudge([
   () => painter.picking && { name: 'painting', go: () => painter.cancel(), button: true },
   () => posters.placing && { name: 'the poster', go: () => posters.cancel() },
   () => fishing.equipped && { name: 'fishing', go: () => fishing.toggle(false) },
-  () => sports.held && { name: 'the ball', go: () => sports.putDown(), button: true },
+  () => sports.held && { name: 'the ball', go: () => sports.putDown(), quiet: true },
 ]);
 const touch = TOUCH ? new TouchControls({ leaving: () => leave.current, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');

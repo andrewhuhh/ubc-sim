@@ -305,7 +305,7 @@ Every race declares its mode (`fun` in `coursedata.js`: the parkour lines race i
 
 ### Leave activity (`ui/leave.js`)
 
-One rebindable action, `leave` (Backspace by default, in the Always layer and kept by the Studying, Decorating and Placing a poster solo layers), leaves whatever activity the player is in. `main.js` lists the activities in priority order, each as a function returning `{ name, go, lock?, button? }` or null; while one is on, `LeaveNudge` shows "Hold <key> · Leave <name>" at the bottom middle under the prompt, its underline filling as the key is held, and calls `go` after `LEAVE_HOLD` (0.5 s). Held inside `lock()` seconds (the ball fight's exit lock after a throw or hit) it reads "Leave in N s" instead. On touch, `ui/touch.js` adds a Leave hold pill unless the activity shows its own exit (`button`). While the race HUD has a race or lobby to quit (`raceHud.live`) it owns the same key and hold, and the nudge stays off. A new activity that occupies the player adds its entry to the list (club activities expose a `leaving` getter that `Clubs.leaving` reads) and keeps its own quit key, if any, as well.
+One rebindable action, `leave` (Backspace by default, in the Always layer and kept by the Studying, Decorating and Placing a poster solo layers), leaves whatever activity the player is in. `main.js` lists the activities in priority order, each as a function returning `{ name, go, lock?, button?, quiet? }` or null; while one is on, `LeaveNudge` shows "Hold <key> · Leave <name>" at the bottom middle under the prompt, its underline filling as the key is held, and calls `go` after `LEAVE_HOLD` (0.5 s). Held inside `lock()` seconds (the ball fight's exit lock after a throw or hit) it reads "Leave in N s" instead. On touch, `ui/touch.js` adds a Leave hold pill unless the activity shows its own exit (`button`). A `quiet` activity (a held basketball: sports carry no interface) takes the hold with no nudge and no pill. While the race HUD has a race or lobby to quit (`raceHud.live`) it owns the same key and hold, and the nudge stays off. A new activity that occupies the player adds its entry to the list (club activities expose a `leaving` getter that `Clubs.leaving` reads) and keeps its own quit key, if any, as well.
 
 | Activity | Own exit | Leave handler |
 | --- | --- | --- |
@@ -323,7 +323,7 @@ One rebindable action, `leave` (Backspace by default, in the Always layer and ke
 | Painting the walls | Esc, Cancel | `Painter.cancel` |
 | Placing a poster | Esc | `Posters.cancel` |
 | Fishing | R | `fishing.toggle(false)` |
-| Holding a basketball | E Put down | `sports.putDown` |
+| Holding a basketball (quiet: no nudge or pill) | E Put down | `sports.putDown` |
 
 ### Key layers (`core/bindings.js`)
 

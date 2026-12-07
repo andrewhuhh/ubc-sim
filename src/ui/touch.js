@@ -362,7 +362,7 @@ export class TouchControls {
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
     if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('leave'), text: 'Hold to quit', hold: true });
     const lv = this.ctx.leaving?.();
-    if (lv && !lv.button) out.push({ key: K.code('leave'), text: 'Leave', hold: true });
+    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Leave', hold: true });
     return out;
   }
 
