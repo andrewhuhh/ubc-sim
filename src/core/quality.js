@@ -54,13 +54,23 @@ const SHADOW_MAPS = { low: 1024, high: 2048, ultra: 4096 };
  * The Advanced items: each sets a group of QUALITY fields. A save's `over` maps an item to an option, and choosing a
  * preset clears them. `reload` items set BAKED fields.
  */
+/** The draw distances (the view item). */
+const VIEW = ['treeNear', 'treeFar', 'lampNear', 'lampFar', 'fernFar', 'markRange', 'farDraw'];
+/** Auto's floor below Low (core/perf.js onFloor) keeps this share of each draw distance for the rest of the session. */
+export const FLOOR_VIEW = 0.6;
+
+/** The draw distances of q at Auto's floor. */
+export function floorView(q) {
+  return Object.fromEntries(VIEW.map((k) => [k, q[k] * FLOOR_VIEW]));
+}
+
 export const ITEMS = {
   scale: { options: ['auto', '100', '75', '50'], value: (q) => q.scale, fields: (v) => ({ scale: v }) },
   aa: { reload: true, options: ['off', 'on'], value: (q) => (q.msaa ? 'on' : 'off'), fields: (v) => ({ antialias: v === 'on', msaa: v === 'on' ? 4 : 0 }) },
   shadows: { reload: true, options: ['off', 'low', 'high', 'ultra'], value: (q) => (q.shadows ? Object.keys(SHADOW_MAPS).find((k) => SHADOW_MAPS[k] === q.shadowMap) || 'high' : 'off'), fields: (v) => (v === 'off' ? { shadows: 0 } : { shadows: 1, shadowMap: SHADOW_MAPS[v] }) },
   post: { reload: true, options: ['off', 'on'], value: (q) => (q.post ? 'on' : 'off'), fields: (v) => ({ post: v === 'on' ? 1 : 0 }) },
   lights: { reload: true, options: ['4', '6', '12', '16'], value: (q) => String(q.lights), fields: (v) => ({ lights: Number(v) }) },
-  view: tierItem(['treeNear', 'treeFar', 'lampNear', 'lampFar', 'fernFar', 'markRange', 'farDraw']),
+  view: tierItem(VIEW),
   grass: { reload: true, ...tierItem(['grassStep', 'grassBlades', 'grassNearBlades']) },
   crowd: tierItem(['crowd', 'visitors', 'npcNear']),
   traffic: tierItem(['traffic']),

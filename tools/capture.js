@@ -477,7 +477,10 @@ const UI = {
     } else {
       stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
       document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
-      tips.show('cast');
+      if (arg === 'hwaccel') {
+        tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
+        tips.tick(0.1);
+      } else tips.show('cast');
     }
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
