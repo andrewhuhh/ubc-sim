@@ -6,6 +6,7 @@ import { COURIER, courierPay } from '../src/economy/prices.js';
 import { BIKE, BOOST } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { HOME_ROOM, cleanRoom, regionName } from '../src/net/protocol.js';
+import { atStop } from '../src/world/stopdata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { grantOnce } from './econ.js';
@@ -84,7 +85,7 @@ async function todayOf(env, accountId, now) {
   ]);
   const cool = {};
   for (const r of mine.results) cool[r.tier] = r.at + RULES.coolMs;
-  return { n: day?.n || 0, done: day?.done || 0, cool };
+  return { n: day?.n || 0, done: day?.done || 0, cool, ids };
 }
 
 /**
@@ -96,14 +97,41 @@ async function todayOf(env, accountId, now) {
 async function locate(env, accountId, now) {
   const rooms = [...new Set(((await presence(env).where(accountId).catch(() => null))?.rooms || []).map(cleanRoom))].filter((r) => r && !r.startsWith(HOME_ROOM));
   const found = await Promise.all(rooms.map((room) => env.REGION.get(env.REGION.idFromName(regionName(room))).fixes(accountId).then((all) => all.map((f) => ({ room, ...f })), () => [])));
-  const fresh = found.flat().filter((f) => now - f.at <= RULES.fixMs);
+  const fresh = found.flat().filter((f) => isFresh(f, now));
   if (fresh.length > 1) throw new HttpError(409, 'ambiguous');
   if (!fresh.length) throw new HttpError(409, 'no_fix');
   return fresh[0];
 }
 
+const isFresh = (f, now) => f.at != null && now - f.at <= RULES.fixMs;
+const connKey = (f) => f.tid + ':' + f.opened;
+
+/**
+ * Where the drop is placed: on the connection that picked the job up, in its room, while that connection is open
+ * (another tab never counts, however fresh). Once it has closed, the one connection opened since the pickup takes
+ * over. Throws no_fix, conn (the pickup's connection is gone and no single replacement opened after the pickup) or
+ * room (the player is placed only in another room).
+ */
+async function locateDrop(env, accountId, job, now) {
+  const all = await env.REGION.get(env.REGION.idFromName(regionName(job.room))).fixes(accountId).catch(() => []);
+  const mine = all.find((f) => connKey(f) === job.conn);
+  if (mine) {
+    if (!isFresh(mine, now)) throw new HttpError(409, 'no_fix');
+    return { ...mine, same: true };
+  }
+  const next = all.filter((f) => f.opened > job.picked_at && isFresh(f, now));
+  if (next.length === 1) return { ...next[0], same: false };
+  if (!all.some((f) => isFresh(f, now))) {
+    const elsewhere = await locate(env, accountId, now).catch(() => null);
+    if (elsewhere && elsewhere.room !== job.room) throw new HttpError(409, 'room');
+  }
+  throw new HttpError(409, next.length ? 'ambiguous' : all.length ? 'conn' : 'no_fix');
+}
+
+/** Whether the connection rode the bus during the leg: an accepted announced travel from one stop to another since `from`. */
+const rodeBus = (f, from) => f.hops.some((h) => h.at > from && atStop(h.fx, h.fz) && atStop(h.x, h.z) && Math.hypot(h.x - h.fx, h.z - h.fz) > 60);
+
 const near = (fix, id) => Math.hypot(fix.x - STOPS[id].at[0], fix.z - STOPS[id].at[1]) <= (STOPS[id].r ?? RULES.reach);
-const busCount = (env, accountId) => env.DB.prepare("SELECT n FROM player_stats WHERE account_id = ? AND stat = 'bus'").bind(accountId).first('n').then((n) => n || 0, () => 0);
 
 /** Credits the pay of every finished job of the account still unpaid (save contention at its drop). Never pays twice. */
 async function settle(env, accountId, now) {
@@ -129,10 +157,12 @@ export async function getCourier(request, env, now = Date.now()) {
 /**
  * POST /api/courier { action: take | pick | drop | cancel, id? }. take: a job on this window's board (or the last one's,
  * so a board open across the turn still works) in an open tier, with no job open (one per account, held by a unique
- * index), the tier not resting, and fewer than COURIER.max jobs today across the player's devices, open ones included.
- * pick and drop: only where locate() places the player (never a room the request names), the drop in the pickup's room; a reconnect between them is fine.
- * A leg faster than FASTEST is refused (logged once per job) unless the player rode the bus on it, which still takes
- * RULES.bus. A drop is marked done before it is paid, and paid once by key, so a payout lost to save contention is
+ * index), the tier not resting, and fewer than COURIER.max jobs today across the player's devices, open ones included
+ * (counted in the insert itself, so two takes on linked accounts can't both pass).
+ * pick: only where locate() places the player (never a room the request names). drop: on the pickup's connection
+ * (locateDrop), or the one opened after it once it closed. A leg faster than FASTEST is refused (logged once per job)
+ * unless that same connection rode the bus on it (an accepted announced travel from a stop to a stop, region-checked),
+ * which still takes RULES.bus. A drop is marked done before it is paid, and paid once by key, so a payout lost to save contention is
  * paid on the next request. Answers { job } or, for a drop, { pay (owed: listed pay and tip), paid (credited, after
  * the meter and gear; null while pending), tip, late, job: null }.
  */
@@ -154,33 +184,34 @@ export async function postCourier(request, env, now = Date.now()) {
       if (TIERS[b.tier].year > year) throw new HttpError(403, 'locked', { year: TIERS[b.tier].year });
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
       if (day.n >= COURIER.max) throw new HttpError(409, 'cap');
+      const marks = day.ids.map(() => '?').join(', ');
+      let res;
       try {
-        await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day) VALUES (?, ?, ?, ?, ?, ?, ?, 'taken', ?)")
-          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now)).run();
+        res = await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day) SELECT ?, ?, ?, ?, ?, ?, ?, 'taken', ? WHERE (SELECT COUNT(*) FROM deliveries WHERE day = ? AND state IN ('done', 'late', 'taken', 'picked') AND account_id IN (" + marks + ')) < ?')
+          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now), dayOf(now), ...day.ids, COURIER.max).run();
       } catch {
         const open = await openJob(env, accountId, now);
         throw new HttpError(409, open ? 'busy' : 'gone', open ? { job: jobView(open) } : {});
       }
+      if (!res.meta.changes) throw new HttpError(409, 'cap');
       return json({ job: jobView({ job: b.id, tier: b.tier, from_id: b.from, to_id: b.to, dist: b.dist, state: 'taken', took_at: now, picked_at: null }) });
     }
     case 'pick': {
       if (job?.state !== 'taken') throw new HttpError(409, 'none');
       const fix = await locate(env, accountId, now);
       if (!near(fix, job.from_id)) throw new HttpError(409, 'far');
-      const bus = await busCount(env, accountId);
-      const res = await env.DB.prepare("UPDATE deliveries SET state = 'picked', picked_at = ?, room = ?, conn = ?, bus = ? WHERE account_id = ? AND job = ? AND state = 'taken'")
-        .bind(now, fix.room, String(fix.tid), bus, accountId, job.job).run();
+      const res = await env.DB.prepare("UPDATE deliveries SET state = 'picked', picked_at = ?, room = ?, conn = ? WHERE account_id = ? AND job = ? AND state = 'taken'")
+        .bind(now, fix.room, connKey(fix), accountId, job.job).run();
       if (!res.meta.changes) throw new HttpError(409, 'none');
       return json({ job: jobView({ ...job, state: 'picked', picked_at: now }) });
     }
     case 'drop': {
       if (job?.state !== 'picked') throw new HttpError(409, 'none');
-      const fix = await locate(env, accountId, now);
-      if (fix.room !== job.room) throw new HttpError(409, 'room');
+      const fix = await locateDrop(env, accountId, job, now);
       if (!near(fix, job.to_id)) throw new HttpError(409, 'far');
       const leg = now - job.picked_at;
       if (leg < (job.dist / FASTEST) * 1000) {
-        const rode = (await busCount(env, accountId)) > (job.bus || 0);
+        const rode = fix.same && rodeBus(fix, job.picked_at);
         if (!rode || leg < RULES.bus) {
           const first = await env.DB.prepare('UPDATE deliveries SET flagged = 1 WHERE account_id = ? AND job = ? AND flagged = 0').bind(accountId, job.job).run();
           if (first.meta.changes) await logAnomaly(env, accountId, { kind: 'courier', detail: { job: job.job, dist: job.dist, ms: leg, bus: rode } }, now);
@@ -193,7 +224,7 @@ export async function postCourier(request, env, now = Date.now()) {
       const tip = late ? 0 : Math.floor(listed * COURIER.tip * (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32));
       const pay = Math.round(((late ? listed * COURIER.late : listed) + tip) * (day.done >= COURIER.full ? COURIER.after : 1));
       const done = await env.DB.prepare('UPDATE deliveries SET state = ?, done_at = ?, pay = ?, conn = ? WHERE account_id = ? AND job = ? AND state = ?')
-        .bind(late ? 'late' : 'done', now, pay, String(fix.tid), accountId, job.job, 'picked').run();
+        .bind(late ? 'late' : 'done', now, pay, connKey(fix), accountId, job.job, 'picked').run();
       if (!done.meta.changes) throw new HttpError(409, 'none');
       await bump(env, accountId, { del: 1, ['del:' + job.tier]: 1, 'del:ontime': late ? 0 : 1 });
       const paid = pay > 0 ? await grantOnce(env, accountId, 'courier', pay, 'courier:' + job.job, now) : 0;

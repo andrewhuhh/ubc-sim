@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
@@ -9,6 +9,9 @@ import { getCourier, postCourier, boardOf, windowOf, FASTEST } from '../courier.
 import { grantOnce } from '../econ.js';
 import { bump } from '../stats.js';
 import { COURSES } from '../../src/activities/transcript/transcriptdata.js';
+import { BUS_STOPS } from '../../src/world/stopdata.js';
+import { HUB } from '../../src/world/trafficdata.js';
+import campus from '../../data/campus.json';
 
 async function player() {
   const c = client();
@@ -20,8 +23,8 @@ async function player() {
  * Calls a courier handler as `c` at time `now`. The region places the player per `fixes` ({ room: [{ tid, x, z, at }] }),
  * or with `fix` as one connection (tid 1) in the world room; the Presence object lists every room in `fixes`.
  */
-async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [{ tid: 1, ...fix }] } : {} } = {}) {
-  const region = { idFromName: (n) => n, get: (name) => ({ fixes: async () => fixes[name.split('/')[0]] || [] }) };
+async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [conn(1, fix)] } : {} } = {}) {
+  const region = { idFromName: (n) => n, get: (name) => ({ fixes: async () => (fixes[name.split('/')[0]] || []).map((f) => ({ opened: OPENED, hops: [], ...f })) }) };
   const pres = { idFromName: (n) => n, get: () => ({ where: async () => ({ room: Object.keys(fixes)[0] || null, rooms: ['world', ...Object.keys(fixes)] }) }) };
   const req = new Request('https://ubcsim.test/api/courier', {
     method: body ? 'POST' : 'GET',
@@ -35,6 +38,9 @@ async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [{ ti
     return { status: e.status, data: { error: e.message, ...(e.extra || {}) } };
   }
 }
+const OPENED = Date.UTC(2026, 11, 7, 19, 0, 0);
+/** A region connection: tid, the fix, and anything else ({ opened, hops }). */
+const conn = (tid, fix, more = {}) => ({ tid, ...fix, ...more });
 const atStop = (id, now) => ({ x: STOPS[id].at[0] + 1, z: STOPS[id].at[1], at: now - 500 });
 const T0 = Date.UTC(2026, 11, 7, 20, 0, 0);
 const nears = (c, now = T0) => boardOf(c.id, windowOf(now)).filter((b) => b.tier === 'near');
@@ -141,14 +147,27 @@ describe('courier position and identity', () => {
     expect((await row(c.id, b.id)).room).toBe('world');
   });
 
-  it('accepts a drop after a reconnect, but not from another room', async () => {
+  it('binds the drop to the pickup connection: another tab never completes it while that connection is open', async () => {
     const c = await player(), b = near(c);
     await picked(c, b);
     const t = T0 + Math.round(b.par / 2);
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { 'room-abc': [{ tid: 1, ...atStop(b.to, t) }] } })).data.error).toBe('room');
-    const drop = await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [{ tid: 9, ...atStop(b.to, t) }] } });
+    const there = atStop(b.to, t);
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(1, { ...there, at: t - RULES.fixMs - 1 }), conn(2, there)] } })).data.error).toBe('no_fix');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(1, atStop(b.from, t)), conn(2, there, { opened: t - 1000 })] } })).data.error).toBe('far');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(1, there), conn(2, there)] } })).data.late).toBe(false);
+  });
+
+  it('takes a replacement only once the pickup connection closed and the replacement opened after the pickup', async () => {
+    const c = await player(), b = near(c);
+    await picked(c, b);
+    const t = T0 + Math.round(b.par / 2), there = atStop(b.to, t);
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(7, there, { opened: T0 - 1000 })] } })).data.error).toBe('conn');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(1, there, { opened: OPENED - 5000 })] } })).data.error).toBe('conn');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(8, there, { opened: T0 + 1000 }), conn(9, there, { opened: T0 + 2000 })] } })).data.error).toBe('ambiguous');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { 'room-abc': [conn(1, there)] } })).data.error).toBe('room');
+    const drop = await call(c, postCourier, { body: { action: 'drop' }, now: t, fixes: { world: [conn(9, there, { opened: T0 + 1000 })] } });
     expect(drop.data).toMatchObject({ late: false });
-    expect((await row(c.id, b.id)).conn).toBe('9');
+    expect((await row(c.id, b.id)).conn).toBe('9:' + (T0 + 1000));
   });
 });
 
@@ -163,18 +182,30 @@ describe('courier speed', () => {
     expect((await call(c, postCourier, { body: { action: 'drop' }, now: car, fix: atStop(b.to, car) })).data.late).toBe(false);
   });
 
-  it('lets a bus ride beat any vehicle on a long leg, but not in under RULES.bus', async () => {
+  it('lets a region-accepted bus ride on the pickup connection beat any vehicle, never a fare counter or another hop', async () => {
     const c = await player();
     await env.DB.batch(COURSES.slice(0, 16).map((x) => env.DB.prepare('INSERT INTO credits (account_id, course, at) VALUES (?, ?, 1)').bind(c.id, x.id)));
     const b = boardOf(c.id, windowOf(T0)).find((x) => x.tier === 'far');
     expect((b.dist / FASTEST) * 1000).toBeGreaterThan(RULES.bus);
     await picked(c, b);
-    const t = T0 + RULES.bus;
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).data.error).toBe('too_soon');
-    await bump(env, c.id, { bus: 1 });
-    const quick = T0 + RULES.bus - 1000;
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: quick, fix: atStop(b.to, quick) })).data.error).toBe('too_soon');
-    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).status).toBe(200);
+    const t = T0 + RULES.bus, there = atStop(b.to, t);
+    const [, ax, az] = BUS_STOPS[0], [, bx, bz] = BUS_STOPS[5];
+    const ride = { fx: ax + 3, fz: az, x: bx, z: bz + 4, at: T0 + 5000 };
+    const drop = (fixes) => call(c, postCourier, { body: { action: 'drop' }, now: t, fixes });
+    await bump(env, c.id, { bus: 3 });
+    expect((await drop({ world: [conn(1, there)] })).data.error).toBe('too_soon');
+    expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, at: T0 - 1000 }] })] })).data.error).toBe('too_soon');
+    expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, fx: 2000, fz: 2000 }] })] })).data.error).toBe('too_soon');
+    expect((await drop({ world: [conn(1, there, { hops: [{ ...ride, x: 2000, z: 2000 }] })] })).data.error).toBe('too_soon');
+    expect((await drop({ world: [conn(9, there, { opened: T0 + 1000, hops: [ride] })] })).data.error).toBe('too_soon');
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now: t - 2000, fixes: { world: [conn(1, atStop(b.to, t - 2000), { hops: [ride] })] } })).data.error).toBe('too_soon');
+    expect(await anomalies(c.id)).toBe(1);
+    expect((await drop({ world: [conn(1, there, { hops: [ride] })] })).status).toBe(200);
+  });
+
+  it('keeps its bus stop list in step with the campus data', () => {
+    const want = campus.stops.map((x) => (x.n === HUB.stop ? [x.n, ...HUB.stand] : [x.n, x.x, x.z]));
+    expect(BUS_STOPS).toEqual(want);
   });
 
   it('pays a late drop half with no tip, and expires a very late one or one never picked up', async () => {
@@ -229,6 +260,37 @@ describe('courier caps and locks', () => {
     expect((await call(alt, postCourier, { body: { action: 'take', id: near(alt).id }, now: T0 })).status).toBe(200);
     expect((await call(a, postCourier, { body: { action: 'take', id: near(a).id }, now: T0 })).data.error).toBe('cap');
     expect((await call(stranger, postCourier, { body: { action: 'take', id: near(stranger).id }, now: T0 })).status).toBe(200);
+  });
+});
+
+describe('Region.fixes', () => {
+  it('lists each connection with when it opened, and records only accepted announced travels as hops', async () => {
+    await runInDurableObject(env.REGION.get(env.REGION.idFromName('courier-fixes/0')), async (inst) => {
+      const ws = { send() {}, close() {}, serializeAttachment() {}, deserializeAttachment() { return null; } };
+      inst.add(ws, { tid: 41, account: 'acc-fixes', at: 1234, name: 'A' });
+      const c = inst.conns.get(41), now = Date.now();
+      expect(inst.move(c, 0, 0, 0, 1, 0, now)).toBe(true);
+      c.pos = { x: 0, y: 0, z: 0 };
+      expect(inst.move(c, 900, 0, 900, 1, 1, now + 100)).toBe(true);
+      c.pos = { x: 900, y: 0, z: 900 };
+      expect(inst.fixes('acc-fixes')[0].hops).toEqual([]);
+      c.travel = { x: 1800, z: 1800, at: now + 200 };
+      expect(inst.move(c, 1801, 0, 1800, 1, 2, now + 300)).toBe(true);
+      const [f] = inst.fixes('acc-fixes');
+      expect(f).toMatchObject({ tid: 41, opened: 1234, x: 900, z: 900, hops: [{ fx: 900, fz: 900, x: 1801, z: 1800, at: now + 300 }] });
+      expect(inst.fixes('someone-else')).toEqual([]);
+    });
+  });
+});
+
+describe('courier cap races', () => {
+  it('lets only one of two racing takes on linked accounts fill the last slot of the day', async () => {
+    const a = await player(), alt = await player();
+    await env.DB.prepare("UPDATE sessions SET device = 'dev-race' WHERE account_id IN (?, ?)").bind(a.id, alt.id).run();
+    await fill(a.id, COURIER.max - 1, 'r.');
+    const both = await Promise.all([a, alt].map((p) => call(p, postCourier, { body: { action: 'take', id: near(p).id }, now: T0 })));
+    expect(both.filter((r) => r.status === 200).length).toBe(1);
+    expect(both.find((r) => r.status !== 200).data.error).toBe('cap');
   });
 });
 

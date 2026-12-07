@@ -1,7 +1,7 @@
 -- Courier jobs (server/courier.js, activities/courier/courierdata.js): one row per job an account took. job is the board
 -- slot it came from ('<window>.<tier>.<i>'), so a slot is taken once. state: taken, picked, done (on time), late,
 -- expired (too late, or never picked up) or dropped (cancelled). An account has at most one taken or picked job. room and
--- conn are the region room and connection (tid) the pickup was placed in; bus the account's bus fares counter then.
+-- conn are the region room and connection ('<tid>:<opened ms>') the pickup was placed in (conn: the drop's, once done).
 -- pay is the cents owed at the drop (listed pay and tip, before the meter), paid what grantOnce credited (NULL until it
 -- has, so a payout lost to save contention is retried); flagged is set once the job logged a too-fast anomaly. day is
 -- the Vancouver date taken.
@@ -17,7 +17,6 @@ CREATE TABLE deliveries (
   done_at INTEGER,
   room TEXT,
   conn TEXT,
-  bus INTEGER,
   state TEXT NOT NULL,
   pay INTEGER NOT NULL DEFAULT 0,
   paid INTEGER,
