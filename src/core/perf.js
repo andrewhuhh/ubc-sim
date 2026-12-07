@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY, pixelRatio } from './quality.js';
+import { bootMark } from './bootperf.js';
 
 /** Render scales; the last is Auto's floor, only on the low tier. */
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
@@ -480,7 +481,10 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
     renderer.toneMapping = tone;
     renderer.setRenderTarget(target);
   }
-  return Promise.all(jobs).then(() => drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs }));
+  return Promise.all(jobs).then(() => {
+    bootMark('link');
+    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs });
+  });
 }
 
 /**

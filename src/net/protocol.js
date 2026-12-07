@@ -100,7 +100,7 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  */
 export const BOOT = {
   path: '/boot',
-  stages: ['shell', 'name', 'code', 'start', 'data', 'terrain', 'world', 'interiors', 'systems', 'warm', 'frame', 'finish'],
+  stages: ['shell', 'name', 'code', 'start', 'data', 'terrain', 'world', 'interiors', 'systems', 'link', 'warm', 'frame', 'finish'],
   maxMs: 600000,
   keepDays: 60,
 };

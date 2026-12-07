@@ -7,9 +7,10 @@ import { BOOT } from '../net/protocol.js';
 /** In boot order. shell: page, styles and the shell module; name: the name step (0 when it isn't asked); code: the game's
  * modules after the name; start: renderer, baked textures, avatar; data: the campus tiles and terrain; terrain: prepared
  * data and the terrain mesh; world: the rest of the world build; interiors: physics, colliders, interiors, sky, map;
- * systems: every activity and UI system; warm: shader warm-up; frame: the first frames; finish: settle, the late warm-up. */
+ * systems: every activity and UI system; link: the warm-up's programs compiled and linked; warm: the rest of the warm-up
+ * (the forced draw of everything, where ANGLE D3D11 builds its draw-time variants, and the look previews); frame: the first frames; finish: settle, the late warm-up. */
 export const STAGES = BOOT.stages;
-const MARK_STAGE = { code: 'code', startup: 'start', 'fetch+parse': 'data', terrain: 'terrain', pois: 'world', 'map image': 'interiors', systems: 'systems', 'first frame': 'warm', shaders: 'frame' };
+const MARK_STAGE = { code: 'code', startup: 'start', 'fetch+parse': 'data', terrain: 'terrain', pois: 'world', 'map image': 'interiors', systems: 'systems', link: 'link', 'first frame': 'warm', shaders: 'frame' };
 
 const ends = {}, subs = [];
 let part = 0;

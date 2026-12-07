@@ -8,6 +8,7 @@
 import { store } from '../core/store.js';
 import { placeholderName } from '../net/protocol.js';
 import { connect, rename, account } from '../net/account.js';
+import { loadEvents } from '../net/events.js';
 import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
@@ -25,6 +26,7 @@ const form = document.getElementById('shell');
 const input = form.querySelector('input'), go = form.querySelector('button'), hint = form.querySelector('.bd-hint');
 const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
 const session = connect();
+loadEvents();
 /** Whether the boot has a memory floor (store key 'lean') to retry on; without one a crash waits for Keep trying. */
 const LEAN = true;
 const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

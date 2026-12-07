@@ -20,7 +20,7 @@ describe('boot telemetry', () => {
     r = await c.call('POST', '/api/boot', { body: { id: a, dev: 'phone', tier: 'low', st: st(), quit: null, ip: '1.2.3.4', name: 'Bob' } });
     expect(r.status).toBe(201);
     const done = await row(a);
-    expect(done).toMatchObject({ quit: null, finish: 1200, sha: 'dev' });
+    expect(done).toMatchObject({ quit: null, finish: BOOT.stages.length * 100, sha: 'dev' });
     expect(Object.keys(done)).not.toContain('ip');
     await c.call('POST', '/api/boot', { body: { id: a, dev: 'phone', st: st(1, 'code'), quit: 'start' } });
     expect((await row(a)).quit).toBe(null);

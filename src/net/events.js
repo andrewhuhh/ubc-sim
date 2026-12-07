@@ -1,4 +1,4 @@
-// Timed events for the browser (server/events.js): the list GET /api/events reports, fetched once behind the loader,
+// Timed events for the browser (server/events.js): the list GET /api/events reports, fetched once as the page starts,
 // and each event's board. The server alone says which events are shown and whether one is live; the game counts down
 // to the next start or end on the server's clock and fetches the list again only when one of them passes.
 import { EVENT } from '../activities/events/eventdata.js';
@@ -7,7 +7,7 @@ import { call, serverNow } from './account.js';
 const RETRY_MS = 15e3;
 const list = { events: [], note: false };
 const listeners = new Set();
-let timer = 0;
+let timer = 0, loading = null;
 
 const fetchList = () => call('GET', '/events').then((r) => (r.ok && Array.isArray(r.data.events) ? r.data : null), () => null);
 
@@ -39,12 +39,14 @@ async function refresh() {
   take(data);
 }
 
-/** Fetches the shown events once, at boot (main.js awaits it before the world's event props are built). Never rejects. */
-export async function loadEvents() {
-  const data = await fetchList();
+/**
+ * Fetches the shown events once: the shell starts it as the page starts, alongside the game's download, and main.js
+ * awaits the same fetch only where the world's event props are built. Never rejects.
+ */
+export const loadEvents = () => (loading ??= fetchList().then((data) => {
   if (data) take(data);
   return list.events;
-}
+}));
 
 /** The events shown now: [{ id, kind, name, title, start, end, state: 'soon' | 'live' | 'over' }]. */
 export const events = () => list.events;
