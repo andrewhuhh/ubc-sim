@@ -35,4 +35,8 @@ for (const m of r.curve) {
 }
 console.log('\nFirst-session quit points');
 for (const x of r.quits) console.log(String(x.quit).padEnd(14) + String(x.n).padStart(6) + pct(x.n, t.n).padStart(6));
+if (r.fails?.length) {
+  console.log('\nLoad failures (kind, browser, detail)');
+  for (const x of r.fails) console.log(String(x.quit).padEnd(9) + String(x.k).padEnd(11) + String(x.n).padStart(5) + '  ' + (x.fail || ''));
+}
 console.log('\nD1/D7/D30: returned on that exact day after sign-up, over accounts old enough. D1+: returned any day from day 1.');

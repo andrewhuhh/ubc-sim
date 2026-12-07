@@ -21,7 +21,7 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, staffRoles } from './staff.js';
-import { arrivalOf, recordVisit, postFunnel, adminFunnel } from './funnel.js';
+import { arrivalOf, recordVisit, postFunnel, adminFunnel, isBot } from './funnel.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -52,7 +52,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
-  const visit = recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device });
+  const visit = recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) });
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device };

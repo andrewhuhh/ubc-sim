@@ -304,7 +304,13 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 .bd-bar { display: block; height: var(--ui-s1); border-radius: var(--ui-r-pill); background: color-mix(in srgb, var(--ui-white) 22%, transparent); overflow: hidden; }
 .bd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ui-gold); transform: scaleX(var(--load, 0)); transform-origin: left; transition: transform var(--ui-dur-4) var(--ui-ease-in-out); }
 /* The first-load shell (ui/shell.js): the name step, then a loader that only animates transform, so it keeps moving while the page is busy. */
-html[data-boot="name"] .bd-load, html:not([data-boot="name"]) #shell { display: none; }
+html[data-boot="name"] .bd-load, html[data-boot="inapp"] .bd-load, html[data-boot="hold"] .bd-load, html:not([data-boot="name"]) #shell { display: none; }
+/* ui/loadgate.js: the in-app browser's way out and the low-memory note, in the title's column. */
+.bd-note { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); pointer-events: auto; }
+.bd-note p { margin: 0; font-size: var(--ui-t-md); line-height: 1.4; }
+.bd-note .bd-note-head { font-size: var(--ui-t-ml); font-weight: var(--ui-w-bold); }
+.bd-note .bd-field .ui-btn { flex: 1; text-shadow: none; }
+.bd-note + .bd-load { margin-top: var(--ui-s2); }
 #shell { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); pointer-events: auto; text-shadow: none; }
 .bd-field { display: flex; gap: var(--ui-s2); }
 .bd-field .ui-input { flex: 1; min-height: var(--ui-s7); font-size: var(--ui-t-lg); }
