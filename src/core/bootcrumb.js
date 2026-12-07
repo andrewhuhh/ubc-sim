@@ -7,8 +7,7 @@ import { store } from './store.js';
 
 const KEY = 'boot', STALE = 10 * 60e3, ASK_MS = 300;
 const page = Math.random().toString(36).slice(2, 10);
-const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('ubcsim.boot') : null;
-let crumb = null;
+let crumb = null, channel = null;
 
 /** The crumb the previous load left, read before this load writes its own. */
 const prev = store.get(KEY, null);
@@ -17,6 +16,7 @@ const keep = () => crumb && store.set(KEY, crumb);
 
 /** Starts this load's crumb; `lean` is whether it boots on the memory floor. Call once, at the shell's start. */
 export function crumbStart(lean) {
+  channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('ubcsim.boot') : null;
   crumb = { p: page, step: 'shell', t: Date.now(), hidden: document.hidden, lean: !!lean, name: null };
   keep();
   const vis = () => {
