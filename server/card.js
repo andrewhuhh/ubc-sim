@@ -68,7 +68,7 @@ export async function setCard(env, accountId, body, now = Date.now()) {
     const sc = cleanShowcase(body.showcase);
     if (sc === undefined) throw new HttpError(400, 'bad_showcase');
     if (sc) {
-      const e = sc.k === 'piece' || sc.k === 'catch' ? await held() : null;
+      const e = sc.k === 'piece' || sc.k === 'catch' || sc.k === 'award' ? await held() : null;
       const have = { ...(sc.k === 'race' || sc.k === 'spot' ? await recordsOf(env, accountId) : {}), closet: e?.closet, items: e?.backpack?.items };
       if (!showcaseFrom(sc, have)) throw new HttpError(403, 'not_owned');
     }
@@ -118,7 +118,7 @@ export async function cardOf(env, accountId, records = null) {
     throw e;
   }
   const sc = row?.showcase ? cleanShowcase(JSON.parse(row.showcase)) : null, t = row?.tint ? TINT[row.tint] : null;
-  const econ = (sc && (sc.k === 'piece' || sc.k === 'catch')) || t?.theme ? await economy(env, accountId) : null;
+  const econ = (sc && (sc.k === 'piece' || sc.k === 'catch' || sc.k === 'award')) || t?.theme ? await economy(env, accountId) : null;
   const recs = sc && (sc.k === 'race' || sc.k === 'spot') ? records || (await recordsOf(env, accountId)) : {};
   return {
     bio: row?.bio || null,

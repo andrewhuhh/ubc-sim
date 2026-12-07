@@ -143,6 +143,9 @@ export class Multiplayer {
       if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
+    } else if (it.k === 'derby' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
+      const f = FISH[it.id];
+      this.chat.notice([who, ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
