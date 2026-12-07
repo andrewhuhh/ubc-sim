@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 
-// One near-building mesh's vertex pool (buildings.js): a geometry allocated once at its full capacity, so streaming
-// never creates a buffer after boot. A cell's part may be scattered over several free extents (the geometry is
+// One near-building mesh's vertex pool (buildings.js): GPU buffers allocated once at their full capacity, so streaming
+// never creates a buffer after boot, and written straight from each part (gl.bufferSubData into GLBufferAttributes), so
+// no CPU copy of the pool is kept. A cell's part may be scattered over several free extents (the geometry is
 // unindexed and every extent holds whole triangles), so freed space is always reusable. Parts are written a slice at
 // a time (`write`) and stay hidden (left out of the draw groups) until `show`; freed space stays hidden until `zero`
-// has collapsed its triangles, so both can trail over several frames under an upload budget.
+// has collapsed its triangles, so both can trail over several frames under an upload budget. With no CPU geometry the
+// pool's mesh isn't raycast. `gl` is null where nothing draws (tools sizing the pools).
 
-function clearRanges() {
-  this.clearUpdateRanges();
-}
+let ZERO = new Float32Array(0);
+const noRaycast = () => {};
 
 export class NearPool {
-  constructor(key, mesh, spec, cap) {
+  constructor(key, mesh, spec, cap, gl) {
     this.key = key;
     this.mesh = mesh;
+    this.gl = gl;
+    mesh.raycast = noRaycast;
     this.spec = spec;
     this.bpv = Object.values(spec).reduce((s, n) => s + n, 0) * 4;
     this.slots = new Map();
@@ -21,15 +24,23 @@ export class NearPool {
   }
 
   make(cap, from = null) {
-    const g = new THREE.BufferGeometry();
+    const g = new THREE.BufferGeometry(), gl = this.gl;
     for (const [name, size] of Object.entries(this.spec)) {
-      const arr = new Float32Array(cap * size);
-      if (from) arr.set(from.attributes[name].array);
-      const a = new THREE.BufferAttribute(arr, size).setUsage(THREE.DynamicDrawUsage);
-      a.onUploadCallback = clearRanges;
-      g.setAttribute(name, a);
+      let buf = null;
+      if (gl) {
+        buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, cap * size * 4, gl.DYNAMIC_DRAW);
+        if (from) {
+          gl.bindBuffer(gl.COPY_READ_BUFFER, from.attributes[name].buffer);
+          gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, this.cap * size * 4);
+        }
+      }
+      g.setAttribute(name, new THREE.GLBufferAttribute(buf, gl ? gl.FLOAT : 0, size, 4, cap));
     }
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     if (from) {
+      if (gl) for (const a of Object.values(from.attributes)) gl.deleteBuffer(a.buffer);
       from.dispose();
       this.free.push([this.cap, cap - this.cap, false]);
       this.merge();
@@ -39,7 +50,7 @@ export class NearPool {
     this.dirty = true;
   }
 
-  /** Last resort when a part can't fit even after the caller freed everything it could: a bigger geometry, uploaded whole. */
+  /** Last resort when a part can't fit even after the caller freed everything it could: bigger buffers, the old ones copied in on the GPU. */
   grow(need) {
     const cap = Math.ceil(((this.cap + need) * 1.25) / 3) * 3;
     console.warn('[buildings] near pool ' + this.key + ' grows from ' + this.cap + ' to ' + cap + ' vertices; raise NEAR_CAP (node tools/near-cells-check.mjs --write)');
@@ -80,17 +91,16 @@ export class NearPool {
 
   /** Copies up to `max` more vertices of a reserved part into the buffers and returns how many it wrote. */
   write(k, max) {
-    const s = this.slots.get(k), attrs = this.mesh.geometry.attributes;
+    const s = this.slots.get(k), attrs = this.mesh.geometry.attributes, gl = this.gl;
     let left = Math.min(max, s.count - s.done), wrote = 0;
     for (let i = 0, base = 0; i < s.ext.length && left > 0; base += s.ext[i][1], i++) {
       const [start, count] = s.ext[i];
       if (s.done >= base + count) continue;
       const off = s.done - base, n = Math.min(count - off, left);
       for (const [name, size] of Object.entries(this.spec)) {
-        const a = attrs[name];
-        a.array.set(s.part[name].subarray(s.done * size, (s.done + n) * size), (start + off) * size);
-        a.addUpdateRange((start + off) * size, n * size);
-        a.needsUpdate = true;
+        if (!gl) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, attrs[name].buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, (start + off) * size * 4, s.part[name], s.done * size, n * size);
       }
       s.done += n;
       left -= n;
@@ -135,15 +145,17 @@ export class NearPool {
 
   /** Collapses up to `max` vertices of freed space to the origin (degenerate triangles) and returns how many. */
   zero(max) {
-    const pos = this.mesh.geometry.attributes.position;
+    const pos = this.mesh.geometry.attributes.position, gl = this.gl;
     let done = 0;
     for (const f of this.free) {
       if (!f[2]) continue;
       const n = Math.min(f[1], Math.floor((max - done) / 3) * 3);
       if (n <= 0) break;
-      pos.array.fill(0, f[0] * 3, (f[0] + n) * 3);
-      pos.addUpdateRange(f[0] * 3, n * 3);
-      pos.needsUpdate = true;
+      if (gl) {
+        if (ZERO.length < n * 3) ZERO = new Float32Array(n * 3);
+        gl.bindBuffer(gl.ARRAY_BUFFER, pos.buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, f[0] * 12, ZERO, 0, n * 3);
+      }
       if (n < f[1]) {
         this.free.push([f[0] + n, f[1] - n, true]);
         f[1] = n;
