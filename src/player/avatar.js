@@ -45,6 +45,7 @@ const CARRY = {
   dribble: { hands: [V3(-0.3, 0.98, 0.34), null], q: Q(0, 0, 0), head: 0.35 },
   lift: { hands: [V3(-0.3, 1.92, 0.16), null], q: Q(0, 0, 0), head: -0.3 },
   liftTwo: { hands: [V3(-0.24, 1.9, 0.16), V3(0.24, 1.9, 0.16)], q: Q(0, 0, 0), head: -0.3 },
+  paint: { hands: [V3(-0.16, 1.3, 0.42), null], q: Q(-0.35, 0, 0), head: 0.05, stroke: V3(0, 0.4, 0.06) },
 };
 
 export const BIKE = {
@@ -931,7 +932,7 @@ export class Avatar {
       chestFrame(p);
       this.carryAt.set(0, 0, 0);
       for (let i = 0; i < 2; i++) {
-        this.ct[i].lerp(C.hands[i] ?? C.hands[0], e);
+        this.ct[i].lerp(C.stroke && C.hands[i] ? _v.copy(C.hands[i]).addScaledVector(C.stroke, this.tap ?? 0) : (C.hands[i] ?? C.hands[0]), e);
         this.cw[i] += ((C.hands[i] ? 1 : 0) - this.cw[i]) * e;
         this.carryAt.addScaledVector(this.ct[i], 0.5);
         const w = cw * this.cw[i];
