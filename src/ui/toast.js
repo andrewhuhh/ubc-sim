@@ -8,6 +8,7 @@ const ICON = { pos: 'plus', neg: 'minus', warn: 'triangle-alert', info: 'info', 
 export const hl = (text, intent) => ({ text: String(text), intent });
 
 export function fillToast(el, msg, intent) {
+  el.classList.remove('ui-crit');
   el.replaceChildren(...[msg].flat().map((p) => {
     if (typeof p !== 'object') return document.createTextNode(String(p));
     const span = document.createElement('span');

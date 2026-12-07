@@ -35,7 +35,7 @@ export class KnockCam {
   buildHud() {
     const root = document.createElement('div');
     root.id = 'kc';
-    root.className = 'knock';
+    root.className = 'knock ui-crit';
     root.hidden = true;
     const info = card('<div class="kc-title"></div>', 'kc-card');
     const bar = meter('thin');

@@ -131,6 +131,13 @@ body.touch #fps { top: auto; bottom: var(--ui-s1); left: 50%; transform: transla
 body.touch #labels .label.building { font-size: var(--ui-t-xs); }
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
 body.touch.held-open #touch :is(.t-top, .t-voice), body.touch.phone-up #touch :is(.t-top, .t-voice), body.touch.book-open #touch :is(.t-top, .t-voice) { visibility: hidden; }
+/* Cinematic mode (ui/cinematic.js): the buttons hide while the move stick, look drag and action pad keep working unseen; the corner chip brings the UI back and fades until the next tap. */
+body.touch.ui-off #touch :is(.t-top, .t-voice, .t-ctx) { display: none; }
+body.touch.ui-off #touch :is(.t-pad, .t-stick) { opacity: 0; }
+#cine-chip { position: fixed; top: calc(var(--st) + var(--ui-s2)); right: calc(var(--sr) + var(--ui-s2)); z-index: var(--ui-z-hud-over); min-height: var(--ui-hit); padding: 0 var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); color: var(--ui-hud-ink); opacity: 0.6; transition: opacity var(--ui-dur-5) var(--ui-ease-out); }
+#cine-chip.dim { opacity: 0; pointer-events: none; }
+body.touch #tip-stack .cine-go { pointer-events: auto; }
+body.touch .cine-nudge::before { display: none; }
 body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visibility: hidden; }
 @media (min-width: 601px) {
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + var(--ui-s4)); }

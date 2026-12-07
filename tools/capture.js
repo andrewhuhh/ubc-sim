@@ -341,6 +341,55 @@ const UI = {
     t.update();
     await frames(4);
   },
+  /**
+   * Cinematic mode (ui/cinematic.js) over the real HUD markup from index.html, with the touch layout under &touch=1, after
+   * 10 s driving: `nudge` (default) the one-time nudge, `on` the mode with its corner chip (touch), `faded` the chip
+   * 2.4 s later, `call` an incoming call still showing in the mode, `restored` the UI back after a tap on the chip.
+   */
+  async cinematic(arg) {
+    arg ||= 'nudge';
+    localStorage.clear();
+    const [{ TouchControls }, { Cinematic }, { Hud }, { TOUCH }, { Notices, callNote }, { fillToast }, { autoclose }, html] = await Promise.all([import('../src/ui/touch.js'), import('../src/ui/cinematic.js'),
+      import('../src/ui/hud.js'), import('../src/core/quality.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud'), phone = doc.getElementById('phone');
+    hudEl.hidden = false;
+    phone.hidden = true;
+    document.body.append(phone, hudEl);
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
+    document.getElementById('cash').innerHTML = '<b>$42.50</b>';
+    const none = () => false, P = { grounded: true, driving: {}, vel: { x: 0, y: 0, z: 0 } };
+    const touch = TOUCH ? new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: () => true, bikeCallable: none, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' }, releaseFire() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {}, sound: { start() {} }, sling() {},
+    }) : null;
+    let cine = null;
+    const hud = new Hud({ mp: { net: { peers: new Map() } }, player: P, avatar: { tag: { material: {} } }, settings: {}, save() {}, state: () => 'play', mark() {}, onUi: (on) => cine.changed(on) });
+    cine = new Cinematic({ hud, tips: { active: null, toast: null, crowded: () => false }, player: P, fishing: { equipped: false }, drone: { on: false }, playing: () => true, busy: none, host: () => document.getElementById('tip-stack'), close() {} });
+    window.__cine = { cine, hud, touch };
+    const tick = () => { cine.update(1 / 30); touch?.update(); };
+    for (let i = 0; i < 302; i++) cine.update(1 / 30);
+    touch?.update();
+    await frames(30);
+    if (arg !== 'nudge') {
+      if (TOUCH) cine.el?.querySelector('.cine-go')?.click() ?? cine.enter();
+      else hud.setUi(false);
+      tick();
+    }
+    if (arg === 'faded') await new Promise((r) => setTimeout(r, 2400));
+    if (arg === 'call') {
+      const toast = (text, ms = 2600) => { const el = document.getElementById('toast'); fillToast(el, text); el.hidden = false; autoclose(el, ms, () => { el.hidden = true; }); };
+      const notices = new Notices({ phone: { ctx: {}, notify() {}, renderNotes() {} }, el: document.getElementById('toast'), toast, out: none, open() {} });
+      notices.post(callNote({ call: { phase: 'ringing' }, accept() {}, decline() {} }, 'Maya is calling'));
+    }
+    if (arg === 'restored') {
+      if (TOUCH) document.getElementById('cine-chip').click();
+      else hud.setUi(true);
+      tick();
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    window.__tick = tick;
+    await frames(4);
+  },
   /** The end of a ball fight round and the round's HUD. `podium` (default) is the results shot at Thunderbird Stadium in
    * `&season=` (snow, leaf, balloon or petal): the podium, the top 3 cheering in their looks, names and KOs over their heads, your pay and the
    * next round's count in the letterbox; `hud` is the round strip mid-round, the countdown, the solo line and the held-open board. */
