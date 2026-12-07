@@ -3,7 +3,7 @@
  * own budget don't add up past the frame: main-thread time, and bytes sent to the GPU by rebuilds that can wait a frame
  * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
  */
-const FRAME_MS = 2, MIN_MS = 0.25, FRAME_BYTES = 512 * 1024;
+const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024;
 let end = Infinity, spent = 0;
 
 /** Starts a frame's allowance. */
