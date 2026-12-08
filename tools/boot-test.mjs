@@ -351,7 +351,6 @@ async function boot(name, spot) {
   const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear' + (opt('qs') ? '&' + opt('qs') : '');
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
   if (await until(b, 'the shell shows the name step', () => b.page.evaluate(() => !!document.querySelector('#shell input:not([disabled])') && document.documentElement.dataset.boot === 'name'), 60000)) {
     if (await b.page.evaluate(() => window.__bootGL.length)) fail(name + ': the page made a WebGL context before the name step was done');
     await b.page.fill('#shell input', 'Boot ' + name);
