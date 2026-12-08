@@ -7,7 +7,8 @@ import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
 import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
-import { levelText, levelOnLabel } from './levelrule.js';
+import { leadChip, levelOnLabel } from './levelrule.js';
+import { account } from './account.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -138,7 +139,7 @@ export class RemotePlayers {
     const lvEl = Object.assign(document.createElement('span'), { className: 'lv', hidden: true }), nameEl = Object.assign(document.createElement('span'), { className: 'nm', textContent: peer.name });
     tag.append(lvEl, nameEl);
     this.layer.appendChild(tag);
-    e = { avatar, tag, lvEl, nameEl, lvOn: false, lv: 0, beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
+    e = { avatar, tag, lvEl, nameEl, lvOn: false, lv: '', beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
     this.entries.set(peer.id, e);
     return e;
   }
@@ -246,12 +247,15 @@ export class RemotePlayers {
       }
       const text = peer.away ? peer.name + ' (away)' : peer.name;
       if (e.nameEl.textContent !== text) e.nameEl.textContent = text;
-      const lv = peer.level | 0, on = lv > 0 && levelOnLabel(e.lvOn, d);
-      if (on !== e.lvOn || (on && lv !== e.lv)) {
+      const chip = leadChip(peer.level | 0, account.roles.get(peer.code)), on = !!chip && levelOnLabel(e.lvOn, d);
+      if (on !== e.lvOn || (on && chip.text !== e.lv)) {
         e.lvOn = on;
-        e.lv = lv;
         e.lvEl.hidden = !on;
-        if (on) e.lvEl.textContent = levelText(lv);
+        if (on) {
+          e.lv = chip.text;
+          e.lvEl.textContent = chip.text;
+          e.lvEl.classList.toggle('staff', chip.staff);
+        }
       }
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);

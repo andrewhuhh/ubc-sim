@@ -1,12 +1,16 @@
 // Player feedback from the in-game panel (src/ui/feedback.js). Every item is stored in D1 first, so nothing is lost
-// when Discord is down, then forwarded to the Discord webhook in the FEEDBACK_WEBHOOK_URL secret as one embed that
-// can't ping anyone or carry a markdown link. Without the secret it is only stored. The cron retries unsent rows.
+// when Discord is down, then forwarded to Discord (server/discord.js: kudos to KUDOS_WEBHOOK_URL, the rest to
+// FEEDBACK_WEBHOOK_URL) as one embed that can't ping anyone or carry a markdown link. With no webhook it is only stored. The cron retries unsent rows.
 import { FEEDBACK, cleanRoom } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession, ipHash } from './session.js';
 import { requireAdmin } from './staff.js';
 import { ensureCode } from './social.js';
 import { generatedName } from '../src/net/autoname.js';
+import { escapeDiscord, hookFor, postDiscord } from './discord.js';
+import { adminAlert } from './alerts.js';
+
+export { escapeDiscord };
 
 const TIERS = new Set(['low', 'medium', 'high', 'ultra']);
 const DEVS = new Set(['desktop', 'touch']);
@@ -43,14 +47,6 @@ export function cleanCtx(c) {
 }
 
 /**
- * Text that renders as typed in a Discord embed: markdown characters are backslash-escaped (so no bold, headings,
- * quotes or [masked](links)), and a zero-width space after every @ and < keeps @everyone, @here and <@id> inert.
- */
-export function escapeDiscord(s) {
-  return String(s).replace(/[\\*_~`|>#\-[\]()]/g, '\\$&').replace(/([@<])/g, '$1\u200b');
-}
-
-/**
  * The webhook body for one feedback row, with allowed_mentions that parse nothing: one embed, or for kudos one short
  * line ("👍 Kudos from <name> (<code>)") and the text, if any, under it.
  */
@@ -83,20 +79,13 @@ export function discordPayload(row, player) {
   };
 }
 
-/** Posts one row to the webhook and marks it sent; a failure only counts a try. Resolves with whether Discord took it. */
+/** Posts one row to its channel (kudos to the kudos channel, the rest to feedback: server/discord.js) and marks it sent; a failure only counts a try. Resolves with whether Discord took it. */
 async function forward(env, row) {
-  const url = env.FEEDBACK_WEBHOOK_URL;
-  if (!url) return false;
+  const kind = row.kind === 'kudos' ? 'kudos' : 'feedback';
+  if (!hookFor(env, kind)) return false;
   const player = await env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(row.account_id).first();
   if (player) player.code = await ensureCode(env, row.account_id);
-  let ok = false;
-  try {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(discordPayload(row, player)), signal: AbortSignal.timeout(SEND_MS) });
-    ok = res.ok;
-    if (!ok) console.error('feedback webhook', res.status);
-  } catch (err) {
-    console.error('feedback webhook', String(err));
-  }
+  const { ok } = await postDiscord(env, kind, discordPayload(row, player), { ms: SEND_MS, label: 'feedback' });
   if (ok) await env.DB.prepare('UPDATE feedback SET sent_at = ? WHERE id = ?').bind(Date.now(), row.id).run();
   else await env.DB.prepare('UPDATE feedback SET tries = tries + 1 WHERE id = ?').bind(row.id).run();
   return ok;
@@ -127,7 +116,7 @@ export async function postFeedback(request, env) {
 
 /** Cron: forwards rows from the last hour that Discord hasn't taken yet, up to RETRY.tries attempts each. */
 export async function retryFeedback(env, now = Date.now()) {
-  if (!env.FEEDBACK_WEBHOOK_URL) return;
+  if (!hookFor(env, 'feedback') && !hookFor(env, 'kudos')) return;
   const { results } = await env.DB.prepare('SELECT id, at, account_id, kind, text, ctx FROM feedback WHERE sent_at IS NULL AND at > ? AND tries < ? ORDER BY at LIMIT ?').bind(now - RETRY.maxAgeMs, RETRY.tries, RETRY.batch).all();
   for (const row of results) await forward(env, row);
 }
@@ -245,10 +234,18 @@ export async function adminFeedback(request, env) {
   return json({ days, status, items: results.map(view) });
 }
 
+/** What a batch of patches set, for the logs channel: the statuses and issue codes (never the notes). */
+const marked = (patches) => {
+  const of = (k) => [...new Set(patches.map((p) => p?.[k]).filter(Boolean))].slice(0, 6).join('/');
+  return { status: of('status'), issue: of('issue') };
+};
+
 /** POST /api/admin/feedback/:id { status?, issue?, fixed_in?, note? }: { item }. */
 export async function adminMark(request, env, id) {
-  await requireAdmin(request, env);
-  const [item] = await apply(env, [{ id, patch: cleanPatch(await readJson(request)) }]);
+  const actor = await requireAdmin(request, env);
+  const patch = cleanPatch(await readJson(request));
+  const [item] = await apply(env, [{ id, patch }]);
+  await adminAlert(env, actor, 'Feedback marked', { items: 1, id, ...marked([patch]) });
   return json({ item });
 }
 
@@ -258,7 +255,7 @@ export async function adminMark(request, env, id) {
  * marks its duplicates too). { updated, items }.
  */
 export async function adminMarkMany(request, env) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const body = await readJson(request);
   let list;
   if (Array.isArray(body?.items)) {
@@ -275,6 +272,7 @@ export async function adminMarkMany(request, env) {
     list = results.map((r) => ({ id: r.id, patch }));
   } else throw bad('body');
   const items = list.length ? await apply(env, list) : [];
+  if (items.length) await adminAlert(env, actor, 'Feedback marked', { items: items.length, ...marked(list.map((x) => x.patch)) });
   return json({ updated: items.length, items });
 }
 

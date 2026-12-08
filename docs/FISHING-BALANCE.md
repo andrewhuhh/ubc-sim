@@ -9,7 +9,7 @@ ambush or a Fabled rule, and put its before and after in the PR.
   so bites, ambushes, Fabled, shinies, streaks, snags, twin pairs and the Fabled line tests all come from the server code.
 - A bot plays the client's part: the power bar, the lure's work taps, the strike, and the fight through `stepFight` and
   `stepFabled`. It reports the fight the way `fishing.js` does (share in the bar, near-snaps, slack, missed coils, wear).
-- Three skills (`SKILLS`): reaction, aim noise and lag, the chance to hold on into a run (until the tension reads
+- Four skills (`SKILLS`; `field` is the novice fight with hook times from live grades, AGA-398): reaction, aim noise and lag, the chance to hold on into a run (until the tension reads
   `limit`), strike a nibble, miss a coil or thrash, follow a faked pull in ink, and the spread of casts and taps. The
   streak comes from the grades the bot's play earns, unless `--streak` holds it.
 
@@ -17,7 +17,7 @@ ambush or a Fabled rule, and put its before and after in the PR.
 
 - Spots: Tower Beach, Wreck Beach and Spanish Banks, sessions of 2 h every 11.37 h of server clock, so weather, tides,
   day and night, seasons and sky events land the same for every rod. The deep-sea rod fishes its offshore mark for the
-  same hours. Salt water only, since the Predator rig can't fish the ponds.
+  same hours, with no junk out there (roddata.js deep.junk). Salt water only, since the Predator rig can't fish the ponds.
 - No frenzies or breaches (the bot sends no landing point). A veteran notebook, so ambushes are on from the first cast. The
   bag is sold after every catch at base prices, with no clothing perks.
 - The bots strike 0.18 s (skilled), 0.3 s (average) and 0.45 s (novice) after a bite. Live grades are slower: on held Commons
@@ -27,6 +27,7 @@ ambush or a Fabled rule, and put its before and after in the PR.
 - Fabled survival is measured apart (`duel`): a Fabled put on the line by the server's ambush, fought to the end, `--duels`
   times for each creature, rod and skill. A third table pools the four creatures by rod and skill: the share that clears
   each stage of those that reach it, and the mean fight length.
+- "over record" counts catches heavier than the species' heaviest (only the deep-sea rod rolls them; they sell by weight).
 - Twin pairs count as bag extras, not landings. The dredge rod's Legendaries are all the Bin Eel taking junk.
 
 ## Options

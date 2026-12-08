@@ -6,6 +6,8 @@ import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#e0213a'];
+/** Each tier's text colour in a chat line over the world: the light tier tokens in src/ui/kit/tokens.css (--ui-tier-N). */
+export const TIER_INK = TIERS.map((_, i) => 'var(--ui-tier-' + i + ')');
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 /** Fish sizes roll rand() ** SIZE_ROLL (0 smallest to 1 the species' heaviest) unless a rod sets its own (roddata.js). */
@@ -297,18 +299,19 @@ const pick = (list, rand) => {
  * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk.
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false } = {}) {
-  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
-  const all = pool(zone, tags);
+  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
+  const all = pool(zone, tags).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
   if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
   else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
-  else if (!deepSea && rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? Math.min(BONUS.junk, (1 - RANGE.junk * range) * PERFECT.junk) : 1 - RANGE.junk * range) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else if (!deepSea && rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? Math.min(BONUS.junk, (1 - RANGE.junk * range) * PERFECT.junk) : 1 - RANGE.junk * range) * (long ? long.junk : 1) * (D?.junk ?? 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1, range);
     if (rod?.legend) tw[4] *= rod.legend;
+    D?.tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);

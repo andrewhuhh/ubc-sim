@@ -118,7 +118,7 @@ async function climb(env, accountId, force, now) {
   if (action === 'warn') {
     try { await presence(env).tell(accountId, { k: 'warn' }); } catch (err) { console.error('autoban warn', err); }
   }
-  if (action === 'ban' || action === 'review') {
+  if (action === 'mute' || action === 'ban' || action === 'review') {
     const acct = await env.DB.prepare('SELECT name, code FROM accounts WHERE id = ?').bind(accountId).first();
     await autobanAlert(env, acct, { action, ms: s.ms ?? null, score: Math.round((own + reports) * 10) / 10 });
   }

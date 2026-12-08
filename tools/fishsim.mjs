@@ -33,6 +33,8 @@ export const SKILLS = {
   average: { react: 0.3, aim: 0.035, lag: 0.1, panic: 0.2, limit: 0.88, nib: 0.07, cast: 0.05, tap: 0.12, fake: 0.5, miss: 0.1, sound: 0.07 },
   skilled: { react: 0.18, aim: 0.02, lag: 0.06, panic: 0.04, limit: 0.8, nib: 0.02, cast: 0.03, tap: 0.04, fake: 0.1, miss: 0.02, sound: 0.04 },
 };
+/** Field-calibrated (AGA-398): the novice fight with hook times drawn from live held-catch grades, as shares of the hook window left ([share, lo, hi]). */
+SKILLS.field = { ...SKILLS.novice, hook: [[0.492, 0, 0.3], [0.447, 0.3, 0.78], [0.051, 0.78, 0.9], [0.01, 0.9, 1]] };
 
 const DT = 1 / 30, T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
 const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -116,7 +118,7 @@ const DEEP_FROM = [-1900, -900];
 export const OPEN = { tower: [-1900, -900], wreck: [-1500, 0], spanish: [1200, -2300] };
 /** A deep-sea mark (offshore.js deepSea, about 320 m out) off each spot, for --deep. */
 export const DEEP = { tower: [-1620, -1180], wreck: [-1520, 360], spanish: [1560, -2280] };
-const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0) });
+const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0) });
 
 /** One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`; `pin` holds the streak there every cast; `open` casts from the spot's OPEN mark. */
 export function session(rodId, S, spot, start, hours, seed, pin = null, open = false, sea = false) {
@@ -158,7 +160,13 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       now += reelMs;
       continue;
     }
-    const r = Math.round(Math.max(0.08, S.react * Math.exp(gauss(brand) * 0.3)) * 1000);
+    let r = Math.round(Math.max(0.08, S.react * Math.exp(gauss(brand) * 0.3)) * 1000);
+    if (S.hook) {
+      const it0 = catchOf(line.id, line.kg).item, win = line.b.win / 1000, span = Math.max(0.05, win - [0.2, 0.18, 0.16, 0.14, 0.12, 0.12][it0.kind === 'junk' ? 0 : it0.tier]), u = brand();
+      let acc = 0, h = 1;
+      for (const [p, lo, hi] of S.hook) { if (u < acc + p) { h = lo + ((u - acc) / p) * (hi - lo); break; } acc += p; }
+      r = Math.round(Math.max(0, win - h * span) * 1000);
+    }
     now = line.at + Math.max(bite, flight * 1000) + r;
     const hk = apply(s, { t: 'hook', r, w: taps(now - line.at) }, ctx());
     if (!hk.ok) { apply(s, { t: 'miss' }, ctx()); now += reelMs; continue; }
@@ -181,6 +189,9 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       }
       if (legend) { out.legLand++; out.legSk[sk]++; if (ambusher) out.legAmbLand++; if (land.twin) out.legTwin++; if (c.shiny) { out.shinyLeg++; out.shinyLegSk[sk]++; } }
       if (fab) out.fabLand++;
+      out.landed++;
+      if (it.tier === 3 && it.kind === 'fish') out.epic++;
+      if (it.kg && c.kg > it.kg[1]) out.trophy++;
       if (c.shiny) { out.shiny++; out.shinyBag += land.twin ? 2 : 1; }
       for (const x of [land.item, land.twin]) if (x) out.cents += price(x);
       out.cents += land.c || 0;
@@ -253,10 +264,10 @@ const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '-');
 
 /** The two tables as markdown. */
 export function tables({ hourly, fabled }) {
-  const out = ['| skill | rod | casts/h | Leg on line/h | Leg landed/h | ambush-landed/h | twin extra/h | shiny landed/h | shiny Leg n (per 100 h, 95% CI) | $/h |', '|---|---|---|---|---|---|---|---|---|---|'];
+  const out = ['| skill | rod | casts/h | landed/h | Epic landed/h | Leg on line/h | Leg landed/h | ambush-landed/h | twin extra/h | over record/h | shiny landed/h | shiny Leg n (per 100 h, 95% CI) | $/h | $/catch |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
   for (const r of hourly) {
     const h = r.hours, [lo, hi] = ci(r.shinyLeg, h / 100);
-    out.push('| ' + [r.skill, r.rod, fmt(r.casts / h, 0), fmt(r.legOn / h), fmt(r.legLand / h), fmt(r.legAmbLand / h), fmt(r.legTwin / h), fmt(r.shiny / h), r.shinyLeg + ' (' + fmt((r.shinyLeg / h) * 100, 1) + ', ' + fmt(lo, 1) + '–' + fmt(hi, 1) + ')', fmt(r.cents / 100 / h, 0)].join(' | ') + ' |');
+    out.push('| ' + [r.skill, r.rod, fmt(r.casts / h, 0), fmt(r.landed / h, 1), fmt(r.epic / h), fmt(r.legOn / h), fmt(r.legLand / h), fmt(r.legAmbLand / h), fmt(r.legTwin / h), fmt(r.trophy / h), fmt(r.shiny / h), r.shinyLeg + ' (' + fmt((r.shinyLeg / h) * 100, 1) + ', ' + fmt(lo, 1) + '–' + fmt(hi, 1) + ')', fmt(r.cents / 100 / h, 0), fmt(r.cents / 100 / Math.max(1, r.landed), 1)].join(' | ') + ' |');
   }
   if (fabled.length) out.push('', '| skill | rod | Fabled | n | landed (95% CI) | line gave | torn at full tension | bitten through | lost off the bar |', '|---|---|---|---|---|---|---|---|---|');
   for (const r of fabled) {
