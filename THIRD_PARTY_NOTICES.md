@@ -160,3 +160,7 @@ SOFTWARE.
 ## meshoptimizer
 
 Baked world chunks (`src/world/chunkcodec.js`) are compressed with [meshoptimizer](https://github.com/zeux/meshoptimizer)'s lossless vertex and index codecs by Arseny Kapoulkine. `src/core/meshopt_decoder.js` is its decoder, unmodified, under the MIT License in `vendor/MESHOPT-LICENSE`; the deploy build encodes with the `meshoptimizer` npm package.
+
+## Generated textures
+
+The images under `assets/gen/` were generated with Google Gemini image generation (`gemini-nano-banana-3`) from the prompts in `tools/texgen/manifest.json` and carry its invisible SynthID watermark. Under the Gemini API Additional Terms of Service Google does not claim ownership of generated content.
