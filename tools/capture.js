@@ -13,8 +13,8 @@ const UI = {
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
-    const bag = [['catch', 'coho'], ['catch', 'herring'], ['catch', 'rockfish', 1], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
-      .map(([k, id, shiny], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
+    const bag = [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
+      .map(([k, id, shiny, q], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), ...(q ? { q } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
     const award = arg === 'award' || arg === 'badge';
     if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
@@ -27,6 +27,7 @@ const UI = {
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
+    else if (arg === 'graded') inv.pick(inv.groups.find((g) => g.list[0].id === 'coho'));
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
@@ -1253,20 +1254,21 @@ const UI = {
     stage.style.background = q.get('bg') === 'water' ? 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)' : 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat.open #chat-log, body.touch #chat.open #chat-log { max-height: none; }</style>');
     const noop = () => {};
-    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => true, open: noop };
-    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
+    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2', level: 5 });
     chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
-    chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
-    chat.partyLine('Tess', 'meet at the nest', 'TESS234');
-    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true);
-    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234' }, 1);
-    chat.global(['ROWAN23', 'Rowan'], '@Sam casino is busy tonight', true);
+    chat.global(['JUNJUN2', 'Jun', 99], 'who has the derby lead');
+    chat.partyLine('Tess', 'meet at the nest', 'TESS234', false, false, 23);
+    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true, 23);
+    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234', level: 1 }, 1);
+    chat.global(['ROWAN23', 'Rowan', 23], '@Sam casino is busy tonight', true);
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
     Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
     chat.notice([{ who: 'Alex', code: 'ALEX234' }, ' joined for the first time'], 'roster first', 'global');
     chat.system('Muted a player for a minute');
+    chat.seen.set('WESLEY2', 41);
     chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
     chat.dmLine('WESLEY2', null, 'at the nest', true);
     chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
@@ -1274,6 +1276,78 @@ const UI = {
     chat.open();
     chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Player levels beside chat names (net/chat.js levelChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
+   * player with none, your own line (net.level) and the shiny catch feed line. '&scope=local' adds a nearby line.
+   */
+  async chatlevel() {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { account }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/account.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    account.role = null;
+    account.roles.set('DEV2345', 'admin');
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => false, open: noop };
+    chat.setScope('global');
+    const say = (code, name, text, level) => chat.global(level ? [code, name, level] : [code, name], text);
+    say('MIKA234', 'Mika', 'anyone fishing off the wreck?', 1);
+    say('ROWAN23', 'Rowan', 'just landed a chinook', 23);
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'global');
+    say('JUNJUN2', 'Jun', 'who has the derby lead', 99);
+    say('KGHOST2', 'Koerner Ghost', 'bring bait', 5);
+    say('DEV2345', 'Dev Dana', 'server restarts in 10 min, save up', 41);
+    say('NEWBIE2', 'Newbie', 'hi, first time here', 0);
+    say('TESS234', 'Tess', 'meet at the nest, I brought a very long line about the fountain and the hill so this one wraps', 5);
+    chat.add('Sam', 'omw', 'self', null, null, 'global');
+    chat.dmLine('MIKA234', 'Mika', 'saw your catch', false);
+    chat.dmLine('MIKA234', null, 'thanks', true);
+    Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
+    chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the level chip shows within 15 m. */
+  async labellevel() {
+    localStorage.clear();
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const W = innerWidth, H = innerHeight, scene = new THREE.Scene(), lights = new LightRig();
+    lights.set(LIGHTS.day);
+    lights.aim(-0.6);
+    scene.add(lights.group);
+    scene.background = new THREE.Color('#a9c6de');
+    scene.add(new THREE.Mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+    const cam = new THREE.PerspectiveCamera(70, W / H, 0.1, 400);
+    cam.position.set(0, 4.5, 0);
+    cam.rotation.x = -0.12;
+    cam.updateMatrixWorld(true);
+    const half = Math.tan((70 * Math.PI) / 360) * (W / H);
+    const rows = [[5, [[-0.5, 'Mika', 1], [0.5, 'Rowan', 23]]], [12, [[-0.55, 'Koerner Ghost', 5], [0.55, 'Tess', 99]]], [20, [[-0.65, 'Alexandria Montgom', 23], [0.2, 'Sam', 0]]], [45, [[-0.6, 'Wesley', 99], [0.6, 'Jun', 5]]]];
+    const peers = new Map(), layer = Object.assign(document.createElement('div'), { id: 'labels' });
+    let n = 0;
+    for (const [d, list] of rows) for (const [f, name, level] of list) {
+      const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
+    }
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
+    document.body.append(layer);
+    const rp = new RemotePlayers(scene, { on() {}, peers }, layer);
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    stage.append(cv);
+    rp.pickAt = -1e9;
+    for (let i = 0; i < 60; i++) rp.update(1 / 30, cam, new THREE.Vector3(0, 0, 0), true, null);
+    await draw(cv, scene, cam, LIGHTS.day);
     await frames(4);
   },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
@@ -1358,7 +1432,24 @@ const UI = {
    */
   async findcard(arg = 'rare') {
     localStorage.clear();
-    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    const [{ FindCard }, { catchFind, catchPrice, gradeLine }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    if (arg === 'graded') {
+      const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+      if (TOUCH) {
+        document.documentElement.classList.add('touch');
+        document.body.classList.add('touch');
+      }
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      const c = { item: FISH.chinook, kg: 11.2, cm: 107 }, card = new FindCard(document.getElementById('hud'), 'fish-card');
+      card.show(catchFind(c, true, false, true));
+      card.el.querySelector('.fc-price').textContent = catchPrice(c, 2);
+      card.el.querySelector('.fc-grade').className = 'fc-grade g2 pop';
+      card.el.querySelector('.fc-grade').innerHTML = gradeLine(2);
+      new Tips(() => {}).show('grade');
+      await new Promise((done) => setTimeout(done, 500));
+      return frames(4);
+    }
     stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     const hud = () => {
       const h = Object.assign(document.createElement('div'), { id: 'hud' });
