@@ -13,12 +13,8 @@ export function chatDms({ chat, social, tips }) {
 
   chat.dmUnread = (code) => social.threads.find((t) => t.code === code)?.unread || 0;
   chat.dmRead = (code) => social.markRead(code);
-  chat.dmOpened = (code) => {
-    const scope = 'dm:' + code;
-    for (const m of social.history(code).slice(-SEED)) {
-      if (m.from === social.code) chat.add(chat.name(), m.body, 'self', null, null, scope);
-      else chat.add(m.name || name(code), chat.safety.show(m.body), 'peer', code, code, scope);
-    }
+  chat.dmOpened = (code, live) => {
+    for (const m of social.history(code).filter((x) => x.id !== live).slice(-SEED)) chat.dmAdd(code, m.from === social.code ? null : m.name || social.name(code), m.body, m.from === social.code);
   };
 
   /** Sends text to who ({ code, name }) from chat, opening its tab; the line shows once the server has it ('sent'). */
@@ -37,10 +33,10 @@ export function chatDms({ chat, social, tips }) {
   chat.dmSend = (d, text) => send(d, text);
 
   social.listen('sent', (m) => {
-    if (chat.dms.some((d) => d.code === m.to)) chat.dmLine(m.to, null, m.body, true);
+    if (chat.dms.some((d) => d.code === m.to)) chat.dmLine(m.to, null, m.body, true, m.id);
   });
   social.listen('message', (m) => {
-    if (!chat.safety.isMuted(m.from)) chat.dmLine(m.from, m.name || name(m.from), m.body, false);
+    if (!chat.safety.isMuted(m.from)) chat.dmLine(m.from, m.name || name(m.from), m.body, false, m.id);
   });
   social.listen('threads', () => chat.drawTabs());
 

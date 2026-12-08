@@ -1238,6 +1238,8 @@ const UI = {
       chat.dmLine('WESLEY2', null, 'where are you rn', true);
       chat.dmLine('WESLEY2', 'wesley', 'at the nest, come thru', false);
       chat.dmLine('WESLEY2', 'wesley', 'bring the rod', false);
+      chat.dmLine('WESLEY2', null, 'omw', true);
+      chat.dmLine('WESLEY2', 'wesley', 'nice, the long pier past the boathouse', false);
       chat.openDm('MIKA234', 'Mika');
       chat.openDm('KGHOST2', 'Koerner Ghost');
       chat.setScope('dm:WESLEY2');
