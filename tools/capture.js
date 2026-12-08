@@ -97,6 +97,38 @@ const UI = {
     }
     await frames(4);
   },
+  /**
+   * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
+   * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
+   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   */
+  async fishstreak(arg = 'glass:4') {
+    localStorage.clear();
+    const [{ fishHud, paintTackle, streakChip, paintStreak }, { ROD }, { Tips }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/roddata.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
+    const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
+    for (const step of arg.split('>')) {
+      const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
+      el.streak.hidden = !c;
+      if (c) paintStreak(el, c);
+      shown.push(c ? c.n + '/' + c.max : 'none');
+    }
+    if (q.get('hand') != null) {
+      const full = ROD.glass.tackle.full, n = +q.get('hand');
+      el.tackle.hidden = false;
+      el.tackle.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
+      paintTackle(el, { k: 'hot' + (n >= full ? ' full' : ''), name: 'Hot hand', v: n / full });
+    }
+    if (q.get('tip')) new Tips(() => {}).show('streak');
+    await frames(4);
+    return { shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+  },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -3041,7 +3073,7 @@ let stats;
 try {
   if (q.has('ui')) {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
-    await UI[q.get('ui')](q.get('arg'));
+    stats = await UI[q.get('ui')](q.get('arg'));
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) await interior(q.get('interior'));
