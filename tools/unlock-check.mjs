@@ -16,8 +16,10 @@
 // When only frame times fail, the tier is repeated and attributed: a second pass under V8's sampling profiler names the
 // function each slow frame ran in and, unless that already settles it, a third plain pass follows. A slow frame's site
 // (that frame and NEAR either side on the deterministic route) fails when its work on the CPU is over LIMIT_MS in at
-// least two of the passes (VOTES), so one run's unlucky reading doesn't fail it and work that is over in most runs
-// does. Every pass is printed, and each site with its work in every pass.
+// least two of the passes (VOTES), or over HARD_MS in any one, so one run's unlucky reading doesn't fail it and work
+// that is over in most runs does. Every pass is printed, and each site with its work in every pass. A site over
+// LIMIT_MS in any pass that doesn't fail is a warning, written to the job summary in CI too: it goes on the watch list
+// (docs/STREAMING.md, After unlock, and AGA-429) as work to do (docs/ARCHITECTURE.md, Review boundaries).
 // node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +27,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30;
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -50,7 +52,8 @@ if (!TIER) {
     for (const p of passes) for (const f of p.slow) if (f.work > LIMIT_MS && !all.some((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR)) all.push(f);
     return all.sort((a, b) => a.i - b.i).map((f) => {
       const work = passes.map((p) => at(p, f.what, f.i)), top = passes.map((p) => p.slow.find((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR && o.top)?.top).find(Boolean);
-      return { ...f, work, top, votes: work.filter((w) => w > LIMIT_MS).length };
+      const votes = work.filter((w) => w > LIMIT_MS).length;
+      return { ...f, work, top, votes, fails: votes >= VOTES || work.some((w) => w > HARD_MS) };
     });
   };
   for (const tier of only) {
@@ -58,11 +61,16 @@ if (!TIER) {
     let code = passes[0].code;
     if (code === TIMING) {
       console.log('unlock ' + tier + ': pass 1 failed on frame work only; repeating it, the next pass under the sampling profiler');
-      while (passes.length < PASSES && !passes.some((p) => p.code === 1) && !sites(passes).some((x) => x.votes >= VOTES)) passes.push(run(tier, passes.length + 1));
-      const found = sites(passes), failing = found.filter((x) => x.votes >= VOTES);
-      for (const x of found) console.log('  frame ' + x.n + ' ' + x.what + ' at ' + x.spot + ': work on the CPU ' + x.work.map((w) => w.toFixed(1)).join(' / ') + ' ms in passes ' + x.work.map((_, k) => k + 1).join(' / ') + (x.top ? ' (mostly in ' + x.top + ')' : '') + '; over ' + LIMIT_MS + ' ms in ' + x.votes + ' of ' + x.work.length + ', ' + (x.votes >= VOTES ? 'failed' : 'not failed'));
+      do passes.push(run(tier, passes.length + 1));
+      while (passes.length < PASSES && !passes.some((p) => p.code === 1) && !sites(passes).some((x) => x.fails));
+      const found = sites(passes), failing = found.filter((x) => x.fails);
+      for (const x of found) {
+        const line = tier + ' ' + x.what + ' frame ' + x.n + ' at ' + x.spot + ': work on the CPU ' + x.work.map((w) => w.toFixed(1)).join(' / ') + ' ms in passes ' + x.work.map((_, k) => k + 1).join(' / ') + (x.top ? ' (mostly in ' + x.top + ')' : '') + '; over ' + LIMIT_MS + ' ms in ' + x.votes + ' of ' + x.work.length;
+        console.log(x.fails ? '  failed: ' + line + (x.votes < VOTES ? ', over ' + HARD_MS + ' ms in one' : '') : 'unlock warning: ' + line + ', not failed; on the watch list (docs/STREAMING.md, AGA-429) as work to do');
+        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- unlock-check ' + (x.fails ? '**failed**' : 'warning') + ': ' + line + '\n');
+      }
       code = passes.some((p) => p.code === 1) || failing.length ? 1 : 0;
-      console.log('unlock ' + tier + ': ' + (code ? 'failed' : 'passed') + ' after ' + passes.length + ' passes (' + (failing.length ? failing.length + ' site(s) over ' + LIMIT_MS + ' ms in ' + VOTES + ' or more' : 'no site over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes') + ')');
+      console.log('unlock ' + tier + ': ' + (code ? 'failed' : 'passed') + ' after ' + passes.length + ' passes (' + (failing.length ? failing.length + ' site(s) over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one' : 'no site over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one') + ')');
     }
     if (code) failed++;
   }

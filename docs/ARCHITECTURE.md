@@ -74,6 +74,14 @@ Most features touch one of these two files, so parallel PRs collide in them more
 - `world/world.js` only orders the world builders: one call per builder, in the place its dependencies need (data that others read, such as `data.trees` or `data.vehicles`, is filled before its readers). Geometry and placement belong in the builder's own module under `world/`, `buildings/` or `landmarks/`. Moving a builder's position in the order needs the same owner review.
 - A PR whose diff in either file is more than wiring should say why in its description. Conflicts in them are resolved by keeping both sides' wiring and rerunning `node tools/verify.mjs`, never by dropping a line the other PR added.
 
+### Review boundaries: the frame budget after unlock
+
+`tools/unlock-check.mjs` holds every world and interiors update after unlock to 4 ms of work on the main thread's CPU (its CPU clock, GC aside); time off the CPU never fails it. Reviewers hold PRs to the rule as it runs, and nobody raises the 4 ms:
+
+- A slow frame's site (that frame and 30 either side on the scripted walk) fails when it is over 4 ms in 2 of up to 3 passes, or over 6 ms in any one.
+- A site over 4 ms in any pass that doesn't fail is a warning (`unlock warning` in the output and the CI job summary), not noise forgiven: it goes on the watch list in docs/STREAMING.md (After unlock, Unlock watch list) and on AGA-429, and stays there until a split makes it pass 3 of 3 runs on CI hardware.
+- Splits that fix a site keep their output hash-identical (meshes, colliders, chunk hashes) and go in their own PRs, apart from changes to the check.
+
 ## Backend (`server/`)
 
 A Worker script deployed with the static assets. `wrangler.jsonc` sets `assets.run_worker_first` to `/api/*`, so only API requests run the script and every other path is served from the assets; an API outage can't take the game down.
