@@ -53,6 +53,8 @@ const LEAP_FULL = 1.5, RELEASE = 7;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
 /** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
 const TAP_HOLD = 0.2;
+/** How fast (1/s) the drawn line's sag eases toward a new state's: slackening, then tightening. */
+const SAG_EASE = [5, 10];
 /** Working a snag free: sweeps of the view this far (rad) each way, or (braid) this long (s) in the red band. */
 const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!', fray: 'Line fraying!' };
@@ -254,7 +256,7 @@ export class Fishing {
       o.frustumCulled = false;
       scene.add(o);
     }
-    return { rod, bobber, line, N };
+    return { rod, bobber, line, N, sag: 0.05 };
   }
 
   findPond(areas, zone) {
@@ -1500,14 +1502,15 @@ export class Fishing {
     r.line.visible = true;
     r.bobber.visible = this.gear !== 'gone';
     r.bobber.position.copy(this.bob);
-    this.drawLine(r, tip, this.bob, sag, this.wet && (s === 'wait' || s === 'bite' || s === 'snag') ? this.land.y : null, this.gear === 'gone' ? 0 : 0.12);
+    this.drawLine(r, tip, this.bob, sag, this.wet && (s === 'wait' || s === 'bite' || s === 'snag') ? this.land.y : null, this.gear === 'gone' ? 0 : 0.12, dt);
   }
 
-  /** Sags the line from the rod tip `a` to the lure `b`. With the water's `surf` height over a sunk lure, the line meets the water straight above it and drops to it, so it enters where the lure landed. */
-  drawLine(r, a, b, sag, surf = null, tie = 0.12) {
+  /** Sags the line from the rod tip `a` to the lure `b`, easing the rig's sag toward `sag` over `dt` so a change of state (a landing, the server's line) never snaps it. With the water's `surf` height over a sunk lure, the line meets the water straight above it and drops to it, so it enters where the lure landed. */
+  drawLine(r, a, b, sag, surf = null, tie = 0.12, dt = 0) {
+    r.sag += (sag - r.sag) * (1 - Math.exp(-SAG_EASE[sag > r.sag ? 0 : 1] * dt));
     const arr = r.line.geometry.attributes.position.array, N = r.N, sub = surf !== null && b.y < surf - 0.02, M = sub ? N - 1 : N;
     const ey = sub ? surf : b.y + tie, d = a.distanceTo(b);
-    const mx = (a.x + b.x) / 2, my = (a.y + ey) / 2 + 0.06 - d * sag, mz = (a.z + b.z) / 2;
+    const mx = (a.x + b.x) / 2, my = (a.y + ey) / 2 + 0.06 - d * r.sag, mz = (a.z + b.z) / 2;
     for (let i = 0; i < M; i++) {
       const u = i / (M - 1), w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
       arr[i * 3] = w0 * a.x + w1 * mx + w2 * b.x;
@@ -1688,7 +1691,7 @@ export class Fishing {
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
         r.bobber.rotation.y = 0;
       }
-      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05, e.p ? e.p.y : null, e.gear === 'gone' ? 0 : 0.12);
+      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05, e.p ? e.p.y : null, e.gear === 'gone' ? 0 : 0.12, dt);
       if ((fg !== null || e.bite) && e.p && (e.ringAt = (e.ringAt || 0) - dt) <= 0) {
         e.ringAt = e.bite ? 0.45 : 0.9 - (fg ?? 0) * 0.5;
         this.ring(r.bobber.position, e.bite ? 0.7 : 0.9);

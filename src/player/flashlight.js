@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
+import { LightSwitch, sharedLight } from './vehiclelights.js';
 
 const CHEST = 1.35, SWIM_CHEST = 0.35, AHEAD = 0.3, BEAM = 9, REACH = 6.5, PITCH = 0.2;
 const TORCH = { color: '#fff1dc', intensity: 12, distance: 40, angle: 0.5, penumbra: 0.85 };
 const HEAD = { color: '#fff6e6', intensity: 90, distance: 55, angle: 0.62, penumbra: 0.5 };
+const BIKE = { intensity: 34, distance: 30, angle: 0.5, penumbra: 0.6 };
+const GLOW = { w: 0.42, h: 0.26, head: '#fff4dc', tail: '#ff3a24' };
 const ahead = new THREE.Vector3(), aim = new THREE.Vector3();
 
 function spotTexture() {
@@ -24,7 +27,9 @@ function spotTexture() {
 /**
  * The local player's flashlight: one spot light with a soft, wide cone, the slot render/lightpool.js reserves
  * (FLASHLIGHT_SLOTS). It is added once and stays visible, switched by intensity only, so toggling never recompiles a
- * shader. While driving, the same spot becomes the vehicle's headlights after dark and the flashlight stays off.
+ * shader. In a vehicle or on the bike the same spot becomes the headlights while the lights are on
+ * (player/vehiclelights.js: automatic after dark until toggled), with lamp glows front and back; a hand flashlight
+ * switched on while riding the bike takes the spot back.
  */
 export class Flashlight {
   constructor(scene) {
@@ -32,6 +37,11 @@ export class Flashlight {
     this.spot = new THREE.SpotLight(TORCH.color, 0, TORCH.distance, TORCH.angle, TORCH.penumbra, 1);
     this.spot.castShadow = false;
     scene.add(this.spot, this.spot.target);
+    this.lamps = new LightSwitch();
+    this.glow = new LampGlow(scene);
+    this.lit = false;
+    this.mine = false;
+    this.dark = 0;
   }
 
   toggle() {
@@ -39,26 +49,39 @@ export class Flashlight {
     return this.on;
   }
 
-  /** Whether the hand-held light is shining (what other players see). */
+  /** The lights key: flips the ride's lights when they are the player's to switch; returns false otherwise. */
+  lights() {
+    if (!this.mine) return false;
+    this.lit = this.lamps.toggle(this.dark);
+    return true;
+  }
+
+  /** Whether the light shows for other players (the presence bit): the hand flashlight, or lights you switch. */
   shining(P) {
-    return this.on && !P.driving;
+    return sharedLight({ torch: this.on, lit: this.lit, mine: this.mine, driving: !!P.driving });
   }
 
   /**
    * Places and switches the lights for this frame. dir is where the player looks (the camera direction, or null to
-   * use the heading); car is the driven vehicle ({ x, y, z, a, front }) or null; dark is 0 by day and 1 at night.
+   * use the heading); ride is what the player is in ({ key, x, y, z, a, lamps, mine, driverLit, bike }, from
+   * Driving.ride or bikeRide) or null; dark is 0 by day and 1 at night.
    */
-  update(P, dir, car, dark) {
+  update(P, dir, ride, dark) {
     const { spot } = this;
-    if (car) {
-      const fx = Math.sin(car.a), fz = Math.cos(car.a);
-      spot.position.set(car.x + fx * car.front, car.y + 0.9, car.z + fz * car.front);
-      spot.target.position.set(spot.position.x + fx * 20, car.y - 0.5, spot.position.z + fz * 20);
-      Object.assign(spot, { angle: HEAD.angle, penumbra: HEAD.penumbra, distance: HEAD.distance, intensity: dark > 0.35 ? HEAD.intensity : 0 });
+    this.dark = dark;
+    this.lamps.ride(ride?.key ?? null);
+    this.mine = !!(ride?.mine && ride.lamps);
+    this.lit = !!ride?.lamps && (this.mine || ride.driverLit == null ? this.lamps.lit(dark) : ride.driverLit);
+    this.glow.show(this.lit, ride, ride?.lamps);
+    if (ride && !(ride.bike && this.on)) {
+      const L = ride.lamps, fx = Math.sin(ride.a), fz = Math.cos(ride.a), front = L ? L.front : 0, k = ride.bike ? BIKE : HEAD;
+      spot.position.set(ride.x + fx * front, ride.y + (L ? L.y + 0.2 : 0.9), ride.z + fz * front);
+      spot.target.position.set(spot.position.x + fx * 20, ride.y - 0.5, spot.position.z + fz * 20);
+      Object.assign(spot, { angle: k.angle, penumbra: k.penumbra, distance: k.distance, intensity: this.lit ? k.intensity : 0 });
       spot.color.set(HEAD.color);
       return;
     }
-    const lit = this.shining(P);
+    const lit = this.on && !P.driving;
     spot.intensity = lit ? TORCH.intensity : 0;
     if (!lit) return;
     Object.assign(spot, { angle: TORCH.angle, penumbra: TORCH.penumbra, distance: TORCH.distance });
@@ -86,6 +109,46 @@ const coneMat = new THREE.ShaderMaterial({
 const spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const spotMat = new THREE.MeshBasicMaterial({ map: spotTexture(), color: '#ffe2bc', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
 
+const glowGeo = new THREE.PlaneGeometry(GLOW.w, GLOW.h);
+const glowMat = (color) => new THREE.MeshBasicMaterial({ map: spotMat.map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const headMat = glowMat(GLOW.head), tailMat = glowMat(GLOW.tail);
+
+/**
+ * Lamp glows on a vehicle or bike: a pair (or one on the centre line) of soft quads facing ahead at the front and
+ * behind at the back. Built once with their owner and only moved and shown, on materials shared by every owner.
+ */
+export class LampGlow {
+  constructor(scene) {
+    this.meshes = [headMat, headMat, tailMat, tailMat].map((m, i) => {
+      const mesh = new THREE.Mesh(glowGeo, m);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 3;
+      mesh.userData.back = i > 1;
+      mesh.userData.side = i % 2 ? -1 : 1;
+      scene.add(mesh);
+      return mesh;
+    });
+  }
+
+  /** at is the vehicle's base ({ x, y, z, a }), L its lamps (player/vehiclelights.js lampsOf). */
+  show(on, at, L) {
+    const lit = !!(on && at && L);
+    for (const m of this.meshes) {
+      m.visible = lit && (L.half > 0 || m.userData.side > 0);
+      if (!m.visible) continue;
+      const back = m.userData.back, c = Math.cos(at.a), s = Math.sin(at.a), lx = L.half * m.userData.side, lz = back ? L.rear - 0.03 : L.front + 0.03;
+      m.position.set(at.x + lx * c + lz * s, at.y + (back ? L.ty : L.y), at.z - lx * s + lz * c);
+      m.rotation.set(0, at.a + (back ? Math.PI : 0), 0);
+      m.scale.setScalar(L.size);
+    }
+  }
+
+  remove() {
+    for (const m of this.meshes) m.removeFromParent();
+  }
+}
+
 /** The fake flashlight other players carry: a beam cone from the chest and a lit spot on the ground, no real light. */
 export class Beam {
   constructor(scene) {
@@ -94,6 +157,7 @@ export class Beam {
     this.cone.visible = this.spot.visible = false;
     this.cone.frustumCulled = false;
     scene.add(this.cone, this.spot);
+    this.glow = new LampGlow(scene);
   }
 
   /** Sets the shared strength of every remote beam: brighter the darker it is. */
@@ -103,6 +167,7 @@ export class Beam {
   }
 
   show(on, x, y, z, heading, swimming) {
+    this.glow.show(false);
     this.cone.visible = this.spot.visible = on && spotMat.opacity > 0.01;
     if (!this.cone.visible) return;
     const fx = Math.sin(heading), fz = Math.cos(heading), chest = y + (swimming ? SWIM_CHEST : CHEST);
@@ -114,8 +179,23 @@ export class Beam {
     this.spot.scale.set(2.6, 1, 3.8);
   }
 
+  /** A peer's vehicle with its lights on: the beam from the front lamps and the lamp glows. at is the base ({ x, y, z, a }). */
+  car(on, at, L) {
+    this.glow.show(on, at, L);
+    this.cone.visible = this.spot.visible = !!(on && L) && spotMat.opacity > 0.01;
+    if (!this.cone.visible) return;
+    const fx = Math.sin(at.a), fz = Math.cos(at.a), x = at.x + fx * L.front, z = at.z + fz * L.front, y = at.y + L.y;
+    this.cone.position.set(x, y, z);
+    this.cone.rotation.set(0.12, at.a, 0, 'YXZ');
+    const gx = x + fx * REACH, gz = z + fz * REACH, g = heightAt(gx, gz);
+    this.spot.position.set(gx, (Math.abs(g - at.y) < 1.5 ? g : at.y) + 0.04, gz);
+    this.spot.rotation.set(0, at.a, 0);
+    this.spot.scale.set(3.4, 1, 4.6);
+  }
+
   remove() {
     this.cone.removeFromParent();
     this.spot.removeFromParent();
+    this.glow.remove();
   }
 }
