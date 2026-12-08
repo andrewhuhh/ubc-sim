@@ -1228,8 +1228,8 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    stage.style.background = 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    stage.style.background = q.get('bg') === 'water' ? 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)' : 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style id="tint">#chat.open #chat-log, body.touch #chat.open #chat-log { max-height: none; }' + (TINTS[q.get('opt')] || '') + '</style>');
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => true, open: noop };
@@ -1243,6 +1243,9 @@ const UI = {
     chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
     Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
     chat.system('Muted a player for a minute');
+    chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    chat.dmLine('WESLEY2', null, 'at the nest', true);
+    chat.dmLine('WESLEY2', 'Wes', 'bring the rod', false);
     chat.open();
     chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));
@@ -1464,6 +1467,17 @@ const UI = {
     mp.rosterNews({ join: side(['Koa', 'KOAKOA2']), leave: side(['Mina', 'OTHER23']) });
     await frames(4);
   },
+};
+
+/** Chat line treatments for ui=chatmix&opt=<key>: Global is the plain default, Nearby, Party and DM lines take a channel tint. */
+const TINT = (c, pct) => 'color-mix(in srgb, ' + c + ' ' + pct + '%, var(--ui-navy))';
+const NEAR = 'var(--ui-text)', PARTY = 'var(--ui-party)', DM = 'var(--ui-friend)';
+const TINTS = {
+  a: `#chat-log li.global, #chat-log li.party, #chat-log li.dm, #chat-log li[data-ch='local'] { border-color: transparent; }
+#chat-log li[data-ch='local'] { background: ${TINT(NEAR, 9)}; } #chat-log li.party { background: ${TINT(PARTY, 20)}; } #chat-log li.dm { background: ${TINT(DM, 16)}; }`,
+  b: `#chat-log li[data-ch='local'] { background: ${TINT(NEAR, 6)}; border-color: var(--ui-text-2); } #chat-log li.party { background: ${TINT(PARTY, 14)}; } #chat-log li.dm { background: ${TINT(DM, 12)}; }`,
+  c: `#chat-log li.global, #chat-log li.party, #chat-log li.dm, #chat-log li[data-ch='local'] { border-color: transparent; }
+#chat-log li[data-ch='local'] { background: linear-gradient(90deg, ${TINT(NEAR, 14)}, var(--ui-surface-hud) 75%); } #chat-log li.party { background: linear-gradient(90deg, ${TINT(PARTY, 30)}, var(--ui-surface-hud) 75%); } #chat-log li.dm { background: linear-gradient(90deg, ${TINT(DM, 24)}, var(--ui-surface-hud) 75%); }`,
 };
 
 /** Model targets: (id) => { object, view? } for dressroom.frame. */
