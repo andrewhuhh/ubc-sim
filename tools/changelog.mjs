@@ -9,6 +9,7 @@
 //                                                   CHANGELOG.md edits outside a fold. Run by tools/verify.mjs.
 // node tools/changelog.mjs [--date YYYY-MM-DD]     fold every fragment into CHANGELOG.md under a dated heading (today, UTC,
 //                                                   by default; merged into that heading if it exists) and delete them
+// node tools/changelog.mjs --help | -h              print usage; any other argument prints usage and exits 2 without writing
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -24,6 +25,23 @@ const SKIP_LABEL = 'skip-changelog';
 
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const USAGE = [
+  'usage: node tools/changelog.mjs --new added|changed|fixed "<line>" [--slug name]   write changes/<branch>.md',
+  '       node tools/changelog.mjs --check                                            validate fragments (run by verify)',
+  '       node tools/changelog.mjs [--date YYYY-MM-DD]                                fold every fragment into CHANGELOG.md',
+  '       node tools/changelog.mjs --help                                             this message',
+].join('\n');
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
+const unknown = args.includes('--new')
+  ? args.filter((a, i) => a.startsWith('--') && a !== '--new' && a !== '--slug' && args[i - 1] !== '--slug')
+  : args.filter((a, i) => !(args.includes('--check') ? ['--check'] : ['--date']).includes(a) && args[i - 1] !== '--date');
+if (unknown.length) {
+  console.error('✗ unknown argument' + (unknown.length === 1 ? '' : 's') + ': ' + unknown.join(' ') + '\n' + USAGE);
+  process.exit(2);
+}
 const git = (...a) => {
   try {
     return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
