@@ -1213,6 +1213,79 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** PROTOTYPE proto/level-badges: a busy chat log with levels beside the names, variant a|b|c (arg). */
+  async chatlv(arg = 'a') {
+    localStorage.clear();
+    document.documentElement.dataset.lvChat = arg;
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { account }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/account.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    account.level = 12;
+    account.role = null;
+    for (const [c, l] of [['MIKA234', 1], ['TESS234', 5], ['ROWAN23', 23], ['JUNJUN2', 99], ['KGHOST2', 5], ['DEV2345', 41]]) account.levels.set(c, l);
+    account.roles.set('DEV2345', 'admin');
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => false, open: noop };
+    chat.setScope('global');
+    const L = [['Mika', 'MIKA234', 'anyone fishing off the wreck?'], ['Rowan', 'ROWAN23', 'just landed a chinook'], ['Jun', 'JUNJUN2', 'who has the derby lead'], ['Koerner Ghost', 'KGHOST2', 'bring bait'], ['Tess', 'TESS234', 'meet at the nest'], ['Dev Dana', 'DEV2345', 'server restarts in 10 min, save up']];
+    const say = (i, t) => chat.global([L[i][1], L[i][0]], t ?? L[i][2]);
+    say(0); say(1);
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'global');
+    say(2); say(3); say(5); say(4);
+    chat.add('Sam', 'omw', 'self', null, null, 'global');
+    say(1, 'chinook is 9.4 kg');
+    Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
+    chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    if (arg === 'c') {
+      const t = [...document.querySelectorAll('#chat-log b[data-lv]')].find((b) => b.textContent === 'Rowan');
+      t?.classList.add('lv-open');
+    }
+    await frames(4);
+  },
+  /** PROTOTYPE proto/level-badges: the real RemotePlayers name labels over an empty scene at 5, 20 and 45 m, variant a|b|c. */
+  async labellv(arg = 'a') {
+    localStorage.clear();
+    document.documentElement.dataset.lvLabel = arg;
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const W = innerWidth, H = innerHeight, scene = new THREE.Scene(), lights = new LightRig();
+    lights.set(LIGHTS.day);
+    lights.aim(-0.6);
+    scene.add(lights.group);
+    scene.background = new THREE.Color('#a9c6de');
+    scene.add(new THREE.Mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+    const cam = new THREE.PerspectiveCamera(70, W / H, 0.1, 400);
+    cam.position.set(0, 4.5, 0);
+    cam.rotation.x = -0.12;
+    cam.updateMatrixWorld(true);
+    const half = Math.tan((70 * Math.PI) / 360) * (W / H);
+    const rows = [[5, [[-0.5, 'Mika', 1], [0.5, 'Rowan', 23]]], [20, [[-0.65, 'Koerner Ghost', 5], [0, 'Tess', 99], [0.65, 'Alexandria Montgom', 23]]], [45, [[-0.65, 'Wesley', 99], [0, 'Jun', 5], [0.65, 'Sam', 1]]]];
+    const peers = new Map(), handlers = {}, layer = Object.assign(document.createElement('div'), { id: 'labels' });
+    let n = 0;
+    for (const [d, list] of rows) for (const [f, name, level] of list) {
+      const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
+    }
+    document.body.append(layer);
+    const rp = new RemotePlayers(scene, { on(k, fn) { handlers[k] = fn; }, peers }, layer);
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    stage.append(cv);
+    const focus = new THREE.Vector3(0, 0, 0);
+    rp.pickAt = -1e9;
+    for (let i = 0; i < 60; i++) rp.update(1 / 30, cam, focus, true, null);
+    await draw(cv, scene, cam, LIGHTS.day);
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
+    await frames(4);
+  },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
   async editor(arg) {
     const { openPosterEditor } = await import('../src/ui/posters/editor.js');

@@ -108,6 +108,15 @@ export function staffBadge(role) {
   return s;
 }
 
+/** PROTOTYPE (proto/level-badges): the level shown beside a chat name, variant from <html data-lv-chat>: a 'Lv 5' chip before the name, b number chip after it, c level on hover or tap of the name. */
+export function levelChip(level, variant) {
+  if (!level) return null;
+  const s = document.createElement('span');
+  s.className = 'lvchip' + (variant === 'b' ? ' num' : '');
+  s.textContent = variant === 'b' ? String(level) : 'Lv ' + level;
+  return s;
+}
+
 export class Chat {
   constructor({ net, players, safety, enabled, name, onClose, tips }) {
     this.tips = tips;
@@ -715,12 +724,16 @@ export class Chat {
     if (name) {
       const b = document.createElement('b');
       b.textContent = name;
+      const lv = kind === 'self' ? account.level : code ? account.levels.get(code) : null, lvv = document.documentElement.dataset.lvChat || 'a';
+      if (lv && lvv === 'a') li.append(levelChip(lv, 'a'), ' ');
+      if (lv && lvv === 'c') b.dataset.lv = lv;
       if (id) b.style.color = hue(id);
       if (code && kind === 'peer') {
         b.className = 'who';
         b.dataset.code = code;
       }
       li.append(b);
+      if (lv && lvv === 'b') li.append(' ', levelChip(lv, 'b'));
       const badge = staffBadge(kind === 'self' ? account.role : code ? account.roles.get(code) : null);
       if (badge) li.append(' ', badge);
       li.append(' ');

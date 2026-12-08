@@ -9,7 +9,7 @@ import { serverClock } from '../core/realtime.js';
 import { pageArrival } from './arrival.js';
 import { forceSky } from '../core/gametime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), levels: new Map(), level: null, chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 

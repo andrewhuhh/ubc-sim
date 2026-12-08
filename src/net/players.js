@@ -236,7 +236,16 @@ export class RemotePlayers {
         continue;
       }
       const text = peer.away ? peer.name + ' (away)' : peer.name;
-      if (e.tag.textContent !== text) e.tag.textContent = text;
+      const lv = peer.level, lvv = document.documentElement.dataset.lvLabel || 'a', key = text + '|' + (lv && (lvv !== 'c' || d < 15) ? lvv + lv : '');
+      if (e.tagKey !== key) {
+        e.tagKey = key;
+        e.tag.replaceChildren();
+        const show = lv && (lvv !== 'c' || d < 15);
+        e.tag.classList.toggle('lvline', !!show && lvv === 'b');
+        if (show && lvv !== 'b') e.tag.append(Object.assign(document.createElement('span'), { className: 'lv', textContent: 'Lv ' + lv }));
+        e.tag.append(text);
+        if (show && lvv === 'b') e.tag.append(Object.assign(document.createElement('small'), { textContent: 'Level ' + lv }));
+      }
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';
