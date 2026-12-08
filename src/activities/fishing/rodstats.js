@@ -1,7 +1,7 @@
 // What each rod is good and bad at, for the rod card (rodcard.js): its statline, the few stats it raises or that define
-// it, and short pros and cons, all worked out from its roddata.js fields so a new rod's card follows its numbers. A stat
-// two or more rods raise is scored 1 to 5 pips on one scale across them (the starter's level is 1, the best rod's 5);
-// a stat only one rod has shows its number alone.
+// it, and short pros and cons, all worked out from its roddata.js fields so a new rod's card follows its numbers. Each
+// row shows its number against the starter rod; a stat two or more rods raise is also scored 1 to 5 on one scale across
+// them (the starter's level 1, the best rod's 5), which puts a rod's strongest stats first.
 import { AMBUSH, TREASURE_ODDS, SHINY_ODDS, SIZE_ROLL } from './fishloot.js';
 import { FABLED_ODDS } from './fableddata.js';
 import { ZONES } from './fishzones.js';
@@ -71,7 +71,7 @@ const scales = () => Object.fromEntries(STATS.map((st) => {
 
 /**
  * A rod's statline: up to three { k, label, v, pips } rows, the stats it raises most on their scales first (`pips` null
- * for a stat only it has). The starter rod (null) shows its range, at the foot of that scale.
+ * for a stat only it has, which ranks as a 5). The starter rod (null) shows its range, at the foot of that scale.
  */
 export function rodStats(rod) {
   const top = scales(), pips = (k, r) => (top[k] ? Math.max(1, Math.min(5, Math.round(1 + (4 * Math.log(r)) / Math.log(top[k])))) : null);
