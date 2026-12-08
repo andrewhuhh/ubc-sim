@@ -37,8 +37,8 @@ export const C = {
   ceiling: '#f1efe9',
 };
 
-// The tops and ends of a shelved row of books: page edges.
-const PAGES = '#d8d2c0';
+// The tops and ends of a shelved row of books, dark so the gap under the next shelf reads as shadow, not a pale band.
+const BOOK_TOPS = '#2e2823';
 const PAINTS = ['#c0392b', '#f1c40f', '#2980b9', '#27ae60', '#8e44ad', '#e67e22', '#ecf0f1', '#16a085'];
 const SUPPLIES = ['#e04b3a', '#2a7ab8', '#f2c230', '#3f9a5a', '#7b4fa0', '#f07a2a', '#20262c'];
 
@@ -132,7 +132,7 @@ registerProps({
     for (let r = 0; r < 6; r++) {
       const y = 0.08 + r * 0.33;
       box(L, 1.12, 0.03, 0.34, 0, y, 0, C.oakDark);
-      books(L, 1.1, 0.27, 0.22, 0, y + 0.03, -0.02, PAGES, (r * 0.37) % 1);
+      books(L, 1.1, 0.27, 0.22, 0, y + 0.03, -0.02, BOOK_TOPS, (r * 0.37) % 1);
     }
   },
   /** A metal gondola of school supplies (binders, notebooks, pens), double-sided. */

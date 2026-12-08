@@ -27,7 +27,7 @@ function made(geo, color, x, y, z, ry = 0) {
 const box = (L, w, h, d, x, y, z, color, ry) => L.push(() => made(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, ry));
 const cyl = (L, r0, r1, h, x, y, z, color, seg = 8) => L.push(() => made(new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y + h / 2, z));
 /** Where untextured faces of a textured prop sample the prop texture: its white band (tools/bake-gen-textures.mjs). */
-const WHITE_UV = [0.5, 0.04];
+const WHITE_UV = [0.5, 0.02];
 /** The share of the prop texture's height the white band takes, and the metres of shelf one repeat of the spine strip covers. */
 const BAND = 0.125, STRIP_M = 1.7;
 

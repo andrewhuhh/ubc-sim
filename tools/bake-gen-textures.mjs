@@ -17,8 +17,8 @@ function raw(id) {
 }
 
 /**
- * The prop texture: the book-spine strip over a white band an eighth of its height, which a textured prop's plain
- * faces sample (WHITE_UV and BAND in src/interiors/interior-props.js). 1024 x 256, and 512 x 128 for Low.
+ * The prop texture: the book-spine strip over a band an eighth of its height, white in its lower half, which a textured
+ * prop's plain faces sample (WHITE_UV and BAND in src/interiors/interior-props.js). 1024 x 256, and 512 x 128 for Low.
  */
 async function spines() {
   const src = await loadImage(raw('spines-flat')), out = [];
@@ -28,6 +28,8 @@ async function spines() {
     g.fillRect(0, 0, w, h);
     g.imageSmoothingQuality = 'high';
     g.drawImage(src, 0, 0, w, h - h / 8);
+    // The upper half of the band repeats the spines' bottom row, so filtering at a row's foot never reaches the white.
+    g.drawImage(c, 0, h - h / 8 - 1, w, 1, 0, h - h / 8, w, h / 16);
     out.push([path.join(OUT, 'spines-' + w + '.webp'), await c.encode('webp', 82)]);
   }
   return out;
