@@ -50,10 +50,14 @@ const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
 export const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
- * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
- * since the last one, up to SPAN seconds, plus GRACE for network jitter. A longer jump needs the teleport counter to
- * move and either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token.
- * After RESYNC ms of refused states a teleport token takes the player's new position as is.
+ * Movement checks: each connection holds a budget of seconds (mv.bank) that fills with the region's clock, up to SPAN,
+ * and a state spends the time its distance takes at SLACK times its mode's top speed (TERMINAL vertically). The budget
+ * may run GRACE seconds into debt for network jitter, and elapsed time pays the debt back before anything else, so a
+ * sustained run holds to SLACK times the cap however often states arrive, and a burst after a stall has the stall's
+ * time (up to SPAN + GRACE) to spend. A state the budget can't cover is not relayed and leaves the player where the
+ * region had them; it is flagged (Region.flag), never kicked. A longer jump needs the teleport counter to move and
+ * either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token; both
+ * refill the budget. After RESYNC ms of refused states a teleport token takes the player's new position as is.
  */
 export const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
@@ -558,7 +562,7 @@ export class Region extends DurableObject {
       Object.assign(m, { bank, mode, tp, bad: 0 });
       return true;
     };
-    if (need <= m.bank + MOVE.grace) return take(Math.max(0, m.bank - need));
+    if (need <= m.bank + MOVE.grace) return take(m.bank - need);
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;

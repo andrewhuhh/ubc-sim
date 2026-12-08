@@ -524,32 +524,29 @@ describe('realtime regions', () => {
       for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
       return out;
     });
-    const settle = () => new Promise((r) => setTimeout(r, 250));
-    b.move(10, 0);
-    await until(() => seen().includes(10));
-    for (const x of [50, 90, 130]) {
-      b.move(x, 0);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    b.move(51, 0);
-    await until(() => seen().includes(51));
-    expect(seen()).toContain(50);
+    const t0 = Date.now();
+    /** One state at ms on the region's clock, then a wait for the relay of a state the region took. */
+    const step = async (ms, x, tp, took) => {
+      expect(await stepped(room, b, [{ t: t0 + ms, x, tp }])).toEqual([took]);
+      if (took) await until(() => seen().includes(x));
+    };
+    await step(0, 10, 0, true);
+    await step(100, 50, 0, true);
+    await step(200, 90, 0, false);
+    await step(300, 130, 0, false);
+    await step(400, 51, 0, true);
     expect(seen()).not.toContain(90);
     expect(seen()).not.toContain(130);
 
-    b.move(-120, 0);
-    await settle();
+    await step(500, -120, 0, false);
+    await step(600, 120, 1, true);
+    await step(700, -121, 2, true);
+    await step(800, 122, 3, true);
+    await step(900, -123, 4, false);
+    await announceJump(room, b, t0 + 1000, -124, 0);
+    await step(1100, -125, 5, true);
     expect(seen()).not.toContain(-120);
-    for (const [x, tp] of [[120, 1], [-121, 2], [122, 3]]) {
-      b.move(x, 0, tp);
-      await until(() => seen().includes(x));
-    }
-    b.move(-123, 0, 4);
-    await settle();
     expect(seen()).not.toContain(-123);
-    b.send(0, ['t', -124, 0]);
-    b.move(-125, 0, 5);
-    await until(() => seen().includes(-125));
     const kinds = await until(async () => {
       const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
       return r.results.length >= 3 && r.results.map((x) => x.kind);
@@ -582,8 +579,8 @@ describe('realtime regions', () => {
       const far = Math.max(...steps.filter((s, i) => took[i]).map((s) => s.x));
       expect(far).toBeLessThanOrEqual(0.5 + top * MOVE.slack * (secs + MOVE.span + MOVE.grace) + 0.01);
       expect(took.filter((ok) => !ok).length).toBeGreaterThan(20);
-      expect(await flagsOf(room, p)).toEqual(['speed']);
-      expect(await until(async () => (await anomalies(p)).length && anomalies(p))).toEqual(['rt_speed']);
+      expect(await flagsOf(room, p)).toEqual(['speed', 'teleport']);
+      expect((await until(async () => (await anomalies(p)).length >= 2 && anomalies(p))).sort()).toEqual(['rt_speed', 'rt_teleport']);
       p.ws.close(1000);
     });
 
@@ -802,6 +799,30 @@ describe('realtime regions', () => {
       expect(tagged(a, 'out')).toEqual([[b.tid, expect.not.objectContaining({ at: expect.anything() })]]);
       for (const p of [a, b]) p.ws.close(1000);
     });
+
+    it('takes a knocked-out fighter\'s respawn jump and a round\'s start spot without an announcement from the client', async () => {
+      const { room, a, b } = await pair();
+      await join(a);
+      await join(b);
+      const spot = await until(() => ev(b, 'bfpos')[0]);
+      expect(Math.hypot(spot.at[0] - NEST.x - 30, spot.at[2] - NEST.z)).toBeGreaterThan(TOP.walk * MOVE.slack * (MOVE.span + MOVE.grace));
+      let t = Date.now() + 50;
+      expect(await stepped(room, b, [{ t, x: NEST.x + 30.5, z: NEST.z }, { t: (t += 100), x: spot.at[0], z: spot.at[2], tp: 1 }])).toEqual([false, true]);
+      await go(room);
+      await volley(a, 3);
+      await until(() => ev(b, 'shot').length >= 3);
+      for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
+      const out = await until(() => ev(b, 'out').find((d) => d.at));
+      expect(Math.hypot(out.at[0] - spot.at[0], out.at[2] - spot.at[2])).toBeGreaterThan(TOP.walk * MOVE.slack * (MOVE.span + MOVE.grace));
+      b.send(0, ['e', 'spawn', {}]);
+      await until(() => ev(a, 'spawn')[0]);
+      t = Date.now() + 50;
+      const steps = [{ t, x: out.at[0], z: out.at[2], tp: 2 }];
+      for (let i = 1; i <= 24; i++) steps.push({ t: t + i * SEND_MS, x: out.at[0] + (TOP.walk * i * SEND_MS) / 1000, z: out.at[2], tp: 2 });
+      expect(await stepped(room, b, steps)).not.toContain(false);
+      expect(await flagsOf(room, b)).toEqual([]);
+      for (const p of [a, b]) p.ws.close(1000);
+    }, 30000);
 
     it('posts no knockout to room news (the round result is the news line)', async () => {
       const { room, a, b } = await pair();
