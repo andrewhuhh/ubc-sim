@@ -31,8 +31,10 @@ jobs:
           set +e
           O=$RUNNER_TEMP/out; mkdir -p $O
           (git log -1 --format=%h; lscpu | grep 'Model name') > $O/meta.txt
+          if [ "${{ matrix.ctx }}" = standalone ]; then node tools/bake-world.mjs > /dev/null 2>&1; echo "baked $?" >> $O/meta.txt; fi
           if [ "${{ matrix.ctx }}" = verify ]; then node tools/verify.mjs > $O/verify.log 2>&1; echo "verify exit $?" >> $O/meta.txt; grep -E "^unlock|unlock warning|  failed:" $O/verify.log | cut -c1-300 >> $O/meta.txt; fi
-          n=0; for t in lean low medium high lean lean; do n=$((n+1)); UNLOCK_TIER=$t UNLOCK_OUT=$O/$n-$t.json node tools/unlock-check.mjs 2>&1 | grep -E '^unlock' | cut -c1-300 | tee -a $O/meta.txt; done
+          git fetch -q --depth=1 origin tmp/aga-429-near-buildings-ab && git show FETCH_HEAD:.github/near-ab/unlock-laps.mjs > tools/unlock-laps.mjs
+          n=0; for t in lean low medium high lean lean; do n=$((n+1)); UNLOCK_TIER=$t UNLOCK_OUT=$O/$n-$t.json node tools/unlock-laps.mjs 2>&1 | grep -E '^unlock' | cut -c1-300 | tee -a $O/meta.txt; done
           cat $O/meta.txt
       - uses: actions/upload-artifact@v4
         with:
