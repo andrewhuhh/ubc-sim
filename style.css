@@ -1664,8 +1664,13 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .cx-tabs { display: flex; }
 .cx-tabs button { flex: 1; }
 .cx-pane { display: flex; flex-direction: column; }
-.cx-job { width: 100%; gap: var(--ui-s2); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.cx-job:disabled { cursor: default; }
+.cx-job-list { overflow: hidden; }
+.ph-device button.cx-job { width: calc(100% + var(--ui-inset) * 2); margin-inline: calc(var(--ui-inset) * -1); padding-inline: var(--ui-inset); gap: var(--ui-s2); border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ph-device button.cx-job:active { transform: none; }
+.ph-device button.cx-job:disabled { cursor: default; }
+.ph-device button.cx-job:focus-visible { outline: var(--ui-focus); outline-offset: calc(var(--ui-s0) * -1); }
+.ph-device button.cx-job:enabled:active { background: var(--ui-raised-hover); }
+@media (hover: hover) { .ph-device button.cx-job:enabled:hover { background: var(--ui-raised-hover); } }
 .cx-job > span { flex: 1; display: flex; flex-direction: column; gap: var(--ui-s0); min-width: 0; }
 .cx-job small { display: flex; align-items: center; gap: var(--ui-s1); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
 .cx-job > b { flex: none; font-variant-numeric: tabular-nums; }
