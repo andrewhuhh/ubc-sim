@@ -148,6 +148,18 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+const pumpSteps = [];
+{
+  const P = Interiors.prototype.pump;
+  Interiors.prototype.pump = function (ms, now) {
+    const st = this.pending;
+    if (st?.build && !st.build.__w) {
+      const g = st.build;
+      st.build = { __w: 1, next: () => { const t0 = performance.now(); const r = g.next(); pumpSteps.push([st.key, n, t0, performance.now()]); return r; } };
+    }
+    return P.call(this, ms, now);
+  };
+}
 
 // Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
@@ -224,7 +236,7 @@ const statusBuf = Buffer.alloc(4096);
 const sched = () => {
   if (status === null) return [0, 0, 0];
   const text = statusBuf.toString('latin1', 0, fs.readSync(status, statusBuf, 0, statusBuf.length, 0));
-  return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], process.resourceUsage().majorPageFault];
+  const ru = process.resourceUsage(); return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], ru.majorPageFault, ru.minorPageFault];
 };
 const since = (a, b) => b.map((v, k) => v - a[k]);
 // The profiled pass's CPU clock for the main thread, in ms (Linux; elsewhere NaN). /proc/thread-self/schedstat's run
@@ -331,6 +343,7 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
 for (let i = 0; i < 120; i++) frames.push(frame());
 unlocked.on = false;
 const profile = session && (await session.post('Profiler.stop')).profile;
+if (process.env.UNLOCK_PROF_OUT) fs.writeFileSync(process.env.UNLOCK_PROF_OUT, JSON.stringify({ off: Number(process.hrtime.bigint()) / 1e6 - performance.now(), profile, pumpSteps, frames: frames.map((f) => ({ n: f.n, at: f.at, wAt: f.worldAt, iAt: f.interiorsAt, wc: f.worldCpu, ic: f.interiorsCpu, laps: f.laps })) }));
 await new Promise((r) => setTimeout(r, 50));
 
 const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0);

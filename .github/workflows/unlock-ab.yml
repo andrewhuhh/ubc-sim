@@ -5,39 +5,43 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
-    name: verify ${{ matrix.variant }} ${{ matrix.rep }}
+  sites:
+    name: sites ${{ matrix.rep }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         rep: [1, 2, 3]
-        variant: [prop, votes, both]
     steps:
       - uses: actions/checkout@v4
         with:
+          path: ab
+      - uses: actions/checkout@v4
+        with:
           ref: main
-          fetch-depth: 0
-      - run: |
-          git config user.email ci@example.invalid; git config user.name ci
-          git fetch --no-tags origin +refs/heads/tools/aga-416-unlock-votes:refs/remotes/origin/tools/aga-416-unlock-votes +refs/heads/main:refs/remotes/origin/main
-          case "${{ matrix.variant }}" in
-            prop) git checkout -q origin/main ;;
-            votes) git checkout -q origin/tools/aga-416-unlock-votes ;;
-            both) git checkout -q origin/tools/aga-416-unlock-votes && git merge -q --no-edit origin/main ;;
-          esac
-          git log --oneline -3
+          path: repo
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: repo/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: verify
+        working-directory: repo
+      - name: dumps
+        working-directory: repo
         run: |
           set +e
-          lscpu | grep 'Model name'
-          node tools/verify.mjs
-          code=$?
-          cat "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          exit $code
+          lscpu | grep 'Model name' | tee ../dumps-cpu.txt
+          git log --oneline -1
+          node tools/bake-world.mjs
+          cp ../ab/.github/unlock-ab/unlock-scratch.mjs tools/
+          mkdir -p ../dumps
+          for t in lean high medium low; do UNLOCK_TIER=$t UNLOCK_CLOCK=1 UNLOCK_DUMP2=../dumps/clk-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; done
+          for t in lean high medium; do UNLOCK_TIER=$t UNLOCK_PROFILE=1 UNLOCK_PROF_OUT=../dumps/prof-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; done
+          cp ../dumps-cpu.txt ../dumps/
+          ls -la ../dumps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sites-${{ matrix.rep }}
+          path: dumps
