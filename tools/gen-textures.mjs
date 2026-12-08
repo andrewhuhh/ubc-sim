@@ -1,4 +1,4 @@
-// AGA-418 spike: generates texture source images with Google's Gemini image model from a committed manifest.
+// Generates texture source images with Google Gemini image generation from a committed manifest (docs/MATERIALS.md).
 // Build-time only: the game never calls this API. Usage:
 //   GEMINI_API_KEY=... node tools/gen-textures.mjs [id ...] [--force] [--manifest tools/texgen/manifest.json]
 // Each manifest entry: { id, prompt, seed, aspect?, size?, input? (path of an image sent with the prompt) }.
