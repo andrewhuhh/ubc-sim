@@ -743,9 +743,10 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
-  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg); &seen=<id,...> marks those tips shown first and &chapter=<n> opens that chapter of the index, scrolled to its end. */
   async guide(arg) {
     localStorage.clear();
+    if (q.get('seen')) localStorage.setItem('ubcsim.tips', JSON.stringify(Object.fromEntries(q.get('seen').split(',').map((id) => [id, 1]))));
     const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -753,6 +754,11 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
     phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
     phone.openApp('tips', arg || undefined);
+    const chapter = q.get('chapter') && root.querySelectorAll('.tg-group')[+q.get('chapter')];
+    if (chapter) {
+      chapter.setAttribute('open', '');
+      chapter.querySelector('.tg-topics').lastElementChild.scrollIntoView({ block: 'end' });
+    }
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
