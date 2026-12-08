@@ -96,12 +96,14 @@ export const twinOf = (rod, line, rand) => {
 
 /**
  * The shiny chance on a cast with `sk` in a row on `rod`: the rod's `streak.base` (else SHINY_ODDS), climbing to its
- * `streak.shiny` at its max; for a Legendary (`legend`) on a rod with `streak.legend`, climbing to that instead.
+ * `streak.shiny` at its max; for a Legendary (`legend`) on a rod with `streak.legend`, climbing to that instead, and
+ * over its last streaks to `streak.peak` (one odds per streak, the last at the max) where it has one.
  */
 export function shinyOdds(rod, sk, legend = false) {
   const S = rod?.streak, base = S?.base ?? SHINY_ODDS, top = legend && S?.legend ? S.legend : S?.shiny;
   if (!top || sk < S.from) return base;
-  return base + ((top - base) * (Math.min(sk, S.max) - S.from + 1)) / (S.max - S.from + 1);
+  const k = Math.min(sk, S.max), hi = legend && S.legend && S.peak ? S.peak[k - S.max + S.peak.length - 1] : undefined;
+  return hi ?? base + ((top - base) * (k - S.from + 1)) / (S.max - S.from + 1);
 }
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 

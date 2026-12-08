@@ -200,8 +200,22 @@ describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 
       for (const rod of RODS.filter((r) => r.id !== 'glass')) expect(shinyOdds(rod, sk, true), rod.id).toBe(shinyOdds(rod, sk));
       expect(shinyOdds(null, sk, true)).toBe(SHINY_ODDS);
     }
-    expect(shinyOdds(G, S.max, true)).toBe(S.legend);
+    expect(shinyOdds(G, S.max, true)).toBe(1 / 6);
     expect(shinyOdds(G, 0, true)).toBe(S.base);
+  });
+
+  it('steepens only streaks 6 to 8 of a Legendary\'s odds, and keeps the base, streaks 0 to 5 and other catches as shipped', () => {
+    const ramp = (top, sk) => (sk < 3 ? 1 / 80 : 1 / 80 + ((top - 1 / 80) * (Math.min(sk, 8) - 2)) / 6);
+    expect([S.base, S.from, S.max, S.shiny, S.legend]).toEqual([1 / 80, 3, 8, 1 / 32, 1 / 12]);
+    for (let sk = 0; sk <= 10; sk++) {
+      expect(shinyOdds(G, sk), 'streak ' + sk).toBeCloseTo(ramp(1 / 32, sk), 12);
+      if (sk <= 5) expect(shinyOdds(G, sk, true), 'streak ' + sk).toBeCloseTo(ramp(1 / 12, sk), 12);
+    }
+    expect([6, 7, 8, 9].map((sk) => shinyOdds(G, sk, true))).toEqual([1 / 11, 1 / 8, 1 / 6, 1 / 6]);
+    for (let sk = S.from; sk <= S.max; sk++) {
+      expect(shinyOdds(G, sk, true), 'streak ' + sk).toBeGreaterThan(shinyOdds(G, sk - 1, true));
+      if (sk >= 6) expect(shinyOdds(G, sk, true), 'streak ' + sk).toBeGreaterThan(ramp(1 / 12, sk));
+    }
   });
 
   it('rolls it on the server for Legendary bites and ambushers alone, and loses it when the streak breaks', () => {
@@ -219,10 +233,10 @@ describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 
     };
     const hot = rate(S.max), cold = rate(0);
     expect(hot.n).toBeGreaterThan(500);
-    expect(hot.legend).toBeGreaterThan(S.legend * 0.75);
+    expect(hot.legend).toBeGreaterThan(shinyOdds(G, S.max, true) * 0.75);
     expect(cold.legend).toBeLessThan(S.base * 2.5);
     expect(hot.other).toBeLessThan(S.shiny * 1.3);
-    expect(Math.abs(hot.other - S.shiny)).toBeLessThan(Math.abs(hot.other - S.legend));
+    expect(Math.abs(hot.other - S.shiny)).toBeLessThan(Math.abs(hot.other - shinyOdds(G, S.max, true)));
 
     const am = (sk) => {
       const rand = seeded(23);
@@ -233,7 +247,7 @@ describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 
       }
       return hit / n;
     };
-    expect(am(S.max)).toBeGreaterThan(S.legend * 0.75);
+    expect(am(S.max)).toBeGreaterThan(shinyOdds(G, S.max, true) * 0.75);
     expect(am(0)).toBeLessThan(S.base * 2.5);
 
     const server = (sk) => {
@@ -249,7 +263,13 @@ describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 
     };
     const on = server(S.max), off = server(0);
     expect(on.n).toBeGreaterThan(300);
-    expect(on.p).toBeGreaterThan(S.legend * 0.7);
+    expect(on.p).toBeGreaterThan(shinyOdds(G, S.max, true) * 0.7);
     expect(off.p).toBeLessThan(S.base * 3);
+
+    const s = fresh(), meter = { sk: S.max }, ctx = { now: T0, meter, rand: seeded(5), server: true };
+    s.wallet.owned = ['glass'];
+    apply(s, { t: 'cast', zone: 'tower', perfect: true, d: 32, rod: 'glass' }, ctx);
+    expect(apply(s, { t: 'miss' }, ctx).sk).toBe(0);
+    expect(shinyOdds(G, meter.sk, true)).toBe(S.base);
   });
 });
