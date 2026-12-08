@@ -517,6 +517,30 @@ const UI = {
     await frames(4);
   },
   /**
+   * The deep-sea heads-up over the real HUD markup from index.html, with the touch layout under &touch=1: the location
+   * line from ui/location.js at a deep-sea mark off Tower Beach (offshore.js deepSea) and the toast fishing.js gives on the way in.
+   */
+  async deepsea() {
+    localStorage.clear();
+    const [{ Locator }, { DEEP_SEA }, { TOUCH }, { fillToast }, html] = await Promise.all([import('../src/ui/location.js'), import('../src/activities/fishing/offshore.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud');
+    hudEl.hidden = false;
+    document.body.append(hudEl);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #2f5a78 52%, #1f415a)';
+    document.getElementById('cash').innerHTML = '<b>$42.50</b>';
+    const none = () => null, $ = (id) => document.getElementById(id);
+    const loc = new Locator({ player: { pos: { x: -1620, y: 0, z: -1180 }, swimming: false }, physics: { buildingAt: none, nearestNamed: none }, interiors: { inside: null, locate: none }, surface: { at: () => ({ kind: 'water', t: 0 }) }, world: { storefronts: { near: none }, namedAreas: [], namedRoads: [] }, district: none, nameEl: $('location-name'), subEl: $('location-sub') });
+    loc.update(1e9);
+    const el = $('toast');
+    fillToast(el, DEEP_SEA.note);
+    el.hidden = false;
+    await frames(6);
+  },
+  /**
    * Cinematic mode (ui/cinematic.js) over the real HUD markup from index.html, with the touch layout under &touch=1, after
    * 10 s driving: `nudge` (default) the one-time nudge, `on` the mode with its corner chip (touch), `faded` the chip
    * 2.4 s later, `call` an incoming call still showing in the mode, `restored` the UI back after a tap on the chip.

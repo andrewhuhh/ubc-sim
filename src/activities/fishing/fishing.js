@@ -21,7 +21,7 @@ import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy } from './offshore.js';
+import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -440,12 +440,25 @@ export class Fishing {
     }
   }
 
-  /** Why the deep-sea rod can't cast here (roddata.js deep: from a boat, far enough out), or ''. */
+  /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), the dredge rod never in the deep sea. */
   shallow() {
     const D = this.rod?.deep, P = this.ctx.player.pos;
+    if (this.rod?.scrap && this.deep) return this.rod.short + ' finds no bottom out here';
     if (!D) return '';
     if (!this.boat()) return this.rod.short + ' casts from a boat';
     return coastDist(P.x, P.z, D.off) < D.off ? 'Head out past ' + D.off + ' m from shore' : '';
+  }
+
+  /** Checks for the deep sea (offshore.js deepSea) twice a second and gives a heads-up on the way in. */
+  watchDeep(dt) {
+    if ((this.deepT = (this.deepT ?? 0) - dt) > 0) return;
+    this.deepT = 0.5;
+    const { x, z } = this.ctx.player.pos, was = this.deep;
+    this.deep = !this.ctx.interiors?.inside && deepSea(x, z);
+    if (this.deep && !was && performance.now() - (this.deepSaid ?? -Infinity) > 30000) {
+      this.deepSaid = performance.now();
+      this.ctx.toast(DEEP_SEA.note, 2400);
+    }
   }
 
   /** The boat the player is in, as its driver or a passenger, or null. */
@@ -574,6 +587,7 @@ export class Fishing {
         this.bait = null;
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
         else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
+        else if (r.err === 'deep_sea') this.ctx.toast(this.shallow() || 'No bottom out here', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
           request({ t: 'reelin', how: 'cut' });
@@ -1190,6 +1204,7 @@ export class Fishing {
     this.frenzies?.update(dt);
     this.card.update();
     this.board.update();
+    if (playing) this.watchDeep(dt);
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;
       return;
