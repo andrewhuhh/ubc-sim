@@ -121,6 +121,59 @@ const UI = {
     await frames(4);
   },
   /**
+   * A Fabled fight's reel over the bobber (activities/fishing/fishhud.js paintReel), no creature in frame: arg a stage
+   * or state, 'hooked' (stage 1), 'sounding', 'fray' (the line fraying in the sounding band's red), the signature stages
+   * 'coils' (Caddy), 'ink' (Kraken), 'bite' (Old Jaws) and 'pinch' (Hoarder), 'veiled' (a signature stage before the
+   * creature is named), 'breach', 'final' or 'run' (a final-stage run), each with its cue and the hint under it, and
+   * 'hooked' with the first-fight tip ('&tip=0' leaves it out). Reports each part's box (`parts`).
+   */
+  async fabledhud(arg = 'hooked') {
+    localStorage.clear();
+    const [{ fishHud, paintReel, RAIL_FISH }, { newFabledFight, phaseOf, sweepTo, fabledHint, VEILED }, { catchOf, TIER_COLORS }, { Tips }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fabled.js'), import('../src/activities/fishing/fishloot.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner'));
+    const fab = { coils: 'caddy', ink: 'kraken', bite: 'oldjaws', pinch: 'hoarder', veiled: 'caddy' }[arg] || 'caddy';
+    const c = catchOf(fab, 1500), m = newFabledFight({ ...c, line: { id: fab, kg: 1500, rod: 'surf', sr: [0.5, 0.5, 0.5, 0.5] } }, () => 0.5);
+    const S = {
+      hooked: { phase: 1, prog: 0.42, inside: true, cue: ['phase', 'Hooked!', 'phase'] },
+      sounding: { phase: 2, prog: 0.55, tension: 0.52, fish: 0.06, zone: 0.02, band: true, inside: true, cue: ['phase', 'Sounding!', 'phase'] },
+      fray: { phase: 2, prog: 0.5, tension: 0.84, fish: 0.06, zone: 0.02, red: true, cue: ['fray', 'Line fraying!', 'warn'] },
+      coils: { phase: 3, prog: 0.5, coil: { dir: 1, t: 1, held: 0 }, pull: 1, rod: -0.2, inside: true, cue: ['coil', 'Coiling!', 'warn'] },
+      ink: { phase: 3, prog: 0.48, ink: 2, fake: true, pull: 0.8, rod: 0, inside: true, cue: ['ink', 'Ink!', 'warn'] },
+      bite: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      pinch: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      veiled: { phase: 3, prog: 0.5, coil: { dir: -1, t: 1, held: 0.2 }, pull: -1, rod: 0.9, inside: true, cue: ['coil', VEILED.coil, 'warn'] },
+      breach: { phase: 4, prog: 0.62, run: 0.4, tension: 0.4, fish: 0.7, cue: ['breach', 'Let go!', 'breach'] },
+      final: { phase: 5, prog: 0.66, stamina: 0.25, zoneH: 0.24 * 0.85, inside: true, cue: ['phase', 'Final pull!', 'phase'] },
+      run: { phase: 5, prog: 0.6, run: 1, tension: 0.78, fish: 0.86, zone: 0.45, zoneH: 0.24 * 0.85, cue: ['run', 'Ease off!', 'run'] },
+    }[arg];
+    if (!S) throw new Error('unknown Fabled HUD state ' + arg);
+    const { cue, ...st } = S;
+    Object.assign(m, { fish: 0.5, zone: 0.38, tension: 0.2, run: 0, warn: false, pull: 0, rod: 0 }, st);
+    m.show = m.ink > 0 && m.fake ? -m.pull : m.pull;
+    el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    el.fishEl.innerHTML = RAIL_FISH[5];
+    el.reel.className = 'tier5 fight legend fabled';
+    el.reel.hidden = false;
+    el.reel.style.transform = 'translate(' + Math.round(innerWidth / 2) + 'px,' + Math.round(innerHeight * 0.58) + 'px)';
+    paintReel(el, m, phaseOf(m, arg !== 'veiled'), sweepTo(m));
+    el.alert.textContent = cue[1];
+    el.alert.className = 'fr-alert ' + cue[2];
+    const hint = fabledHint(cue[0], m, TOUCH);
+    if (hint) el.alert.append(Object.assign(document.createElement('small'), { textContent: hint }));
+    if (arg === 'hooked' && q.get('tip') !== '0') new Tips(() => {}).show('fabled');
+    await frames(4);
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x, r.y, r.width, r.height].map(Math.round) : null; };
+    const parts = { prog: box(el.prog.parentElement), pips: box(el.pips[0].parentElement), track: box(el.reel.querySelector('.fr-track')), zone: box(el.zoneEl), fish: box(el.fishEl), dir: box(el.dirs.find((d) => d.classList.contains('on'))), alert: box(el.alert), tip: box(document.querySelector('#tip-stack aside')) };
+    return { parts: Object.fromEntries(Object.entries(parts).filter(([, v]) => v)), hint };
+  },
+  /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
    * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
