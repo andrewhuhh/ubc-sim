@@ -3,7 +3,7 @@
 // CHATLOG.flushMs, so chat never waits on D1 and a failed write is logged and dropped, never thrown. Reports attach the
 // reported player's recent lines from here (server/social.js postReport), the minute cron deletes rows past
 // CHATLOG.days, and GET /api/admin/chat reads a player's lines for staff (helper and up). Nothing here reaches players
-// or Discord.
+// or Discord (the chat mirror, server/chatmirror.js, is a separate copy of what went out).
 import { CHAT, CHATLOG, cleanCode } from '../src/net/protocol.js';
 import { hasSlur, maskProfanity } from '../src/net/chatfilter.js';
 import { HttpError, json } from './http.js';

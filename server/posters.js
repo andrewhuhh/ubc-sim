@@ -3,6 +3,7 @@ import { POSTERS_OPEN } from '../src/core/flags.js';
 import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
+import { adminAlert } from './alerts.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { whereIs } from './news.js';
 import { postersOf } from '../src/economy/actions.js';
@@ -237,6 +238,7 @@ async function adminAct(request, env, id) {
   const r = await env.DB.prepare(sql).bind(id).run();
   if (!r.meta.changes) throw new HttpError(404, 'not_found');
   console.log('admin poster', action, id, 'by', actor);
+  await adminAlert(env, actor, 'Poster ' + (action === 'remove' ? 'removed' : 'restored'), { poster: id });
   return json({ ok: true });
 }
 
