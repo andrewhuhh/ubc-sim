@@ -156,7 +156,7 @@ import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
-import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
+import { connect, needsOnboarding, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { trackFunnel, funnelLoaded, mark as funnelMark } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
@@ -285,7 +285,7 @@ const savedLook = store.get('look', null);
 const remoteLook = connect();
 trackFunnel(remoteLook);
 const cloudSave = remoteLook.then(startSaves);
-const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
+const firstRun = needsOnboarding(savedLook);
 let draft = { ...(savedLook || randomLook()), name: shellName() || savedLook?.name || '' };
 let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
@@ -299,7 +299,6 @@ const phone = new Phone({
   setFun: (on) => raceMode.set(on),
   pov: () => !!VIEWS[cam.view].fp,
   setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? nextView(VIEWS, cam.view, TOUCH) : cam.view),
-  spawn: () => 'Spawn at ' + spawnAt.label,
   dressRandom: () => updateLook(starterLook(myLook().name)),
   play: () => start(true),
   isOut: () => held?.active === 'phone',
@@ -502,7 +501,7 @@ await breathe();
 if (remote) {
   store.set('look', remote);
   if (!drafted) draft = shellName() ? { ...remote, name: shellName() } : remote;
-  if (account.signedIn) {
+  if (account.confirmedLook) {
     store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
     if (firstRun) phone.lockscreen();
   }
@@ -701,6 +700,7 @@ function start(onboarded = false) {
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
+  if (phone.screen === 'onboard') phone.saveStarterIdentity();
   net.setPlaying(true);
   touch?.fullscreen();
   held.close();

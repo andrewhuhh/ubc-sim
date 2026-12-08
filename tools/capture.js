@@ -824,6 +824,7 @@ const UI = {
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
   async apps(arg) {
     arg ||= 'home';
     localStorage.clear();

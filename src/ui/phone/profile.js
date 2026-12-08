@@ -23,6 +23,8 @@ import { icon } from '../kit/icons.js';
 import { AWARDS } from '../../activities/events/eventdata.js';
 import { economy } from '../../net/ledger.js';
 import { saveCard } from '../../net/account.js';
+import { identityChips, identityEditor } from './campusidentity.js';
+import { mountProgramPicker } from './programpicker.js';
 import { CARD, TINTS, TINT, tintOpen, cleanBio, rareCatch, showcaseFrom, pickOf } from '../../player/carddata.js';
 import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
@@ -72,6 +74,13 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, duelNext = false, card = null, mine = null, edit = null;
   const actions = [];
   const mod = modActs({ toast });
+  const identity = identityEditor(() => redraw(), (tags) => { mine = { ...mine, identity: tags }; loadMine(true); });
+  const paint = (tags) => {
+    mountProgramPicker(el);
+    el.querySelector('.pf-name')?.insertAdjacentHTML('afterend', identityChips(tags));
+    paintFaces(el);
+    paintThumbs(el);
+  };
   /**
    * The top of a profile from { look, name, code, bio, tint, show, subs, btns, tool }: the tint band, portrait, name and
    * badges, the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
@@ -93,7 +102,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       const info = showInfo(s);
       return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + i + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.label || info.sub.split(', ').pop()) + '</small></button>';
     }).join('');
-    return '<h3 class="ui-h">Tint</h3><div class="pf-tints">' + tints + '</div><h3 class="ui-h">Showcase</h3><div class="pf-picks">' + picks + '</div>' +
+    return '<div class="ui-group"><button type="button" class="ui-row pf-link" data-act="identity"><b>Campus identity</b>' + icon('chevron-right', 'sm') + '</button></div><h3 class="ui-h">Tint</h3><div class="pf-tints">' + tints + '</div><h3 class="ui-h">Showcase</h3><div class="pf-picks">' + picks + '</div>' +
       '<div class="pf-btns pf-save">' + btn('discard', 'Cancel') + btn('save', 'Save', ' primary', edit.busy ? ' disabled' : '') + '</div>';
   };
   /** What you could pin now: your records, your rarest closet pieces (one per item and variant), event awards and rare catches, the current pick first. */
@@ -138,6 +147,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   ];
   /** Your own profile: each header field is one entry of `self`; while editing, the bio becomes a field and the editor replaces the records. */
   const selfPage = () => {
+    if (identity.active) return identity.html();
     const L = me(), code = social.code;
     const self = { look: L, name: L?.name || 'Player', code, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, standing: mine?.standing, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
     if (edit) {
@@ -162,12 +172,11 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   const draw = () => {
     if (!who) return;
     if (who.self) {
-      if (edit && document.activeElement?.matches?.('.pf-bio-in')) return;
+      if (edit && !identity.active && document.activeElement?.matches?.('.pf-bio-in')) return;
       const next = selfPage();
       if (next === html) return;
       el.innerHTML = html = next;
-      paintFaces(el);
-      paintThumbs(el);
+      paint(mine?.identity);
       return;
     }
     const code = who.code, p = people.find(code), rel = social.relation(code), f = social.friends.get(code);
@@ -202,8 +211,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;
     el.innerHTML = html = next;
-    paintFaces(el);
-    paintThumbs(el);
+    paint(card?.identity);
     if (duelNext && card) {
       duelNext = false;
       el.querySelector('.pf-duel')?.scrollIntoView({ block: 'center' });
@@ -241,6 +249,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       if (who?.self !== person.self || who?.code !== person.code) {
         note = '';
         card = null;
+        identity.close();
         edit = null;
         mod.reset();
       }
@@ -259,6 +268,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       redraw();
     },
     back() {
+      if (identity.active) { identity.close(); redraw(); return true; }
       if (!from) return false;
       const to = from.id;
       from = null;
@@ -268,6 +278,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     up: () => from?.name || null,
     render(root) {
       el = root;
+      el.addEventListener('change', (e) => { if (e.target.dataset.identity) identity.change(e.target.dataset.identity, e.target.dataset.value ?? e.target.value); });
       el.addEventListener('input', (e) => {
         if (e.target.matches('.pf-bio-in')) return void (edit && (edit.bio = e.target.value));
         if (!e.target.matches('.pf-wager input')) return;
@@ -288,6 +299,9 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         }
         const b = e.target.closest('[data-act]'), act = b?.dataset.act;
         if (!act || !who) return;
+        if (who.self && act === 'identity') return identity.open();
+        if (who.self && act === 'identitySave') return identity.save();
+        if (act === 'identityClose') { identity.close(); return redraw(); }
         if (act === 'edit') {
           startEdit();
           redraw();
@@ -340,6 +354,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     },
     onLeave() {
       clearInterval(timer);
+      identity.close();
       edit = null;
     },
   };
