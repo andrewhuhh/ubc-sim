@@ -145,7 +145,6 @@ function* theatre(room, P, lamp) {
 
   // Seats: faceted rows behind each riser line (two to a tier, one at the back) and two on the front floor, facing the
   // front wall.
-  let seats = 0;
   const row = (line, off, y) => {
     for (let i = 0; i + 1 < line.length; i++) {
       const [[xa, da], [xb, db]] = [line[i], line[i + 1]], len = Math.hypot(xb - xa, db - da), ex = (xb - xa) / len, ed = (db - da) / len;
@@ -156,7 +155,6 @@ function* theatre(room, P, lamp) {
         if (y === 0 && (d < 2.2 || x < HALL.vestB[1] + 0.6 || x > HALL.vestA[0] - 0.6)) continue;
         const [s, t] = at(x, d);
         bake(room, 'tabletChair', s, t, 0, { rot: face, y, solid: false });
-        seats++;
       }
     }
   };
@@ -168,7 +166,6 @@ function* theatre(room, P, lamp) {
     for (const o of offs) row(HALL.risers[k], o, HALL.tiers[k]);
     yield;
   }
-  room.seats = seats;
 
   // The front: four grey-green chalkboards in aluminium frames, the maple lectern and two side tables, exit signs over
   // the vestibule openings; maple slats on both side walls; projectors and light slots overhead.
