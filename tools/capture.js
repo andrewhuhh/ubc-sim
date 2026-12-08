@@ -206,6 +206,27 @@ const UI = {
     await frames(4);
     return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
   },
+  /**
+   * Game terms (ui/kit/terms.js, ui/kit/termdata.js) styled in copy: the real tips that name grades, tiers and mechanics in the
+   * corner stack, a toast and a paper card, over a bright sky or a lake ('&bg=sky|water'; '&touch=1' for the touch HUD).
+   */
+  async terms() {
+    localStorage.clear();
+    const [{ Tips }, { fillToast }, { markTerms }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/ui/toast.js'), import('../src/ui/kit/terms.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? 'linear-gradient(#cfe6f7, #f4f8fb)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" style="top:auto;bottom:calc(var(--ui-edge) + 112px)"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>'
+      + '<div class="ui-print ui-panel" style="position:fixed;left:16px;bottom:16px;max-width:300px;padding:12px"><p style="margin:0">Common, Uncommon, Rare, Epic, Legendary and Fabled fish. A Nice, Great or Excellent catch builds your streak.</p></div>');
+    fillToast(document.getElementById('toast'), 'Your last line was snagged · cut it');
+    document.getElementById('toast').hidden = false;
+    for (const id of ['streak', 'heavy', 'gear', 'research', 'snag']) new Tips(() => {}).show(id);
+    markTerms(document.querySelector('.ui-print'));
+    await frames(4);
+    return { terms: document.querySelectorAll('.ui-term').length };
+  },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
     if (TOUCH) {

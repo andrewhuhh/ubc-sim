@@ -8,13 +8,14 @@ import { money } from '../../economy/format.js';
 import { FARE, gradeBonus } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
+import { markTerms } from '../kit/terms.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/phone/tipsguide.css', document.baseURI).href;
 document.head.append(styles);
 
-const groups = [
+export const groups = [
   {
     title: 'Campus essentials', sample: 'Phone, backpack & friends', icon: 'map', color: 'sage',
     topics: [
@@ -116,11 +117,11 @@ const groups = [
         'Hold {cast} to lift the catch zone; release to lower it. Keep the fish inside.',
         'When the fish runs, let go so the tension drops before the line snaps.'],
       ['ambush', 'Survive an ambush', 'fishing', 'Ambush', 'Something took your catch!',
-        'A bigger predator can snatch the fish you just fought: an epic takes small fish, a legendary anything up to epic.',
+        'A bigger predator can snatch the fish you just fought: an Epic takes small fish, a Legendary anything up to Epic.',
         'Land the ambusher to keep it. If the line breaks, both fish are gone.', { lock: ['legend', 'fabled'] }],
       ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Five stages',
-        'A Fabled can take a legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. It fights in five stages: keep it in the bar and do what the line under each call says.',
-        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against coils or ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
+        'A Fabled can take a Legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. It fights in five stages: keep it in the bar and do what the line under each call says.',
+        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against Coils or Ink, or let go when it thrashes. Breach, then a Final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
       ['surf', 'Throw the Long-Cast Surf Rod', 'fishing', 'Surf Rod', 'Slack',
         'The power bar runs faster and a perfect cast needs a fuller bar. Perfect casts fly furthest, skip junk and land heavier fish.',
         'The tide drags the pyramid sinker along the bottom. Tap {cast} to keep the line tight or it rolls into a snag. Sand snags least.'],
@@ -132,7 +133,7 @@ const groups = [
         'The lead sinker snags now and then on rock. Hold {cast} in the red band to rip the braid free. No other rod can.'],
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
         'Salt water only, and every cast flies half again as far. A live baitfish swims free on the line and never snags.',
-        'Ambushes come far more often, mostly legendaries, and start with the line tight. Small fish come in smaller.'],
+        'Ambushes come far more often, mostly Legendaries, and start with the line tight. Small fish come in smaller.'],
       ['heavy', 'Haul with the Heavy-Line Rod', 'fishing', 'Heavy-Line Rod', 'Strain',
         'The thick line takes twice the strain before it snaps, and tension drains faster between runs.',
         'Legendaries take it three times as often. Other fish shy away from it: bites come slower and casts fall shorter.'],
@@ -239,7 +240,7 @@ const groups = [
         'Pick rarities and categories under the lock at the top of the inventory to lock them as they arrive.'],
       ['gear', 'Dress for stats', 'shirt', 'Clothing stats', 'Set 2 · Set 4',
         'Every worn piece adds its own stats. Cleaner copies roll higher.',
-        'Two pieces of one set from Uncommon add a bonus; four from Rare add a perk. A legendary outfit works only when worn alone.'],
+        'Two pieces of one set from Uncommon add a bonus; four from Rare add a perk. A Legendary outfit works only when worn alone.'],
       ['stage', 'Preview your look', 'shirt', 'Dressing room', 'Pose · Light',
         'Drag across the preview to turn your character.',
         'Switch poses or change the light to see how a piece looks.'],
@@ -340,6 +341,7 @@ export function mountGuide(el, topic) {
     const [, title, , , , a, b] = row;
     el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Ball fights are currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
+    markTerms(el.querySelector('.tg-steps'));
   }
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;

@@ -12,6 +12,7 @@
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
   Tip          .ui-nudge in #tip-stack (bottom-right; top-right on touch): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; .ui-guide is the panel form for tips inside a panel; see ui/tips.js
+  Term         .ui-term[data-term=tier|grade|mech]: a game term in copy, bold (never colour alone); a tier takes --ui-tier-N (data-tier), a grade --ui-term-grade, a mechanic the surrounding ink, with the dense HUD shadow over the world; ui/kit/terms.js marks them from kit/termdata.js
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
   Dialog       .ui-scrim > .ui-dialog: .ui-dialog-head, .ui-dialog-body, .ui-dialog-foot
@@ -149,3 +150,13 @@
 .ui-legend { display: flex; gap: var(--ui-gap-lg); color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-shadow: var(--ui-hud-shadow); text-transform: uppercase; pointer-events: none; }
 .ui-legend > span { display: inline-flex; align-items: center; gap: var(--ui-gap-sm); }
 .ui-legend kbd { text-shadow: none; }
+
+.ui-term { font-weight: var(--ui-w-bold); }
+.ui-term[data-term=grade] { color: var(--ui-term-grade); }
+.ui-term[data-tier="0"] { color: var(--ui-tier-0); }
+.ui-term[data-tier="1"] { color: var(--ui-tier-1); }
+.ui-term[data-tier="2"] { color: var(--ui-tier-2); }
+.ui-term[data-tier="3"] { color: var(--ui-tier-3); }
+.ui-term[data-tier="4"] { color: var(--ui-tier-4); }
+.ui-term[data-tier="5"] { color: var(--ui-tier-5); }
+.ui-nudge .ui-term { text-shadow: var(--ui-hud-cap-shadow); }
