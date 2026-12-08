@@ -32,7 +32,7 @@ const [{ mountGuide }, { Tips }] = await Promise.all([import('../src/ui/phone/ti
 const open = (topic) => { const el = new El(); mountGuide(el, topic); return el; };
 const fresh = (seen) => { localStorage.clear(); if (seen) localStorage.setItem('ubcsim.tips', JSON.stringify(seen)); };
 const host = () => Object.assign(new El(), { isConnected: true });
-const LOCKED = { fabled: 'Fight a Fabled', ambush: 'Survive an ambush', predator: 'Hunt with the Predator Rig', heavy: 'Haul with the Heavy-Line Rod', twin: 'Double up with the Twin Rig', dredge: 'Drag the harbour with the Dredge Rod' };
+const LOCKED = { fabled: 'Fight a Fabled', ambush: 'Survive an ambush' };
 let failed = 0;
 const check = (what, fn) => { try { fn(); console.log('ok   ' + what); } catch (e) { failed++; console.log('FAIL ' + what + ': ' + e.message); } };
 
@@ -41,8 +41,15 @@ check('locked topics are hidden from the index, as a count', () => {
   const html = open().innerHTML;
   for (const title of Object.values(LOCKED)) assert.ok(!html.includes(title), title + ' listed');
   assert.ok(!html.includes('data-topic="fabled"'));
-  assert.match(html, /tg-locked.*?6 locked/);
-  assert.ok(html.includes('Make a perfect cast'), 'ordinary tips stay readable');
+  assert.match(html, /tg-locked.*?2 locked/);
+  for (const title of ['Make a perfect cast', 'Hunt with the Predator Rig', 'Haul with the Heavy-Line Rod', 'Double up with the Twin Rig', 'Drag the harbour with the Dredge Rod', 'Lock what you keep']) assert.ok(html.includes(title), title + ' locked');
+});
+
+check('no readable topic names the Fabled', () => {
+  fresh();
+  const ids = [...open().innerHTML.matchAll(/data-topic="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.length > 50);
+  for (const id of ids) assert.ok(!/fabled/i.test(open(id).innerHTML.replace(/data-scene="[^"]*"/g, '')), id + ' names the Fabled');
 });
 
 check('opening a locked topic shows the index, not the article', () => {
@@ -65,7 +72,7 @@ check('a tip shown in play unlocks its topic', () => {
   tips.active = null;
   tips.show('fabled', host());
   assert.ok(open('fabled').innerHTML.includes('Fight a Fabled'));
-  assert.ok(open().innerHTML.includes('4 locked'), 'the Fabled tip also unlocks the ambush topic');
+  assert.ok(!open().innerHTML.includes('tg-locked'), 'the Fabled tip also unlocks the ambush topic');
   tips.hide();
 });
 
@@ -77,7 +84,7 @@ check('the ambush topic unlocks from the Legendary or Fabled tip', () => {
 });
 
 check('tips seen before the shown list existed stay unlocked', () => {
-  fresh({ fabled: 1, predator: 1, heavy: 1, twin: 1, dredge: 1, legend: 1 });
+  fresh({ fabled: 1 });
   const html = open().innerHTML;
   for (const title of Object.values(LOCKED)) assert.ok(html.includes(title), title + ' locked');
   assert.ok(!html.includes('tg-locked'));
@@ -86,10 +93,10 @@ check('tips seen before the shown list existed stay unlocked', () => {
 check('Reset tips does not relock', () => {
   fresh();
   const tips = new Tips(() => {});
-  tips.show('twin', host());
+  tips.show('fabled', host());
   tips.reset();
   assert.deepEqual(JSON.parse(localStorage.getItem('ubcsim.tips')), {});
-  assert.ok(open('twin').innerHTML.includes('Double up with the Twin Rig'));
+  assert.ok(open('fabled').innerHTML.includes('Fight a Fabled'));
 });
 
 if (failed) process.exit(1);
