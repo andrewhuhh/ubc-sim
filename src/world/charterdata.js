@@ -59,18 +59,72 @@ export function deckAt(lz) {
   return C.deck + Math.max(0, u - C.rise) * (C.sheer / (1 - C.rise));
 }
 
-/** Charter i's pose at server time t (s): { x, y (the waterline's height offset), z, a, pitch, roll }. */
-export function charterPose(i, t, out = {}) {
-  const A = ANCHORAGES[i], S = SWING, a0 = A.a * DEG, ph = i * 2.39;
-  const fx = Math.sin(a0), fz = Math.cos(a0), arm = S.rode + CHARTER.L / 2;
-  const px = A.x + fx * arm, pz = A.z + fz * arm, a = a0 + S.amp * Math.sin((TAU * t) / S.period + ph);
+/** The hull's place swung `swing` rad on an anchor ahead of the bow of mean pose (x, z, a0), into out. */
+function swung(x, z, a0, swing, out) {
+  const fx = Math.sin(a0), fz = Math.cos(a0), arm = SWING.rode + CHARTER.L / 2;
+  const px = x + fx * arm, pz = z + fz * arm, a = a0 + swing;
   out.x = px - Math.sin(a) * arm;
   out.z = pz - Math.cos(a) * arm;
   out.a = a;
+  return out;
+}
+
+/** Charter i's heave, pitch and roll at server time t (s), into out: the same swells anchored, under way and coasting. */
+function swell(i, t, out) {
+  const S = SWING, ph = i * 2.39;
   out.y = S.heave * Math.sin((TAU * t) / S.bob + ph * 1.3);
   out.pitch = S.pitch * Math.sin((TAU * t) / S.pitchT + ph * 0.7);
   out.roll = S.roll * Math.sin((TAU * t) / S.rollT + ph * 1.9);
   return out;
+}
+
+/** Charter i's pose at its anchorage at server time t (s): { x, y (the waterline's height offset), z, a, pitch, roll }. */
+export function charterPose(i, t, out = {}) {
+  const A = ANCHORAGES[i];
+  return swell(i, t, swung(A.x, A.z, A.a * DEG, SWING.amp * Math.sin((TAU * t) / SWING.period + i * 2.39), out));
+}
+
+/**
+ * The helm. The region (server/hulls.js) holds one hull record per charter, [i, mode, x, z, a, vx, vz, w, t, helm]:
+ * `mode` ANCHORED, HELMED or COASTING; `x, z` the hull's centre and `a` its heading (rad) at server time `t` (ms);
+ * `vx, vz` m/s and `w` rad/s (0 anchored); `helm` the holder's tid (0 without one). `t` 0 is a charter at home: its
+ * anchorage's pose, charterPose. Anchored elsewhere, the swing starts from rest at `t`. A hull the helm lets go of
+ * (released, disconnected or silent for `stale` ms) coasts to rest over `coast` s, slowing evenly, and anchors there.
+ * The helm holds the hull to `top` m/s and `turn` rad/s, which the region allows `slack` times; a claim takes standing
+ * within `pad` m of the deck, an update standing within `reach` m of it. Anchored away from home with nobody within
+ * `pad` m of its deck for `home` ms, a charter is back at its anchorage.
+ */
+export const HELM = { top: 10, turn: 0.6, slack: 1.2, coast: 6, stale: 3000, home: 600000, pad: 3, reach: 8 };
+export const ANCHORED = 0, HELMED = 1, COASTING = 2;
+
+/** Charter i's record at home. */
+export const homeHull = (i) => [i, ANCHORED, ANCHORAGES[i].x, ANCHORAGES[i].z, ANCHORAGES[i].a * DEG, 0, 0, 0, 0, 0];
+
+/** How many seconds of its starting speed a coasting hull has covered dt s after the helm let go. */
+const glide = (dt) => {
+  const d = Math.min(Math.max(dt, 0), HELM.coast);
+  return d - (d * d) / (2 * HELM.coast);
+};
+
+/** The share of its starting speed a coasting hull still has dt s after the helm let go. */
+export const coastLeft = (dt) => 1 - Math.min(Math.max(dt, 0), HELM.coast) / HELM.coast;
+
+/**
+ * The pose of hull record rec at server time now (ms), as charterPose gives it. A helmed record runs on at its speed
+ * for at most HELM.stale ms past its time.
+ */
+export function hullPose(rec, now, out = {}) {
+  const i = rec[0], t = rec[8];
+  if (!t) return charterPose(i, now / 1000, out);
+  const dt = Math.max(0, now - t) / 1000;
+  if (rec[1] === ANCHORED) swung(rec[2], rec[3], rec[4], SWING.amp * Math.sin((TAU * dt) / SWING.period), out);
+  else {
+    const s = rec[1] === COASTING ? glide(dt) : Math.min(dt, HELM.stale / 1000);
+    out.x = rec[2] + rec[5] * s;
+    out.z = rec[3] + rec[6] * s;
+    out.a = rec[4] + rec[7] * s;
+  }
+  return swell(i, now / 1000, out);
 }
 
 /** World (x, z) in the hull frame of pose p: [lx, lz]. */
@@ -106,6 +160,20 @@ export function charterAt(x, z, t, pad = 0) {
     const A = ANCHORAGES[i];
     if (Math.hypot(x - A.x, z - A.z) > CHARTER.L + SWING.rode + pad) continue;
     toLocal(charterPose(i, t, _p), x, z, _l);
+    if (onHull(_l[0], _l[1], pad)) return i;
+  }
+  return -1;
+}
+
+/**
+ * The charter whose deck holds world (x, z) at server time now (ms), grown by pad m, or -1, with each hull where its
+ * record puts it: recs[i] is charter i's record, or nothing while it is at home.
+ */
+export function hullAt(recs, x, z, now, pad = 0) {
+  for (let i = 0; i < ANCHORAGES.length; i++) {
+    hullPose(recs[i] || homeHull(i), now, _p);
+    if (Math.hypot(x - _p.x, z - _p.z) > CHARTER.L + pad) continue;
+    toLocal(_p, x, z, _l);
     if (onHull(_l[0], _l[1], pad)) return i;
   }
   return -1;

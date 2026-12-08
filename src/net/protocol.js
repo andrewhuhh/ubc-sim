@@ -328,6 +328,9 @@ export function cleanSave(blob) {
 // move rows [tid, x, z, flags] (x and z rounded to RT.census.grid metres, null before the first state; flags 1 in a vehicle or seat, 2 away), gone [tid, ...].
 // ['e', 'everyone', 2] asks for a summary instead: [0, ['e', 'everyone', { sum: [others in the room, [up to 3 names]] }]].
 // Clients may not send 'everyone' to anyone else; the region keeps it.
+// Charter hulls (server/hulls.js, world/charterdata.js HELM): a client sends ['e', 'helm', [i, 1]] to claim charter i's helm, ['e', 'helm', [i, 0]] to let it go and, holding it,
+// ['e', 'hull', [i, x, z, a, vx, vz, w]]. The region answers and reports with [0, ['e', 'hull', record]] and, after a hello while any charter is away from home,
+// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. Clients may not send these to anyone else; the region keeps them.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
