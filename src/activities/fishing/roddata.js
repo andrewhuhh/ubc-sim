@@ -17,6 +17,7 @@
 // streak: STREAK's `step` and `max` for this rod; its shiny odds are `base` (SHINY_ODDS without it), and from `from` in a row
 //   they climb to `shiny` at `max` (economy/actions.js shinyOdds; the fish that ambush its catch roll the same odds).
 //   `legend`: a Legendary's shiny odds climb to this instead, over the same streak; off a streak they are the rod's own.
+//   `peak`: a Legendary's shiny odds over the last streaks instead, one per streak, the last at `max`.
 // strict: what wipes the streak besides a lost fight or a catch under Great: 'nibble' (striking a nibble or too early)
 //   or 'any' (any missed or bad hook).
 // salt: the rod can't be cast in fresh water (the ponds). reach: every cast flies this many times as far.
@@ -46,7 +47,7 @@ export const RODS = [
   { id: 'twin', name: 'Split-Hook Twin Rig', short: 'Twin Rig', shop: 'jetty', price: 42000, colors: ['#4a3a2a', '#3fa38a'], twin: { p: 0.5 }, fight: { bar: 0.85, loss: 1.15 }, tackle: { lure: 'twin' } },
   { id: 'deep', name: 'Bluewater Deep-Sea Rod', short: 'Deep-Sea Rod', shop: 'searchlight', price: 89900, colors: ['#10284a', '#d4af37'], salt: true, deep: { off: 250, size: 0.6, over: 1.3 }, fight: { pace: 0.7 }, par: 0.85, tackle: { lure: 'sinker', line: '#2a6fdb' } },
   { id: 'dredge', name: 'Harbour Dredge Rod', short: 'Dredge Rod', shop: 'curio', price: 30000, colors: ['#5a4a2a', '#ffb000'], bite: { wait: 0.25, win: 1.4 }, scrap: { treasure: 0.005 }, tackle: { lure: 'grapnel', line: '#8a8f94' } },
-  { id: 'glass', name: 'Glass Hot-Hand Rod', short: 'Glass Rod', shop: 'fish', price: 28000, colors: ['#b8e3e0', '#c8102e'], fight: { bar: 0.92, loss: 1.15 }, streak: { step: 0.08, max: 8, base: 1 / 80, from: 3, shiny: 1 / 32, legend: 1 / 12 }, strict: 'any', tackle: { lure: 'spoon', beat: [380, 1100], even: 0.22, full: 6, jerk: 0.55, hop: 0.35 } },
+  { id: 'glass', name: 'Glass Hot-Hand Rod', short: 'Glass Rod', shop: 'fish', price: 28000, colors: ['#b8e3e0', '#c8102e'], fight: { bar: 0.92, loss: 1.15 }, streak: { step: 0.08, max: 8, base: 1 / 80, from: 3, shiny: 1 / 32, legend: 1 / 12, peak: [1 / 11, 1 / 8, 1 / 6] }, strict: 'any', tackle: { lure: 'spoon', beat: [380, 1100], even: 0.22, full: 6, jerk: 0.55, hop: 0.35 } },
 ];
 
 export const ROD = Object.fromEntries(RODS.map((r) => [r.id, r]));
