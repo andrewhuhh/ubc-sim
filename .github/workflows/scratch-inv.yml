@@ -1,0 +1,44 @@
+name: scratch-inv
+on:
+  push:
+    branches: [scratch/inventory]
+jobs:
+  boot:
+    name: boot ${{ matrix.tier }}${{ matrix.qs }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tier: low, hour: '12', qs: '' }
+          - { tier: low, hour: '12', qs: 'lean=1' }
+          - { tier: medium, hour: '12', qs: '' }
+          - { tier: high, hour: '12', qs: '' }
+          - { tier: high, hour: '22', qs: '' }
+          - { tier: ultra, hour: '12', qs: '' }
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium
+      - run: npx wrangler d1 migrations apply ubc-sim --local
+      - run: |
+          PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          node tools/boot-test.mjs --url http://127.0.0.1:8787 --out boot-test --angle d3d11 --quality ${{ matrix.tier }} --hour ${{ matrix.hour }} --timeout 900 --programs boot-test/programs.json.gz ${{ matrix.qs && format('--qs {0}', matrix.qs) || '' }} || true
+          node -e "const z=require('zlib'),f=require('fs');const i=JSON.parse(z.gunzipSync(f.readFileSync('boot-test/inventory.json.gz')));f.writeFileSync('boot-test/inv-src.json.gz',z.gzipSync(JSON.stringify(i.programs)))"
+          node tools/shader-bench.mjs boot-test/inv-src.json.gz --angle d3d11 --runs 3 --mode serial --top 0 --out boot-test/bench-serial.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inv-${{ matrix.tier }}-${{ matrix.hour }}${{ matrix.qs && '-lean' || '' }}
+          path: boot-test/

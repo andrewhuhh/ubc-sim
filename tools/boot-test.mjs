@@ -345,7 +345,7 @@ const contrast = (b) => b.page.evaluate(() => {
 /** Loads the game in a fresh context and runs the boot checks, which record any failure. */
 async function boot(name, spot) {
   const b = await open(name, spot);
-  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear';
+  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear' + (opt('qs') ? '&' + opt('qs') : '');
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
@@ -382,6 +382,9 @@ async function boot(name, spot) {
     for (const f of gl.failed.filter((f) => !gl.drawn.includes(f)).slice(0, 3)) fail(name + ': a WebGL program failed to compile or link: ' + f);
     if (gl.play && !gl.body) fail(name + ': the avatar program never compiled');
     if (PROGRAMS && name !== 'door') {
+      const inv = await b.page.evaluate(() => window.__inv).catch(() => null);
+      if (inv) fs.writeFileSync(PROGRAMS.replace('programs', 'inventory'), zlib.gzipSync(JSON.stringify(inv)));
+      say(name + ': inventory ' + (inv ? inv.programs.length + ' programs' : 'missing'));
       const list = await b.page.evaluate(() => window.__bootSources);
       fs.writeFileSync(PROGRAMS, zlib.gzipSync(JSON.stringify(list)));
       say(name + ': wrote ' + list.length + ' program sources to ' + PROGRAMS);

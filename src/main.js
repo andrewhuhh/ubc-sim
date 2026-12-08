@@ -2235,6 +2235,42 @@ skyEvents.prepareSound();
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]).then(endPrefetch).then(closeOffThread));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+{
+  const warmSets = [
+  ['highlight', highlight.materials],
+  ['rapture', (rapture?.materials ?? [])],
+  ['interiors', interiors.materials],
+  ['shopStaff', shopStaff.materials],
+  ['clubs', clubs.materials],
+  ['farm', farm.materials],
+  ['shops', shops.materials],
+  ['busStops', busStops.materials],
+  ['trav', trav.materials],
+  ['meets', meets.materials],
+  ['lines', lines.materials],
+  ['world.furniture', world.furniture.materials],
+  ['world.poolMaterials', world.poolMaterials],
+  ['world.trafficLightMaterials', world.trafficLightMaterials],
+  ['world.vehicles', world.vehicles.materials],
+  ['traffic', traffic.materials],
+  ['fishing', fishing.materials],
+  ['parcels', parcels.materials],
+  ['wildlife', wildlife.materials],
+  ['fungi', fungi.materials],
+  ['seascape', seascape.materials],
+  ['aircraft', aircraft.materials],
+  ['posters', posters.materials],
+  ['marks', marks.materials],
+  ['units', units.materials],
+  ['sky.clouds', sky.clouds.materials],
+  ['fight', fight.materials]
+  ];
+  const owner = new Map(), gl = renderer.getContext();
+  const tag = (m, label) => { if (!m) return; const p = renderer.properties.get(m)?.currentProgram; if (p && !owner.has(p)) owner.set(p, label + ':' + (m.name || m.type) + (m.customProgramCacheKey && m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? '[' + m.customProgramCacheKey() + ']' : '')); };
+  scene.traverse((o) => { if (!o.material) return; const names = []; for (let q = o; q && names.length < 4; q = q.parent) if (q.name) names.unshift(q.name); for (const m of [o.material].flat()) tag(m, 'scene/' + (names.join('/') || o.type)); });
+  for (const [label, list] of warmSets) for (const m of list || []) tag(m, 'warm/' + label);
+  window.__inv = { quality: { ...QUALITY }, paint: Object.fromEntries(Object.entries(PAINT).map(([k, u]) => [k, u && typeof u.value === 'number' ? u.value : u?.value?.toArray ? u.value.toArray() : typeof u?.value])), programs: renderer.info.programs.map((p) => { const sh = gl.getAttachedShaders(p.program) || []; const src = sh.map((s) => gl.getShaderSource(s) || ''); return { name: p.name, key: p.cacheKey, owner: owner.get(p) || '?', vs: src.find((s) => /gl_Position/.test(s)) || src[0], fs: src.find((s) => !/gl_Position/.test(s)) || src[1] }; }) };
+}
 post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
