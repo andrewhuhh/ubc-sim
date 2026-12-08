@@ -64,7 +64,7 @@ describe('sky forecasts', () => {
     const { w, at } = next();
     let code = 500;
     const sent = hooked(() => code);
-    const on = { ...env, FEEDBACK_WEBHOOK_URL: HOOK };
+    const on = { ...env, AUTOMATIONS_WEBHOOK_URL: HOOK };
     expect(await tickSkycast({ ...on, [SKYCAST.off]: '0' }, at - 30 * MIN)).toBe(0);
     expect(await tickSkycast(env, at - 30 * MIN)).toBe(0);
     expect(sent).toHaveLength(0);
