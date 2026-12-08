@@ -170,6 +170,7 @@ export function createNet(opts = {}) {
   let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
   const build = opts.build || null;
   let transport = null;
+  let selfLevel = 0;
   let leaving = null;
   let session = 0;
   let status = 'off';
@@ -243,7 +244,7 @@ export function createNet(opts = {}) {
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
         const s = unpackState(msg[4]);
-        peer = { id, code: meta?.code || null, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, light: s.light, tilt: s.tilt } : null, away: !!msg[5] };
+        peer = { id, code: meta?.code || null, level: meta?.level | 0, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, light: s.light, tilt: s.tilt } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
@@ -256,6 +257,7 @@ export function createNet(opts = {}) {
       } else {
         const track = tracks.get(id);
         if (meta?.code) peer.code = meta.code;
+        if (meta && 'level' in meta) peer.level = meta.level | 0;
         track.tid = tid;
         track.seen = now;
         byTid.set(tid, id);
@@ -281,7 +283,7 @@ export function createNet(opts = {}) {
     if (!id && kind === 'e' && Array.isArray(meta?.from)) {
       const type = String(msg[1]);
       const from = String(meta.from[0] || '').slice(0, 24);
-      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, far: true }, msg[3]);
+      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, level: meta.from[3] | 0, far: true }, msg[3]);
       return;
     }
     if (!id) {
@@ -294,6 +296,10 @@ export function createNet(opts = {}) {
     const peer = peers.get(id);
     const track = tracks.get(id);
     track.seen = now;
+    if (kind === 'l') {
+      peer.level = msg[1] | 0;
+      return;
+    }
     if (kind === 's') {
       const s = unpackState(msg[1]);
       if (s) push(track, s, now);
@@ -310,6 +316,7 @@ export function createNet(opts = {}) {
 
   const link = {
     message: (m, tid, meta) => receive(m, tid, meta),
+    level: (n) => { selfLevel = n; },
     join: (tid) => raw(hello(), tid),
     leave: (tid, why) => drop(tid, why || 'left'),
     up: () => {
@@ -411,6 +418,8 @@ export function createNet(opts = {}) {
     stats,
     get status() { return status; },
     get kind() { return transport?.kind || null; },
+    /** Your own public level (0 when none is shown yet), from the relay. */
+    get level() { return selfLevel; },
     get population() { return transport?.population || peers.size + 1; },
     /** Sends an event; `more` and `extra`, when given, ride after the data (a chat line's channel and the players it mentions). */
     send(type, data, to, more, extra) {
