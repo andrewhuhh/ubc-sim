@@ -24,6 +24,7 @@ const COND = {
   clear: ['sun', 'Clear'], cloudy: ['cloud', 'Overcast'], rain: ['cloud-rain', 'Rain'], fog: ['cloud-fog', 'Fog'], snow: ['cloud-snow', 'Snow'],
   lowTide: ['waves', 'Low tide'], highTide: ['waves', 'High tide'], spring: ['sprout', 'Spring'], summer: ['flame', 'Summer'], fall: ['leaf', 'Fall'], winter: ['cloud-snow', 'Winter'],
   oddYear: ['hourglass', 'Odd years'], perfect: ['target', 'Long cast'],
+  meteors: ['moon-star', 'Meteor shower'], aurora: ['sparkles', 'Aurora'], bioglow: ['waves', 'Glowing water'], snowfall: ['cloud-snow', 'Snowfall'],
 };
 const KIND = { pond: 'Freshwater pond', sand: 'Sandy beach', rock: 'Rocky shore' };
 /** The rules every spot shares (tierWeights, bitePlan): the tiers each raises, and whether bites come sooner. */

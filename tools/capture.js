@@ -1246,6 +1246,70 @@ const UI = {
     await new Promise((done) => setTimeout(done, 500));
     await frames(4);
   },
+  /**
+   * The notebook (ui/notebook/notebook.js) held open as main.js opens it, on a save: 'new' (nothing yet), 'full' (every
+   * fish and event fish caught, a v2 handbook) or 'legacy' (a v1 handbook and an old fish book), at a page (@<n>, else
+   * the first) with the HUD shown or hidden (!hud). window.notebook reports what the open spread shows.
+   */
+  async notebook(arg = 'full') {
+    localStorage.clear();
+    const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
+    const { LOOT } = await import('../src/activities/fishing/fishloot.js');
+    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], ...(i % 5 ? {} : { s: 1, p: 1 }) }];
+    const put = (k, v) => localStorage.setItem('ubcsim.' + k, JSON.stringify(v));
+    if (save === 'full') {
+      const fish = LOOT.filter((it, i) => !it.fabled && i % 3 !== 1);
+      put('fishbook', { total: fish.length * 2, species: Object.fromEntries(fish.map(caught)) });
+      put('handbook', { v: 2, found: { fishing: now - 9e8, bike: now - 9e8 }, stamps: {}, dex: {}, unread: [] });
+      put('stats', { 'bike.m': 12000, 'bike.top': 12 });
+    } else if (save === 'legacy') {
+      put('fishbook', { total: 3, species: { coho: { n: 2, kg: 3.1, at: 'Spanish Banks' }, chinook: { n: 1, kg: 9 } } });
+      put('handbook', { v: 1, seen: { 'Spanish Banks': now - 9e8 }, moves: { 'Ride the bike': now - 9e8 }, rec: { bike: 9 }, tot: { bike: 4000 } });
+    }
+    const { Notebook } = await import('../src/ui/notebook/notebook.js');
+    if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
+    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    document.body.append(nb.root);
+    const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
+    window.notebook = { nb, report, cycle: [] };
+    nb.show(true);
+    window.notebook.cycle.push(report());
+    nb.show(false);
+    nb.show(true);
+    window.notebook.cycle.push(report());
+    if (at) {
+      const i = at === 'last' ? nb.pages.length - 1 : at === 'event' ? nb.pages.findIndex((p) => p.ids?.includes('fish:starryflounder')) : +at;
+      nb.page = nb.pageAt(i);
+      nb.render();
+    }
+    window.notebook.cycle.push(report());
+    await frames(4);
+  },
+  /**
+   * The field guide on a fishing spot's sign (activities/fishing/signboard.js) opened as E opens it: arg is the spot
+   * (fishzones.js ZONES id, e.g. spanish,
+   * nitobe), @<n> a page (else the first spread; last for the last), !hud with the HUD hidden. window.guide reports what the open spread shows.
+   */
+  async fieldguide(arg = 'spanish') {
+    localStorage.clear();
+    const [id = 'spanish', at] = arg.replace('!hud', '').split('@');
+    const real = window.fetch;
+    window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/') ? new Response(JSON.stringify({ big: { id: 'coho', kg: 6.2, cm: 70, name: 'Sam' } }), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
+    const [{ SignBoard }, { ZONES }] = await Promise.all([import('../src/activities/fishing/signboard.js'), import('../src/activities/fishing/fishzones.js')]);
+    if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
+    const book = { species: { coho: { n: 2, kg: 3.1, w: [ZONES[id].name] } } };
+    const g = new SignBoard({ player: { pos: { x: 0, z: 0 } }, weather: () => 'clear', book: () => book, resume() {}, sound: null });
+    const report = () => ({ page: g.page, hidden: g.root.hidden, left: g.left.textContent.trim().length, right: g.right.textContent.trim().length, svgs: g.root.querySelectorAll('.nb-page svg').length });
+    const sign = { x: 0, z: 0, zone: ZONES[id] }, errors = [];
+    window.guide = { g, report, cycle: [], errors };
+    const step = (fn) => { try { fn(); } catch (e) { errors.push(String(e.stack || e).split('\n').slice(0, 3).join(' | ')); } window.guide.cycle.push(report()); };
+    step(() => g.show(sign));
+    step(() => g.close(true));
+    step(() => g.show(sign));
+    if (at) step(() => { g.page = at === 'last' ? 1e3 : +at; g.render(); });
+    await new Promise((done) => setTimeout(done, 200));
+    await frames(4);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
