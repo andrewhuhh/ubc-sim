@@ -1,3 +1,4 @@
+import './render/zzinv.js';
 import './render/instancecolor.js';
 import './render/lightloop.js';
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';

@@ -175,7 +175,10 @@ async function open(name, spot) {
         pending.set(prog, shaders);
         if (keep && document.body?.classList.contains('intro')) {
           const text = shaders.map((sh) => source.get(sh) || '');
-          window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1] });
+          const c = window.__compiling || null;
+          window.__compiling = null;
+          const at = c ? c.stack.split('\n').slice(1).map((l) => l.trim()).filter((l) => /\/src\//.test(l) && !/zzinv|vendor/.test(l)).slice(0, 4).map((l) => l.replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '').replace(/\)$/, '')) : [];
+          window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1], canvas: this.canvas.id || this.canvas.className || '?', mat: c ? { type: c.type, name: c.name, key: c.key, custom: c.custom, at } : null });
         }
         if (document.body && !document.body.classList.contains('intro')) {
           const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
