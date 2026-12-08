@@ -4,6 +4,7 @@ import { unpackTumble, wrap } from '../player/tumble.js';
 import { HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam } from '../player/flashlight.js';
+import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
 import { levelText, levelOnLabel } from './levelrule.js';
@@ -213,7 +214,8 @@ export class RemotePlayers {
         e.vel.set(0, 0, 0);
       }
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
-      e.beam.show(s.light && !peer.away && s.mode !== 'drive' && e.fade > 0.5, s.x, s.y, s.z, s.heading, s.mode === 'swim');
+      if (seat?.lamps) e.beam.car(s.light && !peer.away && e.fade > 0.5, baseOf(s, seat.at), seat.lamps);
+      else e.beam.show(s.light && !peer.away && s.mode !== 'drive' && e.fade > 0.5, s.x, s.y, s.z, s.heading, s.mode === 'swim');
       const ease = 1 - Math.exp(-12 * dt);
       e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study && s.mode !== 'sit' ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 && !study && s.mode !== 'sit' ? 1 : 0) - (e.slide || 0)) * ease;

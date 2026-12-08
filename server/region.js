@@ -24,6 +24,7 @@ import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
 import { STANDING, markPlay, levelsOf } from './standing.js';
+import { shouted } from './news.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -47,15 +48,19 @@ const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
  * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
  * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
+export const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
- * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
- * since the last one, up to SPAN seconds, plus GRACE for network jitter. A longer jump needs the teleport counter to
- * move and either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token.
- * After RESYNC ms of refused states a teleport token takes the player's new position as is.
+ * Movement checks: each connection holds a budget of seconds (mv.bank) that fills with the region's clock, up to SPAN,
+ * and a state spends the time its distance takes at SLACK times its mode's top speed (TERMINAL vertically). The budget
+ * may run GRACE seconds into debt for network jitter, and elapsed time pays the debt back before anything else, so a
+ * sustained run holds to SLACK times the cap however often states arrive, and a burst after a stall has the stall's
+ * time (up to SPAN + GRACE) to spend. A state the budget can't cover is not relayed and leaves the player where the
+ * region had them; it is flagged (Region.flag), never kicked. A longer jump needs the teleport counter to move and
+ * either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token; both
+ * refill the budget. After RESYNC ms of refused states a teleport token takes the player's new position as is.
  */
-const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
+export const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
 /** Accepted announced travels kept per connection (Region.fixes), newest last. */
@@ -102,6 +107,8 @@ const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 export class Region extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    /** The time movement checks and their flags run on, in ms; tests replace it to step time by hand. */
+    this.clock = () => Date.now();
     this.conns = new Map();
     this.byWs = new WeakMap();
     this.nextTid = 1;
@@ -288,7 +295,7 @@ export class Region extends DurableObject {
     if (kind === 'q') {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code, ...levelTail(target)]);
     } else if (kind === 't') {
-      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
+      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
     } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
@@ -527,10 +534,11 @@ export class Region extends DurableObject {
     if (!size || size !== dv.byteLength - 1) return;
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
-    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    const now = this.clock();
+    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
-    if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
+    if (c.bf) this.fights.check(c, dv.getUint8(19), now);
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
     this.schedule();
@@ -555,7 +563,7 @@ export class Region extends DurableObject {
       Object.assign(m, { bank, mode, tp, bad: 0 });
       return true;
     };
-    if (need <= m.bank + MOVE.grace) return take(Math.max(0, m.bank - need));
+    if (need <= m.bank + MOVE.grace) return take(m.bank - need);
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
@@ -588,7 +596,7 @@ export class Region extends DurableObject {
   flag(c, kind, detail) {
     const f = (c.flags[kind] ||= { n: 0, at: -Infinity });
     f.n++;
-    const now = Date.now();
+    const now = this.clock();
     if (now - f.at < FLAG_MS || !c.account) return;
     f.at = now;
     const n = f.n;
@@ -681,12 +689,12 @@ export class Region extends DurableObject {
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
-    if (e.kind === 'fish' && FISH[e.id]?.tier >= ROOM_NEWS.minTier) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
+    if (e.kind === 'fish' && shouted(FISH[e.id], e.shiny)) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
-    } else if (e.kind === 'forage' && RARITY[FUNGI[e.id]?.tier] >= ROOM_NEWS.minTier) {
+    } else if (e.kind === 'forage' && RARITY[FUNGI[e.id]?.tier] >= ROOM_NEWS.forageTier) {
       item = { k: 'forage', id: e.id, ...(e.kg > 0 && e.kg < 100 ? { kg: Math.round(e.kg * 1000) / 1000 } : {}) };
     } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
       item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };

@@ -354,7 +354,7 @@ export const RT = {
   census: { every: 3000, grid: 10, asks: 3, asksMs: 6000, retry: 2500, linger: 20000, sumEvery: 15000, sumMin: 5000 },
 };
 
-/** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss; a catch from tier minTier (Rare) up. */
+/** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss; a catch from tier fishTier (Epic) up, or any shiny; a picked mushroom from tier forageTier (Rare) up. */
 /**
  * Server tops, the weekly newsletter (server/tops.js, net/newsletter.js). A week runs from one publish to the next:
  * `day` (0 Sunday) at `hour` in `tz`, when the cron freezes the week into a numbered issue; the midweek tally lands
@@ -363,7 +363,7 @@ export const RT = {
  */
 export const TOPS = { path: '/newsletter', tz: 'America/Vancouver', day: 0, hour: 18, tallyDay: 3, top: 3, cap: 20, liveMs: 5 * 60e3, past: 26 };
 
-export const NEWS = { minWin: 2000, minLoss: 10000, minTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
+export const NEWS = { minWin: 2000, minLoss: 10000, fishTier: 3, forageTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];
