@@ -557,12 +557,13 @@ export const GRADES = ['', 'Nice', 'Great', 'Excellent'];
 export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
 
 /**
- * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks, `fight` the share of the
- * fight inside the bar that does (rarer fight harder, so this drops less than they do), `par` the reel time over par
- * that does (Epic and Legendary fish run and breach, which par leaves out) and `slow` the reel time over par that
- * scores nothing. `at` is the [score, lowest part] each grade needs.
+ * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks (a person's, over the network),
+ * `fight` the share of the fight inside the bar that does (rarer fish fight harder and leave slack, so this drops
+ * faster than they do), `par` the reel time over par that does and `slow` the reel time over par that scores nothing
+ * (Rare and up run, Legendaries breach too, and parOf leaves both out). `at` is the [score, lowest part] each grade
+ * needs. Tuned with tools/fishsim.mjs so competent play lands Great at every tier (docs/FISHING-BALANCE.md).
  */
-export const GRADE = { hook: [0.2, 0.18, 0.16, 0.14, 0.12, 0.12], fight: [0.98, 0.97, 0.96, 0.94, 0.86, 0.8], par: [1.08, 1.06, 1.05, 1.2, 1.45, 1.6], slow: 2, snap: 0.15, slack: 0.1, miss: 0.12, at: [[0.65, 0.3], [0.89, 0.78], [0.96, 0.9]] };
+export const GRADE = { hook: [0.25, 0.24, 0.23, 0.22, 0.21, 0.21], fight: [0.98, 0.97, 0.88, 0.8, 0.56, 0.8], par: [1.08, 1.06, 1.45, 2.2, 3.4, 1.6], slow: [2, 2, 3.1, 4.2, 6.4, 2], snap: 0.15, slack: 0.06, miss: 0.12, at: [[0.65, 0.3], [0.85, 0.6], [0.96, 0.9]] };
 
 /**
  * Grades a landed catch: 0 (none), Nice, Great or Excellent. `hook` is the time from the bite to the hook (s) in a
@@ -577,7 +578,7 @@ export function gradeOf(c, { hook, win, fight, snaps = 0, slack = 0, miss = 0, r
   const t = it.tier, G = GRADE;
   const h = clamp((win - hook) / Math.max(0.05, win - G.hook[t]), 0, 1);
   const f = clamp(fight / G.fight[t] - G.snap * snaps - G.slack * slack - G.miss * miss, 0, 1);
-  const r = clamp((G.slow - reel / par) / (G.slow - G.par[t]), 0, 1);
+  const r = clamp((G.slow[t] - reel / par) / (G.slow[t] - G.par[t]), 0, 1);
   const s = 0.3 * h + 0.4 * f + 0.3 * r, lo = Math.min(h, f, r);
   return G.at.findLastIndex(([need, floor]) => s >= need && lo >= floor) + 1;
 }

@@ -10,7 +10,7 @@ import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { STANDING } from '../standing.js';
-import { announce, broadcast, recordEvent, casinoEvent, catchEvent, forageEvent, roundEvent } from '../news.js';
+import { announce, broadcast, recordEvent, casinoEvent, catchEvent, fabledEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 import { BY_ID as FISH, TIERS } from '../../src/activities/fishing/fishloot.js';
@@ -211,12 +211,20 @@ describe('realtime regions', () => {
     ws.close(1000);
   });
 
-  it('announces Rare and better catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
+  it('announces Epic and better or shiny catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
     expect(catchEvent('x', { id: 'herring' })).toBe(null);
+    expect(catchEvent('x', { id: 'coho' })).toBe(null);
     const told = new Set(Object.values(FISH).filter((f) => catchEvent('x', { id: f.id, amb: 1 })).map((f) => TIERS[f.tier]));
-    expect([...told].sort()).toEqual(['Epic', 'Legendary', 'Rare']);
-    expect(catchEvent('x', { id: 'rockfish', shiny: 1 })).toBe(null);
+    expect([...told].sort()).toEqual(['Epic', 'Legendary']);
+    const shinies = new Set(Object.values(FISH).filter((f) => catchEvent('x', { id: f.id, shiny: 1 })).map((f) => TIERS[f.tier]));
+    expect([...shinies].sort()).toEqual(['Common', 'Epic', 'Legendary', 'Rare', 'Uncommon']);
+    expect(catchEvent('x', { id: 'herring', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'herring', shiny: true });
     expect(catchEvent('x', { id: 'coho', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'coho', shiny: true });
+    expect(catchEvent('x', { id: 'lingcod' })).toEqual({ kind: 'fish', account: 'x', id: 'lingcod', shiny: false });
+    expect(catchEvent('x', { id: 'sturgeon' })).toEqual({ kind: 'fish', account: 'x', id: 'sturgeon', shiny: false });
+    expect(catchEvent('x', { id: 'compass', shiny: 1 })).toBe(null);
+    expect(catchEvent('x', { id: 'caddy', shiny: 1 })).toBe(null);
+    expect(fabledEvent('x', { t: 'land' }, { id: 'caddy', zone: 'z', hk: 1 }, { ok: true, line: { id: 'caddy' } })).toEqual({ kind: 'fabled', account: 'x', id: 'caddy', zone: 'z', st: 'won' });
     expect(casinoEvent('x', 'dice', 2000)).toBe(null);
     expect(casinoEvent('x', 'slots', 9000)).toBe(null);
     expect(casinoEvent('x', 'bj', 2001)).toEqual({ kind: 'casino', account: 'x', game: 'Blackjack', net: 2001 });
@@ -228,13 +236,13 @@ describe('realtime regions', () => {
     const acc = a.account;
     await announce(env, 'test-elsewhere', [{ kind: 'casino', account: acc, game: 'Roulette', net: 5000 }]);
     await announce(env, room, [
-      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'rockfish', shiny: true }, { kind: 'fish', account: acc, id: 'coho' }, { kind: 'fish', account: acc, id: 'coho', shiny: true },
+      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'coho' }, { kind: 'fish', account: acc, id: 'herring', shiny: true },
       { kind: 'casino', account: acc, game: 'Dice', net: 1500 }, { kind: 'casino', account: acc, game: 'roulette', net: 9000 }, { kind: 'casino', name: 'Ann', game: 'Roulette', net: 2500 },
       { kind: 'casino', name: 'Nobody', game: 'Poker', net: 9000 }, { kind: 'ko', account: acc, who: 'Ann' },
     ]);
     const first = await until(() => feed(b)[0], 4000);
     expect(first).toEqual([
-      { k: 'fish', id: 'coho', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
+      { k: 'fish', id: 'herring', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
       { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
     ]);
     expect(feed(a)).toEqual([first]);

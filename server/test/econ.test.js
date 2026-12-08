@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
-import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
+import { BY_ID as FISH, AMBUSH, TEMPERS, catchOf, parOf, gradeOf, temperOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
 import { CONDITION, MERCH, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
@@ -452,6 +452,15 @@ describe('server rolls: fishing, foraging and the farm', () => {
     m2.line = { ...took.ambush };
     expect(apply(s2, { t: 'land', won: false }, { now, meter: m2, server: true })).toEqual({ ok: true, sk: 0 });
     expect(s2.fishbook.total).toBe(AMBUSH.after);
+  });
+
+  it('grades competent play Great at every tier, Legendary included, and keeps sloppy play ungraded', () => {
+    const competent = [[1, 0, 1.02], [1, 0, 1.01], [0.88, 0, 1.31], [0.78, 0, 2.06], [0.57, 1, 3.2]];
+    competent.forEach(([fight, slack, over], tier) => {
+      const it = Object.values(FISH).find((x) => x.tier === tier && x.kind === 'fish'), c = catchOf(it.id, it.kg[0]), win = TEMPERS[temperOf(it)].win;
+      expect(gradeOf(c, { hook: 0.3, win, fight, slack, reel: parOf(c) * over })).toBeGreaterThanOrEqual(2);
+      expect(gradeOf(c, { hook: win, win, fight: 0.3, snaps: 3, slack: 4, reel: parOf(c) * 7 })).toBe(0);
+    });
   });
 
   it('builds a streak from Great or better catches, caps its luck and resets it on a sloppy catch or a lost fish', () => {
