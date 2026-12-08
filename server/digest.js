@@ -3,10 +3,11 @@
 // (peak, median and the peak's hour, from the Region objects' per-minute samples in concurrency), the share of room
 // visits with another player in sight, and friendships and parties formed. Days and hours run on UTC-8 (DAY_OFFSET in
 // server/funnel.js). GET /api/admin/digest and tools/digest-report.mjs read it; the Worker's cron posts yesterday's to
-// the FEEDBACK_WEBHOOK_URL Discord webhook once a day from DIGEST.postHour, unless DIGEST_DISCORD is '0' or 'off'.
+// the Discord automations channel (AUTOMATIONS_WEBHOOK_URL, server/discord.js) once a day from DIGEST.postHour, unless DIGEST_DISCORD is '0' or 'off'.
 import { json } from './http.js';
 import { requireAdmin } from './staff.js';
 import { GROUPS, DAY_OFFSET, digestDay } from './funnel.js';
+import { hookFor, postDiscord } from './discord.js';
 
 const DAY = 864e5, HOUR = 3600e3, MINUTE = 60e3;
 /** postHour: the local hour the Discord post goes out from; tries: posts Discord may refuse per day; keep*: days of rows kept. */
@@ -151,24 +152,16 @@ export function digestEmbed(d) {
 /**
  * Cron (every minute): from DIGEST.postHour, posts yesterday's digest with its week to the Discord webhook once,
  * retrying a refused post on the next runs up to DIGEST.tries, then prunes old concurrency and active rows. Off when
- * DIGEST_DISCORD is '0' or 'off' or the webhook isn't set. Resolves with whether it posted.
+ * DIGEST_DISCORD is '0' or 'off' or no automations webhook is set (server/discord.js). Resolves with whether it posted.
  */
 export async function postDigest(env, now = Date.now()) {
-  const url = env.FEEDBACK_WEBHOOK_URL;
-  if (!url || /^(0|off|false)$/i.test(env.DIGEST_DISCORD || '')) return false;
+  if (!hookFor(env, 'digest') || /^(0|off|false)$/i.test(env.DIGEST_DISCORD || '')) return false;
   if (Math.floor((((now + DAY_OFFSET) % DAY) + DAY) % DAY / HOUR) < DIGEST.postHour) return false;
   const day = digestDay(now) - 1;
   const claim = await env.DB.prepare('INSERT INTO digests (day, tries) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET tries = tries + 1 WHERE sent_at IS NULL AND tries < ?')
     .bind(day, DIGEST.tries).run();
   if (!claim.meta.changes) return false;
-  let ok = false;
-  try {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'UBC Sim digest', embeds: [digestEmbed(await digest(env, { days: 7, end: day, now }))], allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(DIGEST.sendMs) });
-    ok = res.ok;
-    if (!ok) console.error('digest webhook', res.status);
-  } catch (err) {
-    console.error('digest webhook', String(err));
-  }
+  const { ok } = await postDiscord(env, 'digest', { username: 'UBC Sim digest', embeds: [digestEmbed(await digest(env, { days: 7, end: day, now }))] }, { ms: DIGEST.sendMs });
   if (!ok) return false;
   await env.DB.batch([
     env.DB.prepare('UPDATE digests SET sent_at = ? WHERE day = ?').bind(now, day),

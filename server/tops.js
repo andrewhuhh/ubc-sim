@@ -16,6 +16,7 @@ import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
+import { adminAlert } from './alerts.js';
 import { broadcast, recordEvent, announce } from './news.js';
 import { presence } from './social.js';
 import { generatedName } from '../src/net/autoname.js';
@@ -246,23 +247,27 @@ export async function adminNewsletter(request, env, now = Date.now()) {
  * number, and announces nothing; 'tally' rewrites this week's tally now and announces it.
  */
 export async function adminPublish(request, env, now = Date.now()) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const body = await readJson(request);
   const act = body?.act, here = weekStart(now);
   await mark(env, weekKey(here));
   if (act === 'tally') {
     const tally = await publish(env, here, 'tally', now, true);
     await broadcast(env, issueNews(tally));
+    await adminAlert(env, actor, 'Newsletter tally rewritten', { week: weekKey(here) });
     return json({ tally });
   }
   if (act !== 'publish' && act !== 'rebuild') throw new HttpError(400, 'bad_act');
   const start = weekArg(body.week, now) ?? weekStart(here - 1);
   if (act === 'rebuild') {
     if (!(await rowOf(env, weekKey(start), 'issue'))) throw new HttpError(404, 'not_found');
-    return json({ issue: await publish(env, start, 'issue', now, true) });
+    const rebuilt = await publish(env, start, 'issue', now, true);
+    await adminAlert(env, actor, 'Newsletter rebuilt', { week: weekKey(start) });
+    return json({ issue: rebuilt });
   }
   const issue = await publish(env, start, 'issue', now);
   if (!issue) throw new HttpError(409, 'exists');
   await broadcast(env, issueNews(issue));
+  await adminAlert(env, actor, 'Newsletter published', { week: weekKey(start) });
   return json({ issue });
 }

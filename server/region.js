@@ -20,6 +20,7 @@ import { Fights } from './fight.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
+import { ChatMirror } from './chatmirror.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
@@ -127,6 +128,7 @@ export class Region extends DurableObject {
     this.talk = new Map();
     this.blocks = new Map();
     this.chatLog = new ChatLog(env, ctx);
+    this.chatMirror = new ChatMirror(env, ctx);
     this.parties = new Parties(this);
     this.fights = new Fights(this);
     this.fightsOpen = BALLFIGHT_OPEN;
@@ -385,10 +387,11 @@ export class Region extends DurableObject {
     return r;
   }
 
-  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party. Never throws. */
+  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party; one that went out also goes to the chat mirror (server/chatmirror.js) as it was read. Never throws. */
   logChat(c, scope, text, verdict, sent, now) {
     const party = scope === 'party' && this.parties.of.get(c.account);
     this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : this.room || 'world', text, verdict, sent, now);
+    if (c?.account && !verdict.startsWith('dropped') && (scope !== 'party' || party)) this.chatMirror.chat(c, scope, this.room, sent ?? text);
   }
 
   /**
@@ -804,9 +807,11 @@ export class Region extends DurableObject {
       const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left), ...first }]]);
       const fresh = new Set(joins.map((j) => j.tid));
       for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
+      this.chatMirror.joined(this.room, joins.map((j) => j.who));
     }
     if (this.feed.length) {
       const out = JSON.stringify([0, ['e', 'feed', this.feed.map((f) => f.item)]]);
+      for (const { item: it } of this.feed) if (it.k === 'fish' && FISH[it.id]) this.chatMirror.caught(this.room, it.name, it.code, (it.shiny ? 'shiny ' : '') + FISH[it.id].name + (it.kg ? ' · ' + it.kg + ' kg' : ''));
       this.feed = [];
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
     }
