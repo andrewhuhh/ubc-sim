@@ -908,7 +908,7 @@ export class Fishing {
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 
-  /** Shows the server's grade for a landed catch `c`, and its condition's price. `x` is the species' Excellent count before. */
+  /** Shows the server's grade for a landed catch `c`, and its graded price. `x` is the species' Excellent count before. */
   graded(r, c, x) {
     const it = c.item;
     if (!r?.ok) return;

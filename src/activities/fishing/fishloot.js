@@ -569,9 +569,8 @@ export function parOf(c) {
   return t;
 }
 
+/** A graded catch's grade names, by its `q`; economy/prices.js GRADE_PAY prices each. */
 export const GRADES = ['', 'Nice', 'Great', 'Excellent'];
-/** What each grade stamps on the catch; economy/prices.js prices it. */
-export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
 
 /**
  * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks (a person's, over the network),
