@@ -231,6 +231,13 @@ export function createNet(opts = {}) {
     if (track.buf.length > 40) track.buf.splice(0, track.buf.length - 40);
   }
 
+  /** Asks the region who a connection is (its hello with code and level comes back as a join), at most every 2 s. */
+  function ask(tid, now) {
+    if (now - (asked.get(tid) || -1e9) < 2000) return;
+    asked.set(tid, now);
+    raw(['q'], tid);
+  }
+
   function receive(msg, tid, meta) {
     if (!Array.isArray(msg)) return;
     stats.in++;
@@ -247,6 +254,7 @@ export function createNet(opts = {}) {
       const b = Array.isArray(msg[6]) && typeof msg[6][0] === 'string' ? { sha: msg[6][0].slice(0, 40), built: String(msg[6][1] || '').slice(0, 32) } : null;
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
+        if (transport?.kind === 'relay' && !meta) return ask(tid, now);
         const s = unpackState(msg[4]);
         peer = { id, code: meta?.code || null, level: meta?.level | 0, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, light: s.light, tilt: s.tilt } : null, away: !!msg[5] };
         peers.set(id, peer);
@@ -290,13 +298,7 @@ export function createNet(opts = {}) {
       if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, level: meta.from[3] | 0, far: true }, msg[3]);
       return;
     }
-    if (!id) {
-      if (now - (asked.get(tid) || -1e9) > 2000) {
-        asked.set(tid, now);
-        raw(['q'], tid);
-      }
-      return;
-    }
+    if (!id) return ask(tid, now);
     const peer = peers.get(id);
     const track = tracks.get(id);
     track.seen = now;
