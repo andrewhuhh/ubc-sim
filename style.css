@@ -15,6 +15,7 @@ button, select, input { font: inherit; }
 .label.player .nm { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .label.player .lv { display: inline-flex; align-items: center; box-sizing: border-box; height: calc(var(--ui-t-ml) - var(--ui-s0)); margin-right: var(--ui-s1); padding: 0 var(--ui-s1); border-radius: var(--ui-r-xs); background: var(--ui-navy); color: var(--ui-white); font: var(--ui-w-bold) var(--ui-t-2xs) / 1 var(--ui-font-display); letter-spacing: var(--ui-track-button); font-variant-numeric: tabular-nums; text-shadow: none; vertical-align: middle; }
 .label.player .lv[hidden] { display: none; }
+.label.player .lv.staff { background: var(--ui-gold); color: var(--ui-on-gold); }
 .label.player .nm { vertical-align: middle; }
 .label.player.friend { color: var(--ui-friend); }
 .label.player.far { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
@@ -222,7 +223,8 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat-log li b { font-weight: 750; }
 #chat-log li.lv { padding-left: var(--ui-s1); }
 #chat-log li.lv.mention { padding-left: calc(var(--ui-s1) * 2); }
-#chat-log .lvchip { margin-right: var(--ui-s1); background: var(--ui-line); color: var(--ui-text-strong); }
+#chat-log li.lv > .ui-badge.inline:first-child { margin-right: var(--ui-s1); }
+#chat-log .lvchip { background: var(--ui-line); color: var(--ui-text-strong); }
 #chat-log li.self b { color: var(--ui-gold); }
 #chat-log li.mention { box-shadow: inset var(--ui-s1) 0 0 var(--ui-gold-hi); }
 #chat-log li mark.at { padding: 0 var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold-soft); color: var(--ui-text-strong); font-weight: var(--ui-w-bold); text-decoration: underline; text-underline-offset: var(--ui-s0); }

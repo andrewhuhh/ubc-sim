@@ -3,8 +3,8 @@ import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
-import { CHAT, CHAT_GUARD, STAFF, SOCIAL, safeText, cleanMessage } from './protocol.js';
-import { levelText } from './levelrule.js';
+import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { leadChip } from './levelrule.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
@@ -99,23 +99,13 @@ function mutedLine(until) {
   return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
-/** The badge a staff name carries in chat and Nearby (STAFF.badge: Dev, Mod or Helper), or null for a player. */
-export function staffBadge(role) {
-  const text = STAFF.badge[role];
-  if (!text) return null;
+/** The one chip a chat name leads with (levelrule.js leadChip): a staff badge in gold ('Dev'), else the level ('Lv 5'), or null. */
+export function nameChip(level, role) {
+  const chip = leadChip(level, role);
+  if (!chip) return null;
   const s = document.createElement('span');
-  s.className = 'ui-badge gold inline staff';
-  s.textContent = text;
-  return s;
-}
-
-/** The level chip a chat name carries ('Lv 5'), or null when the player shows none (level 0 or unknown). */
-export function levelChip(level) {
-  const text = levelText(level);
-  if (!text) return null;
-  const s = document.createElement('span');
-  s.className = 'ui-badge inline lvchip';
-  s.textContent = text;
+  s.className = chip.staff ? 'ui-badge gold inline staff' : 'ui-badge inline lvchip';
+  s.textContent = chip.text;
   return s;
 }
 
@@ -414,7 +404,7 @@ export class Chat {
       who.dataset.code = code;
       who.style.color = hue(code);
       li.prepend(you, ' to ', who, ': ');
-      const chip = levelChip(this.net?.level);
+      const chip = nameChip(this.net?.level, account.role);
       if (chip) {
         li.classList.add('lv');
         li.prepend(chip);
@@ -747,8 +737,8 @@ export class Chat {
   }
 
   /**
-   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
-   * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
+   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from. The name
+   * leads with one chip: a staff account's badge (account.roles, from the server; yours from account.role), else its level.
    */
   add(name, text, kind, id, code, ch = 'local', named = false, level = 0) {
     return this.push(this.line(name, text, kind, id, code, ch, named, level));
@@ -762,7 +752,7 @@ export class Chat {
     if (code) li.dataset.code = code;
     if (name) {
       if (code && level > 0) this.seen.set(code, level);
-      const chip = levelChip(kind === 'self' ? this.net?.level : level);
+      const chip = nameChip(kind === 'self' ? this.net?.level : level, kind === 'self' ? account.role : code ? account.roles.get(code) : null);
       if (chip) {
         li.classList.add('lv');
         li.append(chip);
@@ -774,10 +764,7 @@ export class Chat {
         b.className = 'who';
         b.dataset.code = code;
       }
-      li.append(b);
-      const badge = staffBadge(kind === 'self' ? account.role : code ? account.roles.get(code) : null);
-      if (badge) li.append(' ', badge);
-      li.append(' ');
+      li.append(b, ' ');
     }
     if (named && kind === 'peer' && this.mention(li, text)) li.classList.add('mention');
     else li.append(text);

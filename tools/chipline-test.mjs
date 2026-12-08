@@ -1,7 +1,9 @@
 // Inline chips (the kit's .ui-badge.inline: the Lv chip, the Dev, Mod and Helper badges) never change a chat line's
 // padding: through ui=chatmix (tools/capture.html) on desktop and phone viewports in Chromium and WebKit, every name
 // line with chips has the same text inset above its first line and below its last as a plain name line, the same
-// height per line, and each chip sits inside its line box with equal space above and below. Then ui=profile: the staff
+// height per line, and each chip sits inside its line box with equal space above and below. Each name line carries one
+// chip at most, leading the line: a staff author's badge in place of their Lv chip, your own lines too when you are staff
+// (ui=chatmix&arg=staff). Then ui=profile: the staff
 // and level chips share the identity row at one height, on a 412 and a 360 phone. Exits non-zero on a failure.
 // node tools/chipline-test.mjs
 import fs from 'node:fs';
@@ -59,7 +61,7 @@ const lines = () => [...document.querySelectorAll('#chat-log li')].filter((li) =
     const lineTop = top + parseFloat(cs.paddingTop) + line * lh;
     return { text: c.textContent, inline: c.classList.contains('inline'), above: q.top - lineTop, below: lineTop + lh - q.bottom };
   });
-  return { text: li.textContent, kind: li.className, name: !!li.querySelector('b.who, b:first-of-type'), h: r.height, n, lh, padT: t0 - top, padB: bot - b0, chips };
+  return { text: li.textContent, kind: li.className, lead: !!li.firstElementChild?.classList.contains('ui-badge'), name: !!li.querySelector('b.who, b:first-of-type'), h: r.height, n, lh, padT: t0 - top, padB: bot - b0, chips };
 });
 
 for (const type of [chromium, webkit]) {
@@ -76,9 +78,14 @@ for (const type of [chromium, webkit]) {
       const label = where + JSON.stringify(l.text.slice(0, 40));
       check(near(l.h - l.n * l.lh, plain.h - plain.lh), label + ': height ' + l.h.toFixed(2) + ' for ' + l.n + ' line(s), plain ' + plain.h.toFixed(2));
       check(near(l.padT, plain.padT) && near(l.padB, plain.padB), label + ': text inset ' + l.padT.toFixed(2) + '/' + l.padB.toFixed(2) + ', plain ' + plain.padT.toFixed(2) + '/' + plain.padB.toFixed(2));
+      check(l.chips.length === 1 && l.lead, label + ': one leading chip (' + l.chips.map((c) => c.text).join(', ') + ')');
       for (const c of l.chips) check(c.inline && c.above >= -0.01 && c.below >= -0.01 && near(c.above, c.below), label + ': chip ' + c.text + ' inside its line box ' + c.above.toFixed(2) + '/' + c.below.toFixed(2));
     }
     await ctx.close();
+    const { ctx: sctx, page: sp } = await open(browser, opts, 'ui=chatmix&arg=staff' + q);
+    const own = (await sp.evaluate(lines)).filter((l) => /\bself\b/.test(l.kind));
+    check(own.length >= 2 && own.every((l) => l.lead && l.chips.length === 1 && l.chips[0].text === 'Dev'), where + 'your own lines as staff lead with Dev alone: ' + own.map((l) => l.chips.map((c) => c.text).join('+')).join(', '));
+    await sctx.close();
     if (view === '1440') continue;
     for (const arg of ['staff', 'staffbare', 'player']) {
       const { ctx: pctx, page: pp } = await open(browser, opts, 'ui=profile&arg=' + arg + q);

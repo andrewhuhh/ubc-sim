@@ -1363,12 +1363,12 @@ const UI = {
   /**
    * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
    * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
-   * '&sky=1' sets the sky behind to its brightest.
+   * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev.
    */
-  async chatmix() {
+  async chatmix(arg) {
     localStorage.clear();
     const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { account }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/account.js')]);
-    account.role = null;
+    account.role = arg === 'staff' ? 'admin' : null;
     for (const [code, role] of [['ANDREW2', 'admin'], ['PRIYA23', 'mod'], ['OWEN234', 'helper']]) account.roles.set(code, role);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
@@ -1448,10 +1448,11 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the level chip shows within 15 m. */
+  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the lead chip shows within 15 m, a staff badge (Rowan Dev, Tess Mod, Koerner Ghost Helper) in place of the level. */
   async labellevel() {
     localStorage.clear();
-    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }, { account }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
+    const roles = { Rowan: 'admin', Tess: 'mod', 'Koerner Ghost': 'helper', Jun: 'admin' };
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1472,6 +1473,7 @@ const UI = {
     let n = 0;
     for (const [d, list] of rows) for (const [f, name, level] of list) {
       const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      if (roles[name]) account.roles.set('C' + n, roles[name]);
       peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
     }
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
