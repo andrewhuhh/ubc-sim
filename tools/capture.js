@@ -30,7 +30,8 @@ async function jigMap(el, arg, at) {
   const j = judge(notes, shot.w, shot.t);
   el.map.hidden = false;
   el.map.style.transform = at;
-  paintMap(el, { t: shot.t, notes, marks: j.marks, cleared: j.cleared, lead: Math.min(1, shot.t / notes[0].t), hit: shot.hit ?? null, grade: j.end == null ? null : GRADES[j.level] });
+  const m = { t: shot.t, notes, marks: j.marks, cleared: j.cleared, lead: Math.min(1, shot.t / notes[0].t), hit: shot.hit ?? null, grade: j.end == null ? null : GRADES[j.level] };
+  for (let i = 0; i < 3; i++) paintMap(el, m);
 }
 
 const UI = {
