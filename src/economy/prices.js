@@ -145,7 +145,9 @@ const RATES = Object.values(PHOTO_RATE).map(Math.log), HI = Math.max(...RATES), 
 export const photoRarity = (id) => (id in PHOTO_RATE && HI > LO ? (HI - Math.log(PHOTO_RATE[id])) / (HI - LO) : 0);
 const lerp = ([a, b], t) => a + (b - a) * t;
 const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
-const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
+/** What a fish or crab's size (0 to 1 of its species' weight range, capped) does to its price. */
+export const sizePay = (size) => 0.7 + 0.8 * Math.max(0, Math.min(1, size));
+const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? sizePay(span(e.kg, it.kg)) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
 export const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
 const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] && CONDITIONS[e.q] + ' ' + conditionBonus(e.q), e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 

@@ -564,6 +564,7 @@ export class Fishing {
     this.plop(1);
     this.ring(this.land, 0.5);
     if (this.perfect) {
+      this.ctx.tips.show('perfect');
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);

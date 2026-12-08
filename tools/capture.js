@@ -51,14 +51,35 @@ const UI = {
     }
     await frames(2);
   },
-  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod; '&aboard=<m/s>' opens Tools seated in a boat at that speed (offshore.js rodWhy). */
+  /**
+   * The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap),
+   * 'tools' (the backpack's Tools), each on the Predator rig, or 'sheet' (every rod's card side by side, as a stall shows
+   * it); '&rod=<id>' picks another rod, '&touch=1' the touch layout; '&aboard=<m/s>' opens Tools seated in a boat at that
+   * speed (offshore.js rodWhy).
+   */
   async rods(arg) {
     localStorage.clear();
     const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
-    const [{ ROD, RODS }, { rodCard, RodPeek }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js')]);
+    const [{ ROD, RODS }, { rodCard, RodPeek }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
     document.body.style.background = '#47617a';
     const hud = Object.assign(document.createElement('div'), { id: 'hud' });
     document.body.append(hud);
+    if (arg === 'sheet') {
+      hud.style.cssText = 'position:absolute;inset:0;display:grid;grid-template-columns:repeat(auto-fill,min(260px,45vw));justify-content:center;align-content:start;align-items:start;gap:12px;padding:12px;overflow:hidden';
+      for (const r of [null, ...RODS]) {
+        const peek = new RodPeek(hud);
+        peek.show(r ?? { name: 'Starter Rod' });
+        if (!r) peek.el.innerHTML = '<b>Starter Rod</b>' + rodCard(null);
+        Object.assign(peek.el.style, { position: 'static', transform: 'none', animation: 'none' });
+      }
+      await frames(4);
+      return { compiled: 0, cards: RODS.length + 1 };
+    }
     if (arg === 'swap') {
       const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
       const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
@@ -103,7 +124,7 @@ const UI = {
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
    * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
-   * as fishing.js fires it (only while the chip shows), '&bg=sky|water' a bright sky or lake behind it.
+   * as fishing.js fires it (only while the chip shows), '&bg=sky|water|night' a bright sky or lake behind it.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -113,8 +134,8 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? '#3f6f86';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)', night: '#0a1424' }[q.get('bg')] ?? '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span class="ui-hudcap">km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
       const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
@@ -1219,6 +1240,40 @@ const UI = {
       chat.setScope('dm:WESLEY2');
     }
     if (arg !== 'closed' && arg !== 'dmclosed') chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once. '&sky=1' sets the sky behind to its brightest. */
+  async chatmix() {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = q.get('bg') === 'water' ? 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)' : 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat.open #chat-log, body.touch #chat.open #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
+    chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
+    chat.partyLine('Tess', 'meet at the nest', 'TESS234');
+    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true);
+    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234' }, 1);
+    chat.global(['ROWAN23', 'Rowan'], '@Sam casino is busy tonight', true);
+    chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
+    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+    Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
+    chat.notice([{ who: 'Alex', code: 'ALEX234' }, ' joined for the first time'], 'roster first', 'global');
+    chat.system('Muted a player for a minute');
+    chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    chat.dmLine('WESLEY2', null, 'at the nest', true);
+    chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
+    chat.log.querySelectorAll('li.dm.peer').forEach((li) => { if (li.textContent.includes('@Sam')) li.classList.add('mention'); });
+    chat.open();
+    chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },

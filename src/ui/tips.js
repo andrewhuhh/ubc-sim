@@ -19,6 +19,7 @@ const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="curren
 
 const nudges = {
   cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.'),
+  perfect: () => 'Perfect cast! Rarer fish, half the junk, and deep-water fish can bite.',
   reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
   planting: () => (TOUCH ? 'Take a seed from a drawer, hold the packet, then tap Plant seeds on open ground.' : 'Aim at a drawer to take a seed. Hold a packet from your backpack, then press ' + K.hint('plant') + ' on open ground at UBC Farm.'),
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
