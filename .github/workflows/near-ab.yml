@@ -1,0 +1,40 @@
+name: near-buildings-ab (AGA-429 throwaway)
+on:
+  push:
+    branches: [tmp/aga-429-near-buildings-ab]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.side }} ${{ matrix.ctx }} ${{ matrix.rep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, new]
+        ctx: [standalone, verify]
+        rep: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.side == 'base' && 'baa5b20a4096fa88bb43eb6574bc58e0e1b90d16' || '2309e46747cb4c518d4b2545df91619e69508036' }}
+          fetch-depth: 2
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: unlock-check tiers with per-frame thread CPU
+        run: |
+          set +e
+          O=$RUNNER_TEMP/out; mkdir -p $O
+          (git log -1 --format=%h; lscpu | grep 'Model name') > $O/meta.txt
+          if [ "${{ matrix.ctx }}" = verify ]; then node tools/verify.mjs > $O/verify.log 2>&1; echo "verify exit $?" >> $O/meta.txt; grep -E "^unlock|unlock warning|  failed:" $O/verify.log | cut -c1-300 >> $O/meta.txt; fi
+          n=0; for t in lean low medium high lean lean; do n=$((n+1)); UNLOCK_TIER=$t UNLOCK_OUT=$O/$n-$t.json node tools/unlock-check.mjs 2>&1 | grep -E '^unlock' | cut -c1-300 | tee -a $O/meta.txt; done
+          cat $O/meta.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ab-${{ matrix.side }}-${{ matrix.ctx }}-${{ matrix.rep }}
+          path: ${{ runner.temp }}/out
