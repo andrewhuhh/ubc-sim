@@ -1,12 +1,12 @@
 // The game terms the UI styles in copy (docs/ARCHITECTURE.md, HUD conventions): a pure registry, so the term check
 // and the Worker can load it. Tiers and grades carry their colour (--ui-tier-N, --ui-term-grade in tokens.css);
 // mechanics are bold in the surrounding ink. Copy stays plain text: kit/terms.js marks these words in the DOM.
-// tools/terms-check.mjs keeps this list in step with fishloot.js (TIERS, GRADES, PHASES) and fabled.js (SIGNS).
+// tools/terms-check.mjs keeps this list in step with fishloot.js (TIERS, GRADES, PHASES) and fabled.js (FABLED_PHASES, SIGNS).
 
 export const TERM_TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 export const TERM_GRADES = ['Nice', 'Great', 'Excellent'];
-/** Capitalised stage names a Fabled fight shows (fishloot.js PHASES, fabled.js SIGNS). */
-export const TERM_STAGES = ['Breaching', 'Final pull', 'Coils', 'Bite-through', 'Pinch'];
+/** Capitalised stage names a fight shows (fishloot.js PHASES, fabled.js FABLED_PHASES and SIGNS), but not "Hooked", an everyday word. */
+export const TERM_STAGES = ['Sounding', 'Breaching', 'Breach', 'Final pull', 'Coils', 'Ink', 'Bite-through', 'Pinch'];
 /** Lower-case mechanics, each a regex source for its forms; matched in any case ("Snagged!" opens a line). */
 export const TERM_MECHANICS = ['streaks?', 'hot hands?', 'perfect casts?', 'ambush(?:es|ers?)?', 'snag(?:s|ged)?', 'shin(?:y|ies)', 'tension', 'strain'];
 
