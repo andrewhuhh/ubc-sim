@@ -205,14 +205,15 @@ export function propGeometry(kind) {
   return cache.get(kind);
 }
 
-/** Makes kind's geometry for propGeometry in steps (nothing when it's made already). */
+/** Makes kind's geometry for propGeometry in steps, one part a step (nothing when it's made already). */
 export function* propBuilding(kind) {
   if (cache.has(kind)) return;
   const list = [];
   DEFS[kind](list);
   for (let i = 0; i < list.length; i++) {
-    if (typeof list[i] === 'function') list[i] = list[i]();
-    if (i % 8 === 0) yield;
+    if (typeof list[i] !== 'function') continue;
+    list[i] = list[i]();
+    yield;
   }
   yield* settling(list);
   if (!cache.has(kind)) cache.set(kind, merge(list));
