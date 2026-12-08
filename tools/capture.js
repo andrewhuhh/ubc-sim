@@ -547,7 +547,7 @@ const UI = {
     const c = cell();
     c.style.width = '720px';
     c.style.height = '200px';
-    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
+    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext ui-count" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
@@ -1307,7 +1307,7 @@ const UI = {
       if (arg === 'hwaccel') {
         tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
         tips.tick(0.1);
-      } else tips.show('cast');
+      } else tips.show(arg === 'bounds' ? 'bounds' : 'cast');
     }
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
@@ -1586,6 +1586,15 @@ const UI = {
   },
   /** The fight-zone nudge (activities/ballfight/fightnudge.js) in the corner tip stack with its Track chip, from a spot west of the Nest, in a season's skin (arg: 0 spring .. 3 winter, default fall). */
   /** The Leave activity nudge (ui/leave.js) under the prompt, the key held half way: arg archery (default), studying, or fight (held inside the exit lock). */
+  /** The out-of-bounds count (ui/boundshud.js) over a sky with its edge vignette: arg the seconds left (4 to 1, default 3); the vignette follows. */
+  async bounds(arg) {
+    const left = Math.min(4, Math.max(1, Number(arg) || 3));
+    const { BoundsHud } = await import('../src/ui/boundshud.js');
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+    new BoundsHud(document.getElementById('hud')).show(left, (4 - left + 0.5) / 4);
+    await frames(30);
+  },
   async leave(arg) {
     arg ||= 'archery';
     localStorage.clear();

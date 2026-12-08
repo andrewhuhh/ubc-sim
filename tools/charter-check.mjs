@@ -5,11 +5,11 @@
 // transom gate, pushes swimmers and small boats out, and is low enough at the swim platform for a swimmer to climb.
 // Run: node tools/charter-check.mjs
 import './browserish.mjs';
-import fs from 'node:fs';
 
 const T = await import('../src/world/terrain.js');
 await T.loadTerrain('data/terrain.bin');
 const A = await import('../src/world/aircraftdata.js');
+const { SAFE, within } = await import('../src/world/bounddata.js');
 const O = await import('../src/activities/fishing/offshore.js');
 const { ROD } = await import('../src/activities/fishing/roddata.js');
 const D = await import('../src/world/charterdata.js');
@@ -20,7 +20,6 @@ const { STEP } = await import('../src/world/physics.js');
 
 const fails = [];
 const fail = (msg) => fails.push(msg);
-const bounds = JSON.parse(fs.readFileSync('data/campus.json', 'utf8')).bounds;
 const C = D.CHARTER, OFF = Math.max(ROD.deep.deep.off, O.DEEP_SEA.off);
 
 const pts = [];
@@ -36,7 +35,7 @@ D.ANCHORAGES.forEach((An, i) => {
     Object.assign(prev, p);
     for (const [lx, lz] of pts) {
       const [x, z] = D.toWorld(p, lx, lz);
-      if (x < bounds[0] + 60 || x > bounds[2] - 60 || z < bounds[1] + 60 || z > bounds[3] - 60) fail(An.id + ': deck point ' + x.toFixed(0) + ', ' + z.toFixed(0) + ' within 60 m of the map edge');
+      if (!within(SAFE, x, z, -60)) fail(An.id + ': deck point ' + x.toFixed(0) + ', ' + z.toFixed(0) + ' within 60 m of the edge of the play area');
       if (!O.seaAt(x, z)) fail(An.id + ': deck point ' + x.toFixed(0) + ', ' + z.toFixed(0) + ' is off the sea mask');
       if (A.inLane(x, z, 60)) fail(An.id + ': swings into the floatplane lane');
       near = Math.min(near, O.coastDist(x, z, OFF + 50));

@@ -143,7 +143,8 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=guide[&arg=<topic>][&seen=<id,...>][&chapter=<n>]` | The Tips guidebook in the phone, on one topic (e.g. `chatcmds`) or the index; `seen` marks those tips shown (unlocking locked topics), `chapter` opens that chapter of the index |
 | `ui=hudbtns` | The desktop HUD buttons from `index.html` with their live key chips |
 | `ui=terms[&bg=sky\|water][&touch=1]` | Game terms in copy: the real tips naming grades, tiers and mechanics in the corner stack, a toast and a paper card, over a bright sky or a lake |
-| `ui=tips[&arg=paper\|phone\|hud\|hwaccel][&touch=1]` | A first-time guided tip on each host surface: the inventory's paper (the real locks tip, with the locked fish's page open on a narrow screen), the phone screen, or the bare nudge and a toast over a sky; `hwaccel` is the passive toast a software-rendered browser gets |
+| `ui=tips[&arg=paper\|phone\|hud\|hwaccel\|bounds][&touch=1]` | A first-time guided tip on each host surface: the inventory's paper (the real locks tip, with the locked fish's page open on a narrow screen), the phone screen, or the bare nudge and a toast over a sky (`bounds` shows the map edge tip there); `hwaccel` is the passive toast a software-rendered browser gets |
+| `ui=bounds[&arg=4\|3\|2\|1][&touch=1]` | The out-of-bounds count (`ui/boundshud.js`, the kit's `.ui-count`) over a sky with its edge vignette at that many seconds left (default 3). |
 | `ui=venue[&arg=bluechip\|dabao\|dance\|spin\|choir]` | A venue's HUD mid-run in the club HUD: a lunch-rush counter shift with half an order made, or a rhythm venue's lanes mid-routine (shoot with `--viewport 420x300`) |
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
