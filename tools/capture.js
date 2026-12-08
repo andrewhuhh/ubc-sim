@@ -100,7 +100,8 @@ const UI = {
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
-   * (a reset) or 'glass:8>surf:8' (a swap). '&bg=sky|water|night' sets the backdrop (water by default), '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
+   * as fishing.js fires it (only while the chip shows), '&bg=sky|water|night' a bright sky or lake behind it.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -110,8 +111,8 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = { sky: '#cfe6f7', water: '#3f6f86', night: '#0a1424' }[q.get('bg')] || '#3f6f86';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span class=\"ui-hudcap\">km/h</span></div></div></div>');
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)', night: '#0a1424' }[q.get('bg')] ?? '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span class="ui-hudcap">km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
       const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
@@ -125,9 +126,9 @@ const UI = {
       el.tackle.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
       paintTackle(el, { k: 'hot' + (n >= full ? ' full' : ''), name: 'Hot hand', v: n / full });
     }
-    if (q.get('tip')) new Tips(() => {}).show('streak');
+    if (q.get('tip') && !el.streak.hidden) new Tips(() => {}).show('streak');
     await frames(4);
-    return { shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+    return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
   },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
@@ -743,9 +744,10 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
-  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg); &seen=<id,...> marks those tips shown first and &chapter=<n> opens that chapter of the index, scrolled to its end. */
   async guide(arg) {
     localStorage.clear();
+    if (q.get('seen')) localStorage.setItem('ubcsim.tips', JSON.stringify(Object.fromEntries(q.get('seen').split(',').map((id) => [id, 1]))));
     const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -753,6 +755,11 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
     phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
     phone.openApp('tips', arg || undefined);
+    const chapter = q.get('chapter') && root.querySelectorAll('.tg-group')[+q.get('chapter')];
+    if (chapter) {
+      chapter.setAttribute('open', '');
+      chapter.querySelector('.tg-topics').lastElementChild.scrollIntoView({ block: 'end' });
+    }
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
