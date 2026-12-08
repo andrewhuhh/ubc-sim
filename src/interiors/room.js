@@ -14,11 +14,14 @@ export const SLAB = 0.3;
 export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
 const CLIP_IN = 0.04;
-const MERGE_STEP = 1 << 17;
+// Floats of position bounding reads between yields: 2048 vertices.
+const BOUND_STEP = 3 << 11;
 // Floats of position (and as many of normal and colour) in one interior mesh: 2304 triangles, 243 KB to upload.
 const CHUNK = 2304 * 9;
 // Cells or loop steps rectRegion works through between yields.
 const REGION_STEP = 1 << 14;
+// What one point of an outline walk counts for against REGION_STEP: a lookup and an allocation, not a cell.
+const WALK = 8;
 // Floats of a slab extrusion given normals and turned per step: 512 triangles.
 const SLAB_STEP = 512 * 9;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -138,7 +141,7 @@ class Chunks {
   }
 }
 
-/** geo.computeBoundingSphere() in steps (the same sphere: the box centre and the farthest vertex), yielding every MERGE_STEP floats. */
+/** geo.computeBoundingSphere() in steps (the same sphere: the box centre and the farthest vertex), yielding every BOUND_STEP floats. */
 function* bounding(geo) {
   const P = geo.attributes.position.array, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length; i += 3) {
@@ -146,14 +149,14 @@ function* bounding(geo) {
       if (P[i + k] < lo[k]) lo[k] = P[i + k];
       if (P[i + k] > hi[k]) hi[k] = P[i + k];
     }
-    if (i && i % MERGE_STEP === 0) yield;
+    if (i % BOUND_STEP === BOUND_STEP - 3) yield;
   }
   const c = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
   let r2 = 0;
   for (let i = 0; i < P.length; i += 3) {
     const dx = P[i] - c.x, dy = P[i + 1] - c.y, dz = P[i + 2] - c.z;
     r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
-    if (i && i % MERGE_STEP === 0) yield;
+    if (i % BOUND_STEP === BOUND_STEP - 3) yield;
   }
   geo.boundingSphere = new THREE.Sphere(c, P.length ? Math.sqrt(r2) : -1);
 }
@@ -268,7 +271,7 @@ function* rectRegion(keep, cut = []) {
       const loop = [];
       let k = k0;
       do {
-        if (++work > REGION_STEP) { work = 0; yield; }
+        if ((work += WALK) > REGION_STEP) { work = 0; yield; }
         const at = next.get(k), [i, j] = at.pop();
         loop.push([Math.floor(k / (ny + 1)), k % (ny + 1)]);
         k = key(i, j);

@@ -66,18 +66,69 @@ export function rng(seed) {
   };
 }
 
+const SHIFT = 15, BLOCK = 1 << SHIFT, MASK = BLOCK - 1;
+
+/**
+ * A growing list of numbers kept in Float64Array blocks of BLOCK: the first doubles up to BLOCK, then whole blocks are
+ * added, so a big part never copies itself in one go as a JS array grows (milliseconds of one frame at a near cell's
+ * million floats). Values read back exactly as pushed.
+ */
+export class Floats {
+  constructor() {
+    this.blocks = [];
+    this.length = 0;
+  }
+
+  push(v) {
+    const n = this.length, k = n >> SHIFT, i = n & MASK;
+    let b = this.blocks[k];
+    if (!b) this.blocks.push((b = new Float64Array(k ? BLOCK : 64)));
+    else if (i === b.length) {
+      const g = new Float64Array(b.length * 2);
+      g.set(b);
+      this.blocks[k] = b = g;
+    }
+    b[i] = v;
+    this.length = n + 1;
+  }
+
+  get(i) {
+    return this.blocks[i >> SHIFT][i & MASK];
+  }
+
+  set(i, v) {
+    this.blocks[i >> SHIFT][i & MASK] = v;
+  }
+
+  /** Copies [from, to) into out (a typed array) at from. */
+  copy(out, from = 0, to = this.length) {
+    for (let i = from; i < to; ) {
+      const k = i >> SHIFT, o = i & MASK, e = Math.min(to - i, BLOCK - o);
+      out.set(this.blocks[k].subarray(o, o + e), i);
+      i += e;
+    }
+    return out;
+  }
+}
+
 export class Acc {
   constructor(spec) {
     this.spec = spec;
     this.names = Object.keys(spec);
-    this.a = Object.fromEntries(this.names.map((k) => [k, []]));
+    this.a = Object.fromEntries(this.names.map((k) => [k, new Floats()]));
   }
 
   vert(p, n, c, ex = this.ex) {
-    const a = this.a;
-    a.position.push(p[0], p[1], p[2]);
-    a.normal.push(n[0], n[1], n[2]);
-    a.color.push(c.r, c.g, c.b);
+    const a = this.a, pos = a.position, nor = a.normal, col = a.color;
+    pos.push(p[0]);
+    pos.push(p[1]);
+    pos.push(p[2]);
+    nor.push(n[0]);
+    nor.push(n[1]);
+    nor.push(n[2]);
+    col.push(c.r);
+    col.push(c.g);
+    col.push(c.b);
     let o = 0;
     for (let i = 3; i < this.names.length; i++) {
       const name = this.names[i], arr = a[name];
@@ -104,11 +155,11 @@ export class Acc {
 
   lift(from, dy) {
     const p = this.a.position;
-    for (let i = from + 1; i < p.length; i += 3) p[i] += dy;
+    for (let i = from + 1; i < p.length; i += 3) p.set(i, p.get(i) + dy);
   }
 
   arrays() {
-    return Object.fromEntries(this.names.map((k) => [k, new Float32Array(this.a[k])]));
+    return Object.fromEntries(this.names.map((k) => [k, this.a[k].copy(new Float32Array(this.a[k].length))]));
   }
 }
 

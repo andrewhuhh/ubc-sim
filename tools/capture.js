@@ -176,7 +176,10 @@ const UI = {
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
-  /** Chat open with the command list (ui/chatcmds.js): every command after / (no arg), names for /pay (name), or the pick list an ambiguous name raises (pick). */
+  /**
+   * Chat open with the command list (ui/chatcmds.js): every command after / (no arg), names for /pay (name), the pick list
+   * an ambiguous name raises (pick), or in Nearby a line that @mentions you highlighted under the @ names list (at).
+   */
   async chatcmds(arg) {
     localStorage.clear();
     const [{ Chat }, { chatCommands }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/ui/chatcmds.js'), import('../src/core/quality.js')]);
@@ -187,20 +190,25 @@ const UI = {
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div></div>');
     const people = [['LUCA4K2', 'Lucas Chan'], ['LUNA7Q3', 'Luna Park'], ['SAMX2M8', 'Sam'], ['SAMR9P4', 'Sam'], ['MAYA3H6', 'Maya']];
     const friends = new Map(people.slice(0, 2).map(([code, name]) => [code, { code, name }]));
-    const net = { kind: 'relay', status: 'online', on() {}, send() {}, peers: new Map(people.map(([code, name], i) => [i, { code, name, state: { x: 20 * i, z: 0 } }])) };
+    const net = { kind: 'relay', status: 'online', on() {}, send() {}, peers: new Map(people.map(([code, name], i) => [i, { code, name, state: { x: (arg === 'at' ? 10 : 20) * i, z: 0 } }])) };
     const social = { code: 'ME7Q4KX', ready: true, friends, incoming: [], threads: [], online: new Map([...friends.keys()].map((c) => [c, {}])), listen() {},
       relation: (c) => (friends.has(c) ? 'friend' : null), isFriend: (c) => friends.has(c), name: (c) => friends.get(c)?.name || null };
     const safety = { onMute() {}, isMuted: () => false, hear() {}, show: (t) => t, reported: new Set() };
     const chat = new Chat({ net, players: { say() {}, clearBubbles() {} }, safety, enabled: true, name: () => 'Andrew', onClose() {}, tips: null });
     chat.command('p', () => {});
     chatCommands({ chat, social, safety, net, people: { dist: (x, z) => Math.hypot(x, z) }, toast() {}, tips: null, party: {}, flip: {}, bank: {}, emotes: {}, call() {}, ping() {}, profile() {}, phone() {} });
-    chat.add('Maya', 'anyone fishing at spanish banks?', 'peer', 1, 'MAYA3H6');
+    if (arg === 'at') {
+      chat.setScope('local');
+      chat.add('Lucas Chan', 'who has a spare rod', 'peer', 'LUCA4K2', 'LUCA4K2', 'local');
+      chat.add('Maya', '@Andrew grab the rod by the pier?', 'peer', 'MAYA3H6', 'MAYA3H6', 'local', true);
+      chat.add('Sam', '@Maya on my way', 'peer', 'SAMX2M8', 'SAMX2M8', 'local');
+    } else chat.add('Maya', 'anyone fishing at spanish banks?', 'peer', 1, 'MAYA3H6');
     chat.open();
     const type = (v) => { chat.input.value = v; chat.input.dispatchEvent(new Event('input')); };
     if (arg === 'pick') {
       type('/msg sa meet at the nest');
       chat.run(chat.input.value);
-    } else type(arg === 'name' ? '/pay lu' : '/');
+    } else type(arg === 'at' ? 'ok @sa' : arg === 'name' ? '/pay lu' : '/');
     await frames(4);
   },
   /** The Bank form as /pay opens it: friend, amount and memo filled in, waiting on Send and Confirm. */

@@ -21,12 +21,13 @@ export const chatText = (e) => (K.is(e, 'command') ? '/' : '');
 export const CHAT_TABS = ['global', 'party', 'local'];
 
 /**
- * What Tab does in the open chat input: 'complete' while a slash command's suggestions are showing (the command layer
- * takes it), else +1 or -1 (Shift) to move to the next or previous channel; null for any other key or a held repeat.
+ * What Tab does in the open chat input: 'complete' while a slash command's suggestions or the @mention names
+ * (completing 'mention') are showing (the command layer takes it), else +1 or -1 (Shift) to move to the next or
+ * previous channel; null for any other key or a held repeat.
  */
 export function chatTab(e, { value = '', completing = false } = {}) {
   if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return null;
-  if (value.startsWith('/') && completing) return 'complete';
+  if ((value.startsWith('/') && completing) || completing === 'mention') return 'complete';
   return e.repeat ? null : e.shiftKey ? -1 : 1;
 }
 

@@ -48,19 +48,21 @@ export function* front(P) {
   P.box(-50.4, -3.1, FLOOR, 3.2, 0.02, 2.0, '#3d3f42', { ang: 0.98, solid: false });
   const q0 = Math.PI * 0.36, q1 = Math.PI * 0.94, rr = 5.6, office = round(rr, q0, q1, 16);
   const counters = [[0.42, 0.56, 'TICKET OFFICE'], [0.7, 0.8, 'COATS']];
-  along(office, (a, b, i) => {
+  for (let i = 0; i + 1 < office.length; i++) {
+    if (i % 4 === 3) yield;
+    const a = office[i], b = office[i + 1];
     const q = (q0 + ((q1 - q0) * (i + 0.5)) / 16) / Math.PI, win = counters.find(([lo, hi]) => q > lo && q < hi);
     if (!win) {
       P.seg(a, b, FLOOR, -0.3, 0.3, C.maple, { solid: true, ext: 0.12 });
       P.seg(a, b, FLOOR + 2.35, FLOOR + 2.65, 0.32, '#8c9196', { solid: false, ext: 0.12 });
-      return;
+      continue;
     }
     P.seg(a, b, FLOOR, FLOOR + 1.1, 0.3, C.maple, { solid: true, ext: 0.12 });
     P.seg(a, b, FLOOR + 1.1, FLOOR + 1.15, 0.5, C.mapleDark, { solid: false, ext: 0.12 });
     P.seg(a, b, FLOOR + 2.35, -0.3, 0.3, C.maple, { solid: true, ext: 0.12 });
     P.seg(a, b, FLOOR + 2.35, FLOOR + 2.65, 0.32, '#8c9196', { solid: false, ext: 0.12 });
     if (win[2] === 'TICKET OFFICE') P.seg(a, b, FLOOR + 1.15, FLOOR + 2.35, 0.02, C.glass, { mat: 'glass', solid: true, off: 0.1 });
-  });
+  }
   yield;
   for (const q of [q0, q1]) {
     const a = round(rr, q, q, 1)[0], b = round(8.8, q, q, 1)[0];

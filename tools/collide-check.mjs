@@ -225,6 +225,7 @@ check('yard fences: knocked panels hide in cell offset 0, stay down without a co
   const solid = () => colliders.gather(1, 9.9, 2.3, 10.1, 1);
   const respawn = () => { for (let i = 0; i < 3 && props.down.length; i++) props.update(100, away); };
   const yardModels = () => [...props.pool.keys()].filter((k) => k.startsWith('yard:')).length;
+  const reload = () => { for (let i = 0; i < 100; i++) yards.update(near); };
 
   yards.update(near);
   assert.ok(panel() && panel().c?.kind === 'fence' && solid() === 1 && sunk() === 0);
@@ -236,7 +237,7 @@ check('yard fences: knocked panels hide in cell offset 0, stay down without a co
 
   yards.update(far);
   assert.equal(shapes().length, 0);
-  yards.update(near);
+  reload();
   assert.ok(panel().c.down && !panel().f && solid() === 0 && sunk() === hid, 'reloaded panel is still down, hidden and walk-through');
 
   respawn();
@@ -246,7 +247,7 @@ check('yard fences: knocked panels hide in cell offset 0, stay down without a co
   props.knock(panel().c, 0, 1, 12);
   yards.update(far);
   respawn();
-  yards.update(near);
+  reload();
   assert.ok(panel().f && !panel().c.down && solid() === 1 && sunk() === 0, 'respawned while unloaded comes back standing');
 
   const all = shapes().filter((s) => s.c?.kind === 'fence');

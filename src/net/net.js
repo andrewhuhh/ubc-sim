@@ -221,7 +221,7 @@ export function createNet(opts = {}) {
     if (!id && kind === 'e' && Array.isArray(meta?.from)) {
       const type = String(msg[1]);
       const from = String(meta.from[0] || '').slice(0, 24);
-      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, far: true });
+      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, far: true }, msg[3]);
       return;
     }
     if (!id) {
@@ -242,7 +242,7 @@ export function createNet(opts = {}) {
       peer.away = !!msg[1];
     } else if (kind === 'e') {
       const type = String(msg[1]);
-      if (!SYSTEM.has(type)) emit(type, msg[2], id, peer);
+      if (!SYSTEM.has(type)) emit(type, msg[2], id, peer, msg[3]);
     } else if (kind === 'b') {
       drop(tid, 'left');
     }
@@ -400,12 +400,15 @@ export function createNet(opts = {}) {
     get status() { return status; },
     get kind() { return transport?.kind || null; },
     get population() { return transport?.population || peers.size + 1; },
-    /** Sends an event; `more`, when given, rides after the data (a chat line's channel). */
-    send(type, data, to, more) {
+    /** Sends an event; `more` and `extra`, when given, ride after the data (a chat line's channel and the players it mentions). */
+    send(type, data, to, more, extra) {
       if (SYSTEM.has(type)) return;
       const tid = to ? tracks.get(to)?.tid : undefined;
       if (to && !tid) return;
-      raw(more === undefined ? ['e', String(type), data ?? null] : ['e', String(type), data ?? null, more], tid);
+      const m = ['e', String(type), data ?? null];
+      if (more !== undefined || extra !== undefined) m.push(more ?? null);
+      if (extra !== undefined) m.push(extra);
+      raw(m, tid);
     },
     on(type, cb) {
       if (!handlers.has(type)) handlers.set(type, new Set());
