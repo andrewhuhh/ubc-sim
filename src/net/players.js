@@ -3,7 +3,7 @@ import { Avatar, makeBike } from '../player/avatar.js';
 import { unpackTumble, wrap } from '../player/tumble.js';
 import { HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
-import { Beam } from '../player/flashlight.js';
+import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
 import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
@@ -113,6 +113,11 @@ export class RemotePlayers {
   clearBubbles() {
     for (const b of this.said.values()) b.el.remove();
     this.said.clear();
+  }
+
+  /** What the warm-up compiles (main.js warmMaterials): a peer's flashlight beam. */
+  get materials() {
+    return BEAM_MATERIALS;
   }
 
   /** [mesh, material] for the warm-up: a peer fading in or out (avatar.fade) draws transparent, its own program. */

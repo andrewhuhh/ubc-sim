@@ -285,10 +285,11 @@ function linked(renderer, materials) {
  * compiled a slice at a time, about `sliceMs` of work per task, each task setting and restoring the lighting state
  * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on a stand-in
  * InstancedMesh and a plain Mesh, except where `material.userData.instanced` says they're only drawn instanced
- * (shaders that read instanceColor or instanceMatrix outside three's #ifdefs fail to link on a plain Mesh).
+ * (shaders that read instanceColor or instanceMatrix outside three's #ifdefs fail to link on a plain Mesh). Each
+ * [object, material] of `pairs` is compiled on that object, for a variant only play swaps in (a peer's fade).
  */
-export async function precompile(renderer, scene, camera, { shadows, target, materials = [], sliceMs = BOOT_SLICE_MS }) {
-  const stand = STAND(), objects = [], lights = [];
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS }) {
+  const stand = STAND(), objects = [...pairs], lights = [];
   for (const m of materials) {
     objects.push(new THREE.InstancedMesh(stand, m, 1));
     if (!m.userData.instanced) objects.push(new THREE.Mesh(stand, m));
@@ -312,7 +313,14 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
           o.geometry = stand;
         }
       }
-      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(fn), traverseVisible() {} }, camera, scene)) all.add(m);
+      const each = (fn) => (o) => {
+        if (!Array.isArray(o)) return fn(o);
+        const [object, material] = o, was = object.material;
+        object.material = material;
+        fn(object);
+        object.material = was;
+      };
+      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) all.add(m);
       for (const [o, g] of swapped) o.geometry = g;
     } while (i < objects.length && performance.now() < end);
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
@@ -375,7 +383,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     plain.push(o);
   });
   fill(plain, 'plain');
-  for (const pair of typeof pairs === 'function' ? pairs() : pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
+  for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
     if (sceneTarget) {
       sceneTarget.scissor.copy(v);
@@ -468,8 +476,9 @@ function pin(renderer) {
  * low) are left for when the Shadows setting changes.
  */
 export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
+  const pairList = typeof pairs === 'function' ? pairs() : pairs;
   const jobs = [
-    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials }),
+    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList }),
   ];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
@@ -483,7 +492,7 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
   }
   return Promise.all(jobs).then(() => {
     bootMark('link');
-    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs });
+    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList });
   });
 }
 

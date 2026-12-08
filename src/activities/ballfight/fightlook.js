@@ -38,7 +38,7 @@ vec4 fightSkinLook( vec3 p ) {
 
 /** Wraps a ball material so it draws the season's skin; instance colours stay white. */
 export function skinMaterial(mat) {
-  const base = mat.onBeforeCompile;
+  const base = mat.onBeforeCompile, key = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? mat.type : mat.customProgramCacheKey();
   mat.onBeforeCompile = (shader, renderer) => {
     base?.(shader, renderer);
     Object.assign(shader.uniforms, LOOK);
@@ -50,10 +50,12 @@ export function skinMaterial(mat) {
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 fightSkin = fightSkinLook( vFightSkinP );\ndiffuseColor.rgb *= fightSkin.rgb;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fightSkin.a;');
   };
-  const key = mat.customProgramCacheKey.call(mat);
   mat.customProgramCacheKey = () => key + '-fightskin';
   return mat;
 }
+
+/** The ball a fighter holds (Avatar.holdBall), shared by every fighter. */
+export const HELD_BALL = skinMaterial(new THREE.MeshStandardMaterial({ color: '#ffffff' }));
 
 /**
  * The spray where a ball lands, by skin: water drops that fall fast, leaves that flutter down, a puff of powder that
