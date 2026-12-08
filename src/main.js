@@ -1989,7 +1989,7 @@ const cars = new Map();
 const moving = () => {
   const list = [...drive.loose.values()].map((b) => b.it);
   if (P.driving) list.push(P.driving.it);
-  return list;
+  return drive.moving(list);
 };
 function simulate(h) {
   step(h);
