@@ -36,6 +36,6 @@ export const FABLED_ODDS = { p: 0.01, treasure: 0.02, rod: 'predator' };
  * Line strain in a Fabled fight off the Predator rig (fabled.js). Every second the tension sits over `free` (near the
  * top of the sounding band) wears the line by the excess; at the end of a stage the line gives way with a chance that climbs
  * from `floor` with no wear to `max` (the old flat coin flip) at `budget` wear. A stronger line (a rod whose fight
- * `rise` is under 1) multiplies the budget by 1 / rise and divides the floor by it.
+ * `rise` is under 1) multiplies the budget by 1 / rise and divides the floor by it. Hooked (stage 1) never strains it.
  */
-export const STRAIN = { free: 0.65, budget: 0.1, floor: 0.08, max: 0.5 };
+export const STRAIN = { free: 0.65, budget: 0.1, floor: 0.04, max: 0.5 };

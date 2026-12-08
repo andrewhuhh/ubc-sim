@@ -14,9 +14,18 @@ export const VEILED = { sign: 'Fighting back', coil: "It's pulling hard!", unwin
 /** A Fabled fight's stage name; the signature stage's is VEILED unless `named`. */
 export const phaseOf = (m, named = true) => (m.phase === 3 ? (named ? SIGNS[m.sign] : VEILED.sign) : FABLED_PHASES[m.phase]);
 
+/** What to do, under a Fabled fight's cue: by event, and for a new stage by stage (the signature stage by its sign). */
+export const FABLED_HINTS = {
+  ev: { warn: 'Get ready to let go', run: 'Let go until it calms', breach: 'Let go until it lands', tangle: 'Sweep the way the arrow points', ink: 'The arrow may lie', thrash: 'Let go now', fray: 'Ease off the reel' },
+  stage: ['', 'Keep the fish in the bar', 'Hold tension in the violet band', '', 'Let go each time it leaps', 'Keep it in the bar until it tires'],
+  sign: { coils: 'Sweep against each coil', ink: 'Keep it in the bar in the dark', bite: 'Let go when it thrashes', pinch: 'Let go when it thrashes' },
+};
+/** The hint under cue `ev` in Fabled fight `m`, worded for the touch stick when `touch`. */
+export const fabledHint = (ev, m, touch = false) => (ev === 'coil' ? (touch ? 'Push the stick ' : 'Sweep ') + (m.coil?.dir > 0 ? 'left' : 'right') : ev === 'phase' ? (m.phase === 3 ? FABLED_HINTS.sign[m.sign] : FABLED_HINTS.stage[m.phase]) : FABLED_HINTS.ev[ev] || '');
+
 /**
- * The fight's tuning. `F` the catch bar (fishloot.js FIGHT's fields). `head`: the pull turns every `every` s, under
- * `calm` it pulls nowhere; the rod (-1 left, 1 right) slews at `sweep` a second and counts as against the pull past
+ * The fight's tuning. `F` the catch bar (fishloot.js FIGHT's fields). `head`, only while `aimed`: the pull turns every
+ * `every` s, under `calm` it pulls nowhere; the rod (-1 left, 1 right) slews at `sweep` a second and counts as against the pull past
  * `good`; pointing with it stalls the bar and adds `rise` tension a second, and holding the rod straight fills it at
  * `slow`. `sound`: tension in `band` builds progress at `gain`, under it loses `loss`; holding lifts tension `up`
  * a second and letting go drops it `down`. `coil`: every `every` s it wraps the line one way for `win` s; sweeping
@@ -25,16 +34,20 @@ export const phaseOf = (m, named = true) => (m.phase === 3 ? (named ? SIGNS[m.si
  * `bite`: every `every` s it thrashes; let go within `win` s for `prog`, or the line is cut. `breach`: it leaps
  * every `every` s for `run` s; holding through adds `rise` tension a second, letting go adds `prog`. `final`: the
  * last stage starts at `stamina` and only fills once stamina is under `count`, with the bar `zone` times as tall.
+ * Hooked (stage 1) is a plain fight: no runs, heading or strain. `run`: holding on through a final-stage run adds `rise` tension a second. `grace`: under `at` progress in a stage, the fish off the
+ * bar costs that share of the loss (down to `min`), so a fight near lost slips slower and stage 1 can't be lost off the bar.
  */
 export const FABLED_FIGHT = {
   F: { gain: 0.42, loss: 0.1, speed: 0.34, turn: 0.55, runs: [3.5, 5.5], stamina: 1 },
-  head: { every: [1.6, 3.2], calm: 0.3, sweep: 4, good: 0.2, rise: 1.3, slow: 0.5 },
+  head: { every: [1.6, 3.2], calm: 0.3, sweep: 4, good: 0.2, rise: 0.8, slow: 0.5 },
   sound: { band: [0.35, 0.7], gain: 0.16, loss: 0.12, up: 0.55, down: 0.6 },
-  coil: { every: [2.4, 3.6], win: 1.6, need: 0.4, prog: 0.12, miss: 0.1, tension: 0.25 },
+  coil: { every: [2.4, 3.6], win: 2.2, need: 0.4, prog: 0.12, miss: 0.06, tension: 0.15 },
   ink: { every: [2.5, 4], dark: [2, 3], fake: 0.5 },
-  bite: { every: [3, 4.5], win: 0.7, prog: 0.1 },
-  breach: { every: [1.6, 2.4], run: 0.6, rise: 3, prog: 0.12 },
+  bite: { every: [3, 4.5], win: 1, prog: 0.1 },
+  breach: { every: [1.6, 2.4], run: 0.6, rise: 1.4, prog: 0.12 },
   final: { stamina: 0.6, count: 0.3, zone: 0.85 },
+  run: { rise: 1.4 },
+  grace: { at: [0, 0.1, 0, 0.25, 0.25, 0.25], min: [1, 0, 1, 0.4, 0.4, 0.4] },
 };
 const P = FABLED_FIGHT, WARN = 0.7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -60,6 +73,18 @@ export function fabledOf(zone, tags, it, rod, rand = Math.random, force = false)
 }
 
 const STAGES = 5;
+/** Stage ends before this one are never tested: Hooked puts no strain on the line. */
+const TESTED = 2;
+
+/** Whether the rod's heading counts in fight `m` right now: only in the signature stage, and only for the creatures that pull the line sideways (the Caddy's coils, the Kraken's ink). */
+export const aimed = (m) => m.phase === 3 && (m.sign === 'coils' || m.sign === 'ink');
+
+/** The way to sweep the rod in fight `m` as the HUD shows it (-1 left, 1 right, 0 none), and whether the rod is there: against a coil, else against the pull shown (which ink can fake). */
+export function sweepTo(m) {
+  if (!aimed(m)) return { to: 0, ok: false };
+  const to = m.coil ? -m.coil.dir : Math.abs(m.show) > P.head.calm ? -Math.sign(m.show) : 0;
+  return { to, ok: !!to && Math.sign(m.rod) === to && Math.abs(m.rod) > 0.5 };
+}
 
 /** How strong `rod`'s line is against a Fabled's strain: 1 / its fight `rise` when that is under 1, else 1 (STRAIN). */
 export const lineOf = (rod) => Math.max(1, 1 / (rod?.fight?.rise ?? 1));
@@ -73,7 +98,8 @@ export function snapOdds(k, wear) {
 /**
  * Rolls the line's tests for a Fabled going on the line on `rod`, on the server: null on the Predator rig, which holds
  * it the whole fight; on any other rod one roll in [0, 1) for each of the fight's STAGES - 1 stage ends (finishing
- * stage 5 lands it). The line gives way at the first stage end whose roll falls under snapOdds of that stage's wear.
+ * stage 5 lands it), the first of which (Hooked's, TESTED) is never used. The line gives way at the first tested stage
+ * end whose roll falls under snapOdds of that stage's wear.
  */
 export function strainOf(rod, rand = Math.random) {
   if (rod?.id === FABLED_ODDS.rod) return null;
@@ -83,11 +109,11 @@ export function strainOf(rod, rand = Math.random) {
 /** A stage's wear as the client reports it and both sides test it: rounded to 1/1000, held to [0, 99]; anything else counts as full. */
 export const wearOf = (w) => (Number.isFinite(w) ? clamp(Math.round(w * 1000) / 1000, 0, 99) : 99);
 
-/** The stage (1-4) after which the Fabled `line` (its `sr`, strainOf) gave way for the stage wear `wear` the client reported, or 0 if it held. */
+/** The stage (2-4) after which the Fabled `line` (its `sr`, strainOf) gave way for the stage wear `wear` the client reported, or 0 if it held. */
 export function snapAt(line, wear) {
   if (!Array.isArray(line?.sr)) return 0;
   const k = lineOf(ROD[line.rod]);
-  for (let i = 0; i < STAGES - 1; i++) if (!(line.sr[i] >= snapOdds(k, wearOf(Array.isArray(wear) ? wear[i] : null)))) return i + 1;
+  for (let i = TESTED - 1; i < STAGES - 1; i++) if (!(line.sr[i] >= snapOdds(k, wearOf(Array.isArray(wear) ? wear[i] : null)))) return i + 1;
   return 0;
 }
 
@@ -122,25 +148,25 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
     m.pullTo = rand() < 0.2 ? 0 : (rand() < 0.5 ? -1 : 1) * (0.55 + rand() * 0.45);
     m.pullIn = span(H.every, rand);
     if (m.ink > 0) m.fake = rand() < P.ink.fake;
-    if (m.pullTo) ev.push('pull');
+    if (m.pullTo && aimed(m)) ev.push('pull');
   }
   if (m.coil) m.pullTo = m.coil.dir;
   m.pull += (m.pullTo - m.pull) * (1 - Math.exp(-3 * dt));
   m.rod += clamp(clamp(sweep, -1, 1) - m.rod, -H.sweep * dt, H.sweep * dt);
-  const pulling = Math.abs(m.pull) > H.calm, a = -m.rod * Math.sign(m.pull);
+  const pulling = aimed(m) && Math.abs(m.pull) > H.calm, a = -m.rod * Math.sign(m.pull);
   m.against = pulling && a > H.good;
   m.wrong = pulling && a < -H.good;
   const head = !pulling || m.against ? 1 : m.wrong ? 0 : H.slow;
   if (m.wrong) m.tension += H.rise * dt;
 
-  const runs = ph === 1 || ph === 5, breaching = ph === 4;
+  const runs = ph === 5, breaching = ph === 4;
   if (ph === 2) {
     m.tension += (hold ? P.sound.up : -P.sound.down) * dt;
     m.run = 0;
   } else if (runs || breaching) {
     if (m.run > 0) {
       m.run -= dt;
-      m.tension += hold ? dt * (breaching ? P.breach.rise : 2) : -dt * 1.6;
+      m.tension += hold ? dt * (breaching ? P.breach.rise : P.run.rise) : -dt * 1.6;
       if (hold) m.pulled = true;
       if (m.run <= 0) {
         m.run = 0;
@@ -166,7 +192,7 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
     }
   } else {
     m.tension -= dt * 0.9;
-    signature(m, dt, hold, rand, ev);
+    if (ph === 3) signature(m, dt, hold, rand, ev);
     if (m.result) return ev;
   }
   m.tension = clamp(m.tension, 0, 1);
@@ -196,7 +222,7 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
   if (m.run <= 0) {
     let d;
     if (ph === 2) d = m.band ? P.sound.gain * head : m.tension < P.sound.band[0] ? -P.sound.loss : 0;
-    else if (!m.inside) d = -(F.loss + m.d * 0.06);
+    else if (!m.inside) d = -(F.loss + m.d * 0.06) * (m.prog < P.grace.at[ph] ? Math.max(P.grace.min[ph], m.prog / P.grace.at[ph]) : 1);
     else d = ph === 5 && m.stamina >= P.final.count ? 0 : gainOf(F, m.d, m.stamina, ph === 5) * head;
     if (m.ink > 0 && d > 0) d *= 0.8;
     m.prog = clamp(m.prog + d * dt, 0, 1);
@@ -210,7 +236,7 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
       m.result = 'won';
       return ev;
     }
-    if (m.sr) {
+    if (m.sr && m.phase >= TESTED) {
       const w = (m.strain[m.phase - 1] = wearOf(m.wear));
       m.wear = 0;
       m.fray = false;
