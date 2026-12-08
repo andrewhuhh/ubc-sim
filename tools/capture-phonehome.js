@@ -1,7 +1,7 @@
 // The phone's home screen and where every app lives (ui/phone/homeplan.js), wired as main.js wires it with stand-in
-// players, friends, a party, transfers, a Transcript and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
-// fresh account), resident (a residence, a poster bought, the Transcript revealed, friends, a friend request, a party
-// invite, unread messages and a transfer waiting) or staff (a moderator with a residence and the Transcript). view: home
+// players, friends, a party, transfers, Progress and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
+// fresh account), resident (a residence, a poster bought, Progress revealed, friends, a friend request, a party
+// invite, unread messages and a transfer waiting) or staff (a moderator with a residence and Progress). view: home
 // (default), people, friends, near, party, settings, about, mod, me, transcript, camera, photos or bank. window.__phone
 // is the Phone and window.__cam the camera, for tools/phonehome-test.mjs.
 export async function phonehome(arg = 'new', frames) {
@@ -28,18 +28,18 @@ export async function phonehome(arg = 'new', frames) {
   const myCode = staff ? 'MOE2K4Q' : 'ME7Q4KX';
   const now = Date.UTC(2026, 11, 7, 20, 0, 0);
   const passed = tsd.COURSES.filter((c, i) => i % 4 === 0).slice(0, 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
-  const credits = tsd.creditsOf(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
+  const xp = tsd.milestoneTotal(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
   const have = Object.fromEntries(tsd.COURSES.filter((c) => !got.has(c.id)).map((c, i) => [c.id, i % 3 ? Math.floor((c.need * (i % 5)) / 5) : 0]));
-  const tbody = { revealed: resident, credits, year: tsd.yearOf(credits), alumAt: null, done: passed, fresh: [], have };
+  const tbody = { revealed: resident, xp, level: tsd.levelOf(xp), done: passed, fresh: [], have };
   const real = window.fetch;
   window.fetch = async (url, o) => {
     const p = new URL(url, location.href).pathname;
-    if (p.startsWith('/api/transcript')) return new Response(JSON.stringify(tbody), { headers: { 'Content-Type': 'application/json' } });
+    if (p.startsWith('/api/progress')) return new Response(JSON.stringify(tbody), { headers: { 'Content-Type': 'application/json' } });
     if (p.startsWith('/api/admin/')) return new Response(JSON.stringify({ players: [], page: 0, more: false }), { headers: { 'Content-Type': 'application/json' } });
     return real(url, o);
   };
   Object.assign(account, { online: true, id: myCode, role: staff ? 'mod' : null, roles: new Map(staff ? [[myCode, 'mod']] : []), staff: new Set(staff ? [myCode] : []) });
-  const card = { code: myCode, standing: resident ? { year: tbody.year } : null, races: [], fish: [], peak: 18425, worth: 17204, flip: 0, wallet: 9120, bio: resident ? 'Koerner at 3am, Wreck Beach by noon' : '', tint: resident ? 'thunderbird' : null, stats: null };
+  const card = { code: myCode, level: resident ? tbody.level : null, races: [], fish: [], peak: 18425, worth: 17204, flip: 0, wallet: 9120, bio: resident ? 'Koerner at 3am, Wreck Beach by noon' : '', tint: resident ? 'thunderbird' : null, stats: null };
   const listeners = [];
   const incoming = busy ? [{ code: players[5].code, name: players[5].name, look: players[5].look }] : [];
   const social = {

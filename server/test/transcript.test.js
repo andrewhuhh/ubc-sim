@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { BY_ID as FISH, recordable } from '../../src/activities/fishing/fishloot.js';
 import { COURSES as RACES } from '../../src/activities/races/coursedata.js';
-import { COURSES, BY_ID, GRAD, YEARS, creditOf, creditsOf, yearOf, standingLabel } from '../../src/activities/transcript/transcriptdata.js';
+import { COURSES, BY_ID, LEVEL_XP, milestoneXP, milestoneTotal, levelOf } from '../../src/activities/transcript/transcriptdata.js';
 import { NEWS, FUNNEL } from '../../src/net/protocol.js';
 import { fresh } from '../../src/economy/actions.js';
 import { bump, countRound } from '../stats.js';
@@ -30,13 +30,13 @@ async function saveWith(id, edit) {
 }
 
 describe('transcript registry', () => {
-  it('has unique ids and codes, known facts, and room to graduate without casino or friends', async () => {
+  it('has unique ids and codes, known facts, and over 1,080 available XP without casino or friends', async () => {
     expect(new Set(COURSES.map((c) => c.id)).size).toBe(COURSES.length);
     expect(new Set(COURSES.map((c) => c.code)).size).toBe(COURSES.length);
     const facts = await factsOf(env, (await player()).id);
     for (const c of COURSES) expect(Object.keys(facts), c.id).toContain(c.fact);
-    expect(creditsOf(COURSES.map((c) => c.id))).toBeGreaterThan(GRAD);
-    expect(creditsOf(COURSES.filter((c) => !/^(econ|arts)/.test(c.id)).map((c) => c.id))).toBeGreaterThan(GRAD - 12);
+    expect(milestoneTotal(COURSES.map((c) => c.id))).toBeGreaterThan(1200);
+    expect(milestoneTotal(COURSES.filter((c) => !/^(econ|arts)/.test(c.id)).map((c) => c.id))).toBeGreaterThan(1080);
   });
 
   it('asks for every race course and every casino game that exists', () => {
@@ -44,9 +44,10 @@ describe('transcript registry', () => {
     expect(BY_ID.econ210.need).toBe(Object.keys(NEWS.games).filter((g) => g !== 'flip').length);
   });
 
-  it('gives UBC year standing at 24, 48 and 72 credits', () => {
-    expect(YEARS.map(yearOf)).toEqual([1, 2, 3, 4]);
-    expect([yearOf(23), yearOf(47), yearOf(500)]).toEqual([1, 2, 4]);
+  it('maps old unlock thresholds exactly and keeps leveling without scanning levels', () => {
+    expect([0, 119, 120, 239, 240, 479, 480, 719, 720, 1199, 1200, 120000000].map(levelOf)).toEqual([1, 1, 2, 2, 3, 4, 5, 6, 7, 10, 11, 1000001]);
+    for (const xp of [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 31, Number.MAX_SAFE_INTEGER - 32]) expect(BigInt(levelOf(xp))).toBe(BigInt(xp) / BigInt(LEVEL_XP) + 1n);
+    for (const bad of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) expect(() => levelOf(bad)).toThrow(RangeError);
   });
 });
 
@@ -73,33 +74,31 @@ describe('transcript facts', () => {
   });
 });
 
-describe('GET /api/transcript', () => {
+describe('GET /api/progress', () => {
   it('credits each passed course once, keeps it, and shows progress on the rest', async () => {
     const a = await player();
-    expect((await a.call('GET', '/api/transcript')).data).toMatchObject({ credits: 0, year: 1, alumAt: null, done: [], fresh: [] });
+    expect((await a.call('GET', '/api/progress')).data).toMatchObject({ xp: 0, level: 1, done: [], fresh: [] });
     await bump(env, a.id, { race: 10, 'race:win': 1 });
-    const first = (await a.call('GET', '/api/transcript')).data;
+    const first = (await a.call('GET', '/api/progress')).data;
     expect(first.fresh.sort()).toEqual(['kin110', 'kin115', 'kin120']);
-    expect(first.credits).toBe(9);
+    expect(first.xp).toBe(90);
     expect(first.have.kin250).toBe(10);
     expect(first.have.kin110).toBeUndefined();
-    const again = (await a.call('GET', '/api/transcript')).data;
+    const again = (await a.call('GET', '/api/progress')).data;
     expect(again.fresh).toEqual([]);
     expect(again.done).toEqual(first.done);
     await env.DB.prepare("UPDATE player_stats SET n = 0 WHERE account_id = ? AND stat = 'race'").bind(a.id).run();
-    expect((await a.call('GET', '/api/transcript')).data.credits).toBe(9);
+    expect((await a.call('GET', '/api/progress')).data.xp).toBe(90);
   });
 
   it('needs a session', async () => {
-    expect((await client().call('GET', '/api/transcript')).status).toBe(401);
+    expect((await client().call('GET', '/api/progress')).status).toBe(401);
   });
 
-  it('dates graduation by the course that reached it', () => {
+  it('preserves every old milestone payout and ignores retired ids', () => {
     const done = COURSES.map((c, i) => [c.id, 1000 + i]);
-    let n = 0, at = null;
-    for (const [id, t] of done) if (at === null && (n += BY_ID[id].cr ?? 3) >= GRAD) at = t;
-    expect(standing(done)).toMatchObject({ year: 4, alumAt: at });
-    expect(standing([['retired', 1]])).toMatchObject({ credits: 0, year: 1, alumAt: null });
+    expect(standing(done).xp).toBe(COURSES.reduce((n, c) => n + 10 * (c.cr ?? 3), 0));
+    expect(standing([['retired', 1]])).toEqual({ xp: 0, level: 1 });
   });
 });
 
@@ -119,53 +118,34 @@ async function nearGrad(id) {
   const put = env.DB.prepare('INSERT OR IGNORE INTO credits (account_id, course, at) VALUES (?, ?, ?)'), rows = [];
   let n = 0;
   for (const c of COURSES) {
-    if (c.id === 'biol111' || n + creditOf(c) >= GRAD) continue;
-    n += creditOf(c);
+    if (c.id === 'biol111' || n + milestoneXP(c) >= 1200) continue;
+    n += milestoneXP(c);
     rows.push(put.bind(id, c.id, 1000 + rows.length));
   }
-  expect(n + creditOf(BY_ID.biol111)).toBeGreaterThanOrEqual(GRAD);
+  expect(n + milestoneXP(BY_ID.biol111)).toBeGreaterThanOrEqual(1200);
   await env.DB.batch(rows);
 }
 const reveal = (id) => env.DB.prepare('UPDATE accounts SET returned_at = 0 WHERE id = ?').bind(id).run();
 const gradAt = (id) => env.DB.prepare('SELECT grad_at FROM accounts WHERE id = ?').bind(id).first('grad_at');
 
-describe('graduation', () => {
-  it('dates graduation once when the last course passes, and lists the grad in the week\'s newsletter', async () => {
-    const a = await player(), b = await player();
+describe('legacy graduation history', () => {
+  it('retains old timestamps, awards the delayed milestone once and omits graduates from new snapshots', async () => {
+    const a = await player(), b = await player(), at = Date.now();
     await reveal(a.id);
-    await a.call('GET', '/api/transcript');
     await nearGrad(a.id);
-    const before = Date.now();
+    const before = (await a.call('GET', '/api/progress')).data;
+    await env.DB.prepare('UPDATE accounts SET grad_at = ? WHERE id = ?').bind(at, b.id).run();
     await saveWith(a.id, (s) => { s.fishbook.species[fishOf(0).id] = { n: 10 }; });
-    const t = (await a.call('GET', '/api/transcript')).data;
-    expect(t.fresh).toContain('biol111');
-    expect(t.alumAt).toBeGreaterThanOrEqual(before);
-    const at = await gradAt(a.id);
-    expect(at).toBe(t.alumAt);
-    await a.call('GET', '/api/transcript');
-    expect(await gradAt(a.id)).toBe(at);
-    const name = 'Grad ' + a.id.slice(0, 6), hidden = 'Hidden ' + b.id.slice(0, 6);
-    await env.DB.prepare('UPDATE accounts SET created_at = 0, name = ? WHERE id = ?').bind(name, a.id).run();
-    await env.DB.prepare('UPDATE accounts SET created_at = 0, name = ?, grad_at = ?, tops_hidden = 1 WHERE id = ?').bind(hidden, at, b.id).run();
-    const rows = (await snapshot(env, at - 1000, 'live', at + 1000)).sections.find((x) => x.id === 'grads')?.rows || [];
-    expect(rows).toContainEqual({ rank: 1, name });
-    expect(rows.map((r) => r.name)).not.toContain(hidden);
-  });
-
-  it('keeps a graduation earned before the Transcript is revealed out of the news and the newsletter', async () => {
-    const a = await player();
-    await a.call('GET', '/api/transcript');
-    await nearGrad(a.id);
-    await saveWith(a.id, (s) => { s.fishbook.species[fishOf(0).id] = { n: 10 }; });
-    const t = (await a.call('GET', '/api/transcript')).data;
-    expect(t).toMatchObject({ revealed: false });
-    expect(t.alumAt).not.toBeNull();
-    expect(await gradAt(a.id)).toBe(0);
-  });
-
-  it('labels standings by year and by graduation year', () => {
-    expect([1, 2, 3, 4].map((year) => standingLabel({ year }))).toEqual(['1st year', '2nd year', '3rd year', '4th year']);
-    expect(standingLabel({ year: 4, alum: Date.UTC(2026, 5, 1) })).toBe("Alum '26");
+    const t = (await a.call('GET', '/api/progress')).data;
+    expect(t.fresh).toEqual(['biol111']);
+    expect(t.done.slice(0, -1)).toEqual(before.done);
+    expect(t.xp).toBe(before.xp + 30);
+    expect(t.level).toBe(11);
+    expect(t).not.toHaveProperty('alumAt');
+    expect((await a.call('GET', '/api/progress')).data.xp).toBe(t.xp);
+    expect(await gradAt(a.id)).toBeNull();
+    expect(await gradAt(b.id)).toBe(at);
+    for (const kind of ['issue', 'tally', 'live']) expect((await snapshot(env, at - 1000, kind, at + 1000)).sections.map((s) => s.id)).not.toContain('grads');
   });
 });
 
@@ -180,8 +160,8 @@ describe('transcript reveal', () => {
     for (let t = t0 + STANDING.beatMs; t <= t0 + 3 * 3600e3; t += STANDING.beatMs) await markPlay(env, [a.id], false, t);
     await markPlay(env, [a.id], true, t0 + 3 * 3600e3 + 60e3);
     await bump(env, a.id, { race: 10, 'race:win': 1 });
-    const t = (await a.call('GET', '/api/transcript')).data;
-    expect(t).toMatchObject({ revealed: false, credits: 9 });
+    const t = (await a.call('GET', '/api/progress')).data;
+    expect(t).toMatchObject({ revealed: false, xp: 90 });
     expect(await revealedOf(env, a.id)).toBe(false);
   });
 
@@ -189,28 +169,29 @@ describe('transcript reveal', () => {
     const a = await player(), t0 = Date.now() - 2 * 3600e3;
     await bump(env, a.id, { race: 10, 'race:win': 1 });
     await markPlay(env, [a.id], true, t0);
-    expect((await a.call('GET', '/api/transcript')).data).toMatchObject({ revealed: false, credits: 9 });
+    expect((await a.call('GET', '/api/progress')).data).toMatchObject({ revealed: false, xp: 90 });
     await markPlay(env, [a.id], false, t0 + 40 * 60e3);
     await markPlay(env, [a.id], true, t0 + 40 * 60e3 + STANDING.returnMs - 1000);
     expect(await revealedOf(env, a.id)).toBe(false);
     await markPlay(env, [a.id], true, t0 + 40 * 60e3 + 2 * STANDING.returnMs);
-    const t = (await a.call('GET', '/api/transcript')).data;
-    expect(t).toMatchObject({ revealed: true, credits: 9 });
+    const t = (await a.call('GET', '/api/progress')).data;
+    expect(t).toMatchObject({ revealed: true, xp: 90 });
     expect(t.done.map(([id]) => id).sort()).toEqual(['kin110', 'kin115', 'kin120']);
   });
 
-  it('shows a revealed player\'s year on their card, and nothing before they have credits or are revealed', async () => {
+  it('shows a revealed player\'s level on their card, and nothing before they have credits or are revealed', async () => {
     const a = await player(), b = await player();
     const code = (await a.call('GET', '/api/friends')).data.code;
     const card = async () => (await b.call('GET', '/api/player?code=' + code)).data;
     await bump(env, a.id, { race: 10, 'race:win': 1 });
-    await a.call('GET', '/api/transcript');
-    expect((await card()).standing).toBeUndefined();
+    await a.call('GET', '/api/progress');
+    expect((await card()).level).toBeUndefined();
     await reveal(a.id);
-    expect((await card()).standing).toEqual({ year: 1 });
+    expect((await card()).level).toBe(1);
     await nearGrad(a.id);
     await saveWith(a.id, (s) => { s.fishbook.species[fishOf(0).id] = { n: 10 }; });
-    await a.call('GET', '/api/transcript');
-    expect((await card()).standing).toEqual({ year: 4, alum: expect.any(Number) });
+    await a.call('GET', '/api/progress');
+    expect((await card()).level).toBeGreaterThanOrEqual(11);
+    expect(await card()).not.toHaveProperty('standing');
   });
 });

@@ -1,4 +1,5 @@
 import { STUDY } from '../src/net/protocol.js';
+import { activityAward } from './xp.js';
 import { bagCap } from '../src/economy/prices.js';
 import { rewardBoxes } from '../src/activities/study/studydata.js';
 import { HttpError, json, readJson } from './http.js';
@@ -18,7 +19,7 @@ const lapsed = (row, now) => !!row.missed || Math.min(now, endOf(row)) - row.bea
 const view = (row, now) => ({ now, left: left(row, now), session: row?.active ? { start: row.started_at, end: endOf(row), missed: lapsed(row, now) } : null });
 
 /** Puts unopened boxes in the backpack in one write, as boxbuy does. Returns the items, or null when they don't all fit. */
-async function giveBoxes(env, accountId, ids, now) {
+async function giveBoxes(env, accountId, ids, now, start) {
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
@@ -28,7 +29,7 @@ async function giveBoxes(env, accountId, ids, now) {
     bag.items.push(...items);
     bag.next += items.length;
     putEconomy(data, s);
-    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return items;
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now, [activityAward(env, accountId, 'study', [String(start)], now)])) return items;
   }
   throw new HttpError(409, 'busy');
 }
@@ -79,10 +80,11 @@ export async function postStudy(request, env, now = Date.now()) {
       let reward = null, full = false;
       if (!why) {
         const boxes = rewardBoxes(live.dur / 60000, () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
-        const items = await giveBoxes(env, accountId, boxes, now);
-        await bump(env, accountId, { study: 1, 'study:min': Math.round(live.dur / 60000) });
-        if (items) reward = { boxes, items };
-        else {
+        const items = await giveBoxes(env, accountId, boxes, now, live.started_at);
+        if (items) {
+          reward = { boxes, items };
+          await bump(env, accountId, { study: 1, 'study:min': Math.round(live.dur / 60000) });
+        } else {
           full = true;
           await env.DB.prepare('UPDATE study SET rewards = rewards - 1 WHERE account_id = ? AND day = ?').bind(accountId, today).run();
         }

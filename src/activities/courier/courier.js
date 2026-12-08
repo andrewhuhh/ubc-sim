@@ -67,7 +67,7 @@ export class Courier {
     const r = await courierAct('take', id);
     this.busy = false;
     if (!r.ok) {
-      this.ctx.toast(r.data?.error === 'locked' ? 'Opens in ' + ordinal(r.data.year) + ' year' : ERRORS[r.data?.error] || 'Try again', 1800);
+      this.ctx.toast(r.data?.error === 'locked' ? 'Opens at Level ' + r.data.level : ERRORS[r.data?.error] || 'Try again', 1800);
       return this.refresh();
     }
     this.job = r.data.job;
@@ -147,5 +147,3 @@ export function deliveredLine({ late, pay, paid, tip }) {
   if (paid == null) return head + money(pay) + ' pending';
   return head + money(paid) + (paid !== pay ? ' of ' + money(pay) : tip ? ' with tip' : '');
 }
-
-export const ordinal = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');

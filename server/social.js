@@ -317,7 +317,7 @@ export async function getPlayer(request, env) {
     stats: await statsOf(env, them.id, econ?.fishbook, friend),
   };
   const st = await creditedStanding(env, them.id);
-  if (st.credits > 0 && (await revealedOf(env, them.id))) out.standing = { year: st.year, ...(st.alumAt !== null ? { alum: st.alumAt } : {}) };
+  if (st.xp > 0 && (await revealedOf(env, them.id))) out.level = st.level;
   if (friend) {
     out.wallet = econ?.wallet.cents ?? 0;
     if (worth) out.worth = worth.worth;

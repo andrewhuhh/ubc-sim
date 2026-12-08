@@ -150,11 +150,6 @@ export class Multiplayer {
       this.chat.notice([this.who(it.name, it.code), ' won the fight at ' + FIGHT_ZONES[it.z].name + ' · ' + it.kos + ' KOs, ' + it.n + ' fighters'], 'system');
       return;
     }
-    if (it.k === 'grad' && typeof it.name === 'string') {
-      const who = this.who(it.name, it.code);
-      this.chat.notice([who, who === YOU ? ' graduated' : ' graduated from UBC'], 'roster');
-      return;
-    }
     if (it.k === 'issue' && Number.isSafeInteger(it.n)) {
       this.chat.notice([it.tally ? 'The midweek tally is out' : 'Newsletter No. ' + it.n + ' is out'], 'roster');
       return;

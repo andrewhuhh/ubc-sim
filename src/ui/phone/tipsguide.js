@@ -181,7 +181,7 @@ const groups = [
         TOUCH ? 'Tap each item on the order before the customer gives up. Faster service earns bigger tips.' : 'Press each item\u2019s key, such as {weapon1}, before the customer gives up. Faster service earns bigger tips.'],
       ['courier', 'Run a delivery', 'bike', 'Courier app', 'Pick up > Deliver',
         'Take a job in Courier and go to the pin to pick up the order.',
-        'Deliver before the clock runs out for full pay. Late drops pay less. Longer routes open in later years.'],
+        'Deliver before the clock runs out for full pay. Late drops pay less. Longer routes open at Levels 3 and 5.'],
     ],
   },
   {

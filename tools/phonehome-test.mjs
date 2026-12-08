@@ -1,7 +1,7 @@
 // The phone's home screen and where every app lives (ui/phone/homeplan.js), on desktop and on a touch phone, through the
 // isolated capture page (tools/capture.html?ui=phonehome, tools/capture-phonehome.js): the tiles each kind of account
 // sees, People's tabs and the routes into them (the players button, deep links, a profile's back), the badges that move
-// with them, the Bank behind the balance widget, About and Moderation behind Settings, the Transcript behind My profile
+// with them, the Bank behind the balance widget, About and Moderation behind Settings, Progress behind My profile
 // and its notice, Photos from the camera (the thumbnail, or the photos key on desktop), and Decor and Posters appearing
 // when the ledger earns them. node tools/phonehome-test.mjs [--shots dir]
 import fs from 'node:fs';
@@ -144,24 +144,45 @@ try {
     await page.evaluate(() => window.__phone.badge('friends', false));
     check(!(await page.evaluate(() => document.querySelector('.ph-dock [data-open="people"]').classList.contains('badge'))), tag + ' People badge clears with its last member');
 
-    // Transcript: the My profile row, and the year-up notice straight to it
+    // Progress: the My profile row, and the level-up notice straight to it
     await home();
     await press('.ph-pages [data-open="me"]');
     s = await state();
     check(s.app === 'profile', tag + ' My profile opens');
     const row = await page.evaluate(() => document.querySelector('.ph-view[data-app="profile"] [data-act="transcript"]')?.textContent || '');
-    check(/Transcript/.test(row) && /credits/.test(row), tag + ' My profile has the Transcript row (' + row + ')');
+    check(/Level \d+/.test(row) && /\d+ XP total/.test(row) && /\/ 120 XP to Level \d+/.test(row), tag + ' My profile has the Progress meter (' + row + ')');
     await press('.ph-view[data-app="profile"] [data-act="transcript"]');
     s = await state();
-    check(s.app === 'transcript' && s.up === 'My profile', tag + ' the row opens Transcript, back reads My profile');
+    check(s.app === 'transcript' && s.up === 'My profile', tag + ' the row opens Progress, back reads My profile');
     await press('.ph-up');
-    check((await state()).app === 'profile', tag + ' back from Transcript returns to My profile');
+    check((await state()).app === 'profile', tag + ' back from Progress returns to My profile');
     await home();
-    await page.evaluate(async () => { const { openNote } = await import('/src/ui/notices.js'); window.__phone.notify(openNote({ icon: 'graduation-cap', label: "You're in 3rd year", open: ['transcript'] })); });
+    await page.evaluate(async () => { const { openNote } = await import('/src/ui/notices.js'); window.__phone.notify(openNote({ icon: 'sparkles', label: 'Level 3', open: ['transcript'] })); });
     await page.evaluate(() => window.__phone.openTray(true));
     await press('.ph-notes [data-note="0"]');
     s = await state();
-    check(s.app === 'transcript' && s.up === 'My profile', tag + ' the year-up notice opens Transcript directly');
+    check(s.app === 'transcript' && s.up === 'My profile', tag + ' the level-up notice opens Progress directly');
+    const moved = await page.evaluate(async () => {
+      const { transcriptApp } = await import('/src/ui/phone/transcript.js');
+      const { store } = await import('/src/core/store.js');
+      const notes = [], oldFetch = window.fetch;
+      let xp = 240;
+      window.fetch = async () => Response.json({ xp, level: 1 + Math.floor(xp / 120), revealed: true, done: [], have: {} });
+      try {
+        const app = transcriptApp({ phone: { showApp() {} }, post: (n) => notes.push(n.label) });
+        store.set('transcript', { year: 2, alum: false });
+        await app.load();
+        const migrated = store.get('transcript', null);
+        xp += 4;
+        await app.onOpen();
+        const reopened = app.summary();
+        xp = 360;
+        await app.load();
+        await app.load();
+        return { migrated, reopened, notes };
+      } finally { window.fetch = oldFetch; }
+    });
+    same(moved, { migrated: { level: 3 }, reopened: { level: 3, xp: 244 }, notes: ['Level 4'] }, tag + ' old standing migrates silently; reopening reads new XP; one notice per level');
 
     // Photos from the camera
     await home();
