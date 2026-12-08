@@ -32,40 +32,13 @@ export function fishHud(hud, corner = hud) {
   k.className = 'ui-chip sm';
   k.setAttribute('role', 'status');
   const els = Object.assign(out, { mapLane: mp.querySelector('.fm-lane'), mapCur: mp.querySelector('.fm-cur'), mapNotes: [...mp.querySelectorAll('.fm-lane b')], mapPips: [...mp.querySelectorAll('.fm-pips i')], mapGrade: mp.querySelector('.fm-grade'), mapLetters: [...mp.querySelectorAll('.fm-grade i')], skN: k.querySelector('b'), skMax: k.querySelector('small'), skPips: k.querySelector('.fs-pips'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
+  const warm = notesOf(0), taps = warm.flatMap((n, i) => (i === 4 ? [] : [n.t + (i % 3) * 45])), end = fullEnd(0) + 100;
+  for (let t = 0, i = 0; t < end + 200; t += 50, i++) {
+    const j = judge(warm, taps.filter((x) => x <= t), t);
+    paintMap(els, { t, notes: warm, marks: j.marks, cleared: j.cleared, hit: [null, 'p', 'g', 'm'][i % 4], grade: j.end == null ? null : t > end ? 'S' : GRADES[j.level] });
+  }
+  for (let i = 0; i < 10; i++) hideMap(els);
   return els;
-}
-
-/**
- * Plays a whole map through its grade on the lane `el` (fishHud's parts, as the game holds them) over real frames
- * before unlock, unseen (`fm-warm`), so the first live map styles, paints and composites nothing for the first time;
- * its taps land perfect, good and missed, and it shows its grade and then an S. It
- * resolves once the lane is back at a map's start. The lane takes no input, and a live map's first paint ends it.
- */
-export function warmMap(el) {
-  const notes = notesOf(0), taps = notes.flatMap((n, i) => (i === 4 ? [] : [n.t + (i % 3) * 45])), end = fullEnd(0) + 100, ts = [];
-  for (let t = 0; t < end; t += 120) ts.push(t);
-  for (let i = 0; i < 8; i++) ts.push(end);
-  el.mapWarm = true;
-  el.map.style.transform = 'translate(50vw, 50vh)';
-  return new Promise((done) => {
-    setTimeout(done, WARM_WAIT);
-    let i = 0, hides = 0;
-    const step = () => {
-      if (!el.mapWarm) return done();
-      if (i < ts.length) {
-        const t = ts[i++], j = judge(notes, taps.filter((x) => x <= t), t), again = i > ts.length - 4;
-        if (i === ts.length - 3) el.mapStage = 0;
-        paintMap(el, { t, notes, marks: j.marks, cleared: j.cleared, hit: WARM_HITS[i % WARM_HITS.length], grade: j.end == null ? null : again ? 'S' : GRADES[j.level] }, true);
-      } else if (hides++ < 8) hideMap(el, true);
-      else {
-        el.mapWarm = false;
-        set(el.map, 'fm');
-        return done();
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
 }
 
 /**
@@ -92,9 +65,8 @@ export function paintTackle(el, tk) {
  * since the cast, the map's `notes` and their `marks`
  * (beatmap.js judge), the phrases `cleared`, the last mark `hit` ('p', 'g' or 'm', for a flash on the cursor) and the final `grade` letter once the map is over.
  */
-export function hideMap(el, warm = false) {
-  if (el.mapWarm && !warm) return;
-  set(el.map, el.mapWarm ? 'fm fm-warm' : 'fm');
+export function hideMap(el) {
+  set(el.map, 'fm');
   el.mapPrimed = 0;
   el.mapStage = 0;
   let n = MAP_RESET;
@@ -112,27 +84,17 @@ export function hideMap(el, warm = false) {
   if (n > 0) prop(el.mapCur, '--c', '0.0000');
 }
 
-/** The flashes warmMap plays in turn, so the live lane meets none of them for the first time. */
-const WARM_HITS = [null, 'p', null, 'g', null, 'm'];
-/** The longest unlock waits on warmMap (ms), for a page whose frames don't run while it is hidden. */
-const WARM_WAIT = 3000;
-
 /** How many of the lane's parts a hidden frame puts back to a map's start, so the next map's first frame restyles only what it moves; how many frames a map's notes are placed over while the lane is still invisible. */
 const MAP_RESET = 3;
 const MAP_PRIME = 3;
 
-export function paintMap(el, m, warm = false) {
-  if (el.mapWarm && !warm) {
-    el.mapWarm = false;
-    el.mapPrimed = 0;
-    el.mapStage = 0;
-  }
+export function paintMap(el, m) {
   const g = m.grade, primed = el.mapPrimed || 0, shown = primed >= MAP_PRIME, stage = g ? Math.min(3, (el.mapStage || 0) + 1) : 0;
   const place = !shown || el.mapFor !== m.notes, upto = shown ? LANE.notes : (primed + 1) * Math.ceil(LANE.notes / MAP_PRIME);
   el.mapPrimed = primed + 1;
   el.mapStage = stage;
   if (shown) el.mapFor = m.notes;
-  set(el.map, CLS.map[(shown ? 1 : 0) + (el.mapWarm ? 2 : 0)]);
+  set(el.map, shown ? 'fm fm-show' : 'fm');
   set(el.mapCur, CLS.cur[m.hit] || 'fm-cur');
   set(el.mapLane, m.hit === 'm' && !g ? 'fm-lane fm-miss' : 'fm-lane');
   set(el.mapGrade, stage === 3 ? CLS.graded[g] : stage === 2 ? CLS.grade[g] : 'fm-grade');
@@ -149,7 +111,6 @@ export function paintMap(el, m, warm = false) {
 
 /** The lane's classes by state, built once so a frame that changes nothing builds no strings. */
 const CLS = {
-  map: ['fm', 'fm fm-show', 'fm fm-warm', 'fm fm-show fm-warm'],
   cur: { p: 'fm-cur fm-p', g: 'fm-cur fm-g' },
   note: { p: 'fm-mp', g: 'fm-mg', m: 'fm-mm' },
   grade: Object.fromEntries(GRADES.map((g) => [g, 'fm-grade fm-g' + g])),

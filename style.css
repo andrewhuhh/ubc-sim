@@ -904,7 +904,6 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fm-grade { position: absolute; left: 0; bottom: calc(var(--ui-s7) + var(--ui-s6) + var(--ui-s2)); width: var(--ui-s7); height: calc(var(--ui-t-xl) + var(--ui-s2)); contain: strict; border-radius: var(--ui-r-pill); background: var(--ui-scrim-3); color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); text-align: center; box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-hud-ink), var(--ui-shadow-sm); transform: translateX(-50%); }
 #fish-map { pointer-events: none; will-change: opacity; }
 #fish-map:not(.fm-show) { opacity: 0; }
-#fish-map.fm-warm { opacity: 0.001; }
 .fm-grade:not(.fm-graded) { opacity: 0; }
 .fm-grade > i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; visibility: hidden; }
 .fm-grade > i.fm-letter { visibility: inherit; }
