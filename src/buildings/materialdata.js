@@ -134,7 +134,7 @@ export const FACADES = [
   { re: /^Walter C\. Koerner Library$/, mat: 'curtain' },
   { re: /^Chan Centre/, mat: 'concrete-board', color: '#c6c5c0' },
   { re: /^(Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
-  { re: /^Beaty Biodiversity/, mat: 'metal-panel', color: '#8d9094', windows: 'ribbon' },
+  { re: /^Beaty Biodiversity/, mat: 'curtain' },
   { re: /^Forest Sciences Centre$/, mat: 'stone', color: '#b5aa96', windows: 'punched' },
   { re: /^Life Building$/, mat: 'concrete-precast', color: '#c9c5bb' },
   { re: /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|^Place Vanier|^Shrum Commons/i, mat: 'brick-buff', color: '#c39a6c' },

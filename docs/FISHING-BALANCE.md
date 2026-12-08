@@ -11,7 +11,7 @@ ambush or a Fabled rule, and put its before and after in the PR.
   `stepFabled`. It reports the fight the way `fishing.js` does (share in the bar, near-snaps, slack, missed coils, wear).
 - Three skills (`SKILLS`): reaction, aim noise and lag, the chance to hold on into a run (until the tension reads
   `limit`), strike a nibble, miss a coil or thrash, follow a faked pull in ink, and the spread of casts and taps. The
-  streak is never set by hand: it comes from the grades the bot's play earns.
+  streak comes from the grades the bot's play earns, unless `--streak` holds it.
 
 ## Assumptions
 
@@ -28,4 +28,5 @@ ambush or a Fabled rule, and put its before and after in the PR.
 ## Options
 
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
-`starter` for the starter rod) and `--json <file>` for the raw counts.
+`starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play) and
+`--json <file>` for the raw counts.

@@ -44,7 +44,7 @@ export function rodTraits(rod) {
   if (rod.fast) pro.push('Quick hooks start the fight ahead');
   if (F?.red) pro.push('Holding in the red lands fish faster', 'Near-snaps keep the grade');
   if (S?.base > SHINY_ODDS) pro.push('Shinies ' + times(S.base / SHINY_ODDS) + ' as likely');
-  if (S) pro.push(S.legend ? 'Streaks of ' + S.from + '+ lift shiny Legendaries most' : 'Shiny odds climb on a streak of ' + S.from + '+');
+  if (S) pro.push(S.peak ? 'Streaks of ' + S.from + '+ lift shiny Legendaries, steeply at ' + (S.max - S.peak.length + 1) + '+' : S.legend ? 'Streaks of ' + S.from + '+ lift shiny Legendaries most' : 'Shiny odds climb on a streak of ' + S.from + '+');
   if (T?.beat) pro.push('An even retrieve adds to the streak');
   if (T?.rip) pro.push('Rips free of snags');
   if (rod.par < LINE.par) pro.push('Lands fish faster');

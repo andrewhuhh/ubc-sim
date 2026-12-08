@@ -146,7 +146,7 @@ const groups = [
         'Treasure still draws a Fabled now and then, and the Bin Eel still takes junk.'],
       ['glass', 'Chase a streak with the Glass Rod', 'fishing', 'Glass Rod', 'Hot hand',
         'Tap {cast} in a steady beat to work the spoon. An even beat fills the hot hand, and a full hand adds one more to your streak.',
-        'A streak raises your shiny odds, a Legendary\'s most. A jerky beat empties the hand and can snag. Any catch under Great, a lost fish or a missed hook resets your streak.'],
+        'A streak raises your shiny odds, a Legendary\'s most, and steeply from 6 in a row. A jerky beat empties the hand and can snag. Any catch under Great, a lost fish or a missed hook resets your streak.'],
       ['rodswap', 'Swap rods', 'fishing', 'Rods', 'Quickswap',
         'Hold {rod} to see every rod you own. Move the mouse or scroll to pick one, then let go to equip it.',
         'Press a rod\'s number while holding {rod} to equip it at once. Esc cancels.'],

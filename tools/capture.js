@@ -30,6 +30,26 @@ const UI = {
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
+  /**
+   * A residence's leasing office (activities/residences/lease.js): arg '<residence>[@board|@mail]' (default vanier@board);
+   * '&home=<unit>@<building>' seeds a live lease there, '&pick=<unit>@<building>' picks on the board.
+   */
+  async lease(arg = 'vanier') {
+    localStorage.clear();
+    const [id, kind = 'board'] = arg.split('@'), [hu, hb] = (q.get('home') || '').split('@'), [pu, pb] = (q.get('pick') || '').split('@');
+    const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
+    const until = Date.now() + 3 * HOME.week - 5 * 3600e3;
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 31200, owned: [] }, home: hu ? { ...fresh().home, unit: hu, b: hb, since: until - 4 * HOME.week, until } : fresh().home });
+    const [{ LeaseSheet }, { RESIDENCE }, { account }] = await Promise.all([import('../src/activities/residences/lease.js'), import('../src/activities/residences/homedata.js'), import('../src/net/account.js')]);
+    Object.assign(account, { id: 'capture-account', name: 'Sam Resident' });
+    const sheet = new LeaseSheet({ player: { pos: { x: 0, z: 0 } }, toast() {}, resume() {} });
+    sheet.show({ res: RESIDENCE[id], kind, x: 0, z: 0 });
+    if (pu) {
+      sheet.pick = { unit: pu, b: pb || null };
+      sheet.render();
+    }
+    await frames(2);
+  },
   /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
   async rods(arg) {
     localStorage.clear();
@@ -1246,6 +1266,70 @@ const UI = {
     await new Promise((done) => setTimeout(done, 500));
     await frames(4);
   },
+  /**
+   * The notebook (ui/notebook/notebook.js) held open as main.js opens it, on a save: 'new' (nothing yet), 'full' (every
+   * fish and event fish caught, a v2 handbook) or 'legacy' (a v1 handbook and an old fish book), at a page (@<n>, else
+   * the first) with the HUD shown or hidden (!hud). window.notebook reports what the open spread shows.
+   */
+  async notebook(arg = 'full') {
+    localStorage.clear();
+    const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
+    const { LOOT } = await import('../src/activities/fishing/fishloot.js');
+    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], ...(i % 5 ? {} : { s: 1, p: 1 }) }];
+    const put = (k, v) => localStorage.setItem('ubcsim.' + k, JSON.stringify(v));
+    if (save === 'full') {
+      const fish = LOOT.filter((it, i) => !it.fabled && i % 3 !== 1);
+      put('fishbook', { total: fish.length * 2, species: Object.fromEntries(fish.map(caught)) });
+      put('handbook', { v: 2, found: { fishing: now - 9e8, bike: now - 9e8 }, stamps: {}, dex: {}, unread: [] });
+      put('stats', { 'bike.m': 12000, 'bike.top': 12 });
+    } else if (save === 'legacy') {
+      put('fishbook', { total: 3, species: { coho: { n: 2, kg: 3.1, at: 'Spanish Banks' }, chinook: { n: 1, kg: 9 } } });
+      put('handbook', { v: 1, seen: { 'Spanish Banks': now - 9e8 }, moves: { 'Ride the bike': now - 9e8 }, rec: { bike: 9 }, tot: { bike: 4000 } });
+    }
+    const { Notebook } = await import('../src/ui/notebook/notebook.js');
+    if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
+    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    document.body.append(nb.root);
+    const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
+    window.notebook = { nb, report, cycle: [] };
+    nb.show(true);
+    window.notebook.cycle.push(report());
+    nb.show(false);
+    nb.show(true);
+    window.notebook.cycle.push(report());
+    if (at) {
+      const i = at === 'last' ? nb.pages.length - 1 : at === 'event' ? nb.pages.findIndex((p) => p.ids?.includes('fish:starryflounder')) : +at;
+      nb.page = nb.pageAt(i);
+      nb.render();
+    }
+    window.notebook.cycle.push(report());
+    await frames(4);
+  },
+  /**
+   * The field guide on a fishing spot's sign (activities/fishing/signboard.js) opened as E opens it: arg is the spot
+   * (fishzones.js ZONES id, e.g. spanish,
+   * nitobe), @<n> a page (else the first spread; last for the last), !hud with the HUD hidden. window.guide reports what the open spread shows.
+   */
+  async fieldguide(arg = 'spanish') {
+    localStorage.clear();
+    const [id = 'spanish', at] = arg.replace('!hud', '').split('@');
+    const real = window.fetch;
+    window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/') ? new Response(JSON.stringify({ big: { id: 'coho', kg: 6.2, cm: 70, name: 'Sam' } }), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
+    const [{ SignBoard }, { ZONES }] = await Promise.all([import('../src/activities/fishing/signboard.js'), import('../src/activities/fishing/fishzones.js')]);
+    if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
+    const book = { species: { coho: { n: 2, kg: 3.1, w: [ZONES[id].name] } } };
+    const g = new SignBoard({ player: { pos: { x: 0, z: 0 } }, weather: () => 'clear', book: () => book, resume() {}, sound: null });
+    const report = () => ({ page: g.page, hidden: g.root.hidden, left: g.left.textContent.trim().length, right: g.right.textContent.trim().length, svgs: g.root.querySelectorAll('.nb-page svg').length });
+    const sign = { x: 0, z: 0, zone: ZONES[id] }, errors = [];
+    window.guide = { g, report, cycle: [], errors };
+    const step = (fn) => { try { fn(); } catch (e) { errors.push(String(e.stack || e).split('\n').slice(0, 3).join(' | ')); } window.guide.cycle.push(report()); };
+    step(() => g.show(sign));
+    step(() => g.close(true));
+    step(() => g.show(sign));
+    if (at) step(() => { g.page = at === 'last' ? 1e3 : +at; g.render(); });
+    await new Promise((done) => setTimeout(done, 200));
+    await frames(4);
+  },
   /** The chat log with room-news lines (net/multiplayer.js feedLine): the local player's as "You", beside another player's and a friend's. */
   async chatfeed() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
@@ -1643,9 +1727,9 @@ async function fpRun(shot, avatar, scene) {
 /**
  * Interiors (?interior=<place>[@<view>]): a place layout run the way Interiors.openEntry runs it, against a stand-in
  * entry for its building (its layout file and the kits, not the world; footprint, frame, door level and roof as the game prepares them, copied from campus data),
- * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level> cuts the building
- * just under the next level and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
- * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>] stands a camera 1.6 m above that floor.
+ * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level>[,<cut>] cuts the building
+ * just under the next level (or <cut> m over that floor) and looks straight down, with the room labels; iso:<level>[,<cut>] the same cut seen at an angle;
+ * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>[,<eye>]] stands a camera 1.6 m (or <eye> m) above that floor.
  */
 const PLACES = {
   ikb: {
@@ -1706,7 +1790,46 @@ const PLACES = {
     doors: [[-448.6, -782.4], [-387.8, -735.6]],
     shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
   },
+  buchanan: {
+    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.0174, roof: 95.6524,
+    frame: { x: -758.1257, z: -876.7122, a: 1.0761324, L: 56.6792, W: 31.4056 },
+    p: [-766.9, -861.6, -758.5, -865.9, -749.5, -849.2, -737.2, -855.8, -746.4, -872.7, -739.9, -876, -757.7, -909, -785.4, -894.2],
+    doors: [[-755.7, -860.3], [-741.9, -864.5]],
+  },
+  allard: {
+    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.953, roof: 95.996,
+    frame: { x: -642.4809, z: -1058.3026, a: 1.0681002, L: 67.7088, W: 60.871 },
+    p: [-653, -1014.3, -599.5, -1043.3, -628.2, -1095.5, -650.2, -1082.6, -654.5, -1090.1, -663.1, -1085.6, -654.9, -1071.8, -652.3, -1072.8, -645.2, -1061.7, -654.4, -1056.7, -663.3, -1072.9, -669, -1069.8, -671.3, -1074.1, -682.6, -1068.1],
+    doors: [[-637.8, -1022.6]],
+  },
+  beaty: {
+    file: 'places/beaty', name: 'Beaty Biodiversity Museum', id: 5086, H: 7.8, y: 92.067, roof: 99.745,
+    frame: { x: -466.85, z: -300.05, a: 1.0776214, L: 53.0749, W: 14.0469 },
+    p: [-448.1, -280, -473.2, -326.7, -485.6, -320.1, -460.5, -273.4],
+    doors: [[-475.0, -325.7], [-454.6, -275.6]], base: 91.945, outside: 'beaty',
+  },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+};
+
+/**
+ * What stands round a place for its ext:<s>,<t>,<y>,<yaw>[,<pitch>] views (camera at (s, t) y metres over the door
+ * level): the landmark that dresses its shell, on flat ground, in world coordinates with heights over the door level.
+ * The generic shell (buildings/buildings.js) needs the world, so the interior's own glass and walls stand in for it.
+ */
+const OUTSIDE = {
+  async beaty(P) {
+    const [{ addBeaty, prepareBeaty }, { Merge }] = await Promise.all([import('../src/landmarks/beaty.js'), import('../src/landmarks/shapes.js')]);
+    const group = new THREE.Group(), merges = new Map(), base = P.base - P.y;
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    addBeaty(prepareBeaty({ buildings: [{ id: P.id, n: P.name, p: P.p.slice(), H: P.H, y: base }] }), { group, M, paint: (m) => m, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat) });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const lot = new THREE.Shape([[-120, -120], [120, -120], [120, 120], [-120, 120]].map(([x, z]) => new THREE.Vector2(P.frame.x + x, -P.frame.z - z)));
+    lot.holes.push(new THREE.Path(P.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -P.p[i + 1])]))));
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(lot).rotateX(-Math.PI / 2), M('#8d9a72', { roughness: 1, side: THREE.DoubleSide }));
+    ground.position.y = base - 0.02;
+    group.add(ground);
+    return group;
+  },
 };
 
 /**
@@ -1723,6 +1846,44 @@ async function standVenues(room, scene, camera) {
   for (const fn of opened) fn(it, { spots });
   for (let k = 0; k < 40; k++) for (const v of list) v.update(0.25);
   if (!list.length) throw new Error('no venue spots in this layout (' + VENUES.map((v) => v.id).join(', ') + ')');
+}
+
+/**
+ * &shell=<rise> on an interior target: the approach from outside. A plain stand-in for the building's single-sided shell
+ * (its outline up to the roof, open across the layout's doors and cuts as an open interior cuts it), flat ground <rise> m
+ * under the door level, and the doors' frames and stoops as Interiors draws them for that drop.
+ */
+function standInShell(room, roof, rise) {
+  const r = room.ring, n = r.length / 2, pos = [], y0 = -rise;
+  const cuts = room.cuts.map((c) => ({ ...c, at: room.local(c.x, c.z), y: c.y - room.y }));
+  const open = (s, t, u, k) => {
+    for (const d of room.doors) if (d.edge === k && Math.abs(u - d.u) < d.w / 2 + 0.05) return [0, d.h];
+    for (const c of cuts) if (Math.abs(s - c.at[0]) < c.hs && Math.abs(t - c.at[1]) < c.ht) return [c.y - c.hy, c.y + c.hy];
+    return null;
+  };
+  const quad = (a, b, lo, hi) => {
+    if (hi - lo < 0.01) return;
+    pos.push(a[0], lo, a[1], b[0], hi, b[1], b[0], lo, b[1], a[0], lo, a[1], a[0], hi, a[1], b[0], hi, b[1]);
+  };
+  for (let k = 0; k < n; k++) {
+    const a = [r[k * 2], r[k * 2 + 1]], b = [r[((k + 1) % n) * 2], r[((k + 1) % n) * 2 + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const at = (u) => [a[0] + ((b[0] - a[0]) * u) / len, a[1] + ((b[1] - a[1]) * u) / len];
+    let u0 = 0, g0 = open(...at(0.05), 0.05, k);
+    for (let u = 0.1; u <= len + 0.05; u += 0.1) {
+      const um = Math.min(len, u), g = um < len ? open(...at(um), um, k) : 'end';
+      if (g !== 'end' && String(g) === String(g0)) continue;
+      const p = at(u0), q2 = at(um);
+      if (g0) { quad(p, q2, y0, g0[0]); quad(p, q2, g0[1], roof); } else quad(p, q2, y0, roof);
+      u0 = um;
+      g0 = g;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const shell = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#b0aea6', side: THREE.FrontSide }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2).translate(0, y0, 0), new THREE.MeshLambertMaterial({ color: '#8f8d86' }));
+  return new THREE.Group().add(shell, ground);
 }
 
 async function interior(spec) {
@@ -1744,6 +1905,8 @@ async function interior(spec) {
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
+  const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
+  if (rise != null) (await import('../src/interiors/interiors.js')).Interiors.prototype.frames.call(null, room, () => rise);
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
@@ -1751,18 +1914,33 @@ async function interior(spec) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
+  if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
   const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
   let cam;
-  if (kind === 'eye') {
-    const [s, t, , yaw = 0, pitch = 0] = nums, y = room.ly(level) + 1.6, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+  if (kind === 'ext') {
+    if (!P.outside) throw new Error('no outside for ' + id);
+    // The building's surroundings in the interior's frame: world (x, z) turned onto (s, t), heights over the door level.
+    const world = new THREE.Group(), turn = new THREE.Group();
+    world.position.set(-P.frame.x, 0, -P.frame.z);
+    turn.rotation.y = P.frame.a;
+    world.add(await OUTSIDE[P.outside](P));
+    turn.add(world);
+    scene.add(turn);
+    scene.background = new THREE.Color('#c9dbe8');
+    const [s, t, y, yaw = 0, pitch = 0] = nums, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+    cam = new THREE.PerspectiveCamera(60, w / h, 0.05, 600);
+    cam.position.set(s, y, t);
+    cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
+  } else if (kind === 'eye') {
+    const [s, t, , yaw = 0, pitch = 0, eye = 1.6] = nums, y = room.ly(level) + eye, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
     cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 400);
     cam.position.set(s, y, t);
     cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
   } else {
-    const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    const cut = nums.length > 1 ? room.ly(level) + nums[1] : level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
     const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
     const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
@@ -2106,14 +2284,14 @@ async function fakeEvents(phase) {
 }
 
 /**
- * Your residence (?home=door): your own unit's facade entrance (activities/residences/entrance.js) as it stands until
+ * Your residence (?home=door[&site=<unit>@<building>], Brock Commons by default): your own unit's facade entrance (activities/residences/entrance.js) as it stands until
  * you first walk in, outlined (render/highlight.js, the pick's warmed hull material) under its column of light
  * (activities/races/beam.js), on a stand-in wall, beside the
  * minimap and the Map app with your door's house marker (ui/map.js homeIcon). The entrance's and outline's materials
  * are drawn once first, as the game's warm-up does, and the capture fails if the glowing door then compiles a program.
  */
 async function home(spec) {
-  const [{ entranceGeometry }, { decorMaterials }, { Highlight, outline }, { UNIT_PLANS }, { UNIT }, { Minimap, FullMap }] = await Promise.all([
+  const [{ entranceGeometry }, { decorMaterials }, { Highlight, outline }, { UNIT_PLANS }, { siteOf }, { Minimap, FullMap }] = await Promise.all([
     import('../src/activities/residences/entrance.js'), import('../src/activities/residences/roomlook.js'), import('../src/render/highlight.js'),
     import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/homedata.js'), import('../src/ui/map.js'),
   ]);
@@ -2122,7 +2300,7 @@ async function home(spec) {
   if (spec === 'bar') return recallBar();
   if (spec.startsWith('furnish')) return furnishBar(spec.split('@')[1] || '');
   if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar, furnish[@on|@touch]');
-  const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const unit = siteOf(...(q.get('site') || 'brock').split('@')), w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -2786,6 +2964,77 @@ async function fungiTarget(step) {
   return { selected: target?.key.id ?? null, prompt: target?.prompt ?? null, compiled };
 }
 
+/**
+ * NPC talk rim (?npcrim=<lie[@deg]|sit|stand>): one cast NPC (npc/cast.js) on a stand-in lawn, Ray lying on his towel
+ * at a heading in degrees, a seated or a standing control, with the player beside the body facing its middle. The cast's
+ * talk pick (Cast.nearest) chooses the target and render/highlight.js draws its rim from the same pose-aware body axis
+ * (core/interact.js bodyAxis). The cast and highlight materials are warmed first, and the capture fails if the NPC isn't
+ * selected or the rim compiles a program. stats: the selected NPC, its pose and programs compiled (0).
+ */
+async function npcRim(arg) {
+  const [{ Cast, castLook, beachLook }, { Highlight }, { bodyAxis }, { warmUp }] = await Promise.all([
+    import('../src/npc/cast.js'), import('../src/render/highlight.js'), import('../src/core/interact.js'), import('../src/core/perf.js'),
+  ]);
+  const [act, deg] = (arg || 'lie').split('@'), heading = ((+deg || 0) * Math.PI) / 180;
+  if (!['lie', 'sit', 'stand'].includes(act)) throw new Error('npcrim poses: lie[@deg], sit, stand');
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-6, 12, 8);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(20, 0.1, 20).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#4f6b3a', roughness: 1 })));
+  const player = { pos: new THREE.Vector3() }, eye = new THREE.Object3D();
+  const cast = new Cast({ scene, player, camera: eye }, 4);
+  const spec = { lie: ['Ray', beachLook(78, null, '#f1ece2'), '#9fb8d6'], sit: ['Jade', beachLook(71, '#1f8a8a', '#1f8a8a'), '#e86a33'], stand: ['Theo', castLook(47, '#e86a33', '#1d2430'), null] }[act];
+  const n = cast.add({ x: 0, z: 0, heading, act, look: spec[1], seat: act === 'sit' ? 0.12 : 0, name: spec[0], lines: ['Hi.'] });
+  if (spec[2]) {
+    const back = act === 'lie' ? -0.85 : 0.15, towel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 1.9), new THREE.MeshStandardMaterial({ color: spec[2], roughness: 0.9 }));
+    towel.position.set(Math.sin(heading) * back, 0, Math.cos(heading) * back);
+    towel.rotation.y = heading;
+    scene.add(towel);
+  }
+  const b = bodyAxis(n), side = { x: Math.cos(heading), z: -Math.sin(heading) };
+  player.pos.set(b.x + side.x * 1.6, 0, b.z + side.z * 1.6);
+  const me = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 10).translate(0, 0.83, 0), new THREE.MeshStandardMaterial({ color: '#c8102e', roughness: 0.7 }));
+  me.position.copy(player.pos);
+  scene.add(me);
+  eye.position.set(player.pos.x, 1.6, player.pos.z);
+  eye.lookAt(b.x, 1.6, b.z);
+  eye.updateMatrixWorld(true);
+  const highlight = new Highlight(scene);
+  const cam = new THREE.PerspectiveCamera(45, w / h, 0.05, 200);
+  cam.position.set(b.x + 1.8, 3.8, b.z + 2.8);
+  cam.lookAt(b.x, 0.4, b.z);
+  cam.updateMatrixWorld(true);
+  cast.update(1 / 60, true);
+  cast.bodies.people.frustumCulled = false;
+  scene.updateMatrixWorld(true);
+  await warmUp(renderer, scene, cam, { shadows: false, materials: [...highlight.materials, ...cast.materials] });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  let picked = null;
+  for (let i = 0; i < 4; i++) {
+    cast.update(1 / 60, true);
+    picked = cast.nearest;
+    highlight.show(picked ? { person: picked } : null, 1 / 60);
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  if (picked !== n) throw new Error(spec[0] + ' (' + act + ') was not selected for talk');
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the talk rim compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { selected: picked.name, act, heading: +deg || 0, centre: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], axis: [+b.ax.toFixed(2), b.ay, +b.az.toFixed(2)], len: +b.len.toFixed(2), compiled };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2801,6 +3050,7 @@ try {
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
+  else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
   window.capture = { ok: true, stats };
 } catch (e) {

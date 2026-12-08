@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { baseOf } from '../world/terrain.js';
+import { baseOf, heightAt, GROUND } from '../world/terrain.js';
 import { colliders, POST } from '../world/colliders.js';
 import { obb, at, T } from './shapes.js';
+import { BEATY, plan } from './beatydata.js';
 
 const MAIN_MALL = [-505, -300];
-const SLAB = { side: 2, front: 4.5, back: 1, th: 0.6, bay: 4.6, col: 0.8 };
+// Columns on the glass line's 6.4 m bay (Patkau ground plan).
+const SLAB = { side: 2, front: 4.5, back: 1, th: 0.6, bay: 6.4, col: 0.8 };
 const KEY = 'landmark:beaty';
 
 export function prepareBeaty(data) {
@@ -12,6 +14,8 @@ export function prepareBeaty(data) {
   if (!b) return null;
   let o = obb(b.p);
   if ((MAIN_MALL[0] - o.x) * -Math.sin(o.a) + (MAIN_MALL[1] - o.z) * Math.cos(o.a) < 0) o = { ...o, a: o.a + Math.PI };
+  // The interior's entry level: the ground outside the north door, which the museum enters with "no lips or stairs".
+  b.door = heightAt(...plan(BEATY.doors.north[0] - 1.5, BEATY.doors.north[1])) + GROUND;
   return { o: { ...o, y: baseOf(b) }, H: b.H };
 }
 

@@ -174,9 +174,21 @@ class Walls {
   }
 }
 
+// One generator per part of the building, each compiled when the build reaches it: as one function the layout took
+// milliseconds to compile in the step that opened it.
 override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   room.levels = LEVELS.slice();
   room.names = ['Level 1', 'Level 2', 'Level 3', 'Level 4'];
+  const kit = kitFor(room);
+  yield* core(room, kit);
+  yield* levelOne(room, kit);
+  yield* levelTwo(room, entry, kit);
+  yield* levelThree(room, kit);
+  yield* southWing(room, kit);
+});
+
+/** The layout's shared helpers, drawing into room. */
+function kitFor(room) {
   const W = new Walls(room), ly = (f) => room.ly(f), top = (f) => room.top(f);
   const fin = (f, [s0, s1, t0, t1], color) => room.box((s0 + s1) / 2, (t0 + t1) / 2, ly(f), s1 - s0, 0.02, t1 - t0, color);
   const label = (f, r, name) => room.label(f, r, name);
@@ -199,7 +211,32 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
     if (!skip.includes('s0')) rail(f, s0, t0, s0, t1);
     if (!skip.includes('s1')) rail(f, s1, t0, s1, t1);
   };
+  const cls = function* (f, r, name, { rows = 5, face = '-s', doors = {} } = {}) {
+    W.rect(f, r, { doors, color: C.white });
+    label(f, r, name);
+    const [s0, s1, t0, t1] = r, along = face[1] === 's';
+    const front = face[0] === '-' ? (along ? s0 : t0) : along ? s1 : t1, dir = face[0] === '-' ? 1 : -1;
+    if (along) {
+      room.box(front + dir * 0.15, (t0 + t1) / 2, ly(f) + 0.9, 0.05, 1.3, Math.min(4, t1 - t0 - 2), '#f1f3f4');
+      bake(room, 'lectern', front + dir * 1.6, (t0 + t1) / 2, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+      for (let k = 0; k < rows; k++) {
+        for (let t = t0 + 1.4; t < t1 - 1.2; t += 0.9) bake(room, 'chair', front + dir * (3.4 + k * 1.3), t, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+        yield;
+      }
+    } else {
+      room.box((s0 + s1) / 2, front + dir * 0.15, ly(f) + 0.9, Math.min(4, s1 - s0 - 2), 1.3, 0.05, '#f1f3f4');
+      for (let k = 0; k < rows; k++) {
+        for (let s = s0 + 1.4; s < s1 - 1.2; s += 0.9) bake(room, 'chair', s, front + dir * (3.4 + k * 1.3), f, { rot: dir > 0 ? Math.PI : 0 });
+        yield;
+      }
+    }
+  };
+  const rm = (f, r, name, o = {}) => { W.rect(f, r, { color: C.white, ...o }); label(f, r, name); };
+  return { W, ly, top, fin, label, sign, lights, column, rail, ring, cls, rm };
+}
 
+/** The shell, the entrances, the lifts and stairs through every level and the heritage core. */
+function* core(room, { W, ly, top, label, column, rail, ring }) {
   yield* room.shelling({ wall: C.white, floor: C.carpet, ceiling: '#f1efe9', windows: true, grade: -3.4, band: (i, hh, s, t) => (i === L1 && t > -20 ? null : [0.15, hh - 0.35]) });
 
   yield;
@@ -287,6 +324,10 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   for (const f of [L1, L2]) for (const s of [CORE.s0 - 0.25, CORE.s1 + 0.25]) W.line(f, s, CORE.back, s, 19.4, { color: C.white, gaps: f === L2 ? [[4, 2]] : [] });
 
   yield;
+}
+
+/** Level 1. */
+function* levelOne(room, { W, ly, top, fin, label, sign, lights, cls }) {
   // ================= Level 1 =================
   label(L1, [CORE.s0, 27.4, -29.66, -15], 'East Mall lobby');
   fin(L1, [-6.2, 27.2, -29.4, -15.2], C.slate);
@@ -361,26 +402,6 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   for (const s of [31, 36, 41]) { room.box(s, -15.6, ly(L1), 3.0, 0.45, 0.7, C.lime, { solid: true }); room.box(s, -15.2, ly(L1) + 0.45, 3.0, 0.5, 0.16, C.lime); room.spot('seat', s, -15.9, L1, { heading: Math.PI }); }
   for (const s of [30, 34, 38]) room.box(s, -17.4, ly(L1), 0.5, top(L1) - ly(L1), 0.5, C.cherry, { solid: true });
   lights(L1, conc1, 5);
-  const cls = function* (f, r, name, { rows = 5, face = '-s', doors = {} } = {}) {
-    W.rect(f, r, { doors, color: C.white });
-    label(f, r, name);
-    const [s0, s1, t0, t1] = r, along = face[1] === 's';
-    const front = face[0] === '-' ? (along ? s0 : t0) : along ? s1 : t1, dir = face[0] === '-' ? 1 : -1;
-    if (along) {
-      room.box(front + dir * 0.15, (t0 + t1) / 2, ly(f) + 0.9, 0.05, 1.3, Math.min(4, t1 - t0 - 2), '#f1f3f4');
-      bake(room, 'lectern', front + dir * 1.6, (t0 + t1) / 2, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
-      for (let k = 0; k < rows; k++) {
-        for (let t = t0 + 1.4; t < t1 - 1.2; t += 0.9) bake(room, 'chair', front + dir * (3.4 + k * 1.3), t, f, { rot: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
-        yield;
-      }
-    } else {
-      room.box((s0 + s1) / 2, front + dir * 0.15, ly(f) + 0.9, Math.min(4, s1 - s0 - 2), 1.3, 0.05, '#f1f3f4');
-      for (let k = 0; k < rows; k++) {
-        for (let s = s0 + 1.4; s < s1 - 1.2; s += 0.9) bake(room, 'chair', s, front + dir * (3.4 + k * 1.3), f, { rot: dir > 0 ? Math.PI : 0 });
-        yield;
-      }
-    }
-  };
   yield* cls(L1, [27.4, 41.2, -15, -6], 'Parliamentary Classroom 155', { face: '-t', rows: 4, doors: { s1: [[-10.5, 1.6]] } });
   yield* cls(L1, [27.4, 41.2, -6, 3.2], 'Moresby Classroom 185', { face: '+t', rows: 4, doors: { s1: [[-1.5, 1.6]] } });
   label(L1, [41.2, 47, -15, 10], '1st Floor Learning Concourse');
@@ -428,6 +449,10 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   W.line(L1, 41.2, -15, 41.2, 10, { gaps: [[-10.5, 1.6], [-1.5, 1.6], [6, 1.6]] });
 
   yield;
+}
+
+/** Level 2. */
+function* levelTwo(room, entry, { W, ly, top, fin, label, sign, lights, column, rail, cls, rm }) {
   // ================= Level 2 =================
   // The foyer: the open "2nd Floor Learning Concourse" over the lobby stair, refurbished 2023 (grey and olive carpet,
   // mustard and sage booths, white round tables), printers and PCs, exhibits.
@@ -491,7 +516,6 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   room.box(40.5, -12.8, ly(L2) + 0.9, 1.6, 0.9, 0.4, '#f2efe6');
   for (const [s, t] of [[32, -6], [38, -12.5], [44, -6.8]]) room.light(s, t, L2, { power: 0.25, range: 5, w: 0.3, d: 0.3, color: '#ffe6c0' });
   yield;
-  const rm = (f, r, name, o = {}) => { W.rect(f, r, { color: C.white, ...o }); label(f, r, name); };
   rm(L2, [33.8, 45.6, -3.3, 5.8], 'Gold River Room 272', { doors: { s0: [[1, 1.6]] } });
   for (let s = 36; s < 45; s += 3) { bake(room, 'tableSet', s, 1.2, L2); room.spot('table', s, 1.2, L2); }
   yield* cls(L2, [45.6, 57.6, -15.3, 5.6], 'Peace River Classroom 261', { face: '+s', rows: 6, doors: { t0: [[47, 1.6]] } });
@@ -563,6 +587,10 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   room.box(-10.5, -14.2, ly(L2), 4.0, 1.05, 0.8, C.cherry, { solid: true });
 
   yield;
+}
+
+/** Level 3, and the North Wing and Ridington Room up to Level 4. */
+function* levelThree(room, { W, ly, top, fin, label, sign, lights, rail, ring, rm }) {
   // ================= Level 3 =================
   // The Library Entrance: Qualicum Reading Room 305 (the Chapman Learning Commons Help Desk, writing centre, piano,
   // round shared desks and long window desks), the Learning Lounge strip and the Writing Pavilion by the lifts.
@@ -753,6 +781,10 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   for (const f of [L3, L4]) room.light(-61, -4, f, { power: 0.5, range: 12 });
 
   yield;
+}
+
+/** The South Wing, Levels 3 and 4. */
+function* southWing(room, { W, ly, fin, label, lights, column, rm }) {
   // ---------- South Wing, Levels 3 and 4 ----------
   label(L3, [27.4, 68.2, -18.4, -14.2], 'South Wing corridor');
   W.line(L3, 27.4, -18.4, 58.8, -18.4, { gaps: [[33, 1.6], [45, 1.6], [52, 1.6]] });
@@ -823,4 +855,4 @@ override({ name: 'Irving K. Barber Learning Centre' }, function* (room, entry) {
   }
   yield;
   lights(L4, [27.4, 68.2, -29.66, 21], 6.5);
-});
+}
