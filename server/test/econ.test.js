@@ -9,6 +9,7 @@ import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { SLOTS, windowOf, orderAt, payOf, pickFor, satisfies, keyOf } from '../../src/activities/farm/orders.js';
 import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
+import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { DAY_MS, weatherAt, rainedBetween } from '../../src/core/gametime.js';
 
 /** A server time (ms) at game hour `hour` on game day `day`. */
@@ -583,7 +584,7 @@ describe('frenzies and breaches on POST /api/econ', () => {
       if (f) return { f, t: Math.round((f.start + f.end) / 2) };
     }
   };
-  const cast = async (to, from, d = 32) => (await send(await signedIn(), [{ t: 'cast', zone: 'tower', perfect: d === 32, d, at: to, p: from }])).data.results[0].line;
+  const cast = async (to, from, d = 32) => (await send(await signedIn(), [{ t: 'cast', zone: from ? offshoreZone(...from) : 'tower', perfect: d === 32, d, at: to, p: from }])).data.results[0].line;
 
   it('hooks the frenzy fish for a cast thrown into it from within reach', async () => {
     const { f, t } = frenzy();
@@ -595,7 +596,7 @@ describe('frenzies and breaches on POST /api/econ', () => {
   it('ignores a forged frenzy cast whose thrower is out of reach', async () => {
     const { f, t } = frenzy();
     at(t);
-    expect((await cast([f.x, f.z], [f.x - 200, f.z])).fz).toBeUndefined();
+    expect((await cast([f.x, f.z], [f.x - 200, f.z]))?.fz).toBeUndefined();
     expect((await cast([f.x, f.z], [f.x - 32, f.z], 4)).fz).toBeUndefined();
     expect((await cast([f.x, f.z])).fz).toBeUndefined();
   });
