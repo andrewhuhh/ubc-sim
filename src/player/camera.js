@@ -54,6 +54,9 @@ const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 
  */
 const CHAR = { fov: 30, far: 8, yaw: 0.3, pitch: 0.06, height: 1.85, fill: 0.7, mid: 0.72, time: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
+const FLAT = new THREE.Quaternion();
+/** A first-person rider's share of a boat's tilt (vehicles.view): the Shake setting's strength, so Shake off keeps the horizon level while the hull still sways. Cars keep their whole tilt. */
+export const hullShare = (tilt, it, shake) => (it.T.spec.boat ? tilt.slerp(FLAT, 1 - shake) : tilt);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
@@ -496,7 +499,7 @@ export class CameraRig {
       camera.position.y -= ROLL_DIP * (1 - Math.cos(flip));
     }
     camera.lookAt(this.dir.add(camera.position));
-    if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
+    if (D && mode === 'fp') camera.quaternion.premultiply(hullShare(this.tilt, D.it, shake));
     if (mode === 'fp' && !D) {
       camera.rotateX(-this.lean[0]);
       camera.rotateZ(-this.lean[1]);
