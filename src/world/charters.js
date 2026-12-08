@@ -3,10 +3,11 @@ import { WATER_LEVEL } from './terrain.js';
 import { STEP } from './physics.js';
 import { kit, hull } from './seascape.js';
 import { paintMaterial } from '../render/paint.js';
-import { CHARTER as C, SWING, ANCHORAGES, charterPose, toLocal, toWorld, halfWidth, deckAt, heightOn, onHull } from './charterdata.js';
+import { CHARTER as C, SWING, ANCHORAGES, HELMED, toLocal, toWorld, halfWidth, deckAt, heightOn, onHull, homeHull, hullPose } from './charterdata.js';
 
 // The charter boats (world/charterdata.js): one sportfisher per anchorage, built at boot and drawn within SWING.range,
-// posed every frame from the server's clock so every player sees the same hull. It is a physics.extra provider: the
+// posed every frame from the region's hull records (server/hulls.js; at home, the server's clock) so every player sees
+// the same hull. The helm's holder poses theirs from player/helm.js instead (local). It is a physics.extra provider: the
 // deck, cockpit sole, cabin roof, swim platform and step are floors; the rails, transom and cabin are walls to anyone
 // standing on the deck; and the hull and swim platform push swimmers and small boats out. Players aboard ride along
 // through player/aboard.js.
@@ -14,6 +15,8 @@ import { CHARTER as C, SWING, ANCHORAGES, charterPose, toLocal, toWorld, halfWid
 const HULLS = ['#eef0ee', '#1f3550', '#ece6da'], STRIPES = ['#1f3550', '#d9d6cc', '#8c2a2a'];
 const TEAK = '#b58a5a', WHITE = '#f3f3ef', GLASS = '#1d2833', STEEL = '#c9cbcc', DARK = '#2a2e33';
 const LAND = 0.35;
+/** A record's correction eases in over EASE ms; one that moves a hull more than SNAP m is a jump. */
+const EASE = 250, SNAP = 25;
 const [CZ0, CZ1, CW, CH] = C.cabin;
 const ROOF = C.deck + CH;
 /** The furthest forward a body of radius r stands on the bow before the rails meet. */
@@ -81,13 +84,18 @@ function charter(i) {
   k.add(box(), TEAK, 0, (sh + dh) / 2, -L / 2 - dd / 2, C.gate * 2, dh - sh, dd);
   for (const s of [-1, 1]) rod(k, [s * 0.25, sh, sz + 0.08], [s * 0.25, -0.9, sz + 0.02], 0.04, STEEL);
   for (let h = -0.75; h < sh; h += 0.3) rod(k, [-0.25, h, sz + 0.05], [0.25, h, sz + 0.05], 0.03, STEEL);
-  // The anchor rode, out from the bow into the water.
-  rod(k, [0, deckAt(L / 2) - 0.1, L / 2 - 0.1], [0, -1.2, L / 2 + SWING.rode], 0.03, '#8a7a5c');
+  return k.geo();
+}
+
+/** The anchor rode, out from the bow into the water: shown only while the hull is anchored. */
+function rode() {
+  const k = kit();
+  rod(k, [0, deckAt(C.L / 2) - 0.1, C.L / 2 - 0.1], [0, -1.2, C.L / 2 + SWING.rode], 0.03, '#8a7a5c');
   return k.geo();
 }
 
 export class Charters {
-  constructor({ scene }) {
+  constructor({ scene, wake = null }) {
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true, side: THREE.DoubleSide }));
     this.materials = [this.mat];
     this.poses = ANCHORAGES.map(() => ({}));
@@ -99,9 +107,23 @@ export class Charters {
       m.rotation.order = 'YXZ';
       m.visible = false;
       m.matrixAutoUpdate = false;
+      const r = new THREE.Mesh(this.rodeGeo ||= rode(), this.mat);
+      r.matrixAutoUpdate = false;
+      m.add(r);
       scene.add(m);
       return m;
     });
+    /** The region's record for each charter, or null while it is at home. */
+    this.recs = ANCHORAGES.map(() => null);
+    /** The pose the helm's holder steers, { i, x, z, a }, or null: it wins over that charter's record here. */
+    this.local = null;
+    /** How far each hull is drawn from its record, eased away after a record moves it (x, z, a). */
+    this.err = ANCHORAGES.map(() => ({ x: 0, z: 0, a: 0 }));
+    this.last = 0;
+    /** render/wake.js, fed from each hull's stern while she makes way (set by main.js). */
+    this.wake = wake;
+    this.speed = ANCHORAGES.map(() => 0);
+    this.prev = ANCHORAGES.map(() => ({ x: NaN, z: NaN }));
     this.bow = bowLimit(0.36);
     this._l = [0, 0];
     this._w = [0, 0];
@@ -111,16 +133,81 @@ export class Charters {
   /** Poses every charter at server time `ms` and shows the ones within SWING.range of `focus`. */
   update(ms, focus = null, hidden = false) {
     this.t = ms / 1000;
+    const dt = Math.max(0, ms - this.last) / 1000, ease = Math.exp(-dt * 1000 / EASE);
+    this.last = ms;
     this.poses.forEach((p, i) => {
-      charterPose(i, this.t, p);
+      const L = this.local?.i === i ? this.local : null, e = this.err[i];
+      if (L) {
+        hullPose(this.held(L, ms), ms, p);
+        e.x = e.z = e.a = 0;
+      } else {
+        hullPose(this.recs[i] || homeHull(i), ms, p);
+        e.x *= ease;
+        e.z *= ease;
+        e.a *= ease;
+        p.x += e.x;
+        p.z += e.z;
+        p.a += e.a;
+      }
       const m = this.meshes[i];
+      m.children[0].visible = !L && !(this.recs[i] && this.recs[i][1]);
       m.visible = !hidden && !!focus && Math.hypot(p.x - focus.x, p.z - focus.z) < SWING.range;
+      const q = this.prev[i], sp = dt > 0 && dt < 0.5 ? Math.hypot(p.x - q.x, p.z - q.z) / dt : 0;
+      this.speed[i] += ((Number.isFinite(sp) ? sp : 0) - this.speed[i]) * 0.2;
+      q.x = p.x;
+      q.z = p.z;
       if (!m.visible) return;
+      if (this.wake) {
+        const [sx, sz] = toWorld(p, 0, -C.L / 2, this._w);
+        this.wake.add('charter' + i, sx, WATER_LEVEL + 0.1, sz, p.a, this.speed[i], C.W / 2);
+      }
       m.position.set(p.x, WATER_LEVEL + p.y, p.z);
       m.rotation.set(p.pitch, p.a, p.roll);
       m.updateMatrix();
       m.matrixWorldNeedsUpdate = true;
     });
+  }
+
+  /** The steered pose L as a helmed record at ms, for hullPose (its swell). */
+  held(L, ms) {
+    const r = (this._held ||= [0, HELMED, 0, 0, 0, 0, 0, 0, 0, 0]);
+    r[0] = L.i;
+    r[2] = L.x;
+    r[3] = L.z;
+    r[4] = L.a;
+    r[8] = ms;
+    return r;
+  }
+
+  /**
+   * Takes the region's record for its charter (a home one clears it). The hull is drawn on from where it was, easing to
+   * the record's path over EASE ms, unless that is a jump (the region sent it home or snapped it back).
+   */
+  apply(rec, ms) {
+    const i = rec[0], p = this.poses[i], e = this.err[i];
+    const was = { x: p.x, z: p.z, a: p.a };
+    this.recs[i] = rec[8] ? rec : null;
+    if (this.local?.i === i) return;
+    hullPose(rec, ms, p);
+    const dx = was.x - p.x, dz = was.z - p.z, da = Math.atan2(Math.sin(was.a - p.a), Math.cos(was.a - p.a));
+    const jump = !Number.isFinite(dx) || Math.hypot(dx, dz) > SNAP;
+    e.x = jump ? 0 : dx;
+    e.z = jump ? 0 : dz;
+    e.a = jump ? 0 : da;
+    p.x += e.x;
+    p.z += e.z;
+    p.a += e.a;
+  }
+
+  /** Every charter back at home (a new connection, before the region's hulls). */
+  reset() {
+    this.recs.fill(null);
+    for (const e of this.err) e.x = e.z = e.a = 0;
+  }
+
+  /** Whether charter i is away from its anchorage or under way (its walkers keep the normal gait). */
+  away(i) {
+    return !!this.recs[i] || this.local?.i === i;
   }
 
   /** Where world (x, y, z) stands on a charter: { i, lx, ly, lz } within pad m of its deck or platform and no lower than the platform, or null. */
