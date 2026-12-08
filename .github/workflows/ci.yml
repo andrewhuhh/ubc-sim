@@ -73,6 +73,8 @@ jobs:
         run: node tools/chatcmds-test.mjs
       - name: Chat and Messages touch scrolling
         run: node tools/chatscroll-test.mjs
+      - name: Phone home screen and app places
+        run: node tools/phonehome-test.mjs
 
   boot:
     name: boot (${{ matrix.view }})

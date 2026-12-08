@@ -27,6 +27,16 @@ function past(t) {
   return [(t.kind === 'request' ? 'Request ' : '') + (t.why || 'closed'), 0];
 }
 
+/** The balance widget's line: what waits on you, else the latest finished transfer, else nothing yet. */
+export function bankLine(transfers) {
+  if (!transfers.loaded) return '';
+  const n = transfers.waiting.length, last = transfers.history[0];
+  if (n) return n === 1 ? 'Transfer waiting' : n + ' transfers waiting';
+  if (!last) return 'No transfers yet';
+  const [what, sign] = past(last);
+  return what + ' ' + (sign > 0 ? '+' : sign < 0 ? '−' : '') + money(last.c);
+}
+
 export function bankApp({ transfers, social, mask, open }) {
   let el = null, timer = 0, html = '', form = null, note = '', flash = '', busy = false;
   const name = (t) => t.name || social.name(t.code) || 'Player';

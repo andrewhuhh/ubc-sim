@@ -144,7 +144,7 @@ export function modPanelApp({ toast }) {
   };
 
   return {
-    id: 'mod', name: 'Mod', icon: icon('shield'), hidden: true,
+    id: 'mod', name: 'Moderation', icon: icon('shield'), hidden: true,
     render(root, host) {
       el = root;
       phone = host;

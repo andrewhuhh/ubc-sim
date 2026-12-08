@@ -1,9 +1,13 @@
 import { ICONS } from './icons.js';
 import { TOUCH } from '../../core/quality.js';
+import { icon } from '../kit/icons.js';
 
 /** onOpen('account') opens the Online tab at the Account block's email form. */
 export const settingsApp = ({ sync }) => {
-  let root = null;
+  let root = null, phone = null, more = null;
+  const syncMore = () => {
+    if (more) more.querySelector('[data-open="mod"]').hidden = !phone?.shown('mod');
+  };
   const pick = (id) => {
     for (const t of root.querySelectorAll('[data-tab]')) t.classList.toggle('on', t.dataset.tab === id);
     for (const pane of root.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== id;
@@ -12,12 +16,22 @@ export const settingsApp = ({ sync }) => {
     id: 'settings',
     name: 'Settings',
     icon: ICONS.settings,
-    render(el) {
+    render(el, ph) {
       root = el;
+      phone = ph;
+      more = document.createElement('div');
+      more.className = 'ph-set-more';
+      more.innerHTML = '<button type="button" class="ui-btn sm" data-open="about">' + icon('info', 'sm') + 'About</button><button type="button" class="ui-btn sm" data-open="mod" hidden>' + icon('shield', 'sm') + 'Moderation</button>';
+      more.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) phone.openApp(b.dataset.open); });
+      el.querySelector('.ph-feedback')?.after(more);
+      syncMore();
       for (const tab of el.querySelectorAll('[data-tab]')) tab.addEventListener('click', () => pick(tab.dataset.tab));
     },
+    /** Called by the phone when an app opened from here (homeplan.js PARENT) comes or goes. */
+    children: () => syncMore(),
     onOpen(topic) {
       sync();
+      syncMore();
       if (topic !== 'account') return;
       pick('online');
       const email = root.querySelector('.acct input[type="email"]');

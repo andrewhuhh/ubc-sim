@@ -222,7 +222,8 @@ import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
 import { modPanelApp } from './ui/phone/modpanel.js';
 import { flipApp } from './ui/phone/flip.js';
-import { bankApp } from './ui/phone/bank.js';
+import { bankApp, bankLine } from './ui/phone/bank.js';
+import { phoneUnlocks } from './ui/phone/unlocks.js';
 import { Transfers } from './net/transfers.js';
 import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
@@ -301,7 +302,6 @@ const phone = new Phone({
   spawn: () => 'Spawn at ' + spawnAt.label,
   dressRandom: () => updateLook(starterLook(myLook().name)),
   play: () => start(true),
-  openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
   putAway: () => held.close(),
   buzz: (n) => {
@@ -485,7 +485,7 @@ const P = {
   posed: null,
 };
 busStops.ctx.player = P;
-const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm')() }) : NO_POSTERS;
+const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm')(), seen: () => phoneEarned.grant('posters') }) : NO_POSTERS;
 const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const drone = new Drone({ player: P, rig: () => rig });
@@ -1419,6 +1419,7 @@ const photo = new PhoneCamera({
   busy: () => state !== 'play' || busStops.open || mp.chat.isOpen || knockcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z }),
   site: () => handbook.near(),
+  photos: () => openPhone('photos'),
 });
 phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
@@ -1465,7 +1466,7 @@ const coinFlip = new CoinFlip({
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
-const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look });
+const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
 phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
@@ -1482,6 +1483,7 @@ profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
 const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
 phone.addApp(partyScreen);
+party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
 const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
 const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !clubGear.active && !fight.active, resolve: (t) => {
@@ -1506,7 +1508,10 @@ const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: 
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
 chatCommands({ chat: mp.chat, social, safety: mp.safety, net, dms: chatDms({ chat: mp.chat, social, tips }), people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
-transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
+transfers.listen('change', () => {
+  phone.badge('bank', transfers.waiting.length > 0);
+  phone.balanceNote(bankLine(transfers));
+});
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
@@ -1526,6 +1531,7 @@ phone.addApp(transcript);
 courier.refresh();
 bindHidden($('opt-tops'));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
+const phoneEarned = phoneUnlocks({ phone });
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
   id: 'tips', name: 'Tips', icon: ICONS.tips,
