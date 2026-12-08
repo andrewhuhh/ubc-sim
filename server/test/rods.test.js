@@ -68,8 +68,8 @@ describe('the deep-sea rod', () => {
     const rand = seeded(4), seen = new Set();
     for (let i = 0; i < 20000; i++) seen.add(roll(ZONES.acadia, tags('night', 'deep'), rand, { rod: ROD.deep }).item.id);
     expect(seen.has('sixgill')).toBe(true);
-    const c = catchOf('lingcod', 10), fast = newFight(c, seeded(1)), slow = newFight(c, seeded(1), { rod: ROD.deep });
-    for (let i = 0; i < 60; i++) { fast.zone = slow.zone = fast.fish; stepFight(fast, 1 / 30, false); slow.zone = slow.fish; stepFight(slow, 1 / 30, false); }
+    const c = catchOf('lingcod', 10), fast = newFight(c, seeded(1)), slow = newFight(c, seeded(1), { rod: ROD.deep }), fr = seeded(3), sr = seeded(3);
+    for (let i = 0; i < 60; i++) { fast.zone = slow.zone = fast.fish; stepFight(fast, 1 / 30, false, fr); slow.zone = slow.fish; stepFight(slow, 1 / 30, false, sr); }
     expect(slow.prog).toBeLessThan(fast.prog);
   });
 });
