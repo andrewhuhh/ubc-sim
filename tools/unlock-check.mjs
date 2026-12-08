@@ -117,9 +117,12 @@ const wrapClass = (key) => {
 wrapFn(globalThis, 'fetch');
 for (const k of ['compile', 'instantiate', 'compileStreaming', 'instantiateStreaming']) wrapFn(WebAssembly, k, 'WebAssembly.' + k);
 for (const k of ['Worker', 'SharedWorker', 'DecompressionStream']) wrapClass(k);
-globalThis.createImageBitmap = async () => {
+// Before unlock an image decodes (the boot chain's textures); after it, a decode is trapped and fails.
+globalThis.createImageBitmap = async (blob) => {
   trap('createImageBitmap');
-  throw new Error('no createImageBitmap');
+  if (unlocked.on) throw new Error('no createImageBitmap');
+  const img = await (await import('@napi-rs/canvas')).loadImage(Buffer.from(await blob.arrayBuffer()));
+  return { width: img.width, height: img.height, close() {} };
 };
 globalThis.caches = {
   open: async () => {
@@ -175,6 +178,7 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+await interiors.loadTextures(renderer);
 // After unlock a peer joins beside the player at night with its light on and a fight ball in hand, and fades out and back in at
 // the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
 const avatar = new Avatar({}), peers = new Map(), players = new RemotePlayers(scene, { on() {}, peers }, document.body);

@@ -381,6 +381,7 @@ const splash = new Splash(scene);
 const wake = new Wake(scene);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+await interiors.loadTextures(renderer);
 await bootStep('interiors');
 const sky = new Sky(scene);
 const skyEvents = new SkyEvents({ sky, sound });

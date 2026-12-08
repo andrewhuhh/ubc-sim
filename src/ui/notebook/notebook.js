@@ -1,6 +1,6 @@
 import { ACTIVITIES, SECTIONS, DEX, DEX_NO, dexOf, dexHint, dexLearned, FUNGI_HABITAT } from './notebookdata.js';
 import { SKETCH, fishSketch, fungusSketch } from './sketches.js';
-import { BY_ID, TIERS, CONDITIONS, fmtKg, starsOf } from '../../activities/fishing/fishloot.js';
+import { BY_ID, TIERS, GRADES, fmtKg, starsOf } from '../../activities/fishing/fishloot.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { CROPS, TIERS as GROWN_TIERS, formatMeasure } from '../../activities/farm/farmloot.js';
 import { onBag } from '../../economy/inventory.js';
@@ -304,7 +304,7 @@ export class Notebook {
         key, no, name: it.name, wet: this.wet.has(key), snap: this.snap('fish', it), sketch: fishSketch(it), cls: 't' + it.tier,
         lines: [
           '<span class="nb-rar">' + tier + '</span>' + flags,
-          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>' + icon('x', 'sm') + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' · <span class="nb-cond c' + e.g + '">' + CONDITIONS[e.g] + '</span>' : ''),
+          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>' + icon('x', 'sm') + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' ·\u00a0<span class="nb-cond c' + e.g + '">' + GRADES[e.g] + '</span>' : ''),
           stars === 2 ? '<button type="button" class="nb-finish' + (rod ? ' on' : '') + '" data-finish="' + it.id + '">' + (rod ? 'On your rod' : 'Rod finish') + '</button>' : null,
           it.fabled ? '<em>' + esc(it.note) + '</em>' : null,
           e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
