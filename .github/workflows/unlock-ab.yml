@@ -6,13 +6,13 @@ permissions:
   contents: read
 jobs:
   sites:
-    name: sites ${{ matrix.rep }}
+    name: ctx ${{ matrix.rep }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2, 3]
+        rep: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,19 +28,23 @@ jobs:
           cache-dependency-path: repo/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: repo
-      - name: dumps
+      - name: verify then dumps (A: as left by verify; B: after drop_caches + compact)
         working-directory: repo
         run: |
           set +e
           lscpu | grep 'Model name' | tee ../dumps-cpu.txt
-          git log --oneline -1
-          node tools/bake-world.mjs
+          vm() { echo "== $1 $(date +%s)"; free -m | sed -n 2p; grep -E '^(allocstall_normal|allocstall_movable|compact_stall|pgscan_direct|pgsteal_direct|thp_fault_alloc|thp_fault_fallback|pgmajfault) ' /proc/vmstat | tr '\n' ' '; echo; }
+          vm start | tee -a ../vm.txt
+          node tools/verify.mjs > ../verify.log 2>&1; echo "verify exit $?"; grep -E "unlock-check \(|checks pass|^unlock|     \| unlock [a-z]*: (passed|failed)|unlock warning|  failed:" ../verify.log | cut -c1-220
+          vm after-verify | tee -a ../vm.txt
           cp ../ab/.github/unlock-ab/unlock-scratch.mjs tools/
           mkdir -p ../dumps
-          for t in lean high medium low; do UNLOCK_TIER=$t UNLOCK_CLOCK=1 UNLOCK_DUMP2=../dumps/clk-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; done
-          for t in lean high medium; do UNLOCK_TIER=$t UNLOCK_PROFILE=1 UNLOCK_PROF_OUT=../dumps/prof-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; done
-          cp ../dumps-cpu.txt ../dumps/
-          ls -la ../dumps
+          for t in lean high; do UNLOCK_TIER=$t UNLOCK_CLOCK=1 UNLOCK_DUMP2=../dumps/A-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; vm A-$t | tee -a ../vm.txt; done
+          sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'
+          vm dropped | tee -a ../vm.txt
+          for t in lean high; do UNLOCK_TIER=$t UNLOCK_CLOCK=1 UNLOCK_DUMP2=../dumps/B-$t.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE' | head -1 | cut -c1-200; vm B-$t | tee -a ../vm.txt; done
+          ps -eo pid,pcpu,rss,etimes,comm --sort=-rss | head -12 | tee ../ps.txt
+          cp ../dumps-cpu.txt ../vm.txt ../ps.txt ../dumps/; grep -E "unlock|checks pass" ../verify.log | cut -c1-300 > ../dumps/verify-unlock.txt
       - uses: actions/upload-artifact@v4
         with:
           name: sites-${{ matrix.rep }}
