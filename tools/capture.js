@@ -50,7 +50,7 @@ const UI = {
     }
     await frames(2);
   },
-  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
+  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod; '&aboard=<m/s>' opens Tools seated in a boat at that speed (offshore.js rodWhy). */
   async rods(arg) {
     localStorage.clear();
     const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
@@ -66,8 +66,9 @@ const UI = {
     } else if (arg === 'tools') {
       const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
       store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
-      const { Inventory } = await import('../src/ui/inventory/inventory.js');
-      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), use() {} }))];
+      const [{ Inventory }, { rodWhy }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/activities/fishing/offshore.js')]);
+      const aboard = q.get('aboard'), why = aboard == null ? undefined : () => rodWhy({ boat: true, driving: true, speed: +aboard }) || null;
+      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
       const inv = new Inventory({ model: () => null, close() {}, tools });
       document.body.append(inv.root);
       inv.root.hidden = false;
@@ -101,7 +102,7 @@ const UI = {
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
    * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
-   * as fishing.js fires it (only while the chip shows), '&bg=sky|water' a bright sky or lake behind it.
+   * as fishing.js fires it (only while the chip shows), '&bg=sky|water|night' a bright sky or lake behind it.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -111,8 +112,8 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? '#3f6f86';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)', night: '#0a1424' }[q.get('bg')] ?? '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span class="ui-hudcap">km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
       const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
