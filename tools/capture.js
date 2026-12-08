@@ -50,14 +50,35 @@ const UI = {
     }
     await frames(2);
   },
-  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod; '&aboard=<m/s>' opens Tools seated in a boat at that speed (offshore.js rodWhy). */
+  /**
+   * The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap),
+   * 'tools' (the backpack's Tools), each on the Predator rig, or 'sheet' (every rod's card side by side, as a stall shows
+   * it); '&rod=<id>' picks another rod, '&touch=1' the touch layout; '&aboard=<m/s>' opens Tools seated in a boat at that
+   * speed (offshore.js rodWhy).
+   */
   async rods(arg) {
     localStorage.clear();
     const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
-    const [{ ROD, RODS }, { rodCard, RodPeek }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js')]);
+    const [{ ROD, RODS }, { rodCard, RodPeek }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/roddata.js'), import('../src/activities/fishing/rodcard.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
     document.body.style.background = '#47617a';
     const hud = Object.assign(document.createElement('div'), { id: 'hud' });
     document.body.append(hud);
+    if (arg === 'sheet') {
+      hud.style.cssText = 'position:absolute;inset:0;display:grid;grid-template-columns:repeat(auto-fill,min(260px,45vw));justify-content:center;align-content:start;align-items:start;gap:12px;padding:12px;overflow:hidden';
+      for (const r of [null, ...RODS]) {
+        const peek = new RodPeek(hud);
+        peek.show(r ?? { name: 'Starter Rod' });
+        if (!r) peek.el.innerHTML = '<b>Starter Rod</b>' + rodCard(null);
+        Object.assign(peek.el.style, { position: 'static', transform: 'none', animation: 'none' });
+      }
+      await frames(4);
+      return { compiled: 0, cards: RODS.length + 1 };
+    }
     if (arg === 'swap') {
       const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
       const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
