@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.side == 'base' && 'baa5b20a4096fa88bb43eb6574bc58e0e1b90d16' || '2309e46747cb4c518d4b2545df91619e69508036' }}
+          ref: ${{ matrix.side == 'base' && 'baa5b20a4096fa88bb43eb6574bc58e0e1b90d16' || '86eaa8d0ccf90aa941f866001deb6ae4bc09b90b' }}
           fetch-depth: 2
       - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/setup-node@v4
