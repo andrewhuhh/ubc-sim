@@ -11,7 +11,7 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
-import { fishHud, paintTackle, paintMap } from './fishhud.js';
+import { fishHud, paintTackle, paintMap, streakChip, paintStreak } from './fishhud.js';
 import { GRADES as MAP_GRADES, notesOf, judge } from './beatmap.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
@@ -23,7 +23,7 @@ import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone, coastDist } from './offshore.js';
-import { request } from '../../net/ledger.js';
+import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
 import { LINE } from '../../economy/actions.js';
@@ -343,7 +343,7 @@ export class Fishing {
     this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
     this.card = new FindCard(hud, 'fish-card');
-    this.el = { ...fishHud(hud), card: this.card.el };
+    this.el = { ...fishHud(hud, document.getElementById('corner') || hud), card: this.card.el };
   }
 
   bindInput() {
@@ -508,7 +508,8 @@ export class Fishing {
     this.aim.visible = false;
     this.meter.hide();
     this.view.hide();
-    for (const k of ['bite', 'reel', 'tackle', 'dead', 'map']) this.el[k].hidden = true;
+    for (const k of ['bite', 'reel', 'tackle', 'dead', 'map', 'streak']) this.el[k].hidden = true;
+    this.skKey = null;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
     this.fp.visible = false;
@@ -1557,7 +1558,19 @@ export class Fishing {
     r.line.geometry.attributes.position.needsUpdate = true;
   }
 
+  /** Shows the catch streak while a rod it counts on is out, as the server last told it (net/ledger.js fishStreak). */
+  streakHud() {
+    const sk = fishStreak(), c = streakChip(this.rod, sk), key = c && c.n + '/' + c.max + '/' + c.from;
+    if (sk === null) askStreak();
+    if (c) this.ctx.tips.show('streak');
+    if (key === this.skKey) return;
+    this.skKey = key;
+    this.el.streak.hidden = !c;
+    if (c) paintStreak(this.el, c);
+  }
+
   updateHud(camera) {
+    this.streakHud();
     const perfect = this.rod?.cast?.perfect ?? PERFECT;
     if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
     else this.meter.hide();

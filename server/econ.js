@@ -87,7 +87,7 @@ export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
 
 /**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
- * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
+ * and answers with the resulting OWNED keys, in their sections, and the fishing streak `sk` after them (the HUD's streak chip). Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
  * An item an act makes lands on the uid `u` it asks for when that is free and new, else on the next uid. With
@@ -186,7 +186,7 @@ export async function econ(request, env, now = Date.now()) {
     if (landed.length) await countCatches(env, accountId, landed);
     if (rides) await bump(env, accountId, { bus: rides });
     if (landed.length) await eventsCatch(env, accountId, landed, body.room, now);
-    return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
+    return json({ version: from + 1, from, seen, sections: ownedOf(data), results, sk: book.meter.sk || 0 });
   }
   throw new HttpError(409, 'busy');
 }

@@ -190,6 +190,18 @@ export function onEconomy(fn) {
 /** The economy as the server last confirmed it, without the predictions it hasn't answered yet; the shown economy while there is no server to confirm it. */
 export const confirmed = () => (live ? base : state);
 
+let streak = null, asked = false;
+
+/** The fishing streak (economy/actions.js meter.sk) in the server's last answer, or null before one or offline, where nothing keeps a streak. */
+export const fishStreak = () => streak;
+
+/** Asks the server once a session for the fishing streak when this tab hasn't heard it yet (after a reload). */
+export function askStreak() {
+  if (streak !== null || asked || !live) return;
+  asked = true;
+  sync();
+}
+
 /** Calls fn(confirmed()) whenever the confirmed economy may have changed. */
 export function onConfirmed(fn) {
   confirms.add(fn);
@@ -290,6 +302,7 @@ async function send() {
     if (r.ok) {
       fails = 0;
       stale = false;
+      if (Number.isInteger(r.data.sk)) streak = r.data.sk;
       take(ownedKeys(r.data.sections), q.cid, r.data.seen, r.data.results);
       savedVersion(r.data.from, r.data.version);
       if (q.cid === mine.cid) settle(r.data.results);
@@ -301,6 +314,8 @@ async function send() {
       take(base);
     } else if (r.status === 401) {
       live = false;
+      streak = null;
+      asked = false;
       settle(null);
     } else throw new Error('econ ' + r.status);
   } catch (err) {
@@ -341,6 +356,8 @@ owner.receive = (keys) => {
 };
 owner.reset = () => {
   base = fresh();
+  streak = null;
+  asked = false;
   scan();
   for (const r of [...recs.values()]) forget(r.cid, r.a.n);
   learned.clear();
@@ -356,6 +373,8 @@ owner.start = () => {
 };
 owner.stop = () => {
   live = false;
+  streak = null;
+  asked = false;
   settle(null);
   confirm();
 };
