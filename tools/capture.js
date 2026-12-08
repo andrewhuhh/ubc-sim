@@ -1242,6 +1242,40 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
+  /** Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once. '&sky=1' sets the sky behind to its brightest. */
+  async chatmix() {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = q.get('bg') === 'water' ? 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)' : 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat.open #chat-log, body.touch #chat.open #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
+    chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
+    chat.partyLine('Tess', 'meet at the nest', 'TESS234');
+    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true);
+    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234' }, 1);
+    chat.global(['ROWAN23', 'Rowan'], '@Sam casino is busy tonight', true);
+    chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
+    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+    Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
+    chat.notice([{ who: 'Alex', code: 'ALEX234' }, ' joined for the first time'], 'roster first', 'global');
+    chat.system('Muted a player for a minute');
+    chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    chat.dmLine('WESLEY2', null, 'at the nest', true);
+    chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
+    chat.log.querySelectorAll('li.dm.peer').forEach((li) => { if (li.textContent.includes('@Sam')) li.classList.add('mention'); });
+    chat.open();
+    chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
   async editor(arg) {
     const { openPosterEditor } = await import('../src/ui/posters/editor.js');
