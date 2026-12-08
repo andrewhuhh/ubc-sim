@@ -13,8 +13,8 @@ const UI = {
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
-    const bag = [['catch', 'coho'], ['catch', 'herring'], ['catch', 'rockfish', 1], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
-      .map(([k, id, shiny], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
+    const bag = [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
+      .map(([k, id, shiny, q], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), ...(q ? { q } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
     const award = arg === 'award' || arg === 'badge';
     if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
@@ -27,6 +27,7 @@ const UI = {
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
+    else if (arg === 'graded') inv.pick(inv.groups.find((g) => g.list[0].id === 'coho'));
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
@@ -1358,7 +1359,24 @@ const UI = {
    */
   async findcard(arg = 'rare') {
     localStorage.clear();
-    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    const [{ FindCard }, { catchFind, catchPrice, gradeLine }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    if (arg === 'graded') {
+      const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+      if (TOUCH) {
+        document.documentElement.classList.add('touch');
+        document.body.classList.add('touch');
+      }
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      const c = { item: FISH.chinook, kg: 11.2, cm: 107 }, card = new FindCard(document.getElementById('hud'), 'fish-card');
+      card.show(catchFind(c, true, false, true));
+      card.el.querySelector('.fc-price').textContent = catchPrice(c, 2);
+      card.el.querySelector('.fc-grade').className = 'fc-grade g2 pop';
+      card.el.querySelector('.fc-grade').innerHTML = gradeLine(2);
+      new Tips(() => {}).show('grade');
+      await new Promise((done) => setTimeout(done, 500));
+      return frames(4);
+    }
     stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     const hud = () => {
       const h = Object.assign(document.createElement('div'), { id: 'hud' });

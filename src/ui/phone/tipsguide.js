@@ -5,7 +5,7 @@ import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { money } from '../../economy/format.js';
-import { FARE } from '../../economy/prices.js';
+import { FARE, conditionBonus } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
 
@@ -157,9 +157,9 @@ const groups = [
       ['snag', 'Free a snagged lure', 'fishing', 'Snag', 'Snagged',
         'Jig, surf, redline and glass lures can catch the bottom. Rock snags most, then kelp, ponds and sand.',
         TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line and tie on a new lure.' : 'Sweep the view side to side to pull free, or press {rod} to cut the line and tie on a new lure.'],
-      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great',
-        'Hook promptly, keep the fish in the zone and avoid high tension for a better grade and price.',
-        'A cleaner fight lands a fish in better condition, and it sells for more.'],
+      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great · Prime ' + conditionBonus(2),
+        'Each catch is graded on how fast you hook it, how long it stays in the bar and how quickly you land it. Near-snaps cost points.',
+        'The grade sets its condition and sale price: Nice is Fine (' + conditionBonus(1) + '), Great is Prime (' + conditionBonus(2) + '), Excellent is Pristine (' + conditionBonus(3) + ').'],
       ['research', 'Sell a release photo', 'fishing', 'Fish photo', 'Released',
         'Some fish must go back. You keep a photo, and fish buyers and the curio shop buy it.',
         'Researchers visit fishing spots for a while and pay the most for Epic and Legendary photos.'],

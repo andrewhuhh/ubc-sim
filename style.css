@@ -942,6 +942,7 @@ body.touch .fr-alert { font-size: var(--ui-t-h); }
 .find-card .fc-size { font-size: inherit; color: inherit; }
 .find-card .fc-grade { font-size: inherit; font-weight: var(--ui-w-medium); letter-spacing: normal; text-transform: none; color: inherit; }
 .find-card .fc-grade:not(:empty)::before { content: ' · '; }
+@media (max-width: 600px) { .find-card .fc-grade:not(:empty) { display: block; white-space: nowrap; } .find-card .fc-grade:not(:empty)::before { content: none; } }
 .find-card .fc-grade b { font-size: inherit; color: var(--ui-gold-hi); }
 .find-card .fc-grade b.toxic { color: var(--ui-red); }
 .find-card .fc-price { margin: 0; font-family: var(--ui-font-display); font-size: var(--ui-t-xl); font-weight: var(--ui-w-heavy); color: var(--ui-gold-hi); }
