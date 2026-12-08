@@ -232,7 +232,7 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat.open #chat-log li b.go, body.touch #chat-log li:not(.old) b.go { cursor: pointer; pointer-events: auto; }
 #chat-log li b.go { text-decoration: underline; text-underline-offset: var(--ui-s0); }
 #chat-log li b.go.at { color: var(--ui-gold-hi); }
-#chat-log li.system.call { background: var(--ui-surface-hud); }
+#chat-log li.system.call, #chat-log li.system.hint { background: var(--ui-surface-hud); }
 #chat-input { display: none; pointer-events: auto; width: 100%; box-shadow: var(--ui-ring), var(--ui-shadow-sm); border-color: var(--ui-gold-ink); }
 #chat.open #chat-input { display: block; }
 #chat-log li.global { border-color: var(--ui-blue); }

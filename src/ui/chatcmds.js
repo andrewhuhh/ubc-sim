@@ -200,7 +200,7 @@ export function chatCommands(ctx) {
     { name: 'w', alias: 'msg' },
     { name: 'r', args: '<text>', label: 'Reply', run: (rest) => {
       if (!rest) return '/r <text>';
-      const t = last || social.threads.find((x) => x.last?.from === x.code);
+      const t = chat.dm() || last || social.threads.find((x) => x.last?.from === x.code);
       if (!t || !ok(t.code)) return 'No one to reply to';
       return online() ?? dm({ code: t.code, name: named(t) }, rest);
     } },
