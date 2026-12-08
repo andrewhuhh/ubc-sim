@@ -4,7 +4,7 @@ import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts, DECK, isDeck, decks } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts, DECK, isDeck, decks, byEdges } from './buildkit.js';
 import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
@@ -28,6 +28,7 @@ const NEAR = 2;
 /** Near-cell streaming budget per frame after the first window: main-thread time (within core/framebudget.js) and bytes written to the pools. */
 const BUDGET_MS = 1;
 const UPLOAD_BYTES = 256 * 1024;
+const SLICE = 3 * 4096;
 const STYLE_COLORS = {
   standard: ['#d9d5cc', '#cbc6bb', '#e4e1d9', '#cdbfa6', '#b9b2a6', '#c4bdb0', '#9c624f'],
   house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3', '#7d8f9e', '#58665c', '#94503f', '#4a4e54', '#d8c9a8', '#9fae9a', '#c7b08a'],
@@ -431,12 +432,14 @@ function makeContext(data) {
 
 function* parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
   solidRing(ring, 0, 0.28, y0, y0 + ph + 0.1);
-  facadeWalls(W, ring, y0, y0 + ph, { ...F, plain: true });
+  const plain = { ...F, plain: true };
+  yield* byEdges(ring.length, (a, z) => facadeWalls(W, ring, y0, y0 + ph, plain, a, z));
   const inner = offsetRing(ring, -0.28);
   yield;
-  innerWall(out.trim, inner, y0, y0 + ph, inside);
+  yield* byEdges(inner.length, (a, z) => innerWall(out.trim, inner, y0, y0 + ph, inside, a, z));
   yield;
-  band(out.trim, inner, offsetRing(ring, capOut), y0 + ph, y0 + ph + 0.1, capCol, capCol, true);
+  const cap = offsetRing(ring, capOut);
+  yield* byEdges(inner.length, (a, z) => band(out.trim, inner, cap, y0 + ph, y0 + ph + 0.1, capCol, capCol, true, a, z));
 }
 
 function edgeFrame(p, q) {
@@ -754,8 +757,8 @@ function* campus(rec, out, ctx) {
     if (ins) { top = ins; podTop = gh + fh; }
   }
   if (podTop) {
-    facadeWalls(W, outer, m, podTop, F);
-    facadeWalls(W, top, podTop, H, F);
+    yield* byEdges(outer.length, (a, z) => facadeWalls(W, outer, m, podTop, F, a, z));
+    yield* byEdges(top.length, (a, z) => facadeWalls(W, top, podTop, H, F, a, z));
     yield;
     T.ex = [rec.roofSkin];
     fillRing(T, outer, [top.slice().reverse()], podTop, roofCol);
@@ -763,12 +766,13 @@ function* campus(rec, out, ctx) {
     yield* parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
   } else {
     if (isDeck(b)) yield* openDecks(out, W, T, b, outer, holes, F, inside);
-    else for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
+    else for (const ring of [outer, ...holes]) yield* byEdges(ring.length, (a, z) => facadeWalls(W, ring, m, H, F, a, z));
   }
   yield;
   if (m < 0.5) {
     for (const ring of [outer, ...holes]) {
-      band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
+      const foot = offsetRing(ring, pout), side = plinth.clone().multiplyScalar(1.08);
+      yield* byEdges(ring.length, (a, z) => band(T, ring, foot, -FOOTING, ph, plinth, side, false, a, z));
       yield;
     }
   } else if (!b.sits) fillRing(T, outer, holes, m, inside, DOWN);
@@ -821,7 +825,8 @@ function* campus(rec, out, ctx) {
       const y = gh + (f - 1) * fh;
       if (y < podTop + 0.5 && podTop) continue;
       const ring = podTop && y > podTop ? top : outer;
-      band(T, ring, offsetRing(ring, 0.22), y - 0.16, y + 0.06, slabCol, slabCol, true);
+      const edge = offsetRing(ring, 0.22);
+      yield* byEdges(ring.length, (a, z) => band(T, ring, edge, y - 0.16, y + 0.06, slabCol, slabCol, true, a, z));
       yield;
     }
   }
@@ -908,7 +913,8 @@ function* campus(rec, out, ctx) {
   if (style === 'gothic') {
     const stone = rec.near.clone().multiplyScalar(1.1);
     for (const ring of [top, ...topHoles]) {
-      band(T, ring, offsetRing(ring, 0.14), H - 0.95, H - 0.72, stone, stone, true);
+      const lip = offsetRing(ring, 0.14);
+      yield* byEdges(ring.length, (a, z) => band(T, ring, lip, H - 0.95, H - 0.72, stone, stone, true, a, z));
       yield;
       yield* parapet(out, W, ring, H, 0.9, F, inside, stone, 0.08);
       yield;
@@ -925,7 +931,8 @@ function* campus(rec, out, ctx) {
     }
   } else if (style === 'standard') {
     for (const ring of [top, ...topHoles]) {
-      band(T, ring, offsetRing(ring, 0.28), H - 0.5, H, light, light, true);
+      const lip = offsetRing(ring, 0.28);
+      yield* byEdges(ring.length, (a, z) => band(T, ring, lip, H - 0.5, H, light, light, true, a, z));
       yield;
       yield* parapet(out, W, ring, H, 0.7, F, inside, light, 0.1);
       yield;
@@ -950,6 +957,15 @@ function* campus(rec, out, ctx) {
     for (let i = 0, n = Math.min(6, Math.floor(area / 250)); i < n; i++) {
       const [x, z] = at(o, (r() - 0.5) * o.L * 0.8, (r() - 0.5) * o.W * 0.8);
       if (pointInRing(top.flat(), x, z)) box(T, x, z, 1, 0, H, H + 0.6 + r() * 0.8, 0.14, 0.14, new THREE.Color('#6d7174'));
+    }
+  }
+}
+
+function bounds(pos, box, from, to) {
+  for (let i = from; i < to; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      if (pos[i + k] < box[k]) box[k] = pos[i + k];
+      if (pos[i + k] > box[k + 3]) box[k + 3] = pos[i + k];
     }
   }
 }
@@ -1117,19 +1133,21 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     }
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    let o = 0;
-    for (const [key, s0, s1, ri] of parts) {
+    yield;
+    for (let j = 0, o = 0, next = SLICE; j < parts.length; j++) {
+      const [key, s0, s1, ri] = parts[j];
       pos.set(res[key].position.subarray(s0, s1), o);
       tags.fill(ri * 2 + (key[0] === 'w' ? 1 : 0), o / 9, (o + s1 - s0) / 9);
       o += s1 - s0;
+      if (o >= next) {
+        next = o + SLICE;
+        yield;
+      }
     }
     yield;
-    for (let i = 0; i < pos.length; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        if (pos[i + k] < box[k]) box[k] = pos[i + k];
-        if (pos[i + k] > box[k + 3]) box[k + 3] = pos[i + k];
-      }
-      if ((i + 3) % 32769 === 0) yield;
+    for (let i = 0; i < pos.length; i += SLICE) {
+      bounds(pos, box, i, Math.min(pos.length, i + SLICE));
+      yield;
     }
     res.shot = { pos, tags, box, owners: recs.map((r) => r.b), bvh: null };
     yield;
