@@ -5,6 +5,7 @@ import { recVenues } from '../rec/recvenues.js';
 import { ClubUI, ClubSound, isTyping, ground } from '../kit/clubkit.js';
 import { addEmitter } from '../../render/emitters.js';
 import { bindings as K } from '../../core/bindings.js';
+import { bodyAxis } from '../../core/interact.js';
 import { Festival } from '../venues/festival.js';
 import { venues } from '../venues/venues.js';
 import { VENUES_OPEN } from '../venues/venuedata.js';
@@ -48,7 +49,8 @@ export class Clubs {
       const talk = c.cast?.nearest ?? c.crew?.near;
       const who = c.booth?.npc ?? (talk?.name && prompt.includes(talk.name) ? talk : null);
       const person = typeof who?.x === 'number' ? who : null;
-      return { key: person ?? c, prompt, act: () => c.press(), person, counter: !!c.booth };
+      const at = person && bodyAxis(person);
+      return { key: person ?? c, prompt, act: () => c.press(), person, x: at?.x, z: at?.z, counter: !!c.booth };
     }
     return null;
   }

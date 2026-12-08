@@ -1597,7 +1597,7 @@ function resolveTarget() {
   }
   if (bikeDist() < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) near.push({ key: bike, x: bike.pos.x, z: bike.pos.z, r: 0.9, prompt: hint + ' Ride bike', act: toggleBike, hl: { object: bikeMesh } });
   const club = clubs.target;
-  if (club?.person) near.push({ ...club, x: club.person.x, z: club.person.z, hl: { person: club.person } });
+  if (club?.person) near.push({ ...club, hl: { person: club.person } });
   for (const p of mp.net.peers.values()) {
     const q = p.code && p.code !== social.code && mp.players.avatarOf(p.id)?.root.position;
     if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
