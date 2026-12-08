@@ -1706,6 +1706,12 @@ const PLACES = {
     doors: [[-448.6, -782.4], [-387.8, -735.6]],
     shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
   },
+  buchanan: {
+    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.0174, roof: 95.6524,
+    frame: { x: -758.1257, z: -876.7122, a: 1.0761324, L: 56.6792, W: 31.4056 },
+    p: [-766.9, -861.6, -758.5, -865.9, -749.5, -849.2, -737.2, -855.8, -746.4, -872.7, -739.9, -876, -757.7, -909, -785.4, -894.2],
+    doors: [[-755.7, -860.3], [-741.9, -864.5]],
+  },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
 };
 
@@ -1723,6 +1729,44 @@ async function standVenues(room, scene, camera) {
   for (const fn of opened) fn(it, { spots });
   for (let k = 0; k < 40; k++) for (const v of list) v.update(0.25);
   if (!list.length) throw new Error('no venue spots in this layout (' + VENUES.map((v) => v.id).join(', ') + ')');
+}
+
+/**
+ * &shell=<rise> on an interior target: the approach from outside. A plain stand-in for the building's single-sided shell
+ * (its outline up to the roof, open across the layout's doors and cuts as an open interior cuts it), flat ground <rise> m
+ * under the door level, and the doors' frames and stoops as Interiors draws them for that drop.
+ */
+function standInShell(room, roof, rise) {
+  const r = room.ring, n = r.length / 2, pos = [], y0 = -rise;
+  const cuts = room.cuts.map((c) => ({ ...c, at: room.local(c.x, c.z), y: c.y - room.y }));
+  const open = (s, t, u, k) => {
+    for (const d of room.doors) if (d.edge === k && Math.abs(u - d.u) < d.w / 2 + 0.05) return [0, d.h];
+    for (const c of cuts) if (Math.abs(s - c.at[0]) < c.hs && Math.abs(t - c.at[1]) < c.ht) return [c.y - c.hy, c.y + c.hy];
+    return null;
+  };
+  const quad = (a, b, lo, hi) => {
+    if (hi - lo < 0.01) return;
+    pos.push(a[0], lo, a[1], b[0], hi, b[1], b[0], lo, b[1], a[0], lo, a[1], a[0], hi, a[1], b[0], hi, b[1]);
+  };
+  for (let k = 0; k < n; k++) {
+    const a = [r[k * 2], r[k * 2 + 1]], b = [r[((k + 1) % n) * 2], r[((k + 1) % n) * 2 + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const at = (u) => [a[0] + ((b[0] - a[0]) * u) / len, a[1] + ((b[1] - a[1]) * u) / len];
+    let u0 = 0, g0 = open(...at(0.05), 0.05, k);
+    for (let u = 0.1; u <= len + 0.05; u += 0.1) {
+      const um = Math.min(len, u), g = um < len ? open(...at(um), um, k) : 'end';
+      if (g !== 'end' && String(g) === String(g0)) continue;
+      const p = at(u0), q2 = at(um);
+      if (g0) { quad(p, q2, y0, g0[0]); quad(p, q2, g0[1], roof); } else quad(p, q2, y0, roof);
+      u0 = um;
+      g0 = g;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const shell = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#b0aea6', side: THREE.FrontSide }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2).translate(0, y0, 0), new THREE.MeshLambertMaterial({ color: '#8f8d86' }));
+  return new THREE.Group().add(shell, ground);
 }
 
 async function interior(spec) {
@@ -1744,6 +1788,8 @@ async function interior(spec) {
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
+  const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
+  if (rise != null) (await import('../src/interiors/interiors.js')).Interiors.prototype.frames.call(null, room, () => rise);
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
@@ -1751,18 +1797,19 @@ async function interior(spec) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
+  if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
   const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
   let cam;
   if (kind === 'eye') {
-    const [s, t, , yaw = 0, pitch = 0] = nums, y = room.ly(level) + 1.6, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+    const [s, t, , yaw = 0, pitch = 0, eye = 1.6] = nums, y = room.ly(level) + eye, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
     cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 400);
     cam.position.set(s, y, t);
     cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
   } else {
-    const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    const cut = nums[1] || (level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65);
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
     const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
     const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
