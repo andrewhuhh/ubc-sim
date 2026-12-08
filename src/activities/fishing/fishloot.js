@@ -6,6 +6,8 @@ import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#e0213a'];
+/** Each tier's text colour in a chat line over the world: the light tier tokens in src/ui/kit/tokens.css (--ui-tier-N). */
+export const TIER_INK = TIERS.map((_, i) => 'var(--ui-tier-' + i + ')');
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 /** Fish sizes roll rand() ** SIZE_ROLL (0 smallest to 1 the species' heaviest) unless a rod sets its own (roddata.js). */

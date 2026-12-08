@@ -1413,6 +1413,71 @@ const UI = {
     await frames(4);
   },
   /**
+   * System lines with no backing over the world (net/chat.js notice and system, net/multiplayer.js feedLine), between
+   * player, self, mention, Party and DM lines, with the log closed: '&bg=sky|water|night' a bright sky (the default),
+   * the lake or a night sky behind it. The default set is a busy room feed (casino, joins, an ambush, a frenzy, a shiny
+   * catch); '&arg=more' has every other coloured run (each fish tier, Fabled, a ban, the sky events, Party joins, chat
+   * commands) and the lines that keep a backing (the /r hint, a ball fight call). tools/contrast-audit.mjs measures both.
+   */
+  async sysmix(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { LOOT }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/activities/fishing/fishloot.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = { water: 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)', night: 'linear-gradient(#050b18, #0a1424)' }[q.get('bg')] ?? 'linear-gradient(#9fd0ff, #d6ebfb 50%, #eef6fc)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat-log, body.touch #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.setScope('global');
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: (c) => c === 'JUNJUN2' }, who: Multiplayer.prototype.who };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    const say = (code, name, text, level, named) => chat.global([code, name, level], text, named);
+    const fish = (tier) => LOOT.find((f) => f.tier === tier && f.kind === 'fish').id;
+    if (arg === 'more') {
+      feed({ k: 'frenzy', id: fish(0), zone: 'spanish' });
+      feed({ k: 'frenzy', id: fish(1), zone: 'spanish' });
+      feed({ k: 'fish', id: fish(3), kg: 18.2, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'derby is close tonight', 7);
+      feed({ k: 'derby', id: fish(4), kg: 96.4, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'forage', id: 'chanterelle', kg: 0.4, name: 'Dana', code: 'DANA234' });
+      feed({ k: 'fabled', st: 'on', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'fabled', st: 'won', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'ban', n: 0, name: 'Spammer' });
+      for (const id of ['meteors', 'aurora', 'bioglow', 'snowfall']) feed({ k: 'sky', id, end: Date.now() + 600000 });
+      feed({ k: 'fightwin', z: 0, kos: 7, n: 9, name: 'Tess', code: 'TESS234' });
+      chat.system('Muted Koerner Ghost for a minute for spamming');
+      chat.notice([{ text: 'Commands', color: 'var(--ui-text-strong)' }, ' /msg /r /pay /party /mute /help'], 'system');
+      chat.notice([{ text: 'Ines', color: 'var(--ui-party)' }, ' joined the party'], 'roster', 'party');
+      chat.notice(['You joined a party'], 'roster', 'all');
+      chat.partyLine('Ines', 'meet at the pier', 'INES234', false, false, 9);
+      chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+      chat.seen.set('WESLEY2', 41);
+      chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    } else {
+      chat.notice([{ who: 'Tata', code: 'TATA234' }, ' joined for the first time'], 'roster first', 'global');
+      feed({ k: 'win', game: 'Blackjack', c: 7500, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'anyone near spanish banks?', 7);
+      feed({ k: 'frenzy', id: 'ratfish', zone: 'spanish' });
+      feed({ k: 'loss', game: 'Roulette', c: 12000, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'fish', id: 'mako', amb: true, kg: 140, name: 'Sam', code: 'MECODE2' });
+      say('ROWAN23', 'Rowan', '@Sam nice mako, where?', 23, true);
+      chat.notice([{ friend: 'Jun' }, ' and Kai joined'], 'roster');
+      chat.add('Sam', 'off the pier, frenzy still on', 'self', null, null, 'global');
+      feed({ k: 'flip', c: 4000, name: 'Wes', code: 'WESLEY2', who: 'Dana', wc: 'DANA234' });
+      feed({ k: 'win', game: 'Poker', c: 25000, name: 'Dana', code: 'DANA234' });
+      say('KGHOST2', 'Koerner Ghost', 'casino is packed lol', 5);
+      feed({ k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Rowan', code: 'ROWAN23' });
+      feed({ k: 'loss', game: 'the races', c: 50000, name: 'Ellie', code: 'ELLIE23' });
+      feed({ k: 'issue', n: 12 });
+    }
+    chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
    * Player levels beside chat names (net/chat.js levelChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
    * player with none, your own line (net.level) and the shiny catch feed line. '&scope=local' adds a nearby line.
    */

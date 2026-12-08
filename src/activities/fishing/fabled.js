@@ -1,7 +1,7 @@
 // The Fabled fight (fableddata.js): who can take a won Legendary, and the five-stage fight with heading. Pure: the
 // client plays it (fishing.js), the server rolls the ambush and checks the par (economy/actions.js) and
 // tools/fabled-check.mjs drives it.
-import { TIER_COLORS, moveZone, moveFish, gainOf } from './fishloot.js';
+import { TIER_INK, moveZone, moveFish, gainOf } from './fishloot.js';
 import { FABLED, FABLED_ODDS, STRAIN } from './fableddata.js';
 import { ROD } from './roddata.js';
 
@@ -348,7 +348,7 @@ export function fabledPar() {
 export function fabledNotice(st, who, id, zone) {
   const f = FAB[id];
   if (typeof zone !== 'string' || (!f && (st !== 'lost' || id != null))) return null;
-  const name = f ? { text: f.name, color: TIER_COLORS[f.tier] } : 'Something enormous';
+  const name = f ? { text: f.name, color: TIER_INK[f.tier] } : 'Something enormous';
   if (st === 'on') return [who, (who?.you ? ' have' : ' has') + ' something enormous on the line at ' + zone];
   if (st === 'won') return [who, ' landed ', name, ' at ' + zone + '!'];
   if (st === 'lost') return [name, ' got away from ', who, ' at ' + zone];
