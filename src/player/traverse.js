@@ -1012,10 +1012,8 @@ export class Traverse {
       } else if (landed || P.swimming) {
         const rem = this.goal - this.flip;
         if (P.swimming) this.reset();
-        else if (rem <= CLEAN) {
-          this.done = true;
-          this.playClean();
-        } else this.bail();
+        else if (rem <= CLEAN) this.done = true;
+        else this.bail();
       }
     } else if (this.kind && this.done) {
       this.flip = Math.min(this.goal, this.flip + 22 * dt);
@@ -1054,7 +1052,6 @@ export class Traverse {
 
   landing(how) {
     const P = this.P;
-    if (how === 'trick') this.playClean();
     if (how === 'clean' || how === 'trick' || this.slide || this.soft > 0) return;
     if (how === 'roll' && !this.kind) {
       this.queue('roll');
