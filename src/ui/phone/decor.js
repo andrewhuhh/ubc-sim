@@ -1,7 +1,7 @@
 import { DECOR_PIECES, DECOR_PIECE, DECOR_OWN, DECOR_THUMBS, DECOR_THUMBS_BIG } from '../../activities/residences/decordata.js';
 import { decorCap, fitsSomewhere } from '../../activities/residences/decorfit.js';
 import { UNIT_PLANS } from '../../activities/residences/unitplan.js';
-import { UNIT } from '../../activities/residences/homedata.js';
+import { homeSite } from '../../activities/residences/homedata.js';
 import { decorPrice } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { home, keyOpens, buyDecor, setLamp } from '../../economy/home.js';
@@ -136,7 +136,7 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
           return;
         }
         if (act === 'home') {
-          const u = UNIT[home().unit];
+          const u = homeSite(home());
           if (u) goHome?.({ x: u.door[0], z: u.door[1], name: u.building });
           return;
         }

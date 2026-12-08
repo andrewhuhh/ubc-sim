@@ -7,7 +7,7 @@ import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 import { HOUR } from '../core/realtime.js';
-import { UNIT, UNITS } from '../activities/residences/homedata.js';
+import { UNIT, UNITS, RESIDENCE } from '../activities/residences/homedata.js';
 import { AWARDS } from '../activities/events/eventdata.js';
 import { money } from './format.js';
 
@@ -156,7 +156,7 @@ export const REGISTRY = {
   seed: { list: CROPS.map((it) => ({ ...it, name: it.name + ' seed' })), cat: () => 'seeds', base: (it) => SEED_TIER[it.tier], size: () => 1, detail: (it) => TIERS_LABEL[it.tier] + ' packet' },
   box: { list: BOXES, cat: () => 'boxes', base: (it) => it.price / 100, size: () => 1, detail: () => 'Open in Parcels' },
   trophy: { list: FABLED.map((f) => ({ id: f.id, name: f.trophy, kg: f.kg, bounty: f.bounty })), cat: () => 'trophies', base: (it) => it.bounty * MOUNT, size: (it, e) => (0.8 + 0.4 * span(e.kg, it.kg)) * (CONDITION[e.q] ?? 1), detail: (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q]].filter(Boolean).join(' · ') },
-  key: { list: UNITS.map((u) => ({ id: u.id, name: u.building + ' key' })), cat: () => 'keys', base: () => 0, size: () => 1, detail: (it) => UNIT[it.id]?.name || '' },
+  key: { list: UNITS.map((u) => ({ id: u.id, name: RESIDENCE[u.res].name + ' key' })), cat: () => 'keys', base: () => 0, size: () => 1, detail: (it) => UNIT[it.id]?.name || '' },
   award: { list: AWARDS, cat: () => 'awards', base: () => 0, size: () => 1, detail: (it, e) => [e.t, e.sp && LOOT.find((f) => f.id === e.sp)?.name, e.kg ? fmtKg(e.kg) : ''].filter(Boolean).join(' · ') },
   fungi: { list: FUNGI, cat: () => 'fungi', base: (it) => FUNGI_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.kg, it.kg, 1.25), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') },
 };

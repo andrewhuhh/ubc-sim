@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { UNITS, UNIT, PAINTS } from './homedata.js';
+import { UNIT, PAINTS, BUILDINGS, RESIDENCE, siteOf, homeSite } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
 import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
@@ -23,7 +23,7 @@ import { stat, stats } from '../../core/stats.js';
 import { outline } from '../../render/highlight.js';
 import { Beam } from '../races/beam.js';
 
-// The units: each residence's entrance on its facade (by the lobby kit, homedata.js `door`), and the room itself
+// The units: each residence building's entrance on its facade (homedata.js `door`), and the room itself
 // (unitplan.js), which is a realm (realm.js) of its own: E at the entrance takes the live key holder in, E at the
 // room's door takes them back out to the kit. Inside: the bed (where you wake), the wardrobe that is the locker, the
 // paint, and the display hooks, which hang the locker's best finds (trophy mounts first) as their own 3D models, and the
@@ -91,6 +91,9 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 const hungKey = (h, b) => (h?.unit === b.unit.id ? shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join() : '');
 const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r].join()).join(';');
 
+/** Buildings that share an entrance (Arbutus and Maple's lobby) share one front: its key is the door point. */
+const doorKey = (b) => b.door[0] + ',' + b.door[1];
+
 /** The kit's door point, facing out: where the player stands before going in and after coming out. */
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
@@ -146,7 +149,7 @@ export class Units {
     group.add(new THREE.Mesh(geometry, this.material));
     this.ctx.scene.add(group);
     const f = { unit, pl, group, geometry, x: pl.wall.x + pl.n.x * 0.6, z: pl.wall.z + pl.n.z * 0.6, glow: null };
-    this.fronts.set(unit.id, f);
+    this.fronts.set(doorKey(unit), f);
     return f;
   }
 
@@ -158,7 +161,7 @@ export class Units {
 
   /** Where the account's own entrance is, for the maps, while its key is live; null otherwise or inside. */
   markers() {
-    const h = this.home, unit = UNIT[h?.unit];
+    const h = this.home, unit = homeSite(h);
     if (!unit || this.room || !keyLive(h, now())) return {};
     const [x, z, yaw] = unit.door;
     return { home: { x: x - Math.sin(yaw) * 2.4, z: z - Math.cos(yaw) * 2.4, name: unit.building } };
@@ -168,7 +171,7 @@ export class Units {
     f.glow?.();
     f.group.removeFromParent();
     f.geometry.dispose();
-    this.fronts.delete(f.unit.id);
+    this.fronts.delete(doorKey(f.unit));
   }
 
   /**
@@ -500,15 +503,15 @@ export class Units {
 
   /** The entrance of the account's own unit, for the live key holder only. */
   entrance(hint) {
-    const h = this.home, f = h?.unit && this.fronts.get(h.unit), P = this.ctx.player;
+    const h = this.home, site = homeSite(h), f = site && this.fronts.get(doorKey(site)), P = this.ctx.player;
     if (!f || !keyLive(h, now()) || !hasKey(h.unit) || this.ctx.busy?.() || P.riding || P.driving || P.swimming) return null;
     if (Math.hypot(P.pos.x - f.x, P.pos.z - f.z) > REACH || Math.abs(P.pos.y - f.pl.y) > 2) return null;
-    return [{ key: 'in:' + f.unit.id, x: f.x, z: f.z, prompt: hint + ' Enter your room', act: () => this.enter(f.unit) }];
+    return [{ key: 'in:' + site.id + '@' + site.b, x: f.x, z: f.z, prompt: hint + ' Enter your room', act: () => this.enter(site) }];
   }
 
   /** Puts a fresh load back in the room when homeSpawn said so. */
   resume(at) {
-    if (at?.realm) this.enter(UNIT[at.unit], at.realm, true);
+    if (at?.realm) this.enter(homeSite(this.home), at.realm, true);
   }
 
   setWake(id) {
@@ -527,13 +530,13 @@ export class Units {
       return b.look?.update(sunOf(this.ctx.scene), { lights, hour: this.ctx.hour?.() ?? 12 });
     }
     this.stepPrep();
-    const P = this.ctx.player.pos;
-    for (const unit of UNITS) {
-      const [x, z] = unit.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(unit.id);
-      if (!f && d < NEAR) this.front(unit);
-      else if (f && d > LEAVE) this.dropFront(f);
+    const P = this.ctx.player.pos, own = homeSite(this.home);
+    for (const b of BUILDINGS) {
+      const mine = own?.b === b.id, [x, z] = b.door, d = Math.hypot(P.x - x, P.z - z), f = this.fronts.get(doorKey(b));
+      if (!f && d < NEAR && (mine || b.src !== 'estimate')) this.front(mine ? own : siteOf(RESIDENCE[b.res].units[0], b.id));
+      else if (f && f.unit.b === b.id && (d > LEAVE || (!mine && b.src === 'estimate'))) this.dropFront(f);
     }
-    const glowing = this.glowing, f = this.fronts.get(this.home?.unit), glow = !!f && glowing;
+    const glowing = this.glowing, f = own && this.fronts.get(doorKey(own)), glow = !!f && glowing;
     if (f && glow !== !!f.glow) f.glow = glow ? outline(f.group) : (f.glow(), null);
     const at = glowing && this.markers().home;
     if (!at) this.beam.hide();
@@ -547,12 +550,13 @@ export class Units {
  * lease lapsed meanwhile; else null. A reload in place (`recovered`) skips the bed but not the room.
  */
 export function homeSpawn(recovered) {
-  const h = economy().home, live = keyLive(h, now()), wake = store.get(WAKE, null), inside = UNIT[store.get(INSIDE, null)];
-  if (inside) {
-    if (live && h.unit === inside.id) return { ...kitOf(inside), realm: wake === inside.id ? 'bed' : 'entry' };
+  const h = economy().home, live = keyLive(h, now()), wake = store.get(WAKE, null), id = UNIT[store.get(INSIDE, null)]?.id;
+  if (id) {
+    const site = siteOf(id, h.unit === id ? h.b : null);
+    if (live && h.unit === id) return { ...kitOf(site), realm: wake === id ? 'bed' : 'entry' };
     store.set(INSIDE, null);
-    return kitOf(inside);
+    return kitOf(site);
   }
   if (recovered || !live || wake !== h.unit) return null;
-  return { ...kitOf(UNIT[h.unit]), realm: 'bed' };
+  return { ...kitOf(homeSite(h)), realm: 'bed' };
 }

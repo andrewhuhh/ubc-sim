@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { bodyAxis } from '../core/interact.js';
+
+const UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), body = {};
 
 const color = { value: new THREE.Color('#ffd86b') };
 const pulse = { value: 1 };
@@ -136,8 +139,9 @@ export class Highlight {
     }
     this.rim.visible = !!spec?.person;
     if (spec?.person) {
-      const n = spec.person, s = n.scale || 1, h = (n.height || 1.8) * s;
-      this.rim.matrix.makeScale(s * 1.05, h / 1.88, s * 1.05).setPosition(n.x, n.y + h / 2, n.z);
+      const n = spec.person, s = (n.scale || 1) * 1.05, b = bodyAxis(n, body);
+      turn.setFromUnitVectors(UP, axis.set(b.ax, b.ay, b.az));
+      this.rim.matrix.compose(at.set(b.x, b.y, b.z), turn, size.set(s, b.len / 1.88, s));
       this.rim.matrixWorldNeedsUpdate = true;
     }
   }
