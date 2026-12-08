@@ -25,7 +25,8 @@ ambush or a Fabled rule, and put its before and after in the PR.
   numbers of the average and skilled bots as upper bounds.
 - The bot recasts about 2.5 s after a landing, so its casts per hour run above a person's: compare rods, not absolutes.
 - Fabled survival is measured apart (`duel`): a Fabled put on the line by the server's ambush, fought to the end, `--duels`
-  times for each creature, rod and skill.
+  times for each creature, rod and skill. A third table pools the four creatures by rod and skill: the share that clears
+  each stage of those that reach it, and the mean fight length.
 - Twin pairs count as bag extras, not landings. The dredge rod's Legendaries are all the Bin Eel taking junk.
 
 ## Options
