@@ -5,6 +5,34 @@ import { starterLook } from '../src/player/look.js';
 import { account } from '../src/net/account.js';
 import { PROGRAM } from '../src/player/campusidentity.js';
 
+/**
+ * A stranger's profile card head (ui/phone/profile.js): a Dev with a program, standing and level (staff), a Dev with no
+ * identity (staffbare) or a player with both (player). Throws when a staff or level chip sits outside the identity row.
+ */
+export async function profileCard(view = 'staff', frames) {
+  const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+  document.body.append(root);
+  if (TOUCH) for (const el of [document.documentElement, document.body]) el.classList.add('touch');
+  const me = { ...starterLook('Sam', () => 0.42), name: 'Sam' }, them = { ...starterLook('Andrew', () => 0.17), name: 'Andrew' };
+  const noop = () => {};
+  const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, pov: () => false, buzz: noop, isOut: () => true });
+  phone.setStatus('', true);
+  const staff = view !== 'player', identity = view === 'staffbare' ? null : { standing: 'alum', program: 'philosophy-ba' };
+  account.staff = new Set(staff ? ['ANDREW2'] : []);
+  const social = { ready: true, code: 'SAMPLE1', listen: noop, friends: new Map(), online: new Map(), relation: () => null,
+    player: async () => ({ code: 'ANDREW2', level: 8, identity, races: [], fish: [] }) };
+  account.online = true;
+  const profile = profileApp({ social, me: () => me, people: { find: () => null }, safety: { isMuted: () => false, reported: new Set() } });
+  phone.addApp(profile);
+  profile.show({ code: 'ANDREW2', name: 'Andrew', look: them });
+  phone.openApp('profile');
+  for (let i = 0; i < 30 && !root.querySelector('.pf-year'); i++) await frames(2);
+  await document.fonts.ready;
+  await frames(5);
+  const loose = root.querySelector('.pf > .ui-badge');
+  if (loose) throw new Error('profile chip outside the tag row: ' + loose.textContent);
+}
+
 export async function campusIdentity(view = 'join', frames) {
   const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
   document.body.append(root);

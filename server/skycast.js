@@ -5,11 +5,12 @@ import { SKY } from '../src/core/skydata.js';
 import { skyStarting, skyEventsAt } from '../src/core/gametime.js';
 import { EVENT_FISH, SKY_SHINY } from '../src/activities/fishing/eventfish.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { hookFor, postDiscord } from './discord.js';
 
 const MINUTE = 60e3, HOUR = 60 * MINUTE;
 
-/** The webhook secret and the off switch ('0', 'off' or 'false') are env names, so the channel is one swap. */
-export const SKYCAST = { hook: 'FEEDBACK_WEBHOOK_URL', off: 'SKY_DISCORD', ahead: HOUR, tries: 3, sendMs: 5000, keep: 7 * 24 * HOUR, tz: 'America/Vancouver', color: 0x3b4a8c };
+/** The posts go out as Discord kind 'sky' (server/discord.js KINDS picks the channel); `off` names the switch ('0', 'off' or 'false'). */
+export const SKYCAST = { off: 'SKY_DISCORD', ahead: HOUR, tries: 3, sendMs: 5000, keep: 7 * 24 * HOUR, tz: 'America/Vancouver', color: 0x3b4a8c };
 
 /** The first minute scheduled window `w` shows (live in skyEventsAt), or null when it never does. */
 export function liveFrom(w) {
@@ -44,7 +45,7 @@ const unix = (ms) => Math.floor(ms / 1000);
 /** The embed for window `w`'s step, from its first live minute `at`. */
 export function skyEmbed(w, step, at) {
   const e = SKY.events[w.id];
-  const when = clock(at) + ' – ' + clock(w.end) + ' PT';
+  const when = clock(at) + ' – ' + clock(w.end) + ' PT' + (e.night ? ', shows during in-game night' : '');
   return {
     title: step === 'soon' ? e.label + ' soon' : e.label + ' now · ' + e.hint,
     description: (step === 'soon' ? 'Starts <t:' + unix(at) + ':R>' : 'Ends <t:' + unix(w.end) + ':R>') + ' · ' + when + '\n' + effectOf(w.id),
@@ -53,28 +54,18 @@ export function skyEmbed(w, step, at) {
 }
 
 /**
- * Cron (every minute): posts each due step (skyDue) once to the SKYCAST.hook webhook, retrying a refused post on the
- * next runs up to SKYCAST.tries, and prunes rows past SKYCAST.keep. Off when SKYCAST.off is '0', 'off' or 'false' or
- * the webhook isn't set. Resolves with the number posted.
+ * Cron (every minute): posts each due step (skyDue) once as Discord kind 'sky', retrying a refused post on the next
+ * runs up to SKYCAST.tries, and prunes rows past SKYCAST.keep. Off when SKYCAST.off is '0', 'off' or 'false' or no
+ * webhook is set for the kind. Resolves with the number posted.
  */
 export async function tickSkycast(env, now = Date.now()) {
-  const url = env[SKYCAST.hook];
-  if (!url || /^(0|off|false)$/i.test(env[SKYCAST.off] || '')) return 0;
+  if (!hookFor(env, 'sky') || /^(0|off|false)$/i.test(env[SKYCAST.off] || '')) return 0;
   let sent = 0;
   for (const { w, step, at } of skyDue(now)) {
     const claim = await env.DB.prepare('INSERT INTO sky_posts (id, start, step, tries) VALUES (?, ?, ?, 1) ON CONFLICT (id, start, step) DO UPDATE SET tries = tries + 1 WHERE sent_at IS NULL AND tries < ?')
       .bind(w.id, w.start, step, SKYCAST.tries).run();
     if (!claim.meta.changes) continue;
-    try {
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeds: [skyEmbed(w, step, at)], allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(SKYCAST.sendMs) });
-      if (!res.ok) {
-        console.error('sky webhook', res.status);
-        continue;
-      }
-    } catch (err) {
-      console.error('sky webhook', String(err));
-      continue;
-    }
+    if (!(await postDiscord(env, 'sky', { embeds: [skyEmbed(w, step, at)] }, { ms: SKYCAST.sendMs })).ok) continue;
     await env.DB.prepare('UPDATE sky_posts SET sent_at = ? WHERE id = ? AND start = ? AND step = ?').bind(now, w.id, w.start, step).run();
     sent++;
   }

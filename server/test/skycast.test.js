@@ -54,7 +54,8 @@ describe('sky forecasts', () => {
     expect(effectOf('bioglow')).toBe('Shinies ×2 · Pacific viperfish bites at sea spots');
     expect(soon.title).toBe(SKY.events.bioglow.label + ' soon');
     expect(soon.description).toContain('<t:' + at / 1000 + ':R>');
-    expect(soon.description).toMatch(/\d:\d\d [AP]M – \d+:\d\d [AP]M PT\n/);
+    expect(soon.description).toMatch(/\d:\d\d [AP]M – \d+:\d\d [AP]M PT, shows during in-game night\n/);
+    expect(skyEmbed(next('snowfall').w, 'soon', 0).description).toMatch(/ PT\n/);
     expect(soon.description).toContain(effectOf('bioglow'));
     expect(live.description).toContain('Ends <t:' + Math.floor(w.end / 1000) + ':R>');
   });
@@ -63,7 +64,7 @@ describe('sky forecasts', () => {
     const { w, at } = next();
     let code = 500;
     const sent = hooked(() => code);
-    const on = { ...env, [SKYCAST.hook]: HOOK };
+    const on = { ...env, FEEDBACK_WEBHOOK_URL: HOOK };
     expect(await tickSkycast({ ...on, [SKYCAST.off]: '0' }, at - 30 * MIN)).toBe(0);
     expect(await tickSkycast(env, at - 30 * MIN)).toBe(0);
     expect(sent).toHaveLength(0);

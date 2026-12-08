@@ -14,12 +14,15 @@ import { starting } from '../src/activities/fishing/frenzy.js';
 import { skyStarting } from '../src/core/gametime.js';
 import { SKY } from '../src/core/skydata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { BOAT_FISH } from '../src/activities/fishing/offshore.js';
 import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js';
 import { Parties } from './party.js';
 import { Fights } from './fight.js';
+import { Hulls } from './hulls.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
+import { ChatMirror } from './chatmirror.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
@@ -127,13 +130,16 @@ export class Region extends DurableObject {
     this.talk = new Map();
     this.blocks = new Map();
     this.chatLog = new ChatLog(env, ctx);
+    this.chatMirror = new ChatMirror(env, ctx);
     this.parties = new Parties(this);
     this.fights = new Fights(this);
+    this.hulls = new Hulls(this, MOVE);
     this.fightsOpen = BALLFIGHT_OPEN;
     ctx.blockConcurrencyWhile(async () => {
       this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
       this.conc = (await ctx.storage.get('conc')) ?? null;
       this.fights.stats = (await ctx.storage.get('fightStats')) ?? null;
+      this.hulls.load(await ctx.storage.get('hulls'));
     });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -198,6 +204,7 @@ export class Region extends DurableObject {
       this.schedule();
       this.parties.seen(c);
       if (this.fightsOpen) this.fights.roster(c);
+      this.hulls.greet(c, this.clock());
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
     if (claim !== c.name) this.rename(c);
   }
@@ -296,12 +303,14 @@ export class Region extends DurableObject {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code, ...levelTail(target)]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       if (this.fightsOpen) this.fights.message(c, msg[1], msg[2], Date.now());
+    } else if (kind === 'e' && (msg[1] === 'helm' || msg[1] === 'hull')) {
+      if (!to) this.hulls.message(c, msg[1], msg[2], this.clock());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -385,10 +394,11 @@ export class Region extends DurableObject {
     return r;
   }
 
-  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party. Never throws. */
+  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party; one that went out also goes to the chat mirror (server/chatmirror.js) as it was read. Never throws. */
   logChat(c, scope, text, verdict, sent, now) {
     const party = scope === 'party' && this.parties.of.get(c.account);
     this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : this.room || 'world', text, verdict, sent, now);
+    if (c?.account && !verdict.startsWith('dropped') && (scope !== 'party' || party)) this.chatMirror.chat(c, scope, this.room, sent ?? text);
   }
 
   /**
@@ -730,6 +740,7 @@ export class Region extends DurableObject {
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
+    this.hulls.minute(now);
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     if (now - (this.beatAt || 0) >= STANDING.beatMs) {
@@ -757,13 +768,13 @@ export class Region extends DurableObject {
   }
 
   /**
-   * Where the region last placed an account's player, newest tab first: { x, z, mode, at }, or null while it has no
-   * position for them. An RPC method for POST /api/econ (server/econ.js), which checks casts against it.
+   * Where the region last placed an account's player, newest tab first: { x, z, mode, at, deck }, or null while it has no
+   * position for them; deck is the charter whose deck (grown by BOAT_FISH.deck m) held them there, by its hull record, or -1. An RPC method for POST /api/econ (server/econ.js), which checks casts against it.
    */
   where(account) {
     let best = null;
     for (const o of this.conns.values()) if (account && o.account === account && o.pos && o.mv && (!best || o.mv.at > best.mv.at)) best = o;
-    return best ? { x: best.pos.x, z: best.pos.z, mode: MODES[best.mv.mode] ?? null, at: best.mv.at } : null;
+    return best ? { x: best.pos.x, z: best.pos.z, mode: MODES[best.mv.mode] ?? null, at: best.mv.at, deck: this.hulls.deck(best.pos.x, best.pos.z, best.mv.at, BOAT_FISH.deck) } : null;
   }
 
   /** A connected player by account, or by name when no account is given. */
@@ -804,9 +815,11 @@ export class Region extends DurableObject {
       const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left), ...first }]]);
       const fresh = new Set(joins.map((j) => j.tid));
       for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
+      this.chatMirror.joined(this.room, joins.map((j) => j.who));
     }
     if (this.feed.length) {
       const out = JSON.stringify([0, ['e', 'feed', this.feed.map((f) => f.item)]]);
+      for (const { item: it } of this.feed) if (it.k === 'fish' && FISH[it.id]) this.chatMirror.caught(this.room, it.name, it.code, (it.shiny ? 'shiny ' : '') + FISH[it.id].name + (it.kg ? ' · ' + it.kg + ' kg' : ''));
       this.feed = [];
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
     }
@@ -924,7 +937,7 @@ export class Region extends DurableObject {
 
   tick() {
     this.timer = null;
-    let busy = false;
+    let busy = this.hulls.flush();
     if (this.reviewSoon || ++this.ticks % REVIEW_EVERY === 0) {
       this.reviewSoon = false;
       this.review();
@@ -1039,6 +1052,7 @@ export class Region extends DurableObject {
     if (c.hello) this.queueRoster(c, false);
     this.parties.drop(c);
     this.fights.drop(c);
+    this.hulls.drop(c);
     if (c.played && c.account) this.ctx.waitUntil?.(markPlay(this.env, [c.account], false));
     if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
     if (!this.conns.size) {

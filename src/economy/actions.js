@@ -254,7 +254,7 @@ function remove(bag, us) {
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
  * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
  * rain-only mushrooms need rain in their spawn window.
- * `ctx.fix` (server only) is where the region last placed the player, { x, z, mode, at }, or null when it
+ * `ctx.fix` (server only) is where the region last placed the player, { x, z, mode, at, deck? }, or null when it
  * hasn't; a cast checks its thrower against it.
  * `ctx.gear` is what the worn clothing adds up to (economy/gear.js gearOf): the server passes the saved look's, the
  * browser its own as a prediction. It raises payouts, sales and order pay (held to INCOME_CAP per payment), times
@@ -717,7 +717,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
       if (deep && rod?.scrap) return { ok: false, err: 'deep_sea' };
-      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
+      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || (fix.deck ?? charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck)) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
         const wound = (meter.cast || 0) + Math.max(LINE.gap, meter.wind || 0);
