@@ -11,7 +11,7 @@ import { claimUpload, takeTurn, until } from '../core/framebudget.js';
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
 /** Yard cells built a frame in play (ms); a cell's fences show once built, when their upload fits the frame's allowance. */
-const BUILD_MS = 1;
+const BUILD_MS = 1, STEP = 4;
 const ROW = { picket: 0, iron: 1, boards: 2, stone: 3, solid: 5 };
 const tints = (list) => list.map((c) => new THREE.Color(c));
 const STYLES = {
@@ -118,8 +118,14 @@ class Mesher {
       this.quad([x, y - 0.1, p[1] - w / 2], [x, y - 0.1, p[1] + w / 2], [x, y + h, p[1] + w / 2], [x, y + h, p[1] - w / 2], [s, 0, 0], SOLID_UV, SOLID_UV, SOLID_UV, SOLID_UV, col);
     }
   }
-  arrays() {
-    return { position: new Float32Array(this.pos), normal: new Float32Array(this.nor), uv: new Float32Array(this.uv), color: new Float32Array(this.col) };
+  /** The attributes as typed arrays, one a step. */
+  *arrays() {
+    const out = {};
+    for (const [name, a] of [['position', this.pos], ['normal', this.nor], ['uv', this.uv], ['color', this.col]]) {
+      out[name] = new Float32Array(a);
+      yield;
+    }
+    return out;
   }
 }
 
@@ -202,11 +208,13 @@ export function addYards({ lots, group }) {
   };
   cellMesh(new THREE.BufferGeometry());
 
-  const built = new Map(), shownCells = new Map(), downed = new Map();
-  const build = (key) => {
-    const M = new Mesher(), panels = [], solids = [];
-    for (const it of runs.get(key) || []) {
-      const S = STYLES[it.style];
+  const built = new Map(), jobs = new Map(), shownCells = new Map(), downed = new Map();
+  /** A cell's fence geometry and panels, in steps of STEP runs. */
+  function* building(key) {
+    const M = new Mesher(), panels = [], solids = [], list = runs.get(key) || [];
+    for (let n = 0; n < list.length; n++) {
+      if (n % STEP === STEP - 1) yield;
+      const it = list[n], S = STYLES[it.style];
       if (it.gate) {
         const hx = it.x - it.ux * it.w / 2, hz = it.z - it.uz * it.w / 2, y = heightAt(it.x, it.z), a = 1.2;
         const dx = it.ux * Math.cos(a) - it.uz * Math.sin(a), dz = it.uz * Math.cos(a) + it.ux * Math.sin(a);
@@ -235,8 +243,9 @@ export function addYards({ lots, group }) {
       const p = { v0, v1: M.count, mx, y, mz, ux, uz, L, h: S.h, hw };
       (S.kind === 'fence' ? panels : solids).push(p);
     }
-    return { arrays: M.arrays(), panels, solids };
-  };
+    yield;
+    return { arrays: yield* M.arrays(), panels, solids };
+  }
   const setPanel = (key, i, on) => {
     const m = shownCells.get(key), p = built.get(key)?.panels[i];
     if (!m || !p) return;
@@ -312,19 +321,28 @@ export function addYards({ lots, group }) {
       const end = shown === null ? Infinity : until(BUILD_MS);
       for (const k of keep) {
         if (built.has(k)) continue;
-        if (performance.now() > end) return;
-        built.set(k, build(k));
+        if (!jobs.has(k)) jobs.set(k, building(k));
+        for (let step; ;) {
+          if (performance.now() > end) return;
+          if ((step = jobs.get(k).next()).done) {
+            built.set(k, step.value);
+            jobs.delete(k);
+            break;
+          }
+        }
       }
       for (const k of [...shownCells.keys()]) if (!keep.has(k)) hide(k);
       for (const k of keep) {
         if (shownCells.has(k)) continue;
-        if (shown !== null && !claimUpload(cellBytes(k))) return;
+        if (shown !== null && (performance.now() > end || !claimUpload(cellBytes(k)))) return;
         show(k);
       }
       shown = want;
-      for (const k of built.keys()) {
-        const [x, z] = k.split(',').map(Number);
-        if (Math.abs(x - ix) > R + 3 || Math.abs(z - iz) > R + 3) built.delete(k);
+      for (const map of [built, jobs]) {
+        for (const k of map.keys()) {
+          const [x, z] = k.split(',').map(Number);
+          if (Math.abs(x - ix) > R + 3 || Math.abs(z - iz) > R + 3) map.delete(k);
+        }
       }
     },
   };

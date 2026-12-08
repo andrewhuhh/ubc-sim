@@ -6,12 +6,43 @@ export const STEP_UP = 0.6, BIKE_STEP = 0.3;
 /** Box colliders push walkers out with their corners rounded this much, so sliding along a wall slips past jambs and corners. */
 const ROUND = 0.15;
 
-const CELL = 8, OFF = 2048;
-const key = (ix, iz) => (ix + OFF) * 4096 + (iz + OFF);
+const CELL = 8, OFF = 2048, SHIFT = 5, BLOCK = 1 << SHIFT, MASK = BLOCK - 1;
+
+/**
+ * The grid's cells, each the list of shapes overlapping a CELL m square, held in BLOCK x BLOCK blocks that a Map finds.
+ * A Map of every cell rebuilt its whole table, several ms of one frame, whenever streamed shapes added cells past its
+ * capacity; the blocks' Map stays a few hundred entries and a block never grows. `values()` lists the cells.
+ */
+class Cells {
+  constructor() {
+    this.blocks = new Map();
+  }
+
+  get(ix, iz) {
+    const a = ix + OFF, b = iz + OFF, block = this.blocks.get((a >> SHIFT) * 65536 + (b >> SHIFT));
+    return block && block[(a & MASK) * BLOCK + (b & MASK)];
+  }
+
+  make(ix, iz) {
+    const a = ix + OFF, b = iz + OFF, k = (a >> SHIFT) * 65536 + (b >> SHIFT), i = (a & MASK) * BLOCK + (b & MASK);
+    let block = this.blocks.get(k);
+    if (!block) this.blocks.set(k, (block = new Array(BLOCK * BLOCK).fill(null)));
+    return (block[i] ??= []);
+  }
+
+  drop(ix, iz) {
+    const a = ix + OFF, b = iz + OFF;
+    this.blocks.get((a >> SHIFT) * 65536 + (b >> SHIFT))[(a & MASK) * BLOCK + (b & MASK)] = null;
+  }
+
+  *values() {
+    for (const block of this.blocks.values()) for (const cell of block) if (cell) yield cell;
+  }
+}
 
 export class Colliders {
   constructor() {
-    this.cells = new Map();
+    this.cells = new Cells();
     this.groups = new Map();
     this.count = 0;
     this.stamp = 0;
@@ -86,10 +117,7 @@ export class Colliders {
     s.g = group;
     for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
       for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
-        const k = key(ix, iz);
-        let cell = this.cells.get(k);
-        if (!cell) this.cells.set(k, (cell = []));
-        cell.push(s);
+        this.cells.make(ix, iz).push(s);
       }
     }
     if (group != null) {
@@ -120,13 +148,11 @@ export class Colliders {
   cellsOf(s, add) {
     for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
       for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
-        const k = key(ix, iz);
-        let cell = this.cells.get(k);
         if (add) {
-          if (!cell) this.cells.set(k, (cell = []));
-          cell.push(s);
+          this.cells.make(ix, iz).push(s);
           continue;
         }
+        const cell = this.cells.get(ix, iz);
         const i = cell ? cell.indexOf(s) : -1;
         if (i < 0) continue;
         cell[i] = cell[cell.length - 1];
@@ -150,12 +176,12 @@ export class Colliders {
     for (const s of list) {
       for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
         for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
-          const k = key(ix, iz), cell = this.cells.get(k);
+          const cell = this.cells.get(ix, iz);
           const i = cell ? cell.indexOf(s) : -1;
           if (i < 0) continue;
           cell[i] = cell[cell.length - 1];
           cell.pop();
-          if (!cell.length) this.cells.delete(k);
+          if (!cell.length) this.cells.drop(ix, iz);
         }
       }
       this.count--;
@@ -167,7 +193,7 @@ export class Colliders {
     let n = 0;
     for (let ix = Math.floor(x0 / CELL), ix1 = Math.floor(x1 / CELL); ix <= ix1; ix++) {
       for (let iz = Math.floor(z0 / CELL), iz1 = Math.floor(z1 / CELL); iz <= iz1; iz++) {
-        const cell = this.cells.get(key(ix, iz));
+        const cell = this.cells.get(ix, iz);
         if (!cell) continue;
         for (let i = 0; i < cell.length; i++) {
           const c = cell[i];
@@ -373,7 +399,7 @@ export class Colliders {
     let tx = adx > 1e-9 ? (sx > 0 ? (ix + 1) * CELL - ax : ax - ix * CELL) / adx : Infinity;
     let tz = adz > 1e-9 ? (sz > 0 ? (iz + 1) * CELL - az : az - iz * CELL) / adz : Infinity;
     for (let guard = 0; guard < 2048; guard++) {
-      const cell = this.cells.get(key(ix, iz));
+      const cell = this.cells.get(ix, iz);
       if (cell) {
         for (let i = 0; i < cell.length; i++) {
           const c = cell[i];
