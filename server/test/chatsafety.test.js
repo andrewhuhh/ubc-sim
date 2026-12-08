@@ -60,7 +60,8 @@ describe('chat filter', () => {
   it('passes ordinary words that hold a listed word (Scunthorpe)', () => {
     const fine = ['class', 'classic', 'Scunthorpe', 'assess', 'assassin', 'bass', 'passion', 'embarrass', 'cocktail', 'peacock', 'Hancock', 'cockpit', 'Dickson', 'Dickens',
       'shiitake', 'title', 'analysis', 'therapist', 'grape', 'spicy', 'spice', 'snigger', 'niggardly', 'raccoon', 'Pakistan', 'fire retardant', 'Penistone', 'Essex', 'button',
-      'hello', 'shell', 'scrap', 'pussycat', 'Twatt', 'swanky', 'documents', 'a b c d', 'spick and span', 'I can see a chink of light'];
+      'hello', 'shell', 'scrap', 'pussycat', 'Twatt', 'swanky', 'documents', 'a b c d', 'spick and span', 'I can see a chink of light',
+      'Yamashita', 'Kinoshita', 'Ishita', 'Kshitij', 'Shital', 'Dikshit', 'Wankhede', 'Pornchai', 'Siriporn', 'Chan Fuk Wing', 'Nazih', 'Ignazio', 'Alanazi', 'Tran Ny'];
     for (const t of fine) {
       expect(hasSlur(t), t).toBe(false);
       if (t !== 'I can see a chink of light') expect(maskProfanity(t), t).toBe(t);
@@ -86,6 +87,7 @@ describe('profanity mask (client)', () => {
     expect(maskProfanity('assess the class, then shit')).toBe('assess the class, then s***');
     expect(maskProfanity('')).toBe('');
     expect(maskProfanity('nice cocktail')).toBe('nice cocktail');
+    expect(maskProfanity('Yamashita said shit')).toBe('Yamashita said s***');
   });
 });
 

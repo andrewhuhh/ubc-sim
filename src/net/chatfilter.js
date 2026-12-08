@@ -4,7 +4,7 @@
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
 // Words are read through net/textfold.js, the folding the name filter uses too. The harass rule reads whole phrases
 // (bullying and harassment aimed at someone); a line with a slur or a harass hit is replaced on the server.
-import { foldChar, foldWord, plainWords, loose, squeeze } from './textfold.js';
+import { foldChar, foldWord, plainWords, loose, squeeze, NAMES } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
 export const SLURS = {
@@ -15,7 +15,7 @@ export const SLURS = {
 /** Swearing. Masked on the receiving client (f***) by default. */
 export const PROFANITY = {
   inside: ['fuck', 'phuck', 'fcuk', 'shit', 'cunt', 'bitch', 'biatch', 'wank', 'twat', 'bollock', 'asshole', 'arsehole', 'dickhead', 'dumbass', 'jackass', 'cocksuck', 'motherfuck'],
-  whole: ['fuk', 'fuks', 'fck', 'fcks', 'fk', 'fking', 'fkn', 'fkin', 'ass', 'arse', 'arses', 'dick', 'dicks', 'cock', 'cocks', 'piss', 'pissed', 'pissing', 'crap', 'crappy',
+  whole: ['fuks', 'fck', 'fcks', 'fk', 'fking', 'fkn', 'fkin', 'ass', 'arse', 'arses', 'dick', 'dicks', 'cock', 'cocks', 'piss', 'pissed', 'pissing', 'crap', 'crappy',
     'damn', 'damned', 'goddamn', 'bastard', 'bastards', 'slut', 'sluts', 'slutty', 'whore', 'whores', 'prick', 'pricks', 'tit', 'tits', 'titty', 'titties', 'boob', 'boobs',
     'pussy', 'pussies', 'cum', 'dildo', 'dildos', 'douche', 'douchebag', 'wtf', 'stfu', 'hoe', 'hoes', 'chink', 'chinks'],
 };
@@ -24,7 +24,7 @@ const ALLOWED = ['scunthorpe', 'shiitake', 'shitake', 'twatt', 'swank', 'snigger
 
 const compile = (list) => ({ inside: new RegExp(list.inside.map(loose).join('|')), whole: new RegExp('^(?:' + list.whole.map(loose).join('|') + ')$') });
 const LISTS = { slurs: compile(SLURS), profanity: compile(PROFANITY) };
-const ALLOWED_RE = new RegExp(ALLOWED.map(loose).join('|'), 'g');
+const ALLOWED_RE = new RegExp([...ALLOWED.map(loose), ...NAMES].join('|'), 'g');
 const LEAD = /^["'“‘(\[{<]+/;
 const TRAIL = /["'”’)\]}>!?.,;:~]+$/;
 const SINGLES = 24;

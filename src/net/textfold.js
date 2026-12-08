@@ -34,6 +34,14 @@ export const foldWord = (word, ell = 'i') => [...word].map((ch) => foldChar(ch, 
  */
 export const plainWords = (text) => String(text).normalize('NFC').toLowerCase().split(/[^a-z]+/).filter(Boolean);
 
+/**
+ * Real names that hold a listed stem, as regex sources over one folded word: Japanese -shita surnames, South Asian
+ * names (Kshitij, Shital, Dikshit, Wankhede) and Thai names built on porn (blessing). Both filters take them out of a
+ * word before matching stems inside it.
+ */
+export const NAMES = ['[aeiou]shita$', 'kshiti', '^shitala?$', '^shitole$', '^shitanshu', '^dikshit$', '^ashit$', '^shitao$', 'wankhede',
+  '^porn(?:chai|thip|tip|sak|pimol|pimon|pan|sawan|siri|thep|wilai|nipa|phan|pen)', '(?:siri|supa|jira|kanok|wan|kula|chuti|sasi|duang|kamon|pattara|ratana|rattana|natta|thida|aree)porn$'];
+
 /** Runs of a repeated letter squeezed to one ("fuuuck" to "fuck"). */
 export const squeeze = (s) => s.replace(/(.)\1+/g, '$1');
 
