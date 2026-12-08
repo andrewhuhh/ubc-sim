@@ -30,6 +30,26 @@ const UI = {
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
+  /**
+   * A residence's leasing office (activities/residences/lease.js): arg '<residence>[@board|@mail]' (default vanier@board);
+   * '&home=<unit>@<building>' seeds a live lease there, '&pick=<unit>@<building>' picks on the board.
+   */
+  async lease(arg = 'vanier') {
+    localStorage.clear();
+    const [id, kind = 'board'] = arg.split('@'), [hu, hb] = (q.get('home') || '').split('@'), [pu, pb] = (q.get('pick') || '').split('@');
+    const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
+    const until = Date.now() + 3 * HOME.week - 5 * 3600e3;
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 31200, owned: [] }, home: hu ? { ...fresh().home, unit: hu, b: hb, since: until - 4 * HOME.week, until } : fresh().home });
+    const [{ LeaseSheet }, { RESIDENCE }, { account }] = await Promise.all([import('../src/activities/residences/lease.js'), import('../src/activities/residences/homedata.js'), import('../src/net/account.js')]);
+    Object.assign(account, { id: 'capture-account', name: 'Sam Resident' });
+    const sheet = new LeaseSheet({ player: { pos: { x: 0, z: 0 } }, toast() {}, resume() {} });
+    sheet.show({ res: RESIDENCE[id], kind, x: 0, z: 0 });
+    if (pu) {
+      sheet.pick = { unit: pu, b: pb || null };
+      sheet.render();
+    }
+    await frames(2);
+  },
   /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
   async rods(arg) {
     localStorage.clear();
@@ -2106,14 +2126,14 @@ async function fakeEvents(phase) {
 }
 
 /**
- * Your residence (?home=door): your own unit's facade entrance (activities/residences/entrance.js) as it stands until
+ * Your residence (?home=door[&site=<unit>@<building>], Brock Commons by default): your own unit's facade entrance (activities/residences/entrance.js) as it stands until
  * you first walk in, outlined (render/highlight.js, the pick's warmed hull material) under its column of light
  * (activities/races/beam.js), on a stand-in wall, beside the
  * minimap and the Map app with your door's house marker (ui/map.js homeIcon). The entrance's and outline's materials
  * are drawn once first, as the game's warm-up does, and the capture fails if the glowing door then compiles a program.
  */
 async function home(spec) {
-  const [{ entranceGeometry }, { decorMaterials }, { Highlight, outline }, { UNIT_PLANS }, { UNIT }, { Minimap, FullMap }] = await Promise.all([
+  const [{ entranceGeometry }, { decorMaterials }, { Highlight, outline }, { UNIT_PLANS }, { siteOf }, { Minimap, FullMap }] = await Promise.all([
     import('../src/activities/residences/entrance.js'), import('../src/activities/residences/roomlook.js'), import('../src/render/highlight.js'),
     import('../src/activities/residences/unitplan.js'), import('../src/activities/residences/homedata.js'), import('../src/ui/map.js'),
   ]);
@@ -2122,7 +2142,7 @@ async function home(spec) {
   if (spec === 'bar') return recallBar();
   if (spec.startsWith('furnish')) return furnishBar(spec.split('@')[1] || '');
   if (spec !== 'door') throw new Error('home views: door, channel, arrive, bar, furnish[@on|@touch]');
-  const unit = UNIT.brock, w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const unit = siteOf(...(q.get('site') || 'brock').split('@')), w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });

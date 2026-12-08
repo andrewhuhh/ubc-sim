@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
-import { UNIT, LOCKER_MAX, PAINTS, RECALL } from '../activities/residences/homedata.js';
+import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
@@ -281,10 +281,12 @@ function remove(bag, us) {
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
  * Posters: { t: 'posterbuy', shop } buys one blank poster (prices.js POSTER) at the Bookstore into the wallet's `posters`; refused as `closed` unless `posters` (POSTERS_OPEN, or the Worker's POSTERS_OPEN var).
- * Residences (activities/residences/homedata.js, prices.js HOME): { t: 'lease', unit, weeks } rents a unit or extends its lease by
+ * Residences (activities/residences/homedata.js, prices.js HOME): { t: 'lease', unit, weeks, b } rents a unit or extends its lease by
  * whole real weeks, prepaid at most HOME.ahead weeks past now; signing another unit forfeits unused rent and moves the locker,
- * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
- * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
+ * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit, b } buys one outright; { t: 'homesell' }
+ * sells a bought unit back at homeResale, only with an empty locker. `b` is the building in the unit's residence (`bad_building`
+ * otherwise): left out, a renewal keeps the home's and a new unit takes its default. { t: 'homemove', b } moves the home to
+ * another building of its residence for nothing, keeping the unit, lease, locker, paint and decor, with a live key (`locked`). { t: 'stow', us } moves backpack items to the locker and
  * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
  * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key. { t: 'recall' }
  * stamps home.recall: the home key's recall to the room, refused without a live key (`locked`) or the key in the backpack
@@ -307,12 +309,19 @@ function remove(bag, us) {
  * rules (`auto`), which lock new items and pieces that match as they arrive; a rule switched on also locks what already
  * matches, and one switched off unlocks nothing. A backpack saved before rules starts on AUTO_DEFAULT, Fabled locked once.
  */
-/** Moves the home to `unit` (the locker comes along), or refuses when the locker won't fit or a bought unit is still held. */
-function move(home, unit) {
-  if (home.unit === unit) return null;
+/** The building a lease or purchase of `unit` names: `b`, else the home's own for its unit, else the unit's default; undefined when `b` isn't in its residence. */
+const pickBuilding = (home, unit, b) => (b == null ? (home.unit === unit ? home.b : null) ?? UNIT[unit].b : BUILDING[b]?.res === UNIT[unit].res ? b : undefined);
+
+/** Moves the home to `unit` in building `b` (the locker comes along), or refuses when the locker won't fit or a bought unit is still held. */
+function move(home, unit, b) {
+  if (home.unit === unit) {
+    home.b = b;
+    return null;
+  }
   if (home.own) return 'owned';
   if (home.items.length > UNIT[unit].locker) return 'room';
   home.unit = unit;
+  home.b = b;
   delete home.until;
   delete home.own;
   delete home.paint;
@@ -484,14 +493,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c: POSTER.cents, posters: w.posters };
     }
     case 'lease': {
-      const unit = UNIT[a.unit], weeks = int(a.weeks), home = s.home;
+      const unit = UNIT[a.unit], weeks = int(a.weeks), home = s.home, b = unit && pickBuilding(home, unit.id, a.b);
       if (!unit || unit.deal !== 'rent') return { ok: false, err: 'bad_unit' };
+      if (!b) return { ok: false, err: 'bad_building' };
       if (!(weeks >= 1 && weeks <= HOME.ahead)) return { ok: false, err: 'bad_amount' };
       const from = home.unit === unit.id && home.until > now ? home.until : now, until = from + weeks * HOME.week;
       if (until > now + HOME.ahead * HOME.week) return { ok: false, err: 'ahead' };
       const c = rentOf(unit.id, weeks);
       if (c > w.cents) return { ok: false, err: 'funds' };
-      const err = move(home, unit.id);
+      const err = move(home, unit.id, b);
       if (err) return { ok: false, err };
       w.cents -= c;
       if (from === now) home.since = now;
@@ -499,11 +509,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c, until, since: home.since, key: syncKey(s, now) };
     }
     case 'homebuy': {
-      const unit = UNIT[a.unit], home = s.home, c = homePrice(a.unit);
+      const unit = UNIT[a.unit], home = s.home, c = homePrice(a.unit), b = unit && pickBuilding(home, unit.id, a.b);
       if (!unit || c == null) return { ok: false, err: 'bad_unit' };
+      if (!b) return { ok: false, err: 'bad_building' };
       if (home.unit === unit.id && home.own) return { ok: false, err: 'owned' };
       if (c > w.cents) return { ok: false, err: 'funds' };
-      const err = move(home, unit.id);
+      const err = move(home, unit.id, b);
       if (err) return { ok: false, err };
       w.cents -= c;
       delete home.until;
@@ -521,6 +532,14 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (home.decor?.length) s.home.decor = packed(home.decor);
       syncKey(s);
       return { ok: true, c };
+    }
+    case 'homemove': {
+      const home = s.home;
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (BUILDING[a.b]?.res !== UNIT[home.unit].res) return { ok: false, err: 'bad_building' };
+      if (a.b === home.b) return { ok: false, err: 'same' };
+      home.b = a.b;
+      return { ok: true, c: 0, b: home.b };
     }
     case 'homepaint': {
       const home = s.home, c = int(a.c);
@@ -897,6 +916,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   const h = src?.home;
   if (UNIT[h?.unit]) {
     s.home.unit = h.unit;
+    s.home.b = buildingFor(h.unit, h.b);
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
     if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;

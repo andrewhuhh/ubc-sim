@@ -8,11 +8,14 @@ export const home = () => economy().home;
 /** Whether the key to the home opens its door now. */
 export const keyOpens = () => keyLive(home(), now());
 
-/** Rents a unit or extends its lease by whole real weeks. Returns { ok, c, until } or { ok: false, err }. */
-export const lease = (unit, weeks) => act({ t: 'lease', unit, weeks });
+/** Rents a unit in building `b` (its default when left out) or extends its lease by whole real weeks. Returns { ok, c, until } or { ok: false, err }. */
+export const lease = (unit, weeks, b) => act({ t: 'lease', unit, weeks, ...(b ? { b } : {}) });
+
+/** Moves the home to building `b` of its residence, keeping everything else. Returns { ok, b } or { ok: false, err }. */
+export const moveHome = (b) => act({ t: 'homemove', b });
 
 /** Buys a unit outright. Returns { ok, c } or { ok: false, err }. */
-export const buyHome = (unit) => act({ t: 'homebuy', unit });
+export const buyHome = (unit, b) => act({ t: 'homebuy', unit, ...(b ? { b } : {}) });
 
 /** Sells the bought unit back to the leasing office. Returns { ok, c } or { ok: false, err }. */
 export const sellHome = () => act({ t: 'homesell' });
