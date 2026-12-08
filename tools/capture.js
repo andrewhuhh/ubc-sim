@@ -1706,7 +1706,34 @@ const PLACES = {
     doors: [[-448.6, -782.4], [-387.8, -735.6]],
     shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
   },
+  beaty: {
+    file: 'places/beaty', name: 'Beaty Biodiversity Museum', id: 5086, H: 7.8, y: 92.067, roof: 99.745,
+    frame: { x: -466.85, z: -300.05, a: 1.0776214, L: 53.0749, W: 14.0469 },
+    p: [-448.1, -280, -473.2, -326.7, -485.6, -320.1, -460.5, -273.4],
+    doors: [[-475.0, -325.7], [-454.6, -275.6]], base: 91.945, outside: 'beaty',
+  },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+};
+
+/**
+ * What stands round a place for its ext:<s>,<t>,<y>,<yaw>[,<pitch>] views (camera at (s, t) y metres over the door
+ * level): the landmark that dresses its shell, on flat ground, in world coordinates with heights over the door level.
+ * The generic shell (buildings/buildings.js) needs the world, so the interior's own glass and walls stand in for it.
+ */
+const OUTSIDE = {
+  async beaty(P) {
+    const [{ addBeaty, prepareBeaty }, { Merge }] = await Promise.all([import('../src/landmarks/beaty.js'), import('../src/landmarks/shapes.js')]);
+    const group = new THREE.Group(), merges = new Map(), base = P.base - P.y;
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    addBeaty(prepareBeaty({ buildings: [{ id: P.id, n: P.name, p: P.p.slice(), H: P.H, y: base }] }), { group, M, paint: (m) => m, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat) });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const lot = new THREE.Shape([[-120, -120], [120, -120], [120, 120], [-120, 120]].map(([x, z]) => new THREE.Vector2(P.frame.x + x, -P.frame.z - z)));
+    lot.holes.push(new THREE.Path(P.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -P.p[i + 1])]))));
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(lot).rotateX(-Math.PI / 2), M('#8d9a72', { roughness: 1, side: THREE.DoubleSide }));
+    ground.position.y = base - 0.02;
+    group.add(ground);
+    return group;
+  },
 };
 
 /**
@@ -1756,7 +1783,21 @@ async function interior(spec) {
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
   let cam;
-  if (kind === 'eye') {
+  if (kind === 'ext') {
+    if (!P.outside) throw new Error('no outside for ' + id);
+    // The building's surroundings in the interior's frame: world (x, z) turned onto (s, t), heights over the door level.
+    const world = new THREE.Group(), turn = new THREE.Group();
+    world.position.set(-P.frame.x, 0, -P.frame.z);
+    turn.rotation.y = P.frame.a;
+    world.add(await OUTSIDE[P.outside](P));
+    turn.add(world);
+    scene.add(turn);
+    scene.background = new THREE.Color('#c9dbe8');
+    const [s, t, y, yaw = 0, pitch = 0] = nums, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
+    cam = new THREE.PerspectiveCamera(60, w / h, 0.05, 600);
+    cam.position.set(s, y, t);
+    cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
+  } else if (kind === 'eye') {
     const [s, t, , yaw = 0, pitch = 0] = nums, y = room.ly(level) + 1.6, a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180;
     cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 400);
     cam.position.set(s, y, t);
