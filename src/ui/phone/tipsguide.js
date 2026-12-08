@@ -8,6 +8,7 @@ import { money } from '../../economy/format.js';
 import { FARE } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
+import { markTerms } from '../kit/terms.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -340,6 +341,7 @@ export function mountGuide(el, topic) {
     const [, title, , , , a, b] = row;
     el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Ball fights are currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
+    markTerms(el.querySelector('.tg-steps'));
   }
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;

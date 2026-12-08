@@ -311,6 +311,13 @@
   --ui-intent-warn: #ffad5c;
   --ui-intent-info: var(--ui-blue);
   --ui-intent-prize: var(--ui-gold-hi);
+  --ui-tier-0: #d5dbe1;
+  --ui-tier-1: #8dec8d;
+  --ui-tier-2: #8fc8ff;
+  --ui-tier-3: #d2a8ff;
+  --ui-tier-4: #ffd36b;
+  --ui-tier-5: #ff9aa6;
+  --ui-term-grade: var(--ui-gold-hi);
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ui-surface: rgba(10, 30, 62, 0.94);
   --ui-sunken: rgba(2, 10, 26, 0.42);
@@ -354,6 +361,13 @@
   --ui-intent-warn: #a34a00;
   --ui-intent-info: var(--ui-blue);
   --ui-intent-prize: var(--ui-gold-ink);
+  --ui-tier-0: #5b6578;
+  --ui-tier-1: #226f45;
+  --ui-tier-2: #0a63c9;
+  --ui-tier-3: #7a35c2;
+  --ui-tier-4: #8a5d00;
+  --ui-tier-5: var(--ui-fabled-ink);
+  --ui-term-grade: var(--ui-gold-ink);
   --ui-line: rgba(0, 33, 69, 0.62);
   --ui-line-soft: rgba(0, 33, 69, 0.13);
   --ui-lip: 0 0 0 transparent;

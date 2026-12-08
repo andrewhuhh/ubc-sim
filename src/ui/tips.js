@@ -3,6 +3,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { autoclose, closeChip } from './ui.js';
 import { enter, exit } from './kit/motion.js';
+import { markTerms } from './kit/terms.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
 import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
@@ -79,6 +80,7 @@ export class Tips {
     el.className = bare ? 'ui-nudge' : 'ui-guide';
     el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
       + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
+    markTerms(el.firstElementChild);
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);
@@ -201,6 +203,7 @@ export class Tips {
     el.className = 'ui-nudge tip-toast';
     el.setAttribute('role', 'status');
     el.innerHTML = (art ? ART + art.frames[0] + '</svg>' : '') + '<p>' + text + '</p>';
+    markTerms(el.querySelector('p'));
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       this.drop();
