@@ -1643,8 +1643,8 @@ async function fpRun(shot, avatar, scene) {
 /**
  * Interiors (?interior=<place>[@<view>]): a place layout run the way Interiors.openEntry runs it, against a stand-in
  * entry for its building (its layout file and the kits, not the world; footprint, frame, door level and roof as the game prepares them, copied from campus data),
- * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level> cuts the building
- * just under the next level and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
+ * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level>[,<cut>] cuts the building
+ * just under the next level (or cut metres over that floor) and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
  * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>] stands a camera 1.6 m above that floor.
  */
 const PLACES = {
@@ -1698,6 +1698,12 @@ const PLACES = {
       { n: 'UBC Bookstore', t: 'books', k: 'books', x: -448.7, z: -502.2 },
     ],
   },
+  allard: {
+    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.953, roof: 95.996,
+    frame: { x: -642.4809, z: -1058.3026, a: 1.0681002, L: 67.7088, W: 60.871 },
+    p: [-653, -1014.3, -599.5, -1043.3, -628.2, -1095.5, -650.2, -1082.6, -654.5, -1090.1, -663.1, -1085.6, -654.9, -1071.8, -652.3, -1072.8, -645.2, -1061.7, -654.4, -1056.7, -663.3, -1072.9, -669, -1069.8, -671.3, -1074.1, -682.6, -1068.1],
+    doors: [[-637.8, -1022.6]],
+  },
   /** Underground (data.under): its entry comes from the plan's record, as interiors.js prepares it. */
   life: {
     file: 'places/life-building', name: 'Life Building', id: 6722, H: 11.75, y: 86.84, roof: 95.838,
@@ -1723,6 +1729,45 @@ async function standVenues(room, scene, camera) {
   for (const fn of opened) fn(it, { spots });
   for (let k = 0; k < 40; k++) for (const v of list) v.update(0.25);
   if (!list.length) throw new Error('no venue spots in this layout (' + VENUES.map((v) => v.id).join(', ') + ')');
+}
+
+/**
+ * &shell=1 on an interior view: a stand-in for the building's shell (the generic extruded walls, cream, 0.2 m thick just
+ * outside the footprint, up to the roof) with the interior's doors cut through it and framed, on flat paving at the door
+ * level, so an eye view from outside shows the approach and the way in. Not the game's shell material or door frames.
+ */
+function standInShell(room) {
+  const group = new THREE.Group(), r = room.ring, n = r.length / 2, H = room.roof - room.y;
+  const mat = new THREE.MeshLambertMaterial({ color: '#e4dccb' }), frame = new THREE.MeshLambertMaterial({ color: '#3a3d42' });
+  const put = (m, w, h, d, [s, t], y, rot) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    o.position.set(s, y, t);
+    o.rotation.y = rot;
+    group.add(o);
+  };
+  for (let k = 0; k < n; k++) {
+    const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
+    if (len < 0.05) continue;
+    const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, mid = [(r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2];
+    let ns = -et, nt = es;
+    if (room.inside(mid[0] + ns * 0.5, mid[1] + nt * 0.5)) [ns, nt] = [-ns, -nt];
+    const rot = Math.atan2(-et, es), at = (u, o = 0.1) => [r[a] + es * u + ns * o, r[a + 1] + et * u + nt * o];
+    const gaps = room.doors.filter((d) => d.edge === k && d.level == null).map((d) => [d.u - d.w / 2, d.u + d.w / 2, d.h]).sort((p, q) => p[0] - q[0]);
+    let u = 0;
+    for (const [g0, g1, h] of [...gaps, [len, len, 0]]) {
+      if (g0 > u) put(mat, g0 - u, H, 0.2, at((u + g0) / 2), H / 2, rot);
+      if (g1 > g0) {
+        put(mat, g1 - g0, H - h, 0.2, at((g0 + g1) / 2), h + (H - h) / 2, rot);
+        put(frame, g1 - g0 + 0.2, 0.12, 0.3, at((g0 + g1) / 2), h + 0.06, rot);
+        for (const e of [g0, g1]) put(frame, 0.1, h, 0.3, at(e), h / 2, rot);
+      }
+      u = Math.max(u, g1);
+    }
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b8b2a5' }));
+  ground.position.y = -0.03;
+  group.add(ground);
+  return group;
 }
 
 async function interior(spec) {
@@ -1762,7 +1807,7 @@ async function interior(spec) {
     cam.position.set(s, y, t);
     cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
   } else {
-    const cut = level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    const cut = nums.length > 1 ? room.ly(level) + nums[1] : level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
     const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
     const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
@@ -1795,6 +1840,7 @@ async function interior(spec) {
       cam.lookAt(cs, room.ly(level), ct);
     }
   }
+  if (q.has('shell')) scene.add(standInShell(room));
   if (q.has('venues')) await standVenues(room, scene, cam);
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
