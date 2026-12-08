@@ -351,8 +351,8 @@ export async function buildWorld(data, renderer) {
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
     return pathColor(road) || (wild ? trail : roadColors[road.t]);
   };
-  const drawGround = (B, areas, roads, win) => {
-    const D = terrain.drape(B, win);
+  const drawGround = (B, areas, roads, win, later) => {
+    const D = terrain.drape(B, win, later);
     for (const a of areas) if (!STILL.includes(a.t)) fillPolygon(D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
     for (const road of roads) {
       const col = roadColor(road);
@@ -365,7 +365,7 @@ export async function buildWorld(data, renderer) {
     group, cover, near: nearCover, mat: groundMat, roadColor, roads: data.roads, radius: Math.max(400, QUALITY.lampFar + 128),
     coverAreas: COVER.flatMap((t) => data.areas.filter((a) => a.t === t)),
     areas: flat.filter((a) => !STILL.includes(a.t)),
-    draw: (areas, roads, win) => drawGround(new Builder(), areas, roads, win),
+    draw: (areas, roads, win, later) => drawGround(new Builder(), areas, roads, win, later),
   });
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
