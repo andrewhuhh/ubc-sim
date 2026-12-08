@@ -29,7 +29,7 @@ describe('the deep-sea rod', () => {
     expect(cast(owner(), near).ok).toBe(true);
   });
 
-  it('rolls heavier fish, some over the species record, which keep their weight in the bag but sell for no more than a record fish', () => {
+  it('rolls heavier fish, some over the species record, which keep their weight in the bag and sell for more than a record fish', () => {
     const rand = seeded(9), zone = ZONES.tower, over = [];
     let deepKg = 0, plainKg = 0, n = 0;
     for (let i = 0; i < 4000; i++) {
@@ -43,7 +43,25 @@ describe('the deep-sea rod', () => {
     expect(over.length).toBeGreaterThan(0);
     const big = over[0], e = cleanItem({ k: 'catch', id: big.item.id, kg: big.kg });
     expect(e.kg).toBeCloseTo(big.kg, 1);
-    expect(price(e)).toBe(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] }));
+    expect(price(e)).toBeGreaterThan(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] }));
+    expect(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * 9 })).toBe(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * ROD.deep.deep.over }));
+  });
+
+  it('fishes deep water for big game: no junk, Legendaries deep.tiers[4] times as heavy, the big-game species favoured', () => {
+    const zone = ZONES.tower, n = 20000, count = (rod, t) => {
+      const rand = seeded(5), out = { junk: 0, leg: 0, game: 0 };
+      for (let i = 0; i < n; i++) {
+        const c = roll(zone, tags('day', ...t), rand, { rod });
+        if (c.item.kind === 'junk') out.junk++;
+        if (c.item.tier === 4 && c.item.kind === 'fish') { out.leg++; if (ROD.deep.deep.game.includes(c.item.id)) out.game++; }
+      }
+      return out;
+    };
+    const deep = count(ROD.deep, ['deep']), shore = count(null, []);
+    expect(deep.junk).toBe(0);
+    expect(shore.junk).toBeGreaterThan(n * 0.05);
+    expect(deep.leg).toBeGreaterThan(shore.leg * 3);
+    expect(deep.game / deep.leg).toBeGreaterThan(shore.game / shore.leg);
   });
 
   it('lets the spot\u2019s deep-water fish bite without a perfect cast, and fights run longer', () => {

@@ -17,12 +17,13 @@ ambush or a Fabled rule, and put its before and after in the PR.
 
 - Spots: Tower Beach, Wreck Beach and Spanish Banks, sessions of 2 h every 11.37 h of server clock, so weather, tides,
   day and night, seasons and sky events land the same for every rod. The deep-sea rod fishes its offshore mark for the
-  same hours. Salt water only, since the Predator rig can't fish the ponds.
+  same hours, with no junk out there (roddata.js deep.junk). Salt water only, since the Predator rig can't fish the ponds.
 - No frenzies or breaches (the bot sends no landing point). A veteran notebook, so ambushes are on from the first cast. The
   bag is sold after every catch at base prices, with no clothing perks.
 - The bot recasts about 2.5 s after a landing, so its casts per hour run above a person's: compare rods, not absolutes.
 - Fabled survival is measured apart (`duel`): a Fabled put on the line by the server's ambush, fought to the end, `--duels`
   times for each creature, rod and skill.
+- "over record" counts catches heavier than the species' heaviest (only the deep-sea rod rolls them; they sell by weight).
 - Twin pairs count as bag extras, not landings. The dredge rod's Legendaries are all the Bin Eel taking junk.
 
 ## Options

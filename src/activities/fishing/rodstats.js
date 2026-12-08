@@ -18,7 +18,7 @@ export function rodBars(rod) {
     ['Range', pips(2 + (d - LINE.far) / 12)],
     ['Bites', pips(2 + (1 - (rod?.bite?.wait ?? 1)) * 5)],
     ['Fight', pips(2 + (ease - 1) * 5)],
-    ['Legendaries', pips(1 + Math.log2((rod?.ambush?.p ?? AMBUSH.p) / AMBUSH.p) + Math.log2(rod?.legend ?? 1))],
+    ['Legendaries', pips(1 + Math.log2((rod?.ambush?.p ?? AMBUSH.p) / AMBUSH.p) + Math.log2(rod?.legend ?? rod?.deep?.tiers?.[4] ?? 1))],
   ];
 }
 
@@ -29,7 +29,7 @@ export function rodTraits(rod) {
   const { cast: C, bite: B, fight: F, ambush: A, streak: S, tackle: T } = rod;
   if (rod.scrap) pro.push('Treasure ' + times(rod.scrap.treasure / TREASURE_ODDS) + ' as likely');
   if (rod.twin) pro.push(Math.round(rod.twin.p * 100) + '% of fish come in pairs');
-  if (rod.deep) pro.push('Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size', 'Deep-water fish without a perfect cast');
+  if (rod.deep) pro.push(...(rod.deep.tiers?.[4] > 1 ? ['Legendaries bite ' + times(rod.deep.tiers[4]) + ' as often offshore'] : []), 'Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size', 'Deep-water fish without a perfect cast');
   if (F?.rise < 1) pro.push('Line takes ' + times(1 / F.rise) + ' the strain');
   if (A) pro.push('Ambushes ' + times(A.p / AMBUSH.p) + ' as likely, ' + Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% Legendary');
   if (rod.legend > 1) pro.push('Legendaries bite ' + times(rod.legend) + ' as often');

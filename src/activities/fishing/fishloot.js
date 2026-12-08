@@ -281,18 +281,19 @@ const pick = (list, rand) => {
  * (eventfish.js skyShiny).
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS, legend = odds } = {}) {
-  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
-  const all = pool(zone, tags);
+  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
+  const all = pool(zone, tags).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
   if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
   else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
-  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1) * (D?.junk ?? 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1);
     if (rod?.legend) tw[4] *= rod.legend;
+    D?.tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);

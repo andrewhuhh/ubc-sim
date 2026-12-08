@@ -6,6 +6,7 @@ import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
+import { RODS } from '../activities/fishing/roddata.js';
 import { HOUR } from '../core/realtime.js';
 import { UNIT, UNITS, RESIDENCE } from '../activities/residences/homedata.js';
 import { AWARDS } from '../activities/events/eventdata.js';
@@ -143,7 +144,9 @@ const RATES = Object.values(PHOTO_RATE).map(Math.log), HI = Math.max(...RATES), 
 export const photoRarity = (id) => (id in PHOTO_RATE && HI > LO ? (HI - Math.log(PHOTO_RATE[id])) / (HI - LO) : 0);
 const lerp = ([a, b], t) => a + (b - a) * t;
 const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
-const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
+/** A fish over its species' heaviest (the deep-sea rod's `over`, roddata.js) keeps paying for its size up to this share of the range. */
+const TROPHY = Math.max(1, ...RODS.map((r) => r.deep?.over ?? 1));
+const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg, TROPHY) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
 export const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
 const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 
