@@ -91,6 +91,7 @@ export class BusStops {
       this.materials.push(poles.material, sign.material);
       const pane = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfe0e6', roughness: 0.08, transparent: true, opacity: 0.3, depthWrite: false }));
       for (const tile of glass.values()) if (tile.length) ctx.scene.add(new THREE.Mesh(merge(tile), pane));
+      pane.userData.plain = true;
       this.materials.push(pane);
     }
     this.hub = this.list.find((s) => s.name === HUB.stop) || this.list[0];

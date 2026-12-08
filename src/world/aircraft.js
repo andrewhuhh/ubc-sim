@@ -263,6 +263,7 @@ export class Aircraft {
     this.trailMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
     this.wakeMat = new THREE.MeshBasicMaterial({ color: '#f4f8fa', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, flatShading: true }), { snow: false });
+    this.mat.userData.plain = true;
     this.materials.push(lightMat, this.skyMat, this.trailMat, this.wakeMat, this.mat);
 
     // The high sky: drawn shrunk by JETS.scale about the camera (positioned each frame), true coordinates inside.

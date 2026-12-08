@@ -513,6 +513,7 @@ export class LootModels {
     }
     this.sparkleGeo = new THREE.BufferGeometry();
     this.sparkleGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    for (const m of [this.mat, this.gold, this.opal]) m.userData.plain = true;
     this.materials = [this.mat, this.gold, this.opal, this.sparkleMat];
     this.icons = new Map();
     this.photos = new Map();

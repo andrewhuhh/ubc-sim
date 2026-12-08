@@ -144,6 +144,7 @@ export function addTrafficLights({ data, group }) {
   }
   const uSig = { value: Array.from({ length: SLOTS }, () => new THREE.Vector4(2, 2, 2, 2)) };
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), signalMaterial(uSig));
+  mesh.material.userData.plain = true;
   mesh.name = 'traffic-lights';
   mesh.castShadow = true;
   mesh.frustumCulled = false;

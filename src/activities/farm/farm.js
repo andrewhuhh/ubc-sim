@@ -587,6 +587,7 @@ export class Farm {
     g.setAttribute('aCrop', new THREE.Float32BufferAttribute(crops, 4));
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, fieldMaterial(paintMaterial));
+    mesh.material.userData.plain = true;
     mesh.receiveShadow = true;
     mesh.name = 'farm-fields';
     this.group.add(mesh);
@@ -859,6 +860,7 @@ export class Farm {
   finish(props, leaves, film, wire, signs) {
     const add = (geo, mat, name, cast = true) => {
       const mesh = new THREE.Mesh(geo, mat);
+      mat.userData.plain = true;
       mesh.name = name;
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
