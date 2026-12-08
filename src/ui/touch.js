@@ -2,6 +2,10 @@ import { BALLFIGHT_OPEN } from '../core/flags.js';
 import { bindings as K } from '../core/bindings.js';
 
 const $ = (id) => document.getElementById(id);
+export const press = (b, on) => {
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+};
 const R = 56;
 const DEAD = 0.12;
 const SPRINT = 1.2;
@@ -97,6 +101,7 @@ export class TouchControls {
     this.ctxEl = root.querySelector('.t-ctx');
     this.swapLabel = root.querySelector('.t-swap span');
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
+    press(this.btns.lights, false);
     const keysHint = document.querySelector('.ph-lock .ph-keys');
     if (keysHint) {
       keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
@@ -419,7 +424,7 @@ export class TouchControls {
     this.show('bike', !armed && !!this.ctx.bikeCallable?.());
     const lamps = this.ctx.lights;
     this.show('lights', !armed && !!lamps?.mine);
-    this.btns.lights.classList.toggle('on', !!lamps?.lit);
+    press(this.btns.lights, !!lamps?.lit);
     const home = this.ctx.recall;
     this.show('home', !armed && !!home?.unit && !home.going && !this.ctx.recallHidden?.());
     this.btns.home.classList.toggle('on', !!home?.channeling);
