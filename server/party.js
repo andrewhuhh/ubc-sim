@@ -323,7 +323,7 @@ export class Parties {
     if (caught) this.host.ctx.waitUntil?.(caught);
     log(verdictOf(text, caught), caught ? said : null);
     text = said;
-    const out = { t: 'say', from: [c.code, c.name], text };
+    const out = { t: 'say', from: [c.code, c.name, ...(c.level > 0 ? [c.level] : [])], text };
     for (const m of p.members) this.tell(m.account, out, caught ? null : c);
   }
 
