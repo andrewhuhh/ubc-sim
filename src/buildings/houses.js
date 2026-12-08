@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { obb, at } from '../landmarks/landmarks.js';
-import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing, rng, roofParts } from './buildkit.js';
+import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing, rng, roofParts, byEdges } from './buildkit.js';
 import { FLAG } from './facade.js';
 import { PLINTH as FOOTING } from '../world/terrain.js';
 
@@ -120,8 +120,8 @@ function crossGable(out, P, cs, w, front, eave, k, ov, col, trim, wallFn) {
   wallFn(P(cs - hw, front, eave), P(cs + hw, front, eave), P(cs, front, r));
 }
 
-export function facadeWalls(W, ring, y0, y1, F) {
-  for (let i = 0; i < ring.length; i++) {
+export function facadeWalls(W, ring, y0, y1, F, from = 0, to = ring.length) {
+  for (let i = from; i < to; i++) {
     const p = ring[i], q = ring[(i + 1) % ring.length];
     const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
     if (len < 0.02) continue;
@@ -145,9 +145,9 @@ function gableWall(W, F) {
   };
 }
 
-function cornerBoards(T, ring, y0, y1, col) {
+function cornerBoards(T, ring, y0, y1, col, from = 0, to = ring.length) {
   const n = ring.length;
-  for (let i = 0; i < n; i++) {
+  for (let i = from; i < to; i++) {
     const a = ring[(i + n - 1) % n], p = ring[i], q = ring[(i + 1) % n];
     const d1x = p[0] - a[0], d1z = p[1] - a[1], l1 = Math.hypot(d1x, d1z);
     const d2x = q[0] - p[0], d2z = q[1] - p[1], l2 = Math.hypot(d2x, d2z);
@@ -323,12 +323,14 @@ export function* buildHouse(rec, out, ctx, r) {
   const W = out.wall('house');
   const T = out.trim;
 
-  facadeWalls(W, ring, 0.4, eave, F);
+  yield* byEdges(ring.length, (a, z) => facadeWalls(W, ring, 0.4, eave, F, a, z));
   yield;
-  band(T, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
+  const footing = offsetRing(ring, 0.06);
+  yield* byEdges(ring.length, (a, z) => band(T, ring, footing, -FOOTING, 0.4, CONCRETE, CONCRETE, false, a, z));
   yield;
-  band(T, ring, offsetRing(ring, 0.035), eave - 0.32, eave, trim, trim);
-  cornerBoards(T, ring, 0.4, eave - 0.32, trim);
+  const eaves = offsetRing(ring, 0.035);
+  yield* byEdges(ring.length, (a, z) => band(T, ring, eaves, eave - 0.32, eave, trim, trim, false, a, z));
+  yield* byEdges(ring.length, (a, z) => cornerBoards(T, ring, 0.4, eave - 0.32, trim, a, z));
   const gw = gableWall(W, { ...F, plain: true });
   yield;
 
@@ -375,10 +377,11 @@ export function* buildHouse(rec, out, ctx, r) {
   return true;
 }
 
-export function flatHouse(rec, out, ctx, r) {
+export function* flatHouse(rec, out, ctx, r) {
   const { b } = rec;
   const ring = toRing(b.p, true);
   if (ring.length < 3) return;
+  yield;
   const levels = b.l ? Math.max(1, Math.round(b.l)) : Math.max(1, Math.round(b.H / 3));
   const fh = (b.H - 0.4) / levels;
   const trim = TRIMS[Math.floor(r() * TRIMS.length)];
@@ -387,11 +390,14 @@ export function flatHouse(rec, out, ctx, r) {
   facadeWalls(out.wall('house'), ring, b.H, b.H + 0.7, { ...F, plain: true });
   solidRing(ring, 0, 0.25, b.H, b.H + 0.82);
   const inner = offsetRing(ring, -0.25);
+  yield;
   innerWall(out.trim, inner, b.H, b.H + 0.7, rec.wall.clone().multiplyScalar(0.75));
   band(out.trim, inner, offsetRing(ring, 0.06), b.H + 0.7, b.H + 0.82, trim, trim, true);
   band(out.trim, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
   cornerBoards(out.trim, ring, 0.4, b.H, trim);
+  yield;
   fillRing(out.trim, ring, [], b.H, rec.roof);
+  yield;
   const o = orient(obb(b.p), ctx);
   const c = Math.cos(o.a), sn = Math.sin(o.a);
   const local = ring.map(([x, z]) => [(x - o.x) * c + (z - o.z) * sn, -(x - o.x) * sn + (z - o.z) * c]);
