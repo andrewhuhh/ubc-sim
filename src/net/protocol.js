@@ -345,6 +345,13 @@ export const RT = {
   /** Voice signalling passes only between players this close (voice.js links at 40 m and drops at 48 m). */
   voice: 60,
   regionMax: 200,
+  /**
+   * A connection the region hasn't heard from for `silent` ms (no message, and no `ping`, which relay.js sends every 30 s
+   * and a throttled background tab at least once a minute) is closed with `silentClose` and dropped; a client that
+   * was alive after all reconnects.
+   */
+  silent: 150000,
+  silentClose: 4008,
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],

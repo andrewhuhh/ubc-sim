@@ -69,23 +69,24 @@ const flagsOf = (room, p) => runInDurableObject(region(room), (r) => Object.keys
 const CAPPED = MODES.map((name, i) => [name, i, TOP[name] ?? TOP.air]);
 const SEND_MS = 1000 / 12;
 
-async function player(room, x, z, name) {
-  const c = client(ORIGIN);
-  const account = (await c.call('POST', '/api/session')).data.account.id;
-  if (name) expect((await c.call('PUT', '/api/profile', { body: { name } })).status).toBe(200);
+/** Connects a player to the room; `of` (another player) makes it a second connection of that player's account. */
+async function player(room, x, z, name, of) {
+  const c = of?.c ?? client(ORIGIN);
+  const account = of?.account ?? (await c.call('POST', '/api/session')).data.account.id;
+  if (name && !of) expect((await c.call('PUT', '/api/profile', { body: { name } })).status).toBe(200);
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
   expect(res.status).toBe(101);
   const ws = res.webSocket;
   const p = { ws, c, account, text: [], bin: [], tid: 0, x, z };
   ws.accept();
   ws.addEventListener('message', (e) => {
-    if (typeof e.data === 'string') p.text.push(JSON.parse(e.data));
+    if (typeof e.data === 'string') e.data === 'pong' || p.text.push(JSON.parse(e.data));
     else e.data.arrayBuffer().then((b) => p.bin.push(b));
   });
   p.tid = (await until(() => p.text.find((m) => m[0] === 'w')))[1];
   p.send = (to, msg) => ws.send(JSON.stringify([to, msg]));
   p.move = (x2, z2, tp = 0, mode = 1) => ws.send(stateMsg(x2, z2, tp, mode));
-  p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
+  p.send(0, ['h', 'id-' + name + (of ? '-2' : ''), name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
   return p;
 }
 
@@ -457,6 +458,60 @@ describe('realtime regions', () => {
     expect(sums(a)).toHaveLength(1);
     expect(a.text.some((m) => m[0] === 0 && m[1]?.[2]?.all)).toBe(false);
     for (const p of [a, ...others]) p.ws.close(1000);
+  });
+
+  it('never shows or lists an account\'s other connection to itself, and counts the player once', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const list = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'everyone').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    const twin = await player(room, 5, 0, 'Ann', a);
+    const b = await player(room, 10, 0, 'Bo');
+    expect(twin.account).toBe(a.account);
+    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid) && b.text.find((m) => m[0] === '+' && m[1] === twin.tid));
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid) && twin.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    await until(() => [a, twin, b].every((p) => p.text.findLast((m) => m[0] === 'n')?.[1] === 2));
+    twin.send(0, ['a', 1]);
+    twin.move(6, 0);
+    a.send(0, ['e', 'everyone', 1]);
+    twin.send(0, ['e', 'everyone', 2]);
+    expect((await until(() => list(a)[0])).add.map((r) => r[0])).toEqual([b.tid]);
+    expect((await until(() => list(twin)[0])).sum).toEqual([1, ['Bo']]);
+    await until(() => b.bin.length);
+    await new Promise((r) => setTimeout(r, RT.census.every + 400));
+    expect(list(a).flatMap((d) => [...(d.add || []), ...(d.move || [])]).some((r) => r[0] === twin.tid)).toBe(false);
+    for (const [p, o] of [[a, twin], [twin, a]]) expect(p.text.some((m) => (m[0] === '+' && m[1] === o.tid) || m[0] === o.tid)).toBe(false);
+    expect(a.bin.length).toBe(0);
+    expect((await runInDurableObject(region(room), (r) => r.where(a.account))).x).toBe(6);
+    twin.ws.close(1000);
+    await until(() => b.text.find((m) => m[0] === '-' && m[1] === twin.tid && m[2] === 1));
+    expect(a.text.some((m) => m[0] === '-' && m[1] === twin.tid)).toBe(false);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('drops a connection that went silent without a close, and keeps one that still pings', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const ghost = await player(room, 10, 0, 'Bo');
+    const idle = await player(room, 20, 0, 'Cy');
+    const closed = [];
+    ghost.ws.addEventListener('close', (e) => closed.push(e.code));
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === ghost.tid) && a.text.find((m) => m[0] === '+' && m[1] === idle.tid));
+    const tids = () => runInDurableObject(region(room), (r) => [...r.conns.keys()]);
+    await runInDurableObject(region(room), async (r) => { await r.alarm(); });
+    expect(await tids()).toEqual([a.tid, ghost.tid, idle.tid]);
+    idle.ws.send('ping');
+    await until(() => runInDurableObject(region(room), (r, ctx) => ctx.getWebSocketAutoResponseTimestamp(r.conns.get(idle.tid).ws)));
+    await runInDurableObject(region(room), async (r) => {
+      for (const tid of [ghost.tid, idle.tid]) r.conns.get(tid).heard = Date.now() - RT.silent - 1000;
+      await r.alarm();
+    });
+    expect(await tids()).toEqual([a.tid, idle.tid]);
+    await until(() => a.text.find((m) => m[0] === '-' && m[1] === ghost.tid && m[2] === 1));
+    await until(() => closed.length);
+    expect(closed).toEqual([RT.silentClose]);
+    await until(() => a.text.findLast((m) => m[0] === 'n')?.[1] === 2);
+    expect(a.text.some((m) => m[0] === 0 && m[1]?.[1] === 'roster' && m[1][2].leave)).toBe(false);
+    for (const p of [a, idle]) p.ws.close(1000);
   });
 
   it('drops players from view when they walk away', async () => {

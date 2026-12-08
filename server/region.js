@@ -174,7 +174,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, heard: a.at || 0 };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -272,7 +272,9 @@ export class Region extends DurableObject {
 
   webSocketMessage(ws, data) {
     const c = this.byWs.get(ws);
-    if (!c || !this.take(c)) return;
+    if (!c) return;
+    c.heard = Date.now();
+    if (!this.take(c)) return;
     if (typeof data !== 'string') return this.state(c, data);
     if (data.length > RT.textMax && (data.length > SFU.sdpMax + 512 || !data.startsWith(SFU_OP))) return;
     let m;
@@ -747,6 +749,7 @@ export class Region extends DurableObject {
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
     this.hulls.minute(now);
+    this.reap(now);
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
     if (now - (this.beatAt || 0) >= STANDING.beatMs) {
@@ -756,6 +759,26 @@ export class Region extends DurableObject {
       await this.refreshLevels([...new Set([...this.conns.values()].map((o) => o.account).filter(Boolean))]);
     }
     await this.arm();
+  }
+
+  /**
+   * Closes and drops every connection silent for RT.silent ms: a socket that died without a close event (a phone that
+   * slept, a network that went away) would otherwise stay in the room for good. The last sign of life is its last
+   * message or its last `ping`, which the runtime answers and times without waking the object. Runs on the minute alarm.
+   */
+  reap(now) {
+    for (const c of [...this.conns.values()]) {
+      let ping = 0;
+      try { ping = this.ctx.getWebSocketAutoResponseTimestamp(c.ws)?.getTime() ?? 0; } catch {}
+      if (now - Math.max(c.heard, ping) < RT.silent) continue;
+      this.drop(c.ws);
+      try { c.ws.close(RT.silentClose, 'silent'); } catch {}
+    }
+  }
+
+  /** Whether two connections are the same player: one account's tabs and devices never see or list each other. */
+  same(a, b) {
+    return a === b || (!!a.account && a.account === b.account);
   }
 
   /**
@@ -836,7 +859,7 @@ export class Region extends DurableObject {
     c.listing = on;
     if (!on || !draw(c.asks, RT.census.asks, RT.census.asksMs, Date.now())) return;
     const add = [];
-    for (const o of this.conns.values()) if (o !== c && o.hello) add.push(this.row(o, this.spot(o)));
+    for (const o of this.conns.values()) if (!this.same(o, c) && o.hello) add.push(this.row(o, this.spot(o)));
     this.text(c, [0, ['e', 'everyone', { all: 1, add }]]);
     if (this.census) return;
     this.census = new Map();
@@ -852,7 +875,7 @@ export class Region extends DurableObject {
     let n = 0;
     const names = [];
     for (const o of this.conns.values()) {
-      if (o === c || !o.hello) continue;
+      if (this.same(o, c) || !o.hello) continue;
       n++;
       if (names.length < 3) names.push(cleanName(o.name) || '');
     }
@@ -880,23 +903,24 @@ export class Region extends DurableObject {
     }
     for (const tid of this.census.keys()) if (!next.has(tid)) gone.push(tid);
     this.census = next;
-    const delta = (tid) => {
-      const d = {}, a = add.filter((r) => r[0] !== tid), m = move.filter((r) => r[0] !== tid);
+    const delta = (mine) => {
+      const d = {}, a = add.filter((r) => !mine.has(r[0])), m = move.filter((r) => !mine.has(r[0]));
       if (a.length) d.add = a;
       if (m.length) d.move = m;
       if (gone.length) d.gone = gone;
       return Object.keys(d).length ? JSON.stringify([0, ['e', 'everyone', d]]) : null;
     };
-    const all = delta(0);
+    const all = delta(new Set());
     for (const o of subs) {
-      const out = add.some((r) => r[0] === o.tid) || move.some((r) => r[0] === o.tid) ? delta(o.tid) : all;
+      const mine = new Set([...this.conns.values()].filter((p) => this.same(p, o)).map((p) => p.tid));
+      const out = add.some((r) => mine.has(r[0])) || move.some((r) => mine.has(r[0])) ? delta(mine) : all;
       if (out) this.send(o, out);
     }
     setTimeout(() => this.recount(), RT.census.every);
   }
 
   review() {
-    const count = [...this.conns.values()].filter((c) => c.hello).length;
+    const count = new Set([...this.conns.values()].filter((c) => c.hello).map((c) => c.account || 'tid:' + c.tid)).size;
     if (count !== this.population) {
       this.population = count;
       const out = JSON.stringify(['n', count]);
@@ -909,7 +933,7 @@ export class Region extends DurableObject {
       let near = [];
       if (a.pos) {
         for (const b of placed) {
-          if (b === a) continue;
+          if (this.same(a, b)) continue;
           const d = dist2(a.pos, b.pos);
           if (d < (a.view.has(b.tid) ? leave : enter)) near.push([d, b]);
         }
