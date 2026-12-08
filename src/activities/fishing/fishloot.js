@@ -276,12 +276,12 @@ const pick = (list, rand) => {
 /**
  * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
- * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes and hidden windows,
- * and `shiny` is the shiny chance, raised by the sky events live in `real` (eventfish.js skyShiny).
+ * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
+ * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
+ * (eventfish.js skyShiny).
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS } = {}) {
-  const long = tags.has('perfect') && rod?.cast;
-  odds *= skyShiny(real);
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS, legend = odds } = {}) {
+  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
@@ -292,6 +292,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1);
+    if (rod?.legend) tw[4] *= rod.legend;
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
@@ -300,7 +301,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
   const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
   const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : 1.7) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
-  const shiny = !!it.shiny && rand() < odds;
+  const shiny = !!it.shiny && rand() < (it.tier === 4 ? legend : odds) * sky;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
 
@@ -330,10 +331,11 @@ export const ambushers = (zone, tags, tier = 4) => pool(zone, tags).filter(([it,
 /**
  * Rolls whether a predator ambushes the hooked `it` once it is won, for a player with `caught` catches in their
  * notebook: { id, kg, shiny } of the Epic or Legendary, or null. `p` is the chance and `epic` the Epic share of
- * ambushes on Common and Uncommon catches (a Predator rig raises the one and lowers the other). `force` skips the
- * chance and the first-catches rule (dev only).
+ * ambushes on Common and Uncommon catches (a Predator rig raises the one and lowers the other), and `shiny` the
+ * ambusher's shiny chance (the cast's streak odds, economy/actions.js shinyOdds; `legend` a Legendary's). `force` skips
+ * the chance and the first-catches rule (dev only).
  */
-export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p, epic = AMBUSH.epic) {
+export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p, epic = AMBUSH.epic, shiny = SHINY_ODDS, legend = shiny) {
   if (it?.kind === 'junk') {
     if (!force && (caught < AMBUSH.after || !(rand() < TRASH_AMBUSH.p))) return null;
     const x = LOOT.find((l) => l.trash);
@@ -344,7 +346,7 @@ export function ambushOf(zone, tags, it, caught, rand = Math.random, force = fal
   const list = ambushers(zone, tags, it.tier <= 1 && rand() < epic ? 3 : 4);
   if (!list.length) return null;
   const x = pick(list, rand), kg = kgOf(x, Math.pow(rand(), 1.7));
-  return { id: x.id, kg, shiny: !!x.shiny && rand() < SHINY_ODDS };
+  return { id: x.id, kg, shiny: !!x.shiny && rand() < (x.tier === 4 ? legend : shiny) };
 }
 
 /** A catch rolled elsewhere (the server's roll) in the shape roll() returns. */

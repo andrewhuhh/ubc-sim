@@ -3,8 +3,7 @@ import { apply, fresh } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, PREDATORS, ambushOf, ambushers, catchOf, parOf, seeded, conditions } from '../../src/activities/fishing/fishloot.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { ROD } from '../../src/activities/fishing/roddata.js';
-import { FABLED_ODDS } from '../../src/activities/fishing/fableddata.js';
-import { fabledOf, fabledPar, cutOf, newFabledFight, stepFabled } from '../../src/activities/fishing/fabled.js';
+import { fabledOf, fabledPar, strainOf, newFabledFight, stepFabled } from '../../src/activities/fishing/fabled.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
@@ -74,15 +73,10 @@ describe('Fabled off the Predator rig', () => {
     expect(fabledOf(tower, night, FISH.tyee, null, () => 0.5)).toBe(null);
   });
 
-  it('never snaps on the rig, and elsewhere snaps after a stage with chance FABLED_ODDS.snap each', () => {
-    expect(cutOf(ROD.predator, () => 0)).toBe(0);
-    expect(cutOf(null, () => 0)).toBe(1);
-    expect(cutOf(ROD.surf, () => 0.99)).toBe(0);
-    const rand = seeded(3), n = [0, 0, 0, 0, 0];
-    for (let i = 0; i < 32000; i++) n[cutOf(null, rand)]++;
-    expect(FABLED_ODDS.snap).toBe(0.5);
-    expect(n[1] / 32000).toBeCloseTo(0.5, 1);
-    expect(n[0] / 32000).toBeCloseTo(1 / 16, 1);
+  it('never tests the line on the rig, and elsewhere rolls one test for each of the four stage ends', () => {
+    expect(strainOf(ROD.predator, () => 0)).toBe(null);
+    expect(strainOf(null, () => 0)).toEqual([0, 0, 0, 0]);
+    expect(strainOf(ROD.surf, () => 0.9999)).toEqual([0.999, 0.999, 0.999, 0.999]);
   });
 
   it('rolls the snap on the server when the Fabled goes on the line, and refuses to land a line that snapped', () => {
@@ -91,7 +85,7 @@ describe('Fabled off the Predator rig', () => {
     meter.line = legend;
     let now = T0 + parOf(catchOf('tyee', 35)) * 1000 + 20;
     const took = apply(s, { t: 'land', won: true, q: clean(legend) }, { now, meter, rand: () => 0, server: true });
-    expect(took).toMatchObject({ ok: true, ambush: { id: 'caddy', cut: 1 } });
+    expect(took).toMatchObject({ ok: true, ambush: { id: 'caddy', sr: [0, 0, 0, 0] } });
     now += AMBUSH.beat + fabledPar() * 1000 + 20;
     expect(apply(s, { t: 'land', won: true, q: { r: 0, f: 1, s: 0, l: 0, u: 0 } }, { now, meter, server: true })).toEqual({ ok: false, err: 'snapped' });
     expect(meter.line).toBe(undefined);
@@ -101,12 +95,12 @@ describe('Fabled off the Predator rig', () => {
     m2.line = { ...legend, rod: 'predator' };
     const kept = apply(rig, { t: 'land', won: true, q: clean(legend) }, { now: T0 + 600000, meter: m2, rand: () => 0, server: true });
     expect(kept.ambush.id).toBe('caddy');
-    expect(kept.ambush.cut).toBe(undefined);
+    expect(kept.ambush.sr).toBe(undefined);
   });
 
-  it('ends the client fight as a snap on finishing the cut stage', () => {
+  it('ends the client fight as a snap at the stage end whose test the wear fails', () => {
     const c = catchOf('caddy', 1500);
-    c.line = { cut: 2 };
+    c.line = { sr: [0.999, 0, 0.999, 0.999] };
     const m = newFabledFight(c, seeded(1)), rand = seeded(2);
     const finishStage = () => { for (let i = 0; i < 200 && !m.result; i++) { const ph = m.phase; m.prog = 1; m.tension = 0.5; stepFabled(m, 0.01, true, 0, rand); if (m.phase !== ph) return; } };
     finishStage();
