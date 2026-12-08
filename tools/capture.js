@@ -3078,6 +3078,171 @@ async function npcRim(arg) {
   return { selected: picked.name, act, heading: +deg || 0, centre: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], axis: [+b.ax.toFixed(2), b.ay, +b.az.toFixed(2)], len: +b.len.toFixed(2), compiled };
 }
 
+/**
+ * A boat's sway seen through the real CameraRig.update (?boat=<driver|passenger|remote>[@<shake %>][!tp]): a rowboat-sized
+ * hull floats on flat water under the real Driving.float, in 1/60 s steps drawn through a Track at a 144 Hz display
+ * (main.js frame()); `remote` instead samples a remote driver's 12 Hz packets with net.js. The view is first person
+ * from the seat (third person with !tp) with the Shake setting at <shake> % (0: off). The shot is a strip across the
+ * run; stats: the per-frame camera pitch and roll (rad, `trace`), frames the view held still, the worst frame step
+ * over the p95 step (`jump`), the slowest rig.update plus draw (`maxMs`) and programs compiled after the warm-up (0).
+ */
+async function boatSway(spec) {
+  const [, kind = 'driver', shakePct = '0', tp] = spec.match(/^(driver|passenger|remote)?(?:@(\d+))?(!tp)?$/) || [];
+  if (!spec.match(/^(driver|passenger|remote)?(?:@(\d+))?(!tp)?$/)) throw new Error('boat=<driver|passenger|remote>[@<shake %>][!tp]');
+  const [{ CameraRig, BASE_FOV }, { Driving }, { DRIVE }, { FixedStep, Track, STEP }, { sample }, { warmUp }] = await Promise.all([
+    import('../src/player/camera.js'), import('../src/player/driving.js'), import('../src/world/vehicledata.js'), import('../src/core/fixedstep.js'), import('../src/net/net.js'), import('../src/core/perf.js'),
+  ]);
+  const W = 320, H = 180, HZ = 144, SECS = 3, shake = +shakePct, wall = performance.now.bind(performance);
+  let clock = 0;
+  Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
+  const T = { z0: -1.8, z1: 1.8, W: 1.4, H: 0.62, L: 3.6, spec: { ...DRIVE.rowboat, camDist: 6.2, camH: 1.7 }, seats: [{ x: 0, y: 0.3, z: -0.4, eye: [0, 1.05, -0.4] }, { x: 0, y: 0.3, z: 0.7, eye: [0, 1.05, 0.7] }] };
+  const it = { T, slot: 1, x: 0, y: 0, z: 0, a: 0.4, pitch: 0, roll: 0, vx: 0, vz: 0, on: true, driver: null, pax: [null, null] };
+  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (o, s, out) => out.set(o.x, o.y, o.z) }, physics: { groundAt: () => -9 }, water: () => ({ level: 0 }), tip() {}, sound: {}, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() }, avatar: { queue() {}, root: new THREE.Object3D() } });
+  Object.assign(d, { it, S: T.spec, idx: 0, turn: 0, net: [1, 0, 0, 0, 0, 0], touch: () => [-1, -1, -1], wash() {} });
+  const weave = (t) => {
+    d.turn = 0.35 * Math.sin(t * 0.6);
+    d.vx = Math.sin(it.a) * 2;
+    d.vz = Math.cos(it.a) * 2;
+  };
+  const m4 = new THREE.Matrix4(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3();
+  const matrix = () => m4.compose(_p.set(it.x, it.y - 0.04, it.z), _q.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')), ONE);
+  const vehicles = {
+    view(o, eye, tilt, seat = 0) {
+      eye.fromArray(T.seats[seat].eye).applyMatrix4(matrix());
+      return tilt.setFromEuler(_e.set(o.pitch, o.a, o.roll, 'YXZ')).multiply(_q.setFromAxisAngle(UP, -o.a));
+    },
+    cockpit() {},
+  };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bcd3e2');
+  scene.add(new THREE.HemisphereLight('#e8f0f8', '#5a6b70', 1.6));
+  const sun = new THREE.DirectionalLight('#fff4e2', 2);
+  sun.position.set(20, 40, 10);
+  scene.add(sun);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f6f86', roughness: 0.4 }));
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 3.6).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: '#e9e4da', roughness: 0.7 }));
+  hull.matrixAutoUpdate = false;
+  scene.add(water, hull);
+  const post = new THREE.MeshStandardMaterial({ color: '#4b3a2a', roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 4, 8).translate(0, 2, 0), post);
+    m.position.set(Math.sin(0.4 + (i - 4) * 0.12) * 40, 0, Math.cos(0.4 + (i - 4) * 0.12) * 40);
+    scene.add(m);
+  }
+  const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: it.a, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
+  const D = { it, idx: kind === 'passenger' ? 1 : 0, speed: 0, steer: 0, S: T.spec };
+  P.driving = D;
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, W / H, 0.05, 2000);
+  const cam = { yaw: it.a + Math.PI, pitch: 0, view: tp ? 1 : 0, fpView: !tp, ads: 0, shoulder: 1, lastMouse: 0 };
+  const none = () => null, avatar = { setVisible() {}, hide() {}, show() {}, tag: {}, land: 0, w: { ground: 1, swim: 0 } };
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: BASE_FOV, views: [{ fp: true }, { dist: 6, side: 0 }], bike: { speed: 0 },
+    settings: { shake: shake > 0, shakeAmt: shake, fov: BASE_FOV, speedFx: 'full' }, knockcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    vehicles, interiors: { inside: false, open: new Map() },
+    physics: { solidAt: () => false, terrainAt: () => -9, groundAt: () => -9, contains: () => false },
+    state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,
+    flip: () => 0, rolling: () => false, tumble: () => null,
+  });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  const packets = [];
+  if (kind === 'remote') {
+    const send = new FixedStep();
+    let sentAt = -1e9;
+    for (let t = 0; t < SECS * 1000; t += 1000 / 60) {
+      clock = t;
+      for (let i = send.advance(1 / 60); i > 0; i--) {
+        weave(t / 1000);
+        d.float(d, STEP);
+      }
+      d.sync();
+      if (t - sentAt >= 1000 / 12) {
+        sentAt = t;
+        packets.push({ at: t + 55, s: { t, x: it.x, y: it.y, z: it.z, heading: it.a, mode: 'drive', speed: 2, tp: 0, drive: [...d.net], pose: 0, act: 0, light: false, tilt: 0 } });
+      }
+    }
+    Object.assign(it, { x: 0, y: 0, z: 0, a: 0.4, pitch: 0, roll: 0 });
+  }
+  const fixed = new FixedStep(), track = new Track((v) => { v.length = 0; v.push(it.x, it.y, it.z, it.a, it.pitch, it.roll); }, (v) => { [it.x, it.y, it.z, it.a, it.pitch, it.roll] = v; }, { angles: [3] });
+  const net = { buf: [], off: null, snap: false }, peer = { state: null };
+  const draw = () => {
+    hull.matrix.copy(matrix());
+    hull.matrixWorldNeedsUpdate = true;
+    camera.updateMatrixWorld(true);
+    renderer.render(scene, camera);
+  };
+  scene.updateMatrixWorld(true);
+  rig.update(1 / HZ);
+  await warmUp(renderer, scene, camera, { shadows: false });
+  draw();
+  const warmed = renderer.info.programs.length;
+  const strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H, className: 'shot wide' }), g = strip.getContext('2d');
+  const trace = [], times = [0.6, 1.2, 1.8, 2.4], dt = 1 / HZ;
+  let maxMs = 0, drawMs = 0, n = 0, k = 0;
+  for (let f = 0; f * dt < SECS; f++) {
+    const t = f * dt;
+    clock = t * 1000;
+    if (kind === 'remote') {
+      const s0 = wall();
+      while (k < packets.length && packets[k].at <= t * 1000) {
+        const s = packets[k++].s;
+        net.off = net.off == null ? t * 1000 - s.t : Math.min(t * 1000 - s.t, net.off + 0.5);
+        net.buf.push(s);
+      }
+      if (net.buf.length) {
+        sample(peer, net, t * 1000);
+        const s = peer.state;
+        Object.assign(it, { x: s.x, y: s.y, z: s.z, a: s.heading, pitch: Number(s.drive[3]) || 0, roll: Number(s.drive[4]) || 0 });
+      }
+      if (f >= HZ / 2) maxMs = Math.max(maxMs, wall() - s0);
+    } else {
+      const steps = fixed.advance(dt);
+      for (let i = 0; i < steps; i++) {
+        if (i === steps - 1) track.begin();
+        if (kind === 'driver') weave(t);
+        d.float(kind === 'driver' ? d : (it.rest ||= { it, vx: 0, vz: 0, vy: 0 }), STEP);
+      }
+      if (steps) track.end();
+    }
+    P.heading = it.a;
+    const run = () => {
+      const t0 = wall();
+      vehicles.view(it, P.pos, _q);
+      rig.update(dt);
+      if (f >= HZ / 2) maxMs = Math.max(maxMs, wall() - t0);
+      const t1 = wall();
+      draw();
+      drawMs = Math.max(drawMs, wall() - t1);
+    };
+    if (kind === 'remote') run();
+    else track.lend(fixed.alpha, run);
+    _e.setFromQuaternion(camera.quaternion, 'YXZ');
+    trace.push([+(t * 1000).toFixed(1), +_e.x.toFixed(7), +_e.z.toFixed(7)]);
+    if (n < times.length && t + 1e-6 >= times[n]) {
+      g.drawImage(renderer.domElement, n * W, 0);
+      g.fillStyle = '#fff';
+      g.font = '600 13px system-ui';
+      g.fillText(t.toFixed(1) + ' s', n * W + 8, 18);
+      n++;
+    }
+  }
+  const body = trace.slice(Math.floor(trace.length * 0.2)), steps = [];
+  let holds = 0;
+  for (let i = 1; i < body.length; i++) {
+    const v = Math.hypot(body[i][1] - body[i - 1][1], body[i][2] - body[i - 1][2]);
+    steps.push(v);
+    if (v < 1e-9) holds++;
+  }
+  const sorted = [...steps].sort((a, b) => a - b), p95 = sorted[Math.floor(sorted.length * 0.95)];
+  Object.defineProperty(performance, 'now', { value: wall, configurable: true });
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the boat run compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(strip);
+  const range = (c) => +Math.max(...body.map((r) => Math.abs(r[c]))).toFixed(4);
+  return { kind, view: tp ? 'tp' : 'fp', shake, hz: HZ, frames: trace.length, holds: +(holds / steps.length).toFixed(3), jump: p95 ? +(sorted[sorted.length - 1] / p95).toFixed(2) : 0, pitchMax: range(1), rollMax: range(2), maxMs: +maxMs.toFixed(2), drawMs: +drawMs.toFixed(2), compiled, trace };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -3094,7 +3259,8 @@ try {
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
+  else if (q.has('boat')) stats = await boatSway(q.get('boat'));
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');

@@ -2,6 +2,7 @@
 // headless Chromium under software GL and writes a PNG, in seconds. Fails when the page requests the world build,
 // campus data, terrain or baked world tiles, so a capture can never turn into a full-map load.
 // node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--dpr 1] [--size 512] [--ua <user agent>] [--cpu 4] [--examples]
+//   A stats `trace` (rows of numbers) is written beside the PNG as a .csv.
 //   --cpu slows the page's CPU that many times (CDP throttling), for timing captures on a slow phone's budget.
 //   target: ui=<name>[&arg=...] or model=<kind>:<id>, e.g. ui=inventory, model=piece:tidewater.hoodie.solid.kelp,
 //   model=item:catch:coho, model=prop:ubcsign. --examples captures the documented examples. Needs: npx playwright install chromium
@@ -54,8 +55,12 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
+      if (result.stats?.trace) {
+        fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');
+        delete result.stats.trace;
+      }
       console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (result.stats ? ' ' + JSON.stringify(result.stats) : '') + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
     } catch (e) {
       failed++;

@@ -98,6 +98,66 @@ function localTransport(roomId, h) {
   };
 }
 
+/** A boat or car's pitch and roll (drive[3], [4]) blended between two packets on the same seat, so a remote hull sways at display rate instead of 12 Hz. Fills one array per track. */
+function tilted(track, d, a, b, k) {
+  if (!d || !a || !b || a[0] !== b[0] || a[5] !== b[5]) return d;
+  const out = (track.drive ||= []);
+  out.length = d.length;
+  for (let i = 0; i < d.length; i++) out[i] = d[i];
+  out[3] = a[3] + (b[3] - a[3]) * k;
+  out[4] = a[4] + (b[4] - a[4]) * k;
+  return out;
+}
+
+/** Fills a peer's shown state from its buffered packets, DELAY ms behind their clock: blended between the two around that time, or extrapolated a little past the last. */
+export function sample(peer, track, now) {
+  const buf = track.buf;
+  if (!buf.length) return;
+  const rt = now - track.off - DELAY;
+  let a = buf[0], b = null;
+  for (let i = 1; i < buf.length; i++) {
+    if (buf[i].t > rt) { b = buf[i]; break; }
+    a = buf[i];
+  }
+  while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
+  const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose, act: a.act, light: a.light, tilt: a.tilt });
+  if (b && rt >= a.t) {
+    const k = (rt - a.t) / Math.max(1, b.t - a.t);
+    s.x = a.x + (b.x - a.x) * k;
+    s.y = a.y + (b.y - a.y) * k;
+    s.z = a.z + (b.z - a.z) * k;
+    s.vx = ((b.x - a.x) * 1000) / Math.max(1, b.t - a.t);
+    s.vz = ((b.z - a.z) * 1000) / Math.max(1, b.t - a.t);
+    s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
+    s.speed = a.speed + (b.speed - a.speed) * k;
+    s.mode = k < 0.5 ? a.mode : b.mode;
+    s.drive = tilted(track, k < 0.5 ? a.drive : b.drive, a.drive, b.drive, k);
+    s.pose = k < 0.5 ? a.pose : b.pose;
+    s.act = k < 0.5 ? a.act : b.act;
+    s.light = k < 0.5 ? a.light : b.light;
+    s.tilt = k < 0.5 ? a.tilt : b.tilt;
+  } else {
+    const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
+    const ahead = Math.min(250, Math.max(0, rt - q.t));
+    const v = p && !b && q.t > p.t && q.mode !== 'idle' ? 1 / (q.t - p.t) : 0;
+    s.x = q.x + (q.x - (p?.x ?? q.x)) * v * ahead;
+    s.y = q.y + (q.y - (p?.y ?? q.y)) * v * ahead;
+    s.z = q.z + (q.z - (p?.z ?? q.z)) * v * ahead;
+    s.vx = (q.x - (p?.x ?? q.x)) * v * 1000;
+    s.vz = (q.z - (p?.z ?? q.z)) * v * 1000;
+    s.heading = q.heading;
+    s.speed = q.speed;
+    s.mode = q.mode;
+    s.drive = q.drive;
+    s.pose = q.pose;
+    s.act = q.act;
+    s.light = q.light;
+    s.tilt = q.tilt;
+  }
+  s.snapped = track.snap;
+  track.snap = false;
+}
+
 export function createNet(opts = {}) {
   const selfId = rid();
   let room = opts.room || 'world';
@@ -301,54 +361,6 @@ export function createNet(opts = {}) {
     transport = null;
     clearPeers();
     setStatus('off');
-  }
-
-  function sample(peer, track, now) {
-    const buf = track.buf;
-    if (!buf.length) return;
-    const rt = now - track.off - DELAY;
-    let a = buf[0], b = null;
-    for (let i = 1; i < buf.length; i++) {
-      if (buf[i].t > rt) { b = buf[i]; break; }
-      a = buf[i];
-    }
-    while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
-    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose, act: a.act, light: a.light, tilt: a.tilt });
-    if (b && rt >= a.t) {
-      const k = (rt - a.t) / Math.max(1, b.t - a.t);
-      s.x = a.x + (b.x - a.x) * k;
-      s.y = a.y + (b.y - a.y) * k;
-      s.z = a.z + (b.z - a.z) * k;
-      s.vx = ((b.x - a.x) * 1000) / Math.max(1, b.t - a.t);
-      s.vz = ((b.z - a.z) * 1000) / Math.max(1, b.t - a.t);
-      s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
-      s.speed = a.speed + (b.speed - a.speed) * k;
-      s.mode = k < 0.5 ? a.mode : b.mode;
-      s.drive = k < 0.5 ? a.drive : b.drive;
-      s.pose = k < 0.5 ? a.pose : b.pose;
-      s.act = k < 0.5 ? a.act : b.act;
-      s.light = k < 0.5 ? a.light : b.light;
-      s.tilt = k < 0.5 ? a.tilt : b.tilt;
-    } else {
-      const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
-      const ahead = Math.min(250, Math.max(0, rt - q.t));
-      const v = p && !b && q.t > p.t && q.mode !== 'idle' ? 1 / (q.t - p.t) : 0;
-      s.x = q.x + (q.x - (p?.x ?? q.x)) * v * ahead;
-      s.y = q.y + (q.y - (p?.y ?? q.y)) * v * ahead;
-      s.z = q.z + (q.z - (p?.z ?? q.z)) * v * ahead;
-      s.vx = (q.x - (p?.x ?? q.x)) * v * 1000;
-      s.vz = (q.z - (p?.z ?? q.z)) * v * 1000;
-      s.heading = q.heading;
-      s.speed = q.speed;
-      s.mode = q.mode;
-      s.drive = q.drive;
-      s.pose = q.pose;
-      s.act = q.act;
-      s.light = q.light;
-      s.tilt = q.tilt;
-    }
-    s.snapped = track.snap;
-    track.snap = false;
   }
 
   function sweep(now) {
