@@ -1,0 +1,50 @@
+{
+  "boundsXZ": [
+    -848.0,
+    -930.0,
+    -540.8,
+    -469.2
+  ],
+  "orthoSourceSHA256": "a35c9e2873115dfd21d51a14f971c47eed89a62d5bbe6d096f63b3fd702b1c2f",
+  "ground": {
+    "biasMetres": 0.99657,
+    "changedNodes": 3432,
+    "maxCorrectionCm": 32,
+    "testCells": 58130,
+    "beforeAfterMAE": [
+      0.1641,
+      0.1111
+    ],
+    "patchVersion": "19ea17464465"
+  },
+  "mask": {
+    "openGround": 0.2153,
+    "highInsideFootprint": 0.256
+  },
+  "textures": {
+    "low": {
+      "size": [
+        1024,
+        1536
+      ],
+      "bytes": 916052,
+      "metres": 0.3
+    },
+    "medium": {
+      "size": [
+        2048,
+        3072
+      ],
+      "bytes": 2972570,
+      "metres": 0.15
+    },
+    "high": {
+      "size": [
+        4096,
+        6144
+      ],
+      "bytes": 8777364,
+      "metres": 0.075
+    }
+  }
+}

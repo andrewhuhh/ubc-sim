@@ -1,0 +1,8 @@
+numpy==2.5.5
+shapely==2.2.0
+pyproj==3.8.0
+pyshp==3.1.12
+trimesh==4.9.0
+Pillow==13.0.0
+scipy==1.18.1
+laspy==2.7.0

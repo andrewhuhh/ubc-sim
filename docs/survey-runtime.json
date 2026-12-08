@@ -1,0 +1,14 @@
+{
+  "sourceRecords": 1493,
+  "eligible": 211,
+  "applied": 208,
+  "stepped": 52,
+  "parts": 132,
+  "overrides": 0,
+  "maxDeviationMetres": 0,
+  "held": [
+    "North Parkade",
+    "Health Sciences Parkade",
+    "Fraser River Parkade"
+  ]
+}

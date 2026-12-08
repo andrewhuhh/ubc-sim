@@ -1,0 +1,14 @@
+import '../tools/browserish.mjs';
+import {attachSurvey} from '../tools/campus-survey.mjs';
+import fs from 'node:fs';
+location.search='?quality=high&relief=0';
+const {loadTerrain,buildTerrain,baseOf}=await import('../src/world/terrain.js');
+const {addLandmarks}=await import('../src/landmarks/landmarks.js');
+const {prepareSurvey}=await import('../src/buildings/survey.js');
+const data=JSON.parse(fs.readFileSync('data/campus.json'));
+data.lots=JSON.parse(fs.readFileSync('data/lots.json'));
+await loadTerrain();buildTerrain(()=>{});attachSurvey(data);addLandmarks.prepare(data);prepareSurvey(data);
+const out=data.buildings.filter(b=>b.p.every((v,i)=>i%2?v>-990&&v<-430:v>-850&&v<-450)&&b.p.length>5);
+for(const b of out)b.y=baseOf(b);
+fs.mkdirSync('captures/relief',{recursive:true});
+fs.writeFileSync('captures/relief/footprints.json',JSON.stringify(out));

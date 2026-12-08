@@ -17,3 +17,6 @@ r/
 h/
 docs/MODULES.md
 /captures/
+.venv/
+pipeline/__pycache__/
+data/landmark-overrides.json

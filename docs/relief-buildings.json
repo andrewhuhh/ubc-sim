@@ -1,0 +1,396 @@
+{
+  "2116": {
+    "name": "Irving K. Barber Learning Centre",
+    "original": 17.48389389518139,
+    "deck": 17.48,
+    "deckReturns": 18130,
+    "returns": 31681,
+    "patches": [
+      {
+        "area": 60.0,
+        "returns": 370,
+        "rise": 2.01,
+        "mad": 0.35
+      },
+      {
+        "area": 86.8,
+        "returns": 556,
+        "rise": 2.06,
+        "mad": 0.46
+      },
+      {
+        "area": 37.1,
+        "returns": 215,
+        "rise": 1.72,
+        "mad": 0.26
+      },
+      {
+        "area": 18.0,
+        "returns": 82,
+        "rise": 2.76,
+        "mad": 0.06
+      },
+      {
+        "area": 19.4,
+        "returns": 119,
+        "rise": 1.69,
+        "mad": 0.33
+      },
+      {
+        "area": 21.0,
+        "returns": 104,
+        "rise": 1.63,
+        "mad": 0.29
+      },
+      {
+        "area": 12.0,
+        "returns": 58,
+        "rise": 2.82,
+        "mad": 0.12
+      },
+      {
+        "area": 30.0,
+        "returns": 189,
+        "rise": 2.02,
+        "mad": 0.45
+      },
+      {
+        "area": 25.6,
+        "returns": 130,
+        "rise": 2.43,
+        "mad": 0.32
+      },
+      {
+        "area": 27.5,
+        "returns": 187,
+        "rise": 2.08,
+        "mad": 0.45
+      },
+      {
+        "area": 12.4,
+        "returns": 73,
+        "rise": 1.75,
+        "mad": 0.21
+      },
+      {
+        "area": 29.7,
+        "returns": 189,
+        "rise": 2.03,
+        "mad": 0.45
+      },
+      {
+        "area": 12.1,
+        "returns": 71,
+        "rise": 1.76,
+        "mad": 0.19
+      },
+      {
+        "area": 31.2,
+        "returns": 215,
+        "rise": 1.98,
+        "mad": 0.48
+      },
+      {
+        "area": 13.1,
+        "returns": 76,
+        "rise": 1.82,
+        "mad": 0.21
+      },
+      {
+        "area": 260.0,
+        "returns": 1578,
+        "rise": 2.44,
+        "mad": 0.65
+      },
+      {
+        "area": 12.9,
+        "returns": 85,
+        "rise": 1.65,
+        "mad": 0.25
+      },
+      {
+        "area": 212.0,
+        "returns": 1212,
+        "rise": 4.51,
+        "mad": 0.06
+      },
+      {
+        "area": 53.3,
+        "returns": 267,
+        "rise": 4.27,
+        "mad": 0.2
+      },
+      {
+        "area": 124.3,
+        "returns": 738,
+        "rise": 4.98,
+        "mad": 0.65
+      },
+      {
+        "area": 154.5,
+        "returns": 922,
+        "rise": 4.55,
+        "mad": 0.06
+      },
+      {
+        "area": 85.3,
+        "returns": 704,
+        "rise": 4.08,
+        "mad": 0.37
+      },
+      {
+        "area": 71.6,
+        "returns": 447,
+        "rise": 6.93,
+        "mad": 0.44
+      }
+    ]
+  },
+  "4888": {
+    "name": "Buchanan Building Block A",
+    "original": 11.2,
+    "deck": 8.72,
+    "deckReturns": 5013,
+    "returns": 7085,
+    "patches": []
+  },
+  "4890": {
+    "name": "Buchanan Building Block C",
+    "original": 14.6,
+    "deck": 11.82,
+    "deckReturns": 3468,
+    "returns": 4290,
+    "patches": [
+      {
+        "area": 85.3,
+        "returns": 459,
+        "rise": 3.6,
+        "mad": 0.17
+      }
+    ]
+  },
+  "4892": {
+    "name": "Buchanan Building Block E",
+    "original": 14.6,
+    "deck": 12.15,
+    "deckReturns": 2541,
+    "returns": 2848,
+    "patches": []
+  },
+  "4893": {
+    "name": "Buchanan Tower",
+    "original": 41.8,
+    "deck": 42.32,
+    "deckReturns": 1585,
+    "returns": 5499,
+    "patches": [
+      {
+        "area": 348.2,
+        "returns": 2169,
+        "rise": 4.99,
+        "mad": 0.04
+      }
+    ]
+  },
+  "9162": {
+    "name": "Henry Angus Building",
+    "original": 14.6,
+    "deck": 18.66,
+    "deckReturns": 5878,
+    "returns": 15792,
+    "patches": [
+      {
+        "area": 131.5,
+        "returns": 674,
+        "rise": 3.51,
+        "mad": 0.02
+      },
+      {
+        "area": 279.0,
+        "returns": 1516,
+        "rise": 3.14,
+        "mad": 0.02
+      },
+      {
+        "area": 205.0,
+        "returns": 1170,
+        "rise": 3.52,
+        "mad": 0.03
+      },
+      {
+        "area": 444.4,
+        "returns": 1816,
+        "rise": 11.17,
+        "mad": 0.08
+      }
+    ]
+  },
+  "9163": {
+    "name": "",
+    "original": 11.2,
+    "deck": 16.55,
+    "deckReturns": 2230,
+    "returns": 8061,
+    "patches": [
+      {
+        "area": 356.5,
+        "returns": 2044,
+        "rise": 7.33,
+        "mad": 0.56
+      }
+    ]
+  },
+  "9278": {
+    "name": "Chemistry Physics Building",
+    "original": 18,
+    "deck": 19.45,
+    "deckReturns": 1127,
+    "returns": 8605,
+    "patches": [
+      {
+        "area": 168.0,
+        "returns": 943,
+        "rise": 2.6,
+        "mad": 0.03
+      },
+      {
+        "area": 150.5,
+        "returns": 797,
+        "rise": 2.6,
+        "mad": 0.03
+      },
+      {
+        "area": 372.5,
+        "returns": 2248,
+        "rise": 4.62,
+        "mad": 0.03
+      }
+    ]
+  },
+  "9280": {
+    "name": "Hebb Theater",
+    "original": 7.8,
+    "deck": 8.2,
+    "deckReturns": 866,
+    "returns": 2957,
+    "patches": [
+      {
+        "area": 158.0,
+        "returns": 944,
+        "rise": 1.51,
+        "mad": 0.02
+      }
+    ]
+  },
+  "9283": {
+    "name": "Chemistry Building",
+    "original": 17,
+    "deck": 16.97,
+    "deckReturns": 3143,
+    "returns": 14570,
+    "patches": [
+      {
+        "area": 118.5,
+        "returns": 611,
+        "rise": 1.33,
+        "mad": 0.08
+      },
+      {
+        "area": 21.8,
+        "returns": 89,
+        "rise": 1.3,
+        "mad": 0.19
+      },
+      {
+        "area": 157.6,
+        "returns": 931,
+        "rise": 3.04,
+        "mad": 0.05
+      },
+      {
+        "area": 12.3,
+        "returns": 57,
+        "rise": 4.43,
+        "mad": 0.42
+      },
+      {
+        "area": 116.1,
+        "returns": 661,
+        "rise": 4.65,
+        "mad": 0.05
+      },
+      {
+        "area": 42.0,
+        "returns": 203,
+        "rise": 3.82,
+        "mad": 0.04
+      },
+      {
+        "area": 41.8,
+        "returns": 225,
+        "rise": 4.03,
+        "mad": 0.05
+      },
+      {
+        "area": 43.5,
+        "returns": 228,
+        "rise": 3.81,
+        "mad": 0.06
+      }
+    ]
+  },
+  "9284": {
+    "name": "Chemistry Building",
+    "original": 14.6,
+    "deck": 17.1,
+    "deckReturns": 4682,
+    "returns": 6703,
+    "patches": [
+      {
+        "area": 115.5,
+        "returns": 685,
+        "rise": 3.6,
+        "mad": 0.02
+      },
+      {
+        "area": 142.0,
+        "returns": 891,
+        "rise": 3.6,
+        "mad": 0.03
+      }
+    ]
+  },
+  "9285": {
+    "name": "Hennings Building",
+    "original": 11.2,
+    "deck": 11.79,
+    "deckReturns": 6402,
+    "returns": 19142,
+    "patches": [
+      {
+        "area": 351.5,
+        "returns": 2053,
+        "rise": 1.79,
+        "mad": 0.16
+      },
+      {
+        "area": 150.0,
+        "returns": 884,
+        "rise": 1.32,
+        "mad": 0.04
+      },
+      {
+        "area": 204.5,
+        "returns": 1231,
+        "rise": 4.09,
+        "mad": 0.03
+      },
+      {
+        "area": 419.2,
+        "returns": 2364,
+        "rise": 3.73,
+        "mad": 0.04
+      }
+    ]
+  }
+}

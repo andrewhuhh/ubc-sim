@@ -1,0 +1,84 @@
+{
+  "dataset": "Vancouver Area Classified LiDAR 2022",
+  "publisher": "Metro Vancouver",
+  "source": "https://www.arcgis.com/sharing/rest/content/items/ebadc167ec38483ab6407f55b90b3415?f=pjson",
+  "download": "https://www.arcgis.com/sharing/rest/content/items/ebadc167ec38483ab6407f55b90b3415/data",
+  "archiveBytes": 17734797946,
+  "lasSha256": {
+    "480000_5455500.las": "6470f3d2d753237f17982a837307261c8727ed8c8eb1575f9e0eaa9b76098446",
+    "480000_5457000.las": "5a74b7dedcf93bb9017d38d7a7524e78c26aebd32597a082de8cf303a5bd82fd",
+    "481500_5455500.las": "54176d4923671c46f7a1716e5b58f40fbe2a116d1edf5a26763e578c5a04bd78",
+    "481500_5457000.las": "f0eb36462fd925917347d0a9fde401894f8e59ca94587d7a5a7afe8f8b414387"
+  },
+  "licence": "Open Government Licence – Metro Vancouver",
+  "licenceUrl": "https://open-data-portal-metrovancouver.hub.arcgis.com/pages/Open%20Government%20Licence",
+  "attribution": "Contains information licensed under the Open Government Licence – Metro Vancouver.",
+  "acquisition": "2022, regional missions from April to September. Exact local date unknown.",
+  "sourceCrs": "EPSG:3157, NAD83(CSRS) / UTM zone 10N",
+  "verticalDatum": "CGVD28GVRD2018",
+  "use": "Terrain and upper-surface reference for the Main Mall and IKB area",
+  "origin": {
+    "lat": 49.2605,
+    "lon": -123.2445,
+    "kx": 72649.75975329151,
+    "kz": 110574
+  },
+  "bounds": [
+    -850,
+    -990,
+    -450,
+    -430
+  ],
+  "width": 400,
+  "height": 560,
+  "cellSizeM": 1,
+  "layout": "Row-major +X east, +Z south, cells centred at origin of bounds plus 0.5 m. Little-endian.",
+  "ground": "int16 centimetres above vertical datum. Median class 2 with interpolated gaps.",
+  "objectHeight": "uint16 decimetres above ground. Highest retained return, zero if missing.",
+  "topClass": "uint8 LAS class of highest retained return, 255 if missing. No explicit tree/building classes.",
+  "flags": {
+    "1": "ground measured",
+    "2": "surface observed",
+    "4": "multiple retained returns",
+    "8": "nearest measured ground cell over 5 m away"
+  },
+  "stats": {
+    "clippedReturns": 1720898,
+    "returnsByClass": {
+      "0": 1312180,
+      "1": 5862,
+      "2": 392649,
+      "7": 2987,
+      "8": 7220
+    },
+    "availableSurfaceCells": 223000,
+    "measuredGroundCells": 129313,
+    "interpolatedGroundCells": 94687,
+    "nearestEdgeCells": 1805,
+    "farFromGroundCells": 39659,
+    "meanReturnsPerCell": 7.683,
+    "groundRangeM": [
+      78.51,
+      92.76
+    ],
+    "maxAboveGroundM": 73.49
+  },
+  "assets": {
+    "lidar-ground.bin": {
+      "bytes": 448000,
+      "sha256": "a8772df9bbdc440bbded1d1753712d3ac870124c046361a3f5c320ba40736e7c"
+    },
+    "lidar-height.bin": {
+      "bytes": 448000,
+      "sha256": "a5138fe9cc6d68cfcda0569f833bb60fe45f264140aa1a92e290542d80c27256"
+    },
+    "lidar-flags.bin": {
+      "bytes": 224000,
+      "sha256": "45c6b5c75231b96334e6763061daf3789aa3370b4a8dc729dbfe690a9d2eb392"
+    },
+    "lidar-class.bin": {
+      "bytes": 224000,
+      "sha256": "88017a48d3c42b3ce495e675b59143d6aabb68410ee5dd44f520d5f14f180704"
+    }
+  }
+}

@@ -1,5 +1,15 @@
 # Third-party notices
 
+## Vancouver campus survey
+
+Contains information licensed under the [Open Government Licence – Vancouver](https://opendata.vancouver.ca/pages/licence/). The [City of Vancouver 2022 orthophotos](https://opendata.vancouver.ca/explore/assets/orthophoto-imagery-2022/) were reprojected, cropped, masked, colour adjusted and resampled for ground and roof surfaces.
+
+Contains information licensed under the [Open Government Licence – Metro Vancouver](https://open-data-portal-metrovancouver.hub.arcgis.com/pages/Open%20Government%20Licence). [Metro Vancouver, Vancouver Area Classified LiDAR 2022](https://www.arcgis.com/home/item.html?id=ebadc167ec38483ab6407f55b90b3415) was clipped, filtered and gridded for relative grade, vegetation and surface confidence. Tree estimates use the 2021 segmented crowns from Wang (below), filtered and matched with the inventory and LiDAR.
+
+Roof sections are adapted from [Wang, Nan (2025), *Historically Changed 3D University of British Columbia (UBC) Buildings and Landscapes*, Borealis V1](https://doi.org/10.5683/SP3/QBKO8S) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2021 geometry was reprojected, sampled, clipped to game footprints and simplified. Building heights and tree attributes use [UBCGeodata Vancouver Locations and Landscape](https://github.com/UBCGeodata/ubc-geospatial-opendata), [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/). Footprints include © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. See [provenance and processing notes](docs/sources.md).
+
+## Shader sources
+
 The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry and glazing patterns are baked once into tiling textures at load (`src/render/bake.js`, and the wall skins of the material library in `src/render/skins.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
 
 ## Adapted glsl-studies shaders
