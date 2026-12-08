@@ -16,12 +16,12 @@ export const phaseOf = (m, named = true) => (m.phase === 3 ? (named ? SIGNS[m.si
 
 /** What to do, under a Fabled fight's cue: by event, and for a new stage by stage (the signature stage by its sign). */
 export const FABLED_HINTS = {
-  ev: { warn: 'Get ready to let go', run: 'Let go until it calms', breach: 'Let go until it lands', tangle: 'Sweep the way the arrow points', thrash: 'Let go now', fray: 'Ease off the reel' },
+  ev: { warn: 'Get ready to let go', run: 'Let go until it calms', breach: 'Let go until it lands', tangle: 'Sweep the way the arrow points', ink: 'Watch its shadow, not the arrow', thrash: 'Let go now', fray: 'Ease off the reel' },
   stage: ['', 'Keep the fish in the bar', 'Hold and let go to keep the bar glowing', '', 'Let go each time it leaps', 'Keep it in the bar until it tires'],
   sign: { coils: 'Sweep against each coil', ink: 'Keep it in the bar in the dark', bite: 'Let go when it thrashes', pinch: 'Let go when it thrashes' },
 };
 /** The hint under cue `ev` in Fabled fight `m`, worded for the touch stick when `touch`. */
-export const fabledHint = (ev, m, touch = false) => (ev === 'coil' ? (touch ? 'Push the stick ' : 'Sweep ') + (m.coil?.dir > 0 ? 'left' : 'right') : ev === 'ink' ? (touch ? 'Centre the stick' : 'Hold the rod straight') + ' till it clears' : ev === 'phase' ? (m.phase === 3 ? FABLED_HINTS.sign[m.sign] : FABLED_HINTS.stage[m.phase]) : FABLED_HINTS.ev[ev] || '');
+export const fabledHint = (ev, m, touch = false) => (ev === 'coil' ? (touch ? 'Push the stick ' : 'Sweep ') + (m.coil?.dir > 0 ? 'left' : 'right') : ev === 'phase' ? (m.phase === 3 ? FABLED_HINTS.sign[m.sign] : FABLED_HINTS.stage[m.phase]) : FABLED_HINTS.ev[ev] || '');
 
 /**
  * The fight's tuning. `F` the catch bar (fishloot.js FIGHT's fields). `head`, only while `aimed`: the pull turns every
