@@ -45,7 +45,7 @@ export function courierApp({ courier }) {
     const rows = d.board.filter((b) => !b.taken);
     pane.innerHTML = Object.keys(TIERS).map((t) => {
       const list = rows.filter((b) => b.tier === t);
-      return list.length ? '<h3 class="ui-h">' + TIERS[t].name + '</h3><ul class="ui-group">' + list.map(jobRow).join('') + '</ul>' : '';
+      return list.length ? '<h3 class="ui-h">' + TIERS[t].name + '</h3><ul class="ui-group cx-job-list">' + list.map(jobRow).join('') + '</ul>' : '';
     }).join('') || '<p class="ui-empty">New jobs in ' + formatDuration(d.next - serverNow(), Math.ceil) + '</p>';
   };
   const tick = () => {
