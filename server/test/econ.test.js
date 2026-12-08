@@ -723,3 +723,20 @@ describe('farm market orders', () => {
     expect((await wallet(c)).cents).toBe(r.data.results[0].c);
   });
 });
+
+describe('the fishing streak in /api/econ answers', () => {
+  it('answers every batch with the server streak, so a reload learns it and a lost fish shows 0 at once', async () => {
+    const c = await funded(6000);
+    expect((await send(c, [])).data.sk).toBe(0);
+    const id = (await c.call('POST', '/api/session')).data.account.id;
+    const data = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first('data'));
+    data.econ.meter.sk = 6;
+    data.econ.meter.line = { id: 'coho', kg: 2, zone: 'tower', tags: [], at: 0, rod: 'glass' };
+    await env.DB.prepare('UPDATE saves SET data = ? WHERE account_id = ?').bind(JSON.stringify(data), id).run();
+    expect((await send(c, [])).data.sk).toBe(6);
+    const lost = await send(c, [{ t: 'land', won: false }]);
+    expect(lost.data.results[0]).toMatchObject({ ok: true, sk: 0 });
+    expect(lost.data.sk).toBe(0);
+    expect((await send(c, [])).data.sk).toBe(0);
+  });
+});

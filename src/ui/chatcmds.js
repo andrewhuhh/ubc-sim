@@ -6,7 +6,7 @@
 // prefix), then by friend code, never a blocked one. Typing / shows the list above the input: Tab or a tap fills the
 // highlighted row in, the arrows move it, Esc closes it (core/escape.js, through [data-esc-close] on #chat).
 import { pushEsc, popEsc } from '../core/escape.js';
-import { cleanCode, REPORT, RT, XFER } from '../net/protocol.js';
+import { cleanCode, CHAT, REPORT, RT, XFER } from '../net/protocol.js';
 import { money } from '../economy/format.js';
 import { EMOTES } from '../player/emotedata.js';
 import { safetyAct } from './phone/safetyacts.js';
@@ -74,6 +74,61 @@ export function chatCommands(ctx) {
     return [...seen.values()];
   };
   const named = (p) => p.name || social.name(p.code) || p.code;
+
+  /**
+   * Who an @ can name in a channel, only players this client already knows there: Nearby the players within
+   * CHAT.local, Party the members, Global online friends and recent Global speakers. Never yourself or a blocked player.
+   */
+  const nameable = (scope) => {
+    const seen = new Map();
+    const add = (code, name) => { if (ok(code) && name && !seen.has(code)) seen.set(code, { code, name }); };
+    if (scope === 'local') for (const p of net.peers.values()) if (ctx.people.dist(p.state?.x, p.state?.z) <= CHAT.local) add(p.code, p.name);
+    if (scope === 'party') for (const m of party.members || []) add(m.code, m.name);
+    if (scope === 'global') {
+      for (const f of social.friends.values()) if (social.online.has(f.code)) add(f.code, f.name);
+      for (const [code, name] of chat.heard) add(code, name);
+    }
+    return [...seen.values()];
+  };
+  /** Whether text has @name at a word start, ending where the name does. */
+  const names = (text, name) => {
+    const l = low(text), at = '@' + low(name);
+    for (let i = l.indexOf(at); i >= 0; i = l.indexOf(at, i + 1)) {
+      const next = text[i + at.length];
+      if ((i === 0 || /\s/.test(text[i - 1])) && (next === undefined || !/[\p{L}\p{N}_]/u.test(next))) return true;
+    }
+    return false;
+  };
+  /**
+   * The codes a line mentions in its channel (at most CHAT.mentions): the players picked from the list while it was
+   * typed, then each typed @name that only one player in the channel has.
+   */
+  chat.mentionsIn = (text, scope) => {
+    if (!text.includes('@') || !CHAT.scopes.includes(scope)) return [];
+    const pool = nameable(scope), out = new Set(), taken = new Set();
+    for (const t of chat.tagged) if (names(text, t.name) && pool.some((p) => p.code === t.code)) {
+      out.add(t.code);
+      taken.add(low(t.name));
+    }
+    for (const n of new Set(pool.map((p) => low(p.name)))) {
+      if (taken.has(n) || !names(text, n)) continue;
+      const hits = pool.filter((p) => low(p.name) === n);
+      if (hits.length === 1 && !pool.some((p) => low(p.name) !== n && low(p.name).startsWith(n + ' ') && names(text, p.name))) out.add(hits[0].code);
+    }
+    return [...out].slice(0, CHAT.mentions);
+  };
+  /** The @name being typed at the end of v: { at, q }, or null. */
+  const tail = (v) => {
+    const m = /(^|\s)@([^@\n]{0,18})$/u.exec(v);
+    return m && { at: m.index + m[1].length, q: m[2] };
+  };
+  const mentionRows = (v) => {
+    const t = tail(v);
+    if (!t || !CHAT.scopes.includes(chat.scope)) return [];
+    const pool = nameable(chat.scope), hits = pool.filter((p) => low(p.name).startsWith(low(t.q)));
+    const dup = (p) => pool.filter((x) => low(x.name) === low(p.name)).length > 1;
+    return Object.assign(hits.slice(0, ROWS).map((p) => ({ label: p.name, hint: dup(p) ? p.code : social.isFriend(p.code) ? 'Friend' : '', fill: v.slice(0, t.at) + '@' + p.name + ' ', code: p.code, name: p.name })), { mention: true });
+  };
 
   /** Offers the players a name matched as rows to pick from; the line it returns is the error. */
   const ask = (prefix, hits, rest) => {
@@ -259,7 +314,7 @@ export function chatCommands(ctx) {
 
   /** The rows for the line so far: commands while the name is typed, then what the argument at the end can be. */
   const suggest = (v) => {
-    if (!v.startsWith('/')) return [];
+    if (!v.startsWith('/')) return mentionRows(v);
     const m = /^\/(\S*)(\s?)([^]*)$/.exec(v);
     if (!m[2]) return known().filter((c) => c.name.startsWith(low(m[1]))).map((c) => ({ label: '/' + c.name, args: c.args, hint: c.label, fill: '/' + c.name + (c.args ? ' ' : '') }));
     const c = known().find((x) => x.name === low(m[1]));
@@ -320,6 +375,7 @@ export function chatCommands(ctx) {
     const r = rows[i];
     if (!r) return;
     picks = null;
+    if (r.code) chat.tagged.push({ code: r.code, name: r.name });
     chat.input.value = r.fill;
     chat.input.focus({ preventScroll: true });
     chat.input.setSelectionRange(r.fill.length, r.fill.length);
@@ -342,9 +398,9 @@ export function chatCommands(ctx) {
     dismissed = false;
     update();
   };
-  chat.completing = () => shown;
+  chat.completing = () => shown && (rows.mention ? 'mention' : true);
   chat.keys = (e) => {
-    if (e.code === 'Tab' && shown && chat.input.value.startsWith('/')) {
+    if (e.code === 'Tab' && shown && (chat.input.value.startsWith('/') || rows.mention)) {
       e.preventDefault();
       fill(sel);
       return true;

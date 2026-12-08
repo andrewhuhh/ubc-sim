@@ -63,7 +63,7 @@ const noop = () => {};
 let chat = null, suggesting = false, inParty = false;
 window.mountChat = () => {
   const input = document.getElementById('chat-input');
-  input.addEventListener('keydown', (e) => { if (e.key === 'Tab' && suggesting && input.value.startsWith('/')) e.preventDefault(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Tab' && suggesting && (input.value.startsWith('/') || suggesting === 'mention')) e.preventDefault(); });
   chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam' });
   chat.completing = () => suggesting;
   chat.keys = (e) => suggesting && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (log.push('pick'), e.preventDefault(), true);
@@ -265,6 +265,9 @@ try {
   await page.evaluate(() => window.chatSet({ value: '/p', suggesting: true }));
   await tap('Tab');
   check((await cs()).scope === 'global' && (await cs()).value === '/p', 'channels: Tab with command suggestions up leaves the channel alone');
+  await page.evaluate(() => window.chatSet({ value: 'hey @s', suggesting: 'mention' }));
+  await tap('Tab');
+  check((await cs()).scope === 'global' && (await cs()).value === 'hey @s', 'channels: Tab with @names up leaves the channel alone');
   await page.evaluate(() => window.chatSet({ value: '/p', suggesting: false }));
   await tap('Tab');
   check((await cs()).scope === 'party', 'channels: Tab on a slash line with no suggestions steps the channel');

@@ -481,7 +481,7 @@ export async function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
     update(dt, time, hour, focus, weather, look = weather) {
-      startFrame();
+      startFrame(focus);
       updateWind(dt, look);
       contact.update(focus);
       ground.update(focus);
