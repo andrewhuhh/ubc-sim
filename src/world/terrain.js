@@ -10,6 +10,8 @@ export const PLINTH = 1.5;
 const MAX_ERROR = QUALITY.terrainError;
 const SKIRT = 4;
 const BUCKET = 16;
+/** Terrain triangles a drape clipping step looks at between yields. */
+const DRAPE_STEP = 64;
 const DRY = WATER_LEVEL - 0.6;
 
 let levels = [];
@@ -223,8 +225,6 @@ export function buildTerrain(colorAt) {
   const fill = counts.slice(0, cells * cells);
   const bucket = new Uint32Array(counts[cells * cells]);
   for (let k = 0; k < tris.length; k += 3) bucketRange(k, (c) => { bucket[fill[c]++] = k; });
-  const seen = new Uint32Array(tris.length / 3 + 1);
-  let stamp = 0;
 
   const side = (ax, az, bx, bz, px, pz) => (bz - az) * (px - ax) - (bx - ax) * (pz - az);
   const clip = (poly, ax, az, bx, bz) => {
@@ -253,8 +253,10 @@ export function buildTerrain(colorAt) {
     return true;
   };
 
-  // win, [x0, z0, size]: skips the pieces wholly outside that square, which a Builder.clip to it would drop.
-  const drape = (target, win = null) => ({
+  // win, [x0, z0, size]: skips the pieces wholly outside that square, which a Builder.clip to it would drop. later, an
+  // array: each piece's clipping is pushed to it as a step function (run in order, each a generator yielding every
+  // DRAPE_STEP terrain triangles, target holding whole triangles at each yield) instead of being done now.
+  const drape = (target, win = null, later = null) => ({
     poly(pts, normal, col) {
       if (pts.length === 3 || convex(pts)) return this.clip(pts, col);
       for (let i = 1; i < pts.length - 1; i++) this.clip([pts[0], pts[i], pts[i + 1]], col);
@@ -263,6 +265,10 @@ export function buildTerrain(colorAt) {
       this.clip([a, b, c], col);
     },
     clip(pts, col) {
+      if (later) later.push(() => this.clipping(pts, col));
+      else for (const it = this.clipping(pts, col); !it.next().done; );
+    },
+    *clipping(pts, col) {
       const off = pts[0][1];
       let area = 0;
       for (let i = 0; i < pts.length; i++) area += side(0, 0, pts[i][0], pts[i][2], pts[(i + 1) % pts.length][0], pts[(i + 1) % pts.length][2]);
@@ -273,17 +279,22 @@ export function buildTerrain(colorAt) {
       if (win && (x1 < win[0] || x0 >= win[0] + win[2] || z1 < win[1] || z0 >= win[1] + win[2])) return;
       const ci0 = Math.max(0, Math.floor((x0 - inner.x0) / BUCKET)), ci1 = Math.min(cells - 1, Math.floor((x1 - inner.x0) / BUCKET));
       const cj0 = Math.max(0, Math.floor((z0 - inner.z0) / BUCKET)), cj1 = Math.min(cells - 1, Math.floor((z1 - inner.z0) / BUCKET));
-      stamp++;
+      let work = 0;
       for (let cj = cj0; cj <= cj1; cj++) {
         for (let ci = ci0; ci <= ci1; ci++) {
           const cell = cj * cells + ci;
           for (let s = counts[cell]; s < counts[cell + 1]; s++) {
+            if (++work > DRAPE_STEP) {
+              work = 0;
+              yield;
+            }
             const k = bucket[s];
-            if (seen[k / 3] === stamp) continue;
-            seen[k / 3] = stamp;
             let A = tris[k] * 3, B = tris[k + 1] * 3, C = tris[k + 2] * 3;
-            if (Math.max(pos[A], pos[B], pos[C]) < x0 || Math.min(pos[A], pos[B], pos[C]) > x1) continue;
-            if (Math.max(pos[A + 2], pos[B + 2], pos[C + 2]) < z0 || Math.min(pos[A + 2], pos[B + 2], pos[C + 2]) > z1) continue;
+            const tx0 = Math.min(pos[A], pos[B], pos[C]), tz0 = Math.min(pos[A + 2], pos[B + 2], pos[C + 2]);
+            // A triangle in several of these cells is clipped in the first one the loop reaches.
+            if (ci !== Math.max(ci0, Math.floor((tx0 - inner.x0) / BUCKET)) || cj !== Math.max(cj0, Math.floor((tz0 - inner.z0) / BUCKET))) continue;
+            if (Math.max(pos[A], pos[B], pos[C]) < x0 || tx0 > x1) continue;
+            if (Math.max(pos[A + 2], pos[B + 2], pos[C + 2]) < z0 || tz0 > z1) continue;
             if (side(pos[A], pos[A + 2], pos[B], pos[B + 2], pos[C], pos[C + 2]) < 0) [B, C] = [C, B];
             let poly = subject;
             for (const [P, Q] of [[A, B], [B, C], [C, A]]) {
