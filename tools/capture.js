@@ -143,7 +143,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? 'linear-gradient(#cfe6f7, #f4f8fb)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>'
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" style="top:auto;bottom:calc(var(--ui-edge) + 112px)"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>'
       + '<div class="ui-print ui-panel" style="position:fixed;left:16px;bottom:16px;max-width:300px;padding:12px"><p style="margin:0">Common, Uncommon, Rare, Epic, Legendary and Fabled fish. A Nice, Great or Excellent catch builds your streak.</p></div>');
     fillToast(document.getElementById('toast'), 'Your last line was snagged · cut it');
     document.getElementById('toast').hidden = false;
