@@ -64,6 +64,12 @@ export function coastDist(x, z, max = 500) {
  * SHORE, at most 36 m from a sea cell's middle on today's terrain) with a margin, and how much nearer (m) another coast
  * zone's frenzy or breach point may lie than the claimed zone's (25.6 m at most along today's shore).
  */
+/** Deep sea: open water at least `off` m from the coast (coastDist), the Bluewater rod's line. No junk bites there, and the grapnel finds no bottom. `note` is the heads-up on the way in. */
+export const DEEP_SEA = { off: 250, note: 'Deep sea · no junk out here' };
+
+/** True when (x, z) is in the deep sea. */
+export const deepSea = (x, z) => seaAt(x, z) && coastDist(x, z, DEEP_SEA.off) >= DEEP_SEA.off;
+
 export const SALT_CAST = { inland: 44, slack: 40 };
 
 /** The distance (m) from (x, z) to the middle of the nearest sea cell of the mask, looked for out to `max` m (Infinity when none is that close). */

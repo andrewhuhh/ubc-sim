@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
-import { BY_ID as FISH, CONDITIONS, TIER_COLORS, TIERS, fmtKg, lengthOf } from '../fishing/fishloot.js';
+import { BY_ID as FISH, GRADES, TIER_COLORS, TIERS, fmtKg, lengthOf } from '../fishing/fishloot.js';
 import { BY_ID as CROPS } from '../farm/farmloot.js';
 import { FUNGI } from '../foraging/fungiloot.js';
 import { PRODUCE } from '../farm/farmproduce.js';
@@ -106,7 +106,7 @@ const CARD = { w: 0.2, h: 0.25, px: 256, py: 320 };
 const cards = new Map();
 const cardGeo = new THREE.BoxGeometry(CARD.w, CARD.h, 0.004);
 
-/** A release photo's face: the catch's studio shot on a white card, with its name, size, condition and tier. */
+/** A release photo's face: the catch's studio shot on a white card, with its name, size, grade and tier. */
 function photoFace(fish, e, fishModels) {
   const key = [fish.id, e.shiny ? 1 : 0, e.q || 0, e.kg ?? ''].join(':');
   if (cards.has(key)) return cards.get(key);
@@ -128,7 +128,7 @@ function photoFace(fish, e, fishModels) {
   g.fillText((e.shiny ? 'Shiny ' : '') + fish.name, 18, 222, 220);
   g.fillStyle = '#4a5260';
   g.font = '500 18px system-ui, sans-serif';
-  g.fillText([e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
+  g.fillText([e.kg ? fmtKg(e.kg) : '', GRADES[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
   g.fillText(TIERS[fish.tier], 18, 282, 220);
   const face = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), { snow: false });
   const edge = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.7 }), { snow: false });

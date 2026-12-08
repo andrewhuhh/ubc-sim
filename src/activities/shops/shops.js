@@ -12,7 +12,7 @@ import { RESEARCHERS, researcherAt } from './researchdata.js';
 import { Stall, STALLS } from './stall.js';
 import { RodPeek } from '../fishing/rodcard.js';
 import { Aim, off } from '../kit/aim.js';
-import { CATEGORIES, category, nameOf, itemOf, conditionOf, piecePrice } from '../../economy/prices.js';
+import { CATEGORIES, category, nameOf, itemOf, gradeName, piecePrice } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, buysItem, GLUT } from '../../economy/actions.js';
 import { hourAt } from '../../core/gametime.js';
 import { serverNow } from '../../net/account.js';
@@ -144,7 +144,7 @@ export class Shops {
     const out = new Map();
     for (const e of items()) {
       if (e.lk || (shop && !buysItem(shop, e))) continue;
-      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' · shiny' : ''), cat: category(e), list: [] }).get(group(e));
+      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + gradeName(e) : '') + (e.shiny ? ' · shiny' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
     for (const g of out.values()) g.list.sort((a, b) => this.quote(shop, b) - this.quote(shop, a));
