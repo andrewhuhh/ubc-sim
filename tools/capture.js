@@ -100,7 +100,8 @@ const UI = {
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
-   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
+   * as fishing.js fires it (only while the chip shows), '&bg=sky|water' a bright sky or lake behind it.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -110,7 +111,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = '#3f6f86';
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? '#3f6f86';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
@@ -125,9 +126,9 @@ const UI = {
       el.tackle.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
       paintTackle(el, { k: 'hot' + (n >= full ? ' full' : ''), name: 'Hot hand', v: n / full });
     }
-    if (q.get('tip')) new Tips(() => {}).show('streak');
+    if (q.get('tip') && !el.streak.hidden) new Tips(() => {}).show('streak');
     await frames(4);
-    return { shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+    return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
   },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
