@@ -8,6 +8,7 @@ import { libraryMaterial } from '../buildings/materials.js';
 import { readable } from '../render/paint.js';
 import { pointInRing } from '../world/physics.js';
 import { joinRings } from '../interiors/clip.js';
+import { colliders, ARCH } from '../world/colliders.js';
 import { BOOKSTORE, at as bAt, toLocal, splitOutline, clipRing } from './bookstoredata.js';
 
 const C = (hex) => new THREE.Color(hex);
@@ -307,6 +308,22 @@ function prepareBookstore(b, data) {
 }
 
 /**
+ * Solid from a footprint's walls out to `out` (the same ring grown), from y0 up to top([x, z]) (a plane: flat or the slope
+ * of a roof): an upper storey or eave that oversails the walls below, which physics' footprint doesn't hold.
+ */
+function overhang(rg, out, y0, top, group) {
+  for (let i = 0; i < rg.length; i++) {
+    const j = (i + 1) % rg.length, a = rg[i], l = Math.hypot(rg[j][0] - a[0], rg[j][1] - a[1]);
+    if (l < 0.05) continue;
+    const ux = (rg[j][0] - a[0]) / l, uz = (rg[j][1] - a[1]) / l;
+    const s = [rg[j], out[i], out[j]].map(([x, z]) => (x - a[0]) * ux + (z - a[1]) * uz), s0 = Math.min(0, ...s), s1 = Math.max(0, ...s);
+    const t = (out[i][1] - a[1]) * ux - (out[i][0] - a[0]) * uz, m = (s0 + s1) / 2;
+    const cx = a[0] + ux * m - (uz * t) / 2, cz = a[1] + uz * m + (ux * t) / 2, h = top([cx, cz]);
+    colliders.roof(cx, cz, ux, uz, (s1 - s0) / 2, Math.abs(t) / 2, y0, [top([cx + ux, cz + uz]) - h, top([cx - uz, cz + ux]) - h, h], group);
+  }
+}
+
+/**
  * Robert H. Lee Alumni Centre (KPMB with hcma, 2015): a three-storey pavilion of fritted white glass and fine vertical
  * fins over a clear-glass ground floor, a roof that lifts toward the east, and a white block in one corner.
  */
@@ -328,6 +345,8 @@ function alumni(b, solid, glass, y, conc, signs) {
     if (nrm[0] * (c[1] - a[1]) - nrm[2] * (c[0] - a[0]) < 0) nrm = nrm.map((v) => -v);
     solid.quad([a[0], y + H, a[1]], [c[0], y + H, c[1]], [c[0], lift(c), c[1]], [a[0], lift(a), a[1]], nrm, FASCIA);
   }
+  overhang(low, ring(b, 1.22), y + G, () => y + H, 'landmark:alumni');
+  overhang(low, edge, y + H, lift, 'landmark:alumni');
   const tops = edge.map((q) => [q[0], lift(q), q[1]]);
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(edge.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
     let nrm = normalOf(tops[i], tops[j], tops[k]);
