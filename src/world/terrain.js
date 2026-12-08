@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { fetchRelease } from '../core/loading.js';
 import { decodeTerrain, rtinErrors, splitPath, unpackSplit } from './rtin.js';
+import { applyGrade, GRADE } from './mainmallgrade.js';
 
 export const WATER_LEVEL = -1.1;
 export const GROUND = 0.12;
@@ -24,7 +25,7 @@ async function loadSplit(url, raw) {
     if (new Uint8Array(buf, 0, 1)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const { head, bits } = unpackSplit(buf);
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-1', await raw))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    return head.src === sha && head.err === MAX_ERROR ? bits : null;
+    return head.src === sha && head.err === MAX_ERROR && (head.grade || '') === GRADE ? bits : null;
   } catch {
     return null;
   }
@@ -37,6 +38,7 @@ export async function loadTerrain(url = 'data/terrain.bin') {
   if (magic[0] === 0x1f && magic[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const info = decodeTerrain(buf, WATER_LEVEL);
   levels = info.levels;
+  applyGrade(levels[0]);
   const bits = await split;
   if (bits && bits.length === (levels[0].n * levels[0].n + 7) >> 3) levels[0].split = bits;
   return info.head;

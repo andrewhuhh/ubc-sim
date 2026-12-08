@@ -3,6 +3,7 @@
 // immutable. It also runs hashRelease: the bundle, three.js and every data file land under h/ named by content, and
 // index.html points at them. Run: node tools/pin-check.mjs
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +54,23 @@ try {
   if (files['data/campus.json']) bad.push('hash: the source data (data/campus.json) must not be listed: the client loads the tiles');
   const workers = JSON.parse(/<script type="application\/json" id="release-workers">([\s\S]*?)<\/script>/.exec(built)?.[1] || '{}');
   if (!workers['src/core/bootworker.js'] || !fs.existsSync(path.join(tmp, workers['src/core/bootworker.js']))) bad.push('hash: index.html must list the bundled boot worker under h/');
-  for (const [from, to] of Object.entries(files)) if (!fs.existsSync(path.join(tmp, to)) || !fs.readFileSync(path.join(tmp, to)).equals(fs.readFileSync(path.join(tmp, 'r', sha, from)))) bad.push('hash: ' + to + ' must hold ' + from);
+  for (const [from, to] of Object.entries(files)) {
+    let expected = fs.readFileSync(path.join(tmp, 'r', sha, from));
+    // A baked manifest pins each relative c/ file to its content hash. Verify
+    // the rewritten references AND each binary, including after a terrain bake.
+    if (/^data\/world\/[^/]+\/chunks\.json$/.test(from)) {
+      expected = Buffer.from(JSON.stringify(JSON.parse(expected), (_, v) => {
+        if (typeof v !== 'string' || !v.startsWith('c/')) return v;
+        const rel = path.posix.join(path.posix.dirname(from), v);
+        const data = fs.readFileSync(path.join(tmp, 'r', sha, rel));
+        const hash = createHash('sha256').update(data).digest('hex').slice(0, 12);
+        const url = '/h/' + rel.replace(/(\.[^.]+)$/, '.' + hash + '$1');
+        if (!fs.existsSync(path.join(tmp, url)) || !fs.readFileSync(path.join(tmp, url)).equals(data)) bad.push('hash: missing or changed ' + rel);
+        return url;
+      }));
+    }
+    if (!fs.existsSync(path.join(tmp, to)) || !fs.readFileSync(path.join(tmp, to)).equals(expected)) bad.push('hash: ' + to + ' must hold ' + from);
+  }
   if (built.indexOf('<script type="importmap">') > built.indexOf('<link rel="modulepreload"')) bad.push('hash: the modulepreloads must follow the import map, or "three" fails to resolve');
   unpin(tmp);
   if (fs.readFileSync(path.join(tmp, 'index.html'), 'utf8') !== html) bad.push('--clean must restore index.html exactly');

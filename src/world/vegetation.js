@@ -9,7 +9,8 @@ import { colliders, BRUSH } from './colliders.js';
 import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
-import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
+import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR, TREE_SURVEY } from './trees.js';
+import { INVENTORY } from './treeinventory.js';
 import { uploadUsed } from '../render/instanceupload.js';
 import { claimUpload, until } from '../core/framebudget.js';
 
@@ -127,15 +128,29 @@ function areaTest(data, kinds) {
 /** Areas the canopy map is out of date or wrong for: construction and brownfield sites ('dirt') are cleared, and on pitches and tracks floodlights and goals read as crowns. */
 const BARE = new Set(['pitch', 'track', 'dirt']);
 
+// Join on the original decimetre anchor before clearNear adjusts positions. The
+// measured attributes travel with the tree through pruning and chunk baking.
+function applyInventory(index, t, canopyDm = 0) {
+  const row = index.get(Math.round(t[0] * 10) * 65536 + Math.round(t[1] * 10));
+  if (!row) return;
+  const [, form, height, width] = row;
+  t[3] = SPECIES[form].conifer ? 1 : 0;
+  t[4] = form;
+  t[5] = [form, height || canopyDm, width];
+}
+
 /** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on BARE areas. QUALITY.decor thins them, except where keep(x, z) holds (the parkour lines, whose swing anchors must match on every preset). Call before anything filters the trees. */
 export function plantRealTrees(data, keep = null) {
   if (!data.veg?.trees) return 0;
   const before = data.trees.length;
+  const index = TREE_SURVEY && new Map(INVENTORY.map((row) => [row[0], row]));
+  if (index) for (const t of data.trees) applyInventory(index, t);
   const onField = areaTest(data, BARE);
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
     if ((hash(x, z, 9) > QUALITY.decor && !keep?.(x, z)) || onField(x, z)) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
     const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
+    if (index) applyInventory(index, t, v * 2);
     REAL.add(t);
     data.trees.push(t);
   });

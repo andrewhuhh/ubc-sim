@@ -31,10 +31,18 @@ export class Physics {
     this.extra = [];
     this.scoped = false;
     this.colliders = colliders;
-    for (const d of data.buildings) {
+    // Keep every original building index stable. Roof tiers are narrow raised
+    // solids on the same base, independent of the streamed visual LOD.
+    this.tiers = [];
+    const tiers = [];
+    for (const b of data.buildings) if (b.roofTiers) {
+      for (const [rise, p] of b.roofTiers) tiers.push({ p, m: b.H, H: b.H + rise, y: baseOf(b), n: b.n, tier: true });
+    }
+    for (const d of data.buildings.concat(tiers)) {
       const b = this.record(d), { minx, minz, maxx, maxz } = b;
       if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, baseOf(d) + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + baseOf(d) : v))));
-      this.list.push(b);
+      if (d.tier) this.tiers.push(b);
+      else this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
         for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
           const k = this.key(ix, iz);

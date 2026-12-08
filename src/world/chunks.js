@@ -8,6 +8,7 @@ import { offThread } from '../core/offthread.js';
 import { cachedOnly, prune, store } from '../core/chunkcache.js';
 import { decodeChunk } from './chunkcodec.js';
 import { BOOT } from '../core/quality.js';
+import { GRADE } from './mainmallgrade.js';
 
 export const BAKED = new URLSearchParams(location.search).get('baked') !== '0';
 let index = null, all = null, base = '', trees = null, treesLoad = null;
@@ -18,7 +19,7 @@ export async function loadChunkIndex(district) {
   try {
     const res = await fetchRelease(district.world + 'chunks.json', true);
     all = res.ok ? await res.json() : null;
-    const tier = all?.tiers?.[BOOT.tier];
+    const tier = (all?.grade || '') === GRADE && all?.tiers?.[BOOT.tier];
     base = district.world;
     if (tier && tier.terrainError === BOOT.terrainError && tier.decor === BOOT.decor) index = tier;
   } catch {}

@@ -11,7 +11,7 @@ import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
 import { drawnColliders, pumpDrawn } from './world/drawn.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
-import { groundQueries, pickSpawn } from './world/ground.js';
+import { groundQueries, pickSpawn, surveyVisit } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook, starterLook } from './player/look.js';
 import { placeholderName } from './net/protocol.js';
@@ -461,7 +461,7 @@ const residencesOn = RESIDENCES_OPEN || devQuery.has('residences');
 const postersOn = POSTERS_OPEN || devQuery.has('posters');
 const fightZone = () => fight.area;
 setPosters(postersOn);
-const spawnAt = (residencesOn && homeSpawn(recovered)) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
+const spawnAt = (residencesOn && homeSpawn(recovered)) || surveyVisit(devQuery.get('visit'), openGround) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),

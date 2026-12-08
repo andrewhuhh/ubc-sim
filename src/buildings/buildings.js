@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { drawOverride, drawTiers, shrumEnvelope } from './survey.js';
 import { paintMaterial } from '../render/paint.js';
+import { mallMaterial } from '../render/mainmall.js';
 import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
@@ -749,7 +751,7 @@ function* campus(rec, out, ctx) {
   const roofCol = rec.roof;
 
   let top = outer, podTop = 0;
-  if (H >= 30 && floors >= 8 && !holes.length && m < 0.5 && area > 300) {
+  if (!b.surveyed && H >= 30 && floors >= 8 && !holes.length && m < 0.5 && area > 300) {
     const ins = insetRing(outer, 1.6);
     if (ins) { top = ins; podTop = gh + fh; }
   }
@@ -800,6 +802,7 @@ function* campus(rec, out, ctx) {
       yield;
     }
   }
+  if (b.surveyed && b.survey.code === 'SHRM') yield* shrumEnvelope(T, outer, H, gh, fh);
   if (style === 'glass' && !plain && r() < 0.65 && !b.finned) {
     const fin = new THREE.Color(r() < 0.5 ? '#c9ced1' : '#4a5258');
     const y0 = store ? gh : Math.max(m, ph);
@@ -938,7 +941,8 @@ function* campus(rec, out, ctx) {
     }
   }
   yield;
-  if (H > 6 && area > 120 && !isDeck(b)) {
+  if (b.roofTiers) drawTiers(T, b, roofCol);
+  else if (!b.surveyed && H > 6 && area > 120 && !isDeck(b)) {
     const o = obb(b.p);
     if (floors >= 4 && area > 400) {
       const [x, z] = at(o, (r() - 0.5) * o.L * 0.3, (r() - 0.5) * o.W * 0.3);
@@ -1004,8 +1008,9 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       crenel: style === 'gothic',
     });
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
-    const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
-    if (!pitched && b.H > 6 && !b.st && !isDeck(b) && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    const pitched = !b.surveyed && (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
+    if (b.roofTiers) drawTiers(Rf, b, roof);
+    if (!b.surveyed && !b.roofTiers && !pitched && b.H > 6 && !b.st && !isDeck(b) && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
     if (b.sup?.length) supports(Rf, b, b.k === 'roof' ? STEEL : wall.clone().multiplyScalar(0.92));
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
@@ -1013,7 +1018,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     const rec = { b, style, kind, wall, near, skin: mat?.skin || 0, roofSkin: mat?.roof.skin || 0, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
-      const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
+      const pod = !b.surveyed && b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
       b.fac = { style, bay: F.bay, fh: F.fh, gh: F.gh, top: F.top, seed: F.seed, flag: F.flag, plain: F.plain, pod };
     }
     const key = ix + ',' + iz;
@@ -1030,7 +1035,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   const parts = [...STYLES.map((s) => Wf[s].arrays()), { ...roofs, uv: new Float32Array(count(roofs) * 2) }];
   parts.forEach((p, i) => { p.aStyle = new Float32Array(count(p)).fill(i); });
   for (const acc of [Rf, ...Object.values(Wf)]) acc.a = null;
-  far.push(...tiled(group, geometryFrom({ ...FW, aStyle: 1 }, parts), farMat));
+  far.push(...tiled(group, geometryFrom({ ...FW, aStyle: 1 }, parts), mallMaterial(farMat, true)));
   for (const m of far) {
     m.castShadow = true;
     m.customDepthMaterial = depth;
@@ -1049,7 +1054,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   }
   const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', SKINNED_TRIM, skinnedMaterial()], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()], ['rail', RAIL_ATTRS, railMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
-    const mesh = new THREE.Mesh(undefined, [mat]);
+    const mesh = new THREE.Mesh(undefined, [key === 'trim' ? mallMaterial(mat, true) : mat]);
     mesh.castShadow = key !== 'leaf' && key !== 'rail';
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
@@ -1081,7 +1086,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     if (!job.run) {
       job.marks = new Map(accs(job).map((acc) => [acc, acc.a.position.length]));
       job.s0 = job.solids.length;
-      job.run = rec.style === 'house' && (rec.b.m || 0) < 0.5 ? house(rec, out, ctx, rng(rec.seed * 7 + 3)) : campus(rec, out, ctx);
+      job.run = rec.b.customModel ? drawOverride(out.trim, rec.b.customModel) : rec.style === 'house' && (rec.b.m || 0) < 0.5 ? house(rec, out, ctx, rng(rec.seed * 7 + 3)) : campus(rec, out, ctx);
     }
     SOLIDS.list = job.solids;
     try {

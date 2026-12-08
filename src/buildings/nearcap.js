@@ -10,5 +10,5 @@ export const NEAR_CAP = {
   trim: 360192,
   shingle: 6912,
   leaf: 126720,
-  rail: 30720,
+  rail: 36864,
 };

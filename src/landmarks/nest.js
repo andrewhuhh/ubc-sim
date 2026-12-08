@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { withGlass } from '../render/glass.js';
+import { SURVEY_ENABLED } from '../buildings/survey.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, POST, ARCH } from '../world/colliders.js';
 import { tiled } from '../render/far.js';
@@ -119,11 +121,12 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   const side = THREE.DoubleSide;
   const solid = M('#ffffff', { vertexColors: true, roughness: 0.8, side });
   const glaze = M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  if (SURVEY_ENABLED) withGlass(glaze);
   const clad = libraryMaterial('fibre-cement', { vertexColors: true });
   const paints = {
-    panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
+    panel: [clad, SURVEY_ENABLED ? '#735546' : '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
     saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'], chair: [solid, '#9cc43c'],
-    win: [glaze, '#8fa8b4'], curtain: [glaze, '#6a8594'], green: [glaze, '#5f8f84'], sky: [glaze, '#a7c7bb'],
+    win: [glaze, SURVEY_ENABLED ? '#435766' : '#8fa8b4'], curtain: [glaze, '#6a8594'], green: [glaze, '#5f8f84'], sky: [glaze, '#a7c7bb'],
   };
   const m = Object.fromEntries(Object.keys(paints).map((k) => [k, k]));
   const lists = new Map([[solid, { pos: [], col: [] }], [glaze, { pos: [], col: [] }], [clad, { pos: [], col: [] }]]);
@@ -151,6 +154,12 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
         const s = s0 + (r() - 0.5) * 0.5, h = 2.4 + r() * 0.4;
         const at = (ds, dy, o) => [e.ax + e.ux * (s + ds) + e.nx * o, f + dy, e.az + e.uz * (s + ds) + e.nz * o];
         const fw = w / 2 + 0.08;
+        if (SURVEY_ENABLED) {
+          // Folded reveals catch daylight on the west-facing slot windows.
+          for (const x of [-fw, fw]) quad(m.frame, at(x, 0, off+0.04), at(x, 0, off+0.22), at(x, h, off+0.22), at(x, h, off+0.04));
+          quad(m.mullion, at(-fw, h, off+0.04), at(fw, h, off+0.04), at(fw, h, off+0.22), at(-fw, h, off+0.22));
+          quad(m.frame, at(-fw, 0, off+0.04), at(fw, 0, off+0.04), at(fw, 0, off+0.22), at(-fw, 0, off+0.22));
+        }
         quad(m.frame, at(-fw, -0.08, off + 0.03), at(fw, -0.08, off + 0.03), at(fw, h + 0.08, off + 0.03), at(-fw, h + 0.08, off + 0.03));
         quad(m.win, at(-w / 2, 0, off + 0.06), at(w / 2, 0, off + 0.06), at(w / 2, h, off + 0.06), at(-w / 2, h, off + 0.06));
       }

@@ -5,13 +5,17 @@ import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { applyMallCanopy } from './mainmalltrees.js';
+import { crownIndex, crownPools } from './relieftrees.js';
 import { isClear, clearNear } from './clear.js';
 import { bakedTrees } from './chunks.js';
+import { GPS_TREES } from './treeinventory.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 import { uploadOnce } from '../render/canvasart.js';
 import { uploadUsed } from '../render/instanceupload.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
+export const TREE_SURVEY = new URLSearchParams(location.search).get('survey') !== '0';
 export const SPECIES = [
   { name: 'red oak', H: 17, R: 7.6, base: 3.4, bark: '#5b4a3c' },
   { name: 'maple', H: 11.5, R: 4.8, base: 2.6, bark: '#66574a' },
@@ -30,8 +34,18 @@ export function treeSpec(t) {
   const sp = t[4] ?? (t[3] === 1 ? FIR : MAPLE);
   const conifer = SPECIES[sp].conifer;
   const base = conifer ? 0.72 + (t[2] - 0.7) * 0.55 : t[2];
-  const s = base * (0.88 + hash(t[0], t[1], 1) * 0.24);
-  return { sp, s, sy: s * (0.9 + hash(t[0], t[1], 2) * 0.2), rot: hash(t[0], t[1], 3) * Math.PI * 2 };
+  let s = base * (0.88 + hash(t[0], t[1], 1) * 0.24);
+  let sy = s * (0.9 + hash(t[0], t[1], 2) * 0.2);
+  // Inventory dimensions in dm. Keep hand-authored species overrides and share scales
+  // with the interaction shapes, wildlife, impostors and trunk colliders.
+  const surveyed = t[5]?.[0] === sp;
+  if (surveyed) {
+    const [, height, width] = t[5];
+    if (height) sy = height / (10 * SPECIES[sp].H);
+    const crown = width ? width / (20 * SPECIES[sp].R) : height ? sy : s;
+    s = Math.max(0.25, Math.min(1.7, crown));
+  }
+  return { sp, s, sy, surveyed, rot: hash(t[0], t[1], 3) * Math.PI * 2 };
 }
 
 export function treeShape(t, g) {
@@ -82,7 +96,7 @@ const BLOCKED = new Set(['water', 'pool', 'pitch', 'track', 'parking', 'plaza', 
 const LAWN = new Set(['grass', 'park', 'garden']);
 
 export function plantCampus(data) {
-  const baked = bakedTrees(), n = data.trees.length;
+  const baked = TREE_SURVEY && bakedTrees(), n = data.trees.length;
   if (baked && baked.length >= n) {
     for (let i = 0; i < baked.length; i++) {
       if (i >= n) data.trees.push(baked[i]);
@@ -126,7 +140,7 @@ export function plantCampus(data) {
     return false;
   };
   const put = (t) => { trees.add(t[0], t[1], t[0], t[1], t); return t; };
-  const ok = (x, z, margin, gap, spacing) => heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
+  const ok = (x, z, margin, gap, spacing, skip) => heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap, skip) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
 
   for (const t of data.trees) {
     const spot = clearNear(t[0], t[1], 0.4, 3);
@@ -179,6 +193,17 @@ export function plantCampus(data) {
         const sp = k < 0.4 ? ORNAMENTAL : k < 0.65 ? MAPLE : k < 0.8 ? OAK : k < 0.93 ? CEDAR : FIR;
         added.push(put([Math.round(x * 10) / 10, Math.round(z * 10) / 10, 0.8 + hash(x, z, 10) * 0.4, SPECIES[sp].conifer ? 1 : 0, sp]));
       }
+    }
+  }
+  // Append only after all old IDs have been assigned. Never move surveyed trunks
+  // to fit the scene. Passing an empty skip set includes reserved venue circles.
+  if (TREE_SURVEY) {
+    const skip = new Set();
+    for (const [dx, dz, sp, height, width] of GPS_TREES) {
+      const x = dx / 10, z = dz / 10;
+      if (!areaAt(x, z, (k) => LAWN.has(k)) || areaAt(x, z, (k) => k === 'dirt' || k === 'wood')) continue;
+      if (!ok(x, z, 6, 2, Math.max(6, width / 20), skip)) continue;
+      added.push(put([x, z, 1, SPECIES[sp].conifer ? 1 : 0, sp, [sp, height, width]]));
     }
   }
   for (const t of added) data.trees.push(t);
@@ -753,14 +778,16 @@ export function addTrees(group, trees, renderer) {
   const coastal = (x, z) => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).some((a) => sea(x + Math.cos(a) * 70, z + Math.sin(a) * 70));
   const items = trees.map((t) => {
     const spec = treeSpec(t);
-    const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp === FIR && hash(t[0], t[1], 17) < 0.4 ? HEMLOCK : spec.sp;
+    applyMallCanopy(t, spec, SPECIES[spec.sp].H);
+    const crown = crownIndex(t, spec, SPECIES);
+    const form = spec.surveyed ? spec.sp : spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp === FIR && hash(t[0], t[1], 17) < 0.4 ? HEMLOCK : spec.sp;
     const stretch = 0.92 + hash(t[0], t[1], 15) * 0.16;
     p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
     s.set(spec.s * stretch, spec.sy, spec.s / stretch);
     const lean = (SPECIES[spec.sp].conifer ? 0.025 : 0.06) * hash(t[0], t[1], 16);
     axis.set(Math.cos(spec.rot * 3.1), 0, Math.sin(spec.rot * 3.1));
     q.setFromAxisAngle(up, spec.rot).premultiply(tilt.setFromAxisAngle(axis, lean));
-    return { x: t[0], z: t[1], s: spec.s, sp: form, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, col).clone() };
+    return { x: t[0], z: t[1], s: spec.s, sp: form, crown, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, col).clone() };
   });
 
   const leafy = items.filter((it) => DECIDUOUS.has(it.sp));
@@ -809,6 +836,7 @@ export function addTrees(group, trees, renderer) {
     return mesh;
   });
   const nearMeshes = lodMeshes(near, true), midMeshes = lodMeshes(mid, false), meshes = [...nearMeshes, ...midMeshes].filter(Boolean);
+  const crowns = crownPools(group, mat, depth);
   const cells = new Map();
   for (const it of items) {
     const key = Math.floor(it.x / CELL) + ',' + Math.floor(it.z / CELL);
@@ -843,6 +871,7 @@ export function addTrees(group, trees, renderer) {
       rev = QUALITY.rev;
       const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar, CONE = NEAR * 0.9;
       for (const m of meshes) m.count = 0;
+      crowns?.reset();
       const c = Math.ceil(FAR / CELL);
       const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
       for (let i = -c; i <= c; i++) {
@@ -850,6 +879,10 @@ export function addTrees(group, trees, renderer) {
           for (const it of cells.get(ix + i + ',' + (iz + j)) || []) {
             const d = Math.hypot(it.x - cx, it.z - cz);
             if (d >= (CONES.has(it.sp) ? CONE : FAR) || it.down) continue;
+            if (it.crown >= 0) {
+              crowns.add(it, d < NEAR);
+              continue;
+            }
             const m = (d < NEAR || CONES.has(it.sp) ? nearMeshes : midMeshes)[it.sp];
             m.setMatrixAt(m.count, it.matrix);
             m.setColorAt(m.count, it.color);
@@ -861,6 +894,7 @@ export function addTrees(group, trees, renderer) {
         m.visible = m.count > 0;
         uploadUsed(m);
       }
+      crowns?.upload();
       nearCut.value.set(cx, cz, FAR, CONE);
     },
   };

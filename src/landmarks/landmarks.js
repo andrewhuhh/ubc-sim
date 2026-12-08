@@ -33,6 +33,8 @@ import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { prepareIkb, addIkb } from './ikb.js';
 import { prepareChan, addChan } from './chan.js';
+import { addMallSteps } from './mallsteps.js';
+import { addKoernerRelief } from './koerner.js';
 import { addNestPlaza } from './nestplaza.js';
 import { prepareUbcSign, addUbcSign } from './ubcsign.js';
 import { prepareSopron, addSopron } from './sopron.js';
@@ -477,6 +479,9 @@ export function addLandmarks({ data, group, paint }) {
     addAnchor('clock', o.x, o.y, o.z);
     D.add(box(5.0, 0.5, 5.0), F.clone().multiply(T(0, 0.25, 0)));
     solid(o, 0, 0, 2.5, 2.5, o.y, o.y + 0.5);
+    // The surveyed footprint can sit inside the clock's 4.6 m masonry shaft.
+    // Support the visible faces from plinth to dial without adding a roof.
+    solid(o, 0, 0, 2.3, 2.3, o.y + 0.5, o.y + CLOCK_H - 3.1, POST);
     solid(o, 0, 0, 2.75, 2.75, o.y + CLOCK_H - 3.2, o.y + CLOCK_H);
     const faces = [];
     for (let k = 0; k < 4; k++) {
@@ -545,12 +550,14 @@ export function addLandmarks({ data, group, paint }) {
     for (let s = -len / 2; s <= len / 2 + 0.01; s += len / 8) {
       Me.add(new THREE.TorusGeometry(r, 0.09, 4, 18, Math.PI), F.clone().multiply(T(s, 18, tc, Math.PI / 2)));
     }
+    addKoernerRelief(o, { M, mats, merge, box, frameM, group });
   }
 
   if (plan.ikb) addIkb(plan.ikb, { M, mats, merge, box, frameM });
 
   const nest = plan.nest ? addNest(plan.nest, { M, mats, merge, box, T, group }) : null;
 
+  addMallSteps({ merge, mats });
   addNestPlaza({ M, mats, merge, box, T });
   addUbcSign({ M, merge, T });
   addPoolCoping({ data, M, merge, box, T });

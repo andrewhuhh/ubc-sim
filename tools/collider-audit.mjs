@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
+import { attachSurvey } from './campus-survey.mjs';
 
 const THREE = await import('three');
 const { loadTerrain, heightAt, GROUND } = await import('../src/world/terrain.js');
@@ -38,9 +39,12 @@ const R = 0.36, TALL = 1.7, MIN_AREA = 0.25, LAND = 0.35, LEAN = 0.15, NARROW = 
 await loadTerrain('data/terrain.bin');
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
 data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/lots.json'), 'utf8'));
+attachSurvey(data);
+const { prepareSurvey } = await import('../src/buildings/survey.js');
 const special = addLandmarks.prepare(data);
 prepareNorthShore(data);
 prepareMacInnes(data);
+prepareSurvey(data);
 initClearance(data);
 planSupports(data);
 const shells = new THREE.Group(), marks = new THREE.Group(), fronts = new THREE.Group();

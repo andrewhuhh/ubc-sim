@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAINT, paintMaterial, setReadableGlow } from '../render/paint.js';
+import { loadMallSurface, mallMaterial } from '../render/mainmall.js';
 import { QUALITY } from '../core/quality.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
@@ -8,6 +9,7 @@ import { addSites } from '../landmarks/sites.js';
 import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
+import { withMallOaks } from './mainmalltrees.js';
 import { loadBakedTrees } from './chunks.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
@@ -28,6 +30,7 @@ import { colliders, ARCH, POST } from './colliders.js';
 import { addContact } from './contact.js';
 import { tag } from './props.js';
 import { addCrowd } from '../npc/crowd.js';
+import { prepareSurvey } from '../buildings/survey.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
@@ -312,6 +315,7 @@ export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
   streamTo(renderer);
   loadBakedTrees();
+  const mallReady = loadMallSurface(renderer);
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
   const land = new THREE.Color(LAND_COLOR), cliff = new THREE.Color(CLIFF_COLOR), sand = new THREE.Color(AREA_STYLE.sand.color), wild = new THREE.Color(AREA_STYLE.wood.color);
@@ -323,7 +327,8 @@ export async function buildWorld(data, renderer) {
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
   const nearCover = new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }, renderer);
-  const cover = coverMaterial(data, nearCover);
+  await mallReady;
+  const cover = mallMaterial(coverMaterial(data, nearCover));
   tiled(group, terrain.geometry, cover, 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
   ocean.rotation.x = -Math.PI / 2;
@@ -362,7 +367,7 @@ export async function buildWorld(data, renderer) {
   };
   const groundMat = shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore');
   const ground = addGroundTiles({
-    group, cover, near: nearCover, mat: groundMat, roadColor, roads: data.roads, radius: Math.max(400, QUALITY.lampFar + 128),
+    group, cover, near: nearCover, mat: mallMaterial(groundMat), roadColor, roads: data.roads, radius: Math.max(400, QUALITY.lampFar + 128),
     coverAreas: COVER.flatMap((t) => data.areas.filter((a) => a.t === t)),
     areas: flat.filter((a) => !STILL.includes(a.t)),
     draw: (areas, roads, win, later) => drawGround(new Builder(), areas, roads, win, later),
@@ -375,6 +380,7 @@ export async function buildWorld(data, renderer) {
   const special = addLandmarks.prepare(data);
   prepareNorthShore(data);
   prepareMacInnes(data);
+  prepareSurvey(data);
   initClearance(data);
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
@@ -414,8 +420,9 @@ export async function buildWorld(data, renderer) {
   addPlazas({ data, group, paint: paintMaterial });
   await loadBakedTrees();
   plantCampus(data);
-  const forest = addTrees(group, data.trees, renderer);
-  addTreeColliders(data.trees, forest);
+  const visibleTrees = withMallOaks(data.trees);
+  const forest = addTrees(group, visibleTrees, renderer);
+  addTreeColliders(visibleTrees, forest);
   const backyards = addBackyards({ data, lots, group });
   await bootStep('trees', group);
   const grass = addGrass(data, group, renderer);

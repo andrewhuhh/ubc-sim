@@ -61,3 +61,25 @@ export function pickSpawn(spawns, fallback, physics, openGround) {
   }
   return { x: s.x, z: s.z + reach + 8, heading: Math.PI, label: s.label };
 }
+
+// Local preview links use known outdoor viewpoints, subject to the normal
+// dry-ground and collision checks. A blocked location falls back to normal play.
+export function surveyVisit(name, openGround) {
+  if (new URLSearchParams(location.search).get('net') !== 'local') return null;
+  const views = {
+    steps: [-696, -739.4, -686, -751.8],
+    fountain: [-657.64, -741.4, -624.55, -760.07],
+    koerner: [-734.42, -698.61, -765.51, -682.55],
+    mall: [-707, -668, -753, -755],
+    memorial: [-769, -778, -701, -656],
+    shrum: [-225, -626, -209, -565],
+    ikb: [-652, -749, -617, -769],
+    nest: [-460, -650, -398, -677],
+  };
+  if (!Object.hasOwn(views, name)) return null;
+  const [x, z, tx, tz] = views[name];
+  for (const offset of [0, 2, -2, 4, -4]) {
+    if (openGround(x + offset, z, 1.2)) return { x: x + offset, z, heading: Math.atan2(tx - x - offset, tz - z) };
+  }
+  return null;
+}

@@ -2,8 +2,9 @@
 // real durations are formatted only by core/realtime.js. Run: node tools/time-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REAL = [
   'src/core/realtime.js',
   'src/activities/casino/',

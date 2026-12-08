@@ -6,6 +6,8 @@
 // node tools/bake-chunks.mjs [--check]: --check also decodes every chunk and compares it with the build, bit for bit, and
 // fails if a baked tree stands off clear ground (world/clear.js) where clearNear would find a clear spot within 3 m.
 import fs from 'node:fs';
+import { attachSurvey } from './campus-survey.mjs';
+import { GRADE } from '../src/world/mainmallgrade.js';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +21,7 @@ if (!TIER) {
   const { district } = await import('../src/core/district.js');
   const dir = path.join(ROOT, district.world), t0 = Date.now();
   fs.rmSync(path.join(dir, 'c'), { recursive: true, force: true });
-  const index = { v: 1, tiers: {} };
+  const index = { v: 1, grade: GRADE, tiers: {} };
   for (const tier of TIERS) {
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, BAKE_TIER: tier } });
     const part = path.join(dir, 'chunks-' + tier + '.json');
@@ -52,6 +54,7 @@ const renderer = new Proxy({ capabilities: caps, extensions: { has: () => false,
 const t0 = Date.now();
 await loadTerrain(d.terrain);
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.campus), 'utf8'));
+attachSurvey(data);
 data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, SOURCES.ubc.lots), 'utf8'));
 plantRealTrees(data, nearLine);
 prepareArchery(data);

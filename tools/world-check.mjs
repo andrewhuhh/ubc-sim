@@ -1,5 +1,6 @@
 // Checks that the baked tiles (tools/bake-world.mjs) put every district's data back together exactly.
 import fs from 'node:fs';
+import { attachSurvey } from './campus-survey.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,9 @@ for (const [name, files] of Object.entries(SOURCES)) {
   const tiles = Object.values(index.tiles).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   const joined = joinWorld(index.rest, index.counts, tiles);
   for (const [k, f] of Object.entries(files)) {
-    const same = JSON.stringify(joined[k]) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+    const source = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+    if (name === 'ubc' && k === 'campus') attachSurvey(source);
+    const same = JSON.stringify(joined[k]) === JSON.stringify(source);
     if (!same) { bad++; console.error('world-check: ' + name + ' ' + f + ' does not round-trip'); }
   }
 }

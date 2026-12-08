@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { decodeTerrain, rtinErrors, splitBits, splitPath, packSplit } from '../src/world/rtin.js';
+import { applyGrade, GRADE } from '../src/world/mainmallgrade.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { district } = await import('../src/core/district.js');
@@ -21,10 +22,11 @@ const t0 = Date.now(), raw = fs.readFileSync(path.join(ROOT, url));
 const src = crypto.createHash('sha1').update(raw).digest('hex');
 const buf = raw[0] === 0x1f ? zlib.gunzipSync(raw) : raw;
 const [inner] = decodeTerrain(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), WATER_LEVEL).levels;
+applyGrade(inner);
 const errors = rtinErrors(inner);
 let bytes = 0;
 for (const err of new Set(Object.values(PRESETS).map((p) => p.terrainError))) {
-  const out = zlib.gzipSync(packSplit({ src, err, n: inner.n }, splitBits(errors, err)), { level: 9 });
+  const out = zlib.gzipSync(packSplit({ src, err, n: inner.n, grade: GRADE }, splitBits(errors, err)), { level: 9 });
   fs.writeFileSync(path.join(ROOT, splitPath(url, err)), out);
   bytes += out.length;
 }
