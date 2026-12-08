@@ -298,6 +298,13 @@ export const SKIN_GLSL = [
   '}',
 ].join('\n');
 
+// Every skin's body in one program, picked by uSkin, so the bake links one program instead of one per skin.
+const BAKE = COMMON + SKINS.map((s, i) => BODIES[s.id].replace('void main()', 'void skin' + i + '()')).join('\n') + `
+uniform int uSkin;
+void main() {
+${SKINS.map((s, i) => '  ' + (i ? 'else ' : '') + 'if ( uSkin == ' + i + ' ) skin' + i + '();').join('\n')}
+}`;
+
 export function bakeSkins(renderer, size = 512) {
   const rt = new THREE.WebGLArrayRenderTarget(size, size, SKINS.length, {
     depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
@@ -305,8 +312,9 @@ export function bakeSkins(renderer, size = 512) {
   });
   rt.texture.anisotropy = 8;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTile: { value: new THREE.Vector2() }, uRef: { value: new THREE.Vector3() } },
+    uniforms: { uSkin: { value: 0 }, uTile: { value: new THREE.Vector2() }, uRef: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: BAKE,
     depthTest: false,
     depthWrite: false,
   });
@@ -319,8 +327,7 @@ export function bakeSkins(renderer, size = 512) {
   renderer.toneMapping = THREE.NoToneMapping;
   const c = new THREE.Color();
   SKINS.forEach((s, i) => {
-    mat.fragmentShader = COMMON + BODIES[s.id];
-    mat.needsUpdate = true;
+    mat.uniforms.uSkin.value = i;
     mat.uniforms.uTile.value.set(...s.tile);
     c.setStyle(s.ref, THREE.SRGBColorSpace).getRGB(c, THREE.SRGBColorSpace);
     mat.uniforms.uRef.value.set(c.r, c.g, c.b);
