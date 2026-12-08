@@ -109,8 +109,9 @@ export async function phonehome(arg = 'new', frames) {
   phone.addApp(stub('courier', 'Courier'));
   phone.addApp(transcript);
   phone.addApp(aboutApp({ version: () => '2026.12.07', toast: noop }));
-  phoneUnlocks({ phone });
-  phone.addApp(stub('tips', 'Tips'));
+  const earned = phoneUnlocks({ phone });
+  const { mountGuide } = await import('../src/ui/phone/tipsguide.js');
+  phone.addApp({ id: 'tips', name: 'Tips', icon: ICONS.tips, render: (el) => earned.watchGuide(el), onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
   await transcript.load();
   for (const fn of listeners) fn();
   phone.badge('friends', incoming.length > 0);

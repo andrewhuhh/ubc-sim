@@ -176,6 +176,27 @@ try {
     s = await state();
     check(s.app === 'photos' && !(await page.evaluate(() => window.__cam.active)), tag + ' ' + (touch ? 'the thumbnail' : 'G') + ' puts the camera away and opens Photos');
 
+    // A guidebook article that introduces an earned tile earns it: a tip never points at a tile the player can't see
+    await load('new');
+    check(!(await state()).tiles.includes('posters'), tag + ' a new player has no Posters tile');
+    const browse = async () => {
+      await press('.ph-pages [data-open="tips"]');
+      await page.evaluate(() => { for (const d of document.querySelectorAll('.ph-view[data-app="tips"] details')) d.open = true; });
+    };
+    await browse();
+    await press('.ph-view[data-app="tips"] [data-topic="near"]');
+    await home();
+    check(!(await state()).tiles.includes('posters'), tag + ' another article earns nothing');
+    await browse();
+    await press('.ph-view[data-app="tips"] [data-topic="poster"]');
+    check(/Pin a poster/.test(await page.evaluate(() => document.querySelector('.ph-view[data-app="tips"] h3').textContent)), tag + ' the Pin a poster article opens');
+    await home();
+    check((await state()).tiles.includes('posters'), tag + ' reading Pin a poster earns the Posters tile');
+    await load('new');
+    await page.evaluate(() => window.__phone.openApp('tips', 'poster'));
+    await home();
+    check((await state()).tiles.includes('posters'), tag + ' the poster tip opening its article (openGuide) earns it too');
+
     // Decor and Posters appear when the ledger earns them, and stay
     await load('new');
     await page.evaluate(async () => {

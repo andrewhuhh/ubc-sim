@@ -22,5 +22,8 @@ export const EARNED = ['decor', 'posters'];
 /** The earned tiles a ledger state grants: Decor once the account has had a residence (or keeps decor), Posters once it has bought or pinned one. */
 export const earnedBy = (s) => [s?.home?.unit || s?.home?.decor?.length ? 'decor' : null, s?.wallet?.posters != null ? 'posters' : null].filter(Boolean);
 
+/** Tips guidebook topics that introduce an earned tile: reading the article earns it, so a tip never points at a tile the player can't see. */
+export const INTRODUCED = { poster: 'posters' };
+
 /** Screens that are never tiles: an incoming call, a duel and another player's profile open from elsewhere. */
 export const SCREENS = ['call', 'flip', 'profile'];

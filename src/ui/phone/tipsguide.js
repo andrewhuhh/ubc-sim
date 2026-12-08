@@ -336,4 +336,5 @@ export function mountGuide(el, topic) {
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;
   el.querySelector('h3').focus({ preventScroll: true });
+  if (group) el.dispatchEvent(new CustomEvent('guidetopic', { detail: topic }));
 }

@@ -1535,6 +1535,7 @@ const phoneEarned = phoneUnlocks({ phone });
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
   id: 'tips', name: 'Tips', icon: ICONS.tips,
+  render: (el) => phoneEarned.watchGuide(el),
   async onOpen(topic) {
     const { el } = phone.apps.get('tips');
     if (!loadedGuide) el.textContent = 'Opening tips…';

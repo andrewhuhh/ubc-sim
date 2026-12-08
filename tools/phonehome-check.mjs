@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const plan = await import('../src/ui/phone/homeplan.js');
-const { DOCK, HOME, HOSTS, PARENT, NO_TILE, EARNED, SCREENS, earnedBy } = plan;
+const { DOCK, HOME, HOSTS, PARENT, NO_TILE, EARNED, SCREENS, INTRODUCED, earnedBy } = plan;
 
 const srcs = [...fs.readdirSync(path.join(ROOT, 'src/ui/phone')).filter((f) => f.endsWith('.js')).map((f) => 'src/ui/phone/' + f), 'src/main.js'];
 const apps = new Set();
@@ -27,6 +27,17 @@ for (const id of [...DOCK, ...HOME, ...tabs, ...Object.keys(PARENT), ...NO_TILE,
 for (const [id, parent] of Object.entries(PARENT)) assert.ok(DOCK.includes(parent) || HOME.includes(parent), id + "'s parent " + parent + ' has no tile');
 for (const id of EARNED) assert.ok(HOME.includes(id), 'earned ' + id + ' is on the home grid');
 assert.equal(DOCK.length, 4);
+
+// A guidebook article that names an earned tile's app introduces it (INTRODUCED), so reading it shows the tile.
+const guide = fs.readFileSync(path.join(ROOT, 'src/ui/phone/tipsguide.js'), 'utf8');
+const rows = [...guide.matchAll(/\n {6}\['(\w+)', '([^']*)'([\s\S]*?)(?=\n {6}\['|\n {4}\],)/g)].map((m) => ({ id: m[1], text: m[2] + m[3] }));
+assert.ok(rows.length > 30, 'found ' + rows.length + ' guidebook topics');
+const NAMES = { decor: 'Decor', posters: 'Posters' };
+for (const id of EARNED) for (const r of rows) if (new RegExp('\\b' + NAMES[id] + ' app\\b').test(r.text)) assert.equal(INTRODUCED[r.id], id, 'the ' + r.id + ' tip names the ' + NAMES[id] + ' app, so homeplan.js INTRODUCED must earn ' + id + ' when it is read');
+for (const [topic, id] of Object.entries(INTRODUCED)) {
+  assert.ok(EARNED.includes(id), 'INTRODUCED ' + topic + ' earns ' + id + ', which is not an earned tile');
+  assert.ok(rows.some((r) => r.id === topic), 'INTRODUCED names ' + topic + ', which is no guidebook topic');
+}
 
 const { fresh } = await import('../src/economy/actions.js');
 const s = fresh();
