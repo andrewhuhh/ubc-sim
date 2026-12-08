@@ -58,6 +58,15 @@ The landmark builders in `src/landmarks/` use it for their concrete, stone, pave
 
 **A new skin.** Add a `SKINS` row and a `MATERIALS` row in `materialdata.js` and a shader body under the same id in `render/skins.js` (`BODIES`). Bodies get `vUv`, `uTile` (metres) and the periodic noise helpers, and end with `outSkin( srgbColour, height )`. Keep every pattern periodic over `tile` so the layer tiles. Each layer adds about 1.4 MB of GPU memory.
 
+## Generated textures
+
+A texture that replaces modelled detail is a committed image file, never something the game asks an API for.
+
+- `tools/texgen/manifest.json` holds the shared style prompt and each texture's prompt and seed. `GEMINI_API_KEY=… node tools/gen-textures.mjs [id]` calls Google's image model and writes `tools/texgen/raw/<id>` and `tools/texgen/lock.json` (model, request hash, the image's sha256). The model does not repeat an image for the same seed, so the raw file is the source of truth: an entry whose lock matches is skipped, and `--force` re-rolls it.
+- `node tools/bake-gen-textures.mjs` turns the raw images into the shipped files under `assets/gen/`, offline; `--check` compares them with a fresh bake. It fails if a raw image doesn't match the lock.
+- Look at every new raw image before committing it: no lettering, logos, crests, brand lookalikes or people (the style prompt forbids them, but that is a prompt, not a check).
+- Interior props: a prop part made with `books` (`interiors/interior-props.js`) keeps uvs, and a prop kind with uvs draws with the textured prop material (`Interiors.mats.propTex`) over the one prop texture, `assets/gen/spines-1024.webp` (`spines-512.webp` on Low): book spines over a white band that the prop's plain faces sample, so the prop stays one instanced draw. `Interiors.loadTextures` fetches, decodes and uploads it in the boot chain, and the material is in `interiors.materials`, so its one program compiles in the warm-up. A new textured part needs room in that texture, not a second one: each new map on another material kind is another program.
+
 ## Roofs
 
 Flat campus roofs wear a roof skin: ballast gravel, single-ply membrane with lap seams, sedum green roof, or standing-seam metal (`ROOFS` in `materialdata.js`). A `FACADES` row picks one with `roof`; otherwise `ROOF_DEFAULTS` draws one per facade style from the building id. The roof fill goes into the building trim mesh, a `skinnedMaterial()`: its `aSkin` vertex attribute names a skin per vertex (0 = plain), so trim, plinths and roofs share one draw. Set `acc.ex = [SKIN[id]]` on a trim `Acc` around the faces that should wear a skin, then reset it to `undefined`. Pitched roofs keep the shingle material, and OSM `roof:colour` still wins.

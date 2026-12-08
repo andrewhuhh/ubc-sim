@@ -15,7 +15,7 @@ function part(list, geo, color, x, y, z, ry = 0) {
 
 function made(geo, color, x, y, z, ry = 0) {
   const g = geo.index ? geo.toNonIndexed() : geo;
-  g.deleteAttribute('uv');
+  if (!g.userData.tex) g.deleteAttribute('uv');
   if (ry) g.rotateY(ry);
   g.translate(x, y, z);
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -26,6 +26,27 @@ function made(geo, color, x, y, z, ry = 0) {
 
 const box = (L, w, h, d, x, y, z, color, ry) => L.push(() => made(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, ry));
 const cyl = (L, r0, r1, h, x, y, z, color, seg = 8) => L.push(() => made(new THREE.CylinderGeometry(r0, r1, h, seg), color, x, y + h / 2, z));
+/** Where untextured faces of a textured prop sample the prop texture: its white band (tools/bake-gen-textures.mjs). */
+const WHITE_UV = [0.5, 0.02];
+/** The share of the prop texture's height the white band takes, and the metres of shelf one repeat of the spine strip covers. */
+const BAND = 0.125, STRIP_M = 1.7;
+
+/**
+ * A row of shelved books as one box whose front (+z) face wears the spine strip (assets/gen/spines-*.webp) from u0 on;
+ * the other faces take color. The prop's mesh then draws with the textured prop material (Room.settle).
+ */
+const books = (L, w, h, d, x, y, z, color, u0 = 0) => L.push(() => {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), uv = g.attributes.uv;
+  g.userData.tex = true;
+  for (let i = 0; i < uv.count; i++) {
+    if (i >= 24 && i < 30) uv.setXY(i, u0 + (uv.getX(i) * w) / STRIP_M, BAND + uv.getY(i) * (1 - BAND));
+    else uv.setXY(i, WHITE_UV[0], WHITE_UV[1]);
+  }
+  made(g, color, x, y + h / 2, z);
+  const col = g.attributes.color;
+  for (let i = 24; i < 30; i++) col.setXYZ(i, 1, 1, 1);
+  return g;
+});
 const blob = (L, r, x, y, z, color) => L.push(() => made(new THREE.IcosahedronGeometry(r, 0), color, x, y, z));
 
 function merge(list) {
@@ -35,6 +56,17 @@ function merge(list) {
     let o = 0;
     for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
     out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+  }
+  if (list.some((g) => g.attributes.uv)) {
+    const uv = new Float32Array(out.attributes.position.count * 2);
+    let o = 0;
+    for (const g of list) {
+      const n = g.attributes.position.count;
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, o);
+      else for (let i = 0; i < n; i++) { uv[o + i * 2] = WHITE_UV[0]; uv[o + i * 2 + 1] = WHITE_UV[1]; }
+      o += n * 2;
+    }
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
   out.computeBoundingSphere();
   return out;
@@ -195,7 +227,7 @@ export const FOOT = {
 
 /** Add prop kinds from a kit: defs maps kind to a builder taking (list, { box, cyl, blob }), foot maps kind to [w, d, h]. */
 export function registerProps(defs, foot = {}) {
-  for (const [kind, build] of Object.entries(defs)) DEFS[kind] = (L) => build(L, { box, cyl, blob, part });
+  for (const [kind, build] of Object.entries(defs)) DEFS[kind] = (L) => build(L, { box, cyl, blob, part, books });
   Object.assign(FOOT, foot);
 }
 
@@ -205,14 +237,15 @@ export function propGeometry(kind) {
   return cache.get(kind);
 }
 
-/** Makes kind's geometry for propGeometry in steps (nothing when it's made already). */
+/** Makes kind's geometry for propGeometry in steps, one part a step (nothing when it's made already). */
 export function* propBuilding(kind) {
   if (cache.has(kind)) return;
   const list = [];
   DEFS[kind](list);
   for (let i = 0; i < list.length; i++) {
-    if (typeof list[i] === 'function') list[i] = list[i]();
-    if (i % 8 === 0) yield;
+    if (typeof list[i] !== 'function') continue;
+    list[i] = list[i]();
+    yield;
   }
   yield* settling(list);
   if (!cache.has(kind)) cache.set(kind, merge(list));

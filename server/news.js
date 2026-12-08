@@ -31,7 +31,7 @@ export const forageEvent = (account, id, kg) => (RARITY[FUNGI[id]?.tier] >= NEWS
  */
 export const fabledEvent = (account, a, before, r, book) => {
   if (r?.ok && FISH[r.ambush?.id]?.tier === 5) return { kind: 'fabled', account, id: r.ambush.id, zone: r.ambush.zone, st: 'on' };
-  if (FISH[before?.id]?.tier !== 5 || !before.hk || !(a.t === 'land' || (a.t === 'cast' && r?.ok))) return null;
+  if (FISH[before?.id]?.tier !== 5 || !before.hk || !(a.t === 'land' || ((a.t === 'cast' || a.t === 'reelin') && r?.ok))) return null;
   const st = a.t === 'land' && r?.ok && r.line ? 'won' : 'lost';
   return { kind: 'fabled', account, id: before.id, zone: before.zone, st, ...(st === 'lost' && !namedLoss(book, before.id, a.t === 'land' && a.seen === 1) ? { anon: 1 } : {}) };
 };

@@ -139,6 +139,21 @@ stateDiagram-v2
 - **After unlock**: streaming steps that run a slice a frame (near cover and grass mask painting, contact AO, plant refills and forest floor, yard cells, crowd routes, near buildings) share one allowance, `core/framebudget.js`: 1.5 ms of main-thread time a frame, each step's own budget cut to what is left of it but never below 0.15 ms. Rebuilds that make a new geometry as the player moves (road signs, traffic lights, calming, yard cells, plant-pool growth) claim their bytes from 512 KB a frame, which drawn-instance refills (`render/instanceupload.js`) also count against, and wait a frame when it is spent. A step that can't be split but can wait a frame (the crowd starting over after a teleport, a new near-building window, new yard cells, the grass height grid) takes `takeTurn()`, one a frame, so a teleport sets them off over successive frames; visitors are placed 8 a frame. The frame a teleport lands in (the focus moved more than 60 m) gives the stepped work no time, since the restarts it sets off (the crowd's turn, pool refills, tiles dropped) fill it; the steps start the frame after. A yard cell builds 4 fence runs a step. The collider grid keeps its cells in 32 x 32 blocks (`world/colliders.js`), so streamed shapes never rebuild one big table. Near-building parts accumulate in fixed blocks (`Floats`, `buildings/buildkit.js`), so a cell's arrays never copy themselves to grow. `tools/unlock-check.mjs` holds the world to this (docs/DEVELOPMENT.md, Checks).
 - **Still whole-map**: planning data (the boot mutation chain of step 3), terrain, colliders and props, the far building shell (2048 m render batches with distance culling, `render/far.js`), landmarks, trees, the lamp-light, litter and storefront textures. Steps 5 and 7 move these.
 
+#### Unlock watch list
+
+Sites the unlock-check walk has seen doing more than 4 ms of work on the CPU (thread CPU clock, GC aside) in a frame. Each is work to split, whether or not it failed the check (docs/ARCHITECTURE.md, Review boundaries); a new `unlock warning` adds a row here and a comment on AGA-429. A site is done when it passes 3 of 3 runs on CI hardware. Pass counts below are the site's worst frame (±30 frames) in each run of its tiers on GitHub runners, standalone and right after a full verify, with main at 6f757f9a.
+
+| Site (route frame, position) | Tiers | Mostly in | Worst on CI | State |
+|---|---|---|---|---|
+| Buchanan A cold build, interiors.pump (6020–6060, -704, -890) | Lean, Medium, High | `interiors/kits/parts.js` `added` (prop parts) | 5.8 ms | Split one part a step (#836) |
+| Near buildings (1374–1377, 481, -206) | Lean | `buildings/buildings.js` `finishCell`, `advance` | 4.3 ms | Passes: 11 of 11 under 4 ms (worst 3.0) |
+| First frames after unlock at the origin (79–84, 0, 0) | Medium, High | `world/bake.js` `baking`, `addFar`, world `update` | 5.1 ms | Passes: 14 of 14 under 4 ms (worst 3.3) |
+| Chan clip (5745–5750, -740, -1000) | Lean, High | `interiors/clip.js` `into` | 4.6 ms | Passes: 22 of 22 under 4 ms (worst 1.5) |
+| Crowd (7866, -479, -302) | High | `npc/crowd.js` `stepActive` | 6.0 ms | Passes: 11 of 11 under 4 ms (worst 1.7) |
+| Yards (2752, 576, -580) | High | `world/yards.js` `tri` | 4.7 ms, 876 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 1.8) |
+| Ground paint (9804, 1082, 1382) | Lean | `world/painttiles.js` `join` | 4.7 ms, 1046 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 2.2) |
+| Interiors pump (6691, -651, -733) | Low | `interiors.pump` | 5.7 ms | Not reproduced: 3 of 3 under 4 ms (worst 0.8) |
+
 ## Far-field LOD
 
 - **Far tiles (near radius to 2.5 km)**: one baked mesh per tile: a 33² terrain patch coloured from the cover map per vertex, extruded building boxes with roof colour (no facades), and tree-canopy blobs at reduced density. One or two draws per tile, about 20–40 KB gzipped. This replaces today's whole-map far building shell and lets landmarks drop out of distant views.

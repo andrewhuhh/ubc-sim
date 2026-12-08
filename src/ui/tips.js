@@ -8,7 +8,7 @@ import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { items } from '../economy/inventory.js';
-import { category, sellable } from '../economy/prices.js';
+import { category, sellable, gradeBonus } from '../economy/prices.js';
 import { FIGHT } from '../activities/ballfight/fightdata.js';
 
 const READ_MS = 8000;
@@ -18,8 +18,8 @@ const PACE_S = 120;
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 const nudges = {
-  cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.'),
-  perfect: () => 'Perfect cast! Rarer fish, half the junk, and deep-water fish can bite.',
+  cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.') + ' The further out it lands, the rarer and bigger the fish.',
+  perfect: () => 'Perfect cast! Rarer fish, less junk, and deep-water fish can bite.',
   reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
   planting: () => (TOUCH ? 'Take a seed from a drawer, hold the packet, then tap Plant seeds on open ground.' : 'Aim at a drawer to take a seed. Hold a packet from your backpack, then press ' + K.hint('plant') + ' on open ground at UBC Farm.'),
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
@@ -32,6 +32,7 @@ const nudges = {
   twin: () => 'Two hooks: half the fish you land come up in pairs. The fight is harder with two on.',
   deep: () => 'Take a boat out past 250 m and cast. Fish run heavier, and the fights run longer.',
   dredge: () => 'No fish bite this. Junk comes up fast, and treasure five times as often as any other rod.',
+  grade: () => 'Catches are graded on a fast hook, keeping the fish in the bar and a quick landing. Better grades sell for up to ' + gradeBonus(3).slice(1) + ' more.',
   streak: () => 'Great or better catches in a row build your streak and draw rarer fish. A weaker or lost catch resets it.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',
@@ -39,7 +40,7 @@ const nudges = {
   pings: () => (TOUCH ? 'Drag to pick a ping. A tap pings where you look.' : 'Move the mouse to pick a ping, then let go of ' + K.hint('ping') + '. A tap pings where you look.'),
   rodswap: () => 'Hold ' + K.hint('rod') + ' to swap rods. Move the mouse to pick one, then let go to equip it.',
   snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
-  fabled: () => (TOUCH ? 'A Fabled has five stages. Keep it in the bar and push the stick against its pull.' : 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + K.hint('left') + ' ' + K.hint('right') + '. Pointing with it stalls the reel.') + ' Tension in the red frays the line, and a frayed line can give way as a stage ends.',
+  fabled: () => 'A Fabled fights in five stages, the dots by the bar. Do what the line under each call says.',
   legend: () => 'Something bigger can take a Legendary.',
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
   locks: () => 'Locked items never sell. Some trophies lock on their own; the lock at the top sets what else locks as it arrives.',
@@ -71,14 +72,15 @@ export class Tips {
     this.active = null;
   }
 
-  show(id, host) {
+  show(id, host, line = false) {
     const bare = !host;
     host ??= document.getElementById('tip-stack');
     this.seen ??= store.get('tips', {});
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
-    const el = document.createElement('aside');
-    el.className = bare ? 'ui-nudge' : 'ui-guide';
-    el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
+    const el = document.createElement(line ? 'p' : 'aside');
+    el.className = line ? 'ui-hudcap' : bare ? 'ui-nudge' : 'ui-guide';
+    if (line) el.setAttribute('role', 'status');
+    el.innerHTML = line ? nudges[id]() : '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
       + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
     el.addEventListener('click', (event) => {
       event.stopPropagation();

@@ -63,7 +63,7 @@ export class Party {
     return null;
   }
 
-  /** Listens for 'change' (roster or invites), 'say' (code, name, text, mentionsYou), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal), 'sfu' (a message of server/sfu.js), 'ping' (code, [x, y, z], type index) and 'up' (the relay reconnected). */
+  /** Listens for 'change' (roster or invites), 'say' (code, name, text, mentionsYou, level), 'note' (why, code), 'invite' (code, name), 'sig' (tid, signal), 'sfu' (a message of server/sfu.js), 'ping' (code, [x, y, z], type index) and 'up' (the relay reconnected). */
   listen(type, fn) {
     if (!this.fns.has(type)) this.fns.set(type, new Set());
     this.fns.get(type).add(fn);
@@ -139,7 +139,7 @@ export class Party {
     else if (m.t === 'sig' && Number.isInteger(m.from)) this.emit('sig', m.from, m.s);
     else if (m.t === 'sfu') this.emit('sfu', m);
     else if (m.t === 'note') this.emit('note', clean(m.why, 12), clean(m.code, 12));
-    else if (m.t === 'say' && Array.isArray(m.from) && typeof m.text === 'string') this.emit('say', clean(m.from[0], 12), clean(m.from[1], 18) || 'Player', m.text, m.m === 1);
+    else if (m.t === 'say' && Array.isArray(m.from) && typeof m.text === 'string') this.emit('say', clean(m.from[0], 12), clean(m.from[1], 18) || 'Player', m.text, m.m === 1, m.from[2] | 0);
   }
 
   drop(code) {
