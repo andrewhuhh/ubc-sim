@@ -50,6 +50,14 @@ function packState(s, t, tp) {
   return a;
 }
 
+/** A deck walker's hull-local place (a drive with a negative kind: player/aboard.js) blended k of the way from da to db. */
+function mixDeck(track, da, db, k) {
+  const m = (track.deck ||= []);
+  m.length = da.length;
+  for (let i = 0; i < da.length; i++) m[i] = i < 2 ? da[i] : da[i] + (db[i] - da[i]) * k;
+  return m;
+}
+
 function unpackState(a) {
   if (!Array.isArray(a) || a.length < 8 || !a.slice(0, 5).every(Number.isFinite)) return null;
   return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0, drive: driveOf(a[8]), pose: a[9] & 3, act: (a[9] >> 2) & 63, light: !!(a[9] & 256), tilt: a[10] & 65535 };
@@ -325,6 +333,7 @@ export function createNet(opts = {}) {
       s.speed = a.speed + (b.speed - a.speed) * k;
       s.mode = k < 0.5 ? a.mode : b.mode;
       s.drive = k < 0.5 ? a.drive : b.drive;
+      if (a.drive && b.drive && a.drive[1] < 0 && a.drive[1] === b.drive[1] && a.drive[0] === b.drive[0]) s.drive = mixDeck(track, a.drive, b.drive, k);
       s.pose = k < 0.5 ? a.pose : b.pose;
       s.act = k < 0.5 ? a.act : b.act;
       s.light = k < 0.5 ? a.light : b.light;

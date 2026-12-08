@@ -799,7 +799,7 @@ export class Driving {
     }
     for (const it of this.boats) {
       const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });
-      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.adrift = 0;
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range || this.ctx.moored?.(it.x, it.z)) it.adrift = 0;
       else if ((it.adrift = (it.adrift || 0) + dt) >= DRIFT.idle) {
         it.adrift = 0;
         [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];

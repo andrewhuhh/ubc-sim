@@ -81,6 +81,8 @@ const castKeys = () => '<kbd>LMB</kbd>' + (K.bound('cast')[0] ? ' or ' + K.hint(
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+/** A charter deck as fishing sees a boat: always slow enough to fish from. */
+const ANCHORED = { speed: 0 };
 
 function segDist(x, z, [ax, az], [bx, bz]) {
   const dx = bx - ax, dz = bz - az;
@@ -450,10 +452,10 @@ export class Fishing {
     return coastDist(P.x, P.z, D.off) < D.off ? 'Head out past ' + D.off + ' m from shore' : '';
   }
 
-  /** The boat the player is in, as its driver or a passenger, or null. */
+  /** The boat the player is in, as its driver or a passenger, or on a charter's deck (an anchored hull that never drifts), or null. */
   boat() {
     const D = this.ctx.player.driving;
-    return D?.it?.T.spec.boat ? D : null;
+    return D?.it?.T.spec.boat ? D : this.ctx.deck?.() ? ANCHORED : null;
   }
 
   findZone() {
