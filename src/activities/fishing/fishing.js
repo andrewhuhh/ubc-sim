@@ -15,13 +15,13 @@ import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
-import { Coast } from './coast.js';
+import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist } from './offshore.js';
+import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -456,12 +456,24 @@ export class Fishing {
     return D?.it?.T.spec.boat ? D : null;
   }
 
+  /** The coast zone open water at (x, z) fishes as: the nearest named coast spot's (offshore.js offshoreZone). */
+  offshore(x, z) {
+    return this.coast?.sections.find((s) => s.id === offshoreZone(x, z)) ?? null;
+  }
+
+  /** Where the rod fishes from here: a pond, the shore, or open water from a stopped boat or anything standing over the sea (a deck, the jetty, a rock); swimming puts it away. */
   findZone() {
-    const { player: P, interiors } = this.ctx;
+    const { player: P, interiors } = this.ctx, { x, z } = P.pos;
     const boat = this.boat();
-    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.coast?.sections.find((s) => s.id === offshoreZone(P.pos.x, P.pos.z)) ?? null : null;
+    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.offshore(x, z) : null;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
-    return PONDS.find((z) => segDist(P.pos.x, P.pos.z, z.a, z.b) <= z.r) || this.coast?.at(P.pos.x, P.pos.z) || null;
+    return PONDS.find((p) => segDist(x, z, p.a, p.b) <= p.r) || this.coast?.at(x, z) || (isSea(x, z) && seaAt(x, z) ? this.offshore(x, z) : null);
+  }
+
+  /** Why a rod can't come out or change hands now (offshore.js rodWhy), or ''. */
+  rodWhy() {
+    const P = this.ctx.player, boat = this.boat();
+    return rodWhy({ line: this.busy, boat: !!boat, speed: boat?.speed ?? 0, driving: !!P.driving, riding: !!P.riding, swimming: !!P.swimming });
   }
 
   toggle(on = !this.equipped) {
@@ -470,7 +482,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
+        toast(this.rodWhy() || 'No water to fish here', 1800);
         return;
       }
       if (clubGear?.active && clubGear.toggle(false) === false) return;
@@ -1019,7 +1031,8 @@ export class Fishing {
 
   /** Picks a rod (a specialty rod id, or null for the starter rod) and takes it out, or swaps it in between casts. */
   useRod(id) {
-    if (this.busy) return this.ctx.toast('Reel in first', 1200);
+    const why = this.rodWhy();
+    if (why) return this.ctx.toast(why, 1200);
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
     this.dressRig();

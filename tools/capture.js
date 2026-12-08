@@ -51,7 +51,7 @@ const UI = {
     }
     await frames(2);
   },
-  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod. */
+  /** The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap) or 'tools' (the backpack's Tools), each on the Predator rig; '&rod=<id>' picks another rod; '&aboard=<m/s>' opens Tools seated in a boat at that speed (offshore.js rodWhy). */
   async rods(arg) {
     localStorage.clear();
     const q = new URLSearchParams(location.search), id = q.get('rod') || 'predator';
@@ -67,8 +67,9 @@ const UI = {
     } else if (arg === 'tools') {
       const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
       store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
-      const { Inventory } = await import('../src/ui/inventory/inventory.js');
-      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), use() {} }))];
+      const [{ Inventory }, { rodWhy }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/activities/fishing/offshore.js')]);
+      const aboard = q.get('aboard'), why = aboard == null ? undefined : () => rodWhy({ boat: true, driving: true, speed: +aboard }) || null;
+      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
       const inv = new Inventory({ model: () => null, close() {}, tools });
       document.body.append(inv.root);
       inv.root.hidden = false;
