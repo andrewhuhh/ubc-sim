@@ -3078,6 +3078,95 @@ async function npcRim(arg) {
   return { selected: picked.name, act, heading: +deg || 0, centre: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], axis: [+b.ax.toFixed(2), b.ay, +b.az.toFixed(2)], len: +b.len.toFixed(2), compiled };
 }
 
+/**
+ * The fishing line across a cast's landing (?fish=line[&arg=<rod>,...[@<m>,...]][&rtt=<frames>]): for each rod
+ * ('starter' or a roddata.js id, default starter, surf, jig, redline, predator and glass) and each distance (default
+ * 8, 25 and 50 m), a side view of the rig fishing.js draws (its own placeBobber and drawLine on a stand-in `this`) at
+ * 60 fps from 6 frames before the lure lands to 12 after, the server's line arriving `rtt` frames (default 4) after
+ * the landing, one row of frames per cast. stats: each cast's largest frame-to-frame jump (m) of the line's middle
+ * from the landing on, and programs compiled once the line is drawn (0).
+ */
+async function fishLine(arg) {
+  const [{ Fishing }, { ROD }, { serverNow }] = await Promise.all([import('../src/activities/fishing/fishing.js'), import('../src/activities/fishing/roddata.js'), import('../src/net/account.js')]);
+  const [rodArg, dArg] = (arg || '').split('@'), rods = rodArg ? rodArg.split(',') : ['starter', 'surf', 'jig', 'redline', 'predator', 'glass'];
+  const dists = dArg ? dArg.split(',').map(Number) : [8, 25, 50], rtt = +(q.get('rtt') ?? 4), BEFORE = 6, AFTER = 12, DT = 1 / 60;
+  const W = 200, H = 125, LEFT = 110, TOP = 22, cols = BEFORE + AFTER + 1, rows = rods.length * dists.length;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  const sheet = Object.assign(document.createElement('canvas'), { width: LEFT + cols * W, height: TOP + rows * H, className: 'shot' });
+  Object.assign(sheet.style, { width: sheet.width + 'px', height: sheet.height + 'px' });
+  const g = sheet.getContext('2d');
+  g.fillStyle = '#10161f';
+  g.fillRect(0, 0, sheet.width, sheet.height);
+  g.font = '12px monospace';
+  g.fillStyle = '#d8e0ea';
+  for (let c = 0; c < cols; c++) g.fillText((c === BEFORE ? 'land ' : c === BEFORE + rtt ? 'line ' : '') + (c - BEFORE > 0 ? '+' : '') + (c - BEFORE), LEFT + c * W + 6, 15);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#b9cfe0');
+  const flat = (y, color) => new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, y, -100), new THREE.Vector3(0, y, 200)]), new THREE.LineBasicMaterial({ color }));
+  const bank = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 4), new THREE.MeshBasicMaterial({ color: '#6b5a40' }));
+  bank.position.set(0, -0.2, -1.2);
+  scene.add(flat(0, '#2a5d8a'), bank);
+  const f = Object.create(Fishing.prototype);
+  const tip = new THREE.Vector3(0, 2.6, 0), P = { pos: new THREE.Vector3(0, 0.8, -1) };
+  const lineMat = new THREE.LineBasicMaterial({ color: '#15181c' }), lureMat = new THREE.MeshBasicMaterial({ color: '#d33' });
+  const N = 24, lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  const rig = { rod: new THREE.Object3D(), bobber: new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), lureMat), line: new THREE.Line(lineGeo, lineMat), N, sag: 0.05 };
+  rig.line.frustumCulled = false;
+  scene.add(rig.bobber, rig.line);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+  const stats = {};
+  let warmed = null, row = 0;
+  for (const id of rods) for (const d of dists) {
+    Object.assign(f, { ctx: { cam: { yaw: 0 } }, state: 'idle', t: 0, time: 0, dip: 0, hop: 0, work: [], wet: true, gear: 'bait', bait: null, mg: null, temper: { drag: false, tell: [0, 0.5] }, castRod: ROD[id] ?? null, tip, bob: new THREE.Vector3(), land: new THREE.Vector3(0, 0, d), from: tip.clone(), tmp: new THREE.Vector3(), ring() {}, landT: undefined, flight: 0.45 + d * 0.018, arc: 1 + d * 0.22 });
+    rig.sag = 0.05;
+    const w = d + 8, h = (w * H) / W, top = Math.max(4 + f.arc, h * 0.4);
+    Object.assign(cam, { left: -w / 2, right: w / 2, top, bottom: top - h });
+    cam.position.set(60, 0, d / 2);
+    cam.lookAt(0, 0, d / 2);
+    cam.updateProjectionMatrix();
+    f.placeBobber(DT, rig, P);
+    f.state = 'flight';
+    const mids = [];
+    let landAt = 0;
+    for (let t = DT; t < f.flight; t += DT) landAt++;
+    for (let i = 0; i <= landAt + AFTER; i++) {
+      f.t += DT;
+      f.time += DT;
+      if (f.state === 'flight') {
+        const u = Math.min(1, f.t / f.flight);
+        f.bob.lerpVectors(f.from, f.land, u);
+        f.bob.y += f.arc * 4 * u * (1 - u);
+        if (u >= 1) Object.assign(f, { state: 'wait', t: 0, landT: f.time, bait: { line: null } });
+      }
+      if (i === landAt + rtt) f.bait.line = { at: serverNow(), zone: 'spanish' };
+      f.placeBobber(DT, rig, P);
+      const arr = lineGeo.attributes.position.array, m = (N >> 1) * 3;
+      mids.push(arr[m + 1]);
+      const col = i - landAt + BEFORE;
+      if (col < 0) continue;
+      renderer.render(scene, cam);
+      if (warmed === null) warmed = renderer.info.programs.length;
+      g.drawImage(renderer.domElement, LEFT + col * W, TOP + row * H, W, H);
+    }
+    if (f.state !== 'wait' || f.landT === undefined) throw new Error(id + '@' + d + ' never landed');
+    let jump = 0;
+    for (let k = landAt; k < mids.length; k++) jump = Math.max(jump, Math.abs(mids[k] - mids[k - 1]));
+    stats[id + '@' + d] = +jump.toFixed(2);
+    g.fillStyle = '#d8e0ea';
+    g.fillText(id, 8, TOP + row * H + 20);
+    g.fillText(d + ' m', 8, TOP + row * H + 36);
+    g.fillText('jump ' + jump.toFixed(2), 8, TOP + row * H + 52);
+    row++;
+  }
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('drawing the line compiled ' + compiled + ' programs');
+  stage.append(sheet);
+  await frames(2);
+  return { compiled, maxMidJump: stats };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -3092,9 +3181,10 @@ try {
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
+  else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');
