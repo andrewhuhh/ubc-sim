@@ -1765,7 +1765,7 @@ const UI = {
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
   },
-  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -3776,19 +3776,21 @@ async function fishLine(arg) {
 }
 
 /**
- * A charter boat (?charter=<deck|stern>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
- * posed from a fixed server time. deck: the player standing in the cockpit and a remote walker placed through
+ * A charter boat (?charter=<deck|stern|helm>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
+ * posed from a fixed server time. helm: under way at the helm's top speed from a region record (world/charterdata.js
+ * hullPose), its wake (render/wake.js) behind her, the player at the flybridge console (player/helm.js STATION) and a
+ * walker on the deck; stats add whether the anchor rode is shown (false under way). deck: the player standing in the cockpit and a remote walker placed through
  * player/aboard.js from a deck-local movement state (as every other client draws a walker); stern: a swimmer at the
  * ladder and a walker on the swim platform. The charter material is warmed first, as the boot warm-up does, and the
  * capture fails if drawing the hull or a walker on it compiles a program. stats: each walker's feet above the floor
  * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
  */
 async function charterShot(view) {
-  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }] = await Promise.all([
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
     import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/world/terrain.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
   ]);
-  if (!['deck', 'stern'].includes(view)) throw new Error('charter views: deck, stern');
+  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
   const w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -3799,8 +3801,18 @@ async function charterShot(view) {
   const sun = new THREE.DirectionalLight('#fff4e2', 1.7);
   sun.position.set(-30, 50, 20);
   scene.add(new THREE.HemisphereLight('#cfdcec', '#2c4a5c', 1.1), sun, sun.target);
-  const charters = new Charters({ scene }), T = 1234500;
-  const P0 = D.charterPose(0, T / 1000);
+  const wake = view === 'helm' ? new Wake(scene) : null, charters = new Charters({ scene, wake }), T = 1234500;
+  let P0 = D.charterPose(0, T / 1000);
+  if (view === 'helm') {
+    const a = P0.a + 0.5, v = D.HELM.top;
+    for (let k = 40; k >= 0; k--) {
+      const t = T - k * 100, s = (40 - k) * 0.1;
+      charters.apply([0, D.HELMED, P0.x + Math.sin(a) * v * s, P0.z + Math.cos(a) * v * s, a, Math.sin(a) * v, Math.cos(a) * v, 0, t, 7], t);
+      charters.update(t, P0);
+      wake.update(0.1);
+    }
+    P0 = { ...charters.poses[0] };
+  }
   charters.update(T, P0);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f5f78', roughness: 0.35, transparent: true, opacity: 0.88 }));
   sea.position.set(P0.x, WATER_LEVEL, P0.z);
@@ -3821,7 +3833,13 @@ async function charterShot(view) {
   const stats = {};
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
   const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
-  if (view === 'deck') {
+  if (view === 'helm') {
+    put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
+    const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
+    Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
+    cam.position.copy(at(-14, 7, -22));
+    cam.lookAt(at(0, 2, -2));
+  } else if (view === 'deck') {
     const me = put({ name: 'Me', topColor: '#c8102e' }, 1.1, D.deckAt(-4.6), -4.6, 2.6, 'idle');
     const aboard = new Aboard({ charters, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() } });
     const peer = { state: { heading: 1, drive: [0, D.DECK, D.deckAt(-2.2), -1.3, -2.2, D.YAW + Math.atan2(Math.sin(P0.a - 0.2), Math.cos(P0.a - 0.2)) + Math.PI] } };

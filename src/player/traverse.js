@@ -116,8 +116,9 @@ export class Traverse {
     this.bind();
   }
 
+  /** Fun mode, held off on a charter's deck away from her anchorage (ctx.deck), where the hull's speed adds to the gait's. */
   get on() {
-    return this.ctx.settings.fun;
+    return this.ctx.settings.fun && !this.ctx.deck?.();
   }
 
   /** The worn outfit's movement passive (outfitdata.js perk), none while a competitive mode is on. */

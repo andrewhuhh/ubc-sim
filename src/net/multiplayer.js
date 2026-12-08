@@ -67,7 +67,6 @@ export class Multiplayer {
     /** The local player's friend code, which feed lines about them carry (main.js wires it to social). */
     this.me = () => null;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });
-    this.net.on('leave', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'disconnected' && why !== 'far') notify(p.name + ' left'); });
     this.joined = joined;
     this.net.on('roster', (news, id) => { if (!id && news) this.rosterNews(news); });
     this.feedOn = feed;
@@ -194,7 +193,7 @@ export class Multiplayer {
     return side.names.filter(Array.isArray).map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || generatedName(code), friend: this.players.isFriend(code) }));
   }
 
-  /** A region roster event: the friends-joined toast, then (with join alerts on) the first-time, join and leave lines. */
+  /** A region roster event: the friends-joined toast, then (with join alerts on) the first-time and join lines. A leave side (older servers) shows nothing. */
   rosterNews(news) {
     const friends = this.people(news.join).filter((p) => p.friend);
     if (friends.length) this.joined(names(friends.map((p) => p.name), friends.length, 'joined'));
@@ -202,7 +201,6 @@ export class Multiplayer {
     const first = new Set(this.firsts(news.first).map((p) => p.code));
     const rest = first.size && news.join ? { n: (news.join.n | 0) - first.size, names: news.join.names?.filter?.((w) => !first.has(w?.[1])) } : news.join;
     this.roster(this.people(rest), rest?.n, 'joined');
-    this.roster(this.people(news.leave), news.leave?.n, 'left');
   }
 
   /**

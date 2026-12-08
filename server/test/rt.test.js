@@ -175,7 +175,7 @@ describe('realtime regions', () => {
     for (const p of [a, far]) p.ws.close(1000);
   });
 
-  it('announces joins and leaves to the whole region in batches, and keeps reconnects quiet', async () => {
+  it('announces joins to the whole region in batches, never leaves, and keeps reconnects quiet', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const roster = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'roster').map((m) => m[1][2]);
     const a = await player(room, 0, 0, 'Ann');
@@ -183,7 +183,7 @@ describe('realtime regions', () => {
     a.text.length = 0;
     const others = [await player(room, 1000, 0, 'Bo'), await player(room, 2000, 0, 'Cy'), await player(room, -1000, 0, 'Di')];
     const news = await until(() => roster(a)[0], 4000);
-    expect(news.leave).toBe(null);
+    expect(news.leave).toBeUndefined();
     expect(news.join.n).toBe(3);
     expect(news.join.names.map((w) => w[0])).toEqual(['Bo', 'Cy', 'Di']);
     expect(news.join.names[0][1]).toMatch(/^[2-9A-Z]{7}$/);
@@ -203,9 +203,8 @@ describe('realtime regions', () => {
     await new Promise((r) => setTimeout(r, 2500));
     expect(roster(a)).toHaveLength(1);
 
-    const left = await until(() => roster(a)[1], 35000);
-    expect(left.join).toBe(null);
-    expect(left.leave).toEqual({ n: 1, names: [['Cy', expect.stringMatching(/^[2-9A-Z]{7}$/)]] });
+    await new Promise((r) => setTimeout(r, 30500));
+    expect(roster(a)).toHaveLength(1);
     for (const ws of [a.ws, others[0].ws, res.webSocket]) ws.close(1000);
   }, 45000);
 
