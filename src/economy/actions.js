@@ -18,7 +18,7 @@ import { HOUR } from '../core/realtime.js';
 import { eventId } from '../activities/events/eventdata.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
-import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeParts, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom } from '../activities/fishing/offshore.js';
@@ -287,7 +287,8 @@ function remove(bag, us) {
  * on any rod may carry a Fabled as `am` the same way (fabled.js fabledOf, rolled at the cast for a Legendary
  * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then); off the Predator rig its
  * line carries `sr`, the line's tests (fabled.js strainOf), and landing it is refused as `snapped` when the reported wear
- * `q.w` fails one (snapAt). A Fabled is released:
+ * `q.w` fails one (snapAt). `ctx.tel` (server only), when given, is called with what server/fishstats.js keeps of each
+ * land of a graded species, won, lost or snapped: the grade's inputs and gradeParts. A Fabled is released:
  * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
@@ -395,7 +396,7 @@ function putDecor(home, piece, i, at) {
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -791,14 +792,18 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (meter) delete meter.line;
       if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
       if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
+      const sp = FISH[line.id], graded = sp.kind !== 'junk' && sp.kind !== 'treasure';
+      const lost = () => tel && graded && tel({ fish: line.id, tier: sp.tier, rod: line.rod ?? null, won: 0, hook: line.hk ? line.hr / 1000 : null, win: line.b?.win ? line.b.win / 1000 : null });
       if (!a.won) {
         if (meter) meter.sk = 0;
+        lost();
         return { ok: true, sk: 0 };
       }
       if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
       const q = a.q && typeof a.q === 'object' ? a.q : {};
       if (meter && snapAt(line, q.w)) {
         meter.sk = 0;
+        lost();
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
@@ -815,7 +820,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }
-      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par });
+      const gi = { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par };
+      const parts = gradeParts(c, gi), g = parts?.g ?? 0;
+      if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, won: 1, ...gi, ...parts, grade: g });
       if (meter) {
         meter.wind = 0;
         if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1 + (line.hh ? 1 : 0)) : 0;

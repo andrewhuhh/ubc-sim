@@ -23,6 +23,8 @@ ambush or a Fabled rule, and put its before and after in the PR.
 - The bots strike 0.18 s (skilled), 0.3 s (average) and 0.45 s (novice) after a bite. Live grades are slower: on held Commons
   (Dec 2026) about half the landed hooks came in the last 30% of the bite window, so read the streak and shiny
   numbers of the average and skilled bots as upper bounds.
+- Live play to check the bots against: `ADMIN_KEY=<key> node tools/fishstats.mjs` (server/fishstats.js) gives per tier the
+  grade rates and the quartiles of the hook, fight and reel parts and their inputs over the last 30 days of real lands.
 - The bot recasts about 2.5 s after a landing, so its casts per hour run above a person's: compare rods, not absolutes.
 - Fabled survival is measured apart (`duel`): a Fabled put on the line by the server's ambush, fought to the end, `--duels`
   times for each creature, rod and skill.

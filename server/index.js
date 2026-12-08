@@ -6,6 +6,7 @@ import { postDigest } from './digest.js';
 import { tickEvents } from './events.js';
 import { tickTops } from './tops.js';
 import { pruneChatLog } from './chatlog.js';
+import { pruneFishStats } from './fishstats.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -35,7 +36,7 @@ export default {
    * Discord didn't take (server/feedback.js), sends the report alerts held back for batching (server/alerts.js),
    * posts the daily digest once a day (server/digest.js), runs timed events (server/events.js: Discord posts, settling, awards)
    * and the newsletter (server/tops.js: the weekly issue, the midweek tally and record news), and deletes chat log lines
-   * past CHATLOG.days (server/chatlog.js).
+   * past CHATLOG.days (server/chatlog.js) and fishing lands past FISH_STATS.keepDays (server/fishstats.js).
    */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
@@ -45,5 +46,6 @@ export default {
     ctx.waitUntil(tickEvents(env).catch((err) => console.error('events', String(err))));
     ctx.waitUntil(tickTops(env).catch((err) => console.error('tops', String(err))));
     ctx.waitUntil(pruneChatLog(env).catch((err) => console.error('chat log prune', String(err))));
+    ctx.waitUntil(pruneFishStats(env).catch((err) => console.error('fish lands prune', String(err))));
   },
 };

@@ -13,6 +13,7 @@ import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
 import { forcedSky } from './sky.js';
+import { recordLands } from './fishstats.js';
 
 const TRIES = 4;
 /**
@@ -129,7 +130,7 @@ export async function econ(request, env, now = Date.now()) {
       const n = Number(m[2]), list = m[1] === cid ? made : entry(m[1])?.made;
       return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
-    const results = [], odd = [], news = [], landed = [], fishReceipts = [];
+    const results = [], odd = [], news = [], landed = [], fishReceipts = [], tels = [];
     let rides = 0;
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
@@ -147,7 +148,7 @@ export async function econ(request, env, now = Date.now()) {
         continue;
       }
       const before = book.meter.line;
-      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear });
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear, tel: (t) => tels.push(t) });
       const fb = fabledEvent(accountId, a, before, r, s.fishbook);
       if (fb) news.push(fb);
       if (r.ok && r.item) {
@@ -186,6 +187,7 @@ export async function econ(request, env, now = Date.now()) {
     if (landed.length) await countCatches(env, accountId, landed);
     if (rides) await bump(env, accountId, { bus: rides });
     if (landed.length) await eventsCatch(env, accountId, landed, body.room, now);
+    if (tels.length) await recordLands(env, accountId, tels, now).catch((e) => console.error('fish_lands', e));
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results, sk: book.meter.sk || 0 });
   }
   throw new HttpError(409, 'busy');
