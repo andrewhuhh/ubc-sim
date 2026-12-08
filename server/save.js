@@ -4,6 +4,7 @@ import { fitFromCloset } from '../src/economy/closet.js';
 import { netWorth } from '../src/economy/worth.js';
 import { WEAR, wearBand } from '../src/player/cosmeticdata.js';
 import { HttpError, json, readJson } from './http.js';
+import { flagAlert } from './alerts.js';
 
 export async function saveVersion(env, accountId) {
   const row = await env.DB.prepare('SELECT version FROM saves WHERE account_id = ?').bind(accountId).first();
@@ -197,4 +198,5 @@ export async function logAnomaly(env, accountId, { kind, detail }, now) {
   } catch (err) {
     console.error('anomaly log failed', err);
   }
+  await flagAlert(env, accountId, kind, detail, now);
 }

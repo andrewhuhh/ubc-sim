@@ -213,6 +213,7 @@ html.touch { --ui-x-size: var(--ui-hit-touch); }
 :is(.ui-guide, .ui-nudge) .guide-link:hover { color: var(--ui-gold-hi); }
 .ui-nudge .guide-link:not(:hover) { color: inherit; }
 :is(.ui-guide, .ui-nudge) .guide-link kbd { margin-left: 4px; }
+.ui-nudge .guide-link { text-shadow: var(--ui-hud-cap-shadow); }
 
 .ui-meter { height: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-sunken); box-shadow: inset 0 0 0 1px var(--ui-line); overflow: hidden; }
 .ui-meter.thin { height: var(--ui-s1); }

@@ -250,7 +250,8 @@ describe('Discord alerts', () => {
     expect((await act(mod, { code: t.code, action: 'timeout', ms: D, reason: 'spam' })).status).toBe(201);
     expect(sent.at(-1).content).toBe('**Timeout** Timed Out (' + t.code + ') · 1 d · by Alert Mod (' + mod.code + ', mod) · spam');
     expect((await act(mod, { code: t.code, action: 'mute', ms: H })).status).toBe(201);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    expect(sent.at(-1).content).toBe('**Mute** Timed Out (' + t.code + ') · 1 h · by Alert Mod \\(' + mod.code + ', mod\\)');
 
     const bad = await account('Slur Guy');
     await env.DB.prepare("UPDATE accounts SET name = 'faggot99' WHERE id = ?").bind(bad.id).run();

@@ -17,6 +17,8 @@ import { requireAdmin } from './staff.js';
 import { stored, economyOf, putEconomy, writeSave } from './save.js';
 import { announce } from './news.js';
 import * as derby from './derby.js';
+import { hookFor, postDiscord } from './discord.js';
+import { adminAlert } from './alerts.js';
 
 export const RULES = { derby };
 
@@ -115,12 +117,13 @@ const cleanName = (v) => (typeof v === 'string' && /^[\w '.&!-]{1,40}$/.test(v.t
  * start); { id, clear: true } drops the override so the data entry stands again. Answers with the event as it stands.
  */
 export async function adminSchedule(request, env, now = Date.now()) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const body = await readJson(request);
   const id = eventId(body?.id);
   if (!id) throw new HttpError(400, 'bad_id');
   if (body.clear === true) {
     await env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+    await adminAlert(env, actor, 'Event override cleared', { event: id });
     return json({ event: (await allEvents(env)).find((e) => e.id === id) || null });
   }
   const was = (await allEvents(env)).find((e) => e.id === id);
@@ -135,6 +138,7 @@ export async function adminSchedule(request, env, now = Date.now()) {
   await env.DB.prepare(`INSERT INTO events (id, kind, name, start, mins, off, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, name = excluded.name, start = excluded.start, mins = excluded.mins, off = excluded.off, updated_at = excluded.updated_at`)
     .bind(id, kind, name, start, mins, off ? 1 : 0, now).run();
+  await adminAlert(env, actor, off ? 'Event cancelled' : 'Event scheduled', { event: id, kind, name, start: new Date(start).toISOString(), mins });
   return json({ event: { ...view({ id, kind, name, start, mins, off }, now), off } });
 }
 
@@ -183,17 +187,10 @@ export async function eventStats(env, ev) {
   return { id: ev.id, entries: entries.results[0].n, catches: entries.results[0].catches, phases };
 }
 
-/** Posts one embed to the Discord webhook (FEEDBACK_WEBHOOK_URL) unless EVENT_DISCORD is '0'. Resolves with whether it is done (true when off). */
+/** Posts one embed to the automations channel (server/discord.js) unless EVENT_DISCORD is '0'. Resolves with whether it is done (true when off). */
 async function discord(env, embed) {
-  if (env.EVENT_DISCORD === '0' || !env.FEEDBACK_WEBHOOK_URL) return true;
-  try {
-    const res = await fetch(env.FEEDBACK_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeds: [embed] }), signal: AbortSignal.timeout(SEND_MS) });
-    if (!res.ok) console.error('event webhook', res.status);
-    return res.ok;
-  } catch (err) {
-    console.error('event webhook', String(err));
-    return false;
-  }
+  if (env.EVENT_DISCORD === '0' || !hookFor(env, 'event')) return true;
+  return (await postDiscord(env, 'event', { embeds: [embed] }, { ms: SEND_MS })).ok;
 }
 
 const unix = (ms) => Math.floor(ms / 1000);
