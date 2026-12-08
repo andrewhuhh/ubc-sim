@@ -21,11 +21,11 @@ jobs:
           fetch-depth: 0
       - run: |
           git config user.email ci@example.invalid; git config user.name ci
-          git fetch --no-tags origin +refs/heads/perf/aga-416-prop-steps:refs/remotes/origin/perf/aga-416-prop-steps +refs/heads/tools/aga-416-unlock-votes:refs/remotes/origin/tools/aga-416-unlock-votes +refs/heads/main:refs/remotes/origin/main
+          git fetch --no-tags origin +refs/heads/tools/aga-416-unlock-votes:refs/remotes/origin/tools/aga-416-unlock-votes +refs/heads/main:refs/remotes/origin/main
           case "${{ matrix.variant }}" in
-            prop) git checkout -q origin/perf/aga-416-prop-steps ;;
+            prop) git checkout -q origin/main ;;
             votes) git checkout -q origin/tools/aga-416-unlock-votes ;;
-            both) git checkout -q origin/tools/aga-416-unlock-votes && git merge -q --no-edit origin/perf/aga-416-prop-steps ;;
+            both) git checkout -q origin/tools/aga-416-unlock-votes && git merge -q --no-edit origin/main ;;
           esac
           git log --oneline -3
       - uses: actions/setup-node@v4
@@ -35,5 +35,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: verify
         run: |
+          set +e
           lscpu | grep 'Model name'
           node tools/verify.mjs
+          code=$?
+          cat "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          exit $code
