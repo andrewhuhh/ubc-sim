@@ -2827,6 +2827,77 @@ async function fungiTarget(step) {
   return { selected: target?.key.id ?? null, prompt: target?.prompt ?? null, compiled };
 }
 
+/**
+ * NPC talk rim (?npcrim=<lie[@deg]|sit|stand>): one cast NPC (npc/cast.js) on a stand-in lawn, Ray lying on his towel
+ * at a heading in degrees, a seated or a standing control, with the player beside the body facing its middle. The cast's
+ * talk pick (Cast.nearest) chooses the target and render/highlight.js draws its rim from the same pose-aware body axis
+ * (core/interact.js bodyAxis). The cast and highlight materials are warmed first, and the capture fails if the NPC isn't
+ * selected or the rim compiles a program. stats: the selected NPC, its pose and programs compiled (0).
+ */
+async function npcRim(arg) {
+  const [{ Cast, castLook, beachLook }, { Highlight }, { bodyAxis }, { warmUp }] = await Promise.all([
+    import('../src/npc/cast.js'), import('../src/render/highlight.js'), import('../src/core/interact.js'), import('../src/core/perf.js'),
+  ]);
+  const [act, deg] = (arg || 'lie').split('@'), heading = ((+deg || 0) * Math.PI) / 180;
+  if (!['lie', 'sit', 'stand'].includes(act)) throw new Error('npcrim poses: lie[@deg], sit, stand');
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-6, 12, 8);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(20, 0.1, 20).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#4f6b3a', roughness: 1 })));
+  const player = { pos: new THREE.Vector3() }, eye = new THREE.Object3D();
+  const cast = new Cast({ scene, player, camera: eye }, 4);
+  const spec = { lie: ['Ray', beachLook(78, null, '#f1ece2'), '#9fb8d6'], sit: ['Jade', beachLook(71, '#1f8a8a', '#1f8a8a'), '#e86a33'], stand: ['Theo', castLook(47, '#e86a33', '#1d2430'), null] }[act];
+  const n = cast.add({ x: 0, z: 0, heading, act, look: spec[1], seat: act === 'sit' ? 0.12 : 0, name: spec[0], lines: ['Hi.'] });
+  if (spec[2]) {
+    const back = act === 'lie' ? -0.85 : 0.15, towel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 1.9), new THREE.MeshStandardMaterial({ color: spec[2], roughness: 0.9 }));
+    towel.position.set(Math.sin(heading) * back, 0, Math.cos(heading) * back);
+    towel.rotation.y = heading;
+    scene.add(towel);
+  }
+  const b = bodyAxis(n), side = { x: Math.cos(heading), z: -Math.sin(heading) };
+  player.pos.set(b.x + side.x * 1.6, 0, b.z + side.z * 1.6);
+  const me = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 10).translate(0, 0.83, 0), new THREE.MeshStandardMaterial({ color: '#c8102e', roughness: 0.7 }));
+  me.position.copy(player.pos);
+  scene.add(me);
+  eye.position.set(player.pos.x, 1.6, player.pos.z);
+  eye.lookAt(b.x, 1.6, b.z);
+  eye.updateMatrixWorld(true);
+  const highlight = new Highlight(scene);
+  const cam = new THREE.PerspectiveCamera(45, w / h, 0.05, 200);
+  cam.position.set(b.x + 1.8, 3.8, b.z + 2.8);
+  cam.lookAt(b.x, 0.4, b.z);
+  cam.updateMatrixWorld(true);
+  cast.update(1 / 60, true);
+  cast.bodies.people.frustumCulled = false;
+  scene.updateMatrixWorld(true);
+  await warmUp(renderer, scene, cam, { shadows: false, materials: [...highlight.materials, ...cast.materials] });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  let picked = null;
+  for (let i = 0; i < 4; i++) {
+    cast.update(1 / 60, true);
+    picked = cast.nearest;
+    highlight.show(picked ? { person: picked } : null, 1 / 60);
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  if (picked !== n) throw new Error(spec[0] + ' (' + act + ') was not selected for talk');
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the talk rim compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { selected: picked.name, act, heading: +deg || 0, centre: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], axis: [+b.ax.toFixed(2), b.ay, +b.az.toFixed(2)], len: +b.len.toFixed(2), compiled };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2842,6 +2913,7 @@ try {
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
+  else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
   window.capture = { ok: true, stats };
 } catch (e) {
