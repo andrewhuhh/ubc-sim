@@ -7,7 +7,7 @@ import { NEWS } from './protocol.js';
 import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
 import { money } from '../economy/wallet.js';
-import { BY_ID as FISH, TIERS, TIER_COLORS, fmtKg } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, TIERS, TIER_INK, fmtKg } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BY_ID as FUNGI, RARITY } from '../activities/foraging/fungiloot.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
@@ -27,7 +27,7 @@ const STATUS = {
 };
 
 const $ = (id) => document.getElementById(id);
-const LOSS = '#e08a7e';
+const LOSS = 'var(--ui-down-hi)';
 
 /** "A joined", "A and B joined", "A, B and 3 others joined", as parts (names are strings or { friend }). */
 function phrase(shown, n, verb) {
@@ -129,7 +129,7 @@ export class Multiplayer {
       if (!line) return;
       const name = cleanText(it.name).slice(0, 18) || 'A student';
       const [pre, post = ''] = line.split('{name}');
-      this.chat.notice([pre, { text: name, color: 'var(--ui-red)' }, post], 'system');
+      this.chat.notice([pre, { text: name, color: LOSS }, post], 'system');
       this.toast?.(pre + name + post, 6000);
       return;
     }
@@ -142,7 +142,7 @@ export class Multiplayer {
     }
     if (it.k === 'frenzy') {
       const f = FISH[it.id], z = ZONES[it.zone];
-      if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');
+      if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_INK[f.tier] }, ' off ' + z.name], 'roster');
       return;
     }
     if (it.k === 'fightwin' && FIGHT_ZONES[it.z] && Number.isSafeInteger(it.kos) && Number.isSafeInteger(it.n)) {
@@ -158,19 +158,19 @@ export class Multiplayer {
       this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c)], 'roster');
     } else if (it.k === 'record' && it.rec === 'fish' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
-      this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
+      this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_INK[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
-      const fish = (it.shiny ? [SHINY, ' '] : []).concat({ text: f.name, color: TIER_COLORS[f.tier] });
+      const fish = (it.shiny ? [SHINY, ' '] : []).concat({ text: f.name, color: TIER_INK[f.tier] });
       if (it.amb) return this.chat.notice([who, ' landed the ', ...fish, who === YOU ? ' that ambushed your catch' : ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, ...fish].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'forage' && FUNGI[it.id]) {
       const f = FUNGI[it.id], a = f.tier === 3 ? ' found the ' : /^[aeiou]/i.test(f.name) ? ' found an ' : ' found a ';
-      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[RARITY[f.tier]] }].concat(it.kg > 0 && it.kg < 100 ? ' · ' + fmtKg(it.kg) : []), 'roster');
+      this.chat.notice([who, a, { text: f.name, color: TIER_INK[RARITY[f.tier]] }].concat(it.kg > 0 && it.kg < 100 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'derby' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
-      this.chat.notice([who, who === YOU ? ' lead the derby: ' : ' leads the derby: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
+      this.chat.notice([who, who === YOU ? ' lead the derby: ' : ' leads the derby: ', { text: f.name, color: TIER_INK[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
