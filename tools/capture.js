@@ -122,7 +122,7 @@ const UI = {
       sounding: { phase: 2, prog: 0.55, tension: 0.52, fish: 0.06, zone: 0.02, band: true, inside: true, cue: ['phase', 'Sounding!', 'phase'] },
       fray: { phase: 2, prog: 0.5, tension: 0.84, fish: 0.06, zone: 0.02, red: true, cue: ['fray', 'Line fraying!', 'warn'] },
       coils: { phase: 3, prog: 0.5, coil: { dir: 1, t: 1, held: 0 }, pull: 1, rod: -0.2, inside: true, cue: ['coil', 'Coiling!', 'warn'] },
-      ink: { phase: 3, prog: 0.48, ink: 2, fake: true, pull: 0.8, rod: 0.8, inside: true, cue: ['ink', 'Ink!', 'warn'] },
+      ink: { phase: 3, prog: 0.48, ink: 2, fake: true, pull: 0.8, rod: 0, inside: true, cue: ['ink', 'Ink!', 'warn'] },
       bite: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
       pinch: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
       veiled: { phase: 3, prog: 0.5, coil: { dir: -1, t: 1, held: 0.2 }, pull: -1, rod: 0.9, inside: true, cue: ['coil', VEILED.coil, 'warn'] },
