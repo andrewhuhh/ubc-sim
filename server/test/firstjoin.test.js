@@ -129,7 +129,7 @@ describe('first-time join news', () => {
     for (const s of [w, ...a.ps, ...b.ps, ...c.ps]) s.ws.close(1000);
   }, 30000);
 
-  it('announces a join only once the player starts, and a leave only after an announced join', async () => {
+  it('announces a join only once the player starts, and never a leave', async () => {
     const room = newRoom();
     const w = await watcher(room);
     const lo = await guest('Lo');
@@ -151,10 +151,8 @@ describe('first-time join news', () => {
     await sleep(2500);
     expect(roster(w)).toHaveLength(1);
     p.ws.close(1000);
-    const left = await until(() => roster(w)[1], 35000);
-    expect(left.leave.names.map((n) => n[0])).toEqual(['St']);
-    expect(left.join).toBeNull();
-    expect(roster(w)).toHaveLength(2);
+    await sleep(32500);
+    expect(roster(w)).toHaveLength(1);
     w.ws.close(1000);
   }, 60000);
 });

@@ -810,7 +810,7 @@ export class Driving {
     }
     for (const it of this.boats) {
       const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });
-      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.adrift = 0;
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range || this.ctx.moored?.(it.x, it.z)) it.adrift = 0;
       else if ((it.adrift = (it.adrift || 0) + dt) >= DRIFT.idle) {
         it.adrift = 0;
         [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
@@ -824,6 +824,12 @@ export class Driving {
       vehicles.pose(it);
     }
     this.ctx.wake?.update(dt);
+  }
+
+  /** Adds the shown boats bobbing at their moorings, which tick moves in fixed steps, so main.js draws them through render interpolation like loose cars. */
+  moving(list) {
+    for (const it of this.boats) if (it.on && !it.driver && !this.loose.has(it.slot) && !list.includes(it)) list.push(it);
+    return list;
   }
 
   sink(it, mine) {
@@ -878,7 +884,7 @@ export class Driving {
   float(b, dt) {
     const it = b.it, T = it.T, B = T.spec.boat, t = this.touch(it), half = (T.z1 - T.z0) / 2 - 0.3, fx = Math.sin(it.a), fz = Math.cos(it.a);
     const q = this.ctx.water(it.x, it.z), level = q ? q.level : WATER_LEVEL, bow = level + Math.max(0, t[0]), stern = level + Math.max(0, t[2]);
-    const free = 1 - Math.min(1, Math.max(0, ...t) / 0.1), now = performance.now() / 1000, ph = it.slot * 1.37, [hb, pb, rb] = B.bob;
+    const free = 1 - Math.min(1, Math.max(0, ...t) / 0.1), now = (it.wave = dt >= 1 ? it.wave || 0 : ((it.wave || 0) + dt) % 3600), ph = it.slot * 1.37, [hb, pb, rb] = B.bob;
     const vl = b.vx * fx + b.vz * fz, speed = Math.hypot(b.vx, b.vz), w = b === this ? this.turn : b.spin || 0;
     const u = Math.max(0, vl) / (B.plane || T.spec.top), rise = B.plane ? Math.max(bell(u), (B.trim / B.rise) * Math.min(1, u)) : u;
     const y = Math.max((bow + stern) / 2, level + Math.max(0, t[1])) + hb * free * Math.sin(now * 1.3 + ph);
@@ -977,8 +983,8 @@ export class Driving {
     avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0, still: !this.idx && this.still });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(it.pitch, rod ? rod.yaw : it.a, it.roll, 'YXZ');
-    this.net[3] = Math.round(it.pitch * 100) / 100;
-    this.net[4] = Math.round(it.roll * 100) / 100;
+    this.net[3] = Math.round(it.pitch * 1000) / 1000;
+    this.net[4] = Math.round(it.roll * 1000) / 1000;
   }
 
   bump(v) {

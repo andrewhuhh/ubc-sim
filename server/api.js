@@ -17,6 +17,7 @@ import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postBoot, adminBoot } from './boot.js';
+import { postPlay, adminPlay } from './play.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminKick, adminPlayers, adminReports } from './bans.js';
 import { adminAutoban, adminAutobanAct } from './autoban.js';
@@ -143,6 +144,8 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'POST /api/play': postPlay,
+  'GET /api/admin/play': adminPlay,
   'POST /api/boot': postBoot,
   'GET /api/admin/boot': adminBoot,
   'POST /api/rtc': postRtc,

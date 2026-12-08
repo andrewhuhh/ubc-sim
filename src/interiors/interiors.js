@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { QUALITY } from '../core/quality.js';
+import { fetchRelease } from '../core/loading.js';
 import { STEP } from '../world/physics.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, ARCH, MESH, SOLID } from '../world/colliders.js';
@@ -85,8 +87,13 @@ function area(p) {
   return Math.abs(a) / 2;
 }
 
-function indoorMaterial() {
-  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { snow: false });
+/** The prop texture: book spines over a white band (tools/bake-gen-textures.mjs), half size on Low. */
+const propTextureUrl = () => 'assets/gen/spines-' + (QUALITY.level === 0 ? 512 : 1024) + '.webp';
+
+/** The indoor paint material; with map, the instanced props whose geometry has uvs (interior-props.js books). */
+function indoorMaterial(map = null) {
+  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map }), { snow: false });
+  if (map) m.userData.instanced = true;
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
@@ -96,7 +103,7 @@ function indoorMaterial() {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIndoor;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.5;\nreflectedLight.directSpecular *= 0.2;\nreflectedLight.indirectDiffuse *= 0.6;');
   };
-  m.customProgramCacheKey = () => 'paint-indoor';
+  m.customProgramCacheKey = () => (map ? 'paint-indoor-map' : 'paint-indoor');
   return m;
 }
 
@@ -218,9 +225,15 @@ export class Interiors {
       for (let i = 0; i + 1 < flat.length; i += 2) this.ents.push([flat[i], flat[i + 1], kind === 'main' ? 2 : 1]);
     }
     const paint = indoorMaterial();
+    this.propMap = new THREE.Texture();
+    this.propMap.colorSpace = THREE.SRGBColorSpace;
+    this.propMap.wrapS = THREE.RepeatWrapping;
+    this.propMap.flipY = false;
+    this.propMap.anisotropy = 4;
     this.mats = {
       paint,
       prop: paint,
+      propTex: indoorMaterial(this.propMap),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
       glass: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false }),
       panel: new THREE.MeshBasicMaterial({ color: '#b9d3df', transparent: true, opacity: 0.28, depthWrite: false }),
@@ -238,6 +251,25 @@ export class Interiors {
     physics.extra.push(this);
     physics.interiors = this;
     cutShell(world.group);
+  }
+
+  /**
+   * Fetches, decodes and uploads the prop texture. Awaited in the boot chain before the warm-up, so nothing about it
+   * is left for play. If it can't be had, textured props draw with the plain prop material.
+   */
+  async loadTextures(renderer) {
+    if (!this.propMap) return;
+    try {
+      const res = await fetchRelease(propTextureUrl(), true);
+      if (!res.ok) throw new Error('prop texture ' + res.status);
+      this.propMap.image = await createImageBitmap(await res.blob(), { imageOrientation: 'flipY' });
+      this.propMap.needsUpdate = true;
+      renderer.initTexture(this.propMap);
+    } catch (e) {
+      if (e?.gone) throw e;
+      this.materials = this.materials.filter((m) => m !== this.mats.propTex);
+      this.mats.propTex = null;
+    }
   }
 
   on(kind, fn) {

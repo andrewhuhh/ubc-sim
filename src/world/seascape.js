@@ -44,7 +44,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const M = (x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 
 /** Accumulates coloured parts into one non-indexed geometry with vertex colours. */
-function kit() {
+export function kit() {
   const pos = [], col = [], c = new THREE.Color();
   const api = {
     add(geo, color, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
@@ -78,7 +78,7 @@ const tri = (a, b, c) => {
 };
 
 /** A hull len long and beam wide whose deck sits free m above the waterline (y 0), tapering to a raked bow at +z. */
-function hull(len, beam, depth, free) {
+export function hull(len, beam, depth, free) {
   const g = new THREE.BoxGeometry(beam, depth, len, 2, 1, 10).toNonIndexed(), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), u = z / len + 0.5, top = y > 0;

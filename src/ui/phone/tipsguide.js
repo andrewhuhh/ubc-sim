@@ -5,16 +5,17 @@ import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { money } from '../../economy/format.js';
-import { FARE } from '../../economy/prices.js';
+import { FARE, gradeBonus } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
+import { markTerms } from '../kit/terms.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/phone/tipsguide.css', document.baseURI).href;
 document.head.append(styles);
 
-const groups = [
+export const groups = [
   {
     title: 'Campus essentials', sample: 'Phone, backpack & friends', icon: 'map', color: 'sage',
     topics: [
@@ -111,16 +112,16 @@ const groups = [
     topics: [
       ['cast', 'Make a perfect cast', 'fishing', 'Cast', 'Power',
         'At a fishing spot, take out your rod with {rod}. Hold {cast} to fill the cast meter.',
-        'Release at full power for a perfect cast: rarer fish, half the junk, and deep-water fish bite. Watch for the bite before pressing again to hook it.'],
+        'Release at full power for a perfect cast: rarer fish, less junk, and deep-water fish bite. Further out, the fish run rarer and bigger.'],
       ['reel', 'Land a running fish', 'fishing', 'Reel', 'Ease off!',
         'Hold {cast} to lift the catch zone; release to lower it. Keep the fish inside.',
         'When the fish runs, let go so the tension drops before the line snaps.'],
       ['ambush', 'Survive an ambush', 'fishing', 'Ambush', 'Something took your catch!',
-        'A bigger predator can snatch the fish you just fought: an epic takes small fish, a legendary anything up to epic.',
+        'A bigger predator can snatch the fish you just fought: an Epic takes small fish, a Legendary anything up to Epic.',
         'Land the ambusher to keep it. If the line breaks, both fish are gone.', { lock: ['legend', 'fabled'] }],
-      ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Sweep against the pull',
-        'A Fabled can take a legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. Keep it in the bar, and ' + (TOUCH ? 'push the stick' : 'hold {left} or {right}') + ' against the way the line leans.',
-        'Sounding: hold the tension in the band. Then its own move: unwind coils, fight through ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
+      ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Five stages',
+        'A Fabled can take a Legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. It fights in five stages: keep it in the bar and do what the line under each call says.',
+        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against Coils or Ink, or let go when it thrashes. Breach, then a Final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
       ['surf', 'Throw the Long-Cast Surf Rod', 'fishing', 'Surf Rod', 'Slack',
         'The power bar runs faster and a perfect cast needs a fuller bar. Perfect casts fly furthest, skip junk and land heavier fish.',
         'The tide drags the pyramid sinker along the bottom. Tap {cast} to keep the line tight or it rolls into a snag. Sand snags least.'],
@@ -132,7 +133,7 @@ const groups = [
         'The lead sinker snags now and then on rock. Hold {cast} in the red band to rip the braid free. No other rod can.'],
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
         'Salt water only, and every cast flies half again as far. A live baitfish swims free on the line and never snags.',
-        'Ambushes come far more often, mostly legendaries, and start with the line tight. Small fish come in smaller.'],
+        'Ambushes come far more often, mostly Legendaries, and start with the line tight. Small fish come in smaller.'],
       ['heavy', 'Haul with the Heavy-Line Rod', 'fishing', 'Heavy-Line Rod', 'Strain',
         'The thick line takes twice the strain before it snaps, and tension drains faster between runs.',
         'Legendaries take it three times as often. Other fish shy away from it: bites come slower and casts fall shorter.'],
@@ -157,9 +158,9 @@ const groups = [
       ['snag', 'Free a snagged lure', 'fishing', 'Snag', 'Snagged',
         'Jig, surf, redline and glass lures can catch the bottom. Rock snags most, then kelp, ponds and sand.',
         TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line and tie on a new lure.' : 'Sweep the view side to side to pull free, or press {rod} to cut the line and tie on a new lure.'],
-      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great',
-        'Hook promptly, keep the fish in the zone and avoid high tension for a better grade and price.',
-        'A cleaner fight lands a fish in better condition, and it sells for more.'],
+      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great · ' + gradeBonus(2),
+        'Each catch is graded on how fast you hook it, how long it stays in the bar and how quickly you land it. Near-snaps cost points.',
+        'A better grade sells for more: Nice ' + gradeBonus(1) + ', Great ' + gradeBonus(2) + ', Excellent ' + gradeBonus(3) + '.'],
       ['research', 'Sell a release photo', 'fishing', 'Fish photo', 'Released',
         'Some fish must go back. You keep a photo, and fish buyers and the curio shop buy it.',
         'Researchers visit fishing spots for a while and pay the most for Epic and Legendary photos.'],
@@ -239,7 +240,7 @@ const groups = [
         'Pick rarities and categories under the lock at the top of the inventory to lock them as they arrive.'],
       ['gear', 'Dress for stats', 'shirt', 'Clothing stats', 'Set 2 · Set 4',
         'Every worn piece adds its own stats. Cleaner copies roll higher.',
-        'Two pieces of one set from Uncommon add a bonus; four from Rare add a perk. A legendary outfit works only when worn alone.'],
+        'Two pieces of one set from Uncommon add a bonus; four from Rare add a perk. A Legendary outfit works only when worn alone.'],
       ['stage', 'Preview your look', 'shirt', 'Dressing room', 'Pose · Light',
         'Drag across the preview to turn your character.',
         'Switch poses or change the light to see how a piece looks.'],
@@ -340,6 +341,7 @@ export function mountGuide(el, topic) {
     const [, title, , , , a, b] = row;
     el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Ball fights are currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
+    markTerms(el.querySelector('.tg-steps'));
   }
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;

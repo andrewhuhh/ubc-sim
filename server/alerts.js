@@ -1,22 +1,25 @@
-// Moderation alerts to the staff Discord channel (the Worker's DISCORD_WEBHOOK_URL secret): new chat reports, batched
-// per reported player (ALERTS.reportMs in server/modconfig.js), autoban bans and reviews (server/autoban.js), staff
-// bans and timeouts, and action-cap hits (server/staff.js). Each names the player by name and friend code with a short
-// reason; never an IP, an email or a slur (names and text go through maskProfanity, and a name the filter would hide
-// shows only its first letter). Sending never throws and never holds up a request: inside a Worker request the call
-// goes to ctx.waitUntil (env.defer, set by handleApi), elsewhere (Durable Objects, which wait on the offence write
-// themselves, and the cron) the returned promise is awaited by the caller.
+// Lines for the Discord logs channel (the LOGS_WEBHOOK_URL secret, server/discord.js): new chat reports, batched
+// per reported player (ALERTS.reportMs in server/modconfig.js), autoban mutes, bans and reviews (server/autoban.js),
+// staff bans and timeouts, action-cap hits and every other staff action written to staff_actions (server/staff.js
+// audit), admin routes that change state (events, posters, feedback triage, the newsletter) and anomalies worth a
+// look (ALERTS.flags, from server/save.js logAnomaly). Each names the player by name and friend code with a short
+// reason; never an IP, an email, a session or a slur (names and text go through maskProfanity, and a name the filter
+// would hide shows only its first letter). Sending never throws and never holds up a request: inside a Worker request
+// the call goes to ctx.waitUntil (env.defer, set by handleApi), elsewhere (Durable Objects, which wait on the offence
+// write themselves, and the cron) the returned promise is awaited by the caller.
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
 import { REPORT } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
+import { hookFor, postDiscord } from './discord.js';
 
-const clip = (s) => {
+const clip = (s, max = ALERTS.textMax) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return t.length > ALERTS.textMax ? t.slice(0, ALERTS.textMax - 1) + '…' : t;
+  return t.length > max ? t.slice(0, max - 1) + '…' : t;
 };
 /** Text safe for the channel: slurs and swears masked, Discord markdown and mentions defused, cut short. */
-export const safe = (s) => clip(maskProfanity(String(s ?? ''))).replace(/([\\*_~`|>#[\]()])/g, '\\$1').replace(/@/g, '@\u200b');
+export const safe = (s, max) => clip(maskProfanity(String(s ?? '')), max).replace(/([\\*_~`|>#[\]()])/g, '\\$1').replace(/@/g, '@\u200b');
 /** "Name (CODE)", with a name the filter hides cut to its first letter. */
 export const who = (a) => {
   const name = String(a?.name || generatedName(a?.id || a?.code));
@@ -27,22 +30,9 @@ const span = (ms) => (ms == null ? 'permanent' : ms % 86400e3 === 0 ? ms / 86400
 /** The webhook body for one alert: plain content, no pings. */
 export const payload = (content) => ({ username: 'UBC Sim Mod', content: content.slice(0, 1900), allowed_mentions: { parse: [] } });
 
-async function post(env, content) {
-  const url = env.DISCORD_WEBHOOK_URL;
-  if (!url) return false;
-  try {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(content)), signal: AbortSignal.timeout(ALERTS.sendMs) });
-    if (!res.ok) console.error('mod alert', res.status);
-    return res.ok;
-  } catch (err) {
-    console.error('mod alert', String(err));
-    return false;
-  }
-}
-
-/** Sends one alert. Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
-export function send(env, content) {
-  const p = post(env, content).catch(() => false);
+/** Sends one alert to the logs channel. Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
+export function send(env, content, kind = 'mod') {
+  const p = postDiscord(env, kind, payload(content), { ms: ALERTS.sendMs, label: 'mod alert' }).then((r) => r.ok, () => false);
   if (env.defer) {
     env.defer(p);
     return Promise.resolve(true);
@@ -83,7 +73,7 @@ async function reportText(env, accountId, now) {
 /** A new chat report about `accountId`: sent now, or summed into the next one when one went out within ALERTS.reportMs. */
 export async function reportAlert(env, accountId, now = Date.now()) {
   try {
-    if (!env.DISCORD_WEBHOOK_URL || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
+    if (!hookFor(env, 'report') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
     const text = await reportText(env, accountId, now);
     return text ? send(env, text) : false;
   } catch (err) {
@@ -94,7 +84,7 @@ export async function reportAlert(env, accountId, now = Date.now()) {
 
 /** Cron: one message for each player whose reports were held back and whose batch window has passed. */
 export async function flushAlerts(env, now = Date.now()) {
-  if (!env.DISCORD_WEBHOOK_URL) return 0;
+  if (!hookFor(env, 'report')) return 0;
   const { results } = await env.DB.prepare("SELECT key FROM mod_alerts WHERE key LIKE 'report:%' AND held > 0 AND sent_at <= ? LIMIT 20").bind(now - ALERTS.reportMs).all();
   for (const { key } of results) {
     await env.DB.prepare('UPDATE mod_alerts SET sent_at = ?, held = 0 WHERE key = ?').bind(now, key).run();
@@ -104,10 +94,11 @@ export async function flushAlerts(env, now = Date.now()) {
   return results.length;
 }
 
-/** An autoban step: action 'ban' or 'review' (a repeat ban waiting to be confirmed as permanent). */
+/** An autoban step: action 'mute', 'ban' or 'review' (a repeat ban waiting to be confirmed as permanent). */
 export function autobanAlert(env, acct, { action, ms, score }) {
   const text = action === 'review'
     ? '**Autoban review** ' + who(acct) + ' · repeat ban, ' + span(ms) + ' · confirm or reverse in the Mod app'
+    : action === 'mute' ? '**Automute** ' + who(acct) + ' · ' + span(ms) + ' mute · score ' + score
     : '**Autoban** ' + who(acct) + ' · ' + span(ms) + ' ban · score ' + score;
   return send(env, text);
 }
@@ -120,10 +111,92 @@ export function staffAlert(env, acct, actor, { action, ms, reason }) {
 /** A role's hourly action cap was hit; once per actor per ALERTS.capMs. */
 export async function capAlert(env, actor, n, now = Date.now()) {
   try {
-    if (!env.DISCORD_WEBHOOK_URL || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
+    if (!hookFor(env, 'mod') || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
     return send(env, '**Action cap** ' + actor.label + ' hit ' + n + ' actions in an hour; further actions refused');
   } catch (err) {
     console.error('cap alert', String(err));
     return false;
   }
+}
+
+const SECRET = /^(ip|ip_hash|token|session|cookie|key|email)$/i;
+/** A detail object as "k v, k v": no addresses, tokens or internal ids, text made safe and cut to ALERTS.detailMax. */
+export function detailText(detail) {
+  const flat = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v, (k, x) => (SECRET.test(k) ? undefined : x)) : String(v));
+  const pairs = Array.isArray(detail) ? detail.map(flat) : detail && typeof detail === 'object'
+    ? Object.entries(detail).filter(([k, v]) => !SECRET.test(k) && k !== 'v' && v != null && v !== '').map(([k, v]) => k + ' ' + flat(v)) : [flat(detail)];
+  return safe(pairs.filter(Boolean).join(', '), ALERTS.detailMax);
+}
+
+const account = (env, id) => (id && id !== 'key' ? env.DB.prepare('SELECT id, name, code FROM accounts WHERE id = ?').bind(id).first() : null);
+/** Staff actions that already have their own alert (staffAlert, capAlert). */
+const TOLD = new Set(['ban', 'timeout', 'cap']);
+const ACTION = { mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
+const stamp = (ms) => '<t:' + Math.floor(ms / 1000) + ':t>';
+function auditDetail(action, d) {
+  if (action === 'mute') return [span(d.ms ?? null), d.reason ? safe(d.reason) : ''];
+  if (action === 'role') return [safe(d.from ?? 'player') + ' → ' + safe(d.to ?? 'player')];
+  if (action === 'resolve' || action === 'dismiss') return [d.reports + (d.reports === 1 ? ' report' : ' reports')];
+  if (action === 'sky') return [safe(d.id), d.off ? 'ended' : (d.windows || []).map((w) => Math.round((w.end - w.start) / 60e3) + ' min from ' + stamp(w.start)).join(', ')];
+  if (action === 'reverse') return [d.step ? safe(d.step) : ''];
+  if (action === 'confirm') return ['permanent'];
+  const text = detailText(d);
+  return [text];
+}
+
+/**
+ * One line for a staff action written to staff_actions (server/staff.js audit): what, on whom (name and friend code),
+ * the detail and by whom. Bans, timeouts and cap hits have their own alerts and are skipped. Never rejects.
+ */
+export async function auditAlert(env, actor, action, targetId, detail = {}) {
+  try {
+    if (TOLD.has(action) || !hookFor(env, 'mod')) return false;
+    const acct = await account(env, targetId);
+    const parts = ['**' + (ACTION[action] || safe(action)) + '**' + (acct ? ' ' + who(acct) : ''), ...auditDetail(action, detail || {}), 'by ' + safe(actor?.label || 'staff')];
+    return await send(env, parts.filter(Boolean).join(' · '));
+  } catch (err) {
+    console.error('audit alert', String(err));
+    return false;
+  }
+}
+
+/**
+ * One line for an admin route that changes state outside staff_actions (events, posters, feedback triage, the
+ * newsletter): what was done, its detail, and the admin (the ADMIN_KEY or an admin's name and friend code). Never rejects.
+ */
+export async function adminAlert(env, actorId, what, detail = {}) {
+  try {
+    if (!hookFor(env, 'admin')) return false;
+    const by = actorId === 'key' ? 'admin key' : who((await account(env, actorId)) || { id: actorId });
+    const text = detailText(detail);
+    return await send(env, '**' + safe(what) + '**' + (text ? ' · ' + text : '') + ' · by ' + by, 'admin');
+  } catch (err) {
+    console.error('admin alert', String(err));
+    return false;
+  }
+}
+
+/**
+ * An anomaly worth a human look (server/save.js logAnomaly, kinds in ALERTS.flags): at most one line per account and
+ * kind per ALERTS.flagMs, and one line of any kind per ALERTS.flagGapMs, so a broken client or a bad deploy can't
+ * flood the channel. Inside a request it never holds up the answer. Never rejects.
+ */
+export function flagAlert(env, accountId, kind, detail, now = Date.now()) {
+  const p = (async () => {
+    if (!ALERTS.flags.includes(kind) || !accountId || !hookFor(env, 'automod')) return false;
+    const key = 'flag:' + kind + ':' + accountId;
+    if (!(await claim(env, key, ALERTS.flagMs, now))) return false;
+    if (!(await claim(env, 'flag', ALERTS.flagGapMs, now))) {
+      await env.DB.prepare('DELETE FROM mod_alerts WHERE key = ?').bind(key).run();
+      return false;
+    }
+    const acct = (await account(env, accountId)) || { id: accountId };
+    const text = detailText(detail);
+    return postDiscord(env, 'automod', payload('**Flag** ' + safe(kind) + ' · ' + who(acct) + (text ? ' · ' + text : '')), { ms: ALERTS.sendMs, label: 'flag alert' }).then((r) => r.ok);
+  })().catch((err) => (console.error('flag alert', String(err)), false));
+  if (env.defer) {
+    env.defer(p);
+    return Promise.resolve(true);
+  }
+  return p;
 }

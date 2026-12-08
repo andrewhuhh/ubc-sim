@@ -98,6 +98,70 @@ function localTransport(roomId, h) {
   };
 }
 
+/**
+ * A boat or car's pitch and roll (drive[3], [4]) blended between two packets on the same seat, so a remote hull sways at
+ * display rate instead of 12 Hz; a deck walker's hull-local place (a negative kind, drive[1]: player/aboard.js) blends
+ * drive[2] to [5] on the same deck. Fills one array per track.
+ */
+function tilted(track, d, a, b, k) {
+  const deck = a && b && a[1] < 0 && a[1] === b[1];
+  if (!d || !a || !b || a[0] !== b[0] || (!deck && a[5] !== b[5])) return d;
+  const out = (track.drive ||= []);
+  out.length = d.length;
+  for (let i = 0; i < d.length; i++) out[i] = d[i];
+  for (let i = deck ? 2 : 3; i <= (deck ? 5 : 4); i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  return out;
+}
+
+/** Fills a peer's shown state from its buffered packets, DELAY ms behind their clock: blended between the two around that time, or extrapolated a little past the last. */
+export function sample(peer, track, now) {
+  const buf = track.buf;
+  if (!buf.length) return;
+  const rt = now - track.off - DELAY;
+  let a = buf[0], b = null;
+  for (let i = 1; i < buf.length; i++) {
+    if (buf[i].t > rt) { b = buf[i]; break; }
+    a = buf[i];
+  }
+  while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
+  const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose, act: a.act, light: a.light, tilt: a.tilt });
+  if (b && rt >= a.t) {
+    const k = (rt - a.t) / Math.max(1, b.t - a.t);
+    s.x = a.x + (b.x - a.x) * k;
+    s.y = a.y + (b.y - a.y) * k;
+    s.z = a.z + (b.z - a.z) * k;
+    s.vx = ((b.x - a.x) * 1000) / Math.max(1, b.t - a.t);
+    s.vz = ((b.z - a.z) * 1000) / Math.max(1, b.t - a.t);
+    s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
+    s.speed = a.speed + (b.speed - a.speed) * k;
+    s.mode = k < 0.5 ? a.mode : b.mode;
+    s.drive = tilted(track, k < 0.5 ? a.drive : b.drive, a.drive, b.drive, k);
+    s.pose = k < 0.5 ? a.pose : b.pose;
+    s.act = k < 0.5 ? a.act : b.act;
+    s.light = k < 0.5 ? a.light : b.light;
+    s.tilt = k < 0.5 ? a.tilt : b.tilt;
+  } else {
+    const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
+    const ahead = Math.min(250, Math.max(0, rt - q.t));
+    const v = p && !b && q.t > p.t && q.mode !== 'idle' ? 1 / (q.t - p.t) : 0;
+    s.x = q.x + (q.x - (p?.x ?? q.x)) * v * ahead;
+    s.y = q.y + (q.y - (p?.y ?? q.y)) * v * ahead;
+    s.z = q.z + (q.z - (p?.z ?? q.z)) * v * ahead;
+    s.vx = (q.x - (p?.x ?? q.x)) * v * 1000;
+    s.vz = (q.z - (p?.z ?? q.z)) * v * 1000;
+    s.heading = q.heading;
+    s.speed = q.speed;
+    s.mode = q.mode;
+    s.drive = q.drive;
+    s.pose = q.pose;
+    s.act = q.act;
+    s.light = q.light;
+    s.tilt = q.tilt;
+  }
+  s.snapped = track.snap;
+  track.snap = false;
+}
+
 export function createNet(opts = {}) {
   const selfId = rid();
   let room = opts.room || 'world';
@@ -110,6 +174,7 @@ export function createNet(opts = {}) {
   let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
   const build = opts.build || null;
   let transport = null;
+  let selfLevel = 0;
   let leaving = null;
   let session = 0;
   let status = 'off';
@@ -166,6 +231,13 @@ export function createNet(opts = {}) {
     if (track.buf.length > 40) track.buf.splice(0, track.buf.length - 40);
   }
 
+  /** Asks the region who a connection is (its hello with code and level comes back as a join), at most every 2 s. */
+  function ask(tid, now) {
+    if (now - (asked.get(tid) || -1e9) < 2000) return;
+    asked.set(tid, now);
+    raw(['q'], tid);
+  }
+
   function receive(msg, tid, meta) {
     if (!Array.isArray(msg)) return;
     stats.in++;
@@ -182,8 +254,9 @@ export function createNet(opts = {}) {
       const b = Array.isArray(msg[6]) && typeof msg[6][0] === 'string' ? { sha: msg[6][0].slice(0, 40), built: String(msg[6][1] || '').slice(0, 32) } : null;
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
+        if (transport?.kind === 'relay' && !meta) return ask(tid, now);
         const s = unpackState(msg[4]);
-        peer = { id, code: meta?.code || null, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, light: s.light, tilt: s.tilt } : null, away: !!msg[5] };
+        peer = { id, code: meta?.code || null, level: meta?.level | 0, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, light: s.light, tilt: s.tilt } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
@@ -196,6 +269,7 @@ export function createNet(opts = {}) {
       } else {
         const track = tracks.get(id);
         if (meta?.code) peer.code = meta.code;
+        if (meta && 'level' in meta) peer.level = meta.level | 0;
         track.tid = tid;
         track.seen = now;
         byTid.set(tid, id);
@@ -221,19 +295,17 @@ export function createNet(opts = {}) {
     if (!id && kind === 'e' && Array.isArray(meta?.from)) {
       const type = String(msg[1]);
       const from = String(meta.from[0] || '').slice(0, 24);
-      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, far: true }, msg[3]);
+      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, level: meta.from[3] | 0, far: true }, msg[3]);
       return;
     }
-    if (!id) {
-      if (now - (asked.get(tid) || -1e9) > 2000) {
-        asked.set(tid, now);
-        raw(['q'], tid);
-      }
-      return;
-    }
+    if (!id) return ask(tid, now);
     const peer = peers.get(id);
     const track = tracks.get(id);
     track.seen = now;
+    if (kind === 'l') {
+      peer.level = msg[1] | 0;
+      return;
+    }
     if (kind === 's') {
       const s = unpackState(msg[1]);
       if (s) push(track, s, now);
@@ -250,6 +322,7 @@ export function createNet(opts = {}) {
 
   const link = {
     message: (m, tid, meta) => receive(m, tid, meta),
+    level: (n) => { selfLevel = n; },
     join: (tid) => raw(hello(), tid),
     leave: (tid, why) => drop(tid, why || 'left'),
     up: () => {
@@ -303,54 +376,6 @@ export function createNet(opts = {}) {
     setStatus('off');
   }
 
-  function sample(peer, track, now) {
-    const buf = track.buf;
-    if (!buf.length) return;
-    const rt = now - track.off - DELAY;
-    let a = buf[0], b = null;
-    for (let i = 1; i < buf.length; i++) {
-      if (buf[i].t > rt) { b = buf[i]; break; }
-      a = buf[i];
-    }
-    while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
-    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose, act: a.act, light: a.light, tilt: a.tilt });
-    if (b && rt >= a.t) {
-      const k = (rt - a.t) / Math.max(1, b.t - a.t);
-      s.x = a.x + (b.x - a.x) * k;
-      s.y = a.y + (b.y - a.y) * k;
-      s.z = a.z + (b.z - a.z) * k;
-      s.vx = ((b.x - a.x) * 1000) / Math.max(1, b.t - a.t);
-      s.vz = ((b.z - a.z) * 1000) / Math.max(1, b.t - a.t);
-      s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
-      s.speed = a.speed + (b.speed - a.speed) * k;
-      s.mode = k < 0.5 ? a.mode : b.mode;
-      s.drive = k < 0.5 ? a.drive : b.drive;
-      s.pose = k < 0.5 ? a.pose : b.pose;
-      s.act = k < 0.5 ? a.act : b.act;
-      s.light = k < 0.5 ? a.light : b.light;
-      s.tilt = k < 0.5 ? a.tilt : b.tilt;
-    } else {
-      const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
-      const ahead = Math.min(250, Math.max(0, rt - q.t));
-      const v = p && !b && q.t > p.t && q.mode !== 'idle' ? 1 / (q.t - p.t) : 0;
-      s.x = q.x + (q.x - (p?.x ?? q.x)) * v * ahead;
-      s.y = q.y + (q.y - (p?.y ?? q.y)) * v * ahead;
-      s.z = q.z + (q.z - (p?.z ?? q.z)) * v * ahead;
-      s.vx = (q.x - (p?.x ?? q.x)) * v * 1000;
-      s.vz = (q.z - (p?.z ?? q.z)) * v * 1000;
-      s.heading = q.heading;
-      s.speed = q.speed;
-      s.mode = q.mode;
-      s.drive = q.drive;
-      s.pose = q.pose;
-      s.act = q.act;
-      s.light = q.light;
-      s.tilt = q.tilt;
-    }
-    s.snapped = track.snap;
-    track.snap = false;
-  }
-
   function sweep(now) {
     for (const [id, track] of tracks) {
       if (now - track.seen > (peers.get(id)?.away ? AWAY_TIMEOUT : TIMEOUT)) drop(track.tid, 'timeout');
@@ -399,6 +424,10 @@ export function createNet(opts = {}) {
     stats,
     get status() { return status; },
     get kind() { return transport?.kind || null; },
+    /** This connection's tid in the region (0 off the relay or before its welcome). */
+    get tid() { return transport?.self || 0; },
+    /** Your own public level (0 when none is shown yet), from the relay. */
+    get level() { return selfLevel; },
     get population() { return transport?.population || peers.size + 1; },
     /** Sends an event; `more` and `extra`, when given, ride after the data (a chat line's channel and the players it mentions). */
     send(type, data, to, more, extra) {

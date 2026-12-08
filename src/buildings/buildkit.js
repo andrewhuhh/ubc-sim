@@ -66,7 +66,7 @@ export function rng(seed) {
   };
 }
 
-const SHIFT = 15, BLOCK = 1 << SHIFT, MASK = BLOCK - 1;
+const SHIFT = 15, BLOCK = 1 << SHIFT, MASK = BLOCK - 1, EDGES = 32;
 
 /**
  * A growing list of numbers kept in Float64Array blocks of BLOCK: the first doubles up to BLOCK, then whole blocks are
@@ -251,9 +251,17 @@ export function fillRing(acc, outer, holes, y, c, n = UP) {
   }
 }
 
-export function band(acc, inner, outer, y0, y1, c, cTop = c, bottom = false) {
+/** Calls draw(from, to) over a ring's n edges EDGES at a time and yields between calls, so a long ring's walls spread over steps. */
+export function* byEdges(n, draw) {
+  for (let i = 0; i < n; i += EDGES) {
+    if (i) yield;
+    draw(i, Math.min(n, i + EDGES));
+  }
+}
+
+export function band(acc, inner, outer, y0, y1, c, cTop = c, bottom = false, from = 0, to = inner.length) {
   const n = inner.length;
-  for (let i = 0; i < n; i++) {
+  for (let i = from; i < to; i++) {
     const p = outer[i], q = outer[(i + 1) % n], a = inner[i], b = inner[(i + 1) % n];
     const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
     if (l < 0.02) continue;
@@ -264,9 +272,9 @@ export function band(acc, inner, outer, y0, y1, c, cTop = c, bottom = false) {
   }
 }
 
-export function innerWall(acc, ring, y0, y1, c) {
+export function innerWall(acc, ring, y0, y1, c, from = 0, to = ring.length) {
   const n = ring.length;
-  for (let i = 0; i < n; i++) {
+  for (let i = from; i < to; i++) {
     const p = ring[i], q = ring[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
     if (l < 0.02) continue;
     acc.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [-dz / l, 0, dx / l], c);

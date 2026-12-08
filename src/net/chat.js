@@ -3,7 +3,8 @@ import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
-import { CHAT, CHAT_GUARD, STAFF, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { leadChip } from './levelrule.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
@@ -98,13 +99,13 @@ function mutedLine(until) {
   return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
-/** The badge a staff name carries in chat and Nearby (STAFF.badge: Dev, Mod or Helper), or null for a player. */
-export function staffBadge(role) {
-  const text = STAFF.badge[role];
-  if (!text) return null;
+/** The one chip a chat name leads with (levelrule.js leadChip): a staff badge in gold ('Dev'), else the level ('Lv 5'), or null. */
+export function nameChip(level, role) {
+  const chip = leadChip(level, role);
+  if (!chip) return null;
   const s = document.createElement('span');
-  s.className = 'ui-badge gold dev';
-  s.textContent = text;
+  s.className = chip.staff ? 'ui-badge gold inline staff' : 'ui-badge inline lvchip';
+  s.textContent = chip.text;
   return s;
 }
 
@@ -117,6 +118,7 @@ export class Chat {
     this.unread = { local: 0, party: 0, global: 0 };
     this.dms = [];
     this.heard = new Map();
+    this.seen = new Map();
     this.tagged = [];
     const hist = store.get('chathist', []);
     this.history = Array.isArray(hist) ? hist.filter((s) => typeof s === 'string').slice(-HISTORY) : [];
@@ -156,7 +158,14 @@ export class Chat {
     this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
     this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who, [data-go]') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
     this.pinned = true;
-    this.log.addEventListener('scroll', () => { if (this.isOpen) this.pinned = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < PIN_SLACK; });
+    this.stuck = 0;
+    this.log.addEventListener('scroll', () => {
+      if (!this.isOpen) return;
+      const l = this.log;
+      this.pinned = l.scrollHeight - l.scrollTop - l.clientHeight < PIN_SLACK || (this.pinned && l.scrollTop >= this.stuck - 1);
+    });
+    this.sized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.follow()) : null;
+    this.sized?.observe(this.log);
     if (TOUCH) {
       for (const t of [window.visualViewport, window].filter(Boolean)) t.addEventListener('resize', () => { this.fit(); this.keyboardGone(); });
       document.addEventListener('pointerdown', (e) => {
@@ -197,14 +206,15 @@ export class Chat {
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>'
-      + (TOUCH ? '<button type="button" class="ui-btn icon chat-x" aria-label="Close chat">\u00d7</button>' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>' + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    const seg = this.tabs.firstChild;
+    seg.addEventListener('scroll', () => this.fadeTabs(), { passive: true });
+    addEventListener('resize', () => this.fadeTabs());
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
     this.input.addEventListener('blur', typing);
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
-      if (e.target.closest('.chat-x')) return this.close();
       if (e.target.closest('.chat-new')) return this.newDm();
       const b = e.target.closest('.chat-tab');
       if (b && e.target.closest('.chat-shut')) this.closeDm(b.dataset.scope.slice(3));
@@ -224,7 +234,9 @@ export class Chat {
     });
     this.chips = document.createElement('p');
     this.chips.id = 'chat-unread';
-    this.log.after(this.chips, this.tabs, this.noParty);
+    this.tipHost = document.createElement('div');
+    this.tipHost.id = 'chat-tip';
+    this.log.after(this.chips, this.tipHost, this.tabs, this.noParty);
     this.drawTabs();
   }
 
@@ -252,6 +264,14 @@ export class Chat {
     return isDm(scope) ? this.dmUnread?.(scope.slice(3)) || 0 : this.unread[scope];
   }
 
+  /** Marks the tab row .more-l or .more-r while it can scroll further that way, for the edge fades. */
+  fadeTabs() {
+    const seg = this.tabs?.firstChild;
+    if (!seg) return;
+    seg.classList.toggle('more-l', seg.scrollLeft > 1);
+    seg.classList.toggle('more-r', seg.scrollLeft + seg.clientWidth < seg.scrollWidth - 1);
+  }
+
   drawTabs() {
     if (!this.tabs) return;
     const party = this.inParty(), blocked = this.scope === 'party' && !party, d = this.dm();
@@ -277,6 +297,8 @@ export class Chat {
     }));
     seg.insertAdjacentHTML('beforeend', '<button type="button" class="chat-tab chat-new" aria-label="New message">+</button>');
     seg.querySelector('.chat-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this.fadeTabs();
+    requestAnimationFrame(() => this.fadeTabs());
     if (blocked && this.input.offsetHeight) this.noParty.style.height = this.input.offsetHeight + 'px';
     this.noParty.hidden = !blocked;
     this.root.classList.toggle('noparty', blocked);
@@ -300,6 +322,7 @@ export class Chat {
   setScope(scope) {
     if (!this.order().includes(scope)) return;
     this.scope = scope;
+    this.tips?.hide('chatscopes');
     if (isDm(scope)) {
       this.dm().at = performance.now();
       if (this.isOpen) this.dmRead?.(scope.slice(3));
@@ -308,7 +331,7 @@ export class Chat {
       store.set('chatscope', scope);
     }
     this.drawTabs();
-    this.log.scrollTop = this.log.scrollHeight;
+    this.follow(true);
   }
 
   /**
@@ -359,7 +382,7 @@ export class Chat {
   dmLine(code, name, text, self, id) {
     if (!this.enabled) return;
     const scope = this.openDm(code, self ? null : name, id), d = this.dm(scope);
-    this.dmAdd(code, name, text, self).classList.toggle('cur', this.scope === scope);
+    this.dmAdd(code, name, text, self);
     if (self) d.run = false;
     else if (!d.run) {
       d.run = true;
@@ -367,19 +390,30 @@ export class Chat {
       li.className = 'system hint';
       li.dataset.ch = scope;
       li.append('Type ', Object.assign(document.createElement('b'), { textContent: '/r' }), ' to reply');
-      li.classList.toggle('cur', this.scope === scope);
       this.push(li);
     }
     if (!self && this.isOpen && this.scope === scope) this.dmRead?.(code);
   }
 
-  /** One message in code's conversation tab: yours as your own line, theirs as "Name to You: text" (the name opens onName's menu). */
+  /** One message in code's conversation tab: yours as "You to Name: text", theirs as "Name to You: text" (the name opens onName's menu either way). */
   dmAdd(code, name, text, self) {
-    const scope = 'dm:' + code;
-    if (self) return this.add(this.name(), text, 'self', null, null, scope);
-    const li = this.add(name || this.dm(scope)?.name || 'Player', this.safety.show(text), 'peer', code, code, scope), gap = li.lastChild.previousSibling;
-    gap.replaceWith(' to ', Object.assign(document.createElement('b'), { className: 'you', textContent: 'You' }), ': ');
-    return li;
+    const scope = 'dm:' + code, them = name || this.dm(scope)?.name || 'Player';
+    const you = Object.assign(document.createElement('b'), { className: 'you', textContent: 'You' });
+    if (self) {
+      const li = this.line(null, text, 'self', null, null, scope), who = Object.assign(document.createElement('b'), { className: 'who', textContent: them });
+      who.dataset.code = code;
+      who.style.color = hue(code);
+      li.prepend(you, ' to ', who, ': ');
+      const chip = nameChip(this.net?.level, account.role);
+      if (chip) {
+        li.classList.add('lv');
+        li.prepend(chip);
+      }
+      return this.push(li);
+    }
+    const li = this.line(them, this.safety.show(text), 'peer', code, code, scope, false, this.seen.get(code) || 0), gap = li.lastChild.previousSibling;
+    gap.replaceWith(' to ', you, ': ');
+    return this.push(li);
   }
 
   /** Whether chat can show a line now: on, and on screen (not under a full-screen activity). */
@@ -469,9 +503,9 @@ export class Chat {
       this.edited?.();
     }
     this.fit();
-    this.pinned = true;
-    this.log.scrollTop = this.log.scrollHeight;
-    this.tips?.show('chatscopes');
+    this.follow(true);
+    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined, TOUCH);
+    this.fit();
     return true;
   }
 
@@ -485,8 +519,7 @@ export class Chat {
     this.edited?.();
     this.input.blur();
     this.fit();
-    this.pinned = true;
-    this.log.scrollTop = this.log.scrollHeight;
+    this.follow(true);
     this.onClose?.();
   }
 
@@ -644,7 +677,7 @@ export class Chat {
     }
     this.safety.hear(code, text);
     const shown = this.safety.show(text);
-    this.add(peer.name, shown, 'peer', id, code, 'local', more === 1);
+    this.add(peer.name, shown, 'peer', id, code, 'local', more === 1, peer.level);
     this.players.say(id, shown);
   }
 
@@ -657,7 +690,7 @@ export class Chat {
     this.heard.delete(code);
     this.heard.set(code, name);
     if (this.heard.size > HEARD) this.heard.delete(this.heard.keys().next().value);
-    this.add(name, this.safety.show(text), 'peer', code, code, 'global', named);
+    this.add(name, this.safety.show(text), 'peer', code, code, 'global', named, from[2]);
   }
 
   /**
@@ -688,9 +721,9 @@ export class Chat {
   }
 
   /** A party line, yours (self) or a member's (named when the server flagged it as @mentioning you), in the Party channel. */
-  partyLine(name, text, code, self, named = false) {
+  partyLine(name, text, code, self, named = false, level = 0) {
     if (self) this.lastSelf = this.add(name, text, 'self', null, null, 'party');
-    else this.add(name, text, 'peer', code, code, 'party', named);
+    else this.add(name, text, 'peer', code, code, 'party', named, level);
   }
 
   /** A moderation notice from the server (server/autoban.js), for this player alone. */
@@ -704,15 +737,26 @@ export class Chat {
   }
 
   /**
-   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
-   * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
+   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from. The name
+   * leads with one chip: a staff account's badge (account.roles, from the server; yours from account.role), else its level.
    */
-  add(name, text, kind, id, code, ch = 'local', named = false) {
+  add(name, text, kind, id, code, ch = 'local', named = false, level = 0) {
+    return this.push(this.line(name, text, kind, id, code, ch, named, level));
+  }
+
+  /** The line add shows, not yet in the log. */
+  line(name, text, kind, id, code, ch = 'local', named = false, level = 0) {
     const li = document.createElement('li');
     li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + (isDm(ch) ? 'dm' : ch));
     li.dataset.ch = ch;
     if (code) li.dataset.code = code;
     if (name) {
+      if (code && level > 0) this.seen.set(code, level);
+      const chip = nameChip(kind === 'self' ? this.net?.level : level, kind === 'self' ? account.role : code ? account.roles.get(code) : null);
+      if (chip) {
+        li.classList.add('lv');
+        li.append(chip);
+      }
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);
@@ -720,14 +764,10 @@ export class Chat {
         b.className = 'who';
         b.dataset.code = code;
       }
-      li.append(b);
-      const badge = staffBadge(kind === 'self' ? account.role : code ? account.roles.get(code) : null);
-      if (badge) li.append(' ', badge);
-      li.append(' ');
+      li.append(b, ' ');
     }
     if (named && kind === 'peer' && this.mention(li, text)) li.classList.add('mention');
     else li.append(text);
-    this.push(li);
     return li;
   }
 
@@ -795,19 +835,35 @@ export class Chat {
     this.push(li);
   }
 
-  /** Adds a line; a player's line in another channel than the one shown counts as unread there. */
+  /**
+   * Adds a line and answers it; a player's line in another channel than the one shown counts as unread there. A line
+   * in a conversation tab shows only while that tab does (.cur), set before it is measured.
+   */
   push(li) {
     const ch = li.dataset.ch;
     if (li.classList.contains('peer') && ch !== this.scope && Object.hasOwn(this.unread, ch)) {
       this.unread[ch]++;
       this.drawTabs();
     }
+    if (isDm(ch)) li.classList.toggle('cur', ch === this.scope);
     this.log.append(li);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
     setTimeout(() => li.classList.add('old'), FADE);
-    if (!this.isOpen || this.pinned || li.classList.contains('self')) {
-      this.log.scrollTop = this.log.scrollHeight;
-      this.pinned = true;
-    }
+    if (this.newest) this.sized?.unobserve(this.newest);
+    this.sized?.observe((this.newest = li));
+    this.follow(li.classList.contains('self'));
+    return li;
+  }
+
+  /**
+   * Keeps the log on its newest line while it follows: always closed, and open until the player scrolls up (pinned),
+   * which only scrolling back down, a tab pick, your own line or reopening undoes. Runs on every line, and on any
+   * change to the log's or the newest line's size (shown again, a resize, the keyboard, a line that grows).
+   */
+  follow(force = false) {
+    if (force || !this.isOpen) this.pinned = true;
+    if (!this.pinned) return;
+    this.log.scrollTop = this.log.scrollHeight;
+    this.stuck = this.log.scrollTop;
   }
 }

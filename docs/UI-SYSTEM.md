@@ -129,6 +129,18 @@ Toasts colour only the part of the message that carries meaning, and the rest of
 
 Each has a `.ui-print` value for paper. Spans are bold, so colour is never the only cue.
 
+### Game terms
+
+Copy that names a grade, a rarity tier or a named mechanic marks it, so a word the player meets in the HUD reads the same everywhere: tips, the Tips guidebook and toasts. The words are a registry (`src/ui/kit/termdata.js`: `TERM_TIERS`, `TERM_GRADES`, `TERM_STAGES`, `TERM_MECHANICS`), and `markTerms(root)` (`src/ui/kit/terms.js`) wraps them as `.ui-term` from text nodes once the copy is in the DOM. A term is bold, never underlined (underline means a link) and never colour alone:
+
+| Kind | `data-term` | Colour |
+|---|---|---|
+| Tier (Common to Fabled, plural too) | `tier`, with `data-tier` 0 to 5 | `--ui-tier-0` to `--ui-tier-5` |
+| Grade (Nice, Great, Excellent) | `grade` | `--ui-term-grade`, the catch card's `--ui-gold-hi` |
+| Mechanic (streak, hot hand, perfect cast, snag, tension, Fabled stage names) | `mech` | the surrounding ink, bold only |
+
+The tier colours are text tints: lighter than the catch card's fill colours (`TIER_COLORS`, which stay for fills and glows) so they pass over a bright sky, and `.ui-print` swaps them for an ink set that passes on paper (each at least 4.5:1, which `tools/terms-check.mjs` measures). Over the world `.ui-nudge .ui-term` carries the dense HUD shadow. Bold is shared with controls in the guidebook (`the rod button`), and a grade and the Legendary tier are both gold; the word tells them apart.
+
 ## Icons, hit targets and insets
 
 | Token | px | Use |
@@ -169,7 +181,7 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **Button** (`.ui-btn`): 32 px tall (`.sm` 28, `.lg` 44), left and right inset `--ui-inset` (`--ui-inset-lg` for `.lg`), `--ui-r-sm`, Label type. The default is `--ui-raised` with an edge line and lip. Primary is a gold fill with navy text and no edge. Ghost has no fill and no edge. An icon-only button is square at its height. A bare `<button>` without `.ui-btn` gets the same shape in Body strong and keeps its case, because bare buttons often carry names from data (items, people, places).
 
-**Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles.
+**Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles. A badge inside a line of text (a chat name's Lv chip and staff badge) is `.ui-badge.inline`: `--ui-chip-line` minus an `--ui-s0` above and below, aligned to the line top at 2xs, so it fits the line box and a line with chips keeps a plain line's padding and baseline.
 
 **Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
 

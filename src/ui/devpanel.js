@@ -1,3 +1,6 @@
+import { pushEsc, popEsc } from '../core/escape.js';
+import { TOUCH } from '../core/quality.js';
+import { bindings as K } from '../core/bindings.js';
 import { prof, entries, counts, heap, report, summary, download } from '../core/diag.js';
 
 const MODES = ['off', 'compact', 'full'];
@@ -6,8 +9,9 @@ const kb = (b) => (b >= 1024 ? (b / 1024).toFixed(1) + ' kB' : Math.round(b) + '
 const big = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(0) + 'k' : String(n));
 
 export class DevPanel {
-  constructor({ renderer, scene, net, quality, world, system, toast }) {
-    this.ctx = { renderer, scene, net, quality, world, system, toast };
+  constructor({ renderer, scene, net, quality, world, system, toast, close }) {
+    this.ctx = { renderer, scene, net, quality, world, system, toast, close };
+    this.esc = () => { this.ctx.close(); };
     this.fps = document.getElementById('fps');
     this.el = null;
     this.mode = 0;
@@ -27,6 +31,8 @@ export class DevPanel {
     this.fps.hidden = this.mode === 0;
     if (this.mode === 2) this.build();
     if (this.el) this.el.hidden = this.mode !== 2;
+    if (this.mode === 2) pushEsc(this.esc);
+    else popEsc(this.esc);
     prof.detail = this.mode === 2;
     this.ctx.net.stats.bytes = this.mode === 2;
     prof.takeSums();
@@ -37,11 +43,12 @@ export class DevPanel {
     if (this.el) return;
     const el = document.createElement('div');
     el.id = 'devpanel';
-    el.innerHTML = '<canvas width="300" height="70"></canvas><div class="dp-legend"></div><dl class="dp-grid"></dl><div class="dp-sys"></div><div class="dp-btns"><button type="button" class="ui-btn sm" data-act="export">Export log</button><button type="button" class="ui-btn sm" data-act="copy">Copy summary</button></div>';
+    el.innerHTML = '<canvas width="300" height="70"></canvas><div class="dp-legend"></div><dl class="dp-grid"></dl><div class="dp-sys"></div><div class="dp-btns"><button type="button" class="ui-btn sm" data-act="export">Export log</button><button type="button" class="ui-btn sm" data-act="copy">Copy summary</button><button type="button" class="ui-btn sm" data-act="close">' + (!TOUCH && K.bound('fps').length ? K.hint('fps') : '') + 'Close</button></div>';
     el.addEventListener('click', (e) => {
       const act = e.target.closest('button')?.dataset.act;
       if (act === 'export') this.exportLog();
       if (act === 'copy') this.copySummary();
+      if (act === 'close') this.ctx.close();
     });
     this.fps.after(el);
     this.el = el;

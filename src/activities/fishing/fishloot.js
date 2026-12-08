@@ -6,6 +6,8 @@ import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#e0213a'];
+/** Each tier's text colour in a chat line over the world: the light tier tokens in src/ui/kit/tokens.css (--ui-tier-N). */
+export const TIER_INK = TIERS.map((_, i) => 'var(--ui-tier-' + i + ')');
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 /** Fish sizes roll rand() ** SIZE_ROLL (0 smallest to 1 the species' heaviest) unless a rod sets its own (roddata.js). */
@@ -255,17 +257,31 @@ export function pool(zone, tags) {
 }
 
 /**
- * Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes
- * its own clock's. `amp` raises the windows' boosts to that power (roddata.js ambush.hidden).
+ * Cast range: the further out the line lands, the bigger and rarer the fish. `rangeOf` runs from 0 at `from` m to 1 at
+ * `to` m. Rare, Epic and Legendary weigh 1 + `tier` × range times as much, junk (1 − `junk` × range) as much, and sizes
+ * roll with their exponent times (1 − `size` × range). A perfect cast adds `perfect` on top, which is what's left of its
+ * old flat bonus once the range of the starter's perfect cast (`ref` m) is counted, so that cast plays as before; a
+ * shorter perfect cast keeps the old flat bonus (BONUS). The server (economy/actions.js cast) counts the rod's own cast:
+ * a `reach` past 1 flies further without counting, a missed cast counts no further than the power bar can throw it, and
+ * ponds and deep-sea casts count no further than `ref`.
  */
-export function tierWeights(zone, tags, real = tags, luck = 0, amp = 1) {
+export const RANGE = { from: 20, to: 60, ref: 32, tier: [0, 0, 0.4, 0.7, 1], junk: 1, size: 0.3 };
+export const rangeOf = (d) => Math.max(0, Math.min(1, (d - RANGE.from) / (RANGE.to - RANGE.from)));
+const REF = rangeOf(RANGE.ref), BONUS = { tier: [1, 1, 1.4, 1.7, 2], junk: 0.5 };
+const PERFECT = { tier: BONUS.tier.map((m, t) => m / (1 + RANGE.tier[t] * REF)), junk: BONUS.junk / (1 - RANGE.junk * REF) };
+
+/**
+ * Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes
+ * its own clock's. `amp` raises the windows' boosts to that power (roddata.js ambush.hidden). `range` is the cast's (rangeOf).
+ */
+export function tierWeights(zone, tags, real = tags, luck = 0, amp = 1, range = 0) {
   const tw = zone.tiers.slice();
   for (let t = 2; t < 5; t++) tw[t] *= 1 + luck;
   for (const [when, k] of zone.hidden || []) if (when.every((t) => real.has(t))) k.forEach((m, i) => (tw[i] *= m > 1 ? m ** amp : m));
   if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
   if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
   if (tags.has('rain')) tw[1] *= 1.15;
-  if (tags.has('perfect')) { tw[2] *= 1.4; tw[3] *= 1.7; tw[4] *= 2; }
+  for (let t = 2; t < 5; t++) tw[t] *= tags.has('perfect') ? Math.max(BONUS.tier[t], (1 + RANGE.tier[t] * range) * PERFECT.tier[t]) : 1 + RANGE.tier[t] * range;
   return tw;
 }
 
@@ -280,21 +296,22 @@ const pick = (list, rand) => {
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
- * (eventfish.js skyShiny).
+ * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS, legend = odds } = {}) {
-  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
-  const all = pool(zone, tags);
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false } = {}) {
+  const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
+  const all = pool(zone, tags).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
   if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
   else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
-  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else if (!deepSea && rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? Math.min(BONUS.junk, (1 - RANGE.junk * range) * PERFECT.junk) : 1 - RANGE.junk * range) * (long ? long.junk : 1) * (D?.junk ?? 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
-    const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1);
+    const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1, range);
     if (rod?.legend) tw[4] *= rod.legend;
+    D?.tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
@@ -302,7 +319,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const it = pick(list, rand);
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
   const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
-  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : SIZE_ROLL) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
+  const size = Math.pow(rand(), (long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : SIZE_ROLL) * (1 - RANGE.size * range)) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < (it.tier === 4 ? legend : odds) * sky;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
@@ -554,9 +571,8 @@ export function parOf(c) {
   return t;
 }
 
+/** A graded catch's grade names, by its `q`; economy/prices.js GRADE_PAY prices each. */
 export const GRADES = ['', 'Nice', 'Great', 'Excellent'];
-/** What each grade stamps on the catch; economy/prices.js prices it. */
-export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
 
 /**
  * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks (a person's, over the network),

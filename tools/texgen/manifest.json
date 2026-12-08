@@ -1,0 +1,11 @@
+{
+  "style": "Game texture for a stylised low-poly 3D game with a flat, painterly look: flat colour blocks, soft hand-painted edges, muted mid-saturation palette, no photographic detail, no gradients from lighting, no shadows, no perspective, evenly lit, orthographic straight-on view filling the whole frame edge to edge. No text, no letters, no logos, no brand marks, no people.",
+  "textures": [
+    {
+      "id": "spines-flat",
+      "seed": 418002,
+      "aspect": "4:1",
+      "prompt": "A seamless horizontally tileable strip of book spines standing upright, packed tightly side by side from the left edge to the right edge with no gaps, every spine a flat rectangle of a single flat colour with at most one or two flat contrasting bands, like cut paper. Varied widths, all spines reach exactly from the bottom edge to the top edge of the image. Muted reds, navy blues, forest greens, ochres, plums, creams and charcoals. Absolutely no shading, no highlights, no rounded spines, no shelf, no background. The left and right edges must tile seamlessly."
+    }
+  ]
+}
