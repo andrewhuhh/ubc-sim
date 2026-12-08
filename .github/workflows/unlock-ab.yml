@@ -28,7 +28,7 @@ jobs:
           cache-dependency-path: repo/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: repo
-      - name: verify then dumps (A: as left by verify; B: after drop_caches + compact)
+      - name: verify then dumps A as left by verify, B after drop_caches and compact
         working-directory: repo
         run: |
           set +e
