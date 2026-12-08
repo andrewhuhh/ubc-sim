@@ -1884,7 +1884,7 @@ const worldInfo = () => {
   for (const it of world.vehicles.items) { if (it.on) vehiclesShown++; if (it.driver) driven++; }
   return { crowd: world.crowd.count, visitors: world.crowd.visitors.count, dogs: world.crowd.visitors.dogs, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: versionLabel() };
 };
-const devPanel = new DevPanel({ renderer, scene, net: mp.net, quality, world: worldInfo, system: systemInfo, toast });
+const devPanel = new DevPanel({ renderer, scene, net: mp.net, quality, world: worldInfo, system: systemInfo, toast, close: () => setOption('fps', 0) });
 devPanel.setMode(settings.fps);
 canvas.addEventListener('webglcontextlost', () => note('error', 'WebGL context lost'));
 canvas.addEventListener('webglcontextrestored', () => note('page', 'WebGL context restored'));

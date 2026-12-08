@@ -10,6 +10,23 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
+  async devpanel() {
+    const fps = document.createElement('div');
+    fps.id = 'fps';
+    fps.className = 'ui-hudtext';
+    document.body.append(fps);
+    if (q.get('touch') === '1') document.body.classList.add('touch');
+    const [{ DevPanel }, { prof }] = await Promise.all([import('../src/ui/devpanel.js'), import('../src/core/diag.js')]);
+    const info = { render: { calls: 0, triangles: 0, lines: 0, points: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
+    const world = { crowd: 0, visitors: 0, dogs: 0, wildlife: 0, vehiclesShown: 0, vehicles: 0, driven: 0, remote: 0, version: 'capture' };
+    const panel = new DevPanel({ renderer: { info, domElement: document.createElement('canvas') }, scene: { traverse() {} }, net: { stats: {}, status: 'offline', peers: new Map() }, quality: { scale: 1, mode: 'auto', hz: 60, info: () => ({}) }, world: () => world, system: () => ({}), toast() {}, close: () => panel.setMode(0) });
+    window.__devpanel = panel;
+    for (let i = 0; i < 60; i++) { prof.frame(performance.now()); prof.end(); }
+    panel.setMode(2);
+    panel.update(performance.now() + 2000);
+    await frames(4);
+  },
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
