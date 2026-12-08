@@ -25,6 +25,7 @@ import { BOAT_FISH, seaAt, offshoreZone, coastDist } from '../activities/fishing
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
+import { MAP, notesOf, judge, liftOf } from '../activities/fishing/beatmap.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -263,6 +264,11 @@ function remove(bag, us) {
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
+ * On a rod with a beatmap (roddata.js tackle.map) the cast's line holds only the map's seed `bm.s`: { t: 'beat', w } (`w` the
+ * taps, ms after the cast) ends the map, graded by the server's clock (fishing/beatmap.js judge: refused as `too_soon`
+ * while it still runs), and only then rolls the catch onto the line, its Rare, Epic and Legendary bites lifted by the
+ * map's level `g` (beatmap.js liftOf) and the bite held to MAP.gap ms past the map's end `bm.e`; a hook or a landing
+ * before it is `no_line`, and reelin gives the line up as usual.
  * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
  * fishing/tackle.js: a jig's bite comes on the drop, and a jig hooked up to one drop before the server's bite counts as
  * hooked that far late, never early; a lure that snagged first can't be hooked, and a full hot hand is
@@ -384,6 +390,29 @@ function putDecor(home, piece, i, at) {
   home.decor[i] = { id: e.id, ...(e.o === 0 ? { o: 0 } : {}), ...at };
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
+
+/**
+ * Rolls a cast's catch onto `base` (the line's spot, tags, clock, streak and rod): the fish, its bite, a waiting
+ * ambusher or Fabled and a snag. `lift` multiplies the Rare, Epic and Legendary bite weights (a jig's beatmap level,
+ * fishing/beatmap.js); `after` holds the bite and its nibbles back until that many ms after the cast.
+ */
+function rollLine(s, base, { zone, tags, real, force, boost, rod, sk, rand, gear, amb, dev, lift = null, after = 0 }) {
+  const S = rod?.streak ?? STREAK;
+  const c = roll(zone, tags, rand, { real, force, boost, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true), lift }), it = c.item;
+  const m = it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}, b = tuneBite(bitePlan(it, tags, rand, !!base.fz, rod), gear);
+  if (after) {
+    b.at = Math.max(b.at, after);
+    b.nib = b.nib.filter((t) => t > after && t < b.at);
+  }
+  const { zone: z, tags: tg, at, ...rest } = base;
+  const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...m, zone: z, tags: tg, at, b, ...rest };
+  const am = ambushOf(zone, tags, it, s.fishbook.total, rand, amb, rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
+  if (am) line.am = am;
+  const sn = rollSnag(rod, zone, line.b.at, rand);
+  if (sn != null) line.sn = sn;
+  if (dev) line.fx = 1;
+  return line;
+}
 
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
@@ -711,19 +740,31 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz && !rod?.scrap ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
+      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0;
       if (a.perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
-      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true) }), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
-      const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
-      if (am) line.am = am;
-      const sn = rollSnag(rod, zone, line.b.at, rand);
-      if (sn != null) line.sn = sn;
-      if (dev) line.fx = 1;
+      const base = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
+      const dev = !meter && !!a.fab, amb = !meter && (!!a.amb || dev);
+      if (rod?.tackle?.map) {
+        const line = { ...base, bm: { s: Math.floor(rand() * 2 ** 31), tg: [...tags], rl: [...real], ...(fz ? { f: fz.item.id } : br ? { x: [br.item.id, BREACH.boost[br.tier]] } : {}), ...(amb ? { amb: 1 } : {}), ...(dev ? { fab: 1 } : {}) } };
+        if (meter) meter.line = line;
+        return { ok: true, line };
+      }
+      const line = rollLine(s, base, { zone, tags, real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, rod, sk, rand, gear, amb, dev });
       if (meter) meter.line = line;
       return { ok: true, line };
+    }
+    case 'beat': {
+      const line = meter ? meter.line : a.line;
+      if (!line?.bm || line.b || !Number.isFinite(line.at)) return { ok: false, err: 'no_line' };
+      const rod = ROD[line.rod], zone = ZONES[line.zone];
+      if (!rod?.tackle?.map || !zone) return { ok: false, err: 'no_line' };
+      const el = meter ? now - line.at : Infinity, j = judge(notesOf(line.bm.s), workOf(a.w, el), el + SNAG.lag);
+      if (j.end == null) return { ok: false, err: 'too_soon' };
+      const { tg, rl, f, x, amb, fab, ...bm } = line.bm, end = Math.round(meter ? Math.max(j.end, el - SNAG.lag) : j.end);
+      const next = rollLine(s, { ...line, bm: { ...bm, e: end, l: j.level } }, { zone, tags: new Set(tg), real: new Set(rl), force: f ? FISH[f] : null, boost: x && FISH[x[0]] ? { item: FISH[x[0]], p: x[1] } : null, rod, sk: line.sk || 0, rand, gear, amb: !!amb, dev: !!fab, lift: liftOf(j.level), after: end + MAP.gap });
+      if (meter) meter.line = next;
+      return { ok: true, line: next, g: j.level };
     }
     case 'hook': {
       if (!meter) return { ok: true };
@@ -758,7 +799,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'reelin': {
       if (!meter) return { ok: true };
       const line = meter.line;
-      if (!line?.b || line.hk) return { ok: false, err: 'no_line' };
+      if (!(line?.b || line?.bm) || line.hk) return { ok: false, err: 'no_line' };
       const rod = ROD[line.rod], el = now - line.at, sn = snagAt(line, rod, ZONES[line.zone], workOf(a.w, el)), snag = sn <= el;
       if (snag && a.how !== 'cut' && a.how !== 'free') return { ok: false, err: 'snagged' };
       if (snag && a.how === 'free' && el - sn < freeMs(rod)) return { ok: false, err: 'too_fast' };

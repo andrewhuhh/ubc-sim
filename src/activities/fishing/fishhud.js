@@ -1,6 +1,10 @@
 // The fishing HUD's elements over the bobber: the bite mark, the tackle meter (a jig's water column, a surf line's
-// slack, a spoon's hot hand, a snag), the dead-line chip and the fight's reel. fishing.js runs them (the catch card is
+// slack, a spoon's hot hand, a snag), a jig's beatmap lane, the dead-line chip and the fight's reel. fishing.js runs them (the catch card is
 // ui/kit/findcard.js); tools/capture.js mounts the same markup.
+import { MAP } from './beatmap.js';
+
+/** How many notes the beatmap lane holds; how far ahead of the ring (ms) a note comes into view. */
+export const LANE = { notes: MAP.stages * MAP.notes, ahead: 1500 };
 
 /** Builds the HUD elements in `hud`, all hidden, and returns them with their parts. */
 export function fishHud(hud) {
@@ -16,10 +20,11 @@ export function fishHud(hud) {
     bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
     tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div><div class="ft-col"><b></b><i></i></div>'),
     dead: el('div', 'fish-dead', '<b></b>'),
+    map: el('div', 'fish-map', '<div class="fm-lane"><i class="fm-ring"></i>' + '<b></b>'.repeat(LANE.notes) + '</div><div class="fm-pips">' + '<i></i>'.repeat(MAP.stages) + '</div><b class="fm-grade"></b>'),
     reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
   };
-  const r = out.reel, t = out.tackle;
-  return Object.assign(out, { tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
+  const r = out.reel, t = out.tackle, mp = out.map;
+  return Object.assign(out, { mapRing: mp.querySelector('.fm-ring'), mapNotes: [...mp.querySelectorAll('.fm-lane b')], mapPips: [...mp.querySelectorAll('.fm-pips i')], mapGrade: mp.querySelector('.fm-grade'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
 }
 
 /**
@@ -33,4 +38,25 @@ export function paintTackle(el, tk) {
   if (tk.g == null) return;
   el.tkCol.style.setProperty('--v', tk.v.toFixed(3));
   el.tkCol.style.setProperty('--g', tk.g.toFixed(3));
+}
+
+/**
+ * Paints the beatmap lane from `m` (fishing.js mapHud): `t` ms since the cast, the map's `notes` and their `marks`
+ * (beatmap.js judge), the phrases `cleared`, the lead-in's share gone `lead`, the last mark `hit` ('p', 'g' or 'm', for a
+ * flash on the ring) and the final `grade` letter once the map is over.
+ */
+export function paintMap(el, m) {
+  const k = 'fm' + (m.grade ? ' over g-' + m.grade : '') + (m.hit ? ' hit-' + m.hit : '');
+  if (el.map.className !== k) el.map.className = k;
+  el.mapRing.style.setProperty('--v', m.lead.toFixed(3));
+  el.mapNotes.forEach((e, i) => {
+    const n = m.notes[i], mark = n ? m.marks[i] : null, d = n ? (n.t - m.t) / LANE.ahead : 2;
+    const show = !!n && !m.grade && d <= 1 && (mark ? m.t - n.t < 220 : d > -0.12);
+    e.hidden = !show;
+    if (!show) return;
+    e.className = mark ? 'm-' + mark : '';
+    e.style.setProperty('--d', Math.max(-0.12, d).toFixed(4));
+  });
+  el.mapPips.forEach((e, i) => e.classList.toggle('on', i < m.cleared));
+  if (el.mapGrade.textContent !== (m.grade || '')) el.mapGrade.textContent = m.grade || '';
 }

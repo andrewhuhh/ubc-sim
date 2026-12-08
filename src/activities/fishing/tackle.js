@@ -57,14 +57,23 @@ export function rhythmOf(rod, zone, w) {
   return { hot, snag };
 }
 
+/**
+ * When (ms after the cast) a line's lure is first in play: at once (0), or on a beatmap line (beatmap.js) from the
+ * map's end, which drops the jig like a tap; null while the map still runs, when it can neither snag nor be taken.
+ */
+export const mapEnd = (line) => (line?.bm ? line.bm.e ?? null : 0);
+
 /** When (ms after the cast) the line's lure snags: its rolled snag `sn`, sitting unworked too long, or a jerky retrieve; Infinity if it never does. */
 export function snagAt(line, rod, zone, w) {
   if (!rod?.tackle) return Infinity;
+  const from = mapEnd(line);
+  if (from == null) return Infinity;
   let at = Number.isFinite(line.sn) ? line.sn : Infinity;
   const sit = sitOf(rod, zone, line.at);
   if (sit < Infinity) {
-    let last = 0;
+    let last = from;
     for (const t of w) {
+      if (t < from) continue;
       if (t - last > sit) break;
       last = t;
     }
@@ -73,14 +82,14 @@ export function snagAt(line, rod, zone, w) {
   return Math.min(at, rhythmOf(rod, zone, w).snag);
 }
 
-/** When (ms after the cast) the fish takes the lure: the rolled bite `b.at`, or on a jig the first drop from then on (a jig drops for `drop` ms after each tap). */
+/** When (ms after the cast) the fish takes the lure: the rolled bite `b.at`, or on a jig the first drop from then on (a jig drops for `drop` ms after each tap and a beatmap's end). */
 export function biteAt(line, rod, w) {
   const T = rod?.tackle, at = line.b.at;
   if (!T?.drop) return at;
-  let last = 0;
+  let last = mapEnd(line) ?? 0;
   for (const t of w) {
     if (t > at) return last + T.drop > at ? at : t + Math.round(T.drop / 3);
-    last = t;
+    last = Math.max(last, t);
   }
   return last + T.drop > at ? at : Infinity;
 }

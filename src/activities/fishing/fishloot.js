@@ -278,9 +278,10 @@ const pick = (list, rand) => {
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
- * (eventfish.js skyShiny).
+ * (eventfish.js skyShiny). `lift` ([Rare, Epic, Legendary] multipliers, a jig beatmap's level, beatmap.js liftOf) raises
+ * those tiers' weights in an ordinary bite only: never junk, treasure, a frenzy or breach fish, or the shiny odds.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS, legend = odds } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS, legend = odds, lift = null } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
@@ -293,6 +294,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   else {
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1);
     if (rod?.legend) tw[4] *= rod.legend;
+    if (lift) for (let t = 2; t < 5; t++) tw[t] *= lift[t - 2];
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
