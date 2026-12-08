@@ -98,14 +98,18 @@ function localTransport(roomId, h) {
   };
 }
 
-/** A boat or car's pitch and roll (drive[3], [4]) blended between two packets on the same seat, so a remote hull sways at display rate instead of 12 Hz. Fills one array per track. */
+/**
+ * A boat or car's pitch and roll (drive[3], [4]) blended between two packets on the same seat, so a remote hull sways at
+ * display rate instead of 12 Hz; a deck walker's hull-local place (a negative kind, drive[1]: player/aboard.js) blends
+ * drive[2] to [5] on the same deck. Fills one array per track.
+ */
 function tilted(track, d, a, b, k) {
-  if (!d || !a || !b || a[0] !== b[0] || a[5] !== b[5]) return d;
+  const deck = a && b && a[1] < 0 && a[1] === b[1];
+  if (!d || !a || !b || a[0] !== b[0] || (!deck && a[5] !== b[5])) return d;
   const out = (track.drive ||= []);
   out.length = d.length;
   for (let i = 0; i < d.length; i++) out[i] = d[i];
-  out[3] = a[3] + (b[3] - a[3]) * k;
-  out[4] = a[4] + (b[4] - a[4]) * k;
+  for (let i = deck ? 2 : 3; i <= (deck ? 5 : 4); i++) out[i] = a[i] + (b[i] - a[i]) * k;
   return out;
 }
 

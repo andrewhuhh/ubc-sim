@@ -54,11 +54,11 @@ describe('open water', () => {
   });
 
   it('refuses a coast cast thrown from far inland or claiming a coast spot across the campus', () => {
-    for (const id of SALT) expect(cast(owner(), id, inland)).toEqual({ ok: false, err: 'bad_spot' });
+    for (const id of SALT) expect(cast(owner(), id, inland)).toEqual({ ok: false, err: 'far_coast' });
     const zone = offshoreZone(...far), other = SALT.find((id) => !saltCastFrom(...far, id));
     expect(other).toBeDefined();
     expect(other).not.toBe(zone);
-    expect(cast(owner(), other, far)).toEqual({ ok: false, err: 'bad_spot' });
+    expect(cast(owner(), other, far)).toEqual({ ok: false, err: 'far_coast' });
   });
 
   it('leaves the ponds as they were', () => {

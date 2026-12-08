@@ -10,6 +10,23 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
+  async devpanel() {
+    const fps = document.createElement('div');
+    fps.id = 'fps';
+    fps.className = 'ui-hudtext';
+    document.body.append(fps);
+    if (q.get('touch') === '1') document.body.classList.add('touch');
+    const [{ DevPanel }, { prof }] = await Promise.all([import('../src/ui/devpanel.js'), import('../src/core/diag.js')]);
+    const info = { render: { calls: 0, triangles: 0, lines: 0, points: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
+    const world = { crowd: 0, visitors: 0, dogs: 0, wildlife: 0, vehiclesShown: 0, vehicles: 0, driven: 0, remote: 0, version: 'capture' };
+    const panel = new DevPanel({ renderer: { info, domElement: document.createElement('canvas') }, scene: { traverse() {} }, net: { stats: {}, status: 'offline', peers: new Map() }, quality: { scale: 1, mode: 'auto', hz: 60, info: () => ({}) }, world: () => world, system: () => ({}), toast() {}, close: () => panel.setMode(0) });
+    window.__devpanel = panel;
+    for (let i = 0; i < 60; i++) { prof.frame(performance.now()); prof.end(); }
+    panel.setMode(2);
+    panel.update(performance.now() + 2000);
+    await frames(4);
+  },
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
@@ -205,6 +222,27 @@ const UI = {
     if (q.get('tip') && !el.streak.hidden) new Tips(() => {}).show('streak');
     await frames(4);
     return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+  },
+  /**
+   * Game terms (ui/kit/terms.js, ui/kit/termdata.js) styled in copy: the real tips that name grades, tiers and mechanics in the
+   * corner stack, a toast and a paper card, over a bright sky or a lake ('&bg=sky|water'; '&touch=1' for the touch HUD).
+   */
+  async terms() {
+    localStorage.clear();
+    const [{ Tips }, { fillToast }, { markTerms }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/ui/toast.js'), import('../src/ui/kit/terms.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? 'linear-gradient(#cfe6f7, #f4f8fb)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" style="top:auto;bottom:calc(var(--ui-edge) + 112px)"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>'
+      + '<div class="ui-print ui-panel" style="position:fixed;left:16px;bottom:16px;max-width:300px;padding:12px"><p style="margin:0">Common, Uncommon, Rare, Epic, Legendary and Fabled fish. A Nice, Great or Excellent catch builds your streak.</p></div>');
+    fillToast(document.getElementById('toast'), 'Your last line was snagged · cut it');
+    document.getElementById('toast').hidden = false;
+    for (const id of ['streak', 'heavy', 'gear', 'research', 'snag']) new Tips(() => {}).show(id);
+    markTerms(document.querySelector('.ui-print'));
+    await frames(4);
+    return { terms: document.querySelectorAll('.ui-term').length };
   },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
@@ -3653,6 +3691,87 @@ async function fishLine(arg) {
   return { compiled, maxMidJump: stats };
 }
 
+/**
+ * A charter boat (?charter=<deck|stern>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
+ * posed from a fixed server time. deck: the player standing in the cockpit and a remote walker placed through
+ * player/aboard.js from a deck-local movement state (as every other client draws a walker); stern: a swimmer at the
+ * ladder and a walker on the swim platform. The charter material is warmed first, as the boot warm-up does, and the
+ * capture fails if drawing the hull or a walker on it compiles a program. stats: each walker's feet above the floor
+ * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
+ */
+async function charterShot(view) {
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }] = await Promise.all([
+    import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'),
+  ]);
+  if (!['deck', 'stern'].includes(view)) throw new Error('charter views: deck, stern');
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#a9c3da');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.7);
+  sun.position.set(-30, 50, 20);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#2c4a5c', 1.1), sun, sun.target);
+  const charters = new Charters({ scene }), T = 1234500;
+  const P0 = D.charterPose(0, T / 1000);
+  charters.update(T, P0);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f5f78', roughness: 0.35, transparent: true, opacity: 0.88 }));
+  sea.position.set(P0.x, WATER_LEVEL, P0.z);
+  scene.add(sea);
+  sun.target.position.set(P0.x, 0, P0.z);
+  const put = (look, lx, ly, lz, turn, act = 'idle') => {
+    const av = new Avatar({ ...DEFAULT_LOOK, ...look });
+    av.setVisible(true);
+    av.tag.visible = false;
+    const [x, y, z] = charters.world(0, lx, ly, lz);
+    av.root.position.set(x, y, z);
+    av.root.rotation.set(0, P0.a + turn, 0);
+    for (let i = 0; i < 20; i++) av.animate(1 / 60, act, act === 'walk' ? 1.4 : 0, { vel: new THREE.Vector3(), vy: 0 });
+    scene.add(av.root);
+    return av;
+  };
+  const feet = (av) => +(av.root.position.y - charters.groundAt(av.root.position.x, av.root.position.z, av.root.position.y + 0.1, -100)).toFixed(3);
+  const stats = {};
+  const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
+  const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
+  if (view === 'deck') {
+    const me = put({ name: 'Me', topColor: '#c8102e' }, 1.1, D.deckAt(-4.6), -4.6, 2.6, 'idle');
+    const aboard = new Aboard({ charters, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() } });
+    const peer = { state: { heading: 1, drive: [0, D.DECK, D.deckAt(-2.2), -1.3, -2.2, D.YAW + Math.atan2(Math.sin(P0.a - 0.2), Math.cos(P0.a - 0.2)) + Math.PI] } };
+    const placed = aboard.place(peer, {});
+    const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.3, D.deckAt(-2.2), -2.2, 0, 'walk');
+    mina.root.position.set(placed.x, placed.y, placed.z);
+    mina.root.rotation.y = placed.heading;
+    const [lx, lz] = D.toLocal(P0, placed.x, placed.z);
+    Object.assign(stats, { meFeet: feet(me), peerFeet: feet(mina), peerInRails: Math.abs(lx) <= D.halfWidth(lz) - D.CHARTER.inset });
+    cam.position.copy(at(9, 6.5, -15));
+    cam.lookAt(at(0, 1.8, -1));
+  } else {
+    const sw = put({ name: 'Me', topColor: '#c8102e' }, 0.9, -0.55, D.CHARTER.swim[0] - 0.7, 0, 'swim');
+    const plat = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -0.9, D.CHARTER.swim[2], D.CHARTER.swim[0] + 0.35, Math.PI, 'idle');
+    Object.assign(stats, { platformFeet: feet(plat), swimmerY: +(sw.root.position.y - WATER_LEVEL).toFixed(2) });
+    cam.position.copy(at(-4.5, 3.2, -15));
+    cam.lookAt(at(0, 0.8, -6.3));
+  }
+  scene.updateMatrixWorld(true);
+  await warmUp(renderer, scene, cam, { shadows: false, materials: charters.materials });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  charters.update(T + 2500, P0);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the charter compiled ' + compiled + ' programs the warm-up missed');
+  charters.update(T, P0);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { ...stats, compiled };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -3670,6 +3789,7 @@ try {
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line or ?boat=<driver|passenger|remote>[@shake][!tp]');

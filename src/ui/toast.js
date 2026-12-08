@@ -1,4 +1,5 @@
 import { icon } from './kit/icons.js';
+import { markTerms } from './kit/terms.js';
 
 // A toast message is a string or a list of parts. Plain strings stay neutral; hl(text, intent) or
 // signed() from economy/format.js colours just that span. An intent on the whole toast adds a small
@@ -16,5 +17,6 @@ export function fillToast(el, msg, intent) {
     span.textContent = p.text;
     return span;
   }));
+  markTerms(el);
   if (ICON[intent]) el.insertAdjacentHTML('afterbegin', '<span class="ui-int-icon ' + intent + '">' + icon(ICON[intent], 'sm') + '</span>');
 }

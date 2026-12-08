@@ -129,6 +129,18 @@ Toasts colour only the part of the message that carries meaning, and the rest of
 
 Each has a `.ui-print` value for paper. Spans are bold, so colour is never the only cue.
 
+### Game terms
+
+Copy that names a grade, a rarity tier or a named mechanic marks it, so a word the player meets in the HUD reads the same everywhere: tips, the Tips guidebook and toasts. The words are a registry (`src/ui/kit/termdata.js`: `TERM_TIERS`, `TERM_GRADES`, `TERM_STAGES`, `TERM_MECHANICS`), and `markTerms(root)` (`src/ui/kit/terms.js`) wraps them as `.ui-term` from text nodes once the copy is in the DOM. A term is bold, never underlined (underline means a link) and never colour alone:
+
+| Kind | `data-term` | Colour |
+|---|---|---|
+| Tier (Common to Fabled, plural too) | `tier`, with `data-tier` 0 to 5 | `--ui-tier-0` to `--ui-tier-5` |
+| Grade (Nice, Great, Excellent) | `grade` | `--ui-term-grade`, the catch card's `--ui-gold-hi` |
+| Mechanic (streak, hot hand, perfect cast, snag, tension, Fabled stage names) | `mech` | the surrounding ink, bold only |
+
+The tier colours are text tints: lighter than the catch card's fill colours (`TIER_COLORS`, which stay for fills and glows) so they pass over a bright sky, and `.ui-print` swaps them for an ink set that passes on paper (each at least 4.5:1, which `tools/terms-check.mjs` measures). Over the world `.ui-nudge .ui-term` carries the dense HUD shadow. Bold is shared with controls in the guidebook (`the rod button`), and a grade and the Legendary tier are both gold; the word tells them apart.
+
 ## Icons, hit targets and insets
 
 | Token | px | Use |

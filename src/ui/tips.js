@@ -3,6 +3,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { autoclose, closeChip } from './ui.js';
 import { enter, exit } from './kit/motion.js';
+import { markTerms } from './kit/terms.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
 import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
@@ -17,7 +18,7 @@ const CLOCK_SAVE_S = 10;
 const PACE_S = 120;
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
-const nudges = {
+export const nudges = {
   cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.') + ' The further out it lands, the rarer and bigger the fish.',
   perfect: () => 'Perfect cast! Rarer fish, less junk, and deep-water fish can bite.',
   reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
@@ -82,6 +83,7 @@ export class Tips {
     if (line) el.setAttribute('role', 'status');
     el.innerHTML = line ? nudges[id]() : '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
       + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
+    markTerms(el.firstElementChild);
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);
@@ -204,6 +206,7 @@ export class Tips {
     el.className = 'ui-nudge tip-toast';
     el.setAttribute('role', 'status');
     el.innerHTML = (art ? ART + art.frames[0] + '</svg>' : '') + '<p>' + text + '</p>';
+    markTerms(el.querySelector('p'));
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       this.drop();
