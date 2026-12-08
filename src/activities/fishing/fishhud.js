@@ -2,7 +2,7 @@
 // slack, a spoon's hot hand, a snag), a jig's beatmap lane, the dead-line chip and the fight's reel; and in the corner
 // stack (#corner) the catch streak. fishing.js runs them (the catch card is ui/kit/findcard.js); tools/capture.js mounts
 // the same markup.
-import { MAP, GRADES, notesOf, judge, fullEnd } from './beatmap.js';
+import { MAP, GRADES, notesOf } from './beatmap.js';
 import { STREAK } from '../../economy/actions.js';
 
 /** How many notes the beatmap lane holds; how long (ms) its cursor runs before the first note and after the last. */
@@ -22,7 +22,7 @@ export function fishHud(hud, corner = hud) {
     bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
     tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div><div class="ft-col"><b></b><i></i></div><b class="ft-name">Hot hand</b>'),
     dead: el('div', 'fish-dead', '<b></b>'),
-    map: el('div', 'fish-map', '<div class="fm-lane">' + '<b></b>'.repeat(LANE.notes) + '<i class="fm-cur"></i></div><div class="fm-pips">' + '<i></i>'.repeat(MAP.stages) + '</div><b class="fm-grade">' + GRADES.map((g) => '<i>' + g + '</i>').join('') + '</b>'),
+    map: el('div', 'fish-map', '<canvas class="fm-lane"></canvas><b class="fm-grade">' + GRADES.map((g) => '<i>' + g + '</i>').join('') + '</b>'),
     reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
     streak: el('div', 'fish-streak', '<span>Streak</span><b>0</b><small></small><span class="fs-pips"></span>', corner),
   };
@@ -31,41 +31,8 @@ export function fishHud(hud, corner = hud) {
   mp.className = 'fm';
   k.className = 'ui-chip sm';
   k.setAttribute('role', 'status');
-  const els = Object.assign(out, { mapLane: mp.querySelector('.fm-lane'), mapCur: mp.querySelector('.fm-cur'), mapNotes: [...mp.querySelectorAll('.fm-lane b')], mapPips: [...mp.querySelectorAll('.fm-pips i')], mapGrade: mp.querySelector('.fm-grade'), mapLetters: [...mp.querySelectorAll('.fm-grade i')], skN: k.querySelector('b'), skMax: k.querySelector('small'), skPips: k.querySelector('.fs-pips'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
+  const els = Object.assign(out, { mapLane: laneOf(mp.querySelector('canvas')), mapGrade: mp.querySelector('.fm-grade'), mapLetters: [...mp.querySelectorAll('.fm-grade i')], skN: k.querySelector('b'), skMax: k.querySelector('small'), skPips: k.querySelector('.fs-pips'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
   return els;
-}
-
-/**
- * Plays a whole map through its grade on the lane `el` (fishHud's parts, as the game holds them) over real frames
- * before unlock, unseen (`fm-warm`), so the first live map styles, paints and composites nothing for the first time;
- * its taps land perfect, good and missed, and it shows its grade and then an S. It
- * resolves once the lane is back at a map's start. The lane takes no input, and a live map's first paint ends it.
- */
-export function warmMap(el) {
-  const notes = notesOf(0), taps = notes.flatMap((n, i) => (i === 4 ? [] : [n.t + (i % 3) * 45])), end = fullEnd(0) + 100, ts = [];
-  for (let t = 0; t < end; t += 120) ts.push(t);
-  for (let i = 0; i < 8; i++) ts.push(end);
-  el.mapWarm = true;
-  el.map.style.transform = 'translate(50vw, 50vh)';
-  return new Promise((done) => {
-    setTimeout(done, WARM_WAIT);
-    let i = 0, hides = 0;
-    const step = () => {
-      if (!el.mapWarm) return done();
-      if (i < ts.length) {
-        const t = ts[i++], j = judge(notes, taps.filter((x) => x <= t), t), again = i > ts.length - 4;
-        if (i === ts.length - 3) el.mapStage = 0;
-        paintMap(el, { t, notes, marks: j.marks, cleared: j.cleared, hit: WARM_HITS[i % WARM_HITS.length], grade: j.end == null ? null : again ? 'S' : GRADES[j.level] }, true);
-      } else if (hides++ < 8) hideMap(el, true);
-      else {
-        el.mapWarm = false;
-        set(el.map, 'fm');
-        return done();
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
 }
 
 /**
@@ -82,86 +49,123 @@ export function paintTackle(el, tk) {
 }
 
 /**
- * The beatmap lane is never `hidden`: it stays laid out, invisible until `fm-show`, with every grade letter set in its grade
- * chip from the start (one shown by its class), so a map and its grade shape no text and lay out nothing new. Its
- * classes are its own (fm-), so a change restyles only the part it is on, never the parts inside it.
- * The notes stand still, each where its time falls along the lane, and one cursor runs across them at the map's pace.
- * Hides it (`hideMap`, which also puts a few of its parts back to a map's start each frame) or paints it from `m`
- * (fishing.js mapHud). A change spreads over frames: a map's notes are placed a third a frame while the lane is still
- * invisible, and it shows the frame after; a grade sets its letter and colours, then shows the chip, a frame each. From `m`: `t` ms
- * since the cast, the map's `notes` and their `marks`
- * (beatmap.js judge), the phrases `cleared`, the last mark `hit` ('p', 'g' or 'm', for a flash on the cursor) and the final `grade` letter once the map is over.
+ * The beatmap lane is one canvas (`laneOf`, built with the HUD and drawn once there, so a map's first frame creates,
+ * compiles and lays out nothing), redrawn only on a frame where something on it changes: the nine notes stand where
+ * their times fall, filled once judged, and one cursor runs across them at the map's pace, with the phrases cleared as
+ * pips below. Its grade chip is markup, every letter laid out from the start and one shown by its class.
+ * Hides it (`hideMap`) or paints it from `m` (fishing.js mapHud): `t` ms since the cast, the map's `notes` and their
+ * `marks` (beatmap.js judge), the phrases `cleared`, the last mark `hit` ('p', 'g' or 'm', a flash on the cursor or
+ * the lane) and the final `grade` letter once the map is over. A map's first frame is drawn while the lane is still
+ * invisible and it shows the frame after; a grade sets its letter and colours, then shows the chip, a frame each.
  */
-export function hideMap(el, warm = false) {
-  if (el.mapWarm && !warm) return;
-  set(el.map, el.mapWarm ? 'fm fm-warm' : 'fm');
-  el.mapPrimed = 0;
+export function hideMap(el) {
+  set(el.map, 'fm');
+  el.mapShown = false;
   el.mapStage = 0;
-  let n = MAP_RESET;
-  const step = (e, k) => {
-    if (n > 0 && e.className !== k) {
-      e.className = k;
-      n--;
+  set(el.mapGrade, 'fm-grade');
+}
+
+export function paintMap(el, m) {
+  const g = m.grade, shown = !!el.mapShown, stage = g ? Math.min(3, (el.mapStage || 0) + 1) : 0;
+  el.mapShown = true;
+  el.mapStage = stage;
+  set(el.map, shown ? 'fm fm-show' : 'fm');
+  set(el.mapGrade, stage === 3 ? GRADED[g] : stage === 2 ? GRADE[g] : 'fm-grade');
+  if (stage === 2) for (const e of el.mapLetters) set(e, e.textContent === g ? 'fm-letter' : '');
+  el.mapLane.paint(m, !shown);
+}
+
+const GRADE = Object.fromEntries(GRADES.map((g) => [g, 'fm-grade fm-g' + g]));
+const GRADED = Object.fromEntries(GRADES.map((g) => [g, 'fm-grade fm-g' + g + ' fm-graded']));
+
+/**
+ * The lane's canvas `cv`, sized for the screen, with its colours and sizes taken from the UI tokens (again when the
+ * page's theme class changes) and a whole map drawn on it once. `paint(m, fresh)` redraws it from `m` when the cursor
+ * has moved a device pixel or a mark, flash or phrase changed, or always when `fresh` (a map's first frame).
+ */
+function laneOf(cv) {
+  const ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), marks = [], c = {};
+  let theme = null, cur = -1, hit, cleared = -1, notes = null, w, h;
+  const read = () => {
+    theme = document.documentElement.className;
+    const css = getComputedStyle(cv), px = (k) => parseFloat(css.getPropertyValue(k)) || 0, col = (k) => css.getPropertyValue(k).trim();
+    Object.assign(c, { s1: px('--ui-s1'), s2: px('--ui-s2'), s3: px('--ui-s3'), s4: px('--ui-s4'), s5: px('--ui-s5'), s6: px('--ui-s6'), s7: px('--ui-s7'), bw: px('--ui-bw'), bws: px('--ui-bw-strong') });
+    Object.assign(c, { lane: col('--ui-scrim-2'), edge: col('--ui-scrim-3'), ink: col('--ui-hud-ink'), p: col('--ui-gold'), g: col('--ui-green'), m: col('--ui-red') });
+    c.w = c.s7 * 6;
+    c.run = c.w - c.s4 * 2;
+    w = c.w + c.bws * 2;
+    h = c.s6 + c.s1 + c.s2 + c.bws * 2;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  };
+  const draw = (m) => {
+    const a = m.notes[0].t - LANE.pre, len = m.notes.at(-1).t + LANE.post - a, o = c.bws, mid = o + c.s6 / 2, miss = m.hit === 'm' && !m.grade;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.beginPath();
+    ctx.roundRect(o, o, c.w, c.s6, c.s6 / 2);
+    ctx.fillStyle = c.lane;
+    ctx.fill();
+    ctx.lineWidth = miss ? c.bws : c.bw;
+    ctx.strokeStyle = miss ? c.m : c.edge;
+    ctx.stroke();
+    for (let i = 0; i < m.notes.length && i < LANE.notes; i++) {
+      const x = o + c.s4 + ((m.notes[i].t - a) / len) * c.run, k = m.marks[i];
+      ctx.beginPath();
+      if (k) {
+        ctx.arc(x, mid, c.s3 / 2, 0, Math.PI * 2);
+        ctx.globalAlpha = k === 'm' ? 0.8 : 1;
+        ctx.fillStyle = c[k];
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.arc(x, mid, c.s3 / 2 - c.bws / 2, 0, Math.PI * 2);
+        ctx.fillStyle = c.edge;
+        ctx.fill();
+        ctx.lineWidth = c.bws;
+        ctx.strokeStyle = c.ink;
+        ctx.stroke();
+      }
+    }
+    const x = o + c.s4 + cur / dpr;
+    ctx.beginPath();
+    ctx.roundRect(x - c.s1 / 2, o + c.s1, c.s1, c.s5, c.s1 / 2);
+    ctx.fillStyle = m.hit === 'p' || m.hit === 'g' ? c[m.hit] : c.ink;
+    ctx.fill();
+    for (let i = 0; i < MAP.stages; i++) {
+      ctx.beginPath();
+      ctx.arc(o + c.w / 2 + (i - (MAP.stages - 1) / 2) * (c.s2 + c.s1), o + c.s6 + c.s1 + c.s2 / 2, c.s2 / 2, 0, Math.PI * 2);
+      ctx.fillStyle = i < m.cleared ? c.p : c.edge;
+      ctx.fill();
+      ctx.lineWidth = c.bw;
+      ctx.strokeStyle = c.lane;
+      ctx.stroke();
     }
   };
-  step(el.mapGrade, 'fm-grade');
-  step(el.mapLane, 'fm-lane');
-  step(el.mapCur, 'fm-cur');
-  el.mapNotes.forEach((e) => step(e, ''));
-  el.mapPips.forEach((e) => step(e, ''));
-  if (n > 0) prop(el.mapCur, '--c', '0.0000');
+  const lane = {
+    paint(m, fresh) {
+      if (fresh && theme !== document.documentElement.className) read();
+      const a = m.notes[0].t - LANE.pre, len = m.notes.at(-1).t + LANE.post - a;
+      const at = Math.round((m.grade ? 1 : Math.min(1, Math.max(0, (m.t - a) / len))) * c.run * dpr);
+      let dirty = fresh || at !== cur || m.hit !== hit || m.cleared !== cleared || m.notes !== notes;
+      for (let i = 0; i < LANE.notes; i++) if (marks[i] !== m.marks[i]) (marks[i] = m.marks[i]), (dirty = true);
+      if (!dirty) return;
+      cur = at;
+      hit = m.hit;
+      cleared = m.cleared;
+      notes = m.notes;
+      draw(m);
+    },
+  };
+  read();
+  const warm = notesOf(0);
+  lane.paint({ t: warm[4].t, notes: warm, marks: ['p', 'g', 'm'], cleared: 1, hit: 'p', grade: null }, true);
+  return lane;
 }
 
-/** The flashes warmMap plays in turn, so the live lane meets none of them for the first time. */
-const WARM_HITS = [null, 'p', null, 'g', null, 'm'];
-/** The longest unlock waits on warmMap (ms), for a page whose frames don't run while it is hidden. */
-const WARM_WAIT = 3000;
-
-/** How many of the lane's parts a hidden frame puts back to a map's start, so the next map's first frame restyles only what it moves; how many frames a map's notes are placed over while the lane is still invisible. */
-const MAP_RESET = 3;
-const MAP_PRIME = 3;
-
-export function paintMap(el, m, warm = false) {
-  if (el.mapWarm && !warm) {
-    el.mapWarm = false;
-    el.mapPrimed = 0;
-    el.mapStage = 0;
-  }
-  const g = m.grade, primed = el.mapPrimed || 0, shown = primed >= MAP_PRIME, stage = g ? Math.min(3, (el.mapStage || 0) + 1) : 0;
-  const place = !shown || el.mapFor !== m.notes, upto = shown ? LANE.notes : (primed + 1) * Math.ceil(LANE.notes / MAP_PRIME);
-  el.mapPrimed = primed + 1;
-  el.mapStage = stage;
-  if (shown) el.mapFor = m.notes;
-  set(el.map, CLS.map[(shown ? 1 : 0) + (el.mapWarm ? 2 : 0)]);
-  set(el.mapCur, CLS.cur[m.hit] || 'fm-cur');
-  set(el.mapLane, m.hit === 'm' && !g ? 'fm-lane fm-miss' : 'fm-lane');
-  set(el.mapGrade, stage === 3 ? CLS.graded[g] : stage === 2 ? CLS.grade[g] : 'fm-grade');
-  if (stage === 2) for (const e of el.mapLetters) set(e, e.textContent === g ? 'fm-letter' : '');
-  const a = m.notes[0].t - LANE.pre, len = m.notes.at(-1).t + LANE.post - a;
-  if (!g || stage === 1) prop(el.mapCur, '--c', g ? '1.0000' : Math.min(1, Math.max(0, (m.t - a) / len)).toFixed(4));
-  for (let i = 0; i < upto; i++) {
-    const e = el.mapNotes[i], n = m.notes[i];
-    set(e, n ? CLS.note[m.marks[i]] || '' : 'fm-off');
-    if (n && place) prop(e, '--x', ((n.t - a) / len).toFixed(4));
-  }
-  for (let i = 0; i < el.mapPips.length; i++) set(el.mapPips[i], i < m.cleared ? 'fm-pip' : '');
-}
-
-/** The lane's classes by state, built once so a frame that changes nothing builds no strings. */
-const CLS = {
-  map: ['fm', 'fm fm-show', 'fm fm-warm', 'fm fm-show fm-warm'],
-  cur: { p: 'fm-cur fm-p', g: 'fm-cur fm-g' },
-  note: { p: 'fm-mp', g: 'fm-mg', m: 'fm-mm' },
-  grade: Object.fromEntries(GRADES.map((g) => [g, 'fm-grade fm-g' + g])),
-  graded: Object.fromEntries(GRADES.map((g) => [g, 'fm-grade fm-g' + g + ' fm-graded'])),
-};
-
-/** Sets a class or a style property only when it changes, so a still frame restyles nothing. */
+/** Sets a class only when it changes, so a still frame restyles nothing. */
 const set = (e, k) => {
   if (e.className !== k) e.className = k;
-};
-const prop = (e, k, v) => {
-  if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v);
 };
 
 /**

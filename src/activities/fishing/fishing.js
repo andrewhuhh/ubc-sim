@@ -11,7 +11,7 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
-import { fishHud, paintTackle, paintMap, hideMap, warmMap, streakChip, paintStreak } from './fishhud.js';
+import { fishHud, paintTackle, paintMap, hideMap, streakChip, paintStreak } from './fishhud.js';
 import { GRADES as MAP_GRADES, MAP, notesOf, judge } from './beatmap.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
@@ -344,11 +344,6 @@ export class Fishing {
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
     this.card = new FindCard(hud, 'fish-card');
     this.el = { ...fishHud(hud, document.getElementById('corner') || hud), card: this.card.el };
-  }
-
-  /** Plays the jig's beatmap lane through unseen before unlock (fishhud.js warmMap). */
-  warmHud() {
-    return warmMap(this.el);
   }
 
   bindInput() {
