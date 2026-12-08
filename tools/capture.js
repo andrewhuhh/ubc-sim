@@ -13,8 +13,8 @@ const UI = {
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
-    const bag = [['catch', 'coho'], ['catch', 'herring'], ['catch', 'rockfish', 1], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
-      .map(([k, id, shiny], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
+    const bag = [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
+      .map(([k, id, shiny, q], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), ...(q ? { q } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
     const award = arg === 'award' || arg === 'badge';
     if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
@@ -27,6 +27,7 @@ const UI = {
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
+    else if (arg === 'graded') inv.pick(inv.groups.find((g) => g.list[0].id === 'coho'));
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     await frames(4);
   },
@@ -118,6 +119,59 @@ const UI = {
       paintTackle(el, { name: 'Jig', ...tk });
     }
     await frames(4);
+  },
+  /**
+   * A Fabled fight's reel over the bobber (activities/fishing/fishhud.js paintReel), no creature in frame: arg a stage
+   * or state, 'hooked' (stage 1), 'sounding', 'fray' (the line fraying in the sounding band's red), the signature stages
+   * 'coils' (Caddy), 'ink' (Kraken), 'bite' (Old Jaws) and 'pinch' (Hoarder), 'veiled' (a signature stage before the
+   * creature is named), 'breach', 'final' or 'run' (a final-stage run), each with its cue and the hint under it, and
+   * 'hooked' with the first-fight tip ('&tip=0' leaves it out). Reports each part's box (`parts`).
+   */
+  async fabledhud(arg = 'hooked') {
+    localStorage.clear();
+    const [{ fishHud, paintReel, RAIL_FISH }, { newFabledFight, phaseOf, sweepTo, fabledHint, VEILED }, { catchOf, TIER_COLORS }, { Tips }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fabled.js'), import('../src/activities/fishing/fishloot.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner'));
+    const fab = { coils: 'caddy', ink: 'kraken', bite: 'oldjaws', pinch: 'hoarder', veiled: 'caddy' }[arg] || 'caddy';
+    const c = catchOf(fab, 1500), m = newFabledFight({ ...c, line: { id: fab, kg: 1500, rod: 'surf', sr: [0.5, 0.5, 0.5, 0.5] } }, () => 0.5);
+    const S = {
+      hooked: { phase: 1, prog: 0.42, inside: true, cue: ['phase', 'Hooked!', 'phase'] },
+      sounding: { phase: 2, prog: 0.55, tension: 0.52, fish: 0.06, zone: 0.02, band: true, inside: true, cue: ['phase', 'Sounding!', 'phase'] },
+      fray: { phase: 2, prog: 0.5, tension: 0.84, fish: 0.06, zone: 0.02, red: true, cue: ['fray', 'Line fraying!', 'warn'] },
+      coils: { phase: 3, prog: 0.5, coil: { dir: 1, t: 1, held: 0 }, pull: 1, rod: -0.2, inside: true, cue: ['coil', 'Coiling!', 'warn'] },
+      ink: { phase: 3, prog: 0.48, ink: 2, fake: true, pull: 0.8, rod: 0, inside: true, cue: ['ink', 'Ink!', 'warn'] },
+      bite: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      pinch: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      veiled: { phase: 3, prog: 0.5, coil: { dir: -1, t: 1, held: 0.2 }, pull: -1, rod: 0.9, inside: true, cue: ['coil', VEILED.coil, 'warn'] },
+      breach: { phase: 4, prog: 0.62, run: 0.4, tension: 0.4, fish: 0.7, cue: ['breach', 'Let go!', 'breach'] },
+      final: { phase: 5, prog: 0.66, stamina: 0.25, zoneH: 0.24 * 0.85, inside: true, cue: ['phase', 'Final pull!', 'phase'] },
+      run: { phase: 5, prog: 0.6, run: 1, tension: 0.78, fish: 0.86, zone: 0.45, zoneH: 0.24 * 0.85, cue: ['run', 'Ease off!', 'run'] },
+    }[arg];
+    if (!S) throw new Error('unknown Fabled HUD state ' + arg);
+    const { cue, ...st } = S;
+    Object.assign(m, { fish: 0.5, zone: 0.38, tension: 0.2, run: 0, warn: false, pull: 0, rod: 0 }, st);
+    m.show = m.ink > 0 && m.fake ? -m.pull : m.pull;
+    el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    el.fishEl.innerHTML = RAIL_FISH[5];
+    el.reel.className = 'tier5 fight legend fabled';
+    el.reel.hidden = false;
+    el.reel.style.transform = 'translate(' + Math.round(innerWidth / 2) + 'px,' + Math.round(innerHeight * 0.58) + 'px)';
+    paintReel(el, m, phaseOf(m, arg !== 'veiled'), sweepTo(m));
+    el.alert.textContent = cue[1];
+    el.alert.className = 'fr-alert ' + cue[2];
+    const hint = fabledHint(cue[0], m, TOUCH);
+    if (hint) el.alert.append(Object.assign(document.createElement('small'), { textContent: hint }));
+    if (arg === 'hooked' && q.get('tip') !== '0') new Tips(() => {}).show('fabled');
+    await frames(4);
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x, r.y, r.width, r.height].map(Math.round) : null; };
+    const parts = { prog: box(el.prog.parentElement), pips: box(el.pips[0].parentElement), track: box(el.reel.querySelector('.fr-track')), zone: box(el.zoneEl), fish: box(el.fishEl), dir: box(el.dirs.find((d) => d.classList.contains('on'))), alert: box(el.alert), tip: box(document.querySelector('#tip-stack aside')) };
+    return { parts: Object.fromEntries(Object.entries(parts).filter(([, v]) => v)), hint };
   },
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
@@ -1253,20 +1307,21 @@ const UI = {
     stage.style.background = q.get('bg') === 'water' ? 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)' : 'linear-gradient(#bfe0ff, #e9f3fb 55%, #cfe3f1 55%, #9fb98a)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat.open #chat-log, body.touch #chat.open #chat-log { max-height: none; }</style>');
     const noop = () => {};
-    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => true, open: noop };
-    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
+    chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2', level: 5 });
     chat.add('Sam', 'yeah heading there now', 'self', null, null, 'local');
-    chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
-    chat.partyLine('Tess', 'meet at the nest', 'TESS234');
-    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true);
-    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234' }, 1);
-    chat.global(['ROWAN23', 'Rowan'], '@Sam casino is busy tonight', true);
+    chat.global(['JUNJUN2', 'Jun', 99], 'who has the derby lead');
+    chat.partyLine('Tess', 'meet at the nest', 'TESS234', false, false, 23);
+    chat.partyLine('Tess', '@Sam bring the rod', 'TESS234', false, true, 23);
+    chat.receive('@Sam bring bait', 'p2', { name: 'Mika', code: 'MIKA234', level: 1 }, 1);
+    chat.global(['ROWAN23', 'Rowan', 23], '@Sam casino is busy tonight', true);
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
     Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
     chat.notice([{ who: 'Alex', code: 'ALEX234' }, ' joined for the first time'], 'roster first', 'global');
     chat.system('Muted a player for a minute');
+    chat.seen.set('WESLEY2', 41);
     chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
     chat.dmLine('WESLEY2', null, 'at the nest', true);
     chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
@@ -1274,6 +1329,78 @@ const UI = {
     chat.open();
     chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Player levels beside chat names (net/chat.js levelChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
+   * player with none, your own line (net.level) and the shiny catch feed line. '&scope=local' adds a nearby line.
+   */
+  async chatlevel() {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { account }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/account.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    account.role = null;
+    account.roles.set('DEV2345', 'admin');
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => false, open: noop };
+    chat.setScope('global');
+    const say = (code, name, text, level) => chat.global(level ? [code, name, level] : [code, name], text);
+    say('MIKA234', 'Mika', 'anyone fishing off the wreck?', 1);
+    say('ROWAN23', 'Rowan', 'just landed a chinook', 23);
+    chat.add('Sam', 'yeah heading there now', 'self', null, null, 'global');
+    say('JUNJUN2', 'Jun', 'who has the derby lead', 99);
+    say('KGHOST2', 'Koerner Ghost', 'bring bait', 5);
+    say('DEV2345', 'Dev Dana', 'server restarts in 10 min, save up', 41);
+    say('NEWBIE2', 'Newbie', 'hi, first time here', 0);
+    say('TESS234', 'Tess', 'meet at the nest, I brought a very long line about the fountain and the hill so this one wraps', 5);
+    chat.add('Sam', 'omw', 'self', null, null, 'global');
+    chat.dmLine('MIKA234', 'Mika', 'saw your catch', false);
+    chat.dmLine('MIKA234', null, 'thanks', true);
+    Multiplayer.prototype.feedLine.call({ chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who }, { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Sam', code: 'MECODE2' });
+    chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the level chip shows within 15 m. */
+  async labellevel() {
+    localStorage.clear();
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const W = innerWidth, H = innerHeight, scene = new THREE.Scene(), lights = new LightRig();
+    lights.set(LIGHTS.day);
+    lights.aim(-0.6);
+    scene.add(lights.group);
+    scene.background = new THREE.Color('#a9c6de');
+    scene.add(new THREE.Mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#56703f', roughness: 1 })));
+    const cam = new THREE.PerspectiveCamera(70, W / H, 0.1, 400);
+    cam.position.set(0, 4.5, 0);
+    cam.rotation.x = -0.12;
+    cam.updateMatrixWorld(true);
+    const half = Math.tan((70 * Math.PI) / 360) * (W / H);
+    const rows = [[5, [[-0.5, 'Mika', 1], [0.5, 'Rowan', 23]]], [12, [[-0.55, 'Koerner Ghost', 5], [0.55, 'Tess', 99]]], [20, [[-0.65, 'Alexandria Montgom', 23], [0.2, 'Sam', 0]]], [45, [[-0.6, 'Wesley', 99], [0.6, 'Jun', 5]]]];
+    const peers = new Map(), layer = Object.assign(document.createElement('div'), { id: 'labels' });
+    let n = 0;
+    for (const [d, list] of rows) for (const [f, name, level] of list) {
+      const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
+    }
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
+    document.body.append(layer);
+    const rp = new RemotePlayers(scene, { on() {}, peers }, layer);
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    stage.append(cv);
+    rp.pickAt = -1e9;
+    for (let i = 0; i < 60; i++) rp.update(1 / 30, cam, new THREE.Vector3(0, 0, 0), true, null);
+    await draw(cv, scene, cam, LIGHTS.day);
     await frames(4);
   },
   /** The poster editor: a self-crossing figure-eight stroke at 30% opacity and a wave at full, dense pointer paths, with the colour wheel open (wheel) or shut. */
@@ -1358,7 +1485,24 @@ const UI = {
    */
   async findcard(arg = 'rare') {
     localStorage.clear();
-    const [{ FindCard }, { catchFind }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    const [{ FindCard }, { catchFind, catchPrice, gradeLine }, { fungiFind }, { BY_ID: FISH }, { BY_ID: FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungiloot.js')]);
+    if (arg === 'graded') {
+      const [{ Tips }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+      if (TOUCH) {
+        document.documentElement.classList.add('touch');
+        document.body.classList.add('touch');
+      }
+      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+      const c = { item: FISH.chinook, kg: 11.2, cm: 107 }, card = new FindCard(document.getElementById('hud'), 'fish-card');
+      card.show(catchFind(c, true, false, true));
+      card.el.querySelector('.fc-price').textContent = catchPrice(c, 2);
+      card.el.querySelector('.fc-grade').className = 'fc-grade g2 pop';
+      card.el.querySelector('.fc-grade').innerHTML = gradeLine(2);
+      new Tips(() => {}).show('grade');
+      await new Promise((done) => setTimeout(done, 500));
+      return frames(4);
+    }
     stage.style.cssText = 'display:flex;flex-direction:column;background:linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     const hud = () => {
       const h = Object.assign(document.createElement('div'), { id: 'hud' });
@@ -3142,6 +3286,171 @@ async function npcRim(arg) {
 }
 
 /**
+ * A boat's sway seen through the real CameraRig.update (?boat=<driver|passenger|remote>[@<shake %>][!tp]): a rowboat-sized
+ * hull floats on flat water under the real Driving.float, in 1/60 s steps drawn through a Track at a 144 Hz display
+ * (main.js frame()); `remote` instead samples a remote driver's 12 Hz packets with net.js. The view is first person
+ * from the seat (third person with !tp) with the Shake setting at <shake> % (0: off). The shot is a strip across the
+ * run; stats: the per-frame camera pitch and roll (rad, `trace`), frames the view held still, the worst frame step
+ * over the p95 step (`jump`), the slowest rig.update plus draw (`maxMs`) and programs compiled after the warm-up (0).
+ */
+async function boatSway(spec) {
+  const [, kind = 'driver', shakePct = '0', tp] = spec.match(/^(driver|passenger|remote)?(?:@(\d+))?(!tp)?$/) || [];
+  if (!spec.match(/^(driver|passenger|remote)?(?:@(\d+))?(!tp)?$/)) throw new Error('boat=<driver|passenger|remote>[@<shake %>][!tp]');
+  const [{ CameraRig, BASE_FOV }, { Driving }, { DRIVE }, { FixedStep, Track, STEP }, { sample }, { warmUp }] = await Promise.all([
+    import('../src/player/camera.js'), import('../src/player/driving.js'), import('../src/world/vehicledata.js'), import('../src/core/fixedstep.js'), import('../src/net/net.js'), import('../src/core/perf.js'),
+  ]);
+  const W = 320, H = 180, HZ = 144, SECS = 3, shake = +shakePct, wall = performance.now.bind(performance);
+  let clock = 0;
+  Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
+  const T = { z0: -1.8, z1: 1.8, W: 1.4, H: 0.62, L: 3.6, spec: { ...DRIVE.rowboat, camDist: 6.2, camH: 1.7 }, seats: [{ x: 0, y: 0.3, z: -0.4, eye: [0, 1.05, -0.4] }, { x: 0, y: 0.3, z: 0.7, eye: [0, 1.05, 0.7] }] };
+  const it = { T, slot: 1, x: 0, y: 0, z: 0, a: 0.4, pitch: 0, roll: 0, vx: 0, vz: 0, on: true, driver: null, pax: [null, null] };
+  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (o, s, out) => out.set(o.x, o.y, o.z) }, physics: { groundAt: () => -9 }, water: () => ({ level: 0 }), tip() {}, sound: {}, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() }, avatar: { queue() {}, root: new THREE.Object3D() } });
+  Object.assign(d, { it, S: T.spec, idx: 0, turn: 0, net: [1, 0, 0, 0, 0, 0], touch: () => [-1, -1, -1], wash() {} });
+  const weave = (t) => {
+    d.turn = 0.35 * Math.sin(t * 0.6);
+    d.vx = Math.sin(it.a) * 2;
+    d.vz = Math.cos(it.a) * 2;
+  };
+  const m4 = new THREE.Matrix4(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3();
+  const matrix = () => m4.compose(_p.set(it.x, it.y - 0.04, it.z), _q.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')), ONE);
+  const vehicles = {
+    view(o, eye, tilt, seat = 0) {
+      eye.fromArray(T.seats[seat].eye).applyMatrix4(matrix());
+      return tilt.setFromEuler(_e.set(o.pitch, o.a, o.roll, 'YXZ')).multiply(_q.setFromAxisAngle(UP, -o.a));
+    },
+    cockpit() {},
+  };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bcd3e2');
+  scene.add(new THREE.HemisphereLight('#e8f0f8', '#5a6b70', 1.6));
+  const sun = new THREE.DirectionalLight('#fff4e2', 2);
+  sun.position.set(20, 40, 10);
+  scene.add(sun);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f6f86', roughness: 0.4 }));
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 3.6).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: '#e9e4da', roughness: 0.7 }));
+  hull.matrixAutoUpdate = false;
+  scene.add(water, hull);
+  const post = new THREE.MeshStandardMaterial({ color: '#4b3a2a', roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 4, 8).translate(0, 2, 0), post);
+    m.position.set(Math.sin(0.4 + (i - 4) * 0.12) * 40, 0, Math.cos(0.4 + (i - 4) * 0.12) * 40);
+    scene.add(m);
+  }
+  const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: it.a, grounded: true, riding: false, swimming: false, crouch: 0, slide: 0 };
+  const D = { it, idx: kind === 'passenger' ? 1 : 0, speed: 0, steer: 0, S: T.spec };
+  P.driving = D;
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, W / H, 0.05, 2000);
+  const cam = { yaw: it.a + Math.PI, pitch: 0, view: tp ? 1 : 0, fpView: !tp, ads: 0, shoulder: 1, lastMouse: 0 };
+  const none = () => null, avatar = { setVisible() {}, hide() {}, show() {}, tag: {}, land: 0, w: { ground: 1, swim: 0 } };
+  const rig = new CameraRig({
+    camera, cam, player: P, avatar, baseFov: BASE_FOV, views: [{ fp: true }, { dist: 6, side: 0 }], bike: { speed: 0 },
+    settings: { shake: shake > 0, shakeAmt: shake, fov: BASE_FOV, speedFx: 'full' }, knockcam: { active: false }, clubGear: { aiming: false, active: false, zoomed: false },
+    vehicles, interiors: { inside: false, open: new Map() },
+    physics: { solidAt: () => false, terrainAt: () => -9, groundAt: () => -9, contains: () => false },
+    state: () => 'play', selfie: none, drone: none, focus: none, held: none, speedFov: () => 0, speed: () => 0, surge: () => 0, fpArms: () => false,
+    flip: () => 0, rolling: () => false, tumble: () => null,
+  });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  const packets = [];
+  if (kind === 'remote') {
+    const send = new FixedStep();
+    let sentAt = -1e9;
+    for (let t = 0; t < SECS * 1000; t += 1000 / 60) {
+      clock = t;
+      for (let i = send.advance(1 / 60); i > 0; i--) {
+        weave(t / 1000);
+        d.float(d, STEP);
+      }
+      d.sync();
+      if (t - sentAt >= 1000 / 12) {
+        sentAt = t;
+        packets.push({ at: t + 55, s: { t, x: it.x, y: it.y, z: it.z, heading: it.a, mode: 'drive', speed: 2, tp: 0, drive: [...d.net], pose: 0, act: 0, light: false, tilt: 0 } });
+      }
+    }
+    Object.assign(it, { x: 0, y: 0, z: 0, a: 0.4, pitch: 0, roll: 0 });
+  }
+  const fixed = new FixedStep(), track = new Track((v) => { v.length = 0; v.push(it.x, it.y, it.z, it.a, it.pitch, it.roll); }, (v) => { [it.x, it.y, it.z, it.a, it.pitch, it.roll] = v; }, { angles: [3] });
+  const net = { buf: [], off: null, snap: false }, peer = { state: null };
+  const draw = () => {
+    hull.matrix.copy(matrix());
+    hull.matrixWorldNeedsUpdate = true;
+    camera.updateMatrixWorld(true);
+    renderer.render(scene, camera);
+  };
+  scene.updateMatrixWorld(true);
+  rig.update(1 / HZ);
+  await warmUp(renderer, scene, camera, { shadows: false });
+  draw();
+  const warmed = renderer.info.programs.length;
+  const strip = Object.assign(document.createElement('canvas'), { width: W * 4, height: H, className: 'shot wide' }), g = strip.getContext('2d');
+  const trace = [], times = [0.6, 1.2, 1.8, 2.4], dt = 1 / HZ;
+  let maxMs = 0, drawMs = 0, n = 0, k = 0;
+  for (let f = 0; f * dt < SECS; f++) {
+    const t = f * dt;
+    clock = t * 1000;
+    if (kind === 'remote') {
+      const s0 = wall();
+      while (k < packets.length && packets[k].at <= t * 1000) {
+        const s = packets[k++].s;
+        net.off = net.off == null ? t * 1000 - s.t : Math.min(t * 1000 - s.t, net.off + 0.5);
+        net.buf.push(s);
+      }
+      if (net.buf.length) {
+        sample(peer, net, t * 1000);
+        const s = peer.state;
+        Object.assign(it, { x: s.x, y: s.y, z: s.z, a: s.heading, pitch: Number(s.drive[3]) || 0, roll: Number(s.drive[4]) || 0 });
+      }
+      if (f >= HZ / 2) maxMs = Math.max(maxMs, wall() - s0);
+    } else {
+      const steps = fixed.advance(dt);
+      for (let i = 0; i < steps; i++) {
+        if (i === steps - 1) track.begin();
+        if (kind === 'driver') weave(t);
+        d.float(kind === 'driver' ? d : (it.rest ||= { it, vx: 0, vz: 0, vy: 0 }), STEP);
+      }
+      if (steps) track.end();
+    }
+    P.heading = it.a;
+    const run = () => {
+      const t0 = wall();
+      vehicles.view(it, P.pos, _q);
+      rig.update(dt);
+      if (f >= HZ / 2) maxMs = Math.max(maxMs, wall() - t0);
+      const t1 = wall();
+      draw();
+      drawMs = Math.max(drawMs, wall() - t1);
+    };
+    if (kind === 'remote') run();
+    else track.lend(fixed.alpha, run);
+    _e.setFromQuaternion(camera.quaternion, 'YXZ');
+    trace.push([+(t * 1000).toFixed(1), +_e.x.toFixed(7), +_e.z.toFixed(7)]);
+    if (n < times.length && t + 1e-6 >= times[n]) {
+      g.drawImage(renderer.domElement, n * W, 0);
+      g.fillStyle = '#fff';
+      g.font = '600 13px system-ui';
+      g.fillText(t.toFixed(1) + ' s', n * W + 8, 18);
+      n++;
+    }
+  }
+  const body = trace.slice(Math.floor(trace.length * 0.2)), steps = [];
+  let holds = 0;
+  for (let i = 1; i < body.length; i++) {
+    const v = Math.hypot(body[i][1] - body[i - 1][1], body[i][2] - body[i - 1][2]);
+    steps.push(v);
+    if (v < 1e-9) holds++;
+  }
+  const sorted = [...steps].sort((a, b) => a - b), p95 = sorted[Math.floor(sorted.length * 0.95)];
+  Object.defineProperty(performance, 'now', { value: wall, configurable: true });
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the boat run compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(strip);
+  const range = (c) => +Math.max(...body.map((r) => Math.abs(r[c]))).toFixed(4);
+  return { kind, view: tp ? 'tp' : 'fp', shake, hz: HZ, frames: trace.length, holds: +(holds / steps.length).toFixed(3), jump: p95 ? +(sorted[sorted.length - 1] / p95).toFixed(2) : 0, pitchMax: range(1), rollMax: range(2), maxMs: +maxMs.toFixed(2), drawMs: +drawMs.toFixed(2), compiled, trace };
+}
+
+/**
  * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
  * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
  * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
@@ -3333,8 +3642,9 @@ try {
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line');
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');

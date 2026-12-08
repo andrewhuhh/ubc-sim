@@ -38,6 +38,29 @@ export async function markPlay(env, ids, hello, now = Date.now()) {
 }
 
 /**
+ * The levels other players may see (the profile card's rule: some XP and a revealed Transcript) for these accounts, as a
+ * Map of id to level; an account with nothing to show is 0. Three queries however many ids.
+ */
+export async function levelsOf(env, ids) {
+  const out = new Map(ids.map((id) => [id, 0]));
+  for (let i = 0; i < ids.length; i += 30) {
+    const part = ids.slice(i, i + 30), marks = part.map(() => '?').join(', ');
+    const [credits, xp, back] = await env.DB.batch([
+      env.DB.prepare('SELECT account_id AS id, course, at FROM credits WHERE account_id IN (' + marks + ')').bind(...part),
+      env.DB.prepare('SELECT account_id AS id, xp FROM activity_totals WHERE account_id IN (' + marks + ')').bind(...part),
+      env.DB.prepare('SELECT id FROM accounts WHERE returned_at IS NOT NULL AND id IN (' + marks + ')').bind(...part),
+    ]);
+    const done = new Map(), activity = new Map(xp.results.map((r) => [r.id, r.xp]));
+    for (const r of credits.results) done.set(r.id, [...(done.get(r.id) || []), [r.course, r.at]]);
+    for (const { id } of back.results) {
+      const st = standing(done.get(id) || [], activity.get(id) || 0);
+      out.set(id, st.xp > 0 ? st.level : 0);
+    }
+  }
+  return out;
+}
+
+/**
  * Whether the account sees its Transcript: never during its first session, only once a Region has seen it come back
  * into play after a break (returned_at; accounts from before migration 0046 that came back on another day count).
  */

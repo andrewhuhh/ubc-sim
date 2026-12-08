@@ -2,7 +2,10 @@
 // through the isolated capture pages (tools/capture.html: ui=chat&arg=long, ui=phone&arg=messages). Checks that the
 // open chat log is tall enough to read and scroll, that nothing over it swallows the touch (the topmost element at its
 // centre is in the log), that it scrolls on its own (overflow auto, touch-action pan-y), that it stays pinned to the
-// newest line unless the player scrolled up, and that the line cap holds. Chromium drags it with a real touch (CDP);
+// newest line unless the player scrolled up, and that the line cap holds. Then, on desktop and a 412x915 phone (ui=chat&arg=dmclosed),
+// in each tab (Global, Party, Nearby, a conversation): closed, the newest line shows; chat opens on it and follows new
+// lines; scrolled up, new lines hold the log still until the player scrolls back down; a tab picked or a shorter
+// viewport keeps the newest line in view. Chromium drags it with a real touch (CDP);
 // Playwright has no touch drag in WebKit, so there it scrolls the same element with the wheel. Exits non-zero on a failure.
 // node tools/chatscroll-test.mjs
 import fs from 'node:fs';
@@ -104,6 +107,74 @@ try {
       await drag(page, cdp, '.ms-log', 160);
       const t = await state(page, '.ms-log');
       check(t.top < s.top - 40, tag + ': a drag scrolls the thread back (' + t.by + ' ' + s.top + ' → ' + t.top + ')');
+      await ctx.close();
+    }
+
+    for (const [w, h, touch] of [[1280, 800, false], [412, 915, true]]) {
+      const tag = type + ' ' + w + 'x' + h + ' follow';
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: type === 'chromium' } : {}) });
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => check(false, tag + ': page error ' + e.message));
+      const cdp = touch && type === 'chromium' ? await ctx.newCDPSession(page) : null;
+      await page.goto(BASE + 'ui=chat&arg=dmclosed' + (touch ? '&touch=1' : ''));
+      await page.waitForFunction(() => window.capture);
+      const settle = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const run = async (fn, arg) => { await page.evaluate(fn, arg); await settle(); };
+      const feed = (scope, n, tag2) => run(([scope, n, tag2]) => {
+        const say = 'a longer line that wraps on a phone, so each one takes a little room in the log';
+        for (let i = 0; i < n; i++) {
+          const text = tag2 + ' ' + i + ' ' + say, mine = tag2 === 'closed' && i % 2 === 1;
+          if (scope === 'global') window.chat.global(['ROWAN23', 'Rowan'], text);
+          else if (scope === 'party') window.chat.partyLine('Tess', text, 'TESS234');
+          else if (scope === 'local') window.chat.add('Mika', text, 'peer', 'p2', 'MIKA234', 'local');
+          else window.chat.dmLine('WESLEY2', mine ? null : 'wesley', text, mine);
+        }
+      }, [scope, n, tag2]);
+      const newest = () => page.evaluate(() => {
+        const log = document.getElementById('chat-log'), shown = [...log.children].filter((li) => li.getClientRects().length), li = shown[shown.length - 1];
+        const a = log.getBoundingClientRect(), b = li.getBoundingClientRect();
+        return { shown: b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1, top: log.scrollTop, text: li.textContent.slice(0, 40) };
+      });
+      const bottom = async () => {
+        for (let i = 0; i < 8 && !(await newest()).shown; i++) await drag(page, cdp, '#chat-log', -300);
+      };
+      for (const scope of ['global', 'party', 'local', 'dm:WESLEY2']) {
+        const t = tag + ' ' + scope;
+        await run((s) => { window.chat.close(); window.chat.setScope(s); }, scope);
+        await feed(scope, 24, 'closed');
+        let n = await newest();
+        check(n.shown, t + ': closed, the newest line shows (' + n.text + ')');
+        await run(() => window.chat.open());
+        n = await newest();
+        check(n.shown, t + ': chat opens on the newest line');
+        await feed(scope, 1, 'open');
+        n = await newest();
+        check(n.shown, t + ': open at the bottom, a new line keeps the newest in view');
+        await drag(page, cdp, '#chat-log', 160);
+        const up = await newest();
+        await feed(scope, 2, 'held');
+        n = await newest();
+        check(!up.shown && !n.shown && Math.abs(n.top - up.top) <= 1, t + ': scrolled up, new lines leave the log where it is (' + up.top + ' → ' + n.top + ')');
+        await bottom();
+        await feed(scope, 1, 'resumed');
+        n = await newest();
+        check(n.shown, t + ': back at the bottom, new lines are followed again (' + n.text + ')');
+        await run(() => window.chat.close());
+        await feed(scope, 3, 'after');
+        n = await newest();
+        check(n.shown, t + ': closed again, the newest line shows (' + n.text + ')');
+      }
+      await run(() => window.chat.open());
+      await drag(page, cdp, '#chat-log', 160);
+      await page.click('#chat-tabs .chat-tab[data-scope="party"]');
+      await settle();
+      check((await newest()).shown, tag + ': a tab picked while scrolled up opens on its newest line');
+      await page.setViewportSize({ width: w, height: Math.round(h * 0.6) });
+      await page.waitForTimeout(200);
+      await settle();
+      check((await newest()).shown, tag + ': open on the newest line, a shorter viewport (window or keyboard) keeps it in view');
+      await feed('party', 1, 'short');
+      check((await newest()).shown, tag + ': and keeps following after it');
       await ctx.close();
     }
     await browser.close();

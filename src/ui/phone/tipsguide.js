@@ -5,7 +5,7 @@ import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { money } from '../../economy/format.js';
-import { FARE } from '../../economy/prices.js';
+import { FARE, conditionBonus } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
 
@@ -111,16 +111,16 @@ const groups = [
     topics: [
       ['cast', 'Make a perfect cast', 'fishing', 'Cast', 'Power',
         'At a fishing spot, take out your rod with {rod}. Hold {cast} to fill the cast meter.',
-        'Release at full power for a perfect cast: rarer fish, half the junk, and deep-water fish bite. Watch for the bite before pressing again to hook it.'],
+        'Release at full power for a perfect cast: rarer fish, less junk, and deep-water fish bite. Further out, the fish run rarer and bigger.'],
       ['reel', 'Land a running fish', 'fishing', 'Reel', 'Ease off!',
         'Hold {cast} to lift the catch zone; release to lower it. Keep the fish inside.',
         'When the fish runs, let go so the tension drops before the line snaps.'],
       ['ambush', 'Survive an ambush', 'fishing', 'Ambush', 'Something took your catch!',
         'A bigger predator can snatch the fish you just fought: an epic takes small fish, a legendary anything up to epic.',
         'Land the ambusher to keep it. If the line breaks, both fish are gone.', { lock: ['legend', 'fabled'] }],
-      ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Sweep against the pull',
-        'A Fabled can take a legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. Keep it in the bar, and ' + (TOUCH ? 'push the stick' : 'hold {left} or {right}') + ' against the way the line leans.',
-        'Sounding: hold the tension in the band. Then its own move: unwind coils, fight through ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
+      ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Five stages',
+        'A Fabled can take a legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. It fights in five stages: keep it in the bar and do what the line under each call says.',
+        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against coils or ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
       ['surf', 'Throw the Long-Cast Surf Rod', 'fishing', 'Surf Rod', 'Slack',
         'The power bar runs faster and a perfect cast needs a fuller bar. Perfect casts fly furthest, skip junk and land heavier fish.',
         'The tide drags the pyramid sinker along the bottom. Tap {cast} to keep the line tight or it rolls into a snag. Sand snags least.'],
@@ -157,9 +157,9 @@ const groups = [
       ['snag', 'Free a snagged lure', 'fishing', 'Snag', 'Snagged',
         'Jig, surf, redline and glass lures can catch the bottom. Rock snags most, then kelp, ponds and sand.',
         TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line and tie on a new lure.' : 'Sweep the view side to side to pull free, or press {rod} to cut the line and tie on a new lure.'],
-      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great',
-        'Hook promptly, keep the fish in the zone and avoid high tension for a better grade and price.',
-        'A cleaner fight lands a fish in better condition, and it sells for more.'],
+      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great · Prime ' + conditionBonus(2),
+        'Each catch is graded on how fast you hook it, how long it stays in the bar and how quickly you land it. Near-snaps cost points.',
+        'The grade sets its condition and sale price: Nice is Fine (' + conditionBonus(1) + '), Great is Prime (' + conditionBonus(2) + '), Excellent is Pristine (' + conditionBonus(3) + ').'],
       ['research', 'Sell a release photo', 'fishing', 'Fish photo', 'Released',
         'Some fish must go back. You keep a photo, and fish buyers and the curio shop buy it.',
         'Researchers visit fishing spots for a while and pay the most for Epic and Legendary photos.'],
