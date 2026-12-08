@@ -23,15 +23,15 @@ describe('jigging never loses the bait to an early strike', () => {
   });
 
   it('still counts a hook on the jig before any bite was coming as early, and other rods keep the usual rule', () => {
-    expect(hookAt(BITE - drop - 50, 'jig', undefined, tapsTo(BITE - drop - 50)).r).toEqual({ ok: false, err: 'early' });
-    expect(hookAt(BITE - 500, null).r).toEqual({ ok: false, err: 'early' });
-    expect(hookAt(BITE - 500, 'surf').r).toEqual({ ok: false, err: 'early' });
+    expect(hookAt(BITE - drop - 50, 'jig', undefined, tapsTo(BITE - drop - 50)).r).toEqual({ ok: false, err: 'early', free: T0 + BITE - drop - 50 });
+    expect(hookAt(BITE - 500, null).r).toEqual({ ok: false, err: 'early', free: T0 + BITE - 500 });
+    expect(hookAt(BITE - 500, 'surf').r).toEqual({ ok: false, err: 'early', free: T0 + BITE - 500 });
   });
 
   it('never ends the streak for a nibble on the jig: the rod has no strict rule', () => {
     expect(ROD.jig.strict).toBe(undefined);
     const meter = { line: jigLine(), sk: 4 };
-    expect(apply(fresh(), { t: 'miss', nib: 1 }, { now: T0 + 1300, meter, server: true })).toEqual({ ok: true, sk: 4 });
+    expect(apply(fresh(), { t: 'miss', nib: 1 }, { now: T0 + 1300, meter, server: true })).toEqual({ ok: true, sk: 4, free: T0 + 1300 });
   });
 
   it('records taps the way the server reads them, so both see the same bite', () => {

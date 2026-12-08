@@ -139,4 +139,16 @@ assert.ok(lights.shares.includes('hold') && hold.shares.includes('lights'));
 K.context(() => ({ driving: true }));
 const down = (code) => ({ code, key: code, type: 'keydown' });
 assert.ok(K.is(down('KeyL'), 'lights') && !K.is(down('KeyL'), 'horn') && K.is(down('KeyR'), 'horn'), 'L is lights and R the horn while driving');
+// Touch Lights button: aria-pressed follows the lights state, alongside the on class.
+const { press } = await src('ui/touch.js');
+const attrs = {}, cls = new Set();
+const lamp = { setAttribute: (k, v) => (attrs[k] = v), classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
+press(lamp, true);
+assert.equal(attrs['aria-pressed'], 'true', 'lit lights read as pressed');
+assert.ok(cls.has('on'));
+press(lamp, false);
+assert.equal(attrs['aria-pressed'], 'false', 'unlit lights read as not pressed');
+assert.ok(!cls.has('on'));
+const touchSrc = (await import('node:fs')).readFileSync(path.join(ROOT, 'src/ui/touch.js'), 'utf8');
+assert.ok(touchSrc.includes('press(this.btns.lights, !!lamps?.lit)'), 'the touch Lights button is pressed by the lights state');
 console.log('vehiclelights-check: ok');

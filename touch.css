@@ -9,12 +9,12 @@ body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-s
   The HUD below the minimap is a stack of separate boxes. ui/touch.js measures each one into --t-<box>-h (its height plus
   a gap, 0 while hidden) and these offsets add them up: wallet, then the call and fare chips, the party, the corner
   (speed readout); the quest tracker, lobby card or club card on the left; then the centre lane (#banners: the update
-  banner, the graphics nudge and the tips) with the toast under it.
+  banner, the graphics nudge and the tips) with the toast under it. The wallet's offset has a fallback (one chip plus its gap) so the lane clears it before the first measure and in a harness without ui/touch.js.
 */
 body.touch {
   --t-side: calc(var(--sr) + var(--ui-s7) + var(--ui-s2));
   --t-a0: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2));
-  --t-a: calc(var(--t-a0) + var(--t-cash-h, 0px));
+  --t-a: calc(var(--t-a0) + var(--t-cash-h, var(--ui-s6)));
   --t-b: calc(var(--t-a) + var(--t-chips-h, 0px) + var(--t-party-h, 0px));
   --t-c: calc(var(--t-b) + var(--t-corner-h, 0px));
   --t-lane: max(var(--t-c), calc(var(--t-b) + var(--t-card-h, 0px) + var(--t-run-h, 0px)));
@@ -105,8 +105,7 @@ body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3));
 body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(var(--chat-room, 40vh) - var(--ui-s3))); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch .chat-seg { flex: 1; }
-body.touch .chat-x { flex: none; width: calc(var(--ui-hit) - var(--ui-s1)); height: calc(var(--ui-hit) - var(--ui-s1)); min-height: 0; padding: 0; font-size: var(--ui-t-lg); }
-body.touch .chat-seg .chat-tab { flex: 1 0 auto; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s2); }
+body.touch .chat-seg .chat-tab { flex: 1 0 auto; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s1); gap: var(--ui-s0); }
 body.touch .chat-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
 body.touch .chat-seg::-webkit-scrollbar { display: none; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
@@ -210,3 +209,6 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
 }
 .at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }
 body.touch #ping-wheel .ui-legend { display: none; }
+body.touch .chat-seg.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); }
+body.touch .chat-seg.more-l { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); }
+body.touch .chat-seg.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); }
