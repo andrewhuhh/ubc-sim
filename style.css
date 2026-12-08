@@ -253,7 +253,9 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 .chat-n { min-width: var(--ui-s4); height: var(--ui-s4); padding: 0 var(--ui-s1); border-radius: var(--ui-r-pill); background: var(--ch); color: var(--ui-on-gold); font-family: var(--ui-font); font-size: var(--ui-t-2xs); letter-spacing: 0; line-height: var(--ui-s4); text-align: center; }
 .chat-tabkey { display: none; }
 #chat.typing .chat-tabkey { display: inline-flex; }
-#chat-noparty { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--ui-s2); padding: 0 var(--ui-s1) 0 var(--ui-s3); border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text-2); font-size: var(--ui-t-sm); pointer-events: auto; }
+#chat-noparty { box-sizing: border-box; display: flex; align-items: stretch; justify-content: space-between; gap: var(--ui-s2); padding: var(--ui-s0) var(--ui-s0) var(--ui-s0) var(--ui-s3); border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text-2); font-size: var(--ui-t-sm); pointer-events: auto; }
+#chat-noparty > span { align-self: center; }
+#chat-noparty > .ui-btn { min-height: 0; }
 #chat-noparty[hidden], #chat:not(.open) #chat-noparty { display: none; }
 #chat.open.noparty #chat-input { position: absolute; width: var(--ui-s0); opacity: 0; pointer-events: none; }
 #chat-unread { display: flex; flex-wrap: wrap; gap: var(--ui-s1); margin: 0; }
@@ -1904,3 +1906,6 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 #rod-peek > b { display: block; margin-bottom: var(--ui-s2); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 #rod-peek .rod-card, .quickswap .qs-card .rod-card { margin: 0; }
 .quickswap .qs-card { pointer-events: none; }
+#chat-tip:empty { display: none; }
+#chat-tip .ui-guide { position: static; pointer-events: auto; }
+#chat-tip .guide-link { display: none; }

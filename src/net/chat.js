@@ -204,14 +204,12 @@ export class Chat {
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>'
-      + (TOUCH ? '<button type="button" class="ui-btn icon chat-x" aria-label="Close chat">\u00d7</button>' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>' + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
     this.input.addEventListener('blur', typing);
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
-      if (e.target.closest('.chat-x')) return this.close();
       if (e.target.closest('.chat-new')) return this.newDm();
       const b = e.target.closest('.chat-tab');
       if (b && e.target.closest('.chat-shut')) this.closeDm(b.dataset.scope.slice(3));
@@ -231,7 +229,9 @@ export class Chat {
     });
     this.chips = document.createElement('p');
     this.chips.id = 'chat-unread';
-    this.log.after(this.chips, this.tabs, this.noParty);
+    this.tipHost = document.createElement('div');
+    this.tipHost.id = 'chat-tip';
+    this.log.after(this.chips, this.tipHost, this.tabs, this.noParty);
     this.drawTabs();
   }
 
@@ -483,7 +483,8 @@ export class Chat {
     }
     this.fit();
     this.follow(true);
-    this.tips?.show('chatscopes');
+    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined);
+    this.fit();
     return true;
   }
 

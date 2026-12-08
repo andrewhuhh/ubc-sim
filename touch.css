@@ -105,7 +105,6 @@ body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3));
 body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(var(--chat-room, 40vh) - var(--ui-s3))); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch .chat-seg { flex: 1; }
-body.touch .chat-x { flex: none; width: calc(var(--ui-hit) - var(--ui-s1)); height: calc(var(--ui-hit) - var(--ui-s1)); min-height: 0; padding: 0; font-size: var(--ui-t-lg); }
 body.touch .chat-seg .chat-tab { flex: 1 0 auto; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s2); }
 body.touch .chat-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
 body.touch .chat-seg::-webkit-scrollbar { display: none; }
