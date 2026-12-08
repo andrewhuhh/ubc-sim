@@ -30,12 +30,12 @@ export class PartyHud {
       const name = this.names.get(code) || party.peerOf(code)?.name || 'They';
       if (NOTES[why]) ctx.toast(NOTES[why](name), 2000);
     });
-    party.listen('say', (code, name, text) => {
+    party.listen('say', (code, name, text, named) => {
       if (ctx.safety.isMuted(code)) return;
       const clean = cleanText(text);
       if (!clean) return;
       ctx.safety.hear(code, clean);
-      chat.partyLine(name, ctx.safety.show(clean), code);
+      chat.partyLine(name, ctx.safety.show(clean), code, false, named);
     });
     chat.party = { has: () => !!party.id, open: () => ctx.open() };
     chat.command('p', (text) => {

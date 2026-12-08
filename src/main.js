@@ -1500,7 +1500,7 @@ social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.show
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 watchKicks();
-social.listen('global', (from, text) => mp.chat.global(from, text));
+social.listen('global', (from, text, named) => mp.chat.global(from, text, named));
 social.listen('fightcall', (d) => mp.chat.fightCall(d));
 mp.chat.onGo = (go, v) => (go === 'who' ? openProfile({ code: v }) : v && marks.track(v));
 const transfers = new Transfers({ social });

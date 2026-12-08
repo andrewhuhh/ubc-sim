@@ -47,6 +47,8 @@ const tabs = [
   ['Tab on /p with suggestions showing: completes', tab(), { value: '/p', completing: true }, 'complete'],
   ['Tab on /p with no suggestions: steps the channel', tab(), { value: '/p', completing: false }, 1],
   ['Tab with suggestions but no slash: steps the channel', tab(), { value: 'hi', completing: true }, 1],
+  ['Tab with @mention names showing: completes', tab(), { value: 'hi @sa', completing: 'mention' }, 'complete'],
+  ['Tab on an @ with no names showing: steps the channel', tab(), { value: 'hi @zz', completing: false }, 1],
   ['held Tab repeats', tab({ repeat: true }), { value: '' }, null],
   ['Alt+Tab', tab({ altKey: true }), {}, null],
   ['another key', { key: 'Enter' }, {}, null],
@@ -65,7 +67,7 @@ assert.equal(stepScope(S, 'local', -1, false), 'global', 'Shift+Tab skips Party 
 assert.match(chat_src(), /: 'global';/, 'a player who never picked a tab starts on Global');
 assert.match(chat_src(), /local: 'Nearby'/, 'the local scope shows as Nearby');
 const chat = chat_src();
-assert.ok(/chatTab\(e, \{ value: this\.input\.value, completing: !!this\.completing\?\.\(\) \}\)/.test(chat), 'the chat input asks chatTab, with the command layer\'s completing()');
+assert.ok(/chatTab\(e, \{ value: this\.input\.value, completing: this\.completing\?\.\(\) \|\| false \}\)/.test(chat), 'the chat input asks chatTab, with the command layer\'s completing()');
 assert.ok(chat.indexOf("e.stopPropagation();") < chat.indexOf('chatTab(e'), 'Tab in the chat input never reaches the Nearby key');
 assert.match(chat, /stepScope\(this\.order\(\), /, 'Tab steps through the conversation tabs too');
 assert.match(chat, /return \[\.\.\.SCOPES, \.\.\.this\.dms\.map/, 'conversation tabs come after Global, Party and Nearby');
@@ -73,6 +75,12 @@ assert.match(chat, /const DM_TABS = 4;/, 'at most four conversation tabs');
 assert.match(chat, /if \(isDm\(scope\)\) \{[^}]*\} else \{\n\s+this\.unread\[scope\] = 0;\n\s+store\.set\('chatscope', scope\);/, 'only a channel is kept as the pick, never a conversation');
 assert.match(chat, /const HISTORY = 50;/, 'about 50 lines of input history');
 assert.ok(chat.indexOf('this.walk(e, true) || this.keys?.(e) || this.walk(e)') > 0, 'an untouched recalled line walks ahead of the command list, which takes the arrows before history');
+assert.match(chat, /mention\(li, text\) \{/, 'a mention highlights through text nodes');
+assert.ok(!/innerHTML/.test(chat.slice(chat.indexOf('mention(li, text) {'), chat.indexOf('mention(li, text) {') + 1200)), 'the mention highlight never writes markup');
+const { cleanMentions } = await import('../src/net/protocol.js');
+assert.deepEqual(cleanMentions(['ABCDEF2', 'abcdef2', 'MEMEME2', 'nope', 7, 'QWERTY2', 'ZXCVBN2'], 'MEMEME2', '@x'), ['ABCDEF2'], 'mentions: codes only, deduped, never yourself, within CHAT.mentions');
+assert.deepEqual(cleanMentions(['ABCDEF2'], null, 'no at'), [], 'mentions: none without an @');
+assert.deepEqual(cleanMentions('ABCDEF2', null, '@x'), [], 'mentions: not a list, none');
 const dms = readFileSync('src/ui/chatdms.js', 'utf8');
 assert.match(dms, /social\.send\(who\.code, text\)/, 'a DM from chat goes through social.send, like Messages');
 assert.ok(!/\bcall\(|fetch\(|conversation\(/.test(dms), 'conversation tabs never fetch: they show what social already holds');
