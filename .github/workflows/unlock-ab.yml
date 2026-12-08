@@ -6,31 +6,34 @@ permissions:
   contents: read
 jobs:
   verify:
-    name: verify-ctx ${{ matrix.rep }}
+    name: verify ${{ matrix.variant }} ${{ matrix.rep }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2, 3, 4]
+        rep: [1, 2, 3]
+        variant: [prop, votes, both]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8167da05a4236b84e571393a84300110468e5f63
-          fetch-depth: 2
-      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          ref: main
+          fetch-depth: 0
+      - run: |
+          git config user.email ci@example.invalid; git config user.name ci
+          git fetch --no-tags origin +refs/heads/perf/aga-416-prop-steps:refs/remotes/origin/perf/aga-416-prop-steps +refs/heads/tools/aga-416-unlock-votes:refs/remotes/origin/tools/aga-416-unlock-votes +refs/heads/main:refs/remotes/origin/main
+          case "${{ matrix.variant }}" in
+            prop) git checkout -q origin/perf/aga-416-prop-steps ;;
+            votes) git checkout -q origin/tools/aga-416-unlock-votes ;;
+            both) git checkout -q origin/tools/aga-416-unlock-votes && git merge -q --no-edit origin/perf/aga-416-prop-steps ;;
+          esac
+          git log --oneline -3
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: verify with a process sampler
+      - name: verify
         run: |
-          lscpu | grep 'Model name'; nproc
-          ( while true; do echo "SAMPLE $(date +%s.%N) load $(cut -d' ' -f1-4 /proc/loadavg)"; ps -eo pid,ppid,pcpu,etimes,comm,args --sort=-pcpu | head -7 | cut -c1-160 | sed 's/^/SAMPLE   /'; sleep 3; done ) > ../sampler.log 2>&1 &
-          set +e
-          node tools/verify.mjs 2>&1 | while IFS= read -r l; do echo "$(date +%s.%N) $l"; done
-          code=${PIPESTATUS[0]}
-          kill %1
-          cat ../sampler.log
-          exit $code
+          lscpu | grep 'Model name'
+          node tools/verify.mjs
