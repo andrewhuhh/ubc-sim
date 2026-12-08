@@ -31,6 +31,8 @@ export const SKILLS = {
   average: { react: 0.3, aim: 0.035, lag: 0.1, panic: 0.2, limit: 0.88, nib: 0.07, cast: 0.05, tap: 0.12, fake: 0.5, miss: 0.1, sound: 0.07 },
   skilled: { react: 0.18, aim: 0.02, lag: 0.06, panic: 0.04, limit: 0.8, nib: 0.02, cast: 0.03, tap: 0.04, fake: 0.1, miss: 0.02, sound: 0.04 },
 };
+/** Field-calibrated (AGA-398): the novice fight with hook times drawn from live held-catch grades, as shares of the hook window left ([share, lo, hi]). */
+SKILLS.field = { ...SKILLS.novice, hook: [[0.492, 0, 0.3], [0.447, 0.3, 0.78], [0.051, 0.78, 0.9], [0.01, 0.9, 1]] };
 
 const DT = 1 / 30, T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
 const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -152,7 +154,13 @@ export function session(rodId, S, spot, start, hours, seed, pin = null) {
       now += reelMs;
       continue;
     }
-    const r = Math.round(Math.max(0.08, S.react * Math.exp(gauss(brand) * 0.3)) * 1000);
+    let r = Math.round(Math.max(0.08, S.react * Math.exp(gauss(brand) * 0.3)) * 1000);
+    if (S.hook) {
+      const it0 = catchOf(line.id, line.kg).item, win = line.b.win / 1000, span = Math.max(0.05, win - [0.2, 0.18, 0.16, 0.14, 0.12, 0.12][it0.kind === 'junk' ? 0 : it0.tier]), u = brand();
+      let acc = 0, h = 1;
+      for (const [p, lo, hi] of S.hook) { if (u < acc + p) { h = lo + ((u - acc) / p) * (hi - lo); break; } acc += p; }
+      r = Math.round(Math.max(0, win - h * span) * 1000);
+    }
     now = line.at + Math.max(bite, flight * 1000) + r;
     const hk = apply(s, { t: 'hook', r, w: taps(now - line.at) }, ctx());
     if (!hk.ok) { apply(s, { t: 'miss' }, ctx()); now += reelMs; continue; }

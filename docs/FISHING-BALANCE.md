@@ -9,7 +9,7 @@ ambush or a Fabled rule, and put its before and after in the PR.
   so bites, ambushes, Fabled, shinies, streaks, snags, twin pairs and the Fabled line tests all come from the server code.
 - A bot plays the client's part: the power bar, the lure's work taps, the strike, and the fight through `stepFight` and
   `stepFabled`. It reports the fight the way `fishing.js` does (share in the bar, near-snaps, slack, missed coils, wear).
-- Three skills (`SKILLS`): reaction, aim noise and lag, the chance to hold on into a run (until the tension reads
+- Four skills (`SKILLS`; `field` is the novice fight with hook times from live grades, AGA-398): reaction, aim noise and lag, the chance to hold on into a run (until the tension reads
   `limit`), strike a nibble, miss a coil or thrash, follow a faked pull in ink, and the spread of casts and taps. The
   streak comes from the grades the bot's play earns, unless `--streak` holds it.
 
