@@ -1472,7 +1472,7 @@ const UI = {
     localStorage.clear();
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
-    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], ...(i % 5 ? {} : { s: 1, p: 1 }) }];
+    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
     const put = (k, v) => localStorage.setItem('ubcsim.' + k, JSON.stringify(v));
     if (save === 'full') {
       const fish = LOOT.filter((it, i) => !it.fabled && i % 3 !== 1);
