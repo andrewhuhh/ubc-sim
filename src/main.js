@@ -603,7 +603,7 @@ setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 await breathe();
-const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
+const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const tracker = new QuestTracker();
@@ -842,7 +842,7 @@ addEventListener('keydown', (e) => {
     if (P.driving || vehicleFirst()) drive.press();
     else if (!P.riding && busStops.act()) return;
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act(P, cam, toast) && !shops.act() && !fungi.act() && !farming.act()) toggleBike();
+    else if (!interiors.act(P, cam, toast) && !shops.act() && !farming.act()) toggleBike();
   }
   if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !clubGear.active && !fight.active) farming.plantSeed();
   if (K.is(e, 'passenger')) {
@@ -1609,6 +1609,7 @@ function resolveTarget() {
   const lobby = lobbies.target(hint);
   if (lobby) near.push(lobby);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
+  for (const c of fungi.target(hint)) near.push(c);
   if (!club?.counter) for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
   const got = near.length ? pick(near, P.pos, facing(camera, aim), target?.key) : null;
   if (got && !got.yields) return got;
@@ -1621,7 +1622,6 @@ function placeTarget() {
   const club = clubs.target;
   if (busStops.prompt) return { prompt: busStops.prompt, act: () => busStops.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
-  if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
   if (fight.call) return fight.call;
   const under = spotTarget();

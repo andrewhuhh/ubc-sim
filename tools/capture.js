@@ -2706,6 +2706,84 @@ async function fishEvents() {
   return { compiled, fish: EVENT_FISH.map((it) => it.id), shapes: models.cache.size - built };
 }
 
+/**
+ * Mushroom targeting (?fungi=<step>, activities/foraging/fungitarget.js): a player among three clusters, two side by
+ * side ahead and one at their heels, as the faced pick (core/interact.js) chooses and render/highlight.js outlines the
+ * winner alone. step: 'left' (aiming at the chanterelle), 'right' (turning to the oyster), 'gap' (aiming between them,
+ * held from 'left'), 'harvest' (the chanterelle picked: the outline moves on) or 'touch' (no aim: the camera follows the
+ * walk straight ahead). The scene and the highlight materials are warmed first, as at boot (core/perf.js warmUp), and
+ * the capture fails if selecting, switching or clearing a cluster compiles a program. stats: the selected cluster, the
+ * prompt and programs compiled (0).
+ */
+async function fungiTarget(step) {
+  const [{ makeCluster, hashString, random, clusterProxy, dropProxy }, { clusterParts, inReach, candidates }, { BY_ID }, { Highlight }, { pick }, { warmUp }] = await Promise.all([
+    import('../src/activities/foraging/fungimodel.js'), import('../src/activities/foraging/fungitarget.js'), import('../src/activities/foraging/fungiloot.js'),
+    import('../src/render/highlight.js'), import('../src/core/interact.js'), import('../src/core/perf.js'),
+  ]);
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w / devicePixelRatio + 'px', height: h / devicePixelRatio + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(-6, 12, 8);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(20, 0.1, 20).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#4f6b3a', roughness: 1 })));
+  const me = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 10).translate(0, 0.83, 0), new THREE.MeshStandardMaterial({ color: '#c8102e', roughness: 0.7 }));
+  scene.add(me);
+  const group = new THREE.Group();
+  scene.add(group);
+  const plant = (id, x, z) => {
+    const spawn = { id, x, z, y0: 0, spec: BY_ID[id] };
+    const root = makeCluster(spawn.spec, 0.5, random(hashString(id + ':model')));
+    root.position.set(x, 0.04, z);
+    root.updateMatrixWorld(true);
+    spawn.parts = clusterParts(root);
+    group.add((spawn.root = root));
+    return spawn;
+  };
+  const L = plant('chanterelle', -0.38, -1.3), R = plant('oyster', 0.38, -1.1), heel = plant('shaggy', -0.3, 0.6);
+  let spawns = [L, R, heel];
+  const highlight = new Highlight(scene), pos = { x: 0, y: 0, z: 0 };
+  const cam = new THREE.PerspectiveCamera(50, w / h, 0.05, 200);
+  const view = (dir) => {
+    cam.position.set(-dir.x * 0.9 - dir.z * 1.1, 3.4, -dir.z * 0.9 + dir.x * 1.1);
+    cam.lookAt(dir.x * 0.8, 0, dir.z * 0.8);
+    cam.updateMatrixWorld(true);
+  };
+  const toward = (x, z) => { const l = Math.hypot(x, z); return { x: x / l, z: z / l }; };
+  view({ x: 0, z: -1 });
+  scene.updateMatrixWorld(true);
+  await warmUp(renderer, scene, cam, { shadows: false, materials: highlight.materials });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  let target = null;
+  const frame = (dir) => {
+    view(dir);
+    target = pick(candidates(inReach(spawns, pos), '<kbd>E</kbd>', (s) => { spawns = spawns.filter((x) => x !== s); s.root.visible = false; dropProxy(s); }, (s) => clusterProxy(s, group)), pos, dir, target?.key);
+    highlight.show(target?.hl, 1 / 60);
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  };
+  const steps = { left: [toward(-0.38, -1.3)], right: [toward(-0.38, -1.3), toward(0.38, -1.1)], gap: [toward(-0.38, -1.3), { x: 0, z: -1 }], harvest: [toward(-0.38, -1.3), 'E', toward(-0.38, -1.3)], touch: [{ x: 0, z: -1 }] }[step || 'left'];
+  if (!steps) throw new Error('fungi steps: left, right, gap, harvest, touch');
+  for (const s of [toward(0.38, -1.1), toward(-0.38, -1.3)]) frame(s);
+  target = null;
+  for (const s of steps) {
+    if (s === 'E') target?.act();
+    else for (let i = 0; i < 3; i++) frame(s);
+  }
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('selecting, switching or clearing a cluster compiled ' + compiled + ' programs the warm-up missed');
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { selected: target?.key.id ?? null, prompt: target?.prompt ?? null, compiled };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -2720,6 +2798,7 @@ try {
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
+  else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
   window.capture = { ok: true, stats };
 } catch (e) {

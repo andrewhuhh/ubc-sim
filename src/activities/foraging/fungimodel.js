@@ -149,3 +149,27 @@ export function fungiBagModel(id) {
   const spec = BY_ID[id];
   return spec ? makeCluster(spec, 0.35, random(hashString(id + ':bag'))) : null;
 }
+
+const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
+
+/** A placed cluster's outline proxy under `parent` (render/highlight.js): hidden meshes on its own parts' shared geometries, so only that cluster lights up and nothing uploads or compiles. */
+export function clusterProxy(spawn, parent) {
+  if (spawn.proxy) return spawn.proxy;
+  const g = new THREE.Group();
+  g.name = 'fungi-target';
+  for (const [geo, matrix] of spawn.parts) {
+    const m = new THREE.Mesh(geo, HIDDEN);
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(matrix);
+    m.frustumCulled = false;
+    g.add(m);
+  }
+  parent.add(g);
+  return (spawn.proxy = g);
+}
+
+/** Takes a cluster's outline proxy out of the scene. */
+export function dropProxy(spawn) {
+  spawn.proxy?.removeFromParent();
+  spawn.proxy = null;
+}
