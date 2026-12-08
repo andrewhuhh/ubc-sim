@@ -141,17 +141,18 @@ stateDiagram-v2
 
 #### Unlock watch list
 
-Sites the unlock-check walk has seen doing more than 4 ms of work on the CPU (thread CPU clock, GC aside) in a frame. Each is work to split, whether or not it failed the check (docs/ARCHITECTURE.md, Review boundaries); a new `unlock warning` adds a row here and a comment on AGA-429. A site is done when it passes 3 of 3 runs on CI hardware.
+Sites the unlock-check walk has seen doing more than 4 ms of work on the CPU (thread CPU clock, GC aside) in a frame. Each is work to split, whether or not it failed the check (docs/ARCHITECTURE.md, Review boundaries); a new `unlock warning` adds a row here and a comment on AGA-429. A site is done when it passes 3 of 3 runs on CI hardware. Pass counts below are the site's worst frame (±30 frames) in each run of its tiers on GitHub runners, standalone and right after a full verify, with main at 6f757f9a.
 
 | Site (route frame, position) | Tiers | Mostly in | Worst on CI | State |
 |---|---|---|---|---|
 | Buchanan A cold build, interiors.pump (6020–6060, -704, -890) | Lean, Medium, High | `interiors/kits/parts.js` `added` (prop parts) | 5.8 ms | Split one part a step (#836) |
-| Near buildings (1374–1377, 481, -206) | Lean | `buildings/buildings.js` `finishCell`, `advance` | 4.3 ms | Open |
-| First frames after unlock at the origin (79–84, 0, 0) | Medium, High | `world/bake.js` `baking`, `addFar`, world `update` | 5.1 ms | Open |
-| Chan clip (5745–5750, -740, -1000) | Lean, High | `interiors/clip.js` `into` | 4.6 ms | Open |
-| Crowd (7866, -479, -302) | High | `npc/crowd.js` `stepActive` | 6.0 ms | Open |
-| Yards (2752, 576, -580) | High | `world/yards.js` `tri` | 4.7 ms, 876 waits in the frame | Contended: CPU read through waits |
-| Ground paint (9804, 1082, 1382) | Lean | `world/painttiles.js` `join` | 4.7 ms, 1046 waits in the frame | Contended: CPU read through waits |
+| Near buildings (1374–1377, 481, -206) | Lean | `buildings/buildings.js` `finishCell`, `advance` | 4.3 ms | Passes: 11 of 11 under 4 ms (worst 3.0) |
+| First frames after unlock at the origin (79–84, 0, 0) | Medium, High | `world/bake.js` `baking`, `addFar`, world `update` | 5.1 ms | Passes: 14 of 14 under 4 ms (worst 3.3) |
+| Chan clip (5745–5750, -740, -1000) | Lean, High | `interiors/clip.js` `into` | 4.6 ms | Passes: 22 of 22 under 4 ms (worst 1.5) |
+| Crowd (7866, -479, -302) | High | `npc/crowd.js` `stepActive` | 6.0 ms | Passes: 11 of 11 under 4 ms (worst 1.7) |
+| Yards (2752, 576, -580) | High | `world/yards.js` `tri` | 4.7 ms, 876 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 1.8) |
+| Ground paint (9804, 1082, 1382) | Lean | `world/painttiles.js` `join` | 4.7 ms, 1046 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 2.2) |
+| Interiors pump (6691, -651, -733) | Low | `interiors.pump` | 5.7 ms | Not reproduced: 3 of 3 under 4 ms (worst 0.8) |
 
 ## Far-field LOD
 

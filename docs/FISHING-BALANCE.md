@@ -34,9 +34,15 @@ ambush or a Fabled rule, and put its before and after in the PR.
 
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
 `starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play),
-`--open` to cast every shore session from an open-water mark in that spot's zone (`OPEN`) instead of its shore, and
+`--open` to cast every shore session from an open-water mark in that spot's zone (`OPEN`) instead of its shore,
+`--deep` to cast every rod from a stopped boat at a deep-sea mark off each spot (`DEEP`), and
 `--json <file>` for the raw counts.
 
 Open water (a boat deck, the North Arm jetty, a rock offshore, a stopped boat) fishes as the nearest named coast spot
 (`offshore.js` `offshoreZone`), with its pool and conditions, so `--open` matches the shore run rod for rod; frenzies and
 breaches sit near the named spots, so far out they never boost a line and open water can't out-earn a spot.
+
+The deep sea (`offshore.js` `deepSea`, 250 m and more from the coast) borrows the nearest spot's pool like open water
+but rolls no junk, and refuses the dredge rod. Removing junk lifts income 3 to 6% over the named spots for every other
+rod (Predator rig, skilled: $4,549/h ashore, $4,713/h in the deep sea), and the deep-sea rod gains about 2 to 6%,
+still below the Predator rig.

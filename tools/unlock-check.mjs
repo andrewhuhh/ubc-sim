@@ -117,9 +117,12 @@ const wrapClass = (key) => {
 wrapFn(globalThis, 'fetch');
 for (const k of ['compile', 'instantiate', 'compileStreaming', 'instantiateStreaming']) wrapFn(WebAssembly, k, 'WebAssembly.' + k);
 for (const k of ['Worker', 'SharedWorker', 'DecompressionStream']) wrapClass(k);
-globalThis.createImageBitmap = async () => {
+// Before unlock an image decodes (the boot chain's textures); after it, a decode is trapped and fails.
+globalThis.createImageBitmap = async (blob) => {
   trap('createImageBitmap');
-  throw new Error('no createImageBitmap');
+  if (unlocked.on) throw new Error('no createImageBitmap');
+  const img = await (await import('@napi-rs/canvas')).loadImage(Buffer.from(await blob.arrayBuffer()));
+  return { width: img.width, height: img.height, close() {} };
 };
 globalThis.caches = {
   open: async () => {
@@ -171,6 +174,7 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+await interiors.loadTextures(renderer);
 
 // Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
