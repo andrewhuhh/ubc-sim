@@ -1,19 +1,19 @@
-import { TIER_COLORS, GRADES, CONDITIONS, fmtKg } from './fishloot.js';
-import { price, fabledBounty, conditionBonus } from '../../economy/prices.js';
+import { TIER_COLORS, GRADES, fmtKg } from './fishloot.js';
+import { price, fabledBounty, gradeBonus } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { icon } from '../../ui/kit/icons.js';
 import { FIND_MS } from '../../ui/kit/findcard.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
-/** A landed catch's price on the card, in condition `q` (its grade). */
+/** A landed catch's price on the card at grade `q`. */
 export const catchPrice = (c, q = 0) => {
   const it = c.item, e = { id: it.id, kg: c.kg, shiny: c.shiny, ...(q ? { q } : {}) };
   return it.fabled ? money(fabledBounty(it.id)) : it.release ? 'Photo ' + money(price({ k: 'photo', ...e })) : money(price({ k: 'catch', ...e }));
 };
 
-/** The card's grade line for grade `g`: the grade, then the condition it stamps and that condition's sale bonus. */
-export const gradeLine = (g) => '<b>' + GRADES[g] + '</b> · ' + CONDITIONS[g] + '\u00a0' + conditionBonus(g);
+/** The card's grade line for grade `g`: the grade and its sale bonus. */
+export const gradeLine = (g) => '<b>' + GRADES[g] + '</b>\u00a0·\u00a0' + gradeBonus(g);
 
 /** The catch card's find (ui/kit/findcard.js FindCard.show): a landed catch, or a lost one (`snap`: the line snapped), named only when `named` (namedLoss). */
 export function catchFind(c, ok, snap = false, named = true) {

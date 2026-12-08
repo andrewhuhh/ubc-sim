@@ -21,7 +21,7 @@ const { STEP } = await import('../src/world/physics.js');
 const fails = [];
 const fail = (msg) => fails.push(msg);
 const bounds = JSON.parse(fs.readFileSync('data/campus.json', 'utf8')).bounds;
-const C = D.CHARTER, OFF = ROD.deep.deep.off;
+const C = D.CHARTER, OFF = Math.max(ROD.deep.deep.off, O.DEEP_SEA.off);
 
 const pts = [];
 for (let lz = -C.L / 2; lz <= C.L / 2; lz += 1) for (const s of [-1, 0, 1]) pts.push([s * D.halfWidth(lz), lz]);
@@ -43,7 +43,7 @@ D.ANCHORAGES.forEach((An, i) => {
       shallow = Math.min(shallow, T.WATER_LEVEL - T.heightAt(x, z));
     }
   }
-  if (near < OFF + 5) fail(An.id + ': a deck point comes within ' + near.toFixed(0) + ' m of the coast (Deep-Sea Rod needs ' + OFF + ' m, +5 m margin)');
+  if (near < OFF + 5) fail(An.id + ': a deck point comes within ' + near.toFixed(0) + ' m of the coast (the deep sea and the Deep-Sea Rod need ' + OFF + ' m, +5 m margin)');
   if (shallow < 3) fail(An.id + ': only ' + shallow.toFixed(1) + ' m of water under the hull');
   if (fast > O.BOAT_FISH.drift) fail(An.id + ': the swing moves the deck ' + fast.toFixed(2) + ' m/s, faster than a boat may fish (' + O.BOAT_FISH.drift + ')');
   if (O.offshoreZone(An.x, An.z) !== An.id) fail(An.id + ': fishes the ' + O.offshoreZone(An.x, An.z) + ' zone, not its own');

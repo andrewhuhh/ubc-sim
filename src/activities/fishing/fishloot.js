@@ -294,9 +294,9 @@ const pick = (list, rand) => {
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
- * (eventfish.js skyShiny).
+ * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real);
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
@@ -305,7 +305,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   else if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
-  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? Math.min(BONUS.junk, (1 - RANGE.junk * range) * PERFECT.junk) : 1 - RANGE.junk * range) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else if (!deepSea && rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? Math.min(BONUS.junk, (1 - RANGE.junk * range) * PERFECT.junk) : 1 - RANGE.junk * range) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1, range);
     if (rod?.legend) tw[4] *= rod.legend;
@@ -568,9 +568,8 @@ export function parOf(c) {
   return t;
 }
 
+/** A graded catch's grade names, by its `q`; economy/prices.js GRADE_PAY prices each. */
 export const GRADES = ['', 'Nice', 'Great', 'Excellent'];
-/** What each grade stamps on the catch; economy/prices.js prices it. */
-export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
 
 /**
  * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks (a person's, over the network),

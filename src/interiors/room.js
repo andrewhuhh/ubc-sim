@@ -947,7 +947,7 @@ export class Room {
     }
     const p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
     for (const [kind, list] of this.props) {
-      const im = new THREE.InstancedMesh(propGeometry(kind), this.materials.prop, list.length);
+      const geo = propGeometry(kind), im = new THREE.InstancedMesh(geo, (geo.attributes.uv && this.materials.propTex) || this.materials.prop, list.length);
       im.userData.shared = true;
       const colors = list.some((x) => x.color);
       for (let i = 0; i < list.length; i++) {

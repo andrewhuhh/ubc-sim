@@ -1,0 +1,30 @@
+{
+  "spines-flat": {
+    "request": "96a10bcd6fcaa49cc058d2e333ef9bed32fa7f3ea8ea09b12cfdf40bf76cce9e",
+    "model": "gemini-nano-banana-3",
+    "seed": 418002,
+    "file": "spines-flat.jpg",
+    "sha256": "a37af1a52b62fe7f8c9297189d4f955b7764ab536068d1a63de936153cff600d",
+    "bytes": 408465,
+    "usage": {
+      "promptTokenCount": 206,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 4186,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 206
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 2860,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:19.547Z"
+  }
+}
