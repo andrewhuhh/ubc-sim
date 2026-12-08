@@ -14,7 +14,7 @@ export const SAFE = [-2370, -2732, 2075.2, 2310];
 export const HARD_PAD = 400;
 export const HARD = SAFE.map((v, i) => (i < 2 ? v - HARD_PAD : v + HARD_PAD));
 export const OUT = { count: 4, warn: 40, grace: 0.5 };
-export const RETURN = { x: -602.8, z: -474.5, r: 30 };
+export const RETURN = { x: -602.8, z: -474.5, r: 40 };
 export const WALL = { slack: 5, every: 1000 };
 
 /** True when (x, z) lies in rect r grown by pad m (shrunk when pad is negative). */
