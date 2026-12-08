@@ -3,22 +3,29 @@
  * own budget don't add up past the frame: main-thread time, and bytes sent to the GPU by rebuilds that can wait a frame
  * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
  */
-const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024;
-let end = Infinity, spent = 0, turned = false;
+const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024, JUMP = 60;
+let end = Infinity, spent = 0, turned = false, landing = false, fx = NaN, fz = NaN;
 
-/** Starts a frame's allowance. */
-export function startFrame() {
-  end = performance.now() + FRAME_MS;
+/**
+ * Starts a frame's allowance. The frame the focus lands in after a jump of more than JUMP m (a teleport) has no time
+ * for steps that can wait: what starts over there (the crowd's turn, pool refills, tiles dropped) fills it, and the
+ * stepped work begins next frame.
+ */
+export function startFrame(focus) {
+  landing = !!focus && Math.abs(focus.x - fx) + Math.abs(focus.z - fz) > JUMP;
+  if (focus) [fx, fz] = [focus.x, focus.z];
+  end = landing ? performance.now() : performance.now() + FRAME_MS;
   spent = 0;
   turned = false;
 }
 
 /**
  * When a step that may take `ms` this frame must stop (a performance.now time): its own budget, cut to what is left of
- * the frame's but never below MIN_MS, so a system late in the update order still moves.
+ * the frame's but never below MIN_MS, so a system late in the update order still moves; none (now) on a landing frame.
  */
 export function until(ms) {
   const now = performance.now();
+  if (landing) return now;
   return Math.min(now + ms, Math.max(end, now + MIN_MS));
 }
 

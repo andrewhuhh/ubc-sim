@@ -11,8 +11,9 @@
 // Each slow frame is listed with what else happened inside it: garbage collection, the main thread losing the CPU to
 // another thread or process (nonvoluntary context switches), the thread waiting (voluntary ones) and major page faults.
 // When only frame times fail the tier runs once more under V8's sampling profiler and both passes are printed: the
-// second pass lists each slow frame's time on and off the CPU (samples every SAMPLE_US) and the function it was in,
-// and fails only on a frame with more than LIMIT_MS of work on the CPU (GC aside), since time off it is not the world's.
+// second pass lists each slow frame's wall time, its time on and off the CPU by the main thread's own CPU clock
+// (`cpuClock`; where there is none, from the samples' timestamps) and the function the samples were in, and fails only
+// on a frame with more than LIMIT_MS of work on the CPU (GC aside), since time off it is not the world's.
 // node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,7 +21,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250;
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -43,10 +44,8 @@ if (!TIER) {
     if (code === TIMING) {
       console.log('unlock ' + tier + ': first pass failed on frame times only; running it again under the sampling profiler');
       const second = run(tier, 2);
-      for (const f of first.slow) {
-        const ms = Math.max(0, ...(second[f.what] || []).slice(Math.max(0, f.i - 2), f.i + 3));
-        console.log('  first pass frame ' + f.i + ' ' + f.what + ' ' + f.ms.toFixed(1) + ' ms (' + f.cause + '); second pass at that point ' + ms.toFixed(1) + ' ms');
-      }
+      const near = (a, i) => Math.max(0, ...(a || []).slice(Math.max(0, i - 2), i + 3));
+      for (const f of first.slow) console.log('  first pass frame ' + f.i + ' ' + f.what + ' ' + f.ms.toFixed(1) + ' ms less GC (' + f.cause + '); second pass at that point ' + near(second[f.what], f.i).toFixed(1) + ' ms less GC, ' + near(second.cpu?.[f.what], f.i).toFixed(1) + ' ms of work on the CPU');
       code = second.code;
       console.log('unlock ' + tier + ': first pass failed on frame times, second pass ' + (code ? 'failed' : 'passed'));
     }
@@ -228,15 +227,53 @@ const sched = () => {
   return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], process.resourceUsage().majorPageFault];
 };
 const since = (a, b) => b.map((v, k) => v - a[k]);
+// The profiled pass's CPU clock for the main thread, in ms (Linux; elsewhere NaN). /proc/thread-self/schedstat's run
+// time is brought up to date when the thread is switched out, not while it runs, so each read first sleeps the thread
+// for NAP_MS (Atomics.wait) until its count of times run (the file's third field) shows it was switched out and back;
+// read so, it matches CLOCK_THREAD_CPUTIME_ID to within about 0.1 ms. `napAt` is when it went to sleep, so the GC
+// between two reads can be taken off. Reads happen outside the timed updates and before their context switches are
+// counted.
+const PROFILE = !!process.env.UNLOCK_PROFILE, NAP_MS = 0.05;
+const clockFd = (() => {
+  try {
+    return PROFILE ? fs.openSync('/proc/thread-self/schedstat', 'r') : null;
+  } catch {
+    return null;
+  }
+})();
+const nap = new Int32Array(new SharedArrayBuffer(4));
+const stat = [0, 0, 0];
+const schedstat = () => {
+  const len = fs.readSync(clockFd, statusBuf, 0, statusBuf.length, 0);
+  for (let i = 0, k = 0, v = 0; i <= len && k < 3; i++) {
+    const c = i < len ? statusBuf[i] : 32;
+    if (c >= 48 && c <= 57) v = v * 10 + c - 48;
+    else {
+      stat[k++] = v;
+      v = 0;
+    }
+  }
+  return stat;
+};
+let napAt = NaN;
+const cpuClock = () => {
+  if (clockFd === null) return NaN;
+  const runs = schedstat()[2];
+  for (;;) {
+    napAt = performance.now();
+    Atomics.wait(nap, 0, 0, NAP_MS);
+    if (schedstat()[2] !== runs) return stat[0] / 1e6;
+  }
+};
 const compiledBy = new Map();
 const frame = () => {
   for (const k in lap) lap[k] = 0;
   touched.clear();
-  const s0 = sched(), w0 = performance.now();
+  const c0 = cpuClock(), a0 = napAt, s0 = sched(), w0 = performance.now();
   world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
-  const w1 = performance.now(), s1 = sched(), i0 = performance.now();
+  const w1 = performance.now(), s1 = sched(), c1 = cpuClock(), a1 = napAt, s2 = sched(), i0 = performance.now();
   interiors.update(1 / 60, focus, 0);
-  const w2 = performance.now(), s2 = sched(), b0 = sent(), p0 = renderer.info.programs.length;
+  const w2 = performance.now(), s3 = sched(), c2 = cpuClock(), a2 = napAt, b0 = sent(), p0 = renderer.info.programs.length;
   renderer.render(scene, camera);
   if (unlocked.on && renderer.info.programs.length > p0) {
     const fresh = new Set(renderer.info.programs.slice(p0));
@@ -247,7 +284,7 @@ const frame = () => {
       }
     });
   }
-  return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s1, s2), up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
+  return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), worldCpu: c1 - c0, worldCpuAt: [a0, a1], interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s2, s3), interiorsCpu: c2 - c1, interiorsCpuAt: [a1, a2], up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
 };
 
 place(...ROUTE[0]);
@@ -263,7 +300,6 @@ await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
 
-const PROFILE = !!process.env.UNLOCK_PROFILE;
 const session = PROFILE ? new (await import('node:inspector/promises')).Session() : null;
 if (session) {
   session.connect();
@@ -309,55 +345,85 @@ const cause = (f, what, gcMs) => {
   const laps = Object.entries(f.laps).filter(([k, v]) => v >= 0.5 && k.startsWith('interiors') === (what === 'interiors')).map(([k, v]) => k + ' ' + v.toFixed(1) + ' ms');
   return (parts.length ? parts.join(', ') : 'no GC, CPU loss, wait or page fault inside it') + (laps.length ? '; in ' + laps.join(', ') : '');
 };
-// Under the profiler: the samples taken inside [start, end] (performance.now ms), so the time on the CPU, the GC in it
-// and the function in src/ most of it ran in. Time with no samples the thread spent off the CPU.
+// Under the profiler: the function in src/ a frame's samples were mostly in, and its time on the CPU where the thread
+// has no CPU clock. V8 asks for a sample every SAMPLE_US but takes one about every 1.3x that, so the nominal interval
+// is not used: each sample stands for the time since the one before it (the profile's timeDeltas), and the frame's
+// time on the CPU is the part of those intervals inside [start, end] (performance.now ms), GC samples counted apart and
+// idle ones not at all. An interval longer than GAP times the run's median counts as GAP medians when the thread was
+// switched out in the frame (the rest it was off the CPU), in full otherwise (V8 missed samples). It can't tell a
+// wait from work: a thread waiting on a lock still answers samples.
 const sampled = (() => {
   if (!profile) return null;
   const nodes = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map();
   for (const n of profile.nodes) for (const c of n.children || []) up.set(c, n.id);
   const off = Number(process.hrtime.bigint()) / 1e6 - performance.now(), at = [];
   let t = profile.startTime;
-  profile.samples.forEach((id, k) => at.push([(t += profile.timeDeltas[k]) / 1000 - off, id]));
-  const inSrc = (id) => {
-    for (let q = id; q !== undefined; q = up.get(q)) {
+  profile.samples.forEach((id, k) => at.push([(t += profile.timeDeltas[k]) / 1000 - off, profile.timeDeltas[k] / 1000, nodes.get(id)]));
+  const busy = at.filter((s) => s[2].callFrame.functionName !== '(idle)').map((s) => s[1]).sort((a, b) => a - b);
+  const every = busy.length ? busy[busy.length >> 1] : SAMPLE_US / 1000;
+  const inSrc = (n) => {
+    for (let q = n.id; q !== undefined; q = up.get(q)) {
       const c = nodes.get(q).callFrame;
       if (c.url.includes('/src/')) return (c.functionName || 'a function') + ' (' + c.url.replace(/.*\/src\//, 'src/') + ':' + (c.lineNumber + 1) + ')';
     }
-    return nodes.get(id).callFrame.functionName || 'V8';
+    return n.callFrame.functionName || 'V8';
   };
-  return ([start, end]) => {
-    let n = 0, gcN = 0;
-    const where = new Map();
-    for (const [ts, id] of at) {
-      if (ts < start || ts > end) continue;
-      const name = nodes.get(id).callFrame.functionName;
-      if (name === '(idle)') continue;
-      n++;
-      if (name === '(garbage collector)') gcN++;
-      else where.set(inSrc(id), (where.get(inSrc(id)) || 0) + 1);
+  const first = (ms) => {
+    let a = 0, b = at.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (at[m][0] < ms) a = m + 1;
+      else b = m;
     }
-    const top = [...where].sort((a, b) => b[1] - a[1])[0];
-    const cpu = Math.min(end - start, (n * SAMPLE_US) / 1000), gcCpu = (gcN * SAMPLE_US) / 1000;
-    return { work: cpu - gcCpu, text: 'on the CPU about ' + cpu.toFixed(1) + ' ms' + (gcN ? ' (GC ' + gcCpu.toFixed(1) + ' ms)' : '') + ', off it about ' + Math.max(0, end - start - cpu).toFixed(1) + ' ms' + (top ? '; mostly in ' + top[0] : '') };
+    return a;
+  };
+  return {
+    every,
+    at([start, end], [waited, lost, faults]) {
+      const cap = waited || lost || faults ? GAP * every : Infinity;
+      let cpu = 0, gc = 0;
+      const where = new Map();
+      for (let k = first(start); k < at.length && at[k][0] - at[k][1] < end; k++) {
+        const [ts, dt, n] = at[k], name = n.callFrame.functionName;
+        if (name === '(idle)') continue;
+        const ms = Math.min(Math.max(0, Math.min(end, ts) - Math.max(start, ts - dt)), cap);
+        cpu += ms;
+        if (name === '(garbage collector)') gc += ms;
+        else if (ts <= end) where.set(inSrc(n), (where.get(inSrc(n)) || 0) + ms);
+      }
+      return { cpu, gc, top: [...where].sort((a, b) => b[1] - a[1])[0]?.[0] };
+    },
   };
 })();
+// The profiled pass's work on the CPU per frame: the thread's CPU clock less the GC between its two reads, or the
+// samples'.
+const clocked = clockFd !== null, cpu = sampled && { world: [], interiors: [] };
+const onCpu = (f, what) => {
+  const s = sampled.at(f[what + 'At'], f[what + 'Sched']), [a, b] = clocked ? f[what + 'CpuAt'] : f[what + 'At'];
+  const ms = clocked ? f[what + 'Cpu'] : s.cpu, work = clocked ? ms - gcIn([a, b]) : s.cpu - s.gc;
+  const by = clocked ? 'by its clock' : 'from samples every ' + (sampled.every * 1000).toFixed(0) + ' µs';
+  return { work, text: 'on the CPU ' + ms.toFixed(1) + ' ms ' + by + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
+};
 frames.forEach((f, i) => {
   for (const what of ['world', 'interiors']) {
-    const gcMs = gcIn(f[what + 'At']);
-    f[what] = Math.max(0, f[what] - gcMs);
+    const gcMs = gcIn(f[what + 'At']), wall = f[what];
+    f[what] = Math.max(0, wall - gcMs);
+    const s = sampled && onCpu(f, what);
+    if (s) cpu[what].push(+Math.max(0, s.work).toFixed(2));
     if (f[what] <= LIMIT_MS) continue;
-    const s = sampled?.(f[what + 'At']), why = cause(f, what, gcMs) + (s ? '; ' + s.text : '');
+    const why = cause(f, what, gcMs) + (s ? '; ' + s.text : '');
     slow.push({ i, what, ms: f[what], cause: why });
-    const line = 'frame ' + f.n + ' at ' + spot(f) + (f.jump ? ', landing from a teleport' : '') + ': ' + what + '.update took ' + f[what].toFixed(1) + ' ms (' + why + ')';
+    const line = 'frame ' + f.n + ' at ' + spot(f) + (f.jump ? ', landing from a teleport' : '') + ': ' + what + '.update took ' + wall.toFixed(1) + ' ms, ' + f[what].toFixed(1) + ' ms less GC (' + why + ')';
     if (s && s.work <= LIMIT_MS) offCpu.push(line);
     else fails.push(line);
   }
 });
-if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
+if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
-const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms, upload ' + (worst('up') / 1024).toFixed(0) + ' KB';
+const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
+const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB' + (cpu ? '; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : 'samples') + ', less GC); a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);

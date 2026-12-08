@@ -158,12 +158,20 @@ export function* settling(parts) {
     }
     if (!pairs.size) continue;
     // Rank the parts that clash here by their area in this plane; each moves one step above the highest it overlaps.
-    const near = new Map(), area = (p) => byPart.get(p).tris.reduce((sum, i) => sum + A[i], 0);
+    const near = new Map();
     for (const [p, q] of pairs.values()) {
       (near.get(p) || near.set(p, []).get(p)).push(q);
       (near.get(q) || near.set(q, []).get(q)).push(p);
     }
-    const sizes = new Map([...near.keys()].map((p) => [p, area(p)])), rank = new Map();
+    const sizes = new Map(), rank = new Map();
+    for (const p of near.keys()) {
+      let sum = 0;
+      for (const i of byPart.get(p).tris) {
+        if (++work > WORK) { work = 0; yield; }
+        sum += A[i];
+      }
+      sizes.set(p, sum);
+    }
     for (const p of [...near.keys()].sort((p, q) => sizes.get(q) - sizes.get(p) || p - q)) {
       let r = 0;
       for (const q of near.get(p)) if (rank.has(q)) r = Math.max(r, rank.get(q) + 1);
