@@ -146,7 +146,7 @@ Sites the unlock-check walk has seen doing more than 4 ms of work on the CPU (th
 | Site (route frame, position) | Tiers | Mostly in | Worst on CI | State |
 |---|---|---|---|---|
 | Buchanan A cold build, interiors.pump (6020–6060, -704, -890) | Lean, Medium, High | `interiors/kits/parts.js` `added` (prop parts) | 5.8 ms | Split one part a step (#836) |
-| Near buildings (1374–1377, 481, -206) | Lean | `buildings/buildings.js` `finishCell`, `advance` | 4.3 ms | Passes: 11 of 11 under 4 ms (worst 3.0) |
+| Near buildings (1374–1377, 481, -206) | Lean | `buildings/buildings.js` `finishCell`, `advance` | 4.3 ms | Split (#868): finishCell and BVH loops 4096 vertices a slice, walls and bands 32 edges a step. Frames 1330–1420 at most 2.2 ms in 36 of 36 tier passes on 6 runners (main: up to 4.0). Other near-building frames reach 3.6 ms only through one-off stalls in steps that otherwise cost about 0.1 ms |
 | First frames after unlock at the origin (79–84, 0, 0) | Medium, High | `world/bake.js` `baking`, `addFar`, world `update` | 5.1 ms | Passes: 14 of 14 under 4 ms (worst 3.3) |
 | Chan clip (5745–5750, -740, -1000) | Lean, High | `interiors/clip.js` `into` | 4.6 ms | Passes: 22 of 22 under 4 ms (worst 1.5) |
 | Crowd (7866, -479, -302) | High | `npc/crowd.js` `stepActive` | 6.0 ms | Passes: 11 of 11 under 4 ms (worst 1.7) |
