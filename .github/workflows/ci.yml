@@ -77,6 +77,8 @@ jobs:
         run: node tools/phonehome-test.mjs
       - name: No nested card backings in the phone
         run: node tools/backing-test.mjs
+      - name: Inline chips keep chat line padding
+        run: node tools/chipline-test.mjs
 
   boot:
     name: boot (${{ matrix.view }})

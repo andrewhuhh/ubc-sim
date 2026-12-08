@@ -1010,6 +1010,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
+  /** A stranger's profile card head with its tag row: ui=profile&arg=<staff|staffbare|player> (tools/capture-campusidentity.js). */
+  profile: async (arg) => (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
     localStorage.clear();
@@ -1358,10 +1360,16 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once. '&sky=1' sets the sky behind to its brightest. */
+  /**
+   * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
+   * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
+   * '&sky=1' sets the sky behind to its brightest.
+   */
   async chatmix() {
     localStorage.clear();
-    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { account }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/account.js')]);
+    account.role = null;
+    for (const [code, role] of [['ANDREW2', 'admin'], ['PRIYA23', 'mod'], ['OWEN234', 'helper']]) account.roles.set(code, role);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1388,6 +1396,17 @@ const UI = {
     chat.dmLine('WESLEY2', null, 'at the nest', true);
     chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
     chat.log.querySelectorAll('li.dm.peer').forEach((li) => { if (li.textContent.includes('@Sam')) li.classList.add('mention'); });
+    chat.global(['JUNJUN2', 'Jun', 99], 'test');
+    chat.global(['ANDREW2', 'Andrew', 8], 'test');
+    chat.receive('bus is late again', 'p5', { name: 'Lena', code: 'LENA234' });
+    chat.receive('bus is late again', 'p3', { name: 'Kai', code: 'KAI2345', level: 3 });
+    chat.receive('bus is late again', 'p4', { name: 'Priya', code: 'PRIYA23', level: 31 });
+    chat.partyLine('Tess', 'grab snacks', 'TESS234', false, false, 23);
+    chat.partyLine('Owen', 'grab snacks', 'OWEN234', false, false, 14);
+    chat.partyLine('Owen', 'no level yet', 'OWEN234', false, false, 0);
+    chat.dmLine('ANDREW2', 'Andrew', 'ping me when you are back', false);
+    chat.global(['ANDREW2', 'Andrew', 8], '@Sam test the new rod at the pier', true);
+    chat.global(['PRIYA23', 'Priya', 31], 'server restarts in ten minutes, finish your race and save before then', false);
     chat.open();
     chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));

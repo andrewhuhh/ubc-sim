@@ -96,6 +96,7 @@
   --ui-x-glyph: calc(var(--ui-s3) + var(--ui-s0));
   --ui-x-in: calc(var(--ui-s1) + var(--ui-s0));
   --ui-x-off: calc(var(--ui-x-in) - var(--ui-x-size) / 2);
+  --ui-chip-line: calc(var(--ui-t-sm) * var(--ui-lh-body));
 
   --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;

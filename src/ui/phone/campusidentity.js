@@ -3,14 +3,18 @@ import { campusIdentity } from '../../net/campusidentity.js';
 import { serverNow } from '../../net/account.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-export function identityChips(identity) {
+/** The program title and the standing and faculty chips, without their row ('' with no identity). */
+export function identityParts(identity) {
   const p = PROGRAM[identity?.program], status = STANDINGS[identity?.standing];
   if (!p && !status) return '';
   const parents = (p?.facultyIds || []).map((id) => FACULTY[id]).filter(Boolean);
   const color = parents.length === 1 && ['red', 'green', 'gold', 'navy'].includes(parents[0].color) ? parents[0].color : '';
   const badge = (name, c = '') => '<span class="ui-badge ' + c + '">' + esc(name) + '</span>';
-  return '<div class="identity-tags" aria-label="Campus identity">' + (p ? '<span class="identity-program">' + esc(programLabel(p)) + '</span>' : '') +
-    (status ? badge(status) : '') + (parents.length ? badge(parents.map((f) => f.short).join(' / '), color) : '') + '</div>';
+  return (p ? '<span class="identity-program">' + esc(programLabel(p)) + '</span>' : '') + (status ? badge(status) : '') + (parents.length ? badge(parents.map((f) => f.short).join(' / '), color) : '');
+}
+export function identityChips(identity) {
+  const parts = identityParts(identity);
+  return parts && '<div class="identity-tags" aria-label="Campus identity">' + parts + '</div>';
 }
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
