@@ -604,8 +604,11 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-notes .ui-row.ask .note-acts { flex-basis: 100%; justify-content: flex-start; }
 .ph-notes b { display: block; overflow: hidden; color: var(--ui-text); font-weight: var(--ui-w-medium); text-overflow: ellipsis; white-space: nowrap; }
 .ph-notes p { margin: var(--ui-s0) 0; font-size: var(--ui-t-sm); color: var(--ui-text-2); }
-.ph-notes [data-note] { cursor: pointer; }
-.ph-notes [data-note]:hover { background: var(--ui-line-soft); }
+.ph-device .ph-notes { overflow: hidden; }
+.ph-notes [data-note] { position: relative; isolation: isolate; cursor: pointer; }
+.ph-notes [data-note]::before { content: ''; position: absolute; inset: 0 calc(var(--ui-inset) * -1); z-index: -1; pointer-events: none; }
+.ph-notes [data-note]:active::before { background: var(--ui-line-soft); }
+@media (hover: hover) { .ph-notes [data-note]:hover::before { background: var(--ui-line-soft); } }
 .ph-notes em { flex: none; color: var(--ui-green-ink); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); font-style: normal; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
 .ph-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: var(--ui-section) var(--ui-gap-sm); margin-top: var(--ui-section); }
 .ph-page > .ph-grid:first-child { margin-top: 0; }
@@ -1716,7 +1719,8 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .ts { display: flex; flex-direction: column; gap: var(--ui-s2); padding-top: var(--ui-s2); }
 .ts-head { display: flex; flex-direction: column; gap: var(--ui-s2); padding: var(--ui-s3) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); }
 .ts-level { color: var(--ph-ink); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); }
-.pf-progress { display: block; width: 100%; padding: 0; text-align: start; cursor: pointer; }
+.ph-device .pf-progress { display: block; width: 100%; padding: 0; box-shadow: none; text-align: start; cursor: pointer; }
+.pf-progress > .ts-head { background: none; }
 .ts-sub { display: flex; gap: var(--ui-s2); justify-content: space-between; color: var(--ph-ink-2); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
 .ts-row { gap: var(--ui-s2); }
 .ts-row > span { flex: 1; display: flex; flex-direction: column; gap: var(--ui-s0); min-width: 0; }
