@@ -40,7 +40,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, precompile, warmUp, warmLate, benchmark, benchTier } from './core/perf.js';
+import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
@@ -1936,8 +1936,10 @@ watchLongFrames({
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
+const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
+const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
 const warming = Promise.all([
-  warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
+  warmUp(renderer, scene, camera, warmArgs()).then(() => sky.clouds.prime(renderer)),
   lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
   decorPhone?.warm().catch(() => {}),
@@ -2019,7 +2021,7 @@ function simulate(h) {
   sports.physics(h);
 }
 function frame(now) {
-  if (benching) {
+  if (benching || restoring()) {
     last = now;
     return requestAnimationFrame(loop);
   }

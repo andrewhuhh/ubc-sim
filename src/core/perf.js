@@ -344,7 +344,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * task setting and restoring the whole warm-up state itself.
  */
 const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
-const DREW = new WeakSet();
+let DREW = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const drawable = (m) => {
@@ -494,6 +494,21 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
     bootMark('link');
     return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList });
   });
+}
+
+/**
+ * A restored context (a phone back from the background) has lost every program and buffer, and the next frame would
+ * build and upload them all at once: seconds of a frozen screen. Instead `warm` (the boot warm-up again) builds them in
+ * slices and draws everything once more; `restoring()` is true until it settles, and the frame loop skips frames meanwhile.
+ */
+export function rewarmOnRestore(canvas, warm) {
+  let busy = false;
+  canvas.addEventListener('webglcontextrestored', () => {
+    busy = true;
+    DREW = new WeakSet();
+    Promise.resolve().then(warm).catch((e) => console.warn('[warm] the warm-up after a context restore failed: ' + e.message)).finally(() => { busy = false; });
+  });
+  return () => busy;
 }
 
 /**
