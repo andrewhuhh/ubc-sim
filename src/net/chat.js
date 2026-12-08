@@ -308,10 +308,10 @@ export class Chat {
   }
 
   /**
-   * Opens a conversation tab with a player (or finds the open one) and answers its scope; dmOpened(code) fills a new
-   * one with what is in memory. Past DM_TABS open, the one idle longest that isn't shown closes.
+   * Opens a conversation tab with a player (or finds the open one) and answers its scope; dmOpened(code, live) fills a
+   * new one with what is in memory but the live message (id) being added. Past DM_TABS open, the one idle longest that isn't shown closes.
    */
-  openDm(code, name) {
+  openDm(code, name, live) {
     let d = this.dms.find((x) => x.code === code);
     if (d) {
       if (name) d.name = name;
@@ -325,7 +325,7 @@ export class Chat {
       this.closeDm(idle.code);
     }
     this.dms.push((d = { code, name: name || 'Player', at: performance.now() }));
-    this.dmOpened?.(code);
+    this.dmOpened?.(code, live);
     this.drawTabs();
     return 'dm:' + code;
   }
@@ -348,14 +348,34 @@ export class Chat {
     this.edited?.();
   }
 
-  /** A message in a conversation tab, yours (self) or theirs; a tab it opens shows it with what was before (dmOpened). */
-  dmLine(code, name, text, self) {
+  /**
+   * A live message (id) in a conversation tab, yours (self) or theirs; a tab it opens first shows what was before it
+   * (dmOpened). The first of theirs since the tab opened or since you last wrote to them is followed by the /r hint.
+   */
+  dmLine(code, name, text, self, id) {
     if (!this.enabled) return;
-    const fresh = !this.dms.some((d) => d.code === code), scope = this.openDm(code, self ? null : name);
-    if (fresh) return;
-    const li = self ? this.add(this.name(), text, 'self', null, null, scope) : this.add(name, this.safety.show(text), 'peer', code, code, scope);
-    li.classList.toggle('cur', this.scope === scope);
+    const scope = this.openDm(code, self ? null : name, id), d = this.dm(scope);
+    this.dmAdd(code, name, text, self).classList.toggle('cur', this.scope === scope);
+    if (self) d.run = false;
+    else if (!d.run) {
+      d.run = true;
+      const li = document.createElement('li');
+      li.className = 'system hint';
+      li.dataset.ch = scope;
+      li.append('Type ', Object.assign(document.createElement('b'), { textContent: '/r' }), ' to reply');
+      li.classList.toggle('cur', this.scope === scope);
+      this.push(li);
+    }
     if (!self && this.isOpen && this.scope === scope) this.dmRead?.(code);
+  }
+
+  /** One message in code's conversation tab: yours as your own line, theirs as "Name to You: text" (the name opens onName's menu). */
+  dmAdd(code, name, text, self) {
+    const scope = 'dm:' + code;
+    if (self) return this.add(this.name(), text, 'self', null, null, scope);
+    const li = this.add(name || this.dm(scope)?.name || 'Player', this.safety.show(text), 'peer', code, code, scope), gap = li.lastChild.previousSibling;
+    gap.replaceWith(' to ', Object.assign(document.createElement('b'), { className: 'you', textContent: 'You' }), ': ');
+    return li;
   }
 
   /** Whether chat can show a line now: on, and on screen (not under a full-screen activity). */
