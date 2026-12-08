@@ -216,14 +216,15 @@ export class Chat {
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>'
-      + (TOUCH ? '<button type="button" class="ui-btn icon chat-x" aria-label="Close chat">\u00d7</button>' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>' + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    const seg = this.tabs.firstChild;
+    seg.addEventListener('scroll', () => this.fadeTabs(), { passive: true });
+    addEventListener('resize', () => this.fadeTabs());
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
     this.input.addEventListener('blur', typing);
     this.tabs.addEventListener('pointerdown', (e) => e.preventDefault());
     this.tabs.addEventListener('click', (e) => {
-      if (e.target.closest('.chat-x')) return this.close();
       if (e.target.closest('.chat-new')) return this.newDm();
       const b = e.target.closest('.chat-tab');
       if (b && e.target.closest('.chat-shut')) this.closeDm(b.dataset.scope.slice(3));
@@ -243,7 +244,9 @@ export class Chat {
     });
     this.chips = document.createElement('p');
     this.chips.id = 'chat-unread';
-    this.log.after(this.chips, this.tabs, this.noParty);
+    this.tipHost = document.createElement('div');
+    this.tipHost.id = 'chat-tip';
+    this.log.after(this.chips, this.tipHost, this.tabs, this.noParty);
     this.drawTabs();
   }
 
@@ -271,6 +274,14 @@ export class Chat {
     return isDm(scope) ? this.dmUnread?.(scope.slice(3)) || 0 : this.unread[scope];
   }
 
+  /** Marks the tab row .more-l or .more-r while it can scroll further that way, for the edge fades. */
+  fadeTabs() {
+    const seg = this.tabs?.firstChild;
+    if (!seg) return;
+    seg.classList.toggle('more-l', seg.scrollLeft > 1);
+    seg.classList.toggle('more-r', seg.scrollLeft + seg.clientWidth < seg.scrollWidth - 1);
+  }
+
   drawTabs() {
     if (!this.tabs) return;
     const party = this.inParty(), blocked = this.scope === 'party' && !party, d = this.dm();
@@ -296,6 +307,8 @@ export class Chat {
     }));
     seg.insertAdjacentHTML('beforeend', '<button type="button" class="chat-tab chat-new" aria-label="New message">+</button>');
     seg.querySelector('.chat-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this.fadeTabs();
+    requestAnimationFrame(() => this.fadeTabs());
     if (blocked && this.input.offsetHeight) this.noParty.style.height = this.input.offsetHeight + 'px';
     this.noParty.hidden = !blocked;
     this.root.classList.toggle('noparty', blocked);
@@ -319,6 +332,7 @@ export class Chat {
   setScope(scope) {
     if (!this.order().includes(scope)) return;
     this.scope = scope;
+    this.tips?.hide('chatscopes');
     if (isDm(scope)) {
       this.dm().at = performance.now();
       if (this.isOpen) this.dmRead?.(scope.slice(3));
@@ -500,7 +514,8 @@ export class Chat {
     }
     this.fit();
     this.follow(true);
-    this.tips?.show('chatscopes');
+    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined, TOUCH);
+    this.fit();
     return true;
   }
 
