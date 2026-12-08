@@ -14,7 +14,7 @@ const owner = (...ids) => { const s = fresh(); s.wallet.owned = ids; s.fishbook.
 const hits = (notes, off = 0) => notes.map((n) => n.t + off);
 /** A jig cast on the server: the state, its meter and the line it put out. */
 const jigCast = (seed = 3, zone = 'spanish') => {
-  const s = owner('jig'), meter = {}, r = apply(s, { t: 'cast', zone, d: 20, rod: 'jig' }, { now: T0, meter, rand: seeded(seed), server: true });
+  const s = owner('jig'), meter = {}, r = apply(s, { t: 'cast', zone, d: 20, rod: 'jig', bm: MAP.v }, { now: T0, meter, rand: seeded(seed), server: true });
   return { s, meter, r, notes: notesOf(r.line.bm.s) };
 };
 const beat = (c, at, w, extra = {}, seed = 5) => apply(c.s, { t: 'beat', w, ...extra }, { now: T0 + at, meter: c.meter, rand: seeded(seed), server: true });
@@ -173,7 +173,7 @@ describe('the jig beatmap on the server', () => {
   });
 
   it('keeps the dev ambush hooks and the frenzy flag through the map', () => {
-    const s = owner('jig'), r = apply(s, { t: 'cast', zone: 'spanish', d: 20, rod: 'jig', amb: 1 }, { now: T0, rand: seeded(2) });
+    const s = owner('jig'), r = apply(s, { t: 'cast', zone: 'spanish', d: 20, rod: 'jig', bm: MAP.v, amb: 1 }, { now: T0, rand: seeded(2) });
     const b = apply(s, { t: 'beat', w: [], line: r.line }, { now: T0 + 9000, rand: seeded(3) });
     expect(b.ok).toBe(true);
     expect(b.line.am).toBeTruthy();
@@ -194,6 +194,68 @@ describe('the jig beatmap on the server', () => {
     expect(hi[4]).toBeGreaterThan(lo[4] * 1.4);
     expect(hi[4]).toBeLessThan(lo[4] * MAP.lift[2][LEVEL_MAX] * 1.25);
     expect(hi[2] + hi[3]).toBeGreaterThan(lo[2] + lo[3]);
+  });
+});
+
+describe('a client from before the beatmap', () => {
+  /** The jig's bite as a client from before the beatmap (main before #810, tackle.js biteAt) plays it. */
+  const oldBiteAt = (line, w) => {
+    const T = ROD.jig.tackle, at = line.b.at;
+    let last = 0;
+    for (const t of w) {
+      if (t > at) return last + T.drop > at ? at : t + Math.round(T.drop / 3);
+      last = t;
+    }
+    return last + T.drop > at ? at : Infinity;
+  };
+  const oldCast = (seed, s = owner('jig'), meter = {}) => ({ s, meter, r: apply(s, { t: 'cast', zone: 'spanish', d: 20, rod: 'jig' }, { now: T0, meter, rand: seeded(seed), server: true }) });
+  const shortest = MAP.lead + MAP.stages * Math.min(...MAP.bars.map((b) => b.reduce((a, x) => a + x, 0))) + (MAP.stages - 1) * MAP.rest + MAP.win.miss + MAP.gap;
+  const jigTaps = (upto) => Array.from({ length: Math.floor(upto / 700) }, (_, i) => 700 * (i + 1));
+
+  it('gets an ordinary jig line it can play: a bite, no map, no beat to send', () => {
+    const { s, meter, r } = oldCast(3);
+    expect(r.ok).toBe(true);
+    expect(r.line.bm).toBe(undefined);
+    expect(FISH[r.line.id]).toBeTruthy();
+    expect(r.line.b.at).toBeGreaterThanOrEqual(shortest);
+    expect(apply(s, { t: 'beat', w: [] }, { now: T0 + 9000, meter, rand: seeded(1), server: true })).toEqual({ ok: false, err: 'no_line' });
+  });
+
+  it('is never stranded and never loses its bait: the old client\'s bite is the server\'s, it hooks, and reeling in works', () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const { s, meter, r } = oldCast(seed), line = r.line, w = jigTaps(line.b.at + 3000);
+      const bite = oldBiteAt(line, w);
+      expect(biteAt(line, ROD.jig, w)).toBe(bite);
+      expect(snagAt(line, ROD.jig, ZONES[line.zone], w)).toBeGreaterThan(bite);
+      const sent = w.filter((t) => t <= bite + 100);
+      expect(apply(s, { t: 'hook', r: 100, w: sent }, { now: T0 + bite + 100, meter, server: true })).toEqual({ ok: true });
+      const c = oldCast(seed);
+      expect(apply(c.s, { t: 'reelin', w: jigTaps(1500) }, { now: T0 + 1500, meter: c.meter, server: true })).toEqual({ ok: true, snag: false });
+    }
+  });
+
+  it('never gets the beatmap\'s odds, nor a quicker bite than playing the map', () => {
+    const N = 2500, legs = { old: 0, zero: 0, s: 0 }, wait = { old: 0, zero: 0 };
+    for (let i = 0; i < N; i++) {
+      const o = oldCast(3000 + i).r.line;
+      if (FISH[o.id].tier === 4) legs.old++;
+      wait.old += o.b.at;
+      const z = jigCast(3000 + i), zr = beat(z, z.notes[2].t + MAP.win.miss + 1, [], {}, 9000 + i).line;
+      if (FISH[zr.id].tier === 4) legs.zero++;
+      wait.zero += zr.b.at;
+      const t = jigCast(3000 + i), tr = beat(t, fullEnd(t.r.line.bm.s) + 1, hits(t.notes), {}, 9000 + i).line;
+      if (FISH[tr.id].tier === 4) legs.s++;
+    }
+    expect(legs.old).toBeLessThan(legs.s * 0.75);
+    expect(Math.abs(legs.old - legs.zero)).toBeLessThan(4 * Math.sqrt(legs.zero + 1));
+    expect(wait.old / N).toBeGreaterThan(wait.zero / N - 400);
+  });
+
+  it('saves no time by failing the map early: the jig and its bite wait for the whole map', () => {
+    const c = jigCast(4), failAt = c.notes[2].t + MAP.win.miss, r = beat(c, failAt + 5, []);
+    expect(r.g).toBe(0);
+    expect(r.line.bm.e).toBe(fullEnd(c.r.line.bm.s));
+    expect(r.line.b.at).toBeGreaterThanOrEqual(fullEnd(c.r.line.bm.s) + MAP.gap);
   });
 });
 

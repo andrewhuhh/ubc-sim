@@ -4,17 +4,21 @@
 // and Legendary bite weights (fishloot.js roll). fishing.js plays the same map from the same seed and shows the grade
 // the server answers. Pure: Node, the Worker and the browser all load it.
 //
+// v: the map's version, which a client that plays it names on its cast (economy/actions.js 'cast'); a cast without it
+//   gets an ordinary line, never lifted.
 // lead: ms from the cast (the server's line.at) to the first note. stages: how many phrases a map plays, each of
 //   `notes` taps; `bars` the gaps (ms) inside a phrase, one picked per stage from the seed; `rest` ms between phrases.
 // win: a tap within `perfect` ms of its note is Perfect, within `good` Good, within `miss` it takes the note as a
 //   miss; a note no tap took by `miss` ms after it is a miss, and so is a tap with no note in reach (a stray). Taps
 //   in the lead-in are free.
 // lives: the map fails at this many misses. It ends there, or `win.miss` ms after its last note.
-// gap: the least time (ms) from the map's end to the bite, so the last note's tap can never strike a bite.
+// gap: the least time (ms) from the map's end to the bite, so the last note's tap can never strike a bite. A map that
+//   fails early still ends, for the jig and its bite, where it would have played through (economy/actions.js 'beat').
 // s: the share of the best score a clean map needs for an S (Perfect 1, Good `goodPts`).
 // lift: the bite weight multipliers of Rare, Epic and Legendary at each level (0 to 4), one row per tier; bounded at
 //   the last level and never falling as the level climbs.
 export const MAP = {
+  v: 1,
   lead: 1000,
   stages: 3,
   notes: 3,

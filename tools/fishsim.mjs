@@ -7,6 +7,7 @@
 // node tools/fishsim.mjs                     the hourly and Fabled tables, every rod and skill (method: docs/FISHING-BALANCE.md)
 // node tools/fishsim.mjs --hours 600 --duels 2000 --rods predator,heavy --skills skilled --json out.json
 // node tools/fishsim.mjs --streak 8 ...      the same with the streak held at 8 every cast (sustained max-streak play)
+// node tools/fishsim.mjs --jig fail|legacy   the jig's beatmap left untapped, or cast as a client from before the map
 import fs from 'node:fs';
 import { apply, fresh, LINE } from '../src/economy/actions.js';
 import { AMBUSH, seeded, newFight, stepFight, catchOf, parOf } from '../src/activities/fishing/fishloot.js';
@@ -16,7 +17,7 @@ import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
 import { biteAt, snagAt, freeMs, workOf } from '../src/activities/fishing/tackle.js';
-import { notesOf, judge } from '../src/activities/fishing/beatmap.js';
+import { MAP, notesOf, judge } from '../src/activities/fishing/beatmap.js';
 import { price } from '../src/economy/prices.js';
 import { DAY_MS } from '../src/core/gametime.js';
 
@@ -115,7 +116,7 @@ const DEEP_FROM = [-1900, -900];
 const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0), maps: 0, mapMs: 0, lv: Array(5).fill(0) });
 
 /** One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`; `pin` holds the streak there every cast. */
-export function session(rodId, S, spot, start, hours, seed, pin = null) {
+export function session(rodId, S, spot, start, hours, seed, pin = null, mode = 'play') {
   const rand = seeded(seed), brand = seeded(seed ^ 0x5bd1e995), rod = rodId ? ROD[rodId] : null;
   const s = fresh(), meter = {}, out = { ...blank(), hours };
   s.wallet.owned = rodId ? [rodId] : [];
@@ -128,7 +129,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null) {
     const speed = rod?.cast?.speed ?? 1, err = Math.abs(gauss(brand) * S.cast), power = 1 - (err * speed) / 0.9;
     now += Math.round((0.9 / speed + err + 0.25) * 1000);
     const perfect = power >= (rod?.cast?.perfect ?? 0.95), k = rod?.reach ?? 1, d = perfect ? (rod?.cast?.far ?? LINE.far) * k : (LINE.near + power * 24) * k;
-    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(deep ? { boat: 1, p: from, at: [from[0] + d, from[1]] } : {}) }, ctx());
+    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(rod?.tackle?.map && mode !== 'legacy' ? { bm: MAP.v } : {}), ...(deep ? { boat: 1, p: from, at: [from[0] + d, from[1]] } : {}) }, ctx());
     if (!cast.ok) { now += 1000; continue; }
     out.casts++;
     const sk = Math.min(8, cast.line.sk || 0);
@@ -137,7 +138,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null) {
     const flight = 0.45 + d * 0.018, T = rod?.tackle, w = [];
     const reelMs = (d / (LINE.reel * (!perfect && rod?.cast ? rod.cast.miss : 1))) * 1000;
     if (line.bm) {
-      for (const n of notesOf(line.bm.s)) if (brand() >= S.note[1]) w.push(Math.max(0, Math.round(n.t + gauss(brand) * S.note[0])));
+      for (const n of notesOf(line.bm.s)) if (mode !== 'fail' && brand() >= S.note[1]) w.push(Math.max(0, Math.round(n.t + gauss(brand) * S.note[0])));
       w.sort((x, y) => x - y);
       const j = judge(notesOf(line.bm.s), workOf(w, Infinity)), mapTaps = workOf(w.filter((t) => t <= j.end), Infinity);
       now = line.at + j.end + Math.round(40 + brand() * 80);
@@ -239,14 +240,14 @@ export function duel(rodId, S, fabId, n, seed) {
 export const ci = (n, t) => [Math.max(0, Math.sqrt(n) - 0.98) ** 2 / t, (Math.sqrt(n + 1) + 0.98) ** 2 / t];
 
 /** Every rod (the starter as '') and skill (`pin`: the streak held every cast): `hours` a rod and skill, split over SPOTS in sessions of `sessionH`, and `duels` fights per Fabled. */
-export function run({ hours = 300, duels = 1000, rods = ['', ...RODS.map((r) => r.id)], skills = Object.keys(SKILLS), sessionH = 2, pin = null } = {}) {
+export function run({ hours = 300, duels = 1000, rods = ['', ...RODS.map((r) => r.id)], skills = Object.keys(SKILLS), sessionH = 2, pin = null, mode = 'play' } = {}) {
   const hourly = [], fabled = [], starts = Math.max(1, Math.round(hours / sessionH / SPOTS.length));
   for (const sk of skills) {
     if (hours) for (const id of rods) {
       const rod = id ? ROD[id] : null, tot = blank();
       for (let i = 0; i < starts; i++) for (const [j, spot] of SPOTS.entries()) {
         if (rod?.deep && j) continue;
-        const o = session(id || null, SKILLS[sk], spot, T0 + i * 11.37 * 3600e3, rod?.deep ? sessionH * SPOTS.length : sessionH, 1 + i * 7 + j * 1013, pin);
+        const o = session(id || null, SKILLS[sk], spot, T0 + i * 11.37 * 3600e3, rod?.deep ? sessionH * SPOTS.length : sessionH, 1 + i * 7 + j * 1013, pin, mode);
         for (const k in tot) if (Array.isArray(tot[k])) o[k].forEach((v, i) => (tot[k][i] += v)); else tot[k] += o[k];
       }
       hourly.push({ rod: id || 'starter', skill: sk, ...tot });
@@ -281,7 +282,7 @@ export function tables({ hourly, fabled }) {
 
 if (import.meta.url === 'file://' + process.argv[1]) {
   const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-  const res = run({ hours: +arg('hours', 300), duels: +arg('duels', 1000), rods: arg('rods', null)?.split(',').map((x) => (x === 'starter' ? '' : x)), skills: arg('skills', null)?.split(','), pin: arg('streak', null) == null ? null : +arg('streak') });
+  const res = run({ hours: +arg('hours', 300), duels: +arg('duels', 1000), rods: arg('rods', null)?.split(',').map((x) => (x === 'starter' ? '' : x)), skills: arg('skills', null)?.split(','), pin: arg('streak', null) == null ? null : +arg('streak'), mode: arg('jig', 'play') });
   if (arg('json', null)) fs.writeFileSync(arg('json'), JSON.stringify(res, null, 1));
   console.log(tables(res));
 }

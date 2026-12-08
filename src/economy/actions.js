@@ -25,7 +25,7 @@ import { BOAT_FISH, seaAt, offshoreZone, coastDist } from '../activities/fishing
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
-import { MAP, notesOf, judge, liftOf } from '../activities/fishing/beatmap.js';
+import { MAP, notesOf, judge, liftOf, fullEnd } from '../activities/fishing/beatmap.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -264,10 +264,13 @@ function remove(bag, us) {
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
- * On a rod with a beatmap (roddata.js tackle.map) the cast's line holds only the map's seed `bm.s`: { t: 'beat', w } (`w` the
+ * On a rod with a beatmap (roddata.js tackle.map) a cast that names the map's version (`bm`: MAP.v) puts out a line
+ * holding only the map's seed `bm.s`; a cast without it (a client from before the map) gets an ordinary line, never
+ * lifted, its bite held as long as a map played through would hold it: { t: 'beat', w } (`w` the
  * taps, ms after the cast) ends the map, graded by the server's clock (fishing/beatmap.js judge: refused as `too_soon`
  * while it still runs), and only then rolls the catch onto the line, its Rare, Epic and Legendary bites lifted by the
- * map's level `g` (beatmap.js liftOf) and the bite held to MAP.gap ms past the map's end `bm.e`; a hook or a landing
+ * map's level `g` (beatmap.js liftOf) and the bite held to MAP.gap ms past the map's end `bm.e` (never sooner than the
+ * whole map, so failing it early saves no time); a hook or a landing
  * before it is `no_line`, and reelin gives the line up as usual.
  * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
  * fishing/tackle.js: a jig's bite comes on the drop, and a jig hooked up to one drop before the server's bite counts as
@@ -745,8 +748,14 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (rod?.deep) tags.add('deep');
       const base = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab, amb = !meter && (!!a.amb || dev);
-      if (rod?.tackle?.map) {
-        const line = { ...base, bm: { s: Math.floor(rand() * 2 ** 31), tg: [...tags], rl: [...real], ...(fz ? { f: fz.item.id } : br ? { x: [br.item.id, BREACH.boost[br.tier]] } : {}), ...(amb ? { amb: 1 } : {}), ...(dev ? { fab: 1 } : {}) } };
+      const seed = rod?.tackle?.map ? Math.floor(rand() * 2 ** 31) : 0;
+      if (seed && a.bm !== MAP.v) {
+        const line = rollLine(s, base, { zone, tags, real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, rod, sk, rand, gear, amb, dev, after: fullEnd(seed) + MAP.gap });
+        if (meter) meter.line = line;
+        return { ok: true, line };
+      }
+      if (seed) {
+        const line = { ...base, bm: { s: seed, tg: [...tags], rl: [...real], ...(fz ? { f: fz.item.id } : br ? { x: [br.item.id, BREACH.boost[br.tier]] } : {}), ...(amb ? { amb: 1 } : {}), ...(dev ? { fab: 1 } : {}) } };
         if (meter) meter.line = line;
         return { ok: true, line };
       }
@@ -761,7 +770,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!rod?.tackle?.map || !zone) return { ok: false, err: 'no_line' };
       const el = meter ? now - line.at : Infinity, j = judge(notesOf(line.bm.s), workOf(a.w, el), el + SNAG.lag);
       if (j.end == null) return { ok: false, err: 'too_soon' };
-      const { tg, rl, f, x, amb, fab, ...bm } = line.bm, end = Math.round(meter ? Math.max(j.end, el - SNAG.lag) : j.end);
+      const { tg, rl, f, x, amb, fab, ...bm } = line.bm, end = Math.round(Math.max(j.end, fullEnd(bm.s), meter ? el - SNAG.lag : 0));
       const next = rollLine(s, { ...line, bm: { ...bm, e: end, l: j.level } }, { zone, tags: new Set(tg), real: new Set(rl), force: f ? FISH[f] : null, boost: x && FISH[x[0]] ? { item: FISH[x[0]], p: x[1] } : null, rod, sk: line.sk || 0, rand, gear, amb: !!amb, dev: !!fab, lift: liftOf(j.level), after: end + MAP.gap });
       if (meter) meter.line = next;
       return { ok: true, line: next, g: j.level };

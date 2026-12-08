@@ -11,8 +11,8 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
-import { fishHud, paintTackle, paintMap, streakChip, paintStreak } from './fishhud.js';
-import { GRADES as MAP_GRADES, notesOf, judge } from './beatmap.js';
+import { fishHud, paintTackle, paintMap, hideMap, streakChip, paintStreak } from './fishhud.js';
+import { GRADES as MAP_GRADES, MAP, notesOf, judge } from './beatmap.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
@@ -508,7 +508,8 @@ export class Fishing {
     this.aim.visible = false;
     this.meter.hide();
     this.view.hide();
-    for (const k of ['bite', 'reel', 'tackle', 'dead', 'map', 'streak']) this.el[k].hidden = true;
+    for (const k of ['bite', 'reel', 'tackle', 'dead', 'streak']) this.el[k].hidden = true;
+    hideMap(this.el);
     this.skKey = null;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
@@ -559,7 +560,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(this.castRod?.tackle?.map ? { bm: MAP.v } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -1576,13 +1577,14 @@ export class Fishing {
     else this.meter.hide();
     const el = this.el, mp = this.mapHud(), tk = mp ? null : this.tackleHud(), biting = this.state === 'bite', m = this.mg, dead = this.deadLine();
     const at = tk || mp || biting || m || dead ? this.anchor(camera) : null;
-    el.map.hidden = !mp || !at;
     el.tackle.hidden = !tk || !at;
     el.bite.hidden = !biting || !at;
     el.reel.hidden = !m || !at;
     el.dead.hidden = !dead || !at;
+    if (!mp || !at) hideMap(el);
     if (!at) return;
-    for (const e of [el.tackle, el.map, el.bite, el.reel, el.dead]) if (!e.hidden) e.style.transform = at;
+    for (const e of [el.tackle, el.bite, el.reel, el.dead]) if (!e.hidden) e.style.transform = at;
+    if (mp) el.map.style.transform = at;
     if (dead && el.deadName.textContent !== dead) el.deadName.textContent = dead;
     if (tk) paintTackle(el, tk);
     if (mp) paintMap(el, mp);

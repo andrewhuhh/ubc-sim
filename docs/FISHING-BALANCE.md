@@ -32,4 +32,5 @@ ambush or a Fabled rule, and put its before and after in the PR.
 
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
 `starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play) and
-`--json <file>` for the raw counts.
+`--json <file>` for the raw counts. `--jig fail` leaves the jig's beatmap untapped, and `--jig legacy` casts it as a
+client from before the beatmap (no `bm`), to check neither beats playing the map.
