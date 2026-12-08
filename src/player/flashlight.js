@@ -108,6 +108,8 @@ const coneMat = new THREE.ShaderMaterial({
 });
 const spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const spotMat = new THREE.MeshBasicMaterial({ map: spotTexture(), color: '#ffe2bc', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+/** Every Beam's materials, for the warm-up: no Beam is drawn before a peer's light first shows. */
+export const BEAM_MATERIALS = [coneMat, spotMat];
 
 const glowGeo = new THREE.PlaneGeometry(GLOW.w, GLOW.h);
 const glowMat = (color) => new THREE.MeshBasicMaterial({ map: spotMat.map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });

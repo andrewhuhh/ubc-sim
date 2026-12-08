@@ -2,8 +2,8 @@
 // fetching, decoding or compiling anything, no world update takes more than LIMIT_MS of the main thread in a frame, and
 // a frame's GPU uploads stay under UPLOAD_MAX. Runs in Node (tools/browserish.mjs), no page and no full-map load: the
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
-// (tools/stubgl.mjs), the first window settled and warmed as main.js does (precompile, warmLate), then a scripted walk
-// at driving speed (two teleports, a stop at the Ladner Clock Tower) with each frame's world update, interiors update
+// (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
+// at driving speed (two teleports, a stop at the Ladner Clock Tower, a peer alongside) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update takes more
 // than LIMIT_MS of wall time less the garbage collection inside it; or on a frame that uploads more than UPLOAD_MAX
@@ -122,7 +122,11 @@ const { Physics } = await S('world/physics.js');
 const { Interiors } = await S('interiors/interiors.js');
 const { drawnColliders } = await S('world/drawn.js');
 const { useStorefronts } = await S('interiors/types/shops.js');
-const { precompile, warmLate } = await S('core/perf.js');
+const { warmUp, warmLate } = await S('core/perf.js');
+const { Avatar } = await S('player/avatar.js');
+const { RemotePlayers } = await S('net/players.js');
+const { HELD_BALL } = await S('activities/ballfight/fightlook.js');
+const { Beam } = await S('player/flashlight.js');
 const { paintSettled } = await S('world/painttiles.js');
 const { QUALITY } = await S('core/quality.js');
 
@@ -148,6 +152,10 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+// After unlock a peer joins beside the player at night with its light on and a fight ball in hand, and fades out and back in at
+// the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
+const avatar = new Avatar({}), peers = new Map(), players = new RemotePlayers(scene, { on() {}, peers }, document.body);
+scene.add(avatar.root);
 
 // Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
@@ -273,7 +281,11 @@ const frame = () => {
   world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
   const w1 = performance.now(), s1 = sched(), c1 = cpuClock(), a1 = napAt, s2 = sched(), i0 = performance.now();
   interiors.update(1 / 60, focus, 0);
-  const w2 = performance.now(), s3 = sched(), c2 = cpuClock(), a2 = napAt, b0 = sent(), p0 = renderer.info.programs.length;
+  const w2 = performance.now(), s3 = sched(), c2 = cpuClock(), a2 = napAt;
+  if (peers.size) Object.assign(peers.get('peer').state, { x: focus.x + 2, y: focus.y, z: focus.z + 2 });
+  players.update(1 / 60, camera, focus, false, null);
+  players.avatarOf('peer')?.holdBall(HELD_BALL);
+  const b0 = sent(), p0 = renderer.info.programs.length;
   renderer.render(scene, camera);
   if (unlocked.on && renderer.info.programs.length > p0) {
     const fresh = new Set(renderer.info.programs.slice(p0));
@@ -295,7 +307,7 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: null, materials: interiors.materials });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
@@ -310,11 +322,16 @@ if (session) {
 const gc = [];
 new PerformanceObserver((list) => gc.push(...list.getEntries().map((e) => [e.startTime, e.startTime + e.duration]))).observe({ entryTypes: ['gc'] });
 unlocked.on = true;
+Beam.dark(1);
+peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
-    for (let i = 0; i < STOP_S * 60; i++) frames.push(frame());
+    for (let i = 0; i < STOP_S * 60; i++) {
+      players.veil = i < STOP_S * 30;
+      frames.push(frame());
+    }
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);
