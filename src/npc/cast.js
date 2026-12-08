@@ -4,7 +4,7 @@ import { NpcHud } from './npcui.js';
 import { paintMaterial } from '../render/paint.js';
 import { ground, clamp } from '../activities/kit/clubkit.js';
 import { bystander, flinchPose, registerBystanders } from './bystander.js';
-import { pick, facing } from '../core/interact.js';
+import { pick, facing, bodyAxis } from '../core/interact.js';
 import { ambient, REST } from './chatter.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
@@ -76,8 +76,13 @@ export class Cast {
   get nearest() {
     const P = this.ctx.player;
     if (P.riding || P.driving || P.swimming) return (this.focus = null);
-    const near = this.list.filter((n) => n.shown && n.lines?.length && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) < TALK && Math.abs(P.pos.y - n.y) < 2.5);
-    this.focus = near.length ? pick(near, P.pos, facing(this.ctx.camera), this.focus) : null;
+    const near = [];
+    for (const n of this.list) {
+      if (!n.shown || !n.lines?.length || Math.abs(P.pos.y - n.y) >= 2.5) continue;
+      const b = bodyAxis(n);
+      if (Math.hypot(b.x - P.pos.x, b.z - P.pos.z) < TALK) near.push({ key: n, x: b.x, z: b.z });
+    }
+    this.focus = near.length ? pick(near, P.pos, facing(this.ctx.camera), this.focus).key : null;
     return this.focus;
   }
 

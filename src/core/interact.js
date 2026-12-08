@@ -26,6 +26,24 @@ export function score(c, from, dir, stick = 0) {
   return 3 * TIER + d / REACH + (1 - facing) * TURN;
 }
 
+/**
+ * The body volume of a person spec as a capsule: { x, y, z } its centre, { ax, ay, az } its unit axis and `len` its
+ * end-to-end length. Reads the cast's pose fields: `act` 'lie' lays the body flat along its heading (feet at x, z,
+ * head behind), 'sit'/'type' puts a shorter one on the seat (`seat` metres up); anything else stands upright.
+ */
+export function bodyAxis(n, out = {}) {
+  const s = n.scale || 1, h = (n.height || 1.8) * s, y = n.y ?? 0;
+  if (n.act === 'lie') {
+    const hd = n.heading || 0, ax = -Math.sin(hd), az = -Math.cos(hd);
+    return Object.assign(out, { x: n.x + ax * h * 0.5, y: y + 0.27 * s, z: n.z + az * h * 0.5, ax, ay: 0, az, len: h });
+  }
+  if (n.act === 'sit' || n.act === 'type') {
+    const hd = n.heading || 0, lo = y + (n.seat || 0) - 0.12 * s, len = h - 0.74 * s;
+    return Object.assign(out, { x: n.x + Math.sin(hd) * 0.12 * s, y: lo + len / 2, z: n.z + Math.cos(hd) * 0.12 * s, ax: 0, ay: 1, az: 0, len });
+  }
+  return Object.assign(out, { x: n.x, y: y + h / 2, z: n.z, ax: 0, ay: 1, az: 0, len: h });
+}
+
 export function facing(camera, out = { x: 0, z: -1 }) {
   const e = camera.matrixWorld.elements, x = -e[8], z = -e[10], l = Math.hypot(x, z);
   if (l > 1e-4) { out.x = x / l; out.z = z / l; }
