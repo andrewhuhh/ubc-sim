@@ -19,6 +19,7 @@ const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="curren
 
 const nudges = {
   cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.') + ' The further out it lands, the rarer and bigger the fish.',
+  perfect: () => 'Perfect cast! Rarer fish, less junk, and deep-water fish can bite.',
   reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
   planting: () => (TOUCH ? 'Take a seed from a drawer, hold the packet, then tap Plant seeds on open ground.' : 'Aim at a drawer to take a seed. Hold a packet from your backpack, then press ' + K.hint('plant') + ' on open ground at UBC Farm.'),
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
@@ -31,7 +32,7 @@ const nudges = {
   twin: () => 'Two hooks: half the fish you land come up in pairs. The fight is harder with two on.',
   deep: () => 'Take a boat out past 250 m and cast. Fish run heavier, and the fights run longer.',
   dredge: () => 'No fish bite this. Junk comes up fast, and treasure five times as often as any other rod.',
-  streak: () => 'Your streak counts catches of Great or better in a row and draws rarer fish. A weaker catch or a lost fish resets it.',
+  streak: () => 'Great or better catches in a row build your streak and draw rarer fish. A weaker or lost catch resets it.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',
   emotes: () => 'Move the mouse to pick an emote, then let go of ' + K.hint('emote') + '. A tap waves.',

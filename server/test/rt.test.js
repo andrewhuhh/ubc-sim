@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { describe, it, expect, vi } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
-import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, RT, MODES, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { ZONES } from '../../src/activities/ballfight/fightzones.js';
 import { FIGHT } from '../../src/activities/ballfight/fightdata.js';
@@ -10,6 +10,8 @@ import { DRIVE } from '../../src/world/vehicledata.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { STANDING } from '../standing.js';
+import { TOP, MOVE } from '../region.js';
+import { BUS_STOPS } from '../../src/world/stopdata.js';
 import { announce, broadcast, recordEvent, casinoEvent, catchEvent, fabledEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
@@ -33,6 +35,40 @@ const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)))
 /** Waits until the room's Region has taken every player's hello, so room news reaches them. */
 const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r) => ps.every((p) => [...r.conns.values()].some((o) => o.tid === p.tid && o.hello))));
 
+/** A client's binary state message: at x, z (y 1), with the teleport counter and movement mode (MODES index). */
+function stateMsg(x, z, tp = 0, mode = 1) {
+  const a = [1234, x, 1, z, 0.5, mode, 3.2, tp];
+  const buf = new ArrayBuffer(1 + stateBytes(a));
+  const dv = new DataView(buf);
+  dv.setUint8(0, 1);
+  writeState(dv, 1, a);
+  return buf;
+}
+
+/**
+ * Hands the room's Region a player's states with its clock set by hand, so a movement check never depends on how long
+ * the test run took. steps: [{ t (ms on the region's clock), x, z, tp, mode }]. Returns, per step, whether the region
+ * took the position (a refused state leaves the player where they were), and leaves the clock at the last step's time.
+ */
+const stepped = (room, p, steps) => runInDurableObject(region(room), (r) => {
+  const c = [...r.conns.values()].find((o) => o.tid === p.tid);
+  return steps.map(({ t, x, z = 0, tp = 0, mode = 1 }) => {
+    r.clock = () => t;
+    r.state(c, stateMsg(x, z, tp, mode));
+    return c.pos.x === Math.fround(x) && c.pos.z === Math.fround(z);
+  });
+});
+/** Sets the region's clock, then sends the announced travel a client sends before a jump and waits for the region to hold it. */
+async function announceJump(room, p, t, x, z) {
+  await runInDurableObject(region(room), (r) => { r.clock = () => t; });
+  p.send(0, ['t', x, z]);
+  await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].find((o) => o.tid === p.tid).travel?.x === x));
+}
+const flagsOf = (room, p) => runInDurableObject(region(room), (r) => Object.keys([...r.conns.values()].find((o) => o.tid === p.tid).flags));
+/** Modes with a speed cap of their own, as [name, MODES index, m/s]. */
+const CAPPED = MODES.map((name, i) => [name, i, TOP[name] ?? TOP.air]);
+const SEND_MS = 1000 / 12;
+
 async function player(room, x, z, name) {
   const c = client(ORIGIN);
   const account = (await c.call('POST', '/api/session')).data.account.id;
@@ -48,14 +84,7 @@ async function player(room, x, z, name) {
   });
   p.tid = (await until(() => p.text.find((m) => m[0] === 'w')))[1];
   p.send = (to, msg) => ws.send(JSON.stringify([to, msg]));
-  p.move = (x2, z2, tp = 0, mode = 1) => {
-    const a = [1234, x2, 1, z2, 0.5, mode, 3.2, tp];
-    const buf = new ArrayBuffer(1 + stateBytes(a));
-    const dv = new DataView(buf);
-    dv.setUint8(0, 1);
-    writeState(dv, 1, a);
-    ws.send(buf);
-  };
+  p.move = (x2, z2, tp = 0, mode = 1) => ws.send(stateMsg(x2, z2, tp, mode));
   p.send(0, ['h', 'id-' + name, name, { top: 'tee' }, [0, x, 1, z, 0, 0, 0, 0], 0, null, 1]);
   return p;
 }
@@ -503,38 +532,147 @@ describe('realtime regions', () => {
       for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
       return out;
     });
-    const settle = () => new Promise((r) => setTimeout(r, 250));
-    b.move(10, 0);
-    await until(() => seen().includes(10));
-    for (const x of [50, 90, 130]) {
-      b.move(x, 0);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    b.move(51, 0);
-    await until(() => seen().includes(51));
-    expect(seen()).toContain(50);
+    const t0 = Date.now();
+    /** One state at ms on the region's clock, then a wait for the relay of a state the region took. */
+    const step = async (ms, x, tp, took) => {
+      expect(await stepped(room, b, [{ t: t0 + ms, x, tp }])).toEqual([took]);
+      if (took) await until(() => seen().includes(x));
+    };
+    await step(0, 10, 0, true);
+    await step(100, 50, 0, true);
+    await step(200, 90, 0, false);
+    await step(300, 130, 0, false);
+    await step(400, 51, 0, true);
     expect(seen()).not.toContain(90);
     expect(seen()).not.toContain(130);
 
-    b.move(-120, 0);
-    await settle();
+    await step(500, -120, 0, false);
+    await step(600, 120, 1, true);
+    await step(700, -121, 2, true);
+    await step(800, 122, 3, true);
+    await step(900, -123, 4, false);
+    await announceJump(room, b, t0 + 1000, -124, 0);
+    await step(1100, -125, 5, true);
     expect(seen()).not.toContain(-120);
-    for (const [x, tp] of [[120, 1], [-121, 2], [122, 3]]) {
-      b.move(x, 0, tp);
-      await until(() => seen().includes(x));
-    }
-    b.move(-123, 0, 4);
-    await settle();
     expect(seen()).not.toContain(-123);
-    b.send(0, ['t', -124, 0]);
-    b.move(-125, 0, 5);
-    await until(() => seen().includes(-125));
     const kinds = await until(async () => {
       const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
       return r.results.length >= 3 && r.results.map((x) => x.kind);
     });
     expect(kinds.sort()).toEqual(['rt_jumps', 'rt_speed', 'rt_teleport']);
     for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  describe('movement budget', () => {
+    const solo = async (x = 0, z = 0) => {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const p = await player(room, x, z, 'Bo');
+      await greeted(room, p);
+      const t0 = Date.now();
+      expect(await stepped(room, p, [{ t: t0, x: x + 0.5, z }])).toEqual([true]);
+      return { room, p, t0 };
+    };
+    /** Steps along +x from x0: speed m/s for secs seconds, one state every `every` ms, starting `every` after t0. */
+    const run = (t0, x0, speed, secs, { every = SEND_MS, mode = 1, tp = 0 } = {}) => {
+      const out = [];
+      for (let ms = every; ms <= secs * 1000 + 1e-6; ms += every) out.push({ t: t0 + ms, x: x0 + (speed * ms) / 1000, mode, tp });
+      return out;
+    };
+    const anomalies = async (p) => (await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(p.account).all()).results.map((r) => r.kind);
+
+    it.each(CAPPED)('holds a sustained run in %s mode to its cap, and flags it', async (name, mode, top) => {
+      const { room, p, t0 } = await solo();
+      const secs = 6, steps = run(t0, 0.5, top * 2.5, secs, { mode });
+      const took = await stepped(room, p, steps);
+      const far = Math.max(...steps.filter((s, i) => took[i]).map((s) => s.x));
+      expect(far).toBeLessThanOrEqual(0.5 + top * MOVE.slack * (secs + MOVE.span + MOVE.grace) + 0.01);
+      expect(took.filter((ok) => !ok).length).toBeGreaterThan(20);
+      expect(await flagsOf(room, p)).toEqual(['speed', 'teleport']);
+      expect((await until(async () => (await anomalies(p)).length >= 2 && anomalies(p))).sort()).toEqual(['rt_speed', 'rt_teleport']);
+      p.ws.close(1000);
+    });
+
+    it.each(CAPPED)('takes every state of a run at the %s cap, at 12 Hz with jitter and at a throttled phone\'s 2 Hz and 1 Hz', async (name, mode, top) => {
+      for (const every of [SEND_MS, 500, 1000]) {
+        const { room, p, t0 } = await solo();
+        const steps = run(t0, 0.5, top, 30, { every, mode });
+        if (every === SEND_MS) steps.forEach((s, i) => { s.t += [0, 60, -40, 75, 20, -70][i % 6]; });
+        expect(await stepped(room, p, steps)).not.toContain(false);
+        expect(await flagsOf(room, p)).toEqual([]);
+        p.ws.close(1000);
+      }
+    });
+
+    it('takes the burst that follows a network stall or a frame hitch of 1 to 2 s', async () => {
+      for (const [mode, top] of [[1, TOP.walk], [4, TOP.ride], [7, TOP.drive]]) {
+        for (const stall of [1000, 1500, 2000]) {
+          const { room, p, t0 } = await solo();
+          const before = run(t0, 0.5, top, 3, { mode }), at = before.at(-1);
+          const queued = run(at.t, at.x, top, stall / 1000, { mode }).map((s) => ({ ...s, t: at.t + stall }));
+          const after = run(at.t + stall, queued.at(-1).x, top, 3, { mode }), end = after.at(-1);
+          const hitch = { t: end.t + stall, x: end.x + (top * stall) / 1000, mode };
+          const steps = [...before, ...queued, ...after, hitch, ...run(hitch.t, hitch.x, top, 3, { mode })];
+          expect(await stepped(room, p, steps)).not.toContain(false);
+          expect(await flagsOf(room, p)).toEqual([]);
+          p.ws.close(1000);
+        }
+      }
+    });
+
+    it('takes a reconnect\'s first state wherever it is', async () => {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const p = await player(room, 0, 0, 'Bo');
+      await greeted(room, p);
+      const t0 = Date.now();
+      expect(await stepped(room, p, [{ t: t0, x: 900, z: -700 }, ...run(t0, 900, TOP.walk, 2).map((s) => ({ ...s, z: -700 }))])).not.toContain(false);
+      expect(await flagsOf(room, p)).toEqual([]);
+      p.ws.close(1000);
+    });
+
+    it('takes a Home recall, a bus ride, doors and race resets, each announced the way the client announces a jump', async () => {
+      const { room, p, t0 } = await solo();
+      const top = TOP.walk;
+      let t = t0, x = 0.5, z = 0, tp = 0;
+      /** A sprint at the cap for 2 s from where the player stands: a jump must leave the budget whole. */
+      const sprint = async () => {
+        const steps = run(t, x, top, 2, { tp }).map((s) => ({ ...s, z }));
+        expect(await stepped(room, p, steps)).not.toContain(false);
+        ({ t, x } = steps.at(-1));
+      };
+      /** The client's jump: announce it, then send the state there, with the teleport counter moved when it is over 15 m. */
+      const jump = async (x2, z2, wait = 100) => {
+        if (Math.hypot(x2 - x, z2 - z) > 15) tp++;
+        await announceJump(room, p, t, x2, z2);
+        t += wait;
+        expect(await stepped(room, p, [{ t, x: x2, z: z2, tp }])).toEqual([true]);
+        [x, z] = [x2, z2];
+      };
+      await sprint();
+      await jump(1400, -900);
+      await sprint();
+      t += 9000;
+      const [, ax, az] = BUS_STOPS[0], [, bx, bz] = BUS_STOPS.at(-1);
+      await jump(ax, az);
+      t += 9000;
+      await jump(bx, bz, 4000);
+      await sprint();
+      const hop = (await runInDurableObject(region(room), (r) => r.fixes(p.account)))[0].hops.at(-1);
+      expect(hop).toMatchObject({ fx: Math.fround(ax), fz: Math.fround(az), x: Math.fround(bx), z: Math.fround(bz) });
+      t += 9000;
+      await jump(x + 9, z + 8);
+      await sprint();
+      await jump(x - 300, z + 250);
+      await sprint();
+      t += 9000;
+      for (let i = 0; i < 4; i++) {
+        await sprint();
+        await jump(x - 80, z);
+      }
+      await sprint();
+      expect(await flagsOf(room, p)).toEqual([]);
+      expect(await anomalies(p)).toEqual([]);
+      p.ws.close(1000);
+    });
   });
 
   describe('seasonal ball fight', () => {
@@ -669,6 +807,30 @@ describe('realtime regions', () => {
       expect(tagged(a, 'out')).toEqual([[b.tid, expect.not.objectContaining({ at: expect.anything() })]]);
       for (const p of [a, b]) p.ws.close(1000);
     });
+
+    it('takes a knocked-out fighter\'s respawn jump and a round\'s start spot without an announcement from the client', async () => {
+      const { room, a, b } = await pair();
+      await join(a);
+      await join(b);
+      const spot = await until(() => ev(b, 'bfpos')[0]);
+      expect(Math.hypot(spot.at[0] - NEST.x - 30, spot.at[2] - NEST.z)).toBeGreaterThan(TOP.walk * MOVE.slack * (MOVE.span + MOVE.grace));
+      let t = Date.now() + 50;
+      expect(await stepped(room, b, [{ t, x: NEST.x + 30.5, z: NEST.z }, { t: (t += 100), x: spot.at[0], z: spot.at[2], tp: 1 }])).toEqual([false, true]);
+      await go(room);
+      await volley(a, 3);
+      await until(() => ev(b, 'shot').length >= 3);
+      for (let i = 1; i <= 3; i++) hit(a, 'id-Bo', 'ann:' + i);
+      const out = await until(() => ev(b, 'out').find((d) => d.at));
+      expect(Math.hypot(out.at[0] - spot.at[0], out.at[2] - spot.at[2])).toBeGreaterThan(TOP.walk * MOVE.slack * (MOVE.span + MOVE.grace));
+      b.send(0, ['e', 'spawn', {}]);
+      await until(() => ev(a, 'spawn')[0]);
+      t = Date.now() + 50;
+      const steps = [{ t, x: out.at[0], z: out.at[2], tp: 2 }];
+      for (let i = 1; i <= 24; i++) steps.push({ t: t + i * SEND_MS, x: out.at[0] + (TOP.walk * i * SEND_MS) / 1000, z: out.at[2], tp: 2 });
+      expect(await stepped(room, b, steps)).not.toContain(false);
+      expect(await flagsOf(room, b)).toEqual([]);
+      for (const p of [a, b]) p.ws.close(1000);
+    }, 30000);
 
     it('posts no knockout to room news (the round result is the news line)', async () => {
       const { room, a, b } = await pair();
