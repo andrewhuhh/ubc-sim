@@ -92,6 +92,9 @@ body.touch [data-pane='controls'] > :not(.t-guide, .look-prefs) { display: none;
 @media (orientation: portrait) { html.touch .t-rotate { display: block; color: var(--ui-gold-ink); font-weight: 650; } }
 
 /* HUD placement on touch screens: the bottom corners belong to the thumbs */
+body.touch #devpanel { top: calc(var(--st) + var(--ui-s2)); left: max(var(--sl), var(--ui-s2)); width: min(316px, calc(100vw - var(--sl) - var(--sr) - var(--ui-s4))); max-height: calc(100dvh - var(--st) - var(--sb) - var(--ui-s6)); overflow-y: auto; touch-action: pan-y; box-sizing: border-box; }
+body.touch #devpanel canvas { width: 100%; }
+body.touch #devpanel .dp-btns { flex-wrap: wrap; }
 body.touch #prompt { display: none; }
 body.touch #hud-btns { top: var(--st); right: var(--sr); }
 body.touch :is(#tips-btn, #parcels-btn, #feedback-btn, #home-btn, #decor-btn, .ph-feedback kbd) { display: none; }
