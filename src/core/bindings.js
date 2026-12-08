@@ -108,6 +108,7 @@ export const ALL_ACTIONS = [
   { id: 'rollRight', label: 'Roll right', layer: 'camera', keys: ['KeyX'] },
   { id: 'pose', label: 'Next pose', layer: 'camera', keys: ['KeyR'] },
   { id: 'droneHome', label: 'Back to start', layer: 'camera', keys: ['KeyF'] },
+  { id: 'photos', label: 'Open Photos', layer: 'camera', keys: ['KeyG'] },
 ];
 
 // Actions that exist only for a feature that is switched off. They leave the panel and never fire, but

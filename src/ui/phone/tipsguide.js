@@ -17,7 +17,7 @@ const groups = [
   {
     title: 'Campus essentials', sample: 'Phone, backpack & friends', icon: 'map', color: 'sage',
     topics: [
-      ['phone', 'Use your phone', 'phone', 'Home screen', 'Map · Friends · Settings',
+      ['phone', 'Use your phone', 'phone', 'Home screen', 'Map · People · Settings',
         TOUCH ? 'Open the phone from the HUD.' : 'Open your phone with {phone}.',
         TOUCH ? 'Pick an app. Tap outside the phone to put it away.' : 'Pick an app. Press Esc to back out.'],
       ['map', 'Place a waypoint', 'map', 'Map', 'Drop a waypoint',
@@ -39,10 +39,10 @@ const groups = [
         'Face the parcel you want and use {interact} to buy it.',
         'Face the tray to sell, or pick a specific item in your backpack.'],
       ['near', 'Find a friend', 'map', 'Nearby', 'Friend > Track',
-        'Open Nearby on the phone. Friends appear in green, even beyond sight.',
+        'Open People on the phone, then Nearby. Friends appear in green, even beyond sight.',
         'Choose a friend to track in Friends and follow their arrow.'],
       ['party', 'Play as a party', 'phone', 'Party', 'Invite > Join',
-        'Open Party on the phone and invite players near you. Up to four can join.',
+        'Open People on the phone, then Party, and invite players near you. Up to four can join.',
         (TOUCH ? 'Tap the pin button to ping a spot for them' : 'Use {ping} to ping a spot for them') + '. Start a chat line with /p to talk only to your party.'],
       ['chatcmds', 'Use chat commands', 'phone', 'Chat', '/msg · /pay · /who',
         (TOUCH ? 'Type / in chat for the list. Tap one' : '{command} opens chat with the list. Tab or a tap') + ' fills it in. /help lists them all.',
@@ -241,7 +241,7 @@ const groups = [
         'Switch poses or change the light to see how a piece looks.'],
       ['drone', 'Fly the phone camera', 'camera', 'Camera', 'Range · 32 m',
         TOUCH ? 'Use your left thumb to fly; use the arrows to lift and drop the camera.' : 'Fly with {forward} {left} {back} {right}. Use {jump} to rise, {crouch} to descend and {sprint} to speed up.',
-        'Stay within 32 metres of your character. Press the shutter; the shot appears in Photos and your handbook.'],
+        'Stay within 32 metres of your character. Press the shutter; the shot appears in Photos and your handbook.' + (TOUCH ? ' Tap the thumbnail to open Photos.' : ' Press {photos} to open Photos.')],
     ],
   },
 ];
@@ -336,4 +336,5 @@ export function mountGuide(el, topic) {
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;
   el.querySelector('h3').focus({ preventScroll: true });
+  if (group) el.dispatchEvent(new CustomEvent('guidetopic', { detail: topic }));
 }

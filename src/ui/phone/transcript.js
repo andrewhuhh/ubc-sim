@@ -1,6 +1,7 @@
 // The Transcript phone app (activities/transcript/transcriptdata.js, server/transcript.js): year standing, credits
-// toward the next year, courses in progress and passed. Its tile stays hidden until the server reveals the Transcript
-// (after the first session); the first reveal and each new year post one notice.
+// toward the next year, courses in progress and passed. It opens from a row in My profile (ui/phone/homeplan.js) once the
+// server reveals the Transcript (after the first session); the first reveal and each new year post one notice, which
+// opens it directly.
 import { COURSES, BY_ID, YEARS, GRAD, creditOf, standingLabel } from '../../activities/transcript/transcriptdata.js';
 import { fetchTranscript } from '../../net/transcript.js';
 import { store } from '../../core/store.js';
@@ -62,6 +63,8 @@ export function transcriptApp({ phone, post }) {
   };
   return {
     id: 'transcript', name: 'Transcript', icon: icon('graduation-cap'), hidden: true, load,
+    /** The My profile row's line once revealed ("2nd year · 33 credits"), else null. */
+    summary: () => (data?.revealed ? standingLabel({ year: data.year, alum: data.alumAt }) + ' · ' + data.credits + ' credits' : null),
     render(root) {
       el = root;
       draw();

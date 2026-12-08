@@ -69,7 +69,8 @@ function posterMatrix(p, out) {
 export class Posters {
   /**
    * o: { scene, camera, player (P), trace(a, b) (combat/ballistics.js WorldTrace.trace), room(), editor({ draft }),
-   * toast(text, ms), tips, sound, busy() } where busy() is true while the player can't place or look at one.
+   * toast(text, ms), tips, sound, busy(), seen(p)? } where busy() is true while the player can't place or look at one and
+   * seen(p) hears each close-up opened (the phone earns its Posters tile, ui/phone/unlocks.js).
    */
   constructor(o) {
     this.o = o;
@@ -425,6 +426,7 @@ export class Posters {
     else acts.report = () => this.report(p);
     this.bar.show(p.mine ? 'mine' : 'other', acts);
     pushEsc(this.escView);
+    this.o.seen?.(p);
   }
 
   close() {

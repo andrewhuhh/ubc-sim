@@ -6,6 +6,7 @@ export const ICONS = {
   settings: icon('settings'),
   map: icon('map'),
   friends: icon('users'),
+  people: icon('users'),
   camera: icon('camera'),
   photos: icon('image'),
   about: icon('info'),
