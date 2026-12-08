@@ -6,6 +6,7 @@ import { BALLFIGHT_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
 import { PERK_TOP } from '../src/player/outfitdata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
+import { WALL, pastWall, outSince, mayReturn, atReturn } from '../src/world/bounddata.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
@@ -311,6 +312,8 @@ export class Region extends DurableObject {
       if (!to) this.chat(c, msg, Date.now());
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       if (this.fightsOpen) this.fights.message(c, msg[1], msg[2], Date.now());
+    } else if (kind === 'e' && msg[1] === 'back') {
+      if (!to) this.back(c);
     } else if (kind === 'e' && (msg[1] === 'helm' || msg[1] === 'hull')) {
       if (!to) this.hulls.message(c, msg[1], msg[2], this.clock());
     } else if (kind === 'a') {
@@ -547,9 +550,11 @@ export class Region extends DurableObject {
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     const now = this.clock();
+    if (pastWall(x, z)) return this.wall(c, now);
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
+    c.out = outSince(c.out, x, z, now);
     if (c.bf) this.fights.check(c, dv.getUint8(19), now);
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
@@ -576,6 +581,10 @@ export class Region extends DurableObject {
       return true;
     };
     if (need <= m.bank + MOVE.grace) return take(m.bank - need);
+    if (tp !== m.tp && c.back && now - c.back < TRAVEL.within && atReturn(x, z)) {
+      c.back = 0;
+      return take(MOVE.span);
+    }
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
@@ -591,6 +600,20 @@ export class Region extends DurableObject {
     m.bad ||= now;
     this.flag(c, tp === m.tp ? (h > top * MOVE.slack * MOVE.span ? 'teleport' : 'speed') : 'jumps', { h: Math.round(h), v: Math.round(v), mode: MODES[mode], top });
     return false;
+  }
+
+  /** A state past the hard wall (world/bounddata.js): dropped, and the client is sent the position the region holds. */
+  wall(c, now) {
+    if (!c.pos || now - (c.wallAt || 0) < WALL.every) return;
+    c.wallAt = now;
+    this.text(c, [0, ['e', 'wall', [c.pos.x, c.pos.y, c.pos.z]]]);
+  }
+
+  /** The client asks to be sent back to the fountain: granted only while the region has held it outside SAFE long enough. */
+  back(c) {
+    const now = this.clock(), ok = mayReturn(c.pos, c.out, now);
+    c.back = ok ? now : 0;
+    this.text(c, [0, ['e', 'back', ok ? 1 : 0]]);
   }
 
   byId(id) {
