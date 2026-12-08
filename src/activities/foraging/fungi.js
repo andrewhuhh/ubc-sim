@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { fungiFind } from './fungifind.js';
+import { clusterParts, inReach, candidates, CLEAR } from './fungitarget.js';
 import { pointInRing } from '../../world/physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
 import { FUNGI, BY_ID, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
-import { makeCluster, hashString, random } from './fungimodel.js';
+import { makeCluster, hashString, random, clusterProxy, dropProxy } from './fungimodel.js';
 import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { gameNow } from '../../net/clock.js';
@@ -17,6 +18,7 @@ import { FULL } from '../../economy/inventory.js';
 const SAFE_RADIUS = 250;
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const tmpNormal = new THREE.Vector3();
+const eye = new THREE.Vector3(), at = new THREE.Vector3();
 const DRAW_RADIUS = 220;
 const BATCH_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true });
 BATCH_MATERIAL.userData.instanced = 'color';
@@ -48,8 +50,8 @@ function addParts(spawn) {
   if (spawn.mounted) root.rotation.y = spawn.face + Math.PI;
   root.updateMatrixWorld(true);
   spawn.y0 = root.position.y;
-  spawn.parts = [];
-  root.traverse((o) => { if (o.isMesh) spawn.parts.push([o.geometry, o.matrixWorld.clone(), o.material.color]); });
+  spawn.parts = clusterParts(root);
+  spawn.r = null;
 }
 
 export class Fungi {
@@ -74,7 +76,7 @@ export class Fungi {
     saves.onReplace('cultivatedFungi', () => { this.cultivated = this.loadCultivated(); });
     this.cultivated = this.loadCultivated();
     this.spawns = [];
-    this.near = null;
+    this.reach = [];
     this.checkAt = 0;
     this.card = new FindCard(document.getElementById('hud'), 'fungi-card');
     this.refresh(false);
@@ -173,6 +175,8 @@ export class Fungi {
   }
 
   refresh(preserveNear) {
+    for (const spawn of this.spawns) dropProxy(spawn);
+    this.reach = [];
     const generated = this.makeSet(this.rainEnriched);
     const keep = preserveNear ? this.spawns.filter((spawn) => !spawn.cultivated && !this.harvested.has(spawn.id) && Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) < SAFE_RADIUS) : [];
     const keptIds = new Set(keep.map((spawn) => spawn.id));
@@ -231,8 +235,17 @@ export class Fungi {
     return true;
   }
 
-  get prompt() {
-    return this.near ? (this.ctx.interact?.() || '<kbd>E</kbd>') + ' Harvest ' + this.near.spec.name : '';
+  /** The clusters in reach as candidates of the faced pick (fungitarget.js); none while riding, swimming or indoors. */
+  target(hint) {
+    const P = this.ctx.player;
+    if (P.riding || P.swimming || this.ctx.interiors.inside) return [];
+    return candidates(inReach(this.reach, P.pos), hint, (spawn) => this.act(spawn), (spawn) => clusterProxy(spawn, this.group));
+  }
+
+  /** Whether a wall or the ground stands between the player's chest and a cluster. */
+  blocked(spawn) {
+    const P = this.ctx.player.pos;
+    return this.ctx.physics.segmentBlocked(eye.set(P.x, P.y + 1.2, P.z), at.set(spawn.x, spawn.y0 + 0.35, spawn.z)) < CLEAR;
   }
 
   photo(spec) {
@@ -245,14 +258,14 @@ export class Fungi {
     return this.photos.get(spec.id);
   }
 
-  act() {
-    const spawn = this.near;
-    if (!spawn || this.ctx.player.riding || this.ctx.player.swimming || this.ctx.interiors.inside) return false;
+  act(spawn) {
+    if (!spawn || !this.spawns.includes(spawn) || this.ctx.player.riding || this.ctx.player.swimming || this.ctx.interiors.inside) return false;
     this.harvested.add(spawn.id);
     if (spawn.cultivated) this.cultivated = this.cultivated.filter((item) => item.plantId !== spawn.plantId);
     this.spawns.splice(this.spawns.indexOf(spawn), 1);
     this.redraw();
-    this.near = null;
+    this.reach = this.reach.filter((s) => s !== spawn);
+    dropProxy(spawn);
     this.save();
     const rain = this.ctx.weather() === 'rain';
     request({ t: 'forage', id: spawn.spec.id, kg: Math.min(spawn.spec.kg[1] * 1.25, spawn.mass * (rain ? 1.2 : 1)), rain }).then((r) => {
@@ -286,13 +299,8 @@ export class Fungi {
     this.card.update();
     if (now < this.checkAt) return;
     this.checkAt = now + 180;
-    let nearest = null, best = 2.2;
     const { pos } = this.ctx.player;
     if (Math.hypot(pos.x - this.drawnAt.x, pos.z - this.drawnAt.z) > 20) this.redraw();
-    for (const spawn of this.spawns) {
-      const d = Math.hypot(spawn.x - pos.x, spawn.z - pos.z);
-      if (d < best && Math.abs(spawn.y0 - pos.y) < 2) { best = d; nearest = spawn; }
-    }
-    this.near = nearest;
+    this.reach = inReach(this.spawns, pos, (spawn) => this.blocked(spawn));
   }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pick, score, REACH, BODY, PressHold, PRESS_HOLD, PRESS_INTENT, PRESS_INTENT_TOUCH, stackPrompt } from '../src/core/interact.js';
+import { inReach, candidates } from '../src/activities/foraging/fungitarget.js';
 
 const me = { x: 0, z: 0 };
 const north = { x: 0, z: -1 };
@@ -120,5 +121,35 @@ assert.match(resolve, /if \(got && !got\.yields\) return got;\n\s*const place = 
   assert.deepEqual([taps, holds], [3, 1]);
   assert.equal(stackPrompt('<kbd>E</kbd> Sell herring · $2.05', 'Hold: sell all ($28.33)'), '<kbd>E</kbd><span class="ui-prompt-stack"><span class="tap">Sell herring · $2.05</span><span class="hold">Hold: sell all ($28.33)</span></span>', 'a hold target stacks its tap line over its hold line beside the key');
   assert.equal(stackPrompt('<kbd>E</kbd> Ride bike', undefined), '<kbd>E</kbd> Ride bike', 'a target without a hold keeps its one-line prompt');
+}
+{
+  const part = (x, z) => [null, { elements: Object.assign(new Array(16).fill(0), { 12: x, 14: z }) }];
+  const shroom = (id, x, z, y0 = 0) => ({ id, x, z, y0, spec: { name: id }, parts: [part(x, z), part(x + 0.12, z - 0.05)] });
+  const harvested = [];
+  const choose = (spawns, dir, prev, blocked) => pick(candidates(inReach(spawns, { ...me, y: 0 }, blocked), '<kbd>E</kbd>', (s) => harvested.push(s.id), (s) => ({ id: s.id })), me, dir, prev);
+  const L = shroom('chanterelle', -0.35, -1.3), Rt = shroom('oyster', 0.35, -1.1), behind = shroom('shaggy', 0.1, 0.5);
+  const dense = [L, Rt, behind];
+  assert.equal(choose(dense, toward(-0.35, -1.3), null).key, L, 'mushrooms: the cluster you face wins over a nearer one behind you');
+  assert.equal(choose(dense, toward(0.35, -1.1), L).key, Rt, 'mushrooms: turning to the other cluster retargets it');
+  let prev = null, flips = 0;
+  for (let i = 0; i < 200; i++) {
+    const w = Math.sin(i * 0.9) * 0.06, got = choose(dense, { x: Math.sin(w), z: -Math.cos(w) }, prev?.key).key;
+    if (prev && got !== prev.key) flips++;
+    prev = { key: got };
+  }
+  assert.ok(flips <= 1, 'mushrooms: aiming between two clusters does not flicker');
+  const got = choose(dense, toward(-0.35, -1.3), null);
+  assert.equal(got.prompt, '<kbd>E</kbd> Harvest chanterelle', 'mushrooms: the prompt names the selected cluster');
+  assert.deepEqual(got.hl, { object: { id: 'chanterelle' } }, 'mushrooms: the outline is the selected cluster alone');
+  got.act();
+  assert.deepEqual(harvested, ['chanterelle'], 'mushrooms: E harvests the cluster the prompt and outline named');
+  assert.equal(choose([Rt, behind], toward(-0.35, -1.3), L).key, Rt, 'mushrooms: once harvested the pick moves to the next faced cluster');
+  assert.equal(choose(dense, toward(-0.35, -1.3), null, (s) => s === L).key, Rt, 'mushrooms: a cluster behind a wall is never the target');
+  assert.equal(choose([shroom('far', 0, -2.4)], north, null), null, 'mushrooms: nothing past the existing reach');
+  assert.equal(choose([shroom('ledge', 0, -1, 2.5)], north, null), null, 'mushrooms: nothing too far above or below');
+  assert.equal(choose([behind], north, null).key, behind, 'mushrooms: a lone cluster at your feet is still reachable without aiming (touch)');
+  const resolveFungi = main.slice(main.indexOf('function resolveTarget()'), main.indexOf('function placeTarget()'));
+  assert.match(resolveFungi, /for \(const c of fungi\.target\(hint\)\) near\.push\(c\);/, 'mushroom clusters compete in the faced pick');
+  assert.doesNotMatch(main, /fungi\.(prompt|act\(\))/, 'no second mushroom path picks its own cluster');
 }
 console.log('interact-check: OK');
