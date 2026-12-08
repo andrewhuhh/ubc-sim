@@ -181,7 +181,7 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **Button** (`.ui-btn`): 32 px tall (`.sm` 28, `.lg` 44), left and right inset `--ui-inset` (`--ui-inset-lg` for `.lg`), `--ui-r-sm`, Label type. The default is `--ui-raised` with an edge line and lip. Primary is a gold fill with navy text and no edge. Ghost has no fill and no edge. An icon-only button is square at its height. A bare `<button>` without `.ui-btn` gets the same shape in Body strong and keeps its case, because bare buttons often carry names from data (items, people, places).
 
-**Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles.
+**Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles. A badge inside a line of text (a chat name's Lv chip and staff badge) is `.ui-badge.inline`: `--ui-chip-line` minus an `--ui-s0` above and below, aligned to the line top at 2xs, so it fits the line box and a line with chips keeps a plain line's padding and baseline.
 
 **Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
 
