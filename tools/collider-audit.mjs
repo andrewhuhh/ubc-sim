@@ -3,7 +3,9 @@
 // - a top (facing up, steeper than 60 degrees counts as a wall) is landed on from 0.3 m above: the ground physics finds
 //   there must be within 0.35 m of the face, else a walker sinks into it or drops through it;
 // - a wall (facing sideways) is leaned on at body height from its visible side: a walker overlapping it by 15 cm must be
-//   pushed out, else it walks through.
+//   pushed out, else it walks through; a wall out of a walker's reach (more than body height over the ground before
+//   it) is a climb face, leaned on by a climber centred on it, so an upper storey that oversails the walls below needs
+//   its own collider.
 // Samples are weighted by area and grouped by class (landmark, building shell, storefront) and by the nearest named
 // building. Faces under 0.25 m2, inside a footprint (a closed building is solid) or below step height, tops narrower than
 // half a metre (ledges, copings) and soft materials (foliage, flags, water; see world/drawn.js) are skipped.
@@ -96,7 +98,7 @@ const inFoot = (x, z, y) => {
 };
 
 // A point on the face (barycentric u, v), checked as a top or a wall. Returns whether it has a collider.
-function sample(kind, tri, u, w, ny) {
+function sample(kind, tri, u, w, high) {
   p.copy(tri[0]).multiplyScalar(1 - u - w).addScaledVector(tri[1], u).addScaledVector(tri[2], w);
   if (kind === 'top') {
     const g = physics.groundAt(p.x, p.z, p.y + 0.3, terrain(p.x, p.z));
@@ -104,8 +106,8 @@ function sample(kind, tri, u, w, ny) {
     return g >= p.y - LAND;
   }
   const foot = physics.groundAt(p.x + nrm.x * 0.5, p.z + nrm.z * 0.5, p.y, terrain(p.x, p.z));
-  const y = Math.max(foot, p.y - TALL + 0.2);
-  if (p.y - foot < STEP_UP || p.y - foot > TALL) return null;
+  if (p.y - foot < STEP_UP || (!high && p.y - foot > TALL)) return null;
+  const y = high ? p.y - TALL / 2 : Math.max(foot, p.y - TALL + 0.2);
   const at = new THREE.Vector3(p.x + nrm.x * (R - LEAN), y, p.z + nrm.z * (R - LEAN));
   if (inFoot(at.x, at.z, y + 0.5)) return null;
   const was = at.clone();
@@ -128,16 +130,17 @@ function audit(cls, root, skip) {
     if (!kind || c.y - ground < STEP_UP) continue;
     if (kind === 'top' && inFoot(c.x, c.z, c.y)) continue;
     if (kind === 'top' && (2 * area) / Math.max(e1.length(), e2.length(), e1.clone().sub(e2).length()) < NARROW) continue;
+    const high = kind === 'wall' && c.y - physics.groundAt(c.x + nrm.x * 0.5, c.z + nrm.z * 0.5, c.y, terrain(c.x, c.z)) > TALL;
     const pts = area > 6 ? [[1 / 3, 1 / 3], [0.15, 0.15], [0.7, 0.15], [0.15, 0.7]] : [[1 / 3, 1 / 3]];
     let held = 0, n = 0;
     for (const [u, w] of pts) {
-      const h = sample(kind, tri, u, w, nrm.y);
+      const h = sample(kind, tri, u, w, high);
       if (h == null) continue;
       n++;
       if (h) held++;
     }
     if (!n) continue;
-    add(cls, kind === 'top' ? 'top ' + sample.foot : kind, c.x, c.y, c.z, area, held / n < 0.5);
+    add(cls, kind === 'top' ? 'top ' + sample.foot : high ? 'climb' : kind, c.x, c.y, c.z, area, held / n < 0.5);
   }
 }
 

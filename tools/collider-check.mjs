@@ -9,8 +9,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Square metres of uncollided face allowed per class; the shell's remainder is thin trim and freestanding panels.
-const BUDGET = { 'landmark top': 10, 'landmark wall': 40, 'front top': 5, 'front wall': 5, 'shell top': 120, 'shell wall': 400 };
+// Square metres of uncollided face allowed per class; the shell's remainder is thin trim and freestanding panels. A
+// climb face is an upright face out of a walker's reach that a climber meets; its budgets hold today's gaps (AGA-395).
+const BUDGET = { 'landmark top': 10, 'landmark wall': 40, 'landmark climb': 4900, 'front top': 5, 'front wall': 5, 'front climb': 5, 'shell top': 120, 'shell wall': 400, 'shell climb': 1260 };
 
 const out = path.join(os.tmpdir(), 'collider-audit-' + process.pid + '.json');
 const run = spawnSync(process.execPath, ['tools/collider-audit.mjs', '--json', out], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
