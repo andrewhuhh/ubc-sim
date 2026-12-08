@@ -20,6 +20,9 @@ ambush or a Fabled rule, and put its before and after in the PR.
   same hours. Salt water only, since the Predator rig can't fish the ponds.
 - No frenzies or breaches (the bot sends no landing point). A veteran notebook, so ambushes are on from the first cast. The
   bag is sold after every catch at base prices, with no clothing perks.
+- The bots strike 0.18 s (skilled), 0.3 s (average) and 0.45 s (novice) after a bite. Live grades are slower: on held Commons
+  (Dec 2026) about half the landed hooks came in the last 30% of the bite window, so read the streak and shiny
+  numbers of the average and skilled bots as upper bounds.
 - The bot recasts about 2.5 s after a landing, so its casts per hour run above a person's: compare rods, not absolutes.
 - Fabled survival is measured apart (`duel`): a Fabled put on the line by the server's ambush, fought to the end, `--duels`
   times for each creature, rod and skill. A third table pools the four creatures by rod and skill: the share that clears
@@ -29,5 +32,10 @@ ambush or a Fabled rule, and put its before and after in the PR.
 ## Options
 
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
-`starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play) and
+`starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play),
+`--open` to cast every shore session from an open-water mark in that spot's zone (`OPEN`) instead of its shore, and
 `--json <file>` for the raw counts.
+
+Open water (a boat deck, the North Arm jetty, a rock offshore, a stopped boat) fishes as the nearest named coast spot
+(`offshore.js` `offshoreZone`), with its pool and conditions, so `--open` matches the shore run rod for rod; frenzies and
+breaches sit near the named spots, so far out they never boost a line and open water can't out-earn a spot.

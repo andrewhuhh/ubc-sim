@@ -58,3 +58,47 @@ export function coastDist(x, z, max = 500) {
   }
   return best;
 }
+
+/**
+ * How far (m) a salt cast may be thrown from the nearest sea cell of the mask: the shore's reach inland (fishing/coast.js
+ * SHORE, at most 36 m from a sea cell's middle on today's terrain) with a margin, and how much nearer (m) another coast
+ * zone's frenzy or breach point may lie than the claimed zone's (25.6 m at most along today's shore).
+ */
+export const SALT_CAST = { inland: 44, slack: 40 };
+
+/** The distance (m) from (x, z) to the middle of the nearest sea cell of the mask, looked for out to `max` m (Infinity when none is that close). */
+export function seaDist(x, z, max = SALT_CAST.inland) {
+  const i0 = Math.floor((x - SEA.x0) / SEA.cell), j0 = Math.floor((z - SEA.z0) / SEA.cell), R = Math.ceil(max / SEA.cell) + 1;
+  let best = Infinity;
+  for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+    if (!cellSea(i0 + di, j0 + dj)) continue;
+    best = Math.min(best, Math.hypot(SEA.x0 + (i0 + di + 0.5) * SEA.cell - x, SEA.z0 + (j0 + dj + 0.5) * SEA.cell - z));
+  }
+  return best <= max ? best : Infinity;
+}
+
+/**
+ * True when a cast into the coast zone `zone` may be thrown from (x, z): from the sea or a shore within SALT_CAST.inland
+ * of it, with the zone's nearest frenzy or breach point no more than SALT_CAST.slack m further than any zone's, so a
+ * cast can't come from far inland or claim a coast zone across the campus.
+ */
+export function saltCastFrom(x, z, zone) {
+  if (seaDist(x, z) > SALT_CAST.inland) return false;
+  let all = Infinity, mine = Infinity;
+  for (const [px, pz, id] of POINTS) {
+    const d = Math.hypot(px - x, pz - z);
+    if (d < all) all = d;
+    if (id === zone && d < mine) mine = d;
+  }
+  return mine - all <= SALT_CAST.slack;
+}
+
+/**
+ * Why a rod can't come out or change hands now, or '': not with a line out (`line`), from a boat only while it drifts
+ * under BOAT_FISH.drift (`boat`, its `speed` m/s), as on foot otherwise, never from another vehicle, the bike or a swim.
+ */
+export function rodWhy({ line = false, boat = false, speed = 0, driving = false, riding = false, swimming = false }) {
+  if (line) return 'Reel in first';
+  if (boat) return Math.abs(speed) <= BOAT_FISH.drift ? '' : 'Slow down to fish';
+  return driving ? 'Get out of the vehicle to fish' : riding ? 'Get off the bike to fish' : swimming ? 'Get out of the water to fish' : '';
+}

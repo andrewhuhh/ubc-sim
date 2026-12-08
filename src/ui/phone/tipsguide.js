@@ -7,6 +7,7 @@ import { icon } from '../kit/icons.js';
 import { money } from '../../economy/format.js';
 import { FARE } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
+import { shownTips, unlocked } from '../tipshown.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -116,10 +117,10 @@ const groups = [
         'When the fish runs, let go so the tension drops before the line snaps.'],
       ['ambush', 'Survive an ambush', 'fishing', 'Ambush', 'Something took your catch!',
         'A bigger predator can snatch the fish you just fought: an epic takes small fish, a legendary anything up to epic.',
-        'Land the ambusher to keep it. If the line breaks, both fish are gone.'],
+        'Land the ambusher to keep it. If the line breaks, both fish are gone.', { lock: ['legend', 'fabled'] }],
       ['fabled', 'Fight a Fabled', 'fishing', 'Fabled', 'Five stages',
-        'A Fabled can take a legendary you just won. It fights in five stages: keep it in the bar and do what the line under each call says.',
-        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against coils or ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line, and a frayed line can give way as a stage ends.'],
+        'A Fabled can take a legendary you just won, or treasure on the Dredge Rod; the Bin Eel takes junk. It fights in five stages: keep it in the bar and do what the line under each call says.',
+        'Hooked is a plain fight. Sounding: hold the tension in the band. Then its own move: sweep the way the arrow points against coils or ink, or let go when it thrashes. Breach, then a final pull once it tires. Off the Predator Rig, tension in the red frays the line (half as fast on the Heavy-Line Rod), and a frayed line can give way as a stage ends.', { lock: true }],
       ['surf', 'Throw the Long-Cast Surf Rod', 'fishing', 'Surf Rod', 'Slack',
         'The power bar runs faster and a perfect cast needs a fuller bar. Perfect casts fly furthest, skip junk and land heavier fish.',
         'The tide drags the pyramid sinker along the bottom. Tap {cast} to keep the line tight or it rolls into a snag. Sand snags least.'],
@@ -131,19 +132,19 @@ const groups = [
         'The lead sinker snags now and then on rock. Hold {cast} in the red band to rip the braid free. No other rod can.'],
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
         'Salt water only, and every cast flies half again as far. A live baitfish swims free on the line and never snags.',
-        'Ambushes come far more often, mostly legendaries, and start with the line tight. Only this rig holds a Fabled for the whole fight. Small fish come in smaller.'],
+        'Ambushes come far more often, mostly legendaries, and start with the line tight. Small fish come in smaller.'],
       ['heavy', 'Haul with the Heavy-Line Rod', 'fishing', 'Heavy-Line Rod', 'Strain',
-        'The thick line takes twice the strain before it snaps, and tension drains faster between runs. A Fabled frays it half as fast.',
+        'The thick line takes twice the strain before it snaps, and tension drains faster between runs.',
         'Legendaries take it three times as often. Other fish shy away from it: bites come slower and casts fall shorter.'],
       ['twin', 'Double up with the Twin Rig', 'fishing', 'Twin Rig', 'Pairs',
         'Two hooks on one line. Half the fish you land come up with a second of the same fish.',
-        'The catch bar is narrower and fish slip away faster. Junk, treasure and Fabled never come in pairs.'],
+        'The catch bar is narrower and fish slip away faster. Junk and treasure never come in pairs.'],
       ['deep', 'Go offshore with the Deep-Sea Rod', 'fishing', 'Deep-Sea Rod', 'Offshore',
         'It only casts from a boat at least 250 m from shore. Slow the boat to a drift, then cast.',
         'Fish run heavier, up to 30% over the record size, and deep-water fish bite without a perfect cast. Fights last longer.'],
       ['dredge', 'Drag the harbour with the Dredge Rod', 'fishing', 'Dredge Rod', 'Salvage',
         'The grapnel catches no fish: only junk, fast, and treasure far more often.',
-        'Treasure still draws a Fabled now and then, and the Bin Eel still takes junk.'],
+        'Bites come four times as fast, and the hook window is longer.'],
       ['glass', 'Chase a streak with the Glass Rod', 'fishing', 'Glass Rod', 'Hot hand',
         'Tap {cast} in a steady beat to work the spoon. An even beat fills the hot hand, and a full hand adds one more to your streak.',
         'A streak raises your shiny odds, a Legendary\'s most, and steeply from 6 in a row. A jerky beat empties the hand and can snag. Any catch under Great, a lost fish or a missed hook resets your streak.'],
@@ -234,7 +235,7 @@ const groups = [
         'Matching pieces stack in your inventory. Check the copy count on the piece.',
         'Visit a shopkeeper to sell your spare copies.'],
       ['locks', 'Lock what you keep', 'box', 'Inventory', 'Locked',
-        'Locked items never sell, one at a time or with Sell all. Fabled trophies lock on their own.',
+        'Locked items never sell, one at a time or with Sell all. Some trophies lock on their own.',
         'Pick rarities and categories under the lock at the top of the inventory to lock them as they arrive.'],
       ['gear', 'Dress for stats', 'shirt', 'Clothing stats', 'Set 2 · Set 4',
         'Every worn piece adds its own stats. Cleaner copies roll higher.',
@@ -260,6 +261,7 @@ function controls(text) {
 
 const indexable = ([id]) => (BALLFIGHT_OPEN || id !== 'ballfight') && (POSTERS_OPEN || id !== 'poster');
 const number = (n) => String(n + 1).padStart(2, '0');
+const readable = (row, shown) => unlocked(row[0], row[7]?.lock, shown);
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
   carton: '<path d="M70 40l50-20 50 20v50l-50 20-50-20zM70 40l50 20 50-20M120 60v50M95 30l50 20"/>',
@@ -305,10 +307,13 @@ function scene(group, [id, , art, label, readout]) {
 }
 
 function browse(el, selected) {
+  const shown = shownTips();
+  const locked = (group) => group.topics.filter((row) => indexable(row) && !readable(row, shown)).length;
   el.innerHTML = '<header class="tg-cover">' + skyline + '<div><small>UBC SIMULATOR</small><h3 tabindex="-1">Campus field guide</h3></div></header>' +
     '<div class="tg-index-label"><b>By situation</b><span>' + groups.length + ' chapters</span></div>' +
     groups.map((group, i) => '<details class="tg-group tg-' + group.color + '"' + (group === selected ? ' open' : '') + '><summary><span class="tg-icon">' + illustration(group.icon) + '</span><span><strong>' + group.title + '</strong><small>' + group.sample + '</small></span><i aria-hidden="true"></i></summary><div class="tg-topics">' +
-      group.topics.filter(indexable).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">' + icon('chevron-right', 'sm') + '</i></button>').join('') + '</div></details>').join('');
+      group.topics.filter((row) => indexable(row) && readable(row, shown)).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">' + icon('chevron-right', 'sm') + '</i></button>').join('') +
+      (locked(group) ? '<p class="tg-locked">' + icon('lock', 'sm') + '<span>' + locked(group) + ' locked</span></p>' : '') + '</div></details>').join('');
   for (const button of el.querySelectorAll('[data-topic]')) button.onclick = () => mountGuide(el, button.dataset.topic);
 }
 
@@ -328,10 +333,10 @@ export const guideUp = (el) => (el?.querySelector('[data-scene]') ? 'Tips' : nul
 export function mountGuide(el, topic) {
   el.classList.add('tg');
   const group = groups.find((g) => g.topics.some(([id]) => id === topic));
-  if (!group) {
-    browse(el);
+  const row = group?.topics.find(([id]) => id === topic);
+  if (!group || !readable(row)) {
+    browse(el, group);
   } else {
-    const row = group.topics.find(([id]) => id === topic);
     const [, title, , , , a, b] = row;
     el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Ball fights are currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
@@ -339,5 +344,5 @@ export function mountGuide(el, topic) {
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;
   el.querySelector('h3').focus({ preventScroll: true });
-  if (group) el.dispatchEvent(new CustomEvent('guidetopic', { detail: topic }));
+  if (group && readable(row)) el.dispatchEvent(new CustomEvent('guidetopic', { detail: topic }));
 }
