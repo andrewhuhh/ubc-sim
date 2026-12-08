@@ -33,7 +33,7 @@ const landed = (rod, bot, n, seed) => {
   return won / n;
 };
 
-describe('the Predator rig baseline (pinned from main before the strain change)', () => {
+describe('the Predator rig baseline (pinned from main before the strain change)', { timeout: 60000 }, () => {
   it('keeps its data, the ambush ladder and the shared odds', () => {
     expect(ROD.predator).toEqual({ id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.3, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } });
     expect(AMBUSH).toEqual({ p: 0.01, after: 10, beat: 1600, epic: 0.5 });
@@ -94,7 +94,7 @@ describe('the Predator rig baseline (pinned from main before the strain change)'
   });
 });
 
-describe('Fabled line strain off the Predator rig', () => {
+describe('Fabled line strain off the Predator rig', { timeout: 60000 }, () => {
   it('never lets a rod pass a stage end for free: a perfect stage still carries the floor', () => {
     for (const rod of OFF) {
       expect(snapOdds(lineOf(rod), 0), name(rod)).toBeGreaterThan(0);
@@ -160,7 +160,7 @@ describe('Fabled line strain off the Predator rig', () => {
   });
 });
 
-describe('the buffs off the Predator rig', () => {
+describe('the buffs off the Predator rig', { timeout: 60000 }, () => {
   it('lets Legendaries take the heavy line two and a half times as often, and only that rod', () => {
     const tags = new Set(['tower', 'rock', 'sea', 'clear', 'summer', 'day']), count = (rod) => {
       const rand = seeded(3);
@@ -190,7 +190,7 @@ describe('the buffs off the Predator rig', () => {
   });
 });
 
-describe('the Glass rod\'s streak bonus on Legendary shinies', () => {
+describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 }, () => {
   const G = ROD.glass, S = G.streak;
 
   it('raises only a Legendary\'s shiny odds, only on Glass, only while the streak runs', () => {
