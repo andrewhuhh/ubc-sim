@@ -1918,6 +1918,7 @@ const warming = Promise.all([
   lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
   decorPhone?.warm().catch(() => {}),
+  fishing.warmHud(),
 ]);
 pruneChunks();
 if (firstRun) lookWarm.then(() => state === 'intro' && !phone.risen && (ungate($('phone')), phone.rise()));
