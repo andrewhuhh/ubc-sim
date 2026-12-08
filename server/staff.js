@@ -6,7 +6,7 @@
 import { STAFF, CHATLOG, staffRank, staffCan, cleanCode } from '../src/net/protocol.js';
 import { HttpError, json, readJson, sha256 } from './http.js';
 import { findSession } from './session.js';
-import { capAlert } from './alerts.js';
+import { capAlert, auditAlert } from './alerts.js';
 import { presence } from './social.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -43,10 +43,13 @@ export async function target(env, body) {
   return row;
 }
 
-/** Writes one staff action to the audit log. */
-export const audit = (env, actor, action, targetId, detail = {}, now = Date.now()) =>
-  env.DB.prepare('INSERT INTO staff_actions (at, actor, role, action, target, detail, counted) VALUES (?, ?, ?, ?, ?, ?, ?)')
+/** Writes one staff action to the audit log and tells the logs channel (server/alerts.js auditAlert). */
+export async function audit(env, actor, action, targetId, detail = {}, now = Date.now()) {
+  const done = await env.DB.prepare('INSERT INTO staff_actions (at, actor, role, action, target, detail, counted) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(now, actor.id, actor.role, action, targetId ?? null, JSON.stringify(detail).slice(0, 1000), COUNTED.has(action) ? 1 : 0).run();
+  await auditAlert(env, actor, action, targetId, detail);
+  return done;
+}
 
 /**
  * Checks a staff action before it runs: `perm` (and `ms` for mute and timeout) allowed for the actor's role, a target
