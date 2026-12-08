@@ -19,13 +19,12 @@ export function fishHud(hud, corner = hud) {
     tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div><div class="ft-col"><b></b><i></i></div><b class="ft-name">Hot hand</b>'),
     dead: el('div', 'fish-dead', '<b></b>'),
     reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
-    streak: el('b', 'fish-streak', '', corner),
+    streak: el('div', 'fish-streak', '<b></b><span>Streak</span>', corner),
   };
   const r = out.reel, t = out.tackle, k = out.streak;
   k.className = 'ui-hudtext';
   k.setAttribute('role', 'status');
-  k.setAttribute('aria-label', 'Streak');
-  return Object.assign(out, { tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
+  return Object.assign(out, { skN: k.querySelector('b'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
 }
 
 /**
@@ -53,8 +52,8 @@ export function streakChip(rod, sk) {
   return { n: Math.min(sk, S.max), max: S.max, from: rod?.streak?.from ?? null };
 }
 
-/** Paints the streak chip from `c` (streakChip): the count alone, gold once the rod's shiny odds climb (`from`). */
+/** Paints the streak chip from `c` (streakChip): the count over its caption, gold once the rod's shiny odds climb (`from`). */
 export function paintStreak(el, c) {
   el.streak.classList.toggle('ramp', c.from != null && c.n >= c.from);
-  el.streak.textContent = String(c.n);
+  el.skN.textContent = String(c.n);
 }
