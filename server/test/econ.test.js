@@ -138,6 +138,18 @@ describe('POST /api/econ', () => {
     expect(await env.DB.prepare("SELECT n FROM econ_cids WHERE cid = 'pre'").first('n')).toBe(2);
   });
 
+  it('logs where a refused cast was thrown from, with the new coast-reach refusal apart from the rest', async () => {
+    const c = await signedIn();
+    const r = await send(c, [{ t: 'cast', zone: 'tower', d: 20, p: [0.04, 0], at: [20, 0] }, { t: 'cast', zone: 'tower', boat: 1, d: 20, p: [0, 0], at: [20, 0] }]);
+    expect(r.data.results.map((x) => x.err)).toEqual(['far_coast', 'bad_spot']);
+    const { accountId } = await env.DB.prepare('SELECT account_id AS accountId FROM saves ORDER BY updated_at DESC').first();
+    const detail = JSON.parse(await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'econ' AND account_id = ? ORDER BY id DESC").bind(accountId).first('detail'));
+    expect(detail).toEqual([
+      { t: 'cast', err: 'far_coast', p: [0, 0], zone: 'tower', boat: 0, fix: null },
+      { t: 'cast', err: 'bad_spot', p: [0, 0], zone: 'tower', boat: 1, fix: null },
+    ]);
+  });
+
   it('caps payouts per claim and per minute, and logs it', async () => {
     const c = await signedIn();
     const r = await send(c, Array.from({ length: 10 }, () => ({ t: 'earn', src: 'cairn', c: 1e6 })));

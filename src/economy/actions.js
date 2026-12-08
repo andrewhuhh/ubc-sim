@@ -267,7 +267,7 @@ function remove(bag, us) {
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
- * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom); one thrown
+ * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom, else `far_coast`); one thrown
  * from the deep sea (offshore.js deepSea) rolls no junk, and the dredge rod is refused there; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
  * A cast waits LINE.gap and its last line's wind-in after that cast, and a line given up (miss, a failed hook, reelin) is
@@ -712,7 +712,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
-      if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'bad_spot' };
+      if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'far_coast' };
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
       if (deep && rod?.scrap) return { ok: false, err: 'deep_sea' };
