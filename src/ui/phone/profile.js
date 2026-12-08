@@ -24,7 +24,7 @@ import { icon } from '../kit/icons.js';
 import { AWARDS } from '../../activities/events/eventdata.js';
 import { economy } from '../../net/ledger.js';
 import { saveCard } from '../../net/account.js';
-import { identityChips, identityEditor } from './campusidentity.js';
+import { identityChips, identityEditor, identityParts } from './campusidentity.js';
 import { mountProgramPicker } from './programpicker.js';
 import { CARD, TINTS, TINT, tintOpen, cleanBio, rareCatch, showcaseFrom, pickOf } from '../../player/carddata.js';
 import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
@@ -77,18 +77,21 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   const identity = identityEditor(() => redraw(), (tags) => { mine = { ...mine, identity: tags }; loadMine(true); });
   const paint = (tags) => {
     mountProgramPicker(el);
-    el.querySelector('.pf-name')?.insertAdjacentHTML('afterend', identityChips(tags));
+    const row = el.querySelector('.pf > .identity-tags');
+    if (row) row.insertAdjacentHTML('afterbegin', identityParts(tags));
+    else el.querySelector('.pf-name')?.insertAdjacentHTML('afterend', identityChips(tags));
     paintFaces(el);
     paintThumbs(el);
   };
   /**
    * The top of a profile from { look, name, code, bio, tint, show, subs, btns, tool }: the tint band, portrait, name and
-   * badges, the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
+   * badges (one row that paint fills with the identity chips), the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
    */
   const head = (p) => {
     const t = TINT[p.tint];
+    const tags = (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.level ? '<span class="ui-badge navy pf-year">' + 'Level ' + esc(p.level) + '</span>' : '');
     return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') + face(p.look, p.name, ' lg') + '<b class="pf-name">' + esc(p.name) + '</b>' +
-      (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.level ? '<span class="ui-badge navy pf-year">' + 'Level ' + esc(p.level) + '</span>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
+      (tags ? '<div class="identity-tags">' + tags + '</div>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
       p.subs.filter(Boolean).map((t) => '<span class="pf-sub">' + t + '</span>').join('') + (p.btns ? '<div class="pf-btns">' + p.btns + '</div>' : '') + showTile(p.show) + '</div>';
   };
   /** The editor under your header: tints (locked ones greyed with a lock), showcase picks, then Cancel and Save. */

@@ -104,7 +104,7 @@ export function staffBadge(role) {
   const text = STAFF.badge[role];
   if (!text) return null;
   const s = document.createElement('span');
-  s.className = 'ui-badge gold dev';
+  s.className = 'ui-badge gold inline staff';
   s.textContent = text;
   return s;
 }
@@ -114,7 +114,7 @@ export function levelChip(level) {
   const text = levelText(level);
   if (!text) return null;
   const s = document.createElement('span');
-  s.className = 'lvchip';
+  s.className = 'ui-badge inline lvchip';
   s.textContent = text;
   return s;
 }
