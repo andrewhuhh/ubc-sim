@@ -1700,7 +1700,7 @@ const UI = {
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
   },
-  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
     if (TOUCH) {

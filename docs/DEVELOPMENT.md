@@ -130,7 +130,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=profile&arg=<staff\|staffbare\|player>[&touch=1]` | A stranger's profile card head: a Dev with a program, standing and level, a Dev with no campus identity, or a player; the staff and level chips share the identity row |
 | `ui=kick` | The staff kick screen: a Presence socket on a stand-in WebSocket, `window.kickTest.drop(4004)` closes it as a kick does (`tools/kick-test.mjs`) |
 | `ui=mod[&arg=log]` | The Mod app as a mod against stand-in admin routes: the Players tab after a search, its first row tracked, or the Log tab with locate, kick and mute rows |
-| `ui=chatjoin[&touch=1]` | Roster news in the chat log: a first-time join named in its own line beside the plain joins, a burst of four first-timers coalesced into one line, and a join with a leave |
+| `ui=chatjoin[&touch=1]` | Roster news in the chat log: a first-time join named in its own line beside the plain joins, a burst of four first-timers coalesced into one line, and a join beside a leave from an older server, which shows no line |
 | `ui=report[&arg=menu][&touch=1]` | The report reason picker with a reason picked, in its dialog (Profile, Messages) or inside the chat-name menu, on desktop or touch |
 | `ui=fighthud` | The ball fight HUD over a fighter, full, low (a pip just lost, charges reloading, a KO) and regenerating: the charges' arc under the crosshair, your pips at the bottom, the fighter's pip stack on their left |
 | `ui=touch[&arg=fight\|gear\|foot]` | The touch layout over the real HUD markup: in a ball fight (default: throw, swing, jump, leave), holding club gear, or on foot; shoot with `--viewport 844x390` |
