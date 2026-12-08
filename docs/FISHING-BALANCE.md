@@ -32,5 +32,10 @@ ambush or a Fabled rule, and put its before and after in the PR.
 ## Options
 
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
-`starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play) and
+`starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play),
+`--open` to cast every shore session from an open-water mark in that spot's zone (`OPEN`) instead of its shore, and
 `--json <file>` for the raw counts.
+
+Open water (a boat deck, the North Arm jetty, a rock offshore, a stopped boat) fishes as the nearest named coast spot
+(`offshore.js` `offshoreZone`), with its pool and conditions, so `--open` matches the shore run rod for rod; frenzies and
+breaches sit near the named spots, so far out they never boost a line and open water can't out-earn a spot.

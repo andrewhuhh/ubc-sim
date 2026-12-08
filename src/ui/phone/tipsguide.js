@@ -111,7 +111,7 @@ const groups = [
     topics: [
       ['cast', 'Make a perfect cast', 'fishing', 'Cast', 'Power',
         'At a fishing spot, take out your rod with {rod}. Hold {cast} to fill the cast meter.',
-        'Release at full power for a perfect cast. Watch for the bite before pressing again to hook it.'],
+        'Release at full power for a perfect cast: rarer fish, half the junk, and deep-water fish bite. Watch for the bite before pressing again to hook it.'],
       ['reel', 'Land a running fish', 'fishing', 'Reel', 'Ease off!',
         'Hold {cast} to lift the catch zone; release to lower it. Keep the fish inside.',
         'When the fish runs, let go so the tension drops before the line snaps.'],

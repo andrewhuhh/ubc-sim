@@ -8,6 +8,8 @@ export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#e0213a'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
+/** Fish sizes roll rand() ** SIZE_ROLL (0 smallest to 1 the species' heaviest) unless a rod sets its own (roddata.js). */
+export const SIZE_ROLL = 1.7;
 
 const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
 const fish = (...a) => item('fish', ...a);
@@ -301,7 +303,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const it = pick(list, rand);
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
   const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
-  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : 1.7) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
+  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : SIZE_ROLL) * (deep ? rod.deep.over : 1), kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < (it.tier === 4 ? legend : odds) * sky;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
