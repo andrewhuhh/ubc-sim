@@ -2,13 +2,14 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
-import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
+import { BY_ID as FISH, AMBUSH, TEMPERS, catchOf, parOf, gradeOf, temperOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
 import { CONDITION, MERCH, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { SLOTS, windowOf, orderAt, payOf, pickFor, satisfies, keyOf } from '../../src/activities/farm/orders.js';
 import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
+import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { DAY_MS, weatherAt, rainedBetween } from '../../src/core/gametime.js';
 
 /** A server time (ms) at game hour `hour` on game day `day`. */
@@ -342,6 +343,52 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
   });
 
+  it('charges the wind-in from when a line is given up, so putting the rod away and recasting does not skip it', async () => {
+    const c = await signedIn(), full = (LINE.far / LINE.reel) * 1000 * LINE.slack;
+    at(T0);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].ok).toBe(true);
+    const t = T0 + full + 10000;
+    at(t);
+    const [off, again] = (await send(c, [{ t: 'reelin' }, { t: 'cast', zone: 'tower', d: 4 }])).data.results;
+    expect(again.err).toBe('too_fast');
+    expect(off).toMatchObject({ ok: true, free: t + full });
+    at(t + full - 1);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0]).toMatchObject({ err: 'too_fast', free: t + full });
+    at(t + full);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
+  });
+
+  it('charges only the line still out when it is reeled to the bank, and the whole cast after a missed bite', async () => {
+    const c = await signedIn(), wm = (1000 * LINE.slack) / LINE.reel, full = LINE.far * wm;
+    at(T0);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].ok).toBe(true);
+    let t = T0 + full + 10000;
+    at(t);
+    expect((await send(c, [{ t: 'reelin', left: 4 }])).data.results[0].free).toBe(t + 4 * wm);
+    at((t += 4 * wm));
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].line;
+    expect(line).toBeTruthy();
+    at((t += line.b.at + 10));
+    expect((await send(c, [{ t: 'miss' }])).data.results[0].free).toBe(t + full);
+    at(t + full - 1);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].err).toBe('too_fast');
+    at(t + full);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
+  });
+
+  it('charges a line left on the water (a reload mid-fight) the whole wind-in from the next cast', async () => {
+    const c = await signedIn(), full = (LINE.far / LINE.reel) * 1000 * LINE.slack;
+    at(T0);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].line;
+    at(T0 + line.b.at);
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].ok).toBe(true);
+    const t = T0 + line.b.at + 10000;
+    at(t);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0]).toMatchObject({ err: 'too_fast', free: t + full });
+    at(t + full);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
+  });
+
   it('rolls the conditions at the server hour: a cast claiming night at noon gets day tags', async () => {
     const c = await signedIn();
     at(T0);
@@ -453,6 +500,15 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(s2.fishbook.total).toBe(AMBUSH.after);
   });
 
+  it('grades competent play Great at every tier, Legendary included, and keeps sloppy play ungraded', () => {
+    const competent = [[1, 0, 1.02], [1, 0, 1.01], [0.88, 0, 1.31], [0.78, 0, 2.06], [0.57, 1, 3.2]];
+    competent.forEach(([fight, slack, over], tier) => {
+      const it = Object.values(FISH).find((x) => x.tier === tier && x.kind === 'fish'), c = catchOf(it.id, it.kg[0]), win = TEMPERS[temperOf(it)].win;
+      expect(gradeOf(c, { hook: 0.3, win, fight, slack, reel: parOf(c) * over })).toBeGreaterThanOrEqual(2);
+      expect(gradeOf(c, { hook: win, win, fight: 0.3, snaps: 3, slack: 4, reel: parOf(c) * 7 })).toBe(0);
+    });
+  });
+
   it('builds a streak from Great or better catches, caps its luck and resets it on a sloppy catch or a lost fish', () => {
     const s = fresh(), meter = {}, rand = seeded(5);
     let now = T0, want = 0;
@@ -497,7 +553,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
   it('winds a full cast in within 4 s and allows the next cast once that time has passed', async () => {
     expect(LINE.far / LINE.reel).toBe(4);
     const c = await signedIn();
-    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].ok).toBe(true);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }, { t: 'reelin' }])).data.results.map((r) => r.ok)).toEqual([true, true]);
     await new Promise((r) => setTimeout(r, LINE.gap + 100));
     expect((await send(c, [{ t: 'cast', zone: 'tower' }])).data.results[0].err).toBe('too_fast');
     await new Promise((r) => setTimeout(r, (LINE.far / LINE.reel) * 1000 * LINE.slack - LINE.gap));
@@ -583,7 +639,7 @@ describe('frenzies and breaches on POST /api/econ', () => {
       if (f) return { f, t: Math.round((f.start + f.end) / 2) };
     }
   };
-  const cast = async (to, from, d = 32) => (await send(await signedIn(), [{ t: 'cast', zone: 'tower', perfect: d === 32, d, at: to, p: from }])).data.results[0].line;
+  const cast = async (to, from, d = 32) => (await send(await signedIn(), [{ t: 'cast', zone: from ? offshoreZone(...from) : 'tower', perfect: d === 32, d, at: to, p: from }])).data.results[0].line;
 
   it('hooks the frenzy fish for a cast thrown into it from within reach', async () => {
     const { f, t } = frenzy();
@@ -595,7 +651,7 @@ describe('frenzies and breaches on POST /api/econ', () => {
   it('ignores a forged frenzy cast whose thrower is out of reach', async () => {
     const { f, t } = frenzy();
     at(t);
-    expect((await cast([f.x, f.z], [f.x - 200, f.z])).fz).toBeUndefined();
+    expect((await cast([f.x, f.z], [f.x - 200, f.z]))?.fz).toBeUndefined();
     expect((await cast([f.x, f.z], [f.x - 32, f.z], 4)).fz).toBeUndefined();
     expect((await cast([f.x, f.z])).fz).toBeUndefined();
   });

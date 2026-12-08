@@ -15,13 +15,13 @@ import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
-import { Coast } from './coast.js';
+import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist } from './offshore.js';
+import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -165,6 +165,7 @@ export class Fishing {
     this.touchSweep = 0;
     this.pressed = false;
     this.esc = () => this.toggle(false);
+    this.held = store.get('fishHeld', 0);
     this.catch = null;
     this.mg = null;
     this.clickClock = 0;
@@ -458,12 +459,24 @@ export class Fishing {
     return D?.it?.T.spec.boat ? D : this.ctx.deck?.() ? ANCHORED : null;
   }
 
+  /** The coast zone open water at (x, z) fishes as: the nearest named coast spot's (offshore.js offshoreZone). */
+  offshore(x, z) {
+    return this.coast?.sections.find((s) => s.id === offshoreZone(x, z)) ?? null;
+  }
+
+  /** Where the rod fishes from here: a pond, the shore, or open water from a stopped boat or anything standing over the sea (a deck, the jetty, a rock); swimming puts it away. */
   findZone() {
-    const { player: P, interiors } = this.ctx;
+    const { player: P, interiors } = this.ctx, { x, z } = P.pos;
     const boat = this.boat();
-    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.coast?.sections.find((s) => s.id === offshoreZone(P.pos.x, P.pos.z)) ?? null : null;
+    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.offshore(x, z) : null;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
-    return PONDS.find((z) => segDist(P.pos.x, P.pos.z, z.a, z.b) <= z.r) || this.coast?.at(P.pos.x, P.pos.z) || null;
+    return PONDS.find((p) => segDist(x, z, p.a, p.b) <= p.r) || this.coast?.at(x, z) || (isSea(x, z) && seaAt(x, z) ? this.offshore(x, z) : null);
+  }
+
+  /** Why a rod can't come out or change hands now (offshore.js rodWhy), or ''. */
+  rodWhy() {
+    const P = this.ctx.player, boat = this.boat();
+    return rodWhy({ line: this.busy, boat: !!boat, speed: boat?.speed ?? 0, driving: !!P.driving, riding: !!P.riding, swimming: !!P.swimming });
   }
 
   toggle(on = !this.equipped) {
@@ -472,7 +485,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
+        toast(this.rodWhy() || 'No water to fish here', 1800);
         return;
       }
       if (clubGear?.active && clubGear.toggle(false) === false) return;
@@ -495,7 +508,7 @@ export class Fishing {
     }
     if (this.mg?.fab) this.telegraph('lost', this.mg.fab, this.mg.seen);
     if (this.state === 'snag') this.unsnag('cut');
-    else if (this.state === 'wait' && this.bait) this.reelIn();
+    else if ((this.state === 'wait' && this.bait) || this.state === 'bite' || this.state === 'reel') this.reelIn(this.out());
     this.equipped = false;
     this.touchRod(false, true);
     popEsc(this.esc);
@@ -554,6 +567,7 @@ export class Fishing {
     this.plop(1);
     this.ring(this.land, 0.5);
     if (this.perfect) {
+      this.ctx.tips.show('perfect');
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
@@ -564,7 +578,8 @@ export class Fishing {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
-        if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        if (r.err === 'too_fast' && this.hold(r)) this.ctx.toast('Line still coming in', 1400);
+        else if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
         else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
@@ -629,7 +644,8 @@ export class Fishing {
   missed(nib) {
     this.strip('bare');
     if (!this.bait?.line) return;
-    request({ t: 'miss', ...(nib ? { nib: 1 } : {}) }).then((r) => {
+    request({ t: 'miss', left: this.out(), ...(nib ? { nib: 1 } : {}) }).then((r) => {
+      this.hold(r);
       if (!Number.isInteger(r?.sk)) return;
       this.sk = r.sk;
     });
@@ -637,7 +653,7 @@ export class Fishing {
 
   hook() {
     const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod;
-    request({ t: 'hook', r, ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
+    request({ t: 'hook', r, left: this.out(), ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { this.hold(res); if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
   }
 
@@ -1016,7 +1032,8 @@ export class Fishing {
 
   /** Picks a rod (a specialty rod id, or null for the starter rod) and takes it out, or swaps it in between casts. */
   useRod(id) {
-    if (this.busy) return this.ctx.toast('Reel in first', 1200);
+    const why = this.rodWhy();
+    if (why) return this.ctx.toast(why, 1200);
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
     this.dressRig();
@@ -1040,8 +1057,20 @@ export class Fishing {
   }
 
   /** Gives the server back a line that had no bite, with the lure's work. */
-  reelIn() {
-    request({ t: 'reelin', ...(this.castRod?.tackle ? { w: this.work } : {}) });
+  reelIn(left) {
+    request({ t: 'reelin', left, ...(this.castRod?.tackle ? { w: this.work } : {}) }).then((r) => this.hold(r));
+  }
+
+  /** Metres of line still out to the lure. */
+  out() {
+    const P = this.ctx.player.pos;
+    return Math.round(Math.hypot(P.x - this.land.x, P.z - this.land.z) * 10) / 10;
+  }
+
+  /** Keeps the next cast back until the server's `free` (server ms) for a line given up, across a reload too; true when it holds. */
+  hold(r) {
+    if (r?.free > this.held) store.set('fishHeld', (this.held = r.free));
+    return serverNow() < this.held;
   }
 
   /** The lure caught the bottom: fishing stops until it is worked free or the line is cut. */
@@ -1078,7 +1107,7 @@ export class Fishing {
 
   /** Ends a snag: 'free' (worked free, the lure comes back) or 'cut' (the lure is lost and a new one takes SNAG.cut to tie on). */
   unsnag(how) {
-    request({ t: 'reelin', how, w: this.work });
+    request({ t: 'reelin', how, left: this.out(), w: this.work }).then((r) => this.hold(r));
     this.snagged = null;
     if (how === 'free') {
       this.tone('triangle', 660, 990, 0.18, 0.06);
@@ -1143,7 +1172,7 @@ export class Fishing {
     const P = this.ctx.player.pos, dx = P.x - this.land.x, dz = P.z - this.land.z, dist = Math.hypot(dx, dz);
     const step = Math.min(dist, LINE.reel * (this.reelK ?? 1) * dt);
     if (dist - step <= LINE_IN) {
-      if (this.bait) this.reelIn();
+      if (this.bait) this.reelIn(Math.max(0, dist - step));
       this.bait = null;
       this.setState('retrieve');
       this.sendRod();
@@ -1206,7 +1235,7 @@ export class Fishing {
       case 'idle':
         if (this.view.item) tilt = 0.55;
         if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
-        else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed && (performance.now() < (this.windUntil || 0) || serverNow() < this.held)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed && this.shallow()) this.ctx.toast(this.shallow(), 2200);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);

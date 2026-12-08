@@ -9,6 +9,7 @@ import { stat } from '../core/stats.js';
 import { waterDrag, spray } from './wading.js';
 import { GRAVITY as FALL, JUMP } from './movedata.js';
 import { score, HOLD as KEEP } from '../core/interact.js';
+import { lampsOf } from './vehiclelights.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -121,7 +122,17 @@ export class Driving {
 
   seatOf(d) {
     const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
-    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean, foot: !(d[5] | 0) && !!T.spec.lean } : null;
+    if (!seat) return null;
+    const lamps = d[5] | 0 ? null : lampsOf(T);
+    return { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean, foot: !(d[5] | 0) && !!T.spec.lean, lamps, at: lamps && { x: seat.x, y: seat.y + 0.04, z: seat.z } };
+  }
+
+  /** The vehicle the local player sits in, as a ride for the lights (player/flashlight.js), or null on foot. */
+  lamps() {
+    const it = this.it;
+    if (!it) return null;
+    const driver = this.idx ? it.driver : null;
+    return { key: it, x: it.x, y: it.y - 0.04, z: it.z, a: it.a, lamps: lampsOf(it.T), mine: !this.idx, driverLit: driver && driver !== 'self' ? !!this.peers?.get(driver)?.state?.light : null };
   }
 
   holder(it, i) {
