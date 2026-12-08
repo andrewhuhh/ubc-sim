@@ -2758,12 +2758,13 @@ async function furnishBar(view) {
 
 /**
  * Candidate looks for the player's bar in a Fabled fight (ui=fabledhud&bar=<name>), each still red but apart from the
- * tension glow: a deep crimson with no glow, the same with a static Perlin grain (an SVG feTurbulence tile, made once),
+ * tension glow: a deep crimson with no glow, the same with a hairline cream edge (edge), the same with a static Perlin grain (an SVG feTurbulence tile, made once),
  * and that grain drifting slowly upward.
  */
 const FABLED_BAR_GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.45' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 1.5'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E\")";
 const FABLED_BARS = {
   crimson: '#fish-reel.fabled .fr-zone { background: var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); } #fish-reel.fabled .fr-zone.on { background: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); }',
+  edge: '#fish-reel.fabled .fr-zone { background: var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled), 0 0 0 var(--ui-bw) var(--ui-hud-ink); } #fish-reel.fabled .fr-zone.on { background: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); }',
   grain: '#fish-reel.fabled .fr-zone { background: ' + FABLED_BAR_GRAIN + ' 0 0 / var(--ui-s6) var(--ui-s6), var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); } #fish-reel.fabled .fr-zone.on { background-color: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); }',
   drift: '#fish-reel.fabled .fr-zone { background: ' + FABLED_BAR_GRAIN + ' 0 0 / var(--ui-s6) var(--ui-s6), var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); animation: fr-grain calc(var(--ui-dur-5) * 10) linear infinite; } #fish-reel.fabled .fr-zone.on { background-color: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); } @keyframes fr-grain { to { background-position: 0 calc(var(--ui-s6) * -1), 0 0; } }',
 };
