@@ -1,9 +1,9 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, regionName } from '../../src/net/protocol.js';
-import { skyStarting, skyLive, forceSky } from '../../src/core/gametime.js';
+import { skyStarting, skyLive, forceSky, sunHeightAt } from '../../src/core/gametime.js';
 import { SKY } from '../../src/core/skydata.js';
 
 const ORIGIN = 'https://ubcsim.test', MIN = 60000;
@@ -16,6 +16,14 @@ const until = async (fn, ms = 2000) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
+/** A fixed instant ahead of the real clock (so Durable Object alarms set on it never fire on their own), pinned with vi.useFakeTimers per test. */
+const BASE = Date.UTC(2040, 0, 2);
+const pin = (t) => vi.useFakeTimers({ toFake: ['Date'], now: t });
+/** The first hour from `from` with no scheduled window overlapping the next `span` ms. */
+const quiet = (from, span) => {
+  for (let t = from; ; t += 60 * MIN) if (!skyStarting(t - SKY.forcedMax, t + span).some((w) => w.end > t)) return t;
+};
+const dark = (t) => sunHeightAt(t) < SKY.dark && sunHeightAt(t + SKY.settle) < SKY.dark;
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 const sky = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').flatMap((m) => m[1][2]).filter((it) => it.k === 'sky');
 
@@ -39,7 +47,13 @@ async function player(room) {
 }
 
 describe('rare sky events', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    forceSky([]);
+  });
+
   it('keeps the admin trigger to admins', async () => {
+    pin(BASE);
     const c = client(ORIGIN);
     expect((await c.call('POST', '/api/admin/sky', { body: { id: 'aurora' } })).status).toBe(404);
     await c.call('POST', '/api/session');
@@ -50,6 +64,7 @@ describe('rare sky events', () => {
   });
 
   it('forces a window that sessions carry, the fishing conditions read and every room hears, and ends it', async () => {
+    pin(quiet(BASE, SKY.forcedMax));
     const p = await player('world');
     const c = client(ORIGIN);
     const r = await c.call('POST', '/api/admin/sky', { body: { id: 'aurora', mins: 15 }, headers: admin });
@@ -74,31 +89,30 @@ describe('rare sky events', () => {
   });
 
   it('starts a forced night event at the next dark', async () => {
+    let dusk = BASE;
+    while (dark(dusk)) dusk += MIN;
+    while (!dark(dusk)) dusk += MIN;
+    pin(dusk - 10 * MIN);
     const r = await client(ORIGIN).call('POST', '/api/admin/sky', { body: { id: 'meteors', start: 'dark', mins: 5 }, headers: admin });
     expect(r.status).toBe(200);
-    expect(r.data.forced[0].start).toBeGreaterThanOrEqual(Date.now() - 5000);
-    expect(r.data.forced[0].start).toBeLessThan(Date.now() + 40 * MIN);
+    expect(r.data.forced[0].start).toBe(dusk);
     await client(ORIGIN).call('POST', '/api/admin/sky', { body: { id: 'meteors', off: true }, headers: admin });
     forceSky([]);
   });
 
   it('announces each scheduled event once when it starts, from the region alarm', async () => {
-    const w = skyStarting(Date.now(), Date.now() + 30 * 86400000)[0];
-    vi.useFakeTimers({ toFake: ['Date'], now: w.start - 30000 });
-    try {
-      const room = 'test-' + crypto.randomUUID().slice(0, 8);
-      const a = await player(room), stub = region(room);
-      expect(await runDurableObjectAlarm(stub)).toBe(true);
-      expect(sky(a)).toEqual([]);
-      vi.setSystemTime(w.start + 1000);
-      expect(await runDurableObjectAlarm(stub)).toBe(true);
-      expect(await until(() => sky(a)[0])).toEqual({ k: 'sky', id: w.id, start: w.start, end: w.end });
-      await runDurableObjectAlarm(stub);
-      await new Promise((r) => setTimeout(r, 100));
-      expect(sky(a)).toHaveLength(1);
-      a.ws.close(1000);
-    } finally {
-      vi.useRealTimers();
-    }
+    const w = skyStarting(BASE, BASE + 30 * 86400000)[0];
+    pin(w.start - 30000);
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room), stub = region(room);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(sky(a)).toEqual([]);
+    vi.setSystemTime(w.start + 1000);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await until(() => sky(a)[0])).toEqual({ k: 'sky', id: w.id, start: w.start, end: w.end });
+    await runDurableObjectAlarm(stub);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sky(a)).toHaveLength(1);
+    a.ws.close(1000);
   });
 });

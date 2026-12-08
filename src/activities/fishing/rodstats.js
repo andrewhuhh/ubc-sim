@@ -2,7 +2,7 @@
 // it, and short pros and cons, all worked out from its roddata.js fields so a new rod's card follows its numbers. Each
 // row shows its number against the starter rod; a stat two or more rods raise is also scored 1 to 5 on one scale across
 // them (the starter's level 1, the best rod's 5), which puts a rod's strongest stats first.
-import { AMBUSH, TREASURE_ODDS, SHINY_ODDS, SIZE_ROLL } from './fishloot.js';
+import { AMBUSH, TREASURE_ODDS, SHINY_ODDS, SIZE_ROLL, rangeOf } from './fishloot.js';
 import { FABLED_ODDS } from './fableddata.js';
 import { ZONES } from './fishzones.js';
 import { lineOf } from './fabled.js';
@@ -36,6 +36,8 @@ function legendsOf(rod, where = rod) {
   }, 0) / zones.length;
 }
 const gain = (m, v = times(m)) => ({ r: m, v });
+/** How far out a rod's perfect cast counts for its range (fishloot.js RANGE; economy/actions.js cast): reach past 1 doesn't. */
+const rangeFar = (rod) => (rod?.cast?.far ?? LINE.far) * Math.min(1, rod?.reach ?? 1);
 
 /**
  * Every stat a rod can raise, most defining first: `of` gives its gain over the starter rod (`r`, above 1 to show, or
@@ -99,7 +101,7 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (rod.legend > 1) add('legend', 'Legendaries bite ' + times(rod.legend) + ' as often');
   if (rod.id === FABLED_ODDS.rod) pro.push('Line never snaps on a strike');
   else if (lineOf(rod) > 1) pro.push('Line frays ' + pct(1 / lineOf(rod)) + ' slower');
-  if (has.has('range')) pro.push('Reaches far frenzies and breaches');
+  if (has.has('range')) pro.push(rangeOf(rangeFar(rod)) > rangeOf(LINE.far) ? 'Casts further out catch rarer, bigger fish with less junk' : 'Reaches far frenzies and breaches');
   else if (C?.far) pro.push('Perfect casts fly ' + C.far + ' m');
   else if (rod.reach > 1) pro.push('Casts ' + times(rod.reach) + ' as far');
   if (C && C.junk === 0) pro.push('No junk on a perfect cast');

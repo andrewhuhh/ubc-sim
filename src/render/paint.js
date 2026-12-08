@@ -357,7 +357,7 @@ const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightSha
 export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true, ao = ground || snow } = {}) {
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
-  if (ao) material.defines = { ...material.defines, PAINT_AO: '' };
+  if (ao && QUALITY.ao) material.defines = { ...material.defines, PAINT_AO: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, PAINT, FOLIAGE, ATMOS, WEATHERING);
     if (ground) Object.assign(shader.uniforms, SKIN_U);
