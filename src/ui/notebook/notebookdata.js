@@ -133,7 +133,7 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'ballfight', ballfight: true, name: 'Ball fight', sketch: 'paintball', where: 'The fight zones: Trail 6, the Rose Garden, Main Mall, the Nest, Spanish Trail, the stadium and Grand Fir.',
+    id: 'ballfight', ballfight: true, name: 'Ball fight', sketch: 'paintball', where: 'The fight zones: Spanish Trail and the stadium.',
     rumour: 'Someone got hit in the back of the head on Main Mall again.',
     did: (S) => n(S, 'ballfight.join') > 0,
     bests: (S) => [n(S, 'ballfight.out') && ['Knockouts', String(n(S, 'ballfight.out'))]],

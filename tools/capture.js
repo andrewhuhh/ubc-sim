@@ -730,7 +730,7 @@ const UI = {
     if (arg === 'announce' || arg === 'positions') {
       const { bindings: K } = await import('../src/core/bindings.js');
       const { startSpot } = await import('../src/activities/ballfight/fightdata.js');
-      const bz = ZONES.findIndex((z) => z.id === 'buchanan'), Z = ZONES[bz];
+      const bz = ZONES.findIndex((z) => z.id === 'spanish'), Z = ZONES[bz];
       stage.style.cssText = 'display:flex;gap:8px;background:#1b2230';
       const c = Object.assign(document.createElement('div'), { id: 'hud' });
       c.style.cssText = 'position:relative;width:960px;height:540px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -1551,11 +1551,11 @@ const UI = {
     document.body.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:24px;padding:24px;align-items:flex-start"><canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:560px;height:420px"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div></div>');
     const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
     const fightZones = ZONES.map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: skin.rim }));
-    const nest = ZONES.find((z) => z.id === 'nest');
-    const m = { player: { x: nest.x - 150, z: nest.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
+    const spanish = ZONES.find((z) => z.id === 'spanish');
+    const m = { player: { x: spanish.x - 190, z: spanish.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
     new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
     const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
-    map.view = { x: (nest.x - 690) / 2, z: (nest.z - 865) / 2, k: 0.9 };
+    map.view = { x: spanish.x - 95, z: spanish.z, k: 0.9 };
     map.draw();
     await frames(2);
   },

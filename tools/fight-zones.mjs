@@ -16,16 +16,11 @@ const data = JSON.parse(readFileSync(new URL('data/campus.json', root)));
 
 /**
  * The zones as placed for the v2 proposal (UBCS-281): centre, radius and 3 or 4 respawn points on open ground. A beach
- * (sand under BEACH m) inside a zone is cut out of it, so the Trail 6 bluffs stop at the top of the sand at Wreck Beach.
+ * (sand under BEACH m) inside a zone is cut out of it.
  */
 const ZONES = [
-  { id: 'trail6', name: 'Trail 6 bluffs', x: -1175, z: -235, r: 100, spawns: [[-1130.6, -204.9], [-1207.1, -190.6], [-1221.4, -267.1], [-1144.9, -281.4]], podium: [-1152, -287] },
-  { id: 'rose', name: 'Rose Garden terraces', x: -905, z: -930, r: 105, spawns: [[-855.3, -892.4], [-935.6, -883.3], [-953.7, -963.6], [-873.4, -978.7]], podium: [-893, -918] },
-  { id: 'buchanan', name: 'Buchanan & Main Mall', x: -690, z: -865, r: 105, spawns: [[-649.3, -836.4], [-723.6, -818.3], [-738.7, -898.6], [-658.4, -913.7]], podium: [-681, -856] },
-  { id: 'nest', name: 'Nest rooftops', x: -430, z: -730, r: 100, spawns: [[-370.6, -705.9], [-462.1, -685.6], [-476.4, -762.1], [-360.9, -800.4]], podium: [-449, -710] },
   { id: 'spanish', name: 'Pacific Spirit: Spanish Trail', x: 620, z: -860, r: 140, spawns: [[685.6, -817.5], [575.5, -797.4], [555.4, -904.5], [662.5, -924.6]], podium: [591, -841] },
   { id: 'stadium', name: 'Thunderbird Stadium bowl', x: -90, z: 700, r: 125, spawns: [[-28.3, 764.8], [-132.8, 752.7], [-159.7, 660.2]], podium: [-89, 701] },
-  { id: 'grandfir', name: 'Grand Fir cliffs', x: -400, z: 890, r: 120, spawns: [[-346.5, 926.3], [-438.3, 943.5], [-452.5, 851.7], [-363.7, 834.5]], podium: [-403, 887] },
 ];
 const BEACH = 6;
 /**
