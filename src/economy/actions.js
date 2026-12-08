@@ -261,7 +261,7 @@ function remove(bag, us) {
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
- * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom); `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
+ * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom, else `far_coast`); `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
  * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
  * fishing/tackle.js: a jig's bite comes on the drop, and a jig hooked up to one drop before the server's bite counts as
@@ -701,7 +701,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
-      if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'bad_spot' };
+      if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'far_coast' };
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
