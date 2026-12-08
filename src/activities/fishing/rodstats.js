@@ -97,8 +97,8 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (F?.rise < 1) add('line', 'Line takes ' + times(1 / F.rise) + ' the strain');
   if (A) pro.push(Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% of ambushers are Legendary');
   if (rod.legend > 1) add('legend', 'Legendaries bite ' + times(rod.legend) + ' as often');
-  if (rod.id === FABLED_ODDS.rod) pro.push('Holds a Fabled the whole fight');
-  else if (lineOf(rod) > 1) pro.push('Frays ' + pct(1 / lineOf(rod)) + ' slower on a Fabled');
+  if (rod.id === FABLED_ODDS.rod) pro.push('Line never snaps on a strike');
+  else if (lineOf(rod) > 1) pro.push('Line frays ' + pct(1 / lineOf(rod)) + ' slower');
   if (has.has('range')) pro.push('Reaches far frenzies and breaches');
   else if (C?.far) pro.push('Perfect casts fly ' + C.far + ' m');
   else if (rod.reach > 1) pro.push('Casts ' + times(rod.reach) + ' as far');
