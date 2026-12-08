@@ -97,6 +97,7 @@ import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
 import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
+import { playSampler } from './core/playsample.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -1901,6 +1902,7 @@ await Promise.race([Promise.all([loadEvents(), loadNewsletter()]), new Promise((
 new DerbyProps({ scene, ground: heightAt, signs: fishing.spotSigns, spots: places.resolve(POSTERS.map((n) => [n, n])), open: openGround });
 newsBoard = new NewsBoard({ scene, ground: heightAt, open: openGround, player: P, read: () => openPhone('news') });
 bootMark('systems');
+const gpuTag = ((gpuProbe()?.software ? 'software ' : gpuProbe()?.slowFill ? 'slowfill ' : '') + gpuFamily(gpuName(renderer.getContext()))).slice(0, 60);
 watchLongFrames({
   dev: TOUCH ? 'touch' : 'desktop',
   tier: () => resolvedTier(graphics),
@@ -1909,10 +1911,11 @@ watchLongFrames({
   canvas,
   lastFrame: () => prof.start,
   span: () => { const w = prof.takeSpan(); return quality.paceMs >= 50 ? null : w; },
-  gpu: ((gpuProbe()?.software ? 'software ' : gpuProbe()?.slowFill ? 'slowfill ' : '') + gpuFamily(gpuName(renderer.getContext()))).slice(0, 60),
+  gpu: gpuTag,
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
+const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warming = Promise.all([
@@ -1989,7 +1992,7 @@ const cars = new Map();
 const moving = () => {
   const list = [...drive.loose.values()].map((b) => b.it);
   if (P.driving) list.push(P.driving.it);
-  return list;
+  return drive.moving(list);
 };
 function simulate(h) {
   step(h);
@@ -2212,6 +2215,7 @@ function frame(now) {
   devPanel.update(now);
   prof.lap('devpanel');
   prof.end(renderer.info.programs);
+  playSample?.tick();
   frameBench.end();
   requestAnimationFrame(loop);
 }

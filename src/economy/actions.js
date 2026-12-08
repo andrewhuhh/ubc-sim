@@ -18,7 +18,7 @@ import { HOUR } from '../core/realtime.js';
 import { eventId } from '../activities/events/eventdata.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
-import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf, rangeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom } from '../activities/fishing/offshore.js';
@@ -76,7 +76,7 @@ const STASH = new Set(['produce', 'seed']);
  * that wind-in time the server holds a new cast back for. A hook may come `lag` ms before the bite the server rolled
  * (clock and network error) and up to `slow` ms after its window; a catch can't be landed in under `par` of its par
  * (fishloot.js parOf). */
-export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
 
 /** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
 export const STREAK = { step: 0.05, max: 5 };
@@ -191,6 +191,12 @@ export function cleanItem(it) {
 }
 
 /** Draws `want` from a token bucket kept in `meter[key]` and returns what it allowed. */
+/** Stamps a line coming in at `at`: the next cast waits the wind-in for the `left` m still out (the whole cast unless said), from then. Returns when it may go. */
+function windIn(meter, at, left) {
+  const full = meter.wind || 0, ms = Number.isFinite(left) && meter.wm != null ? Math.min(full, meter.wm * Math.max(0, left)) : full;
+  return (meter.free = Math.max(meter.free || 0, at + ms));
+}
+
 function draw(meter, key, { burst, perMin }, want, now) {
   const b = meter[key] || { at: now, left: burst };
   const left = Math.min(burst, b.left + (perMin * Math.max(0, now - b.at)) / 60000);
@@ -263,11 +269,15 @@ function remove(bag, us) {
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom); `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
- * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
+ * A cast waits LINE.gap and its last line's wind-in after that cast, and a line given up (miss, a failed hook, reelin) is
+ * stamped as coming in: the next cast waits the wind-in for its `left` m still out (the whole cast unless said) from
+ * then, returned as `free` (server ms) on that act and on a refused cast; a line left on the water with none of those acts
+ * (the rod put away by a reload) is charged the whole wind-in from when its bite closed, or from the next cast if hooked or still waiting;
+ * { t: 'hook', r, w, left } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
  * fishing/tackle.js: a jig's bite comes on the drop, and a jig hooked up to one drop before the server's bite counts as
  * hooked that far late, never early; a lure that snagged first can't be hooked, and a full hot hand is
- * kept on the line); { t: 'miss', nib } gives up the line after a missed bite (`nib`: a struck nibble),
- * which a strict rod counts against the streak; { t: 'reelin', w, how } gives up a line that had no bite: a snagged lure
+ * kept on the line); { t: 'miss', nib, left } gives up the line after a missed bite (`nib`: a struck nibble),
+ * which a strict rod counts against the streak; { t: 'reelin', w, how, left } gives up a line that had no bite, or one hooked when the rod is put away: a snagged lure
  * only with `how` 'cut' (the next cast waits SNAG.cut) or 'free' (worked free, no sooner than freeMs after the snag),
  * and a cast is refused while the last line sits snagged, until SNAG.cut after its snag; { t: 'land', won,
  * line, q, seen } lands it (`seen`: a lost fish breached, so the room may name a lost Fabled), graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
@@ -706,16 +716,22 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
-        if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
+        const wound = (meter.cast || 0) + Math.max(LINE.gap, meter.wind || 0);
+        if (now >= wound && old && !(stuck <= now - old.at)) windIn(meter, (old.in ??= old.hk ? now : Math.min(now, old.at + biteAt(old, ROD[old.rod], old.w || []) + old.b.win + LINE.slow)));
+        const free = Math.max(wound, meter.free || 0);
+        if (now < free) return { ok: false, err: 'too_fast', free };
+        const wm = gear?.mods?.reel ? 0 : (1000 * LINE.slack) / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1));
         meter.cast = now;
-        meter.wind = gear?.mods?.reel ? 0 : (d / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1))) * 1000 * LINE.slack;
+        meter.wm = wm;
+        meter.wind = wm * d;
       }
       const br = thrown && !fz && !rod?.scrap ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
       const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
       if (a.perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
-      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true) }), it = c.item;
+      const far = a.perfect ? d : Math.min(d, (LINE.near + LINE.bar) * k), range = rangeOf(Math.min(far / Math.max(1, k), ZONES[a.zone].fresh || rod?.deep ? LINE.far : Infinity));
+      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab;
       const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
@@ -741,7 +757,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         delete meter.line;
         const strict = rod?.strict;
         if (strict === 'any' || (strict === 'nibble' && t < 0)) meter.sk = 0;
-        return { ok: false, err: t < 0 ? 'early' : 'late' };
+        return { ok: false, err: t < 0 ? 'early' : 'late', free: windIn(meter, now, a.left) };
       }
       line.hk = now;
       line.hr = Math.max(num(a.r, 0, LINE.slow) ?? 0, t - LINE.lag, early ? -t - LINE.lag : 0);
@@ -754,21 +770,22 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       delete meter.line;
       const strict = ROD[line.rod]?.strict;
       if (strict === 'any' || (strict === 'nibble' && a.nib)) meter.sk = 0;
-      return { ok: true, sk: meter.sk || 0 };
+      return { ok: true, sk: meter.sk || 0, free: windIn(meter, now, a.left) };
     }
     case 'reelin': {
       if (!meter) return { ok: true };
       const line = meter.line;
-      if (!line?.b || line.hk) return { ok: false, err: 'no_line' };
-      const rod = ROD[line.rod], el = now - line.at, sn = snagAt(line, rod, ZONES[line.zone], workOf(a.w, el)), snag = sn <= el;
+      if (!line?.b) return { ok: false, err: 'no_line' };
+      const rod = ROD[line.rod], el = now - line.at, sn = line.hk ? Infinity : snagAt(line, rod, ZONES[line.zone], workOf(a.w, el)), snag = sn <= el;
       if (snag && a.how !== 'cut' && a.how !== 'free') return { ok: false, err: 'snagged' };
       if (snag && a.how === 'free' && el - sn < freeMs(rod)) return { ok: false, err: 'too_fast' };
       delete meter.line;
       if (a.how === 'cut') {
         meter.cast = now;
         meter.wind = SNAG.cut;
+        return { ok: true, snag };
       }
-      return { ok: true, snag };
+      return { ok: true, snag, free: windIn(meter, now, a.left) };
     }
     case 'land': {
       const line = meter ? meter.line : a.line;

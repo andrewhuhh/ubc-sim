@@ -5,7 +5,7 @@ import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { ROD, RODS } from '../../src/activities/fishing/roddata.js';
 import { FABLED_ODDS, STRAIN } from '../../src/activities/fishing/fableddata.js';
 import { fabledPar, strainOf, snapOdds, snapAt, lineOf, newFabledFight, stepFabled } from '../../src/activities/fishing/fabled.js';
-import { rodBars, rodTraits } from '../../src/activities/fishing/rodstats.js';
+import { rodStats, rodTraits } from '../../src/activities/fishing/rodstats.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
@@ -63,8 +63,8 @@ describe('the Predator rig baseline (pinned from main before the strain change)'
     expect({ t: +m.t.toFixed(4), prog: m.prog, tension: +m.tension.toFixed(6), phase: m.phase, result: m.result }).toEqual({ t: 34.6, prog: 1, tension: 0.698333, phase: 3, result: 'won' });
   });
 
-  it('fights every Fabled exactly as before, with no strain tracked and no test of the line', () => {
-    const want = { caddy: [27.1667, 33.4, 26.2333], kraken: [27.3, 24.4667, 34.8333], oldjaws: [32, 28.3, 25.9667], hoarder: [32, 28.3, 25.9667] };
+  it('fights every Fabled as pinned (re-pinned when Hooked became a plain fight, AGA-400), with no strain tracked and no test of the line', () => {
+    const want = { caddy: [24.8667, 33.5667, 25.7667], kraken: [28.3667, 24.4667, 25.5667], oldjaws: [31.6667, 25.9, 27.1333], hoarder: [31.6667, 25.9, 27.1333] };
     for (const [id, times] of Object.entries(want)) times.forEach((t, i) => {
       const seed = i + 1, m = newFabledFight({ ...catchOf(id, 1500), line: { id, rod: 'predator' } }, seeded(seed)), rand = seeded(seed + 100);
       expect(m.sr).toBe(undefined);
@@ -89,16 +89,16 @@ describe('the Predator rig baseline (pinned from main before the strain change)'
   });
 
   it('keeps its card: top Legendaries bar and the whole-fight hold', () => {
-    expect(rodBars(ROD.predator)[3][1]).toBe(5);
-    expect(rodTraits(ROD.predator).pro).toContain('Holds a Fabled the whole fight');
+    expect(rodStats(ROD.predator).find((s) => s.k === 'legend').pips).toBe(5);
+    expect(rodTraits(ROD.predator).pro).toContain('Line never snaps on a strike');
   });
 });
 
 describe('Fabled line strain off the Predator rig', { timeout: 60000 }, () => {
-  it('never lets a rod pass a stage end for free: a perfect stage still carries the floor', () => {
+  it('never tests the line after Hooked, and never lets a rod pass a later stage end for free: a perfect stage still carries the floor', () => {
     for (const rod of OFF) {
       expect(snapOdds(lineOf(rod), 0), name(rod)).toBeGreaterThan(0);
-      expect(snapAt({ id: 'caddy', rod: rod?.id, sr: [0, 0, 0, 0] }, [0, 0, 0, 0]), name(rod)).toBe(1);
+      expect(snapAt({ id: 'caddy', rod: rod?.id, sr: [0, 0, 0, 0] }, [99, 0, 0, 0]), name(rod)).toBe(2);
       expect(snapAt({ id: 'caddy', rod: rod?.id, sr: [0.999, 0.999, 0.999, 0.999] }, [0, 0, 0, 0]), name(rod)).toBe(0);
     }
   });
@@ -106,7 +106,7 @@ describe('Fabled line strain off the Predator rig', { timeout: 60000 }, () => {
   it('is never worse than the old flat 50% coin flip, and an unreported or bad wear counts as full', () => {
     for (const rod of OFF) for (const w of [0, 0.01, 0.05, 0.1, 0.5, 5, 99]) expect(snapOdds(lineOf(rod), w)).toBeLessThanOrEqual(STRAIN.max);
     expect(STRAIN.max).toBe(0.5);
-    expect(snapAt({ id: 'caddy', sr: [0.49, 0.9, 0.9, 0.9] }, undefined)).toBe(1);
+    expect(snapAt({ id: 'caddy', sr: [0.49, 0.49, 0.9, 0.9] }, undefined)).toBe(2);
     expect(snapAt({ id: 'caddy', sr: [0.9, 0.49, 0.9, 0.9] }, [0, 'x', 0, 0])).toBe(2);
     expect(snapAt({ id: 'caddy', sr: [0.9, 0.9, 0.9, 0.49] }, [0, 0, 0])).toBe(4);
   });
@@ -172,8 +172,9 @@ describe('the buffs off the Predator rig', { timeout: 60000 }, () => {
     const base = count(null), heavy = count(ROD.heavy);
     expect(heavy / base).toBeGreaterThan(2.1);
     expect(heavy / base).toBeLessThan(2.9);
-    expect(rodBars(ROD.heavy)[3][1]).toBeGreaterThan(rodBars(null)[3][1]);
-    expect(rodBars(ROD.heavy)[3][1]).toBeLessThan(rodBars(ROD.predator)[3][1]);
+    const legend = (rod) => rodStats(rod).find((s) => s.k === 'legend')?.pips;
+    expect(legend(ROD.heavy)).toBeGreaterThan(1);
+    expect(legend(ROD.heavy)).toBeLessThan(legend(ROD.predator));
   });
 
   it('carries the Glass rod\'s streak shiny odds to the fish that ambush its catch', () => {
@@ -271,5 +272,31 @@ describe('the Glass rod\'s streak bonus on Legendary shinies', { timeout: 60000 
     apply(s, { t: 'cast', zone: 'tower', perfect: true, d: 32, rod: 'glass' }, ctx);
     expect(apply(s, { t: 'miss' }, ctx).sk).toBe(0);
     expect(shinyOdds(G, meter.sk, true)).toBe(S.base);
+  });
+});
+
+describe('the Fabled fight after AGA-400', () => {
+  it('makes Hooked a plain fight: no runs, pull or wear and no line test, wherever the rod points', () => {
+    for (const id of ['caddy', 'kraken', 'oldjaws', 'hoarder']) for (let seed = 1; seed <= 20; seed++) {
+      const m = newFabledFight({ ...catchOf(id, 1500), line: { id, rod: 'surf', sr: [0, 0.999, 0.999, 0.999] } }, seeded(seed)), rand = seeded(seed + 50), evs = new Set();
+      for (let i = 0; m.phase === 1 && !m.result && i < 30 * 300; i++) for (const e of stepFabled(m, 1 / 30, rand() < 0.2 ? rand() < 0.5 : m.zv < (m.fish - m.zone - m.zoneH / 2) * 4, rand() * 2 - 1, rand)) evs.add(e);
+      expect(m.result, id).toBe(undefined);
+      expect(m.phase, id).toBe(2);
+      expect([...evs].filter((e) => ['run', 'warn', 'pull', 'fray', 'gave'].includes(e)), id).toEqual([]);
+      expect(m.strain[0], id).toBe(undefined);
+    }
+  });
+
+  it('counts the rod\'s heading only in the Caddy\'s and the Kraken\'s signature stage', () => {
+    const at = (id, sweep, phase) => {
+      const m = newFabledFight({ ...catchOf(id, 1500), line: { id, rod: 'predator' } }, seeded(3)), rand = seeded(9);
+      Object.assign(m, { phase, prog: 0.5, stamina: 0.9 });
+      for (let i = 0; i < 120 && !m.result && m.phase === phase; i++) stepFabled(m, 1 / 30, m.zv < (m.fish - m.zone - m.zoneH / 2) * 4, sweep, rand);
+      return [+m.prog.toFixed(6), +m.tension.toFixed(6)];
+    };
+    for (const id of ['caddy', 'kraken', 'oldjaws', 'hoarder']) for (const phase of [1, 2, 3, 4, 5]) {
+      const same = at(id, -1, phase).join() === at(id, 1, phase).join();
+      expect(same, id + ' stage ' + phase).toBe(!(phase === 3 && (id === 'caddy' || id === 'kraken')));
+    }
   });
 });
