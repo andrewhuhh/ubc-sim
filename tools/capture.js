@@ -730,7 +730,7 @@ const UI = {
     if (arg === 'announce' || arg === 'positions') {
       const { bindings: K } = await import('../src/core/bindings.js');
       const { startSpot } = await import('../src/activities/ballfight/fightdata.js');
-      const bz = ZONES.findIndex((z) => z.id === 'buchanan'), Z = ZONES[bz];
+      const bz = ZONES.findIndex((z) => z.id === 'spanish'), Z = ZONES[bz];
       stage.style.cssText = 'display:flex;gap:8px;background:#1b2230';
       const c = Object.assign(document.createElement('div'), { id: 'hud' });
       c.style.cssText = 'position:relative;width:960px;height:540px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -1363,12 +1363,12 @@ const UI = {
   /**
    * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
    * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
-   * '&sky=1' sets the sky behind to its brightest.
+   * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev.
    */
-  async chatmix() {
+  async chatmix(arg) {
     localStorage.clear();
     const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { account }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/account.js')]);
-    account.role = null;
+    account.role = arg === 'staff' ? 'admin' : null;
     for (const [code, role] of [['ANDREW2', 'admin'], ['PRIYA23', 'mod'], ['OWEN234', 'helper']]) account.roles.set(code, role);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
@@ -1413,7 +1413,72 @@ const UI = {
     await frames(4);
   },
   /**
-   * Player levels beside chat names (net/chat.js levelChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
+   * System lines with no backing over the world (net/chat.js notice and system, net/multiplayer.js feedLine), between
+   * player, self, mention, Party and DM lines, with the log closed: '&bg=sky|water|night' a bright sky (the default),
+   * the lake or a night sky behind it. The default set is a busy room feed (casino, joins, an ambush, a frenzy, a shiny
+   * catch); '&arg=more' has every other coloured run (each fish tier, Fabled, a ban, the sky events, Party joins, chat
+   * commands) and the lines that keep a backing (the /r hint, a ball fight call). tools/contrast-audit.mjs measures both.
+   */
+  async sysmix(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { LOOT }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/activities/fishing/fishloot.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = { water: 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)', night: 'linear-gradient(#050b18, #0a1424)' }[q.get('bg')] ?? 'linear-gradient(#9fd0ff, #d6ebfb 50%, #eef6fc)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat-log, body.touch #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.setScope('global');
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: (c) => c === 'JUNJUN2' }, who: Multiplayer.prototype.who };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    const say = (code, name, text, level, named) => chat.global([code, name, level], text, named);
+    const fish = (tier) => LOOT.find((f) => f.tier === tier && f.kind === 'fish').id;
+    if (arg === 'more') {
+      feed({ k: 'frenzy', id: fish(0), zone: 'spanish' });
+      feed({ k: 'frenzy', id: fish(1), zone: 'spanish' });
+      feed({ k: 'fish', id: fish(3), kg: 18.2, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'derby is close tonight', 7);
+      feed({ k: 'derby', id: fish(4), kg: 96.4, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'forage', id: 'chanterelle', kg: 0.4, name: 'Dana', code: 'DANA234' });
+      feed({ k: 'fabled', st: 'on', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'fabled', st: 'won', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'ban', n: 0, name: 'Spammer' });
+      for (const id of ['meteors', 'aurora', 'bioglow', 'snowfall']) feed({ k: 'sky', id, end: Date.now() + 600000 });
+      feed({ k: 'fightwin', z: 0, kos: 7, n: 9, name: 'Tess', code: 'TESS234' });
+      chat.system('Muted Koerner Ghost for a minute for spamming');
+      chat.notice([{ text: 'Commands', color: 'var(--ui-text-strong)' }, ' /msg /r /pay /party /mute /help'], 'system');
+      chat.notice([{ text: 'Ines', color: 'var(--ui-party)' }, ' joined the party'], 'roster', 'party');
+      chat.notice(['You joined a party'], 'roster', 'all');
+      chat.partyLine('Ines', 'meet at the pier', 'INES234', false, false, 9);
+      chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+      chat.seen.set('WESLEY2', 41);
+      chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    } else {
+      chat.notice([{ who: 'Tata', code: 'TATA234' }, ' joined for the first time'], 'roster first', 'global');
+      feed({ k: 'win', game: 'Blackjack', c: 7500, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'anyone near spanish banks?', 7);
+      feed({ k: 'frenzy', id: 'ratfish', zone: 'spanish' });
+      feed({ k: 'loss', game: 'Roulette', c: 12000, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'fish', id: 'mako', amb: true, kg: 140, name: 'Sam', code: 'MECODE2' });
+      say('ROWAN23', 'Rowan', '@Sam nice mako, where?', 23, true);
+      chat.notice([{ friend: 'Jun' }, ' and Kai joined'], 'roster');
+      chat.add('Sam', 'off the pier, frenzy still on', 'self', null, null, 'global');
+      feed({ k: 'flip', c: 4000, name: 'Wes', code: 'WESLEY2', who: 'Dana', wc: 'DANA234' });
+      feed({ k: 'win', game: 'Poker', c: 25000, name: 'Dana', code: 'DANA234' });
+      say('KGHOST2', 'Koerner Ghost', 'casino is packed lol', 5);
+      feed({ k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Rowan', code: 'ROWAN23' });
+      feed({ k: 'loss', game: 'the races', c: 50000, name: 'Ellie', code: 'ELLIE23' });
+      feed({ k: 'issue', n: 12 });
+    }
+    chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Player levels beside chat names (net/chat.js nameChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
    * player with none, your own line (net.level) and the shiny catch feed line. '&scope=local' adds a nearby line.
    */
   async chatlevel() {
@@ -1448,10 +1513,11 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the level chip shows within 15 m. */
+  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the lead chip shows within 15 m, a staff badge (Rowan Dev, Tess Mod, Koerner Ghost Helper) in place of the level. */
   async labellevel() {
     localStorage.clear();
-    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }, { account }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
+    const roles = { Rowan: 'admin', Tess: 'mod', 'Koerner Ghost': 'helper', Jun: 'admin' };
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1472,6 +1538,7 @@ const UI = {
     let n = 0;
     for (const [d, list] of rows) for (const [f, name, level] of list) {
       const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      if (roles[name]) account.roles.set('C' + n, roles[name]);
       peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
     }
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
@@ -1551,11 +1618,11 @@ const UI = {
     document.body.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:24px;padding:24px;align-items:flex-start"><canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:560px;height:420px"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div></div>');
     const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
     const fightZones = ZONES.map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: skin.rim }));
-    const nest = ZONES.find((z) => z.id === 'nest');
-    const m = { player: { x: nest.x - 150, z: nest.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
+    const spanish = ZONES.find((z) => z.id === 'spanish');
+    const m = { player: { x: spanish.x - 190, z: spanish.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
     new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
     const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
-    map.view = { x: (nest.x - 690) / 2, z: (nest.z - 865) / 2, k: 0.9 };
+    map.view = { x: spanish.x - 95, z: spanish.z, k: 0.9 };
     map.draw();
     await frames(2);
   },
@@ -1700,7 +1767,7 @@ const UI = {
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
   },
-  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -3711,19 +3778,21 @@ async function fishLine(arg) {
 }
 
 /**
- * A charter boat (?charter=<deck|stern>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
- * posed from a fixed server time. deck: the player standing in the cockpit and a remote walker placed through
+ * A charter boat (?charter=<deck|stern|helm>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
+ * posed from a fixed server time. helm: under way at the helm's top speed from a region record (world/charterdata.js
+ * hullPose), its wake (render/wake.js) behind her, the player at the flybridge console (player/helm.js STATION) and a
+ * walker on the deck; stats add whether the anchor rode is shown (false under way). deck: the player standing in the cockpit and a remote walker placed through
  * player/aboard.js from a deck-local movement state (as every other client draws a walker); stern: a swimmer at the
  * ladder and a walker on the swim platform. The charter material is warmed first, as the boot warm-up does, and the
  * capture fails if drawing the hull or a walker on it compiles a program. stats: each walker's feet above the floor
  * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
  */
 async function charterShot(view) {
-  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }] = await Promise.all([
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
     import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/world/terrain.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
   ]);
-  if (!['deck', 'stern'].includes(view)) throw new Error('charter views: deck, stern');
+  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
   const w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -3734,8 +3803,18 @@ async function charterShot(view) {
   const sun = new THREE.DirectionalLight('#fff4e2', 1.7);
   sun.position.set(-30, 50, 20);
   scene.add(new THREE.HemisphereLight('#cfdcec', '#2c4a5c', 1.1), sun, sun.target);
-  const charters = new Charters({ scene }), T = 1234500;
-  const P0 = D.charterPose(0, T / 1000);
+  const wake = view === 'helm' ? new Wake(scene) : null, charters = new Charters({ scene, wake }), T = 1234500;
+  let P0 = D.charterPose(0, T / 1000);
+  if (view === 'helm') {
+    const a = P0.a + 0.5, v = D.HELM.top;
+    for (let k = 40; k >= 0; k--) {
+      const t = T - k * 100, s = (40 - k) * 0.1;
+      charters.apply([0, D.HELMED, P0.x + Math.sin(a) * v * s, P0.z + Math.cos(a) * v * s, a, Math.sin(a) * v, Math.cos(a) * v, 0, t, 7], t);
+      charters.update(t, P0);
+      wake.update(0.1);
+    }
+    P0 = { ...charters.poses[0] };
+  }
   charters.update(T, P0);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f5f78', roughness: 0.35, transparent: true, opacity: 0.88 }));
   sea.position.set(P0.x, WATER_LEVEL, P0.z);
@@ -3756,7 +3835,13 @@ async function charterShot(view) {
   const stats = {};
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
   const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
-  if (view === 'deck') {
+  if (view === 'helm') {
+    put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
+    const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
+    Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
+    cam.position.copy(at(-14, 7, -22));
+    cam.lookAt(at(0, 2, -2));
+  } else if (view === 'deck') {
     const me = put({ name: 'Me', topColor: '#c8102e' }, 1.1, D.deckAt(-4.6), -4.6, 2.6, 'idle');
     const aboard = new Aboard({ charters, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() } });
     const peer = { state: { heading: 1, drive: [0, D.DECK, D.deckAt(-2.2), -1.3, -2.2, D.YAW + Math.atan2(Math.sin(P0.a - 0.2), Math.cos(P0.a - 0.2)) + Math.PI] } };

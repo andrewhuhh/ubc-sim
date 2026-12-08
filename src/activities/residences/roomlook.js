@@ -427,7 +427,9 @@ export function roomMaterials() {
   }
   const pane = new THREE.MeshStandardMaterial({ color: '#d6e6f2', roughness: 0.08, transparent: true, opacity: 0.55, emissive: DAYLIGHT.color, emissiveIntensity: 0, depthWrite: false });
   const fixture = new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: CEILING_LIGHT.color, emissiveIntensity: 1.4 });
-  return (MATERIALS = { kinds, pane, fixture, list: [...Object.values(kinds), pane, fixture] });
+  const list = [...Object.values(kinds), pane, fixture];
+  for (const m of list) m.userData.plain = true;
+  return (MATERIALS = { kinds, pane, fixture, list });
 }
 
 /**

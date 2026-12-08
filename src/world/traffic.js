@@ -119,6 +119,7 @@ export class Traffic {
     this.amber = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffa424', emissive: '#ff9a1a', emissiveIntensity: 2.2 }));
     this.mat = mat;
     this.ghostMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false }), { snow: false });
+    this.ghostMat.userData.plain = true;
     this.materials = [head, this.amber, this.ghostMat];
     const geos = new Map(), signs = new Map(), toppers = new Map();
     let ride = null;

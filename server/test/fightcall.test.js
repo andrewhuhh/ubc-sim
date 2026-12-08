@@ -84,7 +84,7 @@ describe('ball fight: Announce in Global', () => {
     const bo = await player(room, 'Bo', 1);
     expect((await call(bo, room)).ok).toBe(1);
     await runInDurableObject(region(room), (r) => {
-      for (const o of r.conns.values()) if (o.account === bo.id) o.pos = { x: ZONES[2].x, y: 80, z: ZONES[2].z };
+      for (const o of r.conns.values()) if (o.account === bo.id) o.pos = { x: ZONES[0].x, y: 80, z: ZONES[0].z };
     });
     const no = await call(bo, room);
     expect(no.why).toBe('cooldown');
@@ -94,7 +94,7 @@ describe('ball fight: Announce in Global', () => {
 
   it('holds a per-zone cooldown, in the region and in Presence', async () => {
     const room = 'fightcall-zone';
-    const cy = await player(room, 'Cy', 3), di = await player(room, 'Di', 3), ed = await player(room, 'Ed', 3);
+    const cy = await player(room, 'Cy', 1), di = await player(room, 'Di', 1), ed = await player(room, 'Ed', 1);
     expect((await call(cy, room)).ok).toBe(1);
     const no = await call(di, room);
     expect(no.why).toBe('called');
@@ -106,7 +106,7 @@ describe('ball fight: Announce in Global', () => {
 
   it('refuses a guest who cannot post to Global yet, a muted player and a banned one', async () => {
     const room = 'fightcall-refuse';
-    const fresh = await player(room, 'Newbie', 4, { fresh: true }), loud = await player(room, 'Loud', 4), bad = await player(room, 'Bad', 4);
+    const fresh = await player(room, 'Newbie', 0, { fresh: true }), loud = await player(room, 'Loud', 0), bad = await player(room, 'Bad', 0);
     expect(await call(fresh, room)).toEqual({ why: 'global', v: 1 });
     await muteAccount(env, loud.id, { ms: 3600000, reason: 'spam' });
     await region(room).mute(loud.id, Date.now() + 3600000);
@@ -119,13 +119,13 @@ describe('ball fight: Announce in Global', () => {
 
   it('refuses while the round is live or the zone is full', async () => {
     const room = 'fightcall-live';
-    const fa = await player(room, 'Fa', 5), ga = await player(room, 'Ga', 5);
+    const fa = await player(room, 'Fa', 1), ga = await player(room, 'Ga', 1);
     await fight(fa, room);
     await fight(ga, room);
-    await runInDurableObject(region(room), (r) => r.fights.sync(5, Date.now() + ROUND.count * 1000));
+    await runInDurableObject(region(room), (r) => r.fights.sync(1, Date.now() + ROUND.count * 1000));
     expect(await call(fa, room)).toEqual({ why: 'live', v: 1 });
     await runInDurableObject(region(room), (r) => {
-      const round = r.fights.rounds.get(5);
+      const round = r.fights.rounds.get(1);
       round.ph = 'open';
       for (let i = 0; i < CALL.full; i++) round.rows.set('x' + i, { in: true, kos: 0, downs: 0, ms: 0, victims: {}, id: 'x' + i, name: 'X' });
     });

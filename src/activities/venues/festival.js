@@ -64,6 +64,7 @@ export class Festival {
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, side: THREE.DoubleSide }));
     this.bulbMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.wireMat = new THREE.LineBasicMaterial({ color: '#2a2d33' });
+    this.propMat.userData.plain = true;
     this.materials = [this.propMat, this.bulbMat, cardMaterial(null)];
     this.cast = new Cast(ctx, 32);
     this.materials.push(...this.cast.materials);
