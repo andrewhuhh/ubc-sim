@@ -9,12 +9,12 @@ body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-s
   The HUD below the minimap is a stack of separate boxes. ui/touch.js measures each one into --t-<box>-h (its height plus
   a gap, 0 while hidden) and these offsets add them up: wallet, then the call and fare chips, the party, the corner
   (speed readout); the quest tracker, lobby card or club card on the left; then the centre lane (#banners: the update
-  banner, the graphics nudge and the tips) with the toast under it.
+  banner, the graphics nudge and the tips) with the toast under it. The wallet's offset has a fallback (one chip plus its gap) so the lane clears it before the first measure and in a harness without ui/touch.js.
 */
 body.touch {
   --t-side: calc(var(--sr) + var(--ui-s7) + var(--ui-s2));
   --t-a0: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2));
-  --t-a: calc(var(--t-a0) + var(--t-cash-h, 0px));
+  --t-a: calc(var(--t-a0) + var(--t-cash-h, var(--ui-s6)));
   --t-b: calc(var(--t-a) + var(--t-chips-h, 0px) + var(--t-party-h, 0px));
   --t-c: calc(var(--t-b) + var(--t-corner-h, 0px));
   --t-lane: max(var(--t-c), calc(var(--t-b) + var(--t-card-h, 0px) + var(--t-run-h, 0px)));
