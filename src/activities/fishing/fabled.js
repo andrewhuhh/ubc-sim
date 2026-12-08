@@ -4,6 +4,7 @@
 import { TIER_COLORS, moveZone, moveFish, gainOf } from './fishloot.js';
 import { FABLED, FABLED_ODDS, STRAIN } from './fableddata.js';
 import { ROD } from './roddata.js';
+import { skyFabled } from './eventfish.js';
 
 export const FAB = Object.fromEntries(FABLED.map((f) => [f.id, f]));
 /** Each creature's signature stage (the third), by its `sign`. */
@@ -58,13 +59,13 @@ export const fabledAt = (zone, tags) => FABLED.filter((f) => f.where.includes(zo
 
 /**
  * Rolls whether a Fabled takes the Legendary or treasure `it` once it is won, on any rod: { id, kg } or null, with
- * chance FABLED_ODDS.p (FABLED_ODDS.treasure for a treasure), from the Fabled that take that kind of catch. `force`
+ * chance FABLED_ODDS.p (FABLED_ODDS.treasure for a treasure) times the live sky events' boost (eventfish.js skyFabled), from the Fabled that take that kind of catch. `force`
  * (dev only, the `?fabled` hook) skips the chance and, where none can appear right now, takes any of the spot's.
  */
 export function fabledOf(zone, tags, it, rod, rand = Math.random, force = false) {
   const takes = it?.kind === 'treasure' ? 'treasure' : it?.tier === 4 && it.kind !== 'junk' ? 'legend' : null;
   if (!takes) return null;
-  if (!force && !(rand() < (takes === 'treasure' ? FABLED_ODDS.treasure : FABLED_ODDS.p))) return null;
+  if (!force && !(rand() < (takes === 'treasure' ? FABLED_ODDS.treasure : FABLED_ODDS.p) * skyFabled(tags))) return null;
   let list = fabledAt(zone, tags).filter((f) => f.takes === takes);
   if (!list.length && force) list = FABLED.filter((f) => f.takes === takes && f.where.includes(zone.id));
   if (!list.length) return null;

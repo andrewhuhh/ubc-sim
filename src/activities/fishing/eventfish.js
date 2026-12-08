@@ -19,14 +19,19 @@ export const EVENT_FISH = [
 ];
 
 /**
- * How much each live sky event raises the shiny chance of a cast, and the cap on all of them together: overlapping
- * events multiply, then the product stops at `cap`.
+ * How much each live sky event raises the shiny chance of a cast (SKY_SHINY) and the chance a Fabled takes a won
+ * Legendary or treasure (SKY_FABLED, fabled.js fabledOf), and the cap on each: overlapping events multiply, then the
+ * product stops at `cap`. Each event leans one way: meteors and bioglow bring shinies, aurora and snowfall bring Fabled.
  */
-export const SKY_SHINY = { meteors: 1.5, aurora: 1.5, bioglow: 2, snowfall: 1.25, cap: 2.5 };
+export const SKY_SHINY = { meteors: 2, aurora: 1.25, bioglow: 2.5, snowfall: 1.1, cap: 3 };
+export const SKY_FABLED = { meteors: 1.5, aurora: 3, bioglow: 1, snowfall: 3, cap: 4 };
 
-/** The shiny boost for a cast in conditions `tags` (the server's, fishloot.js conditions): 1 with no event live. */
-export function skyShiny(tags) {
+const boost = (table, tags) => {
   let m = 1;
-  for (const id of SKY_TAGS) if (tags.has(id)) m *= SKY_SHINY[id] ?? 1;
-  return Math.min(SKY_SHINY.cap, m);
-}
+  for (const id of SKY_TAGS) if (tags.has(id)) m *= table[id] ?? 1;
+  return Math.min(table.cap, m);
+};
+/** The shiny boost for a cast in conditions `tags` (the server's, fishloot.js conditions): 1 with no event live. */
+export const skyShiny = (tags) => boost(SKY_SHINY, tags);
+/** The Fabled boost for a catch won in conditions `tags` (the server's): 1 with no event live. */
+export const skyFabled = (tags) => boost(SKY_FABLED, tags);
