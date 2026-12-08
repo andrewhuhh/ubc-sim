@@ -539,7 +539,7 @@ export class Fishing {
     const { cam, player: P } = this.ctx, rod = (this.castRod = this.rod);
     this.perfect = this.power >= (rod?.cast?.perfect ?? PERFECT);
     this.reelK = !this.perfect && rod?.cast ? rod.cast.miss : 1;
-    const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (rod?.reach ?? 1));
+    const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (rod?.reach ?? 1));
     this.thrownFrom = [P.pos.x, P.pos.z];
     this.myLine.color.copy(this.lineOf(rod?.id).color);
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
@@ -1258,7 +1258,7 @@ export class Fishing {
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
         {
-          const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (this.rod?.reach ?? 1);
+          const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (this.rod?.reach ?? 1);
           const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, wet = this.isWater(this.zone, ax, az);
           this.aim.position.set(ax, (wet ? this.surface(this.zone, ax, az) : heightAt(ax, az)) + 0.04, az);
           this.aim.scale.setScalar(camera.position.distanceTo(this.aim.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * AIM_SIZE * (1 + (hot ? Math.sin(this.time * 18) * 0.15 : 0)));
