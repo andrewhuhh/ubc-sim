@@ -16,6 +16,7 @@ import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook, starterLook } from './player/look.js';
 import { placeholderName } from './net/protocol.js';
 import { Flashlight, Beam } from './player/flashlight.js';
+import { bikeRide } from './player/vehiclelights.js';
 import { weatherMix, blend } from './render/weathermix.js';
 import { guardKeys } from './core/keyguard.js';
 import { Sky } from './render/sky.js';
@@ -874,7 +875,8 @@ addEventListener('keydown', (e) => {
     toast('Resource view: ' + devPanel.name, 1000);
   }
   if (K.is(e, 'unstuck') && !engaged.realm()) trav.unstuck();
-  if (K.is(e, 'hold')) carry.toggle();
+  if (K.is(e, 'lights') && flashlight.lights()) return;
+  if (K.is(e, 'hold') && !P.driving && !P.riding) carry.toggle();
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight') && !clubGear.active) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
@@ -1365,7 +1367,7 @@ parcels = new Parcels({
 held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
-const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : engaged.realm() ? 'Not in your room' : null);
+const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
@@ -1564,7 +1566,7 @@ const leave = new LeaveNudge([
   () => fishing.equipped && { name: 'fishing', go: () => fishing.toggle(false) },
   () => sports.held && { name: 'the ball', go: () => sports.putDown(), quiet: true },
 ]);
-const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
@@ -2076,8 +2078,7 @@ function frame(now) {
   prof.lap('sky');
   skyEvents.update(dt, { now: serverClock.now(), day: lit.day, weather: look, storm: weatherAt(serverClock.now()).event === 'storm' });
   prof.lap('skyevents');
-  const car = P.driving?.it;
-  flashlight.update(P, drone.on || study.focus || held.focus || clubs.focus ? null : camera.getWorldDirection(lookDir), car ? { x: car.x, y: car.y, z: car.z, a: car.a, front: (car.T.axles?.[0] ?? 1.3) + 0.9 } : null, 1 - lit.day);
+  flashlight.update(P, drone.on || study.focus || held.focus || clubs.focus ? null : camera.getWorldDirection(lookDir), drive.lamps() ?? (P.riding ? bikeRide(bikeMesh, bike.heading) : null), 1 - lit.day);
   Beam.dark(Math.min(1, Math.max(0, (0.75 - lit.day) / 0.5)));
   prof.lap('flashlight');
   clubGear.update(dt, lit.day);

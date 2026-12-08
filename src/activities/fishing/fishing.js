@@ -15,13 +15,13 @@ import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
-import { Coast } from './coast.js';
+import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist } from './offshore.js';
+import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -53,6 +53,8 @@ const LEAP_FULL = 1.5, RELEASE = 7;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
 /** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
 const TAP_HOLD = 0.2;
+/** How fast (1/s) the drawn line's sag eases toward a new state's: slackening, then tightening. */
+const SAG_EASE = [5, 10];
 /** Working a snag free: sweeps of the view this far (rad) each way, or (braid) this long (s) in the red band. */
 const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!', fray: 'Line fraying!' };
@@ -254,7 +256,7 @@ export class Fishing {
       o.frustumCulled = false;
       scene.add(o);
     }
-    return { rod, bobber, line, N };
+    return { rod, bobber, line, N, sag: 0.05 };
   }
 
   findPond(areas, zone) {
@@ -454,12 +456,24 @@ export class Fishing {
     return D?.it?.T.spec.boat ? D : null;
   }
 
+  /** The coast zone open water at (x, z) fishes as: the nearest named coast spot's (offshore.js offshoreZone). */
+  offshore(x, z) {
+    return this.coast?.sections.find((s) => s.id === offshoreZone(x, z)) ?? null;
+  }
+
+  /** Where the rod fishes from here: a pond, the shore, or open water from a stopped boat or anything standing over the sea (a deck, the jetty, a rock); swimming puts it away. */
   findZone() {
-    const { player: P, interiors } = this.ctx;
+    const { player: P, interiors } = this.ctx, { x, z } = P.pos;
     const boat = this.boat();
-    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.coast?.sections.find((s) => s.id === offshoreZone(P.pos.x, P.pos.z)) ?? null : null;
+    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.offshore(x, z) : null;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
-    return PONDS.find((z) => segDist(P.pos.x, P.pos.z, z.a, z.b) <= z.r) || this.coast?.at(P.pos.x, P.pos.z) || null;
+    return PONDS.find((p) => segDist(x, z, p.a, p.b) <= p.r) || this.coast?.at(x, z) || (isSea(x, z) && seaAt(x, z) ? this.offshore(x, z) : null);
+  }
+
+  /** Why a rod can't come out or change hands now (offshore.js rodWhy), or ''. */
+  rodWhy() {
+    const P = this.ctx.player, boat = this.boat();
+    return rodWhy({ line: this.busy, boat: !!boat, speed: boat?.speed ?? 0, driving: !!P.driving, riding: !!P.riding, swimming: !!P.swimming });
   }
 
   toggle(on = !this.equipped) {
@@ -468,7 +482,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
+        toast(this.rodWhy() || 'No water to fish here', 1800);
         return;
       }
       if (clubGear?.active && clubGear.toggle(false) === false) return;
@@ -550,6 +564,7 @@ export class Fishing {
     this.plop(1);
     this.ring(this.land, 0.5);
     if (this.perfect) {
+      this.ctx.tips.show('perfect');
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
@@ -1012,7 +1027,8 @@ export class Fishing {
 
   /** Picks a rod (a specialty rod id, or null for the starter rod) and takes it out, or swaps it in between casts. */
   useRod(id) {
-    if (this.busy) return this.ctx.toast('Reel in first', 1200);
+    const why = this.rodWhy();
+    if (why) return this.ctx.toast(why, 1200);
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
     this.dressRig();
@@ -1492,14 +1508,15 @@ export class Fishing {
     r.line.visible = true;
     r.bobber.visible = this.gear !== 'gone';
     r.bobber.position.copy(this.bob);
-    this.drawLine(r, tip, this.bob, sag, this.wet && (s === 'wait' || s === 'bite' || s === 'snag') ? this.land.y : null, this.gear === 'gone' ? 0 : 0.12);
+    this.drawLine(r, tip, this.bob, sag, this.wet && (s === 'wait' || s === 'bite' || s === 'snag') ? this.land.y : null, this.gear === 'gone' ? 0 : 0.12, dt);
   }
 
-  /** Sags the line from the rod tip `a` to the lure `b`. With the water's `surf` height over a sunk lure, the line meets the water straight above it and drops to it, so it enters where the lure landed. */
-  drawLine(r, a, b, sag, surf = null, tie = 0.12) {
+  /** Sags the line from the rod tip `a` to the lure `b`, easing the rig's sag toward `sag` over `dt` so a change of state (a landing, the server's line) never snaps it. With the water's `surf` height over a sunk lure, the line meets the water straight above it and drops to it, so it enters where the lure landed. */
+  drawLine(r, a, b, sag, surf = null, tie = 0.12, dt = 0) {
+    r.sag += (sag - r.sag) * (1 - Math.exp(-SAG_EASE[sag > r.sag ? 0 : 1] * dt));
     const arr = r.line.geometry.attributes.position.array, N = r.N, sub = surf !== null && b.y < surf - 0.02, M = sub ? N - 1 : N;
     const ey = sub ? surf : b.y + tie, d = a.distanceTo(b);
-    const mx = (a.x + b.x) / 2, my = (a.y + ey) / 2 + 0.06 - d * sag, mz = (a.z + b.z) / 2;
+    const mx = (a.x + b.x) / 2, my = (a.y + ey) / 2 + 0.06 - d * r.sag, mz = (a.z + b.z) / 2;
     for (let i = 0; i < M; i++) {
       const u = i / (M - 1), w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
       arr[i * 3] = w0 * a.x + w1 * mx + w2 * b.x;
@@ -1696,7 +1713,7 @@ export class Fishing {
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
         r.bobber.rotation.y = 0;
       }
-      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05, e.p ? e.p.y : null, e.gear === 'gone' ? 0 : 0.12);
+      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05, e.p ? e.p.y : null, e.gear === 'gone' ? 0 : 0.12, dt);
       if ((fg !== null || e.bite) && e.p && (e.ringAt = (e.ringAt || 0) - dt) <= 0) {
         e.ringAt = e.bite ? 0.45 : 0.9 - (fg ?? 0) * 0.5;
         this.ring(r.bobber.position, e.bite ? 0.7 : 0.9);

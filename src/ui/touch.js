@@ -2,6 +2,10 @@ import { BALLFIGHT_OPEN } from '../core/flags.js';
 import { bindings as K } from '../core/bindings.js';
 
 const $ = (id) => document.getElementById(id);
+export const press = (b, on) => {
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+};
 const R = 56;
 const DEAD = 0.12;
 const SPRINT = 1.2;
@@ -16,6 +20,7 @@ const ICONS = {
   view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   home: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>'),
   decor: svg('<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2M19 18v2"/>'),
+  lights: svg('<path d="M10 6.5h1.5a5.5 5.5 0 0 1 0 11H10z"/><path d="M6.5 8H3M6.5 12H3M6.5 16H3"/>'),
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   throw: svg('<circle cx="15" cy="12" r="5.5"/><path d="M2.5 9h5M2 12h5M2.5 15h5"/>'),
   swing: svg('<path d="M4 18a12 12 0 0 1 14-14"/><path d="M13.5 3.5 18 4l-.5 4.5"/><circle cx="16" cy="16" r="4"/>'),
@@ -60,7 +65,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('home', 'Go home'), btn('decor', 'Decorate'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('lights', 'Lights'), btn('home', 'Go home'), btn('decor', 'Decorate'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -96,6 +101,7 @@ export class TouchControls {
     this.ctxEl = root.querySelector('.t-ctx');
     this.swapLabel = root.querySelector('.t-swap span');
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
+    press(this.btns.lights, false);
     const keysHint = document.querySelector('.ph-lock .ph-keys');
     if (keysHint) {
       keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
@@ -118,7 +124,7 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Throw button to throw, swing button to bonk up close') : '',
+      row('Vehicle or bike lights', 'Lamp button while driving or riding'), row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Throw button to throw, swing button to bonk up close') : '',
       row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul>',
     ].join('');
@@ -166,7 +172,7 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick' };
+    const tap = { view: 'view', bike: 'bike', lights: 'lights', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         let wasOpen = false;
@@ -416,6 +422,9 @@ export class TouchControls {
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.root.classList.toggle('car', !!this.ctx.driving?.());
     this.show('bike', !armed && !!this.ctx.bikeCallable?.());
+    const lamps = this.ctx.lights;
+    this.show('lights', !armed && !!lamps?.mine);
+    press(this.btns.lights, !!lamps?.lit);
     const home = this.ctx.recall;
     this.show('home', !armed && !!home?.unit && !home.going && !this.ctx.recallHidden?.());
     this.btns.home.classList.toggle('on', !!home?.channeling);

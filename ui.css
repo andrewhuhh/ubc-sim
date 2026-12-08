@@ -222,6 +222,7 @@ html.touch { --ui-x-size: var(--ui-hit-touch); }
 
 .ui-swatch { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--ui-text-3)); border: 1.5px solid var(--ui-line); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
 .ui-hudtext { color: var(--ui-hud-ink); text-shadow: var(--ui-hud-shadow); }
+.ui-hudcap { font-size: var(--ui-t-xs); font-weight: var(--ui-w-bold); opacity: 1; text-shadow: var(--ui-hud-cap-shadow); }
 #social-tags { position: fixed; inset: 0; z-index: var(--ui-z-world); pointer-events: none; overflow: hidden; }
 body.ui-off #social-tags { display: none !important; }
 #social-tags .npc-tag.name small { display: block; font-size: var(--ui-t-2xs); font-weight: 600; opacity: 0.85; text-align: center; }
