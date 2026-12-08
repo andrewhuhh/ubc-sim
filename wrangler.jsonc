@@ -48,6 +48,11 @@
       "name": "BOOT_LIMIT",
       "namespace_id": "1003",
       "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "PLAY_LIMIT",
+      "namespace_id": "1004",
+      "simple": { "limit": 4, "period": 60 }
     }
   ],
   "send_email": [

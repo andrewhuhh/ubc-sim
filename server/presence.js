@@ -302,7 +302,7 @@ export class Presence extends DurableObject {
    * Holds the global bucket per account (CHAT.global) across every room; answers { wait } (ms) when it is spent. An
    * account whose code is in `mentions` gets ['g', [code, name], text, 1].
    */
-  async global({ account, code, name, text, mentions = [] }) {
+  async global({ account, code, name, level = 0, text, mentions = [] }) {
     const now = Date.now();
     const b = this.globalTalk.get(account) || { at: now, left: CHAT.global.burst };
     b.left = Math.min(CHAT.global.burst, b.left + (now - b.at) / CHAT.global.ms);
@@ -313,7 +313,7 @@ export class Presence extends DurableObject {
     if (this.globalTalk.size > CONNS_MAX) for (const [k, v] of this.globalTalk) if (now - v.at > CHAT.global.ms * CHAT.global.burst) this.globalTalk.delete(k);
     const r = await this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all();
     const blocked = new Set(r.results.map((x) => x.id));
-    const out = JSON.stringify(['g', [code, name], text]), named = JSON.stringify(['g', [code, name], text, 1]);
+    const from = level > 0 ? [code, name, level] : [code, name], out = JSON.stringify(['g', from, text]), named = JSON.stringify(['g', from, text, 1]);
     for (const a of this.accts.values()) {
       if (a.id === account || blocked.has(a.id)) continue;
       const m = mentions.includes(a.code) ? named : out;

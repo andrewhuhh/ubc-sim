@@ -18,6 +18,7 @@ const VERT_DECL = [
 ].join('\n');
 
 const FRAG_DECL = [
+  'uniform int uFac;',
   'varying vec2 vWall;',
   'flat varying vec4 vFac;',
   'flat varying vec2 vSeed;',
@@ -118,7 +119,7 @@ const FRAG_DECL = [
   '  float bay = vFac.x, fh = vFac.y, gh = vFac.z, top = vFac.w;',
   '  float seed = vSeed.x, flag = vSeed.y;',
   '  float alt = fBit( flag, 2.0 );',
-  '  #if FAC == 3',
+  '  if ( uFac == 3 ) {',
   '  if ( facBrick < 0.5 ) {',
   '    float rh = 0.42, row = floor( p.y / rh );',
   '    float bw = 0.75 + 0.35 * fHash( vec2( row, seed ) );',
@@ -127,7 +128,7 @@ const FRAG_DECL = [
   '    float joint = max( fGrid( p.y, rh, 0.018, w.y ), fGrid( bu, 1.0, 0.018 / bw, w.x / bw ) );',
   '    col *= mix( 1.0, mix( 0.84, 1.08, tint ), detail ) * mix( 1.0, 0.74, joint * detail );',
   '  }',
-  '  #elif FAC == 0',
+  '  } else if ( uFac == 0 ) {',
   '  if ( facBrick < 0.5 ) if ( alt > 0.5 ) {',
   '    float rh = 0.077, row = floor( p.y / rh );',
   '    float bu = p.x / 0.24 + mod( row, 2.0 ) * 0.5;',
@@ -139,21 +140,21 @@ const FRAG_DECL = [
   '    col *= mix( 1.0, 0.95 + 0.07 * fHash( floor( p / vec2( 1.5, 1.2 ) ) + seed ), detail );',
   '    col *= 1.0 - 0.12 * fGrid( p.x, 1.5, 0.01, w.x ) * detail;',
   '  }',
-  '  #elif FAC == 1',
+  '  } else if ( uFac == 1 ) {',
   '  if ( facBrick < 0.5 ) col *= 1.0 - ( 0.05 * fGrid( p.y, 0.6, 0.012, w.y ) + 0.1 * fGrid( p.x, 2.4, 0.012, w.x ) ) * detail;',
   '  if ( facBrick < 0.5 ) col *= mix( 1.0, 0.96 + 0.05 * fHash( floor( p / vec2( 2.4, 1.2 ) ) + seed ), detail );',
-  '  #elif FAC == 4',
+  '  } else if ( uFac == 4 ) {',
   '  if ( facBrick < 0.5 ) {',
   '    float bi = floor( p.x / 0.16 );',
   '    col *= mix( 1.0, 0.88 + 0.2 * fHash( vec2( bi, floor( p.y / 2.8 ) ) + seed ), detail );',
   '    col *= 1.0 - 0.18 * fGrid( p.x, 0.16, 0.006, w.x ) * detail;',
   '  }',
-  '  #elif FAC == 5',
+  '  } else if ( uFac == 5 ) {',
   '  if ( facBrick < 0.5 ) {',
   '    float f = fract( p.y / 0.19 );',
   '    col *= mix( 1.0, mix( 0.74, 1.0, smoothstep( 0.0, 0.22, f ) ), detail );',
   '  }',
-  '  #endif',
+  '  }',
   '  float wk = uWeather.x * ( 1.0 - smoothstep( 0.15, 0.5, max( w.x, w.y ) ) );',
   '  if ( wk > 0.0 ) {',
   '    float base = 1.0 - smoothstep( 0.0, 0.4 + 0.3 * fNoise( vec2( p.x * 0.7, seed * 9.0 ) ), p.y );',
@@ -179,7 +180,7 @@ const FRAG_DECL = [
   '  vec3 frame = vec3( 0.9, 0.9, 0.87 );',
   '  vec3 glass = fGlassCol( 0.5, h2 );',
   '  float store = fBit( flag, 1.0 ) * ground * step( 2.8, gh );',
-  '  #if FAC == 2',
+  '  if ( uFac == 2 ) {',
   '  {',
   '    float span = py / fH;',
   '    float spand = 1.0 - smoothstep( 0.9 - w.y, 0.9 + w.y, py );',
@@ -200,7 +201,7 @@ const FRAG_DECL = [
   '    col = c;',
   '    return;',
   '  }',
-  '  #elif FAC == 3',
+  '  } else if ( uFac == 3 ) {',
   '  {',
   '    float hw = min( 0.34, bay * 0.11 ), gap = 0.13;',
   '    float sill = ground > 0.5 ? 1.1 : 0.85;',
@@ -228,31 +229,31 @@ const FRAG_DECL = [
   '    col = c;',
   '    return;',
   '  }',
-  '  #else',
+  '  } else {',
   '  {',
   '    vec2 lo, hi;',
   '    float rv = 0.1, mull = 0.0, trimW = 0.0;',
   '    vec3 rev = col * 0.6;',
-  '    #if FAC == 1',
+  '    if ( uFac == 1 ) {',
   '    if ( alt > 0.5 ) { float ww = bay * 0.62; lo = vec2( -ww * 0.5, 0.75 ); hi = vec2( ww * 0.5, min( fH - 0.55, 2.9 ) ); rv = 0.2; }',
   '    else { lo = vec2( -bay, 0.95 ); hi = vec2( bay, max( 1.9, fH - 0.5 ) ); rv = 0.16; }',
   '    frame = vec3( 0.32, 0.34, 0.36 );',
-  '    #elif FAC == 4',
+  '    } else if ( uFac == 4 ) {',
   '    float ww = min( 1.4, bay * 0.45 );',
   '    lo = vec2( -ww * 0.5, 0.6 ); hi = vec2( ww * 0.5, max( 1.9, fH - 0.45 ) );',
   '    frame = vec3( 0.22, 0.23, 0.24 );',
-  '    #elif FAC == 5',
+  '    } else if ( uFac == 5 ) {',
   '    float ww = 0.9 + 0.5 * fract( seed * 3.1 );',
   '    if ( h2 > 0.78 && ground < 0.5 ) return;',
   '    if ( fBit( flag, 8.0 ) > 0.5 && bay > ww * 2.3 ) { ww *= 0.8; q.x = abs( q.x ) - ww * 0.58; }',
   '    lo = vec2( -ww * 0.5, 0.9 ); hi = vec2( ww * 0.5, min( fH - 0.45, 2.45 ) );',
   '    rv = 0.06; trimW = 0.11;',
   '    frame = vec3( 0.95, 0.94, 0.9 );',
-  '    #else',
+  '    } else {',
   '    float ww = bay * ( 0.42 + 0.22 * fract( seed * 5.3 ) );',
   '    lo = vec2( -ww * 0.5, 0.9 ); hi = vec2( ww * 0.5, max( 1.9, min( fH - 0.6, 3.2 ) ) );',
   '    trimW = alt > 0.5 ? 0.0 : 0.06;',
-  '    #endif',
+  '    }',
   '    if ( store > 0.5 ) { lo = vec2( -bay * 0.5 + 0.14, 0.4 ); hi = vec2( bay * 0.5 - 0.14, gh - 0.5 ); rv = 0.12; }',
   '    float open = fBox( q, lo, hi, w );',
   '    if ( wk > 0.0 && store < 0.5 ) {',
@@ -263,13 +264,13 @@ const FRAG_DECL = [
   '    vec2 glo = lo + vec2( rv * 0.7, 0.04 ), ghi = hi - vec2( 0.0, rv );',
   '    float pane = fBox( q, glo, ghi, w );',
   '    float t = ( q.y - glo.y ) / max( ghi.y - glo.y, 0.1 );',
-  '    #if FAC == 1',
+  '    if ( uFac == 1 ) {',
   '    mull = alt > 0.5 ? fGrid( q.x, ( ghi.x - glo.x ) * 0.5, 0.025, w.x ) : fGrid( p.x, bay * 0.5, 0.03, w.x );',
-  '    #elif FAC == 5',
+  '    } else if ( uFac == 5 ) {',
   '    mull = max( fBox( q, vec2( glo.x, mix( glo.y, ghi.y, 0.5 ) - 0.03 ), vec2( ghi.x, mix( glo.y, ghi.y, 0.5 ) + 0.03 ), w ), fBit( flag, 2.0 ) * fGrid( q.x, ( ghi.x - glo.x ) * 0.5, 0.015, w.x ) );',
-  '    #else',
+  '    } else {',
   '    mull = max( fGrid( q.x, max( ( ghi.x - glo.x ) * 0.5, 0.01 ), 0.03, w.x ) * step( 1.0, ghi.x - glo.x ), fBox( q, vec2( glo.x, mix( glo.y, ghi.y, 0.68 ) - 0.03 ), vec2( ghi.x, mix( glo.y, ghi.y, 0.68 ) + 0.03 ), w ) );',
-  '    #endif',
+  '    }',
   '    if ( store > 0.5 ) mull = max( fGrid( q.x, ( ghi.x - glo.x ) * 0.5, 0.035, w.x ), fBox( q, vec2( glo.x, 2.55 ), vec2( ghi.x, 2.62 ), w ) );',
   '    mull *= pane;',
   '    float edge = pane * ( 1.0 - fBox( q, glo + 0.045, ghi - 0.045, w ) );',
@@ -284,14 +285,14 @@ const FRAG_DECL = [
   '    if ( store > 0.5 ) g = mix( g, vec3( 0.36, 0.33, 0.3 ), 0.25 );',
   '    g = mix( g, vec3( 0.78, 0.74, 0.66 ), blind * 0.85 );',
   '    vec3 c = col;',
-  '    #if FAC == 5',
+  '    if ( uFac == 5 ) {',
   '    if ( fBit( flag, 4.0 ) > 0.5 ) {',
   '      float sw = ( hi.x - lo.x ) * 0.42;',
   '      float sh = max( fBox( q, vec2( lo.x - trimW - sw, lo.y ), vec2( lo.x - trimW - 0.02, hi.y ), w ), fBox( q, vec2( hi.x + trimW + 0.02, lo.y ), vec2( hi.x + trimW + sw, hi.y ), w ) );',
   '      vec3 shc = fract( seed * 7.7 ) < 0.5 ? vec3( 0.16, 0.24, 0.2 ) : vec3( 0.13, 0.14, 0.16 );',
   '      c = mix( c, shc * ( 1.0 - 0.25 * fGrid( q.y, 0.09, 0.012, w.y ) * detail ), sh );',
   '    }',
-  '    #endif',
+  '    }',
   '    c = mix( c, c * 0.75, drop );',
   '    c = mix( c, frame, max( trim, sill ) );',
   '    c = mix( c, rev, open );',
@@ -304,7 +305,7 @@ const FRAG_DECL = [
   '    facLit = lit * pane * ( 1.0 - max( mull, edge ) );',
   '    col = c;',
   '  }',
-  '  #endif',
+  '  }',
   '}',
 ].join('\n');
 
@@ -351,14 +352,14 @@ const COLOR = [
   '  }',
   '}',
   'facade( diffuseColor.rgb );',
-  '#if FAC == 2',
+  'if ( uFac == 2 ) {',
   'if ( uFacTex > 0.5 ) {',
   '  vec4 ct = texture2D( uCurtainTex, vWall / uCurtainTile );',
   '  float pane = step( 0.05, facGlass );',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, pow( ct.rgb, vec3( 2.2 ) ), 0.7 * pane );',
   '  facBH = ct.a * 0.02 * pane;',
   '}',
-  '#endif',
+  '}',
   'facDh = vec2( dFdx( facBH ), dFdy( facBH ) );',
 ].join('\n');
 
@@ -366,11 +367,11 @@ export function facadeMaterial(style) {
   const id = FACADE_STYLES[style];
   const glassy = style === 'glass';
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: glassy ? 0.5 : 0.85, metalness: 0 }));
-  mat.defines = { ...mat.defines, FAC: id };
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
+    shader.uniforms.uFac = { value: id };
     Object.assign(shader.uniforms, ROOM);
     Object.assign(shader.uniforms, GROUNDED, GLASS, WEATHERING, SKIN);
     shader.vertexShader = shader.vertexShader
@@ -384,7 +385,7 @@ export function facadeMaterial(style) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.12, facGlass );')
       .replace('#include <emissivemap_fragment>', EMIT);
   };
-  mat.customProgramCacheKey = () => 'paint-facade-' + id;
+  mat.customProgramCacheKey = () => 'paint-facade';
   return mat;
 }
 
