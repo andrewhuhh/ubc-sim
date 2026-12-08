@@ -235,7 +235,8 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat-log li.system.call, #chat-log li.system.hint { background: var(--ui-surface-hud); }
 #chat-input { display: none; pointer-events: auto; width: 100%; box-shadow: var(--ui-ring), var(--ui-shadow-sm); border-color: var(--ui-gold-ink); }
 #chat.open #chat-input { display: block; }
-#chat-log li.global { border-color: var(--ui-blue); }
+#chat-log li.global { border-color: transparent; }
+#chat-log li[data-ch='local'] { border-color: var(--ui-text-2); }
 #chat[data-scope='local'] #chat-log li:not([data-ch='local'], [data-ch='all']), #chat[data-scope='party'] #chat-log li:not([data-ch='party'], [data-ch='all']), #chat[data-scope='global'] #chat-log li:not([data-ch='global'], [data-ch='all']), #chat[data-scope='dm'] #chat-log li:not(.cur, [data-ch='all']) { display: none; }
 #chat-log li.dm { border-color: var(--ui-friend); }
 #chat-tabs { display: none; align-items: center; gap: var(--ui-s2); pointer-events: auto; }
@@ -541,7 +542,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-onboard[data-step="1"] .ph-form { position: sticky; bottom: 0; z-index: 1; margin-top: var(--ui-s3); border-radius: 0; box-shadow: 0 -1px 0 var(--ph-line); }
 .ph-field { position: relative; flex: 1; min-width: 0; cursor: text; }
 .ph-input { width: 100%; height: calc(var(--ui-s7) + var(--ui-s2)); padding: 0 calc(var(--ui-s6) + var(--ui-s3)) 0 var(--ui-s4); border: var(--ui-bw-strong) solid var(--ui-line); border-radius: var(--ui-r-sm); background: var(--ui-sunken); color: var(--ph-ink); font-size: var(--ui-t-h); font-weight: 650; caret-color: var(--ph-blue); outline: none; transition: border-color var(--ui-dur-2), box-shadow var(--ui-dur-2); }
-.ph-input:hover { border-color: var(--ui-text-3); }
+.ph-input:hover { border-color: var(--ui-text-2); }
 .ph-input:focus { border-color: var(--ui-gold); box-shadow: var(--ui-ring); }
 .ph-input::selection { background: rgba(10, 99, 201, 0.22); }
 .ph-pencil { position: absolute; top: 50%; right: var(--ui-s4); translate: 0 -50%; color: var(--ph-ink-2); pointer-events: none; }
