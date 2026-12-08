@@ -4,6 +4,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, STAFF, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { levelText } from './levelrule.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
@@ -104,6 +105,16 @@ export function staffBadge(role) {
   if (!text) return null;
   const s = document.createElement('span');
   s.className = 'ui-badge gold dev';
+  s.textContent = text;
+  return s;
+}
+
+/** The level chip a chat name carries ('Lv 5'), or null when the player shows none (level 0 or unknown). */
+export function levelChip(level) {
+  const text = levelText(level);
+  if (!text) return null;
+  const s = document.createElement('span');
+  s.className = 'lvchip';
   s.textContent = text;
   return s;
 }
@@ -644,7 +655,7 @@ export class Chat {
     }
     this.safety.hear(code, text);
     const shown = this.safety.show(text);
-    this.add(peer.name, shown, 'peer', id, code, 'local', more === 1);
+    this.add(peer.name, shown, 'peer', id, code, 'local', more === 1, peer.level);
     this.players.say(id, shown);
   }
 
@@ -657,7 +668,7 @@ export class Chat {
     this.heard.delete(code);
     this.heard.set(code, name);
     if (this.heard.size > HEARD) this.heard.delete(this.heard.keys().next().value);
-    this.add(name, this.safety.show(text), 'peer', code, code, 'global', named);
+    this.add(name, this.safety.show(text), 'peer', code, code, 'global', named, from[2]);
   }
 
   /**
@@ -688,9 +699,9 @@ export class Chat {
   }
 
   /** A party line, yours (self) or a member's (named when the server flagged it as @mentioning you), in the Party channel. */
-  partyLine(name, text, code, self, named = false) {
+  partyLine(name, text, code, self, named = false, level = 0) {
     if (self) this.lastSelf = this.add(name, text, 'self', null, null, 'party');
-    else this.add(name, text, 'peer', code, code, 'party', named);
+    else this.add(name, text, 'peer', code, code, 'party', named, level);
   }
 
   /** A moderation notice from the server (server/autoban.js), for this player alone. */
@@ -707,12 +718,17 @@ export class Chat {
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
    * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
    */
-  add(name, text, kind, id, code, ch = 'local', named = false) {
+  add(name, text, kind, id, code, ch = 'local', named = false, level = 0) {
     const li = document.createElement('li');
     li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + (isDm(ch) ? 'dm' : ch));
     li.dataset.ch = ch;
     if (code) li.dataset.code = code;
     if (name) {
+      const chip = levelChip(kind === 'self' ? this.net?.level : level);
+      if (chip) {
+        li.classList.add('lv');
+        li.append(chip);
+      }
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);

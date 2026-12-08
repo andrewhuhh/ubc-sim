@@ -6,6 +6,7 @@ import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam } from '../player/flashlight.js';
 import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
+import { levelText, levelOnLabel } from './levelrule.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -60,7 +61,7 @@ export class RemotePlayers {
       e.avatar.setLook(peer.look);
       e.avatar.tag.visible = false;
       e.shadow = null;
-      e.tag.textContent = peer.name;
+      e.nameEl.textContent = peer.name;
     });
   }
 
@@ -128,9 +129,10 @@ export class RemotePlayers {
     this.scene.add(avatar.root);
     const tag = document.createElement('div');
     tag.className = 'label player';
-    tag.textContent = peer.name;
+    const lvEl = Object.assign(document.createElement('span'), { className: 'lv', hidden: true }), nameEl = Object.assign(document.createElement('span'), { className: 'nm', textContent: peer.name });
+    tag.append(lvEl, nameEl);
     this.layer.appendChild(tag);
-    e = { avatar, tag, beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
+    e = { avatar, tag, lvEl, nameEl, lvOn: false, lv: 0, beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
     this.entries.set(peer.id, e);
     return e;
   }
@@ -236,7 +238,14 @@ export class RemotePlayers {
         continue;
       }
       const text = peer.away ? peer.name + ' (away)' : peer.name;
-      if (e.tag.textContent !== text) e.tag.textContent = text;
+      if (e.nameEl.textContent !== text) e.nameEl.textContent = text;
+      const lv = peer.level | 0, on = lv > 0 && levelOnLabel(e.lvOn, d);
+      if (on !== e.lvOn || (on && lv !== e.lv)) {
+        e.lvOn = on;
+        e.lv = lv;
+        e.lvEl.hidden = !on;
+        if (on) e.lvEl.textContent = levelText(lv);
+      }
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';

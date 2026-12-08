@@ -307,8 +307,9 @@ export function cleanSave(blob) {
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
 // The region runs the seasonal ball fight (server/fight.js): 'bf' joins and leaves, 'shot', 'hit' and 'spawn' from fighters; it relays
 // only what it vouches for, marked v: 1, and knocks players out itself ('out'). The ball fight pays nothing.
-// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
-// [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
+// Server to client: ['w', tid, level?] welcome (level: your own public level), ['n', count] players in the region, ['+', tid, hello, fresh, code, level?] a player came into view (code: their friend code; level: their public level, left off when none), ['-', tid, gone] one left it,
+// ['l', tid, level] a level changed (yours included), [tid, msg, from?] a relayed message (from = [id, name, code, level?] on a chat line and on region-wide events from players out of view), and
+// a global line is ['g', [code, name, level?], text]. A level is the server's alone (server/standing.js levelsOf: some XP and a revealed Transcript): a hello never carries one, and a missing level means none to show.
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
