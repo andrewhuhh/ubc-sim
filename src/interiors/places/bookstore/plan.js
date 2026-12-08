@@ -37,6 +37,8 @@ export const C = {
   ceiling: '#f1efe9',
 };
 
+// AGA-418 spike: ?books=modelled keeps the per-book boxes for the before capture.
+const MODELLED_BOOKS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('books') === 'modelled';
 const SPINES = ['#8c2f2f', '#2f4f8c', '#3f7a4a', '#c9a24a', '#6b3f7a', '#d8d2c0', '#a0522d', '#2c6e7a', '#b8473a', '#44506b', '#e7e1d3', '#1f2a44'];
 const PAINTS = ['#c0392b', '#f1c40f', '#2980b9', '#27ae60', '#8e44ad', '#e67e22', '#ecf0f1', '#16a085'];
 const SUPPLIES = ['#e04b3a', '#2a7ab8', '#f2c230', '#3f9a5a', '#7b4fa0', '#f07a2a', '#20262c'];
@@ -125,18 +127,20 @@ registerProps({
     }
   },
   /** A single-sided wall bookcase of light wood, 1.2 wide and 2.1 high. */
-  bsWallShelf: (L, { box }) => {
+  bsWallShelf: (L, { box, books }) => {
     box(L, 1.2, 2.1, 0.06, 0, 0, -0.17, C.oak);
     for (const x of [-0.58, 0.58]) box(L, 0.04, 2.1, 0.4, x, 0, 0, C.oak);
     for (let r = 0; r < 6; r++) {
       const y = 0.08 + r * 0.33;
       box(L, 1.12, 0.03, 0.34, 0, y, 0, C.oakDark);
-      let x = -0.55;
-      for (let k = 0; x < 0.52; k++) {
-        const w = 0.035 + ((k * 13 + r * 7) % 5) * 0.008, h = 0.2 + ((k * 7 + r) % 4) * 0.025;
-        box(L, w - 0.004, h, 0.22, x + w / 2, y + 0.03, -0.02, SPINES[(k * 7 + r * 3) % SPINES.length]);
-        x += w;
-      }
+      if (MODELLED_BOOKS) {
+        let x = -0.55;
+        for (let k = 0; x < 0.52; k++) {
+          const w = 0.035 + ((k * 13 + r * 7) % 5) * 0.008, h = 0.2 + ((k * 7 + r) % 4) * 0.025;
+          box(L, w - 0.004, h, 0.22, x + w / 2, y + 0.03, -0.02, SPINES[(k * 7 + r * 3) % SPINES.length]);
+          x += w;
+        }
+      } else books(L, 1.1, 0.27, 0.22, 0, y + 0.03, -0.02, '#3a2c20', (r * 0.37) % 1);
     }
   },
   /** A metal gondola of school supplies (binders, notebooks, pens), double-sided. */

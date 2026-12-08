@@ -15,7 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const EXAMPLES = ['ui=inventory', 'model=piece:tidewater.hoodie.solid.kelp', 'model=item:catch:coho', 'model=prop:ubcsign'];
 /** What a capture must never load: the world build and the entry point, campus data, terrain, baked world tiles. */
 export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.wasm': 'application/wasm', '.ktx2': 'image/ktx2', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
@@ -44,6 +44,7 @@ try {
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => /^(TOP|SPIKE) /.test(m.text()) && console.log(m.text()));
     if (CPU > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
     try {
       await page.goto('http://127.0.0.1:' + server.address().port + '/tools/capture.html?size=' + SIZE + '&' + target);
@@ -54,7 +55,7 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim)=|^fish=line/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim)=|^fish=line|^texspike=(uvlayout|fish|shelf|plane)/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       console.log('capture: ' + path.relative(process.cwd(), path.join(OUT, name)) + ' (' + loaded.length + ' requests, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' + (result.stats ? ' ' + JSON.stringify(result.stats) : '') + (errors.length ? ' page errors: ' + errors.join('; ') : ''));
     } catch (e) {

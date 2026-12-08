@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { QUALITY } from '../core/quality.js';
 import { STEP } from '../world/physics.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, ARCH, MESH, SOLID } from '../world/colliders.js';
@@ -85,8 +86,17 @@ function area(p) {
   return Math.abs(a) / 2;
 }
 
-function indoorMaterial() {
-  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { snow: false });
+/** AGA-418 spike: the prop texture (book spines over a white band), half size on Low. Requested at boot; the boot chain does not wait on it yet. */
+export function propTexture(low) {
+  const t = new THREE.TextureLoader().load('assets/gen/' + (new URLSearchParams(location.search).get('spines') || 'spines') + '-' + (low ? 512 : 1024) + '.webp');
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+export function indoorMaterial(map = null) {
+  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map }), { snow: false });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
@@ -96,7 +106,7 @@ function indoorMaterial() {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIndoor;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.5;\nreflectedLight.directSpecular *= 0.2;\nreflectedLight.indirectDiffuse *= 0.6;');
   };
-  m.customProgramCacheKey = () => 'paint-indoor';
+  m.customProgramCacheKey = () => (map ? 'paint-indoor-map' : 'paint-indoor');
   return m;
 }
 
@@ -221,6 +231,7 @@ export class Interiors {
     this.mats = {
       paint,
       prop: paint,
+      propTex: indoorMaterial(propTexture(QUALITY.level === 0)),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
       glass: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false }),
       panel: new THREE.MeshBasicMaterial({ color: '#b9d3df', transparent: true, opacity: 0.28, depthWrite: false }),

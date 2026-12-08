@@ -1952,6 +1952,13 @@ async function interior(spec) {
   if (!build) throw new Error('no layout for ' + P.name);
   const vc = { vertexColors: true, side: THREE.DoubleSide };
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
+  if (q.get('books') !== 'modelled') {
+    const t = await new THREE.TextureLoader().loadAsync('assets/gen/' + (q.get('spines') || 'spines') + '-' + (q.get('quality') === 'low' ? 512 : 1024) + '.webp');
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map: t });
+  }
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -2027,6 +2034,11 @@ async function interior(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
+  if (q.has('top')) {
+    const { propGeometry } = await import('../src/interiors/interior-props.js');
+    console.log('SPIKE props ' + JSON.stringify([...room.props].map(([k, l]) => { const n = propGeometry(k).attributes.position.count / 3; return [k, l.length, n, l.length * n]; }).sort((a, b) => b[3] - a[3]).slice(0, 12)));
+  }
+  return (await import('./texspike.js')).sceneStats(scene, renderer);
 }
 
 /**
@@ -2837,6 +2849,7 @@ async function model(spec) {
   stage.classList.add('model');
   stage.append(out);
   await draw(out, scene, cam, LIGHTS.studio);
+  return (await import('./texspike.js')).sceneStats(scene);
 }
 
 /**
@@ -3265,9 +3278,10 @@ try {
   if (q.has('ui')) {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     stats = await UI[q.get('ui')](q.get('arg'));
-  } else if (q.has('model')) await model(q.get('model'));
+  } else if (q.has('model')) stats = await model(q.get('model'));
+  else if (q.has('texspike')) stats = await (await import('./texspike.js')).run(q, stage, SIZE);
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
-  else if (q.has('interior')) await interior(q.get('interior'));
+  else if (q.has('interior')) stats = await interior(q.get('interior'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));

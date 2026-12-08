@@ -1,0 +1,294 @@
+{
+  "spines-a": {
+    "request": "d87cfd03ff9e00bcc9c9450cfeddcfe18ac8c24b57e144e559c6fadf5e95c521",
+    "model": "gemini-nano-banana-3",
+    "seed": 418001,
+    "file": "spines-a.jpg",
+    "sha256": "e4880e3de811fa7c6d6e4a242731adbab66c380bc9e8140a7585e271d6eb99c7",
+    "bytes": 542171,
+    "usage": {
+      "promptTokenCount": 174,
+      "candidatesTokenCount": 1228,
+      "totalTokenCount": 3180,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 174
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 1778,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:37:14.691Z"
+  },
+  "spines-a-repeat": {
+    "request": "d87cfd03ff9e00bcc9c9450cfeddcfe18ac8c24b57e144e559c6fadf5e95c521",
+    "model": "gemini-nano-banana-3",
+    "seed": 418001,
+    "file": "spines-a-repeat.jpg",
+    "sha256": "6170a3ecdd71c46346c3439cb7b723b1665f2ea7dd45cfcc2f55158071383f65",
+    "bytes": 555601,
+    "usage": {
+      "promptTokenCount": 174,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 3933,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 174
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 2639,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:01.201Z"
+  },
+  "spines-flat": {
+    "request": "96a10bcd6fcaa49cc058d2e333ef9bed32fa7f3ea8ea09b12cfdf40bf76cce9e",
+    "model": "gemini-nano-banana-3",
+    "seed": 418002,
+    "file": "spines-flat.jpg",
+    "sha256": "a37af1a52b62fe7f8c9297189d4f955b7764ab536068d1a63de936153cff600d",
+    "bytes": 408465,
+    "usage": {
+      "promptTokenCount": 206,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 4186,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 206
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 2860,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:19.547Z"
+  },
+  "plaid": {
+    "request": "e6c43c6f3e7cb905d63fdc9b6e7ba16415e2b2aabbdfe06ec8f7e1c4af028a1d",
+    "model": "gemini-nano-banana-3",
+    "seed": 418003,
+    "file": "plaid.jpg",
+    "sha256": "2b8038e000d41dad47320bed17916f93aa505fb7ea9146ffb8a376d72d5bc29e",
+    "bytes": 553853,
+    "usage": {
+      "promptTokenCount": 126,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 2668,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 126
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 1422,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:29.971Z"
+  },
+  "brick": {
+    "request": "a41af10d2f75a2a255c3d4b241091b68acf1ae4c2710a2ec1e55bd97c83f0e6a",
+    "model": "gemini-nano-banana-3",
+    "seed": 418004,
+    "file": "brick.jpg",
+    "sha256": "aa2cd99b1c2c0e368c45011d9e5d5036de36db0acf3872024831cc8b99c9b6b6",
+    "bytes": 619964,
+    "usage": {
+      "promptTokenCount": 126,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 1880,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 126
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 634,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:37.349Z"
+  },
+  "wood": {
+    "request": "c7a45a926c8ad78815bd8c749666d1a98b6297ee819364d6645bbfcab6a54bb0",
+    "model": "gemini-nano-banana-3",
+    "seed": 418005,
+    "file": "wood.jpg",
+    "sha256": "ff23f44319b9c1a3483acd8a956774c6a88c889ec22099a0587faa5553bf24f3",
+    "bytes": 495395,
+    "usage": {
+      "promptTokenCount": 124,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 2594,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 124
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 1350,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:46.878Z"
+  },
+  "scales": {
+    "request": "80202e6c0ee3fbe44db7076af8b6b906aad99650e64d71a81fff0f2266550225",
+    "model": "gemini-nano-banana-3",
+    "seed": 418006,
+    "file": "scales.jpg",
+    "sha256": "a89c4debe5e2c4a60b9155983228e3f3636ea70529c2ad5436479efa599f2ba0",
+    "bytes": 634565,
+    "usage": {
+      "promptTokenCount": 133,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 2155,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 133
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 902,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:38:55.743Z"
+  },
+  "spines-normal": {
+    "request": "7ab6158c0ad721ec89077ae3767936f8e65d621e9eed7532c616994bec50e3a6",
+    "model": "gemini-nano-banana-3",
+    "seed": 418012,
+    "file": "spines-normal.jpg",
+    "sha256": "6a7c1a2e4d1e6ed81003293a5c04f3482b0618277c6a232562bbcc58324a514b",
+    "bytes": 612544,
+    "usage": {
+      "promptTokenCount": 1284,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 3331,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 164
+        },
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 927,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:40:15.203Z"
+  },
+  "coho-atlas": {
+    "request": "4be200e3f1ba723b2f7da618a3963f028c97ff4ac0cad713666fabd2dc356f2a",
+    "model": "gemini-nano-banana-3",
+    "seed": 418010,
+    "file": "coho-atlas.jpg",
+    "sha256": "548ac3bbefce4e766bdb1442ba2d829f260c4149370ece1c423c9f62ee6e2c0b",
+    "bytes": 290447,
+    "usage": {
+      "promptTokenCount": 1399,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 4804,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 279
+        },
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 2285,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:40:45.078Z"
+  },
+  "kohaku-atlas": {
+    "request": "5535187483b760793f3a9a07d3e73facc853843b79be18dcbcba410561ae8016",
+    "model": "gemini-nano-banana-3",
+    "seed": 418011,
+    "file": "kohaku-atlas.jpg",
+    "sha256": "8e5a020ad1c2c7edb1fca5874789a85d2b763399e2546ba2c89cbcca5f3747a1",
+    "bytes": 338132,
+    "usage": {
+      "promptTokenCount": 1386,
+      "candidatesTokenCount": 1120,
+      "totalTokenCount": 3148,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 266
+        },
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "candidatesTokensDetails": [
+        {
+          "modality": "IMAGE",
+          "tokenCount": 1120
+        }
+      ],
+      "thoughtsTokenCount": 642,
+      "serviceTier": "standard"
+    },
+    "at": "2026-12-08T18:40:53.754Z"
+  }
+}

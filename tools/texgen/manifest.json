@@ -1,0 +1,64 @@
+{
+  "style": "Game texture for a stylised low-poly 3D game with a flat, painterly look: flat colour blocks, soft hand-painted edges, muted mid-saturation palette, no photographic detail, no gradients from lighting, no shadows, no perspective, evenly lit, orthographic straight-on view filling the whole frame edge to edge. No text, no letters, no logos, no brand marks, no people.",
+  "textures": [
+    {
+      "id": "spines-a",
+      "seed": 418001,
+      "aspect": "4:1",
+      "prompt": "A seamless horizontally tileable strip of book spines standing upright on a shelf, packed tightly side by side from the left edge to the right edge, spines of varied widths and slightly varied heights in muted reds, navy blues, forest greens, ochres, plums, creams and charcoals. Some spines have simple blank bands or blank label rectangles. Dark empty shelf background showing above the shorter books. The left and right edges must tile seamlessly."
+    },
+    {
+      "id": "spines-a-repeat",
+      "seed": 418001,
+      "aspect": "4:1",
+      "prompt": "A seamless horizontally tileable strip of book spines standing upright on a shelf, packed tightly side by side from the left edge to the right edge, spines of varied widths and slightly varied heights in muted reds, navy blues, forest greens, ochres, plums, creams and charcoals. Some spines have simple blank bands or blank label rectangles. Dark empty shelf background showing above the shorter books. The left and right edges must tile seamlessly."
+    },
+    {
+      "id": "spines-flat",
+      "seed": 418002,
+      "aspect": "4:1",
+      "prompt": "A seamless horizontally tileable strip of book spines standing upright, packed tightly side by side from the left edge to the right edge with no gaps, every spine a flat rectangle of a single flat colour with at most one or two flat contrasting bands, like cut paper. Varied widths, all spines reach exactly from the bottom edge to the top edge of the image. Muted reds, navy blues, forest greens, ochres, plums, creams and charcoals. Absolutely no shading, no highlights, no rounded spines, no shelf, no background. The left and right edges must tile seamlessly."
+    },
+    {
+      "id": "plaid",
+      "seed": 418003,
+      "prompt": "A seamless tileable flannel plaid fabric swatch, red and dark navy tartan with thin cream lines, flat colours with only a faint woven texture, perfectly axis-aligned, repeating exactly at all four edges."
+    },
+    {
+      "id": "brick",
+      "seed": 418004,
+      "prompt": "A seamless tileable red brick wall in running bond, flat painted bricks with slight colour variation between bricks, light grey recessed mortar joints, perfectly axis-aligned courses, repeating exactly at all four edges."
+    },
+    {
+      "id": "wood",
+      "seed": 418005,
+      "prompt": "A seamless tileable texture of vertical cedar boards, warm brown painted wood with simple stylised grain lines and a few knots, thin dark gaps between boards, repeating exactly at all four edges."
+    },
+    {
+      "id": "scales",
+      "seed": 418006,
+      "prompt": "A seamless tileable texture of stylised fish scales, overlapping rounded scales in silver-grey with a soft blue-green tint, each scale a flat shape with one lighter rim, regular offset rows, repeating exactly at all four edges."
+    },
+    {
+      "id": "coho-atlas",
+      "seed": 418010,
+      "aspect": "16:9",
+      "input": "tools/texgen/inputs/coho-uv.png",
+      "prompt": "The attached image is the UV layout of a low-poly 3D fish model seen from the side: the coloured triangles are the fish's flank, fins and tail, and the texture you paint will be projected straight onto them. Paint the finished texture for a coho salmon: dark blue-green back with small black spots, bright silver flanks with a subtle scale pattern, pale belly, a round eye with a dark pupil, a gill cover line, fin rays on the fins and tail. Keep the fish silhouette, eye, fins and tail in exactly the same pixel positions and at the same size as in the layout; do not move, rotate, scale or redraw the outline. Remove the triangle wireframe lines. Extend the body colours a little past the silhouette edge and fill the rest of the background with a flat mid grey-blue so there is no white fringe at the edges. Output the same 16:9 framing as the input."
+    },
+    {
+      "id": "kohaku-atlas",
+      "seed": 418011,
+      "aspect": "16:9",
+      "input": "tools/texgen/inputs/kohaku-uv.png",
+      "prompt": "The attached image is the UV layout of a low-poly 3D fish model seen from the side: the coloured triangles are the fish's flank, fins and tail, and the texture you paint will be projected straight onto them. Paint the finished texture for a kohaku koi: white body with large irregular red-orange patches, a subtle scale pattern, a round eye with a dark pupil, translucent pale fins with fin rays. Keep the fish silhouette, eye, fins and tail in exactly the same pixel positions and at the same size as in the layout; do not move, rotate, scale or redraw the outline. Remove the triangle wireframe lines. Extend the body colours a little past the silhouette edge and fill the rest of the background with a flat mid grey-blue so there is no white fringe at the edges. Output the same 16:9 framing as the input."
+    },
+    {
+      "id": "spines-normal",
+      "seed": 418012,
+      "aspect": "4:1",
+      "input": "tools/texgen/raw/spines-a.jpg",
+      "prompt": "Generate the tangent-space surface normal map for the attached texture of book spines on a shelf: standard OpenGL convention normal map (flat areas RGB 128,128,255), rounded book spines bulging toward the viewer, grooves between books, raised bands on spines, the shelf background recessed. Same framing and pixel alignment as the input. Output only the normal map."
+    }
+  ]
+}
