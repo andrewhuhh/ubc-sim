@@ -1,4 +1,5 @@
 import { reportAlert } from './alerts.js';
+import { profileIdentity } from './identity.js';
 import { SOCIAL, CHAT, REPORT, HOME_ROOM, regionName, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
@@ -311,6 +312,7 @@ export async function getPlayer(request, env) {
     code: them.code,
     ...records,
     ...(await cardOf(env, them.id, records)),
+    ...(await profileIdentity(env, them.id)),
     ...(worth ? { peak: worth.peak } : {}),
     stats: await statsOf(env, them.id, econ?.fishbook, friend),
   };

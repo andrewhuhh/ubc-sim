@@ -9,7 +9,7 @@ import { serverClock } from '../core/realtime.js';
 import { pageArrival } from './arrival.js';
 import { forceSky } from '../core/gametime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -21,6 +21,10 @@ export function onAccount(fn) {
 
 /** The server's clock in ms (frenzies and breaches run on it), fed by API answers' X-Server-Time stamps and the casino socket. */
 export const serverNow = () => serverClock.now();
+
+export function needsOnboarding(localLook) {
+  return !localLook && !store.get('profile', null)?.onboarded && !account.confirmedLook;
+}
 
 /** Calls the API. Resolves with { status, ok, data }; rejects only when the request can't be made. */
 export async function call(method, path, body, headers = {}) {
@@ -140,7 +144,7 @@ export async function logout() {
   profileTimer = 0;
   profileBody = null;
   for (const k of ['look', 'profile', 'friendPins']) store.del(k);
-  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, chatOpenAt: 0 });
+  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, chatOpenAt: 0 });
   return true;
 }
 
@@ -183,11 +187,12 @@ async function open() {
     }
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data, name = ownName(acc);
+    account.confirmedLook = !placeholderName(name) && !!acc.look;
     Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
     forceSky(r.data.sky);
     changed();
     const local = store.get('look', null);
-    if (store.get('profile', null)?.dirty || !name || !acc.look) {
+    if ((local && store.get('profile', null)?.dirty) || !name || !acc.look) {
       if (local) saveProfile(local);
       return local && name && local.name !== name ? { ...local, name } : null;
     }

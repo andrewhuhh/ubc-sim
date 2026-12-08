@@ -9,6 +9,9 @@ import { icon } from '../kit/icons.js';
 import { autoclose } from '../ui.js';
 import { hand, dressHand } from '../kit/hand.js';
 import { ICONS } from './icons.js';
+import { identityFields } from './campusidentity.js';
+import { mountProgramPicker } from './programpicker.js';
+import { campusIdentity } from '../../net/campusidentity.js';
 import { DOCK, HOME, HOSTS, PARENT, NO_TILE, EARNED } from './homeplan.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -449,6 +452,7 @@ export class Phone {
   /** named: the shell already took the name, so the first step only offers Customize or Quick start. */
   onboard(named = false) {
     this.nameOnly = false;
+    this.identityDraft = { standing: null, program: null };
     this.named = this.given = named;
     this.leave();
     this.show('onboard');
@@ -678,9 +682,18 @@ export class Phone {
   /** Quick start: keeps the name, wears a random starter look and the default movement settings, and spawns; pressed again while the game still loads, it keeps the first look. */
   async quick() {
     if (this.waiting || this.step !== 0 || this.nameOnly || !(await this.commitName(true)) || this.waiting || this.step !== 0 || this.screen !== 'onboard') return;
+    this.identityDraft = { standing: null, program: null };
     this.ctx.dressRandom();
     this.ctx.setFun(this.fun);
     this.go('play');
+  }
+
+  async saveStarterIdentity() {
+    const draft = this.identityDraft;
+    this.identityDraft = null;
+    if (!draft?.standing && !draft?.program) return;
+    const r = await campusIdentity({ ...draft, revision: 0 });
+    if (!r?.ok) this.notify({ icon: 'pencil', label: 'Campus identity not saved', text: 'Choose your tags in My profile.', open: ['me'] });
   }
 
   /** Commits the onboarding's name field (on blur and before Next); resolves false, with the reason in the hint, when it is refused or, with required, empty. */
@@ -728,7 +741,7 @@ export class Phone {
   /** Enter goes forward and Esc goes back through the onboarding, once the phone is up. */
   onboardKey(e) {
     if (this.screen !== 'onboard' || !this.root.classList.contains('risen') || e.key !== 'Enter' || e.repeat) return;
-    if (e.target.closest?.('button, select, .ph-look-slot')) return;
+    if (e.target.closest?.('button, select, [role="combobox"], .ph-look-slot')) return;
     e.preventDefault();
     this.go(this.step === 0 && !this.nameOnly ? 'quick' : 'next');
   }
@@ -738,7 +751,7 @@ export class Phone {
     this.step = i = Math.max(0, Math.min(i, STEPS - 1));
     const name = esc(this.ctx.name());
     const hero = (small, h) => '<div class="ph-hero">' + (small ? '<small>' + small + '</small>' : '') + '<h2>' + h + '</h2></div>';
-    const last = i === STEPS - 1, label = last ? esc(this.ctx.spawn()) : 'Next';
+    const last = i === STEPS - 1, label = last ? 'Join' : 'Next';
     const nav = '<div class="ph-nav"><button type="button" class="ph-back" data-go="back">' + icon('chevron-left') + 'Back</button>'
       + '<button type="button" class="ph-go" data-go="next">' + label + (last ? '' : icon('chevron-right')) + '</button></div>'
       + '<div class="ph-dots">' + Array.from({ length: STEPS - 1 }, (_, k) => '<i' + (k === i - 1 ? ' class="on"' : '') + '></i>').join('') + '</div>';
@@ -759,11 +772,15 @@ export class Phone {
       () => hero('Movement', 'Fun mode and view') + '<div class="ph-form"><div class="ph-keylist"><label class="ph-switch"><span>Web sling and double jump</span><input type="checkbox" class="ui-switch"' + (this.fun ? ' checked' : '') + '></label>'
         + '<div class="ph-switch"><span>View</span><div class="ui-seg ph-pov" role="group" aria-label="Default view">' + [[false, 'Third person'], [true, 'First person']].map(([v, l]) => '<button type="button" data-fp="' + v + '"' + (v === (this.fp ?? this.ctx.pov()) ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div></div></div>' +
         '<p class="ph-note">' + (TOUCH ? 'Turn fun mode on or off later in Settings.' : 'Switch later with ' + kbd('fun') + ' and ' + kbd('view') + '.') + '</p>' + nav + '</div>',
-      () => hero('All set', 'See you on campus, ' + name + '.') + '<div class="ph-form">' + nav + '</div>',
+      () => hero('All set', 'See you on campus, ' + name + '.') + '<div class="ph-form">' + identityFields(this.identityDraft || {}) + nav + '</div>',
     ];
     this.onboardEl.innerHTML = steps[i]();
     this.onboardEl.dataset.step = i;
     this.onboardEl.scrollTop = 0;
+    mountProgramPicker(this.onboardEl);
+    for (const field of this.onboardEl.querySelectorAll('[data-identity]')) field.addEventListener('change', () => {
+      this.identityDraft[field.dataset.identity] = (field.dataset.value ?? field.value) || null;
+    });
     this.onboardEl.querySelector('.ph-switch input')?.addEventListener('change', (e) => { this.fun = e.target.checked; });
     this.onboardEl.querySelector('.ph-pov')?.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -789,4 +806,3 @@ export class Phone {
     this.setStatus(this.status, this.ready);
   }
 }
-

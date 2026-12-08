@@ -16,7 +16,7 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
-const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/kit/tokens.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/src/ui/kit/kit.css"><link rel="stylesheet" href="/style.css"><script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script></head>
+const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/ui/kit/tokens.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/src/ui/kit/kit.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/touch.css"><script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script></head>
 <body><div id="phone" class="held-in"></div><div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input"></div></div>
 <script type="module">
 import { Phone } from '/src/ui/phone/phone.js';
@@ -25,19 +25,24 @@ import { bindings as K } from '/src/core/bindings.js';
 import { mountGuide } from '/src/ui/phone/tipsguide.js';
 import { Chat } from '/src/net/chat.js';
 import { ChatSafety } from '/src/net/chatsafety.js';
+import { account } from '/src/net/account.js';
+import { TOUCH } from '/src/core/quality.js';
+account.online = true;
+if (TOUCH) { document.documentElement.classList.add('touch'); document.body.classList.add('touch'); }
 const log = (window.calls = []);
-let state = 'intro';
+let state = 'intro', destination;
 const look = { id: 'look', name: 'Closet', icon: '', render(el) {
   el.innerHTML = '<button type="button" id="char-random">Randomize</button>';
   el.querySelector('#char-random').addEventListener('click', () => log.push('randomize'));
 } };
 const phone = new Phone({ root: document.getElementById('phone'), place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => ({ ok: true }),
-  setFun() {}, pov: () => false, setPov() {}, spawn: () => 'Spawn', dressRandom: () => log.push('dressRandom'), play: () => start(true),
+  setFun() {}, pov: () => false, setPov() {}, dressRandom: () => log.push('dressRandom'), play: () => { log.push(destination); start(true); },
   openBag() {}, isOut: () => false, putAway() {}, buzz() {} });
 phone.addApp(look);
 phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
 function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
+  if (phone.screen === 'onboard') phone.saveStarterIdentity();
   if (phone.screen === 'onboard') phone.lockscreen();
   state = 'play';
   log.push('play');
@@ -71,8 +76,9 @@ window.tabRects = () => [...document.querySelectorAll('.chat-tab')].map((b) => {
 window.chatBlur = () => { chat.keepOpen = () => true; chat.input.blur(); };
 window.chatFocus = () => { chat.input.focus(); chat.keepOpen = null; };
 window.chatSet = (o) => { if ('suggesting' in o) suggesting = o.suggesting; if ('party' in o) inParty = o.party; if ('value' in o) chat.input.value = o.value; };
-window.setup = (ready) => {
+window.setup = (ready, place = 'Martha Piper Fountain') => {
   state = 'intro';
+  destination = place;
   log.length = 0;
   phone.onboard(true);
   phone.rise();
@@ -97,10 +103,34 @@ let failed = 0;
 const check = (ok, what) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
 const browser = await chromium.launch();
 try {
+  for (const [label, acc, profile, local, first, restore] of [
+    ['fresh guest', { name: null }, null, null, true, false],
+    ['server draft', { name: 'Robin', draft: true, look: { top: 'hoodie' } }, null, null, true, false],
+    ['confirmed name only', { name: 'Robin' }, null, null, true, false],
+    ['returning marker', { name: 'Robin' }, { onboarded: 1 }, null, false, false],
+    ['returning local look', { name: 'Robin' }, null, { name: 'Robin' }, false, false],
+    ['cookie-only confirmed look', { name: 'Robin', look: { top: 'hoodie' } }, { dirty: true }, null, false, true],
+  ]) {
+    const tab = await browser.newPage();
+    await tab.route('**/api/session', (r) => r.fulfill({ json: { account: { id: 'test', ...acc } } }));
+    await tab.goto('http://127.0.0.1:' + server.address().port + '/');
+    const got = await tab.evaluate(async ([profile, local]) => {
+      const { store } = await import('/src/core/store.js');
+      const { connect, needsOnboarding } = await import('/src/net/account.js');
+      if (profile) store.set('profile', profile);
+      if (local) store.set('look', local);
+      const remote = await connect();
+      return [needsOnboarding(store.get('look', null)), !!remote];
+    }, [profile, local]);
+    check(got[0] === first && got[1] === restore, label + ': onboarding ' + first + ', restores confirmed look ' + restore);
+    await tab.close();
+  }
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', (e) => check(false, 'page error ' + e.message));
   await page.goto('http://127.0.0.1:' + server.address().port + '/');
   await page.waitForFunction(() => window.loaded);
+  const identities = [];
+  await page.route('**/api/identity', (route) => { identities.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
   const calls = () => page.evaluate(() => window.calls.slice());
   const count = async (what) => (await calls()).filter((c) => c === what).length;
   const where = () => page.evaluate(() => window.where());
@@ -141,11 +171,63 @@ try {
   await page.waitForTimeout(50);
   await page.click('.ph-look-slot #char-random');
   check((await count('randomize')) === 1, 'customize: the lent Closet takes clicks');
+  const join = page.locator('.ph-onboard .ph-nav [data-go="next"]');
   for (let i = 0; i < 10 && (await where()).state !== 'play'; i++) {
+    if (await page.getByText('All set', { exact: true }).isVisible()) check(await join.textContent() === 'Join', 'fountain: ready label is exactly Join');
     await page.click('.ph-onboard .ph-nav [data-go="next"]');
     await page.waitForTimeout(50);
   }
   await inPlay('customize', 0, 1);
+  check((await count('Martha Piper Fountain')) === 1, 'Join enters at the fountain once');
+  check(identities.length === 0, 'Quick start and untouched Customize write no identity');
+  await page.evaluate(() => window.setup(false, 'Brock Commons'));
+  for (let i = 0; i < 8 && !(await page.getByText('All set', { exact: true }).isVisible()); i++) await join.click();
+  check(await page.locator('.ph-dots i').count() === 4, 'Customize keeps the original four steps');
+  check(await page.getByLabel('Program', { exact: true }).inputValue() === '', 'no implied program');
+  const status = page.getByLabel('Year / status');
+  check(await status.inputValue() === '', 'no implied year or visitor status');
+  check(await status.locator('optgroup').evaluateAll((g) => g.map((e) => e.label).join()) === 'Undergraduates,Other campus connections', 'undergraduates separated from other campus connections');
+  const program = page.getByRole('combobox', { name: 'Program', exact: true });
+  await program.fill('Nothing like this program 999');
+  check(await page.getByText('No matching programs').isVisible(), 'arbitrary text is not a program');
+  await status.selectOption('visitor');
+  check(await join.textContent() === 'Join', 'residence: label is exactly Join');
+  await join.click();
+  check(await join.textContent() === 'Starting…', 'residence: Join waits for readiness');
+  await page.evaluate(() => window.ready());
+  await page.waitForFunction(() => document.querySelector('.ph-device').dataset.screen === 'lock');
+  check((await count('Brock Commons')) === 1 && (await where()).state === 'play', 'queued Join enters at the residence once');
+  check(identities.length === 1 && identities[0].standing === 'visitor' && identities[0].program === null, 'Join saves just the chosen tag at entry');
+  const touchCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const touch = await touchCtx.newPage();
+  const chosen = touch.waitForRequest((r) => r.url().endsWith('/api/identity') && r.method() === 'PUT');
+  await touch.route('**/api/identity', (r) => r.fulfill({ json: {} }));
+  await touch.goto('http://127.0.0.1:' + server.address().port + '/?touch=1');
+  await touch.evaluate(() => window.setup(true));
+  const next = touch.locator('.ph-onboard .ph-nav [data-go="next"]');
+  for (let i = 0; i < 8 && !(await touch.getByText('All set', { exact: true }).isVisible()); i++) await next.tap();
+  const search = touch.getByRole('combobox', { name: 'Program', exact: true });
+  await search.tap();
+  await search.fill('Computer Science');
+  const bs = touch.getByRole('option', { name: /^(Computer Science) · B\.?Sc\.?$/i });
+  const ba = touch.getByRole('option', { name: /^(Computer Science) · B\.?A\.?$/i });
+  check(await bs.isVisible() && await ba.isVisible(), 'Computer Science options distinguish degrees');
+  await search.fill('CPSC');
+  check(await bs.isVisible() && await ba.isVisible(), 'program aliases find the degree variants');
+  await search.fill('Computer Science BSc');
+  check(await bs.isVisible() && !await ba.count(), 'adding a degree filters its other variant');
+  await search.fill('Computer Science');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  check(await search.getAttribute('aria-expanded') === 'false' && /Computer Science/i.test(await search.inputValue()), 'keyboard selects a catalogue match');
+  await search.tap();
+  await search.fill('Computer Science');
+  await bs.tap();
+  check(await next.textContent() === 'Join', 'touch: ready label is exactly Join');
+  await next.tap();
+  const body = (await chosen).postDataJSON();
+  check(body.program === 'computer-science-bsc' && body.standing === null, 'touch Join saves the program ID without assigning status: ' + JSON.stringify(body));
+  await touchCtx.close();
 
   // Channels: chat opens on Global; Tab in the open input steps Global → Nearby (Party skipped out of one) → Global, and Party in one;
   // with a slash command's suggestions up it is left to the command layer; Esc closes; with chat closed Tab is Nearby's.

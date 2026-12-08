@@ -2,6 +2,7 @@ import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson, randomToken } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable } from './session.js';
 import { setName } from './names.js';
+import { identity } from './identity.js';
 import { setCard, cardOf } from './card.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -128,6 +129,8 @@ const ROUTES = {
   'POST /api/admin/sky': adminSkyPost,
   'GET /api/friends': getFriends,
   'GET /api/player': getPlayer,
+  'GET /api/identity': identity,
+  'PUT /api/identity': identity,
   'POST /api/friends': postFriends,
   'GET /api/messages': getMessages,
   'POST /api/messages': postMessage,
