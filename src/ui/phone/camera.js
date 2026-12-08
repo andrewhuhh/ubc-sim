@@ -40,11 +40,13 @@ export class PhoneCamera {
       + '<div class="vf-zoom"><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
       + '<div class="vf-poses">' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
+      + '<button type="button" class="vf-roll" aria-label="Photos" hidden><img alt=""><kbd>G</kbd></button>'
       + '<div class="vf-btns"><button type="button" class="ui-x vf-close" aria-label="Put camera away">' + icon('x') + '</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
     document.body.append(root);
     const q = (s) => root.querySelector(s);
     this.el = { edge: q('.vf-edge'), flash: q('.vf-flash'), zoom: q('.vf-zoom'), zoomBar: q('.vf-zoom b'), zoomText: q('.vf-zoom span'), range: q('.vf-range'), msg: q('.vf-msg'), where: q('.vf-where'), time: q('.vf-time'), count: q('.vf-count'), keys: q('.vf-keys'), poses: q('.vf-poses') };
     q('.vf-shoot').addEventListener('click', () => this.shutter());
+    q('.vf-roll').addEventListener('click', () => ctx.photos?.());
     q('.vf-close').addEventListener('click', () => this.close());
     this.el.poses.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pose]');
@@ -84,6 +86,9 @@ export class PhoneCamera {
     const msg = !this.saveable ? "This browser can't save photos (private mode?)." : this.full ? 'Photos is full. Delete some to take more.' : '';
     this.el.msg.textContent = msg;
     this.el.msg.hidden = !msg;
+    const last = this.n ? (await list()).at(-1) : null, roll = this.root.querySelector('.vf-roll');
+    roll.hidden = !last?.thumb;
+    if (last?.thumb) roll.querySelector('img').src = last.thumb;
   }
 
   keydown(e) {
@@ -120,7 +125,7 @@ export class PhoneCamera {
     this.setPose('idle');
     this.root.hidden = false;
     document.body.classList.add('camera-mode');
-    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('droneHome') + ' reset <kbd>Esc</kbd> put away';
+    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('droneHome') + ' reset <kbd>G</kbd> photos <kbd>Esc</kbd> put away';
     this.readAt = 0;
     this.ctx.lock();
     return true;

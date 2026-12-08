@@ -124,6 +124,7 @@ export function bankApp({ transfers, social, mask, open }) {
 
   return {
     id: 'bank',
+    home: false,
     name: 'Bank',
     icon: ICONS.bank,
     draw,

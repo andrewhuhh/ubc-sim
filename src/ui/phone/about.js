@@ -9,6 +9,7 @@ export function aboutApp({ version, toast }) {
   let ver = null;
   return {
     id: 'about',
+    parent: 'settings',
     name: 'About',
     icon: ICONS.about,
     render(el) {

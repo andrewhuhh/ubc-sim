@@ -61,7 +61,7 @@ export function transcriptApp({ phone, post }) {
     draw();
   };
   return {
-    id: 'transcript', name: 'Transcript', icon: icon('graduation-cap'), hidden: true, load,
+    id: 'transcript', name: 'Transcript', icon: icon('graduation-cap'), hidden: true, parent: 'me', load,
     render(root) {
       el = root;
       draw();

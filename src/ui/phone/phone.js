@@ -20,7 +20,7 @@ const BANNER_ACT_MS = 6000;
 const TREND = 12;
 const COLS = 4;
 const MIN_SCALE = 0.85;
-const DOCK = ['camera', 'settings', 'map', 'friends'];
+const DOCK = ['camera', 'settings', 'map', 'people'];
 const SKY = { clear: 'sun', cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-lightning', snow: 'cloud-snow', fog: 'cloud-fog' };
 const PAYS = {
   bluechip: ['coffee', 'Shift pay'],
@@ -75,7 +75,7 @@ export class Phone {
       '<div class="ph-lock-foot"><button type="button" class="ph-go" data-go="play"></button><div class="ph-wait"><i></i></div><p class="ph-keys"><kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd> move · <kbd data-act="map">M</kbd> map · <kbd data-act="phone">N</kbd> phone</p></div></section>',
       '<section class="ph-onboard" data-screen="onboard"></section>',
       '<section class="ph-home" data-screen="home"><div class="ph-pages"></div><div class="ph-pagedots" aria-hidden="true"></div><div class="ph-dock"></div></section>',
-      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-up">' + icon('chevron-left') + '<span>Home</span></button><h2 class="ph-title"></h2></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
+      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-up">' + icon('chevron-left') + '<span>Home</span></button><h2 class="ph-title"></h2><div class="ph-tabs ui-tabs" role="tablist" hidden></div></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
       '<div class="ph-tray" aria-label="Notifications"><div class="ph-tray-body"><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol><p class="ph-empty">Nothing new</p></div><button type="button" class="ph-grip" aria-label="Close notifications"><i></i></button></div>',
       '</div>',
       hand('ph-hand'),
@@ -93,13 +93,18 @@ export class Phone {
     this.onboardEl = q('.ph-onboard');
     this.widgets = document.createElement('div');
     this.widgets.className = 'ph-widgets';
-    this.widgets.innerHTML = '<button type="button" class="ph-wid ph-bal"><small>' + icon('wallet', 'sm') + 'Meal plan</small><b></b><svg class="ph-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><span></span><i></i></button>'
+    this.widgets.innerHTML = '<button type="button" class="ph-wid ph-bal"><small>' + icon('wallet', 'sm') + 'Bank</small><b></b><svg class="ph-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><span></span><i></i></button>'
       + '<div class="ph-wid ph-wx"><small>' + esc(ctx.place) + '</small><span class="ph-wx-icon"></span><b class="ph-wx-temp"></b><span class="ph-wx-label"></span><span class="ph-wx-range"></span></div>';
     this.el = { time: q('.ph-time'), net: q('.ph-net'), tide: q('.ph-tide'), inbox: q('.ph-inbox'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), wx: this.widgets.querySelector('.ph-wx'), bal: this.widgets.querySelector('.ph-bal'), notes: q('.ph-notes'), empty: q('.ph-empty'), banner: q('.ph-banner') };
     this.notes = [];
     this.unread = 0;
     this.trend = [balance()];
-    this.el.bal.addEventListener('click', () => ctx.openBag?.());
+    this.el.bal.addEventListener('click', () => (this.apps.has('bank') ? this.openApp('bank') : ctx.openBag?.()));
+    this.tabs = q('.ph-tabs');
+    this.tabs.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-tab]');
+      if (t && t.dataset.tab !== this.app) this.openApp(t.dataset.tab);
+    });
     const sync = () => {
       this.el.bal.querySelector('b').textContent = money(balance());
       const n = items().length;
@@ -186,12 +191,15 @@ export class Phone {
   /** The top-left back: up one level inside an app that has sub-pages (its up() names the parent), else home. */
   up() {
     if (this.screen !== 'app') return;
-    if (this.apps.get(this.app)?.back?.()) return this.crumb();
+    const app = this.apps.get(this.app);
+    if (app?.back?.()) return this.crumb();
+    if (app?.parent && this.apps.has(app.parent)) return this.openApp(app.parent);
     this.home();
   }
 
   crumb() {
-    const label = (this.screen === 'app' && this.apps.get(this.app)?.up?.()) || 'Home';
+    const app = this.screen === 'app' && this.apps.get(this.app);
+    const label = (app && (app.up?.() || (app.parent && this.apps.get(app.parent)?.name))) || 'Home';
     if (this.upLabel.textContent !== label) this.upLabel.textContent = label;
   }
 
@@ -203,13 +211,14 @@ export class Phone {
     this.body.append(el);
     const tile = document.createElement('button');
     tile.type = 'button';
-    tile.hidden = !!app.hidden;
+    tile.hidden = true;
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
     tile.title = app.name;
     tile.innerHTML = '<i style="' + (app.color ? '--c:' + app.color + ';color:' + glyphInk(app.color) : '--c:var(--ui-app-' + app.id + ');color:var(--ui-app-' + app.id + '-ink, var(--ui-white))') + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
     this.order.push(app.id);
-    this.apps.set(app.id, { ...app, el, tile });
+    this.apps.set(app.id, { ...app, el, tile, shown: !app.hidden });
+    this.tileAll();
     app.render?.(el, this);
     if (this.screen === 'home') this.layout();
   }
@@ -217,10 +226,26 @@ export class Phone {
   /** Shows or hides an app's home screen tile (an app only some accounts get), leaving the home screen if it was open. */
   showApp(id, on) {
     const app = this.apps.get(id);
-    if (!app || app.tile.hidden === !on) return;
-    app.tile.hidden = !on;
+    if (!app || app.shown === !!on) return;
+    app.shown = !!on;
+    this.tileAll();
     if (!on && this.app === id) this.home();
     if (this.screen === 'home') this.layout();
+  }
+
+  /** Whether an app is available to this account now (its tile may still live elsewhere: a parent app, a host's tabs). */
+  shown(id) {
+    return !!this.apps.get(id)?.shown;
+  }
+
+  /** The app whose tabs hold id (People holds Friends, Nearby and Party), or null. */
+  hostOf(id) {
+    for (const a of this.apps.values()) if (a.tabs?.includes(id)) return a;
+    return null;
+  }
+
+  tileAll() {
+    for (const [id, a] of this.apps) a.tile.hidden = !a.shown || a.home === false || !!a.parent || !!this.hostOf(id);
   }
 
   /** Moves an app's tile to the end of the home screen order. */
@@ -367,12 +392,23 @@ export class Phone {
 
   /** direct: opened straight from the game (Esc opens Settings this way), so Esc and the home bar put the phone away instead of going home. */
   openApp(id, topic, direct = false) {
-    const app = this.apps.get(id);
+    let app = this.apps.get(id);
+    if (app?.tabs) {
+      id = app.tabs.includes(topic) ? topic : app.last || app.tabs[0];
+      topic = undefined;
+      app = this.apps.get(id);
+    }
     if (!app) return;
+    const host = this.hostOf(id);
     this.leave();
     this.app = id;
     this.direct = direct;
-    this.title.textContent = app.name;
+    this.title.textContent = host ? host.name : app.name;
+    this.tabs.hidden = !host;
+    if (host) {
+      host.last = id;
+      this.tabs.innerHTML = host.tabs.map((t) => '<button type="button" role="tab" data-tab="' + t + '"' + (t === id ? ' class="on"' : '') + '>' + esc(this.apps.get(t)?.name || t) + (this.apps.get(t)?.tile.classList.contains('badge') ? '<i class="ph-tab-dot"></i>' : '') + '</button>').join('');
+    }
     this.device.dataset.app = id;
     app.el.hidden = false;
     this.show('app');
@@ -440,6 +476,9 @@ export class Phone {
 
   badge(id, on) {
     this.apps.get(id)?.tile.classList.toggle('badge', on);
+    const host = this.hostOf(id);
+    if (host) host.tile.classList.toggle('badge', host.tabs.some((t) => this.apps.get(t)?.tile.classList.contains('badge')));
+    if (id === 'bank') this.el.bal.classList.toggle('badge', on);
   }
 
   onKey(e) {

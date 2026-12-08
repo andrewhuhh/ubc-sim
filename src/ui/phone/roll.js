@@ -69,6 +69,7 @@ export function photosApp() {
 
   return {
     id: 'photos',
+    home: false,
     name: 'Photos',
     icon: ICONS.photos,
     render(root) {

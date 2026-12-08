@@ -68,7 +68,7 @@ const showTile = (s) => {
 };
 const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
-export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open, me }) {
+export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open, me, transcript }) {
   let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, duelNext = false, card = null, mine = null, edit = null;
   const actions = [];
   const mod = modActs({ toast });
@@ -155,7 +155,9 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       c?.flip > 0 ? ['Best coin flip', '+' + money(c.flip)] : null,
       ...played(c),
     ].filter((r) => r && r[0]);
-    return head(self) + recList(recs) + statsSection(c?.stats);
+    const ts = transcript?.();
+    const tsRow = ts ? '<div class="ui-group"><button type="button" class="ui-row pf-link" data-act="transcript">' + icon('graduation-cap') + '<span><b>Transcript</b><small>' + esc(ts) + '</small></span>' + icon('chevron-right', 'sm') + '</button></div>' : '';
+    return head(self) + tsRow + recList(recs) + statsSection(c?.stats);
   };
   const draw = () => {
     if (!who) return;
@@ -297,6 +299,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         }
         if (act === 'save') return saveEdit().then(redraw);
         if (act === 'look') return open('look');
+        if (act === 'transcript') return open('transcript');
         if (act === 'copy') return navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
         const code = who.code;
         if (act === 'message') return message(code);
