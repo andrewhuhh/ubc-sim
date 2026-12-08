@@ -221,6 +221,8 @@
       on-green (navy on green-ink) 8.6. Text on gold, gold-ink or green-ink fills takes on-gold or on-green, never white.
       tools/contrast-audit.mjs measures the rendered text of every ui= capture against these minimums.
     Over the world, always with --ui-hud-shadow: hud-ink, gold-hi (and newcomer), friend, you, up-hi and down-hi.
+    Chat lines with no backing (system and feed lines) take --ui-hud-line-shadow and, for coloured runs, those plus tier-N, party,
+      blue, green-ink and fabled-hi: every pair holds 4.5 over a bright sky (contrast-audit ui=sysmix).
     Not for text: text-3 (4.0, disabled and decorative only), gold (fills only), green (fills and meters).
     Fabled: fabled-hi over the world with --ui-hud-shadow; fabled (1.4) for fills and glows only; fabled-ink on paper 6.0.
     In .ui-print: ink on paper 13.5, text-2 on paper 5.6, gold-ink on paper 5.4.
@@ -237,6 +239,7 @@
   --ui-nudge-glow: radial-gradient(closest-side, rgba(0, 12, 28, 0.62), rgba(0, 12, 28, 0.35) 55%, transparent);
   --ui-hud-shadow: 0 0 2px rgba(0, 14, 36, 0.95), 0 1px 3px rgba(0, 14, 36, 0.85), 0 0 10px rgba(0, 14, 36, 0.45);
   --ui-hud-cap-shadow: 0 0 2px rgba(0, 14, 36, 1), 0 1px 2px rgba(0, 14, 36, 0.95), 0 0 5px rgba(0, 14, 36, 0.85), 0 0 12px rgba(0, 14, 36, 0.6);
+  --ui-hud-line-shadow: 0 0 1px rgba(0, 14, 36, 1), 0 0 1px rgba(0, 14, 36, 1), var(--ui-hud-cap-shadow);
   --ui-hud-drop: drop-shadow(0 0 1.5px rgba(0, 14, 36, 0.95)) drop-shadow(0 1px 3px rgba(0, 14, 36, 0.6));
   --ui-hud-outline: 0 0 0 1px rgba(0, 20, 45, 0.6);
   --ui-hud-rest: 0.4;

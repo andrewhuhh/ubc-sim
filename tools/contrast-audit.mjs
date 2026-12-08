@@ -5,7 +5,8 @@
 // shot's glyph mask, so layered backgrounds, gradients, pseudo-element glows and text halos all count. Lists every
 // element under 4.5:1, or 3:1 for large text (24 px, or 18.66 px at weight 700+). Skipped: text over an <img>, <canvas>,
 // <video> or a url() background image, disabled controls (WCAG exempts inactive UI), and text another element covers.
-// node tools/contrast-audit.mjs [ui-target ...] [--md file] [--all]   (--all lists every element, not just failures)
+// node tools/contrast-audit.mjs [ui-target ...] [--md file] [--all] [--fail text]   (--all lists every element, not just failures;
+// --fail exits 1 when an element whose path contains `text` is under its minimum, as CI runs it on ui=sysmix's chat log)
 // Needs: npx playwright install chromium
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,7 +18,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Every ui= capture target but racegrid (a top-down drawing, no text). */
 export const TARGETS = ['inventory', 'inventory&arg=key', 'tips', 'tips&arg=phone', 'tips&arg=hud', 'phone', 'phone&arg=home', 'phone&arg=me', 'phone&arg=me.stats', 'phone&arg=edit',
   'phone&arg=other', 'phone&arg=friend', 'phone&arg=friends', 'apps', 'apps&arg=posters', 'editor', 'editor&arg=wheel', 'display', 'display&arg=advanced', 'controls', 'controls&arg=1.5',
-  'feedback&arg=bug', 'report', 'report&arg=menu', 'fighthud', 'charge', 'chat', 'chat&arg=closed', 'chat&arg=noparty', 'chat&arg=nearby', 'chat&arg=dm', 'chat&arg=dmclosed', 'phone&arg=messages', 'terms&bg=sky', 'terms&bg=water', 'guide&arg=glass&seen=glass'];
+  'feedback&arg=bug', 'report', 'report&arg=menu', 'fighthud', 'charge', 'chat', 'chat&arg=closed', 'chat&arg=noparty', 'chat&arg=nearby', 'chat&arg=dm', 'chat&arg=dmclosed', 'phone&arg=messages', 'terms&bg=sky', 'terms&bg=water', 'guide&arg=glass&seen=glass',
+  'sysmix', 'sysmix&bg=water', 'sysmix&bg=night', 'sysmix&arg=more', 'sysmix&arg=more&bg=water', 'sysmix&arg=more&bg=night'];
 const VIEWS = [['desktop', 1280, 800, ''], ['phone', 390, 844, '&touch=1']];
 /** The same guard as tools/capture.mjs: a capture never loads the world. */
 const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
@@ -155,12 +157,14 @@ export function table(rows, all) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), opt = (n) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : null; };
-  const picked = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--md');
+  const picked = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--md' && args[i - 1] !== '--fail');
   const t0 = Date.now(), { rows, errors } = await audit(picked.length ? picked : TARGETS, (l) => console.log('contrast: ' + l));
   const { list, md } = table(rows, args.includes('--all'));
   if (opt('md')) fs.writeFileSync(opt('md'), md + '\n');
   console.log(md);
   for (const e of errors) console.error('contrast: failed ' + e);
   console.log('contrast: ' + list.length + (args.includes('--all') ? ' rows' : ' under the minimum') + ' across ' + rows.length + ' measurements in ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
-  process.exit(errors.length ? 2 : 0);
+  const fail = opt('fail'), under = fail ? table(rows, false).list.filter((r) => r.el.includes(fail)) : [];
+  if (under.length) console.error('contrast: ' + under.length + ' under the minimum in ' + fail);
+  process.exit(errors.length ? 2 : under.length ? 1 : 0);
 }

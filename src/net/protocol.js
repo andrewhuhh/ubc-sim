@@ -310,7 +310,8 @@ export function cleanSave(blob) {
 // Server to client: ['w', tid, level?] welcome (level: your own public level), ['n', count] players in the region, ['+', tid, hello, fresh, code, level?] a player came into view (code: their friend code; level: their public level, left off when none), ['-', tid, gone] one left it,
 // ['l', tid, level] a level changed (yours included), [tid, msg, from?] a relayed message (from = [id, name, code, level?] on a chat line and on region-wide events from players out of view), and
 // a global line is ['g', [code, name, level?], text]. A level is the server's alone (server/standing.js levelsOf: some XP and a revealed Transcript): a hello never carries one, and a missing level means none to show.
-// [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
+// [0, ['e', 'roster', { join, first? }]] the region's own join news, each side null or { n, names: [[name, code], ...] }. Leaves are not
+// announced; a leave side from an older server is ignored.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), { k: 'derby', id, kg } (a derby lead taken), all through Region.announce (server/news.js);

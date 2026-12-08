@@ -140,6 +140,8 @@ export function relayTransport(room, h) {
   return {
     kind: 'relay',
     get up() { return up; },
+    /** The region's tid for this connection, from its welcome (0 before one). */
+    get self() { return up ? self : 0; },
     get population() { return up ? population : 0; },
     send(m, to) {
       if (!up || ws.readyState !== 1) return;

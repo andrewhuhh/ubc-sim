@@ -422,6 +422,8 @@ export function createNet(opts = {}) {
     stats,
     get status() { return status; },
     get kind() { return transport?.kind || null; },
+    /** This connection's tid in the region (0 off the relay or before its welcome). */
+    get tid() { return transport?.self || 0; },
     /** Your own public level (0 when none is shown yet), from the relay. */
     get level() { return selfLevel; },
     get population() { return transport?.population || peers.size + 1; },

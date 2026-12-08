@@ -71,10 +71,10 @@ const HOPS = 8;
 const FLAG_MS = 30000;
 const COMBAT = new Set(RT.combat);
 /**
- * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
- * naming up to NEWS.names players per side. A leave waits NEWS.rejoin ms and is dropped, with the join, if the player
- * comes back in that time, so reloads and reconnects stay quiet. A join is announced only once the player is in play
- * (hello msg[7], set when the game starts, not while it loads), and a leave only for a join that was. A first-ever entry
+ * Join announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms, naming up
+ * to NEWS.names players per side. Leaves are never announced, but an announced player who comes back within NEWS.rejoin
+ * ms isn't announced again, so reloads and reconnects stay quiet. A join is announced only once the player is in play
+ * (hello msg[7], set when the game starts, not while it loads). A first-ever entry
  * (server/funnel.js firstEntry) is also named on the batch's `first` side, at most NEWS.firsts batches a room per
  * NEWS.firstMs; past that, a plain join.
  */
@@ -615,15 +615,18 @@ export class Region extends DurableObject {
   }
 
   /**
-   * Queues a join (once playing) or a delayed leave (only after an announced join) for the next roster batch. A second
-   * tab of an announced player, or a reconnect within NEWS.rejoin of its leave, counts as announced without a line.
+   * Queues a join (once playing) for the next roster batch, or on a leave drops it if still queued, else notes when an
+   * announced player left. A second tab of an announced player, or a reconnect within NEWS.rejoin of its leave, counts as
+   * announced without a line.
    */
   queueRoster(c, join, playing = false) {
     const key = c.account || c.id;
     if (!key) return;
     const twin = [...this.conns.values()].some((o) => o !== c && o.announced && (o.account || o.id) === key);
     if (join) {
-      if (twin || this.gone.delete(key)) {
+      const back = Date.now() - (this.gone.get(key) ?? -Infinity) < NEWS.rejoin;
+      this.gone.delete(key);
+      if (twin || back) {
         c.announced = 1;
         c.first = 0;
         return;
@@ -635,8 +638,11 @@ export class Region extends DurableObject {
     } else {
       if (!c.announced || twin) return;
       const i = this.joins.findIndex((j) => j.tid === c.tid);
-      if (i >= 0) this.joins.splice(i, 1);
-      else this.gone.set(key, { at: Date.now(), who: [c.name, c.code] });
+      if (i >= 0) return void this.joins.splice(i, 1);
+      const now = Date.now();
+      for (const [k, at] of this.gone) if (now - at >= NEWS.rejoin) this.gone.delete(k);
+      this.gone.set(key, now);
+      return;
     }
     this.newsSoon();
   }
@@ -796,23 +802,17 @@ export class Region extends DurableObject {
     this.newsSoon();
   }
 
-  /** Sends one roster event with the queued joins and the leaves whose rejoin window has passed, and one feed event. */
+  /** Sends one roster event with the queued joins, and one feed event. */
   flush() {
     this.newsTimer = null;
     const now = Date.now();
-    const left = [];
-    for (const [key, g] of this.gone) {
-      if (now - g.at < NEWS.rejoin) continue;
-      this.gone.delete(key);
-      left.push(g.who);
-    }
     const joins = this.joins;
     this.joins = [];
-    if (joins.length || left.length) {
+    if (joins.length) {
       const side = (list) => (list.length ? { n: list.length, names: list.slice(0, NEWS.names) } : null);
       const firsts = joins.filter((j) => j.first).map((j) => j.who);
       const first = firsts.length && draw((this.firsts ||= { at: now, left: NEWS.firsts }), NEWS.firsts, NEWS.firstMs, now) ? { first: side(firsts) } : {};
-      const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left), ...first }]]);
+      const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), ...first }]]);
       const fresh = new Set(joins.map((j) => j.tid));
       for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
       this.chatMirror.joined(this.room, joins.map((j) => j.who));
@@ -823,7 +823,6 @@ export class Region extends DurableObject {
       this.feed = [];
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
     }
-    if (this.gone.size) this.newsSoon();
   }
 
   /** Where a player is for the room's player list: position on the RT.census grid (null before any) and flags (1 busy, 2 away). */
