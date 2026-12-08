@@ -23,7 +23,7 @@ import { ChatLog, verdictOf } from './chatlog.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
-import { STANDING, markPlay } from './standing.js';
+import { STANDING, markPlay, levelsOf } from './standing.js';
 import { shouted } from './news.js';
 
 const GLOBAL = new Set(RT.global);
@@ -48,15 +48,19 @@ const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
  * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
  * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
+export const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
- * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
- * since the last one, up to SPAN seconds, plus GRACE for network jitter. A longer jump needs the teleport counter to
- * move and either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token.
- * After RESYNC ms of refused states a teleport token takes the player's new position as is.
+ * Movement checks: each connection holds a budget of seconds (mv.bank) that fills with the region's clock, up to SPAN,
+ * and a state spends the time its distance takes at SLACK times its mode's top speed (TERMINAL vertically). The budget
+ * may run GRACE seconds into debt for network jitter, and elapsed time pays the debt back before anything else, so a
+ * sustained run holds to SLACK times the cap however often states arrive, and a burst after a stall has the stall's
+ * time (up to SPAN + GRACE) to spend. A state the budget can't cover is not relayed and leaves the player where the
+ * region had them; it is flagged (Region.flag), never kicked. A longer jump needs the teleport counter to move and
+ * either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token; both
+ * refill the budget. After RESYNC ms of refused states a teleport token takes the player's new position as is.
  */
-const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
+export const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
 /** Accepted announced travels kept per connection (Region.fixes), newest last. */
@@ -103,6 +107,8 @@ const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 export class Region extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    /** The time movement checks and their flags run on, in ms; tests replace it to step time by hand. */
+    this.clock = () => Date.now();
     this.conns = new Map();
     this.byWs = new WeakMap();
     this.nextTid = 1;
@@ -140,11 +146,11 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0 };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')) };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
-    server.send(JSON.stringify(['w', att.tid]));
+    server.send(JSON.stringify(['w', att.tid, ...(att.level > 0 ? [att.level] : [])]));
     await this.arm();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -162,7 +168,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -186,7 +192,7 @@ export class Region extends DurableObject {
     const playing = msg[7] === 1 && !c.played && !!c.account;
     if (playing) c.played = 1;
     this.keep(c);
-    if (playing) this.ctx.waitUntil?.(markPlay(this.env, [c.account], true));
+    if (playing) this.ctx.waitUntil?.(markPlay(this.env, [c.account], true).then(() => this.refreshLevels([c.account])));
     if (first) {
       this.reviewSoon = true;
       this.schedule();
@@ -197,7 +203,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, saw: c.saw, first: c.first, announced: c.announced, played: c.played }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played }); } catch {}
   }
 
   /**
@@ -287,9 +293,9 @@ export class Region extends DurableObject {
     const target = to ? this.conns.get(to) : null;
     if (to && !target?.hello) return;
     if (kind === 'q') {
-      if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
+      if (target) this.text(c, ['+', to, target.hello, 0, target.code, ...levelTail(target)]);
     } else if (kind === 't') {
-      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
+      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
     } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
@@ -405,19 +411,19 @@ export class Region extends DurableObject {
    */
   async deliver(c, scope, line, at, mentions = []) {
     if (scope === 'global') {
-      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, text: line, mentions }).catch((err) => (console.error('global chat', err), null));
+      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, level: c.level, text: line, mentions }).catch((err) => (console.error('global chat', err), null));
       if (r?.wait) this.text(c, [0, ['e', 'limit', { why: 'global', wait: r.wait }]]);
       return r?.wait;
     }
     const blocked = await this.blocked(c.account);
     if (scope === 'party') {
       const p = this.parties.of.get(c.account);
-      const out = { t: 'say', from: [c.code, c.name], text: line };
+      const out = { t: 'say', from: [c.code, c.name, ...levelTail(c)], text: line };
       for (const m of p?.members || []) if (!blocked.has(m.account)) this.parties.tell(m.account, mentions.includes(m.code) ? { ...out, m: 1 } : out, c);
       return;
     }
     if (!at) return;
-    const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code]]), named = JSON.stringify([c.tid, ['e', 'chat', line, 1], [c.id, c.name, c.code]]);
+    const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code, ...levelTail(c)]]), named = JSON.stringify([c.tid, ['e', 'chat', line, 1], [c.id, c.name, c.code, ...levelTail(c)]]);
     for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && !blocked.has(o.account)) this.send(o, mentions.includes(o.code) ? named : out);
   }
 
@@ -528,10 +534,11 @@ export class Region extends DurableObject {
     if (!size || size !== dv.byteLength - 1) return;
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
-    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    const now = this.clock();
+    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
-    if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
+    if (c.bf) this.fights.check(c, dv.getUint8(19), now);
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
     this.schedule();
@@ -556,7 +563,7 @@ export class Region extends DurableObject {
       Object.assign(m, { bank, mode, tp, bad: 0 });
       return true;
     };
-    if (need <= m.bank + MOVE.grace) return take(Math.max(0, m.bank - need));
+    if (need <= m.bank + MOVE.grace) return take(m.bank - need);
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
@@ -589,7 +596,7 @@ export class Region extends DurableObject {
   flag(c, kind, detail) {
     const f = (c.flags[kind] ||= { n: 0, at: -Infinity });
     f.n++;
-    const now = Date.now();
+    const now = this.clock();
     if (now - f.at < FLAG_MS || !c.account) return;
     f.at = now;
     const n = f.n;
@@ -729,6 +736,7 @@ export class Region extends DurableObject {
       this.beatAt = now;
       const ids = [...new Set([...this.conns.values()].filter((o) => o.played && o.account).map((o) => o.account))];
       if (ids.length) await markPlay(this.env, ids, false, now);
+      await this.refreshLevels([...new Set([...this.conns.values()].map((o) => o.account).filter(Boolean))]);
     }
     await this.arm();
   }
@@ -903,7 +911,7 @@ export class Region extends DurableObject {
       }
       for (const [, b] of near) {
         if (a.view.has(b.tid)) continue;
-        this.text(a, ['+', b.tid, b.hello, now - b.at < FRESH_MS ? 1 : 0, b.code]);
+        this.text(a, ['+', b.tid, b.hello, now - b.at < FRESH_MS ? 1 : 0, b.code, ...levelTail(b)]);
         b.seenBy.add(a.tid);
       }
       a.view = next;
@@ -989,6 +997,31 @@ export class Region extends DurableObject {
     }
   }
 
+  /**
+   * Re-reads the public level (standing.js levelsOf) of these accounts here, and tells the players who see a tab whose
+   * level changed ('l', tid, level): a level-up, or a first reveal once the account has come back into play. Never throws.
+   */
+  async refreshLevels(accounts) {
+    if (!accounts.length) return;
+    try {
+      const levels = await levelsOf(this.env, accounts);
+      for (const c of this.conns.values()) {
+        const level = levels.get(c.account);
+        if (level === undefined || level === c.level) continue;
+        c.level = level;
+        this.keep(c);
+        const m = JSON.stringify(['l', c.tid, level]);
+        this.send(c, m);
+        for (const tid of c.seenBy) {
+          const o = this.conns.get(tid);
+          if (o) this.send(o, m);
+        }
+      }
+    } catch (err) {
+      console.error('levels', err);
+    }
+  }
+
   drop(ws) {
     const c = this.byWs.get(ws);
     if (!c || this.conns.get(c.tid) !== c) return;
@@ -1029,6 +1062,11 @@ export class Region extends DurableObject {
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
 const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : it.k === 'forage' ? RARITY[FUNGI[it.id]?.tier] ?? 0 : it.k === 'derby' ? it.kg : 0);
+
+/** A level a request or attachment carries, as a whole number: 0 (nothing to show) unless 1 or more. */
+const cleanLevel = (v) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+/** The level as the optional last element of a tuple: nothing for a player with none to show. */
+const levelTail = (c) => (c.level > 0 ? [c.level] : []);
 
 /** Whether c's account is muted (server/bans.js) at now. */
 const muted = (c, now) => c.mute === -1 || c.mute > now;

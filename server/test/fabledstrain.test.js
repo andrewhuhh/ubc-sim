@@ -5,7 +5,7 @@ import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { ROD, RODS } from '../../src/activities/fishing/roddata.js';
 import { FABLED_ODDS, STRAIN } from '../../src/activities/fishing/fableddata.js';
 import { fabledPar, strainOf, snapOdds, snapAt, lineOf, newFabledFight, stepFabled } from '../../src/activities/fishing/fabled.js';
-import { rodBars, rodTraits } from '../../src/activities/fishing/rodstats.js';
+import { rodStats, rodTraits } from '../../src/activities/fishing/rodstats.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
@@ -89,8 +89,8 @@ describe('the Predator rig baseline (pinned from main before the strain change)'
   });
 
   it('keeps its card: top Legendaries bar and the whole-fight hold', () => {
-    expect(rodBars(ROD.predator)[3][1]).toBe(5);
-    expect(rodTraits(ROD.predator).pro).toContain('Holds a Fabled the whole fight');
+    expect(rodStats(ROD.predator).find((s) => s.k === 'legend').pips).toBe(5);
+    expect(rodTraits(ROD.predator).pro).toContain('Line never snaps on a strike');
   });
 });
 
@@ -172,8 +172,9 @@ describe('the buffs off the Predator rig', { timeout: 60000 }, () => {
     const base = count(null), heavy = count(ROD.heavy);
     expect(heavy / base).toBeGreaterThan(2.1);
     expect(heavy / base).toBeLessThan(2.9);
-    expect(rodBars(ROD.heavy)[3][1]).toBeGreaterThan(rodBars(null)[3][1]);
-    expect(rodBars(ROD.heavy)[3][1]).toBeLessThan(rodBars(ROD.predator)[3][1]);
+    const legend = (rod) => rodStats(rod).find((s) => s.k === 'legend')?.pips;
+    expect(legend(ROD.heavy)).toBeGreaterThan(1);
+    expect(legend(ROD.heavy)).toBeLessThan(legend(ROD.predator));
   });
 
   it('carries the Glass rod\'s streak shiny odds to the fish that ambush its catch', () => {

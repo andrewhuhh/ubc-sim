@@ -19,7 +19,7 @@ export function fishHud(hud, corner = hud) {
     tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div><div class="ft-col"><b></b><i></i></div><b class="ft-name">Hot hand</b>'),
     dead: el('div', 'fish-dead', '<b></b>'),
     reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
-    streak: el('div', 'fish-streak', '<b></b><span>Streak</span>', corner),
+    streak: el('div', 'fish-streak', '<b></b><span class="ui-hudcap">Streak</span>', corner),
   };
   const r = out.reel, t = out.tackle, k = out.streak;
   k.className = 'ui-hudtext';

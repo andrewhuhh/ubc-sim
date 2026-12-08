@@ -3,13 +3,13 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, LOOT, PREDATORS, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
-import { catchFind } from './catchfind.js';
+import { catchFind, catchPrice, gradeLine } from './catchfind.js';
 import { rodCard } from './rodcard.js';
 import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
@@ -163,6 +163,7 @@ export class Fishing {
     this.touchSweep = 0;
     this.pressed = false;
     this.esc = () => this.toggle(false);
+    this.held = store.get('fishHeld', 0);
     this.catch = null;
     this.mg = null;
     this.clickClock = 0;
@@ -505,7 +506,7 @@ export class Fishing {
     }
     if (this.mg?.fab) this.telegraph('lost', this.mg.fab, this.mg.seen);
     if (this.state === 'snag') this.unsnag('cut');
-    else if (this.state === 'wait' && this.bait) this.reelIn();
+    else if ((this.state === 'wait' && this.bait) || this.state === 'bite' || this.state === 'reel') this.reelIn(this.out());
     this.equipped = false;
     this.touchRod(false, true);
     popEsc(this.esc);
@@ -538,7 +539,7 @@ export class Fishing {
     const { cam, player: P } = this.ctx, rod = (this.castRod = this.rod);
     this.perfect = this.power >= (rod?.cast?.perfect ?? PERFECT);
     this.reelK = !this.perfect && rod?.cast ? rod.cast.miss : 1;
-    const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (rod?.reach ?? 1));
+    const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (rod?.reach ?? 1));
     this.thrownFrom = [P.pos.x, P.pos.z];
     this.myLine.color.copy(this.lineOf(rod?.id).color);
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
@@ -564,6 +565,7 @@ export class Fishing {
     this.plop(1);
     this.ring(this.land, 0.5);
     if (this.perfect) {
+      this.ctx.tips.show('perfect');
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
@@ -574,7 +576,8 @@ export class Fishing {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
-        if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        if (r.err === 'too_fast' && this.hold(r)) this.ctx.toast('Line still coming in', 1400);
+        else if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
         else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
@@ -639,7 +642,8 @@ export class Fishing {
   missed(nib) {
     this.strip('bare');
     if (!this.bait?.line) return;
-    request({ t: 'miss', ...(nib ? { nib: 1 } : {}) }).then((r) => {
+    request({ t: 'miss', left: this.out(), ...(nib ? { nib: 1 } : {}) }).then((r) => {
+      this.hold(r);
       if (!Number.isInteger(r?.sk)) return;
       this.sk = r.sk;
     });
@@ -647,7 +651,7 @@ export class Fishing {
 
   hook() {
     const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod;
-    request({ t: 'hook', r, ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
+    request({ t: 'hook', r, left: this.out(), ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { this.hold(res); if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
   }
 
@@ -802,7 +806,7 @@ export class Fishing {
     const prev = this.book.data.species[it.id];
     const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}), ...(m.strain ? { w: m.strain } : {}) };
     if (ok && c.line.am) return this.ambush(c, fight);
-    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
+    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, c, prev?.x || 0));
     if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id, m.seen);
     if (ok) {
       if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
@@ -896,8 +900,9 @@ export class Fishing {
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 
-  /** Shows the server's grade for a landed catch. `x` is the species' Excellent count before. */
-  graded(r, it, x) {
+  /** Shows the server's grade for a landed catch `c`, and its condition's price. `x` is the species' Excellent count before. */
+  graded(r, c, x) {
+    const it = c.item;
     if (!r?.ok) return;
     if (r.twin) this.ctx.toast('Double catch', 1800);
     if (Number.isInteger(r.sk)) this.sk = r.sk;
@@ -906,9 +911,13 @@ export class Fishing {
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
     g.className = 'fc-grade g' + r.g;
-    g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
+    if (!it.fabled) el.querySelector('.fc-price').textContent = catchPrice(c, r.g);
+    g.innerHTML = gradeLine(r.g) + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
     g.classList.add('pop');
     this.card.hold(3500);
+    this.ctx.tips.hide('reel');
+    this.ctx.tips.hide('legend');
+    this.ctx.tips.show('grade');
   }
 
   /** The rod finish picked in the notebook, while its species is mastered. */
@@ -1051,8 +1060,20 @@ export class Fishing {
   }
 
   /** Gives the server back a line that had no bite, with the lure's work. */
-  reelIn() {
-    request({ t: 'reelin', ...(this.castRod?.tackle ? { w: this.work } : {}) });
+  reelIn(left) {
+    request({ t: 'reelin', left, ...(this.castRod?.tackle ? { w: this.work } : {}) }).then((r) => this.hold(r));
+  }
+
+  /** Metres of line still out to the lure. */
+  out() {
+    const P = this.ctx.player.pos;
+    return Math.round(Math.hypot(P.x - this.land.x, P.z - this.land.z) * 10) / 10;
+  }
+
+  /** Keeps the next cast back until the server's `free` (server ms) for a line given up, across a reload too; true when it holds. */
+  hold(r) {
+    if (r?.free > this.held) store.set('fishHeld', (this.held = r.free));
+    return serverNow() < this.held;
   }
 
   /** The lure caught the bottom: fishing stops until it is worked free or the line is cut. */
@@ -1089,7 +1110,7 @@ export class Fishing {
 
   /** Ends a snag: 'free' (worked free, the lure comes back) or 'cut' (the lure is lost and a new one takes SNAG.cut to tie on). */
   unsnag(how) {
-    request({ t: 'reelin', how, w: this.work });
+    request({ t: 'reelin', how, left: this.out(), w: this.work }).then((r) => this.hold(r));
     this.snagged = null;
     if (how === 'free') {
       this.tone('triangle', 660, 990, 0.18, 0.06);
@@ -1154,7 +1175,7 @@ export class Fishing {
     const P = this.ctx.player.pos, dx = P.x - this.land.x, dz = P.z - this.land.z, dist = Math.hypot(dx, dz);
     const step = Math.min(dist, LINE.reel * (this.reelK ?? 1) * dt);
     if (dist - step <= LINE_IN) {
-      if (this.bait) this.reelIn();
+      if (this.bait) this.reelIn(Math.max(0, dist - step));
       this.bait = null;
       this.setState('retrieve');
       this.sendRod();
@@ -1217,7 +1238,7 @@ export class Fishing {
       case 'idle':
         if (this.view.item) tilt = 0.55;
         if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
-        else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed && (performance.now() < (this.windUntil || 0) || serverNow() < this.held)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed && this.shallow()) this.ctx.toast(this.shallow(), 2200);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
@@ -1237,7 +1258,7 @@ export class Fishing {
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
         {
-          const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (this.rod?.reach ?? 1);
+          const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (this.rod?.reach ?? 1);
           const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, wet = this.isWater(this.zone, ax, az);
           this.aim.position.set(ax, (wet ? this.surface(this.zone, ax, az) : heightAt(ax, az)) + 0.04, az);
           this.aim.scale.setScalar(camera.position.distanceTo(this.aim.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * AIM_SIZE * (1 + (hot ? Math.sin(this.time * 18) * 0.15 : 0)));

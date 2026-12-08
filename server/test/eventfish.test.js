@@ -3,12 +3,14 @@ import { apply, fresh } from '../../src/economy/actions.js';
 import { SHINY_ODDS, conditions, pool, roll, seeded, BY_ID } from '../../src/activities/fishing/fishloot.js';
 import { EVENT_FISH, SKY_SHINY, skyShiny } from '../../src/activities/fishing/eventfish.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
-import { skyLive, forceSky } from '../../src/core/gametime.js';
+import { skyStarting, forceSky } from '../../src/core/gametime.js';
+import { SKY } from '../../src/core/skydata.js';
 import { price } from '../../src/economy/prices.js';
 
 const MIN = 60000, HOUR = 60 * MIN;
+/** The first hour from a fixed instant with no scheduled window overlapping the two hours after it. */
 const quiet = () => {
-  for (let t = Date.now(); ; t += HOUR) if (!skyLive(t).size && !skyLive(t + HOUR).size) return t;
+  for (let t = Date.UTC(2040, 0, 2); ; t += HOUR) if (!skyStarting(t - SKY.forcedMax, t + 2 * HOUR).some((w) => w.end > t)) return t;
 };
 const force = (id, t) => forceSky([{ id, start: t - MIN, end: t + 60 * MIN }]);
 const ids = (zone, t) => new Set(pool(zone, conditions(zone, 'clear', t)).filter(([, w]) => w > 0).map(([it]) => it.id));

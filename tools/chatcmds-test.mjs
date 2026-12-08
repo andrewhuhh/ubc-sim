@@ -33,7 +33,7 @@ const friends = new Map([['LUCAS01', { code: 'LUCAS01', name: 'Lucas Chan' }]]);
 const fns = {};
 let id = 0;
 const social = { code: 'MEMEME1', ready: true, friends, incoming: [], threads: [], online: new Map([['LUCAS01', {}]]),
-  listen: (k, fn) => (fns[k] ||= []).push(fn), emit: (k, v) => (fns[k] || []).forEach((fn) => fn(v)), history: (c) => (c === 'JUNJUN2' ? [{ id: 1, from: 'JUNJUN2', to: 'MEMEME1', body: 'old news' }] : []), markRead: (c) => log.push(['read', c]),
+  listen: (k, fn) => (fns[k] ||= []).push(fn), emit: (k, v) => (fns[k] || []).forEach((fn) => fn(v)), history: (c) => (c === 'JUNJUN2' ? [{ id: 1, from: 'JUNJUN2', to: 'MEMEME1', body: 'old news' }, { id: 2, from: 'MEMEME1', to: 'JUNJUN2', body: 'np' }] : []), markRead: (c) => log.push(['read', c]),
   relation: (c) => (c === 'BLOCKD1' ? 'blocked' : friends.has(c) ? 'friend' : null), isFriend: (c) => friends.has(c), name: (c) => friends.get(c)?.name || null,
   act: async (a, c) => { log.push(['act', a, c]); return null; },
   send: async (c, body) => { log.push(['dm', c, body]); const message = { id: ++id, from: 'MEMEME1', to: c, body }; social.emit('sent', message); return { message }; } };
@@ -293,9 +293,14 @@ async function run(type, launcher, touch) {
   r = await line('/r ok');
   check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'MAYAMA1'), tag + ': /r outside a conversation tab answers whoever wrote last');
   await inbox('SAMSAM1', 'Sam', 'cool');
-  check((await hints('SAMSAM1')) === 2 && (await tabLines('SAMSAM1')).includes('Me on my way'), tag + ': after your reply, Sam\'s next message starts a new run with its hint');
+  check((await hints('SAMSAM1')) === 2 && (await tabLines('SAMSAM1')).includes('You to Sam: on my way'), tag + ': after your reply, Sam\'s next message starts a new run with its hint');
+  const mine = await page.evaluate(() => {
+    const li = [...document.querySelectorAll('#chat-log li.self[data-ch="dm:SAMSAM1"]')].pop(), b = [...li.querySelectorAll('b')];
+    return { you: b[0]?.className === 'you' && b[0].textContent === 'You', who: b[1]?.className === 'who' && b[1].dataset.code === 'SAMSAM1' && b[1].textContent === 'Sam', badge: !!li.querySelector('.dev') };
+  });
+  check(mine.you && mine.who && !mine.badge, tag + ': your own DM reads "You to Sam", You marked and Sam opening its menu (' + JSON.stringify(mine) + ')');
   await page.evaluate(() => { window.chat.closeDm('MAYAMA1'); window.chat.openDm('JUNJUN2', 'Jun'); });
-  check(JSON.stringify(await tabLines('JUNJUN2')) === '["Jun to You: old news"]', tag + ': history shown in a new tab reads the same, with no hint');
+  check(JSON.stringify(await tabLines('JUNJUN2')) === '["Jun to You: old news","You to Jun: np"]', tag + ': history shown in a new tab reads the same, yours as "You to Jun", with no hint (' + JSON.stringify(await tabLines('JUNJUN2')) + ')');
   await page.evaluate(() => window.chat.closeDm('JUNJUN2'));
   await page.evaluate(() => window.chat.setScope('global'));
   r = await line('/msg sa hi');

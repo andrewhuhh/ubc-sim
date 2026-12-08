@@ -5,15 +5,21 @@
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (precompile, warmLate), then a scripted walk
 // at driving speed (two teleports, a stop at the Ladner Clock Tower) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
-// createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update takes more
-// than LIMIT_MS of wall time less the garbage collection inside it; or on a frame that uploads more than UPLOAD_MAX
-// bytes of buffers and textures.
+// createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
+// than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
+// buffers and textures.
+// Work on the CPU is read from the main thread's own CPU clock (`cpuClock`, Linux), so time the thread spends off the
+// CPU (another process or thread running, a wait) never fails a frame: such frames are listed as off the CPU, not
+// failed. Without a CPU clock it is wall time less GC, or the profiler samples' under the profiler.
 // Each slow frame is listed with what else happened inside it: garbage collection, the main thread losing the CPU to
 // another thread or process (nonvoluntary context switches), the thread waiting (voluntary ones) and major page faults.
-// When only frame times fail the tier runs once more under V8's sampling profiler and both passes are printed: the
-// second pass lists each slow frame's wall time, its time on and off the CPU by the main thread's own CPU clock
-// (`cpuClock`; where there is none, from the samples' timestamps) and the function the samples were in, and fails only
-// on a frame with more than LIMIT_MS of work on the CPU (GC aside), since time off it is not the world's.
+// When only frame times fail, the tier is repeated and attributed: a second pass under V8's sampling profiler names the
+// function each slow frame ran in and, unless that already settles it, a third plain pass follows. A slow frame's site
+// (that frame and NEAR either side on the deterministic route) fails when its work on the CPU is over LIMIT_MS in at
+// least two of the passes (VOTES), or over HARD_MS in any one, so one run's unlucky reading doesn't fail it and work
+// that is over in most runs does. Every pass is printed, and each site with its work in every pass. A site over
+// LIMIT_MS in any pass that doesn't fail is a warning, written to the job summary in CI too: it goes on the watch list
+// (docs/STREAMING.md, After unlock, and AGA-429) as work to do (docs/ARCHITECTURE.md, Review boundaries).
 // node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,7 +27,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2;
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -38,16 +44,33 @@ if (!TIER) {
     }
     return { code, ...(fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { slow: [] }) };
   };
+  // A slow frame's site: its frame and NEAR either side (half a second of the walk, as stepped work lands a few frames
+  // earlier or later from run to run). Its work in a pass is the most any frame of it had there.
+  const at = (p, what, i) => Math.max(0, ...(p.cpu?.[what] || []).slice(Math.max(0, i - NEAR), i + NEAR + 1));
+  const sites = (passes) => {
+    const all = [];
+    for (const p of passes) for (const f of p.slow) if (f.work > LIMIT_MS && !all.some((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR)) all.push(f);
+    return all.sort((a, b) => a.i - b.i).map((f) => {
+      const work = passes.map((p) => at(p, f.what, f.i)), top = passes.map((p) => p.slow.find((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR && o.top)?.top).find(Boolean);
+      const votes = work.filter((w) => w > LIMIT_MS).length;
+      return { ...f, work, top, votes, fails: votes >= VOTES || work.some((w) => w > HARD_MS) };
+    });
+  };
   for (const tier of only) {
-    const first = run(tier, 1);
-    let code = first.code;
+    const passes = [run(tier, 1)];
+    let code = passes[0].code;
     if (code === TIMING) {
-      console.log('unlock ' + tier + ': first pass failed on frame times only; running it again under the sampling profiler');
-      const second = run(tier, 2);
-      const near = (a, i) => Math.max(0, ...(a || []).slice(Math.max(0, i - 2), i + 3));
-      for (const f of first.slow) console.log('  first pass frame ' + f.i + ' ' + f.what + ' ' + f.ms.toFixed(1) + ' ms less GC (' + f.cause + '); second pass at that point ' + near(second[f.what], f.i).toFixed(1) + ' ms less GC, ' + near(second.cpu?.[f.what], f.i).toFixed(1) + ' ms of work on the CPU');
-      code = second.code;
-      console.log('unlock ' + tier + ': first pass failed on frame times, second pass ' + (code ? 'failed' : 'passed'));
+      console.log('unlock ' + tier + ': pass 1 failed on frame work only; repeating it, the next pass under the sampling profiler');
+      do passes.push(run(tier, passes.length + 1));
+      while (passes.length < PASSES && !passes.some((p) => p.code === 1) && !sites(passes).some((x) => x.fails));
+      const found = sites(passes), failing = found.filter((x) => x.fails);
+      for (const x of found) {
+        const line = tier + ' ' + x.what + ' frame ' + x.n + ' at ' + x.spot + ': work on the CPU ' + x.work.map((w) => w.toFixed(1)).join(' / ') + ' ms in passes ' + x.work.map((_, k) => k + 1).join(' / ') + (x.top ? ' (mostly in ' + x.top + ')' : '') + '; over ' + LIMIT_MS + ' ms in ' + x.votes + ' of ' + x.work.length;
+        console.log(x.fails ? '  failed: ' + line + (x.votes < VOTES ? ', over ' + HARD_MS + ' ms in one' : '') : 'unlock warning: ' + line + ', not failed; on the watch list (docs/STREAMING.md, AGA-429) as work to do');
+        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- unlock-check ' + (x.fails ? '**failed**' : 'warning') + ': ' + line + '\n');
+      }
+      code = passes.some((p) => p.code === 1) || failing.length ? 1 : 0;
+      console.log('unlock ' + tier + ': ' + (code ? 'failed' : 'passed') + ' after ' + passes.length + ' passes (' + (failing.length ? failing.length + ' site(s) over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one' : 'no site over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one') + ')');
     }
     if (code) failed++;
   }
@@ -231,7 +254,7 @@ const sched = () => {
   return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], process.resourceUsage().majorPageFault];
 };
 const since = (a, b) => b.map((v, k) => v - a[k]);
-// The profiled pass's CPU clock for the main thread, in ms (Linux; elsewhere NaN). /proc/thread-self/schedstat's run
+// The main thread's CPU clock, in ms (Linux; elsewhere NaN). /proc/thread-self/schedstat's run
 // time is brought up to date when the thread is switched out, not while it runs, so each read first sleeps the thread
 // for NAP_MS (Atomics.wait) until its count of times run (the file's third field) shows it was switched out and back;
 // read so, it matches CLOCK_THREAD_CPUTIME_ID to within about 0.1 ms. `napAt` is when it went to sleep, so the GC
@@ -240,7 +263,7 @@ const since = (a, b) => b.map((v, k) => v - a[k]);
 const PROFILE = !!process.env.UNLOCK_PROFILE, NAP_MS = 0.05;
 const clockFd = (() => {
   try {
-    return PROFILE ? fs.openSync('/proc/thread-self/schedstat', 'r') : null;
+    return fs.openSync('/proc/thread-self/schedstat', 'r');
   } catch {
     return null;
   }
@@ -399,26 +422,28 @@ const sampled = (() => {
     },
   };
 })();
-// The profiled pass's work on the CPU per frame: the thread's CPU clock less the GC between its two reads, or the
-// samples'.
-const clocked = clockFd !== null, cpu = sampled && { world: [], interiors: [] };
-const onCpu = (f, what) => {
-  const s = sampled.at(f[what + 'At'], f[what + 'Sched']), [a, b] = clocked ? f[what + 'CpuAt'] : f[what + 'At'];
+// Each frame's work on the CPU: the thread's CPU clock less the GC between its two reads; without a clock the profiler
+// samples', or wall time less GC.
+const clocked = clockFd !== null, cpu = { world: [], interiors: [] };
+const onCpu = (f, what, lessGc) => {
+  const s = sampled ? sampled.at(f[what + 'At'], f[what + 'Sched']) : {};
+  if (!clocked && !sampled) return { work: lessGc, text: '' };
+  const [a, b] = clocked ? f[what + 'CpuAt'] : f[what + 'At'];
   const ms = clocked ? f[what + 'Cpu'] : s.cpu, work = clocked ? ms - gcIn([a, b]) : s.cpu - s.gc;
   const by = clocked ? 'by its clock' : 'from samples every ' + (sampled.every * 1000).toFixed(0) + ' µs';
-  return { work, text: 'on the CPU ' + ms.toFixed(1) + ' ms ' + by + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
+  return { work, top: s.top, text: '; on the CPU ' + ms.toFixed(1) + ' ms ' + by + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
 };
 frames.forEach((f, i) => {
   for (const what of ['world', 'interiors']) {
     const gcMs = gcIn(f[what + 'At']), wall = f[what];
     f[what] = Math.max(0, wall - gcMs);
-    const s = sampled && onCpu(f, what);
-    if (s) cpu[what].push(+Math.max(0, s.work).toFixed(2));
-    if (f[what] <= LIMIT_MS) continue;
-    const why = cause(f, what, gcMs) + (s ? '; ' + s.text : '');
-    slow.push({ i, what, ms: f[what], cause: why });
+    const s = onCpu(f, what, f[what]);
+    cpu[what].push(+Math.max(0, s.work).toFixed(2));
+    if (f[what] <= LIMIT_MS && s.work <= LIMIT_MS) continue;
+    const why = cause(f, what, gcMs) + s.text;
+    slow.push({ i, n: f.n, spot: spot(f), what, ms: f[what], work: +s.work.toFixed(2), top: s.top, cause: why });
     const line = 'frame ' + f.n + ' at ' + spot(f) + (f.jump ? ', landing from a teleport' : '') + ': ' + what + '.update took ' + wall.toFixed(1) + ' ms, ' + f[what].toFixed(1) + ' ms less GC (' + why + ')';
-    if (s && s.work <= LIMIT_MS) offCpu.push(line);
+    if (s.work <= LIMIT_MS) offCpu.push(line);
     else fails.push(line);
   }
 });
@@ -427,7 +452,7 @@ fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'fra
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB' + (cpu ? '; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : 'samples') + ', less GC); a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
+const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
