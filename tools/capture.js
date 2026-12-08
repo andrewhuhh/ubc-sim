@@ -1727,9 +1727,9 @@ async function fpRun(shot, avatar, scene) {
 /**
  * Interiors (?interior=<place>[@<view>]): a place layout run the way Interiors.openEntry runs it, against a stand-in
  * entry for its building (its layout file and the kits, not the world; footprint, frame, door level and roof as the game prepares them, copied from campus data),
- * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level> cuts the building
- * just under the next level and looks straight down, with the room labels; iso:<level> the same cut seen at an angle;
- * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>] stands a camera 1.6 m above that floor.
+ * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level>[,<cut>] cuts the building
+ * just under the next level (or <cut> m over that floor) and looks straight down, with the room labels; iso:<level>[,<cut>] the same cut seen at an angle;
+ * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>[,<eye>]] stands a camera 1.6 m (or <eye> m) above that floor.
  */
 const PLACES = {
   ikb: {
@@ -1795,6 +1795,12 @@ const PLACES = {
     frame: { x: -758.1257, z: -876.7122, a: 1.0761324, L: 56.6792, W: 31.4056 },
     p: [-766.9, -861.6, -758.5, -865.9, -749.5, -849.2, -737.2, -855.8, -746.4, -872.7, -739.9, -876, -757.7, -909, -785.4, -894.2],
     doors: [[-755.7, -860.3], [-741.9, -864.5]],
+  },
+  allard: {
+    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.953, roof: 95.996,
+    frame: { x: -642.4809, z: -1058.3026, a: 1.0681002, L: 67.7088, W: 60.871 },
+    p: [-653, -1014.3, -599.5, -1043.3, -628.2, -1095.5, -650.2, -1082.6, -654.5, -1090.1, -663.1, -1085.6, -654.9, -1071.8, -652.3, -1072.8, -645.2, -1061.7, -654.4, -1056.7, -663.3, -1072.9, -669, -1069.8, -671.3, -1074.1, -682.6, -1068.1],
+    doors: [[-637.8, -1022.6]],
   },
   beaty: {
     file: 'places/beaty', name: 'Beaty Biodiversity Museum', id: 5086, H: 7.8, y: 92.067, roof: 99.745,
@@ -1934,7 +1940,7 @@ async function interior(spec) {
     cam.position.set(s, y, t);
     cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
   } else {
-    const cut = nums[1] || (level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65);
+    const cut = nums.length > 1 ? room.ly(level) + nums[1] : level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
     const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
     const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
