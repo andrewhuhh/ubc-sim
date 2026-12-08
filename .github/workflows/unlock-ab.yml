@@ -5,49 +5,32 @@ on:
 permissions:
   contents: read
 jobs:
-  unlock:
-    name: unlock ${{ matrix.label }} r${{ matrix.rep }}
+  verify:
+    name: verify-ctx ${{ matrix.rep }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2, 3]
-        sha: [8167da05a4236b84e571393a84300110468e5f63, 28c327c29ced1277993a41be15f8f40f78f244f1, 767dd6d9eaab67acd2f67c45f546fd2c1265be2d]
+        rep: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
-          path: ab
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.sha }}
-          path: repo
+          ref: 8167da05a4236b84e571393a84300110468e5f63
+          fetch-depth: 2
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: repo/package-lock.json
       - run: npm ci --no-audit --no-fund
-        working-directory: repo
-      - run: node tools/bake-world.mjs
-        working-directory: repo
-      - name: unlock-check (official, all tiers)
-        id: official
-        working-directory: repo
+      - name: verify with a process sampler
         run: |
+          lscpu | grep 'Model name'; nproc
+          ( while true; do echo "SAMPLE $(date +%s.%N) load $(cut -d' ' -f1-4 /proc/loadavg)"; ps -eo pid,ppid,pcpu,etimes,comm,args --sort=-pcpu | head -7 | cut -c1-160 | sed 's/^/SAMPLE   /'; sleep 3; done ) > ../sampler.log 2>&1 &
           set +e
-          echo "sha ${{ matrix.sha }} rep ${{ matrix.rep }} cpu $(nproc) $(lscpu | grep 'Model name')"
-          node tools/unlock-check.mjs 2>&1 | grep -v '^THREE\.'
-          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
-      - name: lean clock-only dumps
-        working-directory: repo
-        run: |
-          cp ../ab/.github/unlock-ab/unlock-scratch.mjs tools/
-          mkdir -p ../dumps
-          for i in 1 2; do UNLOCK_TIER=lean UNLOCK_CLOCK=1 UNLOCK_DUMP2=../dumps/lean-$i.json node tools/unlock-scratch.mjs 2>/dev/null | grep -v '^THREE\.' | head -3 || true; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dumps-${{ matrix.sha }}-${{ matrix.rep }}
-          path: dumps
-      - name: verdict
-        run: test "${{ steps.official.outputs.code }}" = 0
+          node tools/verify.mjs 2>&1 | while IFS= read -r l; do echo "$(date +%s.%N) $l"; done
+          code=${PIPESTATUS[0]}
+          kill %1
+          cat ../sampler.log
+          exit $code
