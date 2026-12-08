@@ -189,3 +189,67 @@ describe('the buffs off the Predator rig', () => {
     expect(shiny / n).toBeLessThan(odds * 1.2);
   });
 });
+
+describe('the Glass rod\'s streak bonus on Legendary shinies', () => {
+  const G = ROD.glass, S = G.streak;
+
+  it('raises only a Legendary\'s shiny odds, only on Glass, only while the streak runs', () => {
+    expect(S.legend).toBeGreaterThan(S.shiny);
+    for (let sk = 0; sk <= S.max; sk++) {
+      expect(shinyOdds(G, sk, true) > shinyOdds(G, sk), 'streak ' + sk).toBe(sk >= S.from);
+      for (const rod of RODS.filter((r) => r.id !== 'glass')) expect(shinyOdds(rod, sk, true), rod.id).toBe(shinyOdds(rod, sk));
+      expect(shinyOdds(null, sk, true)).toBe(SHINY_ODDS);
+    }
+    expect(shinyOdds(G, S.max, true)).toBe(S.legend);
+    expect(shinyOdds(G, 0, true)).toBe(S.base);
+  });
+
+  it('rolls it on the server for Legendary bites and ambushers alone, and loses it when the streak breaks', () => {
+    const tags = new Set(['tower', 'rock', 'sea', 'clear', 'summer', 'night', 'highTide']);
+    const rate = (sk) => {
+      const rand = seeded(17), n = [0, 0, 0, 0, 0], hit = [0, 0, 0, 0, 0];
+      for (let i = 0; i < 60000; i++) {
+        const c = roll(ZONES.tower, tags, rand, { rod: G, luck: 0.4, shiny: shinyOdds(G, sk), legend: shinyOdds(G, sk, true) });
+        if (!c.item.shiny || c.item.kind === 'junk') continue;
+        const t = c.item.tier === 4 ? 4 : 0;
+        n[t]++;
+        if (c.shiny) hit[t]++;
+      }
+      return { legend: hit[4] / n[4], other: hit[0] / n[0], n: n[4] };
+    };
+    const hot = rate(S.max), cold = rate(0);
+    expect(hot.n).toBeGreaterThan(500);
+    expect(hot.legend).toBeGreaterThan(S.legend * 0.75);
+    expect(cold.legend).toBeLessThan(S.base * 2.5);
+    expect(hot.other).toBeLessThan(S.shiny * 1.3);
+    expect(Math.abs(hot.other - S.shiny)).toBeLessThan(Math.abs(hot.other - S.legend));
+
+    const am = (sk) => {
+      const rand = seeded(23);
+      let n = 0, hit = 0;
+      for (let i = 0; i < 30000; i++) {
+        const a = ambushOf(ZONES.tower, tags, FISH.herring, 99, rand, false, 1, 0, shinyOdds(G, sk), shinyOdds(G, sk, true));
+        if (a && FISH[a.id].tier === 4 && FISH[a.id].shiny) { n++; if (a.shiny) hit++; }
+      }
+      return hit / n;
+    };
+    expect(am(S.max)).toBeGreaterThan(S.legend * 0.75);
+    expect(am(0)).toBeLessThan(S.base * 2.5);
+
+    const server = (sk) => {
+      const s = fresh();
+      s.wallet.owned = ['glass'];
+      s.fishbook.total = AMBUSH.after;
+      let n = 0, hit = 0;
+      for (let seed = 1; seed <= 30000; seed++) {
+        const line = apply(s, { t: 'cast', zone: 'tower', perfect: true, d: 32, rod: 'glass' }, { now: T0, meter: { sk }, rand: seeded(seed), server: true }).line;
+        if (FISH[line.id].tier === 4 && FISH[line.id].shiny) { n++; if (line.shiny) hit++; }
+      }
+      return { n, p: hit / n };
+    };
+    const on = server(S.max), off = server(0);
+    expect(on.n).toBeGreaterThan(300);
+    expect(on.p).toBeGreaterThan(S.legend * 0.7);
+    expect(off.p).toBeLessThan(S.base * 3);
+  });
+});

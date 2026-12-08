@@ -109,7 +109,7 @@ export function playFabled(c, S, rand) {
 /** The spots every shore rod fishes, and the offshore mark the deep-sea rod fishes from. */
 export const SPOTS = ['tower', 'wreck', 'spanish'];
 const DEEP_FROM = [-1900, -900];
-const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0 });
+const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0) });
 
 /** One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`. */
 export function session(rodId, S, spot, start, hours, seed) {
@@ -127,6 +127,8 @@ export function session(rodId, S, spot, start, hours, seed) {
     const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(deep ? { boat: 1, p: from, at: [from[0] + d, from[1]] } : {}) }, ctx());
     if (!cast.ok) { now += 1000; continue; }
     out.casts++;
+    const sk = Math.min(8, cast.line.sk || 0);
+    out.castSk[sk]++;
     const line = cast.line, flight = 0.45 + d * 0.018, T = rod?.tackle;
     const reelMs = (d / (LINE.reel * (!perfect && rod?.cast ? rod.cast.miss : 1))) * 1000;
     const beat = T?.beat ? (T.beat[0] + T.beat[1]) / 2 : T?.drop ? T.drop * 0.85 : T?.sit ? Math.min(1500, T.sit * 0.4) : 0, w = [];
@@ -169,7 +171,7 @@ export function session(rodId, S, spot, start, hours, seed) {
         ambusher = true;
         continue;
       }
-      if (legend) { out.legLand++; if (ambusher) out.legAmbLand++; if (land.twin) out.legTwin++; if (c.shiny) out.shinyLeg++; }
+      if (legend) { out.legLand++; out.legSk[sk]++; if (ambusher) out.legAmbLand++; if (land.twin) out.legTwin++; if (c.shiny) { out.shinyLeg++; out.shinyLegSk[sk]++; } }
       if (fab) out.fabLand++;
       if (c.shiny) { out.shiny++; out.shinyBag += land.twin ? 2 : 1; }
       for (const x of [land.item, land.twin]) if (x) out.cents += price(x);
@@ -225,7 +227,7 @@ export function run({ hours = 300, duels = 1000, rods = ['', ...RODS.map((r) => 
       for (let i = 0; i < starts; i++) for (const [j, spot] of SPOTS.entries()) {
         if (rod?.deep && j) continue;
         const o = session(id || null, SKILLS[sk], spot, T0 + i * 11.37 * 3600e3, rod?.deep ? sessionH * SPOTS.length : sessionH, 1 + i * 7 + j * 1013);
-        for (const k in tot) tot[k] += o[k];
+        for (const k in tot) if (Array.isArray(tot[k])) o[k].forEach((v, i) => (tot[k][i] += v)); else tot[k] += o[k];
       }
       hourly.push({ rod: id || 'starter', skill: sk, ...tot });
     }

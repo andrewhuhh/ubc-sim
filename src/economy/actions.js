@@ -94,11 +94,14 @@ export const twinOf = (rod, line, rand) => {
   return !!rod?.twin && (it.kind === 'fish' || it.kind === 'crab') && it.tier < 5 && rand() < rod.twin.p;
 };
 
-/** The shiny chance on a cast with `sk` in a row on `rod`: the rod's `streak.base` (else SHINY_ODDS), climbing to its `streak.shiny` at its max. */
-export function shinyOdds(rod, sk) {
-  const S = rod?.streak, base = S?.base ?? SHINY_ODDS;
-  if (!S?.shiny || sk < S.from) return base;
-  return base + ((S.shiny - base) * (Math.min(sk, S.max) - S.from + 1)) / (S.max - S.from + 1);
+/**
+ * The shiny chance on a cast with `sk` in a row on `rod`: the rod's `streak.base` (else SHINY_ODDS), climbing to its
+ * `streak.shiny` at its max; for a Legendary (`legend`) on a rod with `streak.legend`, climbing to that instead.
+ */
+export function shinyOdds(rod, sk, legend = false) {
+  const S = rod?.streak, base = S?.base ?? SHINY_ODDS, top = legend && S?.legend ? S.legend : S?.shiny;
+  if (!top || sk < S.from) return base;
+  return base + ((top - base) * (Math.min(sk, S.max) - S.from + 1)) / (S.max - S.from + 1);
 }
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
@@ -690,10 +693,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
       if (a.perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
-      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
+      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
       if (am) line.am = am;
       const sn = rollSnag(rod, zone, line.b.at, rand);
       if (sn != null) line.sn = sn;
