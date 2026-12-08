@@ -24,6 +24,7 @@ import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
 import { STANDING, markPlay } from './standing.js';
+import { shouted } from './news.js';
 
 const GLOBAL = new Set(RT.global);
 const SCOPES = new Set(CHAT.scopes);
@@ -688,12 +689,12 @@ export class Region extends DurableObject {
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
-    if (e.kind === 'fish' && FISH[e.id]?.tier >= ROOM_NEWS.minTier) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
+    if (e.kind === 'fish' && shouted(FISH[e.id], e.shiny)) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'race' && COURSES.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
-    } else if (e.kind === 'forage' && RARITY[FUNGI[e.id]?.tier] >= ROOM_NEWS.minTier) {
+    } else if (e.kind === 'forage' && RARITY[FUNGI[e.id]?.tier] >= ROOM_NEWS.forageTier) {
       item = { k: 'forage', id: e.id, ...(e.kg > 0 && e.kg < 100 ? { kg: Math.round(e.kg * 1000) / 1000 } : {}) };
     } else if (e.kind === 'derby' && FISH[e.id] && Number.isFinite(e.kg) && e.kg > 0) {
       item = { k: 'derby', id: e.id, kg: Math.round(e.kg * 100) / 100 };

@@ -4,6 +4,7 @@ import { store } from '../core/store.js';
 import { autoclose, closeChip } from './ui.js';
 import { enter, exit } from './kit/motion.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
+import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { items } from '../economy/inventory.js';
@@ -26,11 +27,11 @@ const nudges = {
   jig: () => 'Tap to lift the jig. Fish take it while it falls through the green. Tap again before it sinks into the red.',
   redline: () => 'Hold through runs to keep tension in the red band. Snagged? Hold in the red to rip the braid free.',
   predator: () => 'Salt water only, and it casts half again as far. The live bait swims free on the line. Predators take hooked fish far more often.',
-  heavy: () => 'The thick line takes twice the strain, a Fabled\u2019s too, and draws Legendaries. Wary fish take longer to bite.',
+  heavy: () => 'The thick line takes twice the strain and draws Legendaries. Wary fish take longer to bite.',
   twin: () => 'Two hooks: half the fish you land come up in pairs. The fight is harder with two on.',
   deep: () => 'Take a boat out past 250 m and cast. Fish run heavier, and the fights run longer.',
   dredge: () => 'No fish bite this. Junk comes up fast, and treasure five times as often as any other rod.',
-  streak: () => 'Your streak counts catches of Great or better in a row and draws rarer fish. A weaker catch or a lost fish resets it.',
+  streak: () => 'Great or better catches in a row build your streak and draw rarer fish. A weaker or lost catch resets it.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',
   emotes: () => 'Move the mouse to pick an emote, then let go of ' + K.hint('emote') + '. A tap waves.',
@@ -40,7 +41,7 @@ const nudges = {
   fabled: () => (TOUCH ? 'A Fabled has five stages. Keep it in the bar and push the stick against its pull.' : 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + K.hint('left') + ' ' + K.hint('right') + '. Pointing with it stalls the reel.') + ' Tension in the red frays the line, and a frayed line can give way as a stage ends.',
   legend: () => 'Something bigger can take a Legendary.',
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
-  locks: () => 'Locked items never sell. Fabled trophies lock on their own; the lock at the top sets what else locks as it arrives.',
+  locks: () => 'Locked items never sell. Some trophies lock on their own; the lock at the top sets what else locks as it arrives.',
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
   kick: () => (TOUCH ? 'Run into the ball to dribble. Tap the ball button to kick, hold to kick harder.' : 'Run into the ball to dribble. ' + (K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.'),
   shoot: () => (TOUCH ? 'Look at the hoop, hold the ball button and let go on the white mark.' : 'On the court you dribble. Look at the hoop and hold ' + (K.bound('kick').length ? K.hint('kick') + ' or the mouse' : 'the mouse') + ', then let go on the white mark.'),
@@ -89,6 +90,7 @@ export class Tips {
     this.active = id;
     this.seen[id] = 1;
     store.set('tips', this.seen);
+    markShown(id);
   }
 
   hide(id = this.active) {
