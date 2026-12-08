@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { UNITS } from './homedata.js';
+import { RESIDENCES, RESIDENCE, UNIT } from './homedata.js';
 import { LeaseSheet } from './lease.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
@@ -8,8 +8,9 @@ import { mapIcon } from '../../ui/maptiles.js';
 import { heightAt } from '../../world/terrain.js';
 import { colliders, POST, ARCH } from '../../world/colliders.js';
 
-// The leasing kit outside each residence's front door (homedata.js `door`): a noticeboard that lists the unit and
-// signs the lease, and a bank of mailboxes that holds yours. E on either opens its printed sheet (lease.js).
+// Each residence's one leasing office, outside its office building's front door (homedata.js `office`, `door`): a
+// noticeboard that lists its units and buildings and signs the lease, and a bank of mailboxes that holds yours. E on
+// either opens its printed sheet (lease.js).
 
 /** How close (m) the player stands to use the board or the mailboxes. */
 const REACH = 2.2;
@@ -34,8 +35,8 @@ function parts() {
   return p;
 }
 
-/** The header sign's face: "Residences", the deal, and the building. */
-function headTexture(unit) {
+/** The header sign's face: "Residences", the deal, and the residence. */
+function headTexture(res) {
   return canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = NAVY;
     g.fillRect(0, 0, w, h);
@@ -51,8 +52,8 @@ function headTexture(unit) {
       g.fillText(text, w / 2, y);
     };
     line('RESIDENCES', 34, 46, GOLD);
-    line(unit.deal === 'buy' ? 'For sale' : 'For rent', 86, 122, '#ffffff');
-    line(unit.building, 32, 196, '#c9d6e8', 600);
+    line(res.units.every((id) => UNIT[id].deal === 'buy') ? 'For sale' : 'For rent', 86, 122, '#ffffff');
+    line(res.name, 32, 196, '#c9d6e8', 600);
   });
 }
 
@@ -82,14 +83,14 @@ export class Lobbies {
     this.group.name = 'residence-lobbies';
     this.headGeometry = new THREE.PlaneGeometry(...HEAD).translate(SIDE, HEAD_Y, 0.015);
     this.heads = [];
-    for (const unit of UNITS) {
-      const [x, z, yaw] = unit.door, y = heightAt(x, z), ux = Math.cos(yaw), uz = -Math.sin(yaw);
+    for (const { id } of RESIDENCES) {
+      const res = RESIDENCE[id], [x, z, yaw] = res.office.door, y = heightAt(x, z), ux = Math.cos(yaw), uz = -Math.sin(yaw);
       const mesh = new THREE.Mesh(this.geometry, this.material);
       mesh.position.set(x, y, z);
       mesh.rotation.y = yaw;
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
-      const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: headTexture(unit), roughness: 0.8 })));
+      const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: headTexture(res), roughness: 0.8 })));
       const sign = new THREE.Mesh(this.headGeometry, head);
       sign.position.copy(mesh.position);
       sign.rotation.y = yaw;
@@ -101,7 +102,7 @@ export class Lobbies {
       colliders.obb(board.x, board.z, ux, uz, 0.75, 0.15, y, y + HEAD_Y + HEAD[1] / 2, POST, 'residences');
       colliders.obb(mail.x, mail.z, ux, uz, 0.6, 0.25, y, y + 1.55, ARCH, 'residences');
       const out = { x: Math.sin(yaw) * 0.5, z: Math.cos(yaw) * 0.5 };
-      this.spots.push({ unit, kind: 'board', x: board.x + out.x, z: board.z + out.z, mesh }, { unit, kind: 'mail', x: mail.x + out.x, z: mail.z + out.z, mesh });
+      this.spots.push({ res, kind: 'board', x: board.x + out.x, z: board.z + out.z, mesh }, { res, kind: 'mail', x: mail.x + out.x, z: mail.z + out.z, mesh });
     }
     ctx.scene.add(this.group);
   }

@@ -5,7 +5,8 @@
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
-import { UNIT } from '../../activities/residences/homedata.js';
+import { UNIT, homeSite, unitTag } from '../../activities/residences/homedata.js';
+import { account } from '../../net/account.js';
 import { now } from '../../core/realtime.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, fmtKg, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
@@ -665,8 +666,8 @@ export class Inventory {
 
   /** A residence key: its residence, unit and lease dates, as labels only. */
   keyBody(g) {
-    const e = g.list[0], u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
-    return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', u?.building || '') + row('Unit', u?.name || '')
+    const h = economy().home, site = h.unit === e.id ? homeSite(h) : null, u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
+    return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', site?.building || '') + row('Unit', u?.name || '') + (site ? row('Room', unitTag(account.id || 'guest', site.b)) : '')
       + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>' + this.recallActs(e, over);
   }
 

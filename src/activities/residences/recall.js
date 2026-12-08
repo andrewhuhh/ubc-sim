@@ -5,7 +5,7 @@
 // (units.js prepare), so going in builds nothing. On completion the Worker stamps the recall ('recall' in
 // economy/actions.js: a live key, once per RECALL.cooldown) and the player goes in at the door; the room's door then lets
 // them out where they stood, or at the kit if that spot is no longer open ground (units.js enter's `from`).
-import { RECALL, UNIT } from './homedata.js';
+import { RECALL, homeSite } from './homedata.js';
 import { FADE } from './realm.js';
 import { keyLive } from '../../economy/actions.js';
 import { economy } from '../../net/ledger.js';
@@ -63,7 +63,7 @@ export class Recall {
 
   /** The unit whose live key is in the backpack, or null. */
   get unit() {
-    const h = this.home, unit = UNIT[h?.unit];
+    const h = this.home, unit = homeSite(h);
     return unit && keyLive(h, now()) && economy().backpack.items.some((e) => e.k === 'key' && e.id === unit.id) ? unit : null;
   }
 
