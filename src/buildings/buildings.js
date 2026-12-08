@@ -1109,7 +1109,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       for (const name of acc.names) {
         const src = acc.a[name], arr = (res[key][name] = new Float32Array(src.length));
         for (let i = 0; i < src.length; i += 32768) {
-          for (let j = i, e = Math.min(src.length, i + 32768); j < e; j++) arr[j] = src[j];
+          src.copy(arr, i, Math.min(src.length, i + 32768));
           yield;
         }
         acc.a[name] = null;
