@@ -204,7 +204,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
 export function duel(rodId, S, fabId, n, seed) {
   const rand = seeded(seed), f = FABLED.find((x) => x.id === fabId);
   const zone = f.where[0], bait = f.takes === 'treasure' ? { id: 'bottle', kg: 0.55, k: 'nibbler' } : { id: 'tyee', kg: 30, k: 'runner' };
-  const out = { n: 0, won: 0, snap: 0, tore: 0, bit: 0, bar: 0, peaks: [0, 0, 0, 0, 0, 0], wear: [], t: 0 };
+  const out = { n: 0, won: 0, snap: 0, tore: 0, bit: 0, bar: 0, peaks: [0, 0, 0, 0, 0, 0], wear: [], t: 0, ended: [0, 0, 0, 0, 0, 0], cents: 0 };
   for (let i = 0; i < n; i++) {
     const s = fresh(), meter = {};
     s.wallet.owned = rodId ? [rodId] : [];
@@ -220,7 +220,8 @@ export function duel(rodId, S, fabId, n, seed) {
     out.t += fight.t;
     now += AMBUSH.beat + Math.max(fight.t, fabledPar() * LINE.par) * 1000 + 50;
     const land = apply(s, { t: 'land', won: fight.result === 'won', q: { ...fight.q, r: 0, t: Math.round(fight.t * 1000) } }, { now, meter, rand, server: true });
-    if (fight.result === 'won' && land.ok) out.won++;
+    if (!(fight.result === 'won' && land.ok)) out.ended[fight.m.phase]++;
+    if (fight.result === 'won' && land.ok) { out.won++; out.cents += Number.isInteger(land.c) ? land.c : 0; }
     else if (fight.result === 'snap' && fight.m.tension >= 1) out.tore++;
     else if (fight.m.bitten) out.bit++;
     else if (fight.result === 'snap' || land.err === 'snapped') out.snap++;
@@ -268,6 +269,23 @@ export function tables({ hourly, fabled }) {
   for (const r of fabled) {
     const p = r.won / r.n, e = 1.96 * Math.sqrt((p * (1 - p)) / r.n), pc = (x) => fmt((x / r.n) * 100, 1) + '%';
     out.push('| ' + [r.skill, r.rod, r.fabled, r.n, fmt(p * 100, 1) + '% (' + fmt(Math.max(0, p - e) * 100, 1) + '–' + fmt(Math.min(1, p + e) * 100, 1) + ')', pc(r.snap), pc(r.tore), pc(r.bit), pc(r.bar)].join(' | ') + ' |');
+  }
+  if (fabled.length) {
+    out.push('', '| skill | rod | pass 1 Hooked | pass 2 Sounding | pass 3 signature | pass 4 Breach | pass 5 Final (landed) | mean fight s |', '|---|---|---|---|---|---|---|---|');
+    const by = new Map();
+    for (const r of fabled) {
+      const k = r.skill + '|' + r.rod, a = by.get(k) ?? { skill: r.skill, rod: r.rod, n: 0, won: 0, ended: [0, 0, 0, 0, 0, 0], t: 0 };
+      a.n += r.n;
+      a.won += r.won;
+      a.t += r.t * r.n;
+      r.ended.forEach((v, i) => (a.ended[i] += v));
+      by.set(k, a);
+    }
+    for (const a of by.values()) {
+      let at = a.n;
+      const cells = [1, 2, 3, 4, 5].map((ph) => { const left = at - a.ended[ph], p = at ? left / at : 0; at = left; return fmt(p * 100, 1) + '%'; });
+      out.push('| ' + [a.skill, a.rod, ...cells, fmt(a.t / a.n, 1)].join(' | ') + ' |');
+    }
   }
   return out.join('\n');
 }
