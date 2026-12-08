@@ -1,12 +1,11 @@
 // The Transcript: courses passed on facts the server raises itself (activities/transcript/transcriptdata.js), kept in
-// the credits table (migration 0043) the first time they pass, and the year standing they add up to.
+// the credits table (migration 0043) the first time they pass, and combined with activity XP.
 import { COURSES } from '../src/activities/transcript/transcriptdata.js';
 import { standing, revealedOf } from './standing.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { UNIT } from '../src/activities/residences/homedata.js';
 import { NEWS } from '../src/net/protocol.js';
-import { generatedName } from '../src/net/autoname.js';
-import { broadcast } from './news.js';
+import { activityTotal } from './xp.js';
 import { json } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf } from './save.js';
@@ -58,49 +57,40 @@ export const passing = (facts) => COURSES.filter((c) => (facts[c.fact] || 0) >= 
 
 /**
  * Brings an account's credits up to date: every course its facts pass now that it hasn't been credited for is credited
- * at `now`. Answers { credits, year, alumAt, done: [[id, at]] (oldest first, then in registry order), fresh: [id], facts }. Before migration 0043 nothing is kept.
+ * at `now`. Answers { xp, level, done: [[id, at]] (oldest first, then in registry order), fresh: [id], facts }.
  */
 export async function syncCredits(env, accountId, now = Date.now()) {
   const facts = await factsOf(env, accountId);
-  const had = await env.DB.prepare('SELECT course, at FROM credits WHERE account_id = ?').bind(accountId).all().then((r) => r.results.map((x) => [x.course, x.at]), () => null);
-  const done = had || [];
-  const got = new Set(done.map(([id]) => id));
-  const fresh = passing(facts).filter((id) => !got.has(id));
-  if (fresh.length && had) {
+  const read = env.DB.prepare('SELECT course, at FROM credits WHERE account_id = ?').bind(accountId);
+  let { results: rows } = await read.all();
+  const got = new Set(rows.map((r) => r.course));
+  const missing = passing(facts).filter((id) => !got.has(id));
+  let fresh = [];
+  if (missing.length) {
     const put = env.DB.prepare('INSERT OR IGNORE INTO credits (account_id, course, at) VALUES (?, ?, ?)');
-    await env.DB.batch(fresh.map((id) => put.bind(accountId, id, now)));
+    const result = await env.DB.batch([...missing.map((id) => put.bind(accountId, id, now)), read]);
+    rows = result.pop().results;
+    fresh = missing.filter((id, i) => result[i].meta.changes === 1);
   }
-  const before = standing(done);
-  for (const id of fresh) done.push([id, now]);
+  const done = rows.map((r) => [r.course, r.at]);
   done.sort((a, b) => a[1] - b[1] || ORDER.get(a[0]) - ORDER.get(b[0]));
-  const after = standing(done);
-  if (had && before.alumAt === null && after.alumAt !== null) await graduate(env, accountId, had.length && (await revealedOf(env, accountId)) ? now : 0);
-  return { ...after, done, fresh, facts };
+  return { ...standing(done, await activityTotal(env, accountId)), done, fresh, facts };
 }
 
 /**
- * Marks the account graduated (accounts.grad_at, once) and, for a graduation earned now by a revealed account (not found
- * in its first count or earned before reveal: `at` 0), tells every room ({ kind: 'grad' }). Never throws.
- */
-async function graduate(env, accountId, at) {
-  try {
-    const res = await env.DB.prepare('UPDATE accounts SET grad_at = ? WHERE id = ? AND grad_at IS NULL').bind(at, accountId).run();
-    if (!res.meta.changes || !at) return;
-    const a = await env.DB.prepare('SELECT name, code FROM accounts WHERE id = ?').bind(accountId).first();
-    await broadcast(env, { kind: 'grad', account: accountId, name: String(a?.name || '').trim() || generatedName(accountId), code: a?.code || null });
-  } catch (e) {
-    console.error('graduate', e);
-  }
-}
-
-/**
- * GET /api/transcript: the caller's standing, brought up to date. { revealed (revealedOf), credits, year, alumAt, done: [[id, at]], fresh: [id],
+ * GET /api/progress: the caller's progress, brought up to date. { revealed (revealedOf), xp, level, done: [[id, at]], fresh: [id],
  * have: { id: n } } where `have` is the fact each unpassed course reads, for its progress.
  */
-export async function getTranscript(request, env) {
+export async function getProgress(request, env) {
   const { accountId } = await requireSession(env, request);
   const t = await syncCredits(env, accountId);
   const passed = new Set(t.done.map(([id]) => id));
   const have = Object.fromEntries(COURSES.filter((c) => !passed.has(c.id)).map((c) => [c.id, Math.min(c.need, t.facts[c.fact] || 0)]));
-  return json({ revealed: await revealedOf(env, accountId), credits: t.credits, year: t.year, alumAt: t.alumAt, done: t.done, fresh: t.fresh, have }, 200, { 'Cache-Control': 'no-store' });
+  return json({ revealed: await revealedOf(env, accountId), xp: t.xp, level: t.level, done: t.done, fresh: t.fresh, have }, 200, { 'Cache-Control': 'no-store' });
+}
+
+/** Cached protocol-2 clients must not announce a fictitious year or show an invalid meter. */
+export async function getTranscript(request, env) {
+  await requireSession(env, request);
+  return json({ revealed: false, credits: 0, year: 1, alumAt: null, done: [], fresh: [], have: {} }, 200, { 'Cache-Control': 'no-store' });
 }

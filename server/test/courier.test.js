@@ -26,7 +26,7 @@ async function player() {
 async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [conn(1, fix)] } : {} } = {}) {
   const region = { idFromName: (n) => n, get: (name) => ({ fixes: async () => (fixes[name.split('/')[0]] || []).map((f) => ({ opened: OPENED, hops: [], ...f })) }) };
   const pres = { idFromName: (n) => n, get: () => ({ where: async () => ({ room: Object.keys(fixes)[0] || null, rooms: ['world', ...Object.keys(fixes)] }) }) };
-  const req = new Request('https://ubcsim.test/api/courier', {
+  const req = new Request('https://ubcsim.test/api/courier?v=2', {
     method: body ? 'POST' : 'GET',
     headers: { Cookie: SESSION_COOKIE + '=' + c.jar.token, 'CF-Connecting-IP': 'fd00::c0', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -94,7 +94,7 @@ describe('/api/courier', () => {
   it('runs a job from take to an on-time drop, paid once, counted and credited', async () => {
     const c = await player(), b = near(c);
     const board = await call(c, getCourier, { now: T0 });
-    expect(board.data.board.find((x) => x.tier === 'mid').lock).toBe(2);
+    expect(board.data.board.find((x) => x.tier === 'mid').lock).toBe(3);
     expect((await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 })).data.job.state).toBe('taken');
     expect((await call(c, postCourier, { body: { action: 'take', id: nears(c)[1].id }, now: T0 })).data.error).toBe('busy');
     expect((await call(c, postCourier, { body: { action: 'pick' }, now: T0 + 30e3, fix: atStop(b.to, T0 + 30e3) })).data.error).toBe('far');
@@ -116,7 +116,8 @@ describe('/api/courier', () => {
     const after = await call(c, getCourier, { now: t });
     expect(after.data).toMatchObject({ today: 1, job: null });
     expect(after.data.board.find((x) => x.id === b.id).taken).toBe(true);
-    expect((await c.call('GET', '/api/transcript')).data.done.map(([id]) => id)).toContain('comm101');
+    expect((await c.call('GET', '/api/progress')).data.xp).toBe(42);
+    expect((await c.call('GET', '/api/progress')).data.done.map(([id]) => id)).toContain('comm101');
   });
 
   it('holds one open job per account even when two takes race', async () => {
@@ -230,10 +231,37 @@ describe('courier speed', () => {
 });
 
 describe('courier caps and locks', () => {
+  it('preserves every legacy board gate and enforces that level on take', async () => {
+    for (const [credits, mid, far] of [[0, false, false], [21, false, false], [24, true, false], [45, true, false], [48, true, true], [72, true, true], [120, true, true]]) {
+      const c = await player(), put = env.DB.prepare('INSERT INTO credits (account_id, course, at) VALUES (?, ?, 1)');
+      let left = credits;
+      const rows = [];
+      for (const course of COURSES) {
+        const cr = course.cr ?? 3;
+        if (cr > left) continue;
+        rows.push(put.bind(c.id, course.id));
+        left -= cr;
+      }
+      expect(left).toBe(0);
+      if (rows.length) await env.DB.batch(rows);
+      const { data } = await call(c, getCourier, { now: T0 });
+      expect(data.level).toBe(1 + Math.floor(credits / 12));
+      for (const [tier, open] of [['far', far], ['mid', mid], ['near', true]]) {
+        const job = data.board.find((b) => b.tier === tier);
+        expect(!job.lock).toBe(open);
+        const r = await call(c, postCourier, { body: { action: 'take', id: job.id }, now: T0 });
+        if (!open) expect(r.data.error).toBe('locked');
+        else {
+          expect(r.data.job.state).toBe('taken');
+          break;
+        }
+      }
+    }
+  });
   it('refuses locked tiers, stale or unknown jobs, and rests a tier after a cancel', async () => {
     const c = await player(), w = windowOf(T0);
     const mid = boardOf(c.id, w).find((x) => x.tier === 'mid');
-    expect((await call(c, postCourier, { body: { action: 'take', id: mid.id }, now: T0 })).data).toMatchObject({ error: 'locked', year: 2 });
+    expect((await call(c, postCourier, { body: { action: 'take', id: mid.id }, now: T0 })).data).toMatchObject({ error: 'locked', level: 3 });
     expect((await call(c, postCourier, { body: { action: 'take', id: (w - 2) + '.near.0' }, now: T0 })).data.error).toBe('gone');
     expect((await call(c, postCourier, { body: { action: 'take', id: w + '.near.7' }, now: T0 })).data.error).toBe('gone');
     const [b, other] = nears(c);

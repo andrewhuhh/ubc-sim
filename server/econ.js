@@ -1,4 +1,6 @@
 import { ECON } from '../src/net/protocol.js';
+import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
+import { activityAward } from './xp.js';
 import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
 import { gearOf } from '../src/economy/gear.js';
@@ -127,7 +129,7 @@ export async function econ(request, env, now = Date.now()) {
       const n = Number(m[2]), list = m[1] === cid ? made : entry(m[1])?.made;
       return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
-    const results = [], odd = [], news = [], landed = [];
+    const results = [], odd = [], news = [], landed = [], fishReceipts = [];
     let rides = 0;
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
@@ -157,7 +159,10 @@ export async function econ(request, env, now = Date.now()) {
       if (it) news.push(it);
       const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
       if (found) news.push(found);
-      if (r.ok && a.t === 'land' && r.line) landed.push(r.line);
+      if (r.ok && a.t === 'land' && r.line) {
+        landed.push(r.line);
+        if (recordable(FISH[r.line.id])) fishReceipts.push(cid + ':' + a.n);
+      }
       if (r.ok && a.t === 'fare') rides++;
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
@@ -171,6 +176,7 @@ export async function econ(request, env, now = Date.now()) {
       const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
       if (cids.length > BOOK_CIDS) book.seen = Object.fromEntries(cids.slice(0, BOOK_CIDS));
     }
+    if (fishReceipts.length) also.push(activityAward(env, accountId, 'fish', fishReceipts, now));
     putEconomy(data, s);
     if (!(await writeSave(env, accountId, from, data, now, also))) continue;
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));

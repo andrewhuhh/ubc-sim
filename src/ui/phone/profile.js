@@ -7,6 +7,7 @@
 // layout: your portrait, name, friend code, your records and links to the apps that change them, and its pencil edits
 // the header extras others see (player/carddata.js): bio line, header tint and showcase tile. Hidden from the home screen.
 import { ICONS } from './icons.js';
+import { progressMeter } from './transcript.js';
 import { face, paintFaces } from '../face.js';
 import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
@@ -28,7 +29,6 @@ import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, ITEMS, clothesTile, itemTile } from '../inventory/tiledata.js';
 import { statsSection } from './profilestats.js';
-import { standingLabel } from '../../activities/transcript/transcriptdata.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const CHIPS = [100, 500, 2000, 10000];
@@ -79,7 +79,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   const head = (p) => {
     const t = TINT[p.tint];
     return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') + face(p.look, p.name, ' lg') + '<b class="pf-name">' + esc(p.name) + '</b>' +
-      (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.standing ? '<span class="ui-badge navy pf-year">' + esc(standingLabel(p.standing)) + '</span>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
+      (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.level ? '<span class="ui-badge navy pf-year">' + 'Level ' + esc(p.level) + '</span>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
       p.subs.filter(Boolean).map((t) => '<span class="pf-sub">' + t + '</span>').join('') + (p.btns ? '<div class="pf-btns">' + p.btns + '</div>' : '') + showTile(p.show) + '</div>';
   };
   /** The editor under your header: tints (locked ones greyed with a lock), showcase picks, then Cancel and Save. */
@@ -139,7 +139,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   /** Your own profile: each header field is one entry of `self`; while editing, the bio becomes a field and the editor replaces the records. */
   const selfPage = () => {
     const L = me(), code = social.code;
-    const self = { look: L, name: L?.name || 'Player', code, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, standing: mine?.standing, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
+    const self = { look: L, name: L?.name || 'Player', code, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
     if (edit) {
       Object.assign(self, { tint: edit.tint, show: edit.picks.find((s) => pickKey(s) === edit.pick) || null });
       self.bioField = '<input class="ui-input pf-bio-in" type="text" maxlength="' + CARD.bioMax + '" placeholder="Bio" aria-label="Bio" value="' + esc(edit.bio) + '">';
@@ -156,7 +156,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       ...played(c),
     ].filter((r) => r && r[0]);
     const ts = transcript?.();
-    const tsRow = ts ? '<div class="ui-group"><button type="button" class="ui-row pf-link" data-act="transcript">' + icon('graduation-cap') + '<span><b>Transcript</b><small>' + esc(ts) + '</small></span>' + icon('chevron-right', 'sm') + '</button></div>' : '';
+    const tsRow = ts ? '<h3 class="ui-h">Progress</h3><button type="button" class="ui-group pf-progress" data-act="transcript" aria-label="Open Progress">' + progressMeter(ts) + '</button>' : '';
     return head(self) + tsRow + recList(recs) + statsSection(c?.stats);
   };
   const draw = () => {
@@ -197,7 +197,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     const records = recList(recs) + statsSection(card?.stats);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
       (friend ? btn('remove', 'Remove', ' ghost') : '') + (mod.can(code) ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true }) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
-    const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, standing: card?.standing, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
+    const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, level: card?.level, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;

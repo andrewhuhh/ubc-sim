@@ -37,13 +37,13 @@ export const DROPOFFS = [
 ];
 
 /**
- * Job tiers by straight-line distance [min, max) in m: `year` is the Transcript standing that opens it, `slots` how many
+ * Job tiers by straight-line distance [min, max) in m: `level` is the gameplay level that opens it, `slots` how many
  * the board offers, `pace` the m/s the par time allows on the leg from pickup to dropoff, plus `grace` ms.
  */
 export const TIERS = {
-  near: { name: 'Nearby', min: 250, max: 700, year: 1, slots: 3, pace: 4 },
-  mid: { name: 'Across campus', min: 700, max: 1600, year: 2, slots: 2, pace: 7 },
-  far: { name: 'Far', min: 1600, max: 3200, year: 3, slots: 1, pace: 9 },
+  near: { name: 'Nearby', min: 250, max: 700, level: 1, slots: 3, pace: 4 },
+  mid: { name: 'Across campus', min: 700, max: 1600, level: 3, slots: 2, pace: 7 },
+  far: { name: 'Far', min: 1600, max: 3200, level: 5, slots: 1, pace: 9 },
 };
 
 /**

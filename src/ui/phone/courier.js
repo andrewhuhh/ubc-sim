@@ -1,6 +1,5 @@
 // The Courier phone app (activities/courier/courier.js): the board by tier and the open job with its clock.
 import { TIERS, STOPS } from '../../activities/courier/courierdata.js';
-import { ordinal } from '../../activities/courier/courier.js';
 import { money } from '../../economy/format.js';
 import { serverNow } from '../../net/account.js';
 import { clock, formatDuration } from '../../core/realtime.js';
@@ -15,7 +14,7 @@ const timer = (ms) => (ms < 0 ? '-' + clock(-ms, Math.floor) : clock(ms));
 function jobRow(b) {
   return '<li><button type="button" class="ui-row cx-job" data-take="' + b.id + '"' + (b.lock ? ' disabled' : '') + '><span><b>' + esc(STOPS[b.from].name) + ' ' + icon('arrow-right', 'sm') + ' ' + esc(STOPS[b.to].name) + '</b>'
     + '<small>' + icon(MODE[b.tier], 'sm') + km(b.dist) + ' · ' + formatDuration(b.par, Math.ceil) + '</small></span>'
-    + (b.lock ? '<b class="cx-lock">' + icon('lock', 'sm') + ordinal(b.lock) + ' year</b>' : '<b>' + money(b.pay) + '</b>') + '</button></li>';
+    + (b.lock ? '<b class="cx-lock">' + icon('lock', 'sm') + 'Level ' + b.lock + '</b>' : '<b>' + money(b.pay) + '</b>') + '</button></li>';
 }
 
 export function courierApp({ courier }) {

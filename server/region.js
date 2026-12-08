@@ -661,12 +661,6 @@ export class Region extends DurableObject {
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }
-    if (e.kind === 'grad') {
-      if (typeof e.name !== 'string' || !e.name.trim()) return;
-      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'grad', name: e.name.slice(0, 24), code: typeof e.code === 'string' ? e.code.slice(0, 12) : null }]]]);
-      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
-      return;
-    }
     if (e.kind === 'sky') {
       const w = e.forced ? (SKY.events[e.id] && Number.isSafeInteger(e.start) && Number.isSafeInteger(e.end) && e.end > e.start && e.end - e.start <= SKY.forcedMax ? e : null)
         : Number.isSafeInteger(e.start) ? skyStarting(e.start - 1, e.start).find((x) => x.id === e.id) : null;

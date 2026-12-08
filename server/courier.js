@@ -11,6 +11,7 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { grantOnce } from './econ.js';
 import { bump } from './stats.js';
+import { activityAward } from './xp.js';
 import { syncCredits } from './transcript.js';
 import { creditedStanding } from './standing.js';
 import { isBot } from './funnel.js';
@@ -133,6 +134,8 @@ async function locateDrop(env, accountId, job, now) {
 const rodeBus = (f, from) => f.hops.some((h) => h.at > from && atStop(h.fx, h.fz) && atStop(h.x, h.z) && Math.hypot(h.x - h.fx, h.z - h.fz) > 60);
 
 const near = (fix, id) => Math.hypot(fix.x - STOPS[id].at[0], fix.z - STOPS[id].at[1]) <= (STOPS[id].r ?? RULES.reach);
+const levelBoard = (request) => new URL(request.url).searchParams.get('v') === '2';
+const legacyYear = (level) => Math.min(4, Math.ceil(level / 2));
 
 /** Credits the pay of every finished job of the account still unpaid (save contention at its drop). Never pays twice. */
 async function settle(env, accountId, now) {
@@ -143,16 +146,17 @@ async function settle(env, accountId, now) {
   }
 }
 
-/** GET /api/courier: { board: [job + lock?, taken?], job: open job | null, today: jobs counted today, cool: { tier: ms }, next: ms, year }. */
+/** GET /api/courier: { board: [job + lock?, taken?], job: open job | null, today: jobs counted today, cool: { tier: ms }, next: ms, level }. */
 export async function getCourier(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
   await settle(env, accountId, now);
-  const [{ year }, job, day] = await Promise.all([syncCredits(env, accountId, now), openJob(env, accountId, now), todayOf(env, accountId, now)]);
+  const [{ level }, job, day] = await Promise.all([syncCredits(env, accountId, now), openJob(env, accountId, now), todayOf(env, accountId, now)]);
   const w = windowOf(now), board = boardOf(accountId, w);
   const { results } = await env.DB.prepare('SELECT job FROM deliveries WHERE account_id = ? AND job LIKE ?').bind(accountId, w + '.%').all();
   const taken = new Set(results.map((r) => r.job));
-  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].year > year ? { lock: TIERS[b.tier].year } : {}), ...(taken.has(b.id) ? { taken: true } : {}) }));
-  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, year }, 200, { 'Cache-Control': 'no-store' });
+  const modern = levelBoard(request);
+  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(taken.has(b.id) ? { taken: true } : {}) }));
+  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
 }
 
 /**
@@ -181,8 +185,9 @@ export async function postCourier(request, env, now = Date.now()) {
       if (!m || (w !== windowOf(now) && w !== windowOf(now) - 1)) throw new HttpError(409, 'gone');
       const b = boardOf(accountId, w).find((x) => x.id === body.id);
       if (!b) throw new HttpError(409, 'gone');
-      const [{ year }, day] = await Promise.all([creditedStanding(env, accountId), todayOf(env, accountId, now)]);
-      if (TIERS[b.tier].year > year) throw new HttpError(403, 'locked', { year: TIERS[b.tier].year });
+      const [{ level }, day] = await Promise.all([creditedStanding(env, accountId), todayOf(env, accountId, now)]);
+      const gate = TIERS[b.tier].level;
+      if (gate > level) throw new HttpError(403, 'locked', levelBoard(request) ? { level: gate } : { year: legacyYear(gate) });
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
       if (day.n >= COURIER.max) throw new HttpError(409, 'cap');
       const marks = day.ids.map(() => '?').join(', ');
@@ -222,8 +227,8 @@ export async function postCourier(request, env, now = Date.now()) {
       const listed = courierPay(job.tier, job.dist);
       const tip = late ? 0 : Math.floor(listed * COURIER.tip * (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32));
       const pay = Math.round(((late ? listed * COURIER.late : listed) + tip) * (day.done >= COURIER.full ? COURIER.after : 1));
-      const done = await env.DB.prepare('UPDATE deliveries SET state = ?, done_at = ?, pay = ?, conn = ? WHERE account_id = ? AND job = ? AND state = ?')
-        .bind(late ? 'late' : 'done', now, pay, connKey(fix), accountId, job.job, 'picked').run();
+      const [done] = await env.DB.batch([env.DB.prepare('UPDATE deliveries SET state = ?, done_at = ?, pay = ?, conn = ? WHERE account_id = ? AND job = ? AND state = ?')
+        .bind(late ? 'late' : 'done', now, pay, connKey(fix), accountId, job.job, 'picked'), activityAward(env, accountId, 'courier', [job.job], now)]);
       if (!done.meta.changes) throw new HttpError(409, 'none');
       await bump(env, accountId, { del: 1, ['del:' + job.tier]: 1, 'del:ontime': late ? 0 : 1 });
       const paid = pay > 0 ? await grantOnce(env, accountId, 'courier', pay, 'courier:' + job.job, now) : 0;

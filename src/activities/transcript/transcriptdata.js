@@ -1,15 +1,15 @@
-// The Transcript (server/transcript.js): milestones as UBC courses worth credits, and the year standing they add up to.
+// Progress milestones (server/transcript.js). Stable IDs and legacy credit weights preserve earlier awards.
 // A course passes when a server-raised fact (transcript.js factsOf) reaches `need`. Facts: fish, species, rare, epic,
 // legendary (fishbook catches, by tier and up), spots and rods (player_stats zone:* and rod:* with a catch), race, race:vs,
 // race:win, routes (race courses with a finish), rounds and games (casino rounds and games played, never wins), friends,
 // bus (fares tapped), home (holds a room), study and study:min (rewarded study sessions and their minutes), del, del:ontime,
 // del:mid and del:far (Courier deliveries). Only facts the server raises itself; funnel beacons never count.
 
-/** Credits for a course unless it sets `cr`. */
-export const CREDIT = 3;
-/** Credits at which each year's standing starts (UBC's 24 / 48 / 72), and graduation. */
-export const YEARS = [0, 24, 48, 72];
-export const GRAD = 120;
+export const LEVEL_XP = 120;
+export function levelOf(xp) {
+  if (!Number.isSafeInteger(xp) || xp < 0) throw new RangeError('XP exceeds integer representation');
+  return 1 + (xp - xp % LEVEL_XP) / LEVEL_XP;
+}
 
 export const COURSES = [
   { id: 'biol111', code: 'BIOL 111', name: 'Land 10 fish', fact: 'fish', need: 10 },
@@ -55,12 +55,5 @@ export const COURSES = [
 ];
 
 export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
-export const creditOf = (c) => c?.cr ?? CREDIT;
-/** Credits from a list of passed course ids (unknown ids, from a retired course, count nothing). */
-export const creditsOf = (ids) => ids.reduce((n, id) => n + (BY_ID[id] ? creditOf(BY_ID[id]) : 0), 0);
-/** The year standing (1 to 4) for a credit total; graduation is credits >= GRAD. */
-export const yearOf = (credits) => YEARS.reduce((y, at, i) => (credits >= at ? i + 1 : y), 1);
-
-const ORD = ['1st', '2nd', '3rd', '4th'];
-/** A standing's label: "2nd year", or "Alum '26" from the graduation time (Vancouver year). */
-export const standingLabel = (st) => (st?.alum != null ? "Alum '" + String(new Date(st.alum - 8 * 3600e3).getUTCFullYear()).slice(2) : (ORD[(st?.year || 1) - 1] || ORD[0]) + ' year');
+export const milestoneXP = (c) => (c.cr ?? 3) * 10;
+export const milestoneTotal = (ids) => ids.reduce((sum, id) => sum + (BY_ID[id] ? milestoneXP(BY_ID[id]) : 0), 0);

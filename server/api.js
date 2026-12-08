@@ -28,7 +28,7 @@ import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
 import { forcedSky, adminSky, adminSkyPost } from './sky.js';
-import { getTranscript } from './transcript.js';
+import { getProgress, getTranscript } from './transcript.js';
 import { getCourier, postCourier } from './courier.js';
 
 /**
@@ -169,6 +169,7 @@ const ROUTES = {
   'GET /api/admin/digest': adminDigest,
   'GET /api/newsletter': getNewsletter,
   'GET /api/transcript': getTranscript,
+  'GET /api/progress': getProgress,
   'GET /api/courier': getCourier,
   'POST /api/courier': postCourier,
   'GET /api/newsletter/live': getLive,

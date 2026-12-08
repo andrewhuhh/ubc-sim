@@ -244,7 +244,7 @@ const UI = {
     const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
     const friendSet = new Set(players.slice(0, 3).map((p) => p.code));
     const me = { ...starterLook('Andrew', rng), name: 'Andrew' };
-    const card = { code: 'ME7Q4KX', standing: { year: 3 }, races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
+    const card = { code: 'ME7Q4KX', level: 5, races: [['grandloop', 361230]], fish: [['spanish', 'big', 'sculpin', 1.42, false]], peak: 184250, worth: 172040, flip: 2500, wallet: 9120,
       bio: 'Koerner at 3am, Wreck Beach by noon', tint: 'thunderbird', showcase: awarded ? { ...AWARD_ITEMS[0], u: 3 } : { k: 'piece', u: 'piece000', id: 'thunderbird.l.mascot', w: 0.08 },
       stats: { fish: [412, 168, 57, 14, 2, 0], rod: 'surf', spot: 'spanish', races: [23, 17, 6],
         casino: [['bj', 64, 29, 18450, 12000], ['roulette', 41, 12, -9200, 7000], ['flip', 7, 4, 2500, 2500], ['liars', 3, 1, -400, 1200]] } };
@@ -257,7 +257,7 @@ const UI = {
       relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
-      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(c === players[0].code ? { standing: { year: 4, alum: Date.UTC(2026, 4, 20) } } : {}), ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
+      player: async (c) => (c === 'ME7Q4KX' ? card : { code: c, ...other, races: [['grandloop', 372810]], fish: [], peak: 40210, ...(c === players[0].code ? { level: 11 } : {}), ...(friendSet.has(c) ? { wallet: 3120, worth: 52000, flip: 0 } : {}),
         stats: { fish: [96, 31, 8, 1, 0, 0], rod: 'starter', spot: 'nitobe', races: [5, 4, 1], ...(friendSet.has(c) ? { casino: [['dice', 12, 5, 800, 600], ['flip', 2, 0, -400, 0]] } : {}) } }),
     };
     account.staff = new Set(['ME7Q4KX']);
@@ -940,7 +940,7 @@ const UI = {
     await frames(6);
   },
   /**
-   * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a 1st-year board, the far tier locked),
+   * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a Level 3 board, the far tier locked),
    * active (a picked-up job with its clock running) or late (the same past its par).
    */
   async courier(arg = 'jobs') {
@@ -954,13 +954,13 @@ const UI = {
     }
     const board = Object.keys(TIERS).flatMap((tier) => PAIRS[tier].filter((_, i) => i % 7 === 3).slice(0, TIERS[tier].slots).map(([from, to], i) => {
       const dist = distOf(from, to);
-      return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist), ...(tier === 'far' ? { lock: 3 } : {}) };
+      return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist), ...(tier === 'far' ? { lock: 5 } : {}) };
     }));
     const pick = board[0], job = arg === 'jobs' ? null : { ...pick, state: 'picked', took: now - 120e3, picked: now - (arg === 'late' ? pick.par + 40e3 : 45e3) };
     const real = window.fetch;
     window.fetch = async (url, o) => {
       if (!new URL(url, location.href).pathname.startsWith('/api/courier')) return real(url, o);
-      return new Response(JSON.stringify({ board, job, today: 3, cool: {}, next: (w + 1) * 900e3, year: 2 }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+      return new Response(JSON.stringify({ board, job, today: 3, cool: {}, next: (w + 1) * 900e3, level: 3 }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
     };
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -974,24 +974,24 @@ const UI = {
     await frames(6);
   },
   /**
-   * The Transcript app (ui/phone/transcript.js) against a stand-in /api/transcript: app (2nd year, courses in progress
-   * and passed), alum (graduated) or note (the reveal notice on the phone's banner).
+   * The Progress app (ui/phone/transcript.js) against a stand-in /api/progress: app (leveled, milestones in progress
+   * and passed), veteran (all milestones) or note (the reveal notice on the phone's banner).
    */
   async transcript(arg = 'app') {
     localStorage.clear();
-    const [{ COURSES, GRAD, creditsOf, yearOf }, { Phone }, { Notices }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
+    const [{ COURSES, milestoneTotal, levelOf }, { Phone }, { Notices }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
       import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const alum = arg === 'alum', now = Date.UTC(2026, 11, 7, 20, 0, 0);
-    const passed = COURSES.filter((c, i) => (alum ? true : i % 4 === 0)).slice(0, alum ? COURSES.length : 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
-    const credits = creditsOf(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
+    const veteran = arg === 'veteran', now = Date.UTC(2026, 11, 7, 20, 0, 0);
+    const passed = COURSES.filter((c, i) => (veteran ? true : i % 4 === 0)).slice(0, veteran ? COURSES.length : 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
+    const xp = milestoneTotal(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
     const have = Object.fromEntries(COURSES.filter((c) => !got.has(c.id)).map((c, i) => [c.id, i % 3 ? Math.floor((c.need * (i % 5)) / 5) : 0]));
-    const body = { revealed: true, credits, year: yearOf(credits), alumAt: credits >= GRAD ? now - 3 * 86400e3 : null, done: passed, fresh: [], have };
+    const body = { revealed: true, xp, level: levelOf(xp), done: passed, fresh: [], have };
     const real = window.fetch;
-    window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/transcript') ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
+    window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/progress') ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
