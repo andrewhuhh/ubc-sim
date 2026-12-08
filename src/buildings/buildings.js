@@ -656,18 +656,21 @@ function supports(acc, b, col) {
   }
 }
 
-function canopy(rec, out) {
+function* canopy(rec, out) {
   const { b, wall, roof } = rec;
   const ring = toRing(b.p, true);
   const th = Math.min(0.5, b.H - (b.m || 0));
   const y0 = b.H - th;
-  band(out.trim, ring, ring, y0, b.H, wall, roof);
+  yield* byEdges(ring.length, (a, z) => band(out.trim, ring, ring, y0, b.H, wall, roof, false, a, z));
+  yield;
   fillRing(out.trim, ring, [], b.H, roof);
+  yield;
   fillRing(out.trim, ring, [], y0, wall.clone().multiplyScalar(0.8), DOWN);
   if (y0 > 2 && !b.sup) {
-    const step = Math.max(1, Math.ceil(ring.length / 12));
+    yield;
+    const step = Math.max(1, Math.ceil(ring.length / 12)), feet = offsetRing(ring, -0.35);
     for (let i = 0; i < ring.length; i += step) {
-      const [x, z] = offsetRing(ring, -0.35)[i];
+      const [x, z] = feet[i];
       box(out.trim, x, z, 1, 0, -FOOTING, y0, 0.14, 0.14, new THREE.Color('#7d8084'));
     }
   }
@@ -710,6 +713,7 @@ function campusRoof(rec) {
 // The parkade interior (interiors/types/parkade.js) lays the deck floors on buildkit.decks' tops.
 function* openDecks(out, W, T, b, outer, holes, F, inside) {
   const m = b.m || 0, H = b.H, base = baseOf(b), { g, n } = decks(b, (x, z) => heightAt(x, z) + GROUND - base);
+  yield;
   const cap = inside.clone().multiplyScalar(1.15), under = inside.clone().multiplyScalar(0.6);
   for (const ring of [outer, ...holes]) {
     yield* parapet(out, W, ring, m, g - m + 1.05, F, inside, cap, 0.05);
@@ -738,7 +742,7 @@ function* campus(rec, out, ctx) {
   const { b, style, kind, wall } = rec;
   const r = rng(rec.seed * 13 + 5);
   const m = b.m || 0, H = b.H;
-  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
+  if (kind === 'roof' || H - m < 1.2) return yield* canopy(rec, out);
   const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
   if (outer.length < 3) return;
   const W = out.wall(style);
@@ -779,7 +783,9 @@ function* campus(rec, out, ctx) {
 
   const doors = [];
   if (m < 0.5 && !plain && H >= 3.2) {
-    for (const c of pickEntrances(outer, ctx, perimeter, baseOf(b))) {
+    const picks = pickEntrances(outer, ctx, perimeter, baseOf(b));
+    yield;
+    for (const c of picks) {
       const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]);
       const n = Math.floor(e.len / bay);
       const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
@@ -841,6 +847,7 @@ function* campus(rec, out, ctx) {
       const step = e.len / n, hw = Math.min(step / 2 - 0.25, 1.6);
       if (hw < 0.9) continue;
       for (let k = (every - 1) * (n % 2 ? 1 : 0); k < n; k += every) {
+        yield;
         const u = (k + 0.5) * step;
         if (nearDoor(i, u, 2.6)) continue;
         const X = (s, d) => [p[0] + e.ux * (u + s) + e.nx * d, p[1] + e.uz * (u + s) + e.nz * d];
@@ -927,7 +934,7 @@ function* campus(rec, out, ctx) {
         const u = k * step + step / 2;
         box(T, p[0] + e.ux * u - e.nx * 0.1, p[1] + e.uz * u - e.nz * 0.1, e.ux, e.uz, H + 1.0, H + 1.7, step * 0.25, 0.18, rec.near, stone);
       }
-      if (i % 8 === 7) yield;
+      if (i % 2 === 1) yield;
     }
   } else if (style === 'standard') {
     for (const ring of [top, ...topHoles]) {
@@ -971,7 +978,7 @@ function bounds(pos, box, from, to) {
 }
 
 function* house(rec, out, ctx, r) {
-  if (!(yield* buildHouse(rec, out, ctx, r))) flatHouse(rec, out, ctx, r);
+  if (!(yield* buildHouse(rec, out, ctx, r))) yield* flatHouse(rec, out, ctx, r);
 }
 
 export function addBuildings({ data, group, renderer, special, lots }) {
@@ -1077,7 +1084,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   const startCell = (recs) => {
     const walls = {};
     return {
-      recs, i: 0, walls, solids: [], parts: [], run: null, marks: null, s0: 0, finish: null,
+      recs, i: 0, walls, solids: [], parts: [], run: null, tail: false, marks: null, s0: 0, finish: null,
       out: {
         trim: new Acc(SKINNED_TRIM),
         shingle: new Acc(SHINGLE_ATTRS),
@@ -1099,11 +1106,15 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       job.s0 = job.solids.length;
       job.run = rec.style === 'house' && (rec.b.m || 0) < 0.5 ? house(rec, out, ctx, rng(rec.seed * 7 + 3)) : campus(rec, out, ctx);
     }
-    SOLIDS.list = job.solids;
-    try {
-      if (!job.run.next().done) return false;
-    } finally {
-      SOLIDS.list = null;
+    if (!job.tail) {
+      SOLIDS.list = job.solids;
+      try {
+        if (!job.run.next().done) return false;
+      } finally {
+        SOLIDS.list = null;
+      }
+      job.tail = true;
+      return false;
     }
     const { marks, walls } = job;
     if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
@@ -1115,6 +1126,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     for (let i = job.s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
     job.i++;
     job.run = null;
+    job.tail = false;
     return job.i >= job.recs.length;
   };
   // The cell's typed arrays, its hit-test triangles and their BVH, in slices.

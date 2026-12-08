@@ -377,10 +377,11 @@ export function* buildHouse(rec, out, ctx, r) {
   return true;
 }
 
-export function flatHouse(rec, out, ctx, r) {
+export function* flatHouse(rec, out, ctx, r) {
   const { b } = rec;
   const ring = toRing(b.p, true);
   if (ring.length < 3) return;
+  yield;
   const levels = b.l ? Math.max(1, Math.round(b.l)) : Math.max(1, Math.round(b.H / 3));
   const fh = (b.H - 0.4) / levels;
   const trim = TRIMS[Math.floor(r() * TRIMS.length)];
@@ -389,11 +390,14 @@ export function flatHouse(rec, out, ctx, r) {
   facadeWalls(out.wall('house'), ring, b.H, b.H + 0.7, { ...F, plain: true });
   solidRing(ring, 0, 0.25, b.H, b.H + 0.82);
   const inner = offsetRing(ring, -0.25);
+  yield;
   innerWall(out.trim, inner, b.H, b.H + 0.7, rec.wall.clone().multiplyScalar(0.75));
   band(out.trim, inner, offsetRing(ring, 0.06), b.H + 0.7, b.H + 0.82, trim, trim, true);
   band(out.trim, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
   cornerBoards(out.trim, ring, 0.4, b.H, trim);
+  yield;
   fillRing(out.trim, ring, [], b.H, rec.roof);
+  yield;
   const o = orient(obb(b.p), ctx);
   const c = Math.cos(o.a), sn = Math.sin(o.a);
   const local = ring.map(([x, z]) => [(x - o.x) * c + (z - o.z) * sn, -(x - o.x) * sn + (z - o.z) * c]);
