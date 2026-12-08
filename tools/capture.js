@@ -53,7 +53,8 @@ const UI = {
   /**
    * The rod card (activities/fishing/rodcard.js): arg 'peek' (a stall's focused rod, default), 'swap' (the rod quickswap),
    * 'tools' (the backpack's Tools), each on the Predator rig, or 'sheet' (every rod's card side by side, as a stall shows
-   * it); '&rod=<id>' picks another rod, '&touch=1' the touch layout.
+   * it); '&rod=<id>' picks another rod, '&touch=1' the touch layout; '&aboard=<m/s>' opens Tools seated in a boat at that
+   * speed (offshore.js rodWhy).
    */
   async rods(arg) {
     localStorage.clear();
@@ -86,8 +87,9 @@ const UI = {
     } else if (arg === 'tools') {
       const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
       store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
-      const { Inventory } = await import('../src/ui/inventory/inventory.js');
-      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), use() {} }))];
+      const [{ Inventory }, { rodWhy }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/activities/fishing/offshore.js')]);
+      const aboard = q.get('aboard'), why = aboard == null ? undefined : () => rodWhy({ boat: true, driving: true, speed: +aboard }) || null;
+      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
       const inv = new Inventory({ model: () => null, close() {}, tools });
       document.body.append(inv.root);
       inv.root.hidden = false;
@@ -120,7 +122,8 @@ const UI = {
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
-   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
+   * as fishing.js fires it (only while the chip shows), '&bg=sky|water' a bright sky or lake behind it.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -130,7 +133,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = '#3f6f86';
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? '#3f6f86';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
@@ -145,9 +148,9 @@ const UI = {
       el.tackle.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
       paintTackle(el, { k: 'hot' + (n >= full ? ' full' : ''), name: 'Hot hand', v: n / full });
     }
-    if (q.get('tip')) new Tips(() => {}).show('streak');
+    if (q.get('tip') && !el.streak.hidden) new Tips(() => {}).show('streak');
     await frames(4);
-    return { shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+    return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
   },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
@@ -763,9 +766,10 @@ const UI = {
     await frames(4);
   },
   /** Settings, Controls: the Camera group (Look sensitivity, or Touch sensitivity with touch=1, and Invert Y) over the key bindings; arg sets both sensitivities (1.5) and turns Invert Y on. */
-  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg). */
+  /** The Tips guidebook (ui/phone/tipsguide.js) in the phone, on one topic (arg, e.g. chatcmds) or the index (no arg); &seen=<id,...> marks those tips shown first and &chapter=<n> opens that chapter of the index, scrolled to its end. */
   async guide(arg) {
     localStorage.clear();
+    if (q.get('seen')) localStorage.setItem('ubcsim.tips', JSON.stringify(Object.fromEntries(q.get('seen').split(',').map((id) => [id, 1]))));
     const [{ Phone }, { mountGuide }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/tipsguide.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -773,6 +777,11 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
     phone.addApp({ id: 'tips', name: 'Tips', icon: '', onOpen: (topic) => mountGuide(phone.apps.get('tips').el, topic) });
     phone.openApp('tips', arg || undefined);
+    const chapter = q.get('chapter') && root.querySelectorAll('.tg-group')[+q.get('chapter')];
+    if (chapter) {
+      chapter.setAttribute('open', '');
+      chapter.querySelector('.tg-topics').lastElementChild.scrollIntoView({ block: 'end' });
+    }
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
@@ -3099,6 +3108,92 @@ async function npcRim(arg) {
 }
 
 /**
+ * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
+ * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
+ * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
+ * does (core/perf.js), then drawn through the switch's states (automatic by day, toggled on, a new ride at night,
+ * toggled off) ending on the asked one: automatic unless `on` is given. Fails if any of it compiles a program after
+ * the first frame. `touch=1` lays the touch HUD over it with the Lights button. stats: compiled (0), lit, mode.
+ */
+async function lightsShot(spec) {
+  const [kind, when] = spec.split('@'), night = when === 'night';
+  const [{ TYPES, vehicleGeometry }, { makeBike }, { Flashlight }, { lampsOf, BIKE_LAMPS }, { precompile }] = await Promise.all([
+    import('../src/world/vehicles.js'), import('../src/player/avatar.js'), import('../src/player/flashlight.js'), import('../src/player/vehiclelights.js'), import('../src/core/perf.js'),
+  ]);
+  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  renderer.setScissorTest(true);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(night ? '#0a1020' : '#9fbcd8');
+  const sun = new THREE.DirectionalLight(night ? '#9fb4e0' : '#fff4e2', night ? 0.12 : 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight(night ? '#2a3550' : '#cfdcec', night ? '#0c0d10' : '#5d564c', night ? 0.12 : 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(80, 0.1, 80).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#3b3e42', roughness: 0.95 })));
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 60).translate(-2.4, 0.01, 0), new THREE.MeshStandardMaterial({ color: '#d8d2bc', roughness: 0.8 })));
+  const bike = kind === 'bike', T = bike ? null : TYPES.find((t) => t.kind === kind);
+  if (!bike && !T) throw new Error('lights=<' + ['bike', ...TYPES.map((t) => t.kind)].join('|') + '>[@night]');
+  const L = bike ? BIKE_LAMPS : lampsOf(T);
+  if (bike) scene.add(makeBike());
+  else {
+    const g = vehicleGeometry(T, T.paints[Math.min(1, T.paints.length - 1)]);
+    const body = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
+    scene.add(body);
+    if (g.glass) scene.add(new THREE.Mesh(g.glass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false })));
+  }
+  const fl = new Flashlight(scene);
+  const len = bike ? 1.8 : T.L, tall = bike ? 1.1 : T.H ?? 1.5, d = Math.max(2.6, len * 0.35 + 2.4), cams = [1, -1].map((dir) => {
+    const cam = new THREE.PerspectiveCamera(50, w / 2 / h, 0.05, 400);
+    cam.position.set(d * 0.8, tall + 1.1, dir * (len / 2 + d));
+    cam.lookAt(0, tall * 0.4, dir * len * 0.2);
+    return cam;
+  });
+  const P = { pos: new THREE.Vector3(), heading: 0, driving: bike ? null : {}, riding: bike };
+  const ride = { key: 'ride', bike, mine: true, x: 0, y: 0, z: 0, a: 0, lamps: L, driverLit: null };
+  const draw = (dark) => {
+    fl.update(P, null, ride, dark);
+    cams.forEach((cam, i) => {
+      renderer.setViewport(i * w / 2, 0, w / 2, h);
+      renderer.setScissor(i * w / 2, 0, w / 2, h);
+      renderer.render(scene, cam);
+    });
+  };
+  await precompile(renderer, scene, cams[0], { shadows: false, target: null });
+  draw(0);
+  const warmed = renderer.info.programs.length;
+  fl.lights();
+  draw(0);
+  ride.key = 'next';
+  draw(1);
+  fl.lights();
+  draw(1);
+  ride.key = 'shot';
+  const dark = night ? 1 : 0;
+  draw(dark);
+  if (q.has('on') && fl.lit !== (q.get('on') === '1')) fl.lights();
+  draw(dark);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('switching the vehicle lights compiled ' + compiled + ' programs the warm-up missed');
+  stage.append(out);
+  if (q.get('touch') === '1') {
+    const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+    const none = () => false;
+    new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: () => !bike, bikeCallable: none, chatty: () => true, lights: fl,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    }).update();
+  }
+  await frames(4);
+  return { compiled, lit: fl.lit, mode: fl.lamps.mode, lamps: L };
+}
+
+/**
  * The fishing line across a cast's landing (?fish=line[&arg=<rod>,...[@<m>,...]][&rtt=<frames>]): for each rod
  * ('starter' or a roddata.js id, default starter, surf, jig, redline, predator and glass) and each distance (default
  * 8, 25 and 50 m), a side view of the rig fishing.js draws (its own placeBobber and drawLine on a stand-in `this`) at
@@ -3204,6 +3299,7 @@ try {
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line');
   window.capture = { ok: true, stats };
 } catch (e) {

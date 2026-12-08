@@ -16,11 +16,12 @@ import { presence } from './social.js';
 import { BY_ID as FISH, namedLoss } from '../src/activities/fishing/fishloot.js';
 import { BY_ID as FUNGI, RARITY } from '../src/activities/foraging/fungiloot.js';
 
-/** A landed catch worth announcing (NEWS.minTier, Rare, to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
-export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= NEWS.minTier && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
+/** A landed catch worth announcing (NEWS.fishTier, Epic, to Legendary, or a shiny at any tier; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
+export const shouted = (f, shiny) => !!f && (f.tier >= NEWS.fishTier || (!!shiny && !!f.shiny));
+export const catchEvent = (account, line) => (shouted(FISH[line?.id], line?.shiny) && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
 
 /** A picked mushroom worth announcing (Rare and up on the fish scale, fungiloot.js RARITY: tier 2, and tier 3's discovery), or null. */
-export const forageEvent = (account, id, kg) => (RARITY[FUNGI[id]?.tier] >= NEWS.minTier ? { kind: 'forage', account, id, ...(kg > 0 ? { kg: Math.round(kg * 1000) / 1000 } : {}) } : null);
+export const forageEvent = (account, id, kg) => (RARITY[FUNGI[id]?.tier] >= NEWS.forageTier ? { kind: 'forage', account, id, ...(kg > 0 ? { kg: Math.round(kg * 1000) / 1000 } : {}) } : null);
 
 /**
  * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act
