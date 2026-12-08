@@ -7,7 +7,7 @@ import { ZONES } from './fishzones.js';
 /**
  * A boat fishes while it drifts slower than `drift` m/s. The server takes a boat cast thrown from the sea (within one
  * mask cell), in the nearest coast zone, within `near` m of where the region last placed the player in a vehicle (or on
- * a charter's deck, grown by `deck` m: world/charterdata.js charterAt at that moment), no more than `fresh` ms ago. Any
+ * a charter's deck, grown by `deck` m: the region's `deck` for that place, by its hull records, or world/charterdata.js charterAt at that moment), no more than `fresh` ms ago. Any
  * cast thrown more than `reach` m from where the region last placed the player is refused.
  */
 export const BOAT_FISH = { drift: 1.2, near: 15, fresh: 10000, reach: 40, deck: 2 };
