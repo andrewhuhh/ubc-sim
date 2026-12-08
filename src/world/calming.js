@@ -48,6 +48,7 @@ export function addCalming({ data, group }) {
   });
   const mat = depthOffset(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  mat.userData.plain = true;
   mesh.name = 'traffic-calming';
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

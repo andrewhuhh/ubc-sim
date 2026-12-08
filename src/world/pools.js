@@ -196,6 +196,7 @@ export function addPools(data, group) {
   tex.needsUpdate = true;
   const { mat: waterMat, night } = poolWater(tex);
   const deckMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  deckMat.userData.plain = true;
   for (const { deck, water } of cells.values()) {
     const dm = new THREE.Mesh(geometryFrom(TRIM_ATTRS, [deck.arrays()]), deckMat);
     dm.castShadow = dm.receiveShadow = true;
