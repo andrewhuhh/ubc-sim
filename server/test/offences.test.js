@@ -67,6 +67,18 @@ describe('display-name rules', () => {
     for (const n of ['Ray', 'Raymond', 'Ray Cisneros', 'Ray Charles', 'Ray Cistern', 'Clara Cistern', 'Horacio', 'Bracist']) expect(rule(n), n).toBe(null);
   });
 
+  it('refuses nazi as a word, plural, -ism or hate code, but not inside a name', () => {
+    for (const n of ['nazi', 'Nazis', 'nazism', 'n4zi', 'n.a.z.i', 'nazi gang', 'nazigang', 'neo nazi', 'neonazi', 'nazi88', 'Sieg Heil', 'SiegHeil']) expect(rule(n), n).toBe('hate');
+    for (const n of ['Nazih El-B.', 'Nazih', 'Nazir', 'Nazim', 'Nazira', 'Ignazio', 'Anazi', 'Alanazi', 'Nazia', 'Nazila', 'Nazish', 'Naziya', 'Nazif', 'Ashkenazi'])
+      expect(rule(n), n).toBe(null);
+  });
+
+  it('leaves real names that hold a listed word alone', () => {
+    for (const n of ['Yamashita', 'Kinoshita', 'Matsushita', 'Ishita', 'Kshitij', 'Shital', 'Dikshit', 'Shitole', 'Wankhede', 'Pornchai', 'Porntip', 'Siriporn', 'Supaporn',
+      'Tran Ny', 'Chan Fuk Wing', 'Shitao']) expect(rule(n), n).toBe(null);
+    for (const n of ['Tranny', 'Tra Nny', 'shitass', 'horseshit', 'kidporn']) expect(rule(n), n).not.toBe(null);
+  });
+
   it('refuses sexual names', () => {
     for (const n of ['porn star', 'Big Boobs', 'sexy girl', 'hentai', 'hornyboi', 'r4pist', 'dіck', 'OnlyFans Link']) expect(rule(n), n).toBe('sexual');
   });

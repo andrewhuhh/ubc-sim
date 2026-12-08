@@ -1,13 +1,17 @@
 // The name filter, shared by the server (server/names.js, the authority for every name other players see) and the
 // client, which checks names on the device too for instant feedback and so offline and peer-to-peer play hold the
 // same rule. Names are read through net/textfold.js (look-alikes, leetspeak, separators, repeats).
-import { foldWord, plainWords, loose } from './textfold.js';
+import { foldWord, plainWords, loose, NAMES } from './textfold.js';
 
 export { LEET } from './textfold.js';
 
 // Each rule: words matched anywhere inside a word (once the ALLOWED words are taken out) and words matched only whole,
 // because they hide inside ordinary ones (class, Dickson, Hancock, title, analysis, grape, therapist, thorny), and words
 // also matched across the name's words run together ("Ray Cist"), for puns split on purpose.
+// Nazi only as a word of its own, with a plural, -ism, a prefix or a hate code (88), never inside a name: Nazih, Ignazio, Alanazi.
+const NAZI = '^(?:' + ['neo', 'grammar', 'ima', 'im', 'imma', 'the', 'proud', 'real'].map(loose).join('|') + ')?' + loose('nazi') + '(?:'
+  + ['s', 'sm', 'sms', 'ism', 'isms', 'st', 'sts', 'ist', 'ists', 'bb', 'abb', 'labb', 'gang', 'boy', 'boys', 'army', 'lord', 'king', 'power', 'pride', 'squad', 'skin', 'skins', 'punk']
+    .map(loose).join('|') + ')?$';
 const RULES = {
   slur: {
     any: ['nigger', 'nigga', 'faggot', 'retard', 'tranny', 'kike', 'wetback', 'raghead', 'towelhead', 'zipperhead', 'golliwog', 'jigaboo', 'porchmonkey', 'sandnigger', 'ngger', 'nggr', 'foid'],
@@ -15,9 +19,10 @@ const RULES = {
       'beaner', 'beaners', 'darkie', 'kyke', 'trannies', 'shemale'],
   },
   hate: {
-    any: ['nazi', 'hitler', 'siegheil', 'heilhitler', 'whitepower', 'whitepride', 'kukluxklan', 'gaschamber', 'ethniccleans', 'genocide', 'raycist', 'raysist'],
+    any: ['hitler', 'siegheil', 'heilhitler', 'whitepower', 'whitepride', 'kukluxklan', 'gaschamber', 'ethniccleans', 'genocide', 'raycist', 'raysist'],
     whole: ['kkk', 'racist', 'racists', 'rasist', 'rasists'],
-    joined: ['raycist', 'raysist'],
+    joined: ['raycist', 'raysist', 'siegheil', 'heilhitler'],
+    form: [NAZI],
   },
   sexual: {
     any: ['porn', 'blowjob', 'handjob', 'jizz', 'penis', 'vagina', 'dildo', 'pedo', 'paedo', 'clit', 'queef', 'jackoff', 'jerkoff', 'hentai', 'orgasm', 'onlyfans',
@@ -29,12 +34,12 @@ const RULES = {
   profanity: {
     any: ['fuck', 'phuck', 'fcuk', 'motherf', 'shit', 'cunt', 'bitch', 'biatch', 'whore', 'bastard', 'wank', 'asshole', 'arsehole', 'dickhead', 'cocksuck', 'bollock',
       'twat', 'slut', 'skank', 'dumbass', 'jackass', 'douche'],
-    whole: ['ass', 'asses', 'arse', 'fuk', 'fck', 'fk', 'stfu', 'wtf', 'piss', 'pissed', 'prick', 'pricks', 'crap', 'damn', 'goddamn'],
+    whole: ['ass', 'asses', 'arse', 'fck', 'fk', 'stfu', 'wtf', 'piss', 'pissed', 'prick', 'pricks', 'crap', 'damn', 'goddamn'],
   },
 };
 // Ordinary words and place names that hold an `any` word.
 const ALLOWED = ['scunthorpe', 'shiitake', 'shitake', 'penistone', 'pedometer', 'pedestrian', 'pedal', 'pedicure', 'torpedo', 'encyclopedia', 'speedo', 'expedition',
-  'heraclitus', 'clitheroe', 'nazir', 'ashkenazi', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'cockpit', 'peacock', 'shitzu', 'mishit', 'wankel', 'thorny', 'cistern'];
+  'heraclitus', 'clitheroe', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'cockpit', 'peacock', 'shitzu', 'mishit', 'wankel', 'thorny', 'cistern'];
 
 // Groups that a hateful name aims at: faiths, peoples, nationalities, genders and sexualities.
 const GROUPS = ['hindu', 'muslim', 'moslem', 'islam', 'jew', 'jewish', 'christian', 'catholic', 'sikh', 'buddhist', 'mormon', 'atheist', 'black', 'blackpeople', 'white',
@@ -66,10 +71,12 @@ const STAFF_ALLOWED = /b+a+d+m+i+n+t+o+n+/g;
 // The game's owner by his first name alone (or with "the", "real", "official"); other Andrews with a surname pass.
 const OWNER = /^(?:t+h+e+|r+e+a+l+|o+f+f+i+c+i+a+l+|i+m+)*a+n+d+r+e+w+(?:h+|d+e+v+)?$/;
 
-const compile = (r) => ({ any: new RegExp(r.any.map(loose).join('|')), whole: new RegExp('^(?:' + r.whole.map(loose).join('|') + ')$'),
+const compile = (r) => ({ any: new RegExp(r.any.map(loose).join('|')), whole: new RegExp('^(?:' + [...r.whole.map(loose), ...(r.form ?? [])].join('|') + ')$'),
   joined: r.joined && new RegExp(r.joined.map(loose).join('|')) });
 const LISTS = Object.entries(RULES).map(([rule, r]) => [rule, compile(r)]);
-const ALLOWED_RE = new RegExp(ALLOWED.map(loose).join('|'), 'g');
+const ALLOWED_RE = new RegExp([...ALLOWED.map(loose), ...NAMES].join('|'), 'g');
+// Surnames that stay a word of their own when the name is read joined ("Tran Ny" is not "tranny").
+const UNJOINED = /^(?:tran)$/;
 
 /** Folded words of the name: punctuation inside a word dropped, and runs of one- and two-letter pieces ("f u c k", "fu ck") also read joined. */
 function readings(name, ell) {
@@ -83,7 +90,7 @@ function readings(name, ell) {
       out.push(run);
     }
   }
-  return { words: out, joined: parts.join(''), spaced: parts.join(' ') };
+  return { words: out, joined: parts.map((p) => (UNJOINED.test(p) ? p + ' ' : p)).join(''), spaced: parts.join(' ') };
 }
 
 /** The rule the name's readings break, or null. A plain reading is never joined across its words for slurs and hate phrases. */
