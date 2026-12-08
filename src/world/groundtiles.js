@@ -16,15 +16,18 @@ import { polyPath } from '../ui/map.js';
 const AHEAD = 96, DROP = 256;
 /** A road run streamed into a tile keeps the road's points within TRIM_PAD m (past its width) of the tile and TRIM_PTS more either side. */
 const TRIM_PAD = 16, TRIM_PTS = 2;
+/** Floats a streamed tile's join copies between yields. */
+const JOIN_STEP = 1 << 14;
 
 /** Every ground tile's device build, for tools/bake-chunks.mjs: tile key → () => geometry, or null for a tile with no ground. */
 export const GROUND_TILES = new Map();
 
 /**
  * The ground tiles under group. coverAreas are painted only into the cover texture (the terrain material already
- * shows them at range); areas and roads are both meshed and painted. draw(areas, roads) drapes them and returns the
- * builder (world.js Builder). cover is the terrain's cover material (its whole-map canvas in userData.cover), near
- * its NearCover. Returns { update(focus) }.
+ * shows them at range); areas and roads are both meshed and painted. draw(areas, roads, win, later) drapes them and
+ * returns the builder (world.js Builder); with later (an array) it leaves the clipping there as steps (terrain.js drape),
+ * which a streamed tile runs between yields. cover is the terrain's cover material (its whole-map canvas in
+ * userData.cover), near its NearCover. Returns { update(focus) }.
  */
 export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, roadColor, draw, mat, radius }) {
   const flat = areas;
@@ -112,18 +115,40 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
       return { i, j, d: 0, make: () => drapeSteps(i, j) };
     });
     function* drapeSteps(i, j) {
-      const t = meshed.get(i + '_' + j), out = { p: [], n: [], c: [] };
+      const t = meshed.get(i + '_' + j), parts = [], win = [i * TILE, j * TILE, TILE];
       const add = (B) => {
         B.clip(i * TILE, j * TILE, TILE);
-        for (const k of ['p', 'n', 'c']) for (let a = B[k], o = out[k], m = 0; m < a.length; m++) o.push(a[m]);
+        if (B.p.length) parts.push([B.p, B.n, B.c]);
+        Object.assign(B, { p: [], n: [], c: [] });
       };
+      function* drawn(areas, roads) {
+        const later = [], B = draw(areas, roads, win, later);
+        for (const step of later) for (const it = step(); !it.next().done; yield) add(B);
+        add(B);
+      }
       for (const a of t.areas) {
-        add(draw([a], [], [i * TILE, j * TILE, TILE]));
+        yield* drawn([a], []);
         yield;
       }
       for (const road of t.roads) {
         for (const part of within(road, i * TILE, j * TILE)) {
-          add(draw([], [part], [i * TILE, j * TILE, TILE]));
+          yield* drawn([], [part]);
+          yield;
+        }
+      }
+      return yield* joined(parts);
+    }
+    /** The parts' p, n and c laid end to end, JOIN_STEP floats a step (one array grown by push copies it all at once). */
+    function* joined(parts) {
+      const len = parts.reduce((s, [p]) => s + p.length, 0), out = { p: new Float64Array(len), n: new Float64Array(len), c: new Float64Array(len) };
+      let at = 0, work = 0;
+      for (const [p, n, c] of parts) {
+        out.p.set(p, at);
+        out.n.set(n, at);
+        out.c.set(c, at);
+        at += p.length;
+        if ((work += p.length) >= JOIN_STEP) {
+          work = 0;
           yield;
         }
       }
