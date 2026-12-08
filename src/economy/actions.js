@@ -24,7 +24,7 @@ import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist } from '../activities/fishing/offshore.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
-import { fabledOf, fabledPar, cutOf } from '../activities/fishing/fabled.js';
+import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -94,11 +94,11 @@ export const twinOf = (rod, line, rand) => {
   return !!rod?.twin && (it.kind === 'fish' || it.kind === 'crab') && it.tier < 5 && rand() < rod.twin.p;
 };
 
-/** The shiny chance on a cast with `sk` in a row on `rod`: SHINY_ODDS, climbing to the rod's `streak.shiny` at its max. */
+/** The shiny chance on a cast with `sk` in a row on `rod`: the rod's `streak.base` (else SHINY_ODDS), climbing to its `streak.shiny` at its max. */
 export function shinyOdds(rod, sk) {
-  const S = rod?.streak;
-  if (!S?.shiny || sk < S.from) return SHINY_ODDS;
-  return SHINY_ODDS + ((S.shiny - SHINY_ODDS) * (Math.min(sk, S.max) - S.from + 1)) / (S.max - S.from + 1);
+  const S = rod?.streak, base = S?.base ?? SHINY_ODDS;
+  if (!S?.shiny || sk < S.from) return base;
+  return base + ((S.shiny - base) * (Math.min(sk, S.max) - S.from + 1)) / (S.max - S.from + 1);
 }
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
@@ -266,11 +266,13 @@ function remove(bag, us) {
  * only with `how` 'cut' (the next cast waits SNAG.cut) or 'free' (worked free, no sooner than freeMs after the snag),
  * and a cast is refused while the last line sits snagged, until SNAG.cut after its snag; { t: 'land', won,
  * line, q, seen } lands it (`seen`: a lost fish breached, so the room may name a lost Fabled), graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
- * stretches, reel ms, and `u` a Fabled's missed coils), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
+ * stretches, reel ms, `u` a Fabled's missed coils and `w` its line wear by stage), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
  * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
  * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`). A Legendary's line
- * on the Predator rig may carry a Fabled as `am` the same way (fabled.js fabledOf, rolled at the cast for a Legendary
- * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then). A Fabled is released:
+ * on any rod may carry a Fabled as `am` the same way (fabled.js fabledOf, rolled at the cast for a Legendary
+ * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then); off the Predator rig its
+ * line carries `sr`, the line's tests (fabled.js strainOf), and landing it is refused as `snapped` when the reported wear
+ * `q.w` fails one (snapAt). A Fabled is released:
  * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
@@ -691,7 +693,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
       if (am) line.am = am;
       const sn = rollSnag(rod, zone, line.b.at, rand);
       if (sn != null) line.sn = sn;
@@ -753,11 +755,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: true, sk: 0 };
       }
       if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
-      if (meter && line.cut) {
+      const q = a.q && typeof a.q === 'object' ? a.q : {};
+      if (meter && snapAt(line, q.w)) {
         meter.sk = 0;
         return { ok: false, err: 'snapped' };
       }
-      const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {}, rod = ROD[line.rod] || null, fab = c.item.tier === 5;
+      const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
       const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar() : parOf(c);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       const x = line.am && FISH[line.am.id];
@@ -766,8 +769,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.fx ? { fx: 1 } : {}) };
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
         if (fb) next.am = fb;
-        const cut = x.tier === 5 && cutOf(rod, rand);
-        if (cut) next.cut = cut;
+        const sr = x.tier === 5 && strainOf(rod, rand);
+        if (sr) next.sr = sr;
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }

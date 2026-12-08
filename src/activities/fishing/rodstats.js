@@ -1,15 +1,16 @@
 // What each rod is good and bad at, for the rod card (rodcard.js): four 1-5 bars and short pros and cons, all worked
 // out from its roddata.js fields so a new rod's card follows its numbers. The starter rod (null) scores 2 on every bar
 // but Legendaries.
-import { AMBUSH, TREASURE_ODDS } from './fishloot.js';
+import { AMBUSH, TREASURE_ODDS, SHINY_ODDS } from './fishloot.js';
 import { FABLED_ODDS } from './fableddata.js';
+import { lineOf } from './fabled.js';
 import { LINE } from '../../economy/actions.js';
 
 const pips = (v) => Math.max(1, Math.min(5, Math.round(v)));
 const pct = (m) => Math.round(Math.abs(1 - m) * 100) + '%';
 const times = (m) => (Math.round(m * 10) / 10).toString().replace(/\.0$/, '') + '×';
 
-/** A rod's four bars: how far it casts, how soon fish bite, how easy its fights are, and how often a Legendary ambushes. */
+/** A rod's four bars: how far it casts, how soon fish bite, how easy its fights are, and how often a Legendary ambushes or bites. */
 export function rodBars(rod) {
   const d = (rod?.cast?.far ?? LINE.far) * (rod?.reach ?? 1);
   const f = rod?.fight, ease = ((f?.bar ?? 1) / (f?.loss ?? 1)) * (f?.red ? f.gain : 1) * (f?.pace ?? 1) / Math.sqrt(f?.rise ?? 1);
@@ -17,7 +18,7 @@ export function rodBars(rod) {
     ['Range', pips(2 + (d - LINE.far) / 12)],
     ['Bites', pips(2 + (1 - (rod?.bite?.wait ?? 1)) * 5)],
     ['Fight', pips(2 + (ease - 1) * 5)],
-    ['Legendaries', pips(1 + Math.log2((rod?.ambush?.p ?? AMBUSH.p) / AMBUSH.p))],
+    ['Legendaries', pips(1 + Math.log2((rod?.ambush?.p ?? AMBUSH.p) / AMBUSH.p) + Math.log2(rod?.legend ?? 1))],
   ];
 }
 
@@ -31,7 +32,9 @@ export function rodTraits(rod) {
   if (rod.deep) pro.push('Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size', 'Deep-water fish without a perfect cast');
   if (F?.rise < 1) pro.push('Line takes ' + times(1 / F.rise) + ' the strain');
   if (A) pro.push('Ambushes ' + times(A.p / AMBUSH.p) + ' as likely, ' + Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% Legendary');
+  if (rod.legend > 1) pro.push('Legendaries bite ' + times(rod.legend) + ' as often');
   if (rod.id === FABLED_ODDS.rod) pro.push('Holds a Fabled the whole fight');
+  else if (lineOf(rod) > 1) pro.push('Frays ' + pct(1 / lineOf(rod)) + ' slower on a Fabled');
   if (C?.far) pro.push('Perfect casts fly ' + C.far + ' m');
   if (rod.reach > 1) pro.push('Casts ' + times(rod.reach) + ' as far');
   if (C && C.junk === 0) pro.push('No junk on a perfect cast');
@@ -40,6 +43,7 @@ export function rodTraits(rod) {
   if (B?.win > 1) pro.push('Hook window ' + pct(B.win) + ' longer');
   if (rod.fast) pro.push('Quick hooks start the fight ahead');
   if (F?.red) pro.push('Holding in the red lands fish faster', 'Near-snaps keep the grade');
+  if (S?.base > SHINY_ODDS) pro.push('Shinies ' + times(S.base / SHINY_ODDS) + ' as likely');
   if (S) pro.push('Shiny odds climb on a streak of ' + S.from + '+');
   if (T?.beat) pro.push('An even retrieve adds to the streak');
   if (T?.rip) pro.push('Rips free of snags');

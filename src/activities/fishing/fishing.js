@@ -55,9 +55,9 @@ const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'ret
 const TAP_HOLD = 0.2;
 /** Working a snag free: sweeps of the view this far (rad) each way, or (braid) this long (s) in the red band. */
 const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
-const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!' };
+const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!', fray: 'Line fraying!' };
 /** The alert style each Fabled move takes (fishing.css .fr-alert). */
-const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run' };
+const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run', fray: 'warn' };
 /** How long a reel alert stays (ms) before it shrinks and fades out over ALERT_FADE (--ui-dur-5); a run or breach alert holds until this long after the fish stops pulling. */
 const ALERT_HOLD = { warn: 1100, run: 1000, breach: 1000, other: 1700 }, ALERT_FADE = 400;
 /** Fight cues tied to a state of the fight: each shows while its state holds and clears ALERT_LIVE ms after it ends. */
@@ -645,7 +645,7 @@ export class Fishing {
     this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '') + (m.R?.red ? ' redline' : '') + (fab ? ' fabled' : '');
     this.sweepKeys.left = this.sweepKeys.right = false;
     this.release = null;
-    if (!fab) this.ctx.tips.show('reel');
+    if (!fab) this.ctx.tips.show(m.tier === 4 && c.item.kind !== 'junk' ? 'legend' : 'reel');
     if (fab) {
       this.ctx.tips.show('fabled');
       this.telegraph('on', c.item.id);
@@ -785,7 +785,7 @@ export class Fishing {
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     const prev = this.book.data.species[it.id];
-    const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}) };
+    const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}), ...(m.strain ? { w: m.strain } : {}) };
     if (ok && c.line.am) return this.ambush(c, fight);
     request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
     if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id, m.seen);

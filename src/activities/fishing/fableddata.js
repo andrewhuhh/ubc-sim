@@ -26,8 +26,16 @@ export const FABLED = [
 ];
 
 /**
- * The chance a Fabled takes a won Legendary (`p`) or a won treasure (`treasure`), on any rod. Off the rod named here
- * (roddata.js) the line gives way after each stage that leads to another (four of the five) with chance `snap`, so a
- * Fabled off the Predator rig is landed one time in sixteen.
+ * The chance a Fabled takes a won Legendary (`p`) or a won treasure (`treasure`), on any rod. The rod named here
+ * (roddata.js) holds a Fabled the whole fight; on any other the line is tested after each stage that leads to another
+ * (four of the five) against the strain it took in that stage (STRAIN).
  */
-export const FABLED_ODDS = { p: 0.01, treasure: 0.02, rod: 'predator', snap: 0.5 };
+export const FABLED_ODDS = { p: 0.01, treasure: 0.02, rod: 'predator' };
+
+/**
+ * Line strain in a Fabled fight off the Predator rig (fabled.js). Every second the tension sits over `free` (near the
+ * top of the sounding band) wears the line by the excess; at the end of a stage the line gives way with a chance that climbs
+ * from `floor` with no wear to `max` (the old flat coin flip) at `budget` wear. A stronger line (a rod whose fight
+ * `rise` is under 1) multiplies the budget by 1 / rise and divides the floor by it.
+ */
+export const STRAIN = { free: 0.65, budget: 0.1, floor: 0.08, max: 0.5 };

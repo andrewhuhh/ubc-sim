@@ -2,7 +2,8 @@
 // client plays it (fishing.js), the server rolls the ambush and checks the par (economy/actions.js) and
 // tools/fabled-check.mjs drives it.
 import { TIER_COLORS, moveZone, moveFish, gainOf } from './fishloot.js';
-import { FABLED, FABLED_ODDS } from './fableddata.js';
+import { FABLED, FABLED_ODDS, STRAIN } from './fableddata.js';
+import { ROD } from './roddata.js';
 
 export const FAB = Object.fromEntries(FABLED.map((f) => [f.id, f]));
 /** Each creature's signature stage (the third), by its `sign`. */
@@ -60,33 +61,56 @@ export function fabledOf(zone, tags, it, rod, rand = Math.random, force = false)
 
 const STAGES = 5;
 
+/** How strong `rod`'s line is against a Fabled's strain: 1 / its fight `rise` when that is under 1, else 1 (STRAIN). */
+export const lineOf = (rod) => Math.max(1, 1 / (rod?.fight?.rise ?? 1));
+
+/** The chance a line of strength `k` (lineOf) gives way at the end of a stage that wore it by `wear` (STRAIN). */
+export function snapOdds(k, wear) {
+  const floor = STRAIN.floor / k;
+  return floor + (STRAIN.max - floor) * clamp(wear / (STRAIN.budget * k), 0, 1);
+}
+
 /**
- * Rolls the stage after which a Fabled's line gives way on `rod`, decided by the server when the Fabled goes on the
- * line: 0 on the Predator rig; on any other rod, the first of the fight's STAGES - 1 between-stage transitions (after
- * stages 1 to 4; finishing stage 5 lands it) that rolls under FABLED_ODDS.snap, or 0 if none does.
+ * Rolls the line's tests for a Fabled going on the line on `rod`, on the server: null on the Predator rig, which holds
+ * it the whole fight; on any other rod one roll in [0, 1) for each of the fight's STAGES - 1 stage ends (finishing
+ * stage 5 lands it). The line gives way at the first stage end whose roll falls under snapOdds of that stage's wear.
  */
-export function cutOf(rod, rand = Math.random) {
-  if (rod?.id === FABLED_ODDS.rod) return 0;
-  for (let k = 1; k < STAGES; k++) if (rand() < FABLED_ODDS.snap) return k;
+export function strainOf(rod, rand = Math.random) {
+  if (rod?.id === FABLED_ODDS.rod) return null;
+  return Array.from({ length: STAGES - 1 }, () => Math.floor(rand() * 1000) / 1000);
+}
+
+/** A stage's wear as the client reports it and both sides test it: rounded to 1/1000, held to [0, 99]; anything else counts as full. */
+export const wearOf = (w) => (Number.isFinite(w) ? clamp(Math.round(w * 1000) / 1000, 0, 99) : 99);
+
+/** The stage (1-4) after which the Fabled `line` (its `sr`, strainOf) gave way for the stage wear `wear` the client reported, or 0 if it held. */
+export function snapAt(line, wear) {
+  if (!Array.isArray(line?.sr)) return 0;
+  const k = lineOf(ROD[line.rod]);
+  for (let i = 0; i < STAGES - 1; i++) if (!(line.sr[i] >= snapOdds(k, wearOf(Array.isArray(wear) ? wear[i] : null)))) return i + 1;
   return 0;
 }
 
-/** A fight for the Fabled catch `c` (fishloot.js catchOf): five stages, the line already tight; it snaps on finishing stage `c.line.cut` (cutOf). */
+/**
+ * A fight for the Fabled catch `c` (fishloot.js catchOf): five stages, the line already tight. With the line's tests
+ * (`c.line.sr`, strainOf) it tracks the stage's wear and the wear of each stage it finished (`strain`, reported on landing).
+ */
 export function newFabledFight(c, rand = Math.random) {
-  const f = FAB[c.item.id];
+  const f = FAB[c.item.id], sr = Array.isArray(c.line?.sr) ? c.line.sr : null;
   return {
-    cut: c.line?.cut || 0, fab: f.id, sign: f.sign, tier: 5, kind: 'fish', d: 0.75, F: P.F, R: null, runs: 1, phase: 1, phases: STAGES,
+    fab: f.id, sign: f.sign, tier: 5, kind: 'fish', d: 0.75, F: P.F, R: null, runs: 1, phase: 1, phases: STAGES,
     zoneH: 0.24, zone: 0, zv: 0, fish: 0.3, fv: 0, target: 0.5, next: 0.4, prog: 0.3, tension: 0.3, stamina: 1,
     run: 0, runIn: span(P.F.runs, rand), warn: false, inside: false, red: false, t: 0,
     pull: 0, pullTo: 0, pullIn: 1.2, rod: 0, show: 0, wrong: false, against: false, misses: 0,
     evIn: 1.5, coil: null, ink: 0, fake: false, thrash: 0, band: false,
+    ...(sr ? { sr, line: lineOf(ROD[c.line.rod]), wear: 0, fray: false, strain: [] } : {}),
   };
 }
 
 /**
  * Steps a Fabled fight by `dt` s. `hold` lifts the bar and pulls the line; `sweep` is where the player points the rod,
- * -1 left to 1 right (the strafe keys or the touch stick). Returns its events; sets `m.result` to 'won', 'lost' or
- * 'snap' when it ends.
+ * -1 left to 1 right (the strafe keys or the touch stick). Returns its events ('fray' once a stage's wear passes half the
+ * line's budget, 'gave' when the line gives way at a stage end); sets `m.result` to 'won', 'lost' or 'snap' when it ends.
  */
 export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
   const ev = [], F = m.F, ph = m.phase, H = P.head;
@@ -150,6 +174,13 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
     m.result = 'snap';
     return ev;
   }
+  if (m.sr && m.tension > STRAIN.free) {
+    m.wear += (m.tension - STRAIN.free) * dt;
+    if (!m.fray && m.wear >= STRAIN.budget * m.line * 0.5) {
+      m.fray = true;
+      ev.push('fray');
+    }
+  }
   m.warn = (runs || breaching) && m.run <= 0 && m.runIn < WARN;
 
   if (ph === 2) {
@@ -179,9 +210,15 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
       m.result = 'won';
       return ev;
     }
-    if (m.phase === m.cut) {
-      m.result = 'snap';
-      return ev;
+    if (m.sr) {
+      const w = (m.strain[m.phase - 1] = wearOf(m.wear));
+      m.wear = 0;
+      m.fray = false;
+      if (!(m.sr[m.phase - 1] >= snapOdds(m.line, w))) {
+        m.result = 'snap';
+        ev.push('gave');
+        return ev;
+      }
     }
     m.phase++;
     m.prog = m.phase === 5 ? 0.6 : 0.5;

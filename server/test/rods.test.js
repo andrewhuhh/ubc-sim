@@ -4,7 +4,7 @@ import { BY_ID as FISH, LOOT, roll, seeded, newFight, stepFight, catchOf, parOf,
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { ROD } from '../../src/activities/fishing/roddata.js';
 import { coastDist, offshoreZone } from '../../src/activities/fishing/offshore.js';
-import { fabledOf, cutOf } from '../../src/activities/fishing/fabled.js';
+import { fabledOf, strainOf } from '../../src/activities/fishing/fabled.js';
 import { FABLED_ODDS } from '../../src/activities/fishing/fableddata.js';
 import { price } from '../../src/economy/prices.js';
 import { DAY_MS } from '../../src/core/gametime.js';
@@ -115,25 +115,19 @@ describe('the dredge rod and the Hoarder', () => {
     expect(price({ k: 'trophy', id: 'hoarder', kg: 500 })).toBeGreaterThan(0);
   });
 
-  it('rolls a 50% Fabled snap after every stage that leads to another on every rod but the Predator rig', () => {
-    expect(FABLED_ODDS.snap).toBe(0.5);
+  it('tests the line at every stage end that leads to another on every rod but the Predator rig', () => {
     for (const rod of [null, ...Object.values(ROD)]) {
-      const rand = seeded(6), n = [0, 0, 0, 0, 0], N = 20000;
-      for (let i = 0; i < N; i++) n[cutOf(rod, rand)]++;
-      if (rod?.id === 'predator') {
-        expect(n[0]).toBe(N);
-        continue;
-      }
-      for (let k = 1; k <= 4; k++) expect(n[k] / N).toBeCloseTo(0.5 ** k, 1);
-      expect(n[0] / N).toBeCloseTo(0.5 ** 4, 1);
+      const sr = strainOf(rod, seeded(6));
+      if (rod?.id === 'predator') expect(sr).toBe(null);
+      else expect(sr).toHaveLength(4);
     }
   });
 
-  it('puts the Hoarder on the line on the server when it takes a landed treasure, with a snap rolled for the rod', () => {
+  it('puts the Hoarder on the line on the server when it takes a landed treasure, with the line tests rolled for the rod', () => {
     const s = owner('dredge'), meter = {};
     meter.line = { id: 'bottle', kg: 0.55, zone: 'tower', tags: ['night'], at: T0, b: { k: 'nibbler', at: 0, nib: [], win: 900 }, hk: T0, hr: 0, rod: 'dredge', am: { id: 'hoarder', kg: 500 } };
     const r = apply(s, { t: 'land', won: true, q: clean(meter.line) }, { now: T0 + 600000, meter, rand: () => 0, server: true });
-    expect(r).toMatchObject({ ok: true, ambush: { id: 'hoarder', amb: 'bottle', cut: 1 } });
+    expect(r).toMatchObject({ ok: true, ambush: { id: 'hoarder', amb: 'bottle', sr: [0, 0, 0, 0] } });
   });
 });
 
