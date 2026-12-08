@@ -8,7 +8,7 @@ import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { items } from '../economy/inventory.js';
-import { category, sellable } from '../economy/prices.js';
+import { category, sellable, conditionBonus } from '../economy/prices.js';
 import { FIGHT } from '../activities/ballfight/fightdata.js';
 
 const READ_MS = 8000;
@@ -31,6 +31,7 @@ const nudges = {
   twin: () => 'Two hooks: half the fish you land come up in pairs. The fight is harder with two on.',
   deep: () => 'Take a boat out past 250 m and cast. Fish run heavier, and the fights run longer.',
   dredge: () => 'No fish bite this. Junk comes up fast, and treasure five times as often as any other rod.',
+  grade: () => 'Graded on your hook, keeping the fish in the bar and a quick landing. A better grade sells for up to ' + conditionBonus(3).slice(1) + ' more.',
   streak: () => 'Great or better catches in a row build your streak and draw rarer fish. A weaker or lost catch resets it.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',

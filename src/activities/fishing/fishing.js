@@ -3,13 +3,13 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, LOOT, PREDATORS, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
-import { catchFind } from './catchfind.js';
+import { catchFind, catchPrice, gradeLine } from './catchfind.js';
 import { rodCard } from './rodcard.js';
 import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
@@ -790,7 +790,7 @@ export class Fishing {
     const prev = this.book.data.species[it.id];
     const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}), ...(m.strain ? { w: m.strain } : {}) };
     if (ok && c.line.am) return this.ambush(c, fight);
-    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
+    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, c, prev?.x || 0));
     if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id, m.seen);
     if (ok) {
       if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
@@ -884,8 +884,9 @@ export class Fishing {
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 
-  /** Shows the server's grade for a landed catch. `x` is the species' Excellent count before. */
-  graded(r, it, x) {
+  /** Shows the server's grade for a landed catch `c`, and its condition's price. `x` is the species' Excellent count before. */
+  graded(r, c, x) {
+    const it = c.item;
     if (!r?.ok) return;
     if (r.twin) this.ctx.toast('Double catch', 1800);
     if (Number.isInteger(r.sk)) this.sk = r.sk;
@@ -894,9 +895,13 @@ export class Fishing {
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
     g.className = 'fc-grade g' + r.g;
-    g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
+    if (!it.fabled) el.querySelector('.fc-price').textContent = catchPrice(c, r.g);
+    g.innerHTML = gradeLine(r.g) + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
     g.classList.add('pop');
     this.card.hold(3500);
+    this.ctx.tips.hide('reel');
+    this.ctx.tips.hide('legend');
+    this.ctx.tips.show('grade');
   }
 
   /** The rod finish picked in the notebook, while its species is mastered. */
