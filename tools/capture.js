@@ -31,7 +31,7 @@ async function jigMap(el, arg, at) {
   el.map.hidden = false;
   el.map.style.transform = at;
   const m = { t: shot.t, notes, marks: j.marks, cleared: j.cleared, lead: Math.min(1, shot.t / notes[0].t), hit: shot.hit ?? null, grade: j.end == null ? null : GRADES[j.level] };
-  for (let i = 0; i < 3; i++) paintMap(el, m);
+  for (let i = 0; i < 4; i++) paintMap(el, m);
 }
 
 const UI = {

@@ -889,14 +889,14 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-tackle.warn .ft-col i { background: var(--ui-red); }
 #fish-tackle.nib .ft-col i { animation: fish-nib var(--ui-dur-3) var(--ui-ease-out); }
 @keyframes fish-nib { 40% { transform: translate(-50%, -50%) scale(1.5); background: var(--ui-gold-hi); } }
-.fm-lane { position: absolute; left: calc(var(--ui-s7) * -2.5); bottom: var(--ui-s7); width: calc(var(--ui-s7) * 5); height: var(--ui-s6); border-radius: var(--ui-r-pill); background: var(--ui-scrim-2); box-shadow: 0 0 0 var(--ui-bw) var(--ui-scrim-3); --run: calc(var(--ui-s7) * 5 - var(--ui-s6) - var(--ui-s3)); }
-.fm-ring { position: absolute; left: var(--ui-s1); top: var(--ui-s1); width: var(--ui-s5); height: var(--ui-s5); box-sizing: border-box; border-radius: var(--ui-r-pill); border: var(--ui-s1) solid var(--fm-ring, var(--ui-hud-ink)); opacity: calc(0.35 + 0.65 * var(--v, 1)); transform: scale(calc(1.6 - 0.6 * var(--v, 1))); }
-.fm-lane > b { position: absolute; left: var(--ui-s4); top: 50%; width: var(--ui-s3); height: var(--ui-s3); border-radius: var(--ui-r-pill); background: var(--ui-hud-ink); box-shadow: var(--ui-shadow-sm); transform: translate(calc(-50% + var(--d, 1) * var(--run)), -50%); }
-.fm-lane > b.fm-mp { background: var(--ui-gold); }
-.fm-lane > b.fm-mg { background: var(--ui-green); }
-.fm-lane > b.fm-mm { background: var(--ui-red); opacity: 0.8; }
-.fm-ring.fm-p { --fm-ring: var(--ui-gold); transform: scale(1.25); }
-.fm-ring.fm-g { --fm-ring: var(--ui-green); transform: scale(1.15); }
+.fm-lane { position: absolute; left: calc(var(--ui-s7) * -3); bottom: var(--ui-s7); width: calc(var(--ui-s7) * 6); height: var(--ui-s6); border-radius: var(--ui-r-pill); background: var(--ui-scrim-2); box-shadow: 0 0 0 var(--ui-bw) var(--ui-scrim-3); --run: calc(var(--ui-s7) * 6 - var(--ui-s4) * 2); }
+.fm-cur { position: absolute; left: var(--ui-s4); top: var(--ui-s1); width: var(--ui-s1); height: var(--ui-s5); border-radius: var(--ui-r-pill); background: var(--fm-cur, var(--ui-hud-ink)); box-shadow: var(--ui-shadow-sm); transform: translateX(calc(-50% + var(--c, 0) * var(--run))); will-change: transform; }
+.fm-lane > b { position: absolute; left: var(--ui-s4); top: 50%; width: var(--ui-s3); height: var(--ui-s3); border-radius: var(--ui-r-pill); background: var(--ui-scrim-3); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-hud-ink); transform: translate(calc(-50% + var(--x, 0) * var(--run)), -50%); }
+.fm-lane > b.fm-mp { background: var(--ui-gold); box-shadow: none; }
+.fm-lane > b.fm-mg { background: var(--ui-green); box-shadow: none; }
+.fm-lane > b.fm-mm { background: var(--ui-red); box-shadow: none; opacity: 0.8; }
+.fm-cur.fm-p { --fm-cur: var(--ui-gold); }
+.fm-cur.fm-g { --fm-cur: var(--ui-green); }
 .fm-lane.fm-miss { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-red); }
 .fm-pips { position: absolute; left: 0; bottom: calc(var(--ui-s7) - var(--ui-s3)); display: flex; gap: var(--ui-s1); transform: translateX(-50%); }
 .fm-pips i { width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-scrim-3); box-shadow: 0 0 0 var(--ui-bw) var(--ui-scrim-2); }
@@ -908,7 +908,6 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fm-grade > i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; visibility: hidden; }
 .fm-grade > i.fm-letter { visibility: inherit; }
 .fm-lane > b.fm-off { visibility: hidden; }
-.fm-lane > b { will-change: transform; }
 .fm-grade.fm-gS { background: var(--ui-gold); color: var(--ui-on-gold); box-shadow: 0 0 var(--ui-s3) var(--ui-gold), var(--ui-shadow-sm); }
 .fm-grade.fm-gA { box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-green), var(--ui-shadow-sm); }
 .fm-grade.fm-gD { box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-red), var(--ui-shadow-sm); }

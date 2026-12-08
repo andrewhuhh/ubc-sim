@@ -5,8 +5,8 @@
 import { MAP, GRADES, notesOf, judge, fullEnd } from './beatmap.js';
 import { STREAK } from '../../economy/actions.js';
 
-/** How many notes the beatmap lane holds; how far ahead of the ring (ms) a note comes into view. */
-export const LANE = { notes: MAP.stages * MAP.notes, ahead: 1500 };
+/** How many notes the beatmap lane holds; how long (ms) its cursor runs before the first note and after the last. */
+export const LANE = { notes: MAP.stages * MAP.notes, pre: 300, post: 200 };
 
 /** Builds the HUD elements in `hud`, all hidden, and the streak chip in `corner` (before its speedometer), and returns them with their parts. */
 export function fishHud(hud, corner = hud) {
@@ -22,7 +22,7 @@ export function fishHud(hud, corner = hud) {
     bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
     tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div><div class="ft-col"><b></b><i></i></div><b class="ft-name">Hot hand</b>'),
     dead: el('div', 'fish-dead', '<b></b>'),
-    map: el('div', 'fish-map', '<div class="fm-lane"><i class="fm-ring"></i>' + '<b class="fm-off"></b>'.repeat(LANE.notes) + '</div><div class="fm-pips">' + '<i></i>'.repeat(MAP.stages) + '</div><b class="fm-grade">' + GRADES.map((g) => '<i>' + g + '</i>').join('') + '</b>'),
+    map: el('div', 'fish-map', '<div class="fm-lane">' + '<b></b>'.repeat(LANE.notes) + '<i class="fm-cur"></i></div><div class="fm-pips">' + '<i></i>'.repeat(MAP.stages) + '</div><b class="fm-grade">' + GRADES.map((g) => '<i>' + g + '</i>').join('') + '</b>'),
     reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
     streak: el('div', 'fish-streak', '<span>Streak</span><b>0</b><small></small><span class="fs-pips"></span>', corner),
   };
@@ -31,7 +31,7 @@ export function fishHud(hud, corner = hud) {
   mp.className = 'fm';
   k.className = 'ui-chip sm';
   k.setAttribute('role', 'status');
-  const els = Object.assign(out, { mapLane: mp.querySelector('.fm-lane'), mapRing: mp.querySelector('.fm-ring'), mapNotes: [...mp.querySelectorAll('.fm-lane b')], mapPips: [...mp.querySelectorAll('.fm-pips i')], mapGrade: mp.querySelector('.fm-grade'), mapLetters: [...mp.querySelectorAll('.fm-grade i')], skN: k.querySelector('b'), skMax: k.querySelector('small'), skPips: k.querySelector('.fs-pips'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
+  const els = Object.assign(out, { mapLane: mp.querySelector('.fm-lane'), mapCur: mp.querySelector('.fm-cur'), mapNotes: [...mp.querySelectorAll('.fm-lane b')], mapPips: [...mp.querySelectorAll('.fm-pips i')], mapGrade: mp.querySelector('.fm-grade'), mapLetters: [...mp.querySelectorAll('.fm-grade i')], skN: k.querySelector('b'), skMax: k.querySelector('small'), skPips: k.querySelector('.fs-pips'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b') });
   const warm = notesOf(0), taps = warm.map((n) => n.t), end = fullEnd(0) + 100;
   for (let t = 0; t < end; t += 50) {
     const j = judge(warm, taps.filter((x) => x <= t), t);
@@ -58,16 +58,16 @@ export function paintTackle(el, tk) {
  * The beatmap lane is never `hidden`: it stays laid out, invisible until `fm-show`, with every grade letter set in its grade
  * chip from the start (one shown by its class), so a map and its grade shape no text and lay out nothing new. Its
  * classes are its own (fm-), so a change restyles only the part it is on, never the parts inside it.
+ * The notes stand still, each where its time falls along the lane, and one cursor runs across them at the map's pace.
  * Hides it (`hideMap`, which also puts a few of its parts back to a map's start each frame) or paints it from `m`
- * (fishing.js mapHud). A change spreads over two frames: a map's parts are set while the lane is still invisible and
- * it shows the frame after; a grade clears the notes, then sets its letter and colours, then shows the chip, a frame each. From `m`: `t` ms
+ * (fishing.js mapHud). A change spreads over frames: a map's notes are placed a third a frame while the lane is still
+ * invisible, and it shows the frame after; a grade sets its letter and colours, then shows the chip, a frame each. From `m`: `t` ms
  * since the cast, the map's `notes` and their `marks`
- * (beatmap.js judge), the phrases `cleared`, the lead-in's share gone `lead`, the last mark `hit` ('p', 'g' or 'm', for a
- * flash on the ring) and the final `grade` letter once the map is over.
+ * (beatmap.js judge), the phrases `cleared`, the last mark `hit` ('p', 'g' or 'm', for a flash on the cursor) and the final `grade` letter once the map is over.
  */
 export function hideMap(el) {
   set(el.map, 'fm');
-  el.mapPrimed = false;
+  el.mapPrimed = 0;
   el.mapStage = 0;
   let n = MAP_RESET;
   const step = (e, k) => {
@@ -78,30 +78,33 @@ export function hideMap(el) {
   };
   step(el.mapGrade, 'fm-grade');
   step(el.mapLane, 'fm-lane');
-  step(el.mapRing, 'fm-ring');
-  el.mapNotes.forEach((e) => step(e, 'fm-off'));
+  step(el.mapCur, 'fm-cur');
+  el.mapNotes.forEach((e) => step(e, ''));
   el.mapPips.forEach((e) => step(e, ''));
-  if (n > 0) prop(el.mapRing, '--v', '0.000');
+  if (n > 0) prop(el.mapCur, '--c', '0.0000');
 }
 
-/** How many of the lane's parts a hidden frame puts back to a map's start, so the next map's first frame restyles only what it moves. */
+/** How many of the lane's parts a hidden frame puts back to a map's start, so the next map's first frame restyles only what it moves; how many frames a map's notes are placed over while the lane is still invisible. */
 const MAP_RESET = 3;
+const MAP_PRIME = 3;
 
 export function paintMap(el, m) {
-  const g = m.grade, shown = !!el.mapPrimed, stage = g ? Math.min(3, (el.mapStage || 0) + 1) : 0;
-  el.mapPrimed = true;
+  const g = m.grade, primed = el.mapPrimed || 0, shown = primed >= MAP_PRIME, stage = g ? Math.min(3, (el.mapStage || 0) + 1) : 0;
+  const upto = shown ? LANE.notes : (primed + 1) * Math.ceil(LANE.notes / MAP_PRIME);
+  el.mapPrimed = primed + 1;
   el.mapStage = stage;
   set(el.map, shown ? 'fm fm-show' : 'fm');
-  set(el.mapRing, 'fm-ring' + (m.hit === 'p' || m.hit === 'g' ? ' fm-' + m.hit : ''));
+  set(el.mapCur, 'fm-cur' + (m.hit === 'p' || m.hit === 'g' ? ' fm-' + m.hit : ''));
   set(el.mapLane, 'fm-lane' + (m.hit === 'm' && !g ? ' fm-miss' : ''));
   set(el.mapGrade, 'fm-grade' + (stage >= 2 ? ' fm-g' + g + (stage === 3 ? ' fm-graded' : '') : ''));
   if (stage === 2) el.mapLetters.forEach((e) => set(e, e.textContent === g ? 'fm-letter' : ''));
-  prop(el.mapRing, '--v', m.lead.toFixed(3));
+  const a = m.notes[0].t - LANE.pre, len = m.notes.at(-1).t + LANE.post - a;
+  prop(el.mapCur, '--c', g ? '1.0000' : Math.min(1, Math.max(0, (m.t - a) / len)).toFixed(4));
   el.mapNotes.forEach((e, i) => {
-    const n = m.notes[i], mark = n ? m.marks[i] : null, d = n ? (n.t - m.t) / LANE.ahead : 2;
-    const show = !!n && !g && d <= 1 && (mark ? m.t - n.t < 220 : d > -0.12);
-    set(e, show ? (mark ? 'fm-m' + mark : '') : 'fm-off');
-    if (show) prop(e, '--d', Math.max(-0.12, d).toFixed(4));
+    if (i >= upto) return;
+    const n = m.notes[i], mark = n && m.marks[i];
+    set(e, n ? (mark ? 'fm-m' + mark : '') : 'fm-off');
+    if (n) prop(e, '--x', ((n.t - a) / len).toFixed(4));
   });
   el.mapPips.forEach((e, i) => set(e, i < m.cleared ? 'fm-pip' : ''));
 }
