@@ -52,6 +52,12 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and r
 
 ## Credits
 
+See [Main Mall survey notes](docs/MAIN_MALL.md) for reproduction steps, local preview options and limitations.
+
+Main Mall contains information licensed under the [Open Government Licence – Vancouver](https://opendata.vancouver.ca/pages/licence/) and the [Open Government Licence – Metro Vancouver](https://open-data-portal-metrovancouver.hub.arcgis.com/pages/Open%20Government%20Licence). See [the survey credits](data/mainmall/credits.html).
+
+Survey heights and trees use [UBCGeodata Vancouver Locations and Landscape](https://github.com/UBCGeodata/ubc-geospatial-opendata) under [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/). Stepped roofs adapt [Wang, Nan (2025), *Historically Changed 3D University of British Columbia (UBC) Buildings and Landscapes*, Borealis V1](https://doi.org/10.5683/SP3/QBKO8S), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We reprojected, sampled, clipped and simplified the 2021 building geometry. See [source details](docs/sources.md).
+
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Elevation from the [HRDEM, CanElevation Series](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995), Natural Resources Canada, under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Built with [three.js](https://threejs.org/) and [Trystero](https://github.com/dmotz/trystero). Some shaders adapt [glsl-studies](https://github.com/gokayfem/glsl-studies); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Unofficial fan project, not affiliated with the University of British Columbia.
