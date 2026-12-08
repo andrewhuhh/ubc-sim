@@ -14,6 +14,7 @@ import './places/chan.js';
 import './places/bookstore.js';
 import './places/allard.js';
 import './places/beaty.js';
+import './places/buchanan.js';
 import './types/shops.js';
 import './types/parkade.js';
 import './kits/study.js';
