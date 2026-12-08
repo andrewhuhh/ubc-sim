@@ -1,7 +1,7 @@
 name: near-buildings-ab (AGA-429 throwaway)
 on:
   push:
-    branches: [tmp/aga-429-near-buildings-ab]
+    branches: [tmp/aga-429-near-buildings-ab-off]
 permissions:
   contents: read
 jobs:

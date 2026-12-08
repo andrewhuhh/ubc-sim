@@ -1,0 +1,40 @@
+name: near-buildings-steps (AGA-429 throwaway)
+on:
+  push:
+    branches: [tmp/aga-429-near-buildings-ab]
+permissions:
+  contents: read
+jobs:
+  steps:
+    name: steps ${{ matrix.rep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 86eaa8d0ccf90aa941f866001deb6ae4bc09b90b
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: per-step timings in situ
+        run: |
+          set +e
+          O=$RUNNER_TEMP/out; mkdir -p $O
+          lscpu | grep 'Model name' > $O/meta.txt
+          node tools/bake-world.mjs > /dev/null 2>&1
+          git fetch -q --depth=1 origin tmp/aga-429-near-buildings-ab
+          mkdir -p $RUNNER_TEMP/s && for f in instr3.py dump.mjs unlock-laps.mjs; do git show FETCH_HEAD:.github/near-ab/$f > $RUNNER_TEMP/s/$f; done
+          cp $RUNNER_TEMP/s/unlock-laps.mjs tools/
+          python3 $RUNNER_TEMP/s/instr3.py
+          for t in lean low lean low; do n=$((n+1)); UNLOCK_TIER=$t UNLOCK_OUT=$O/$n-$t.json BS_OUT=$O/$n-$t-bs.json node --import $RUNNER_TEMP/s/dump.mjs tools/unlock-laps.mjs 2>&1 | grep -E '^unlock' | cut -c1-250 | tee -a $O/meta.txt; done
+          gzip $O/*-bs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steps-${{ matrix.rep }}
+          path: ${{ runner.temp }}/out
