@@ -47,7 +47,7 @@ const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
  * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
  * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
+export const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
  * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
@@ -55,7 +55,7 @@ TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
  * move and either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token.
  * After RESYNC ms of refused states a teleport token takes the player's new position as is.
  */
-const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
+export const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
 const JUMPS = { burst: 3, ms: 15000 };
 const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
 /** Accepted announced travels kept per connection (Region.fixes), newest last. */
@@ -102,6 +102,8 @@ const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 export class Region extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    /** The time movement checks and their flags run on, in ms; tests replace it to step time by hand. */
+    this.clock = () => Date.now();
     this.conns = new Map();
     this.byWs = new WeakMap();
     this.nextTid = 1;
@@ -288,7 +290,7 @@ export class Region extends DurableObject {
     if (kind === 'q') {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
     } else if (kind === 't') {
-      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
+      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
     } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
@@ -527,10 +529,11 @@ export class Region extends DurableObject {
     if (!size || size !== dv.byteLength - 1) return;
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
-    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
+    const now = this.clock();
+    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
-    if (c.bf) this.fights.check(c, dv.getUint8(19), Date.now());
+    if (c.bf) this.fights.check(c, dv.getUint8(19), now);
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
     this.schedule();
@@ -588,7 +591,7 @@ export class Region extends DurableObject {
   flag(c, kind, detail) {
     const f = (c.flags[kind] ||= { n: 0, at: -Infinity });
     f.n++;
-    const now = Date.now();
+    const now = this.clock();
     if (now - f.at < FLAG_MS || !c.account) return;
     f.at = now;
     const n = f.n;
