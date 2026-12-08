@@ -163,6 +163,17 @@ export class Charters {
     return h;
   }
 
+  /** physics.extra: whether (x, y, z) is inside a hull below its deck or inside a cabin. */
+  blocked(x, y, z) {
+    for (const p of this.poses) {
+      if (Math.abs(x - p.x) > C.L || Math.abs(z - p.z) > C.L) continue;
+      const [lx, lz] = toLocal(p, x, z, this._l), ly = y - heightOn(p, lx, 0, lz, WATER_LEVEL), ax = Math.abs(lx);
+      if (lz >= -C.L / 2 && lz <= C.L / 2 && ax <= halfWidth(lz) && ly > C.deck - 2 && ly < deckAt(lz)) return true;
+      if (lz >= CZ0 && lz <= CZ1 && ax <= CW && ly >= C.deck && ly < ROOF) return true;
+    }
+    return false;
+  }
+
   /**
    * physics.extra: keeps a body of radius r and height `height` at pos out of the charters' solid parts. Standing on the
    * deck (feet within LAND of it and below the rail's top), the rails, transom and cabin hold it in; lower (on the swim

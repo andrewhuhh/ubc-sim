@@ -69,6 +69,11 @@ if (Math.abs(floor(0, -4) - C.deck) > 0.02) fail('deck floor at the cockpit is '
 if (Math.abs(floor(0, C.swim[0] + 0.2) - C.swim[2]) > 0.02) fail('swim platform floor is ' + floor(0, C.swim[0] + 0.2).toFixed(2));
 if (C.step[1] - C.swim[2] > STEP || C.deck - C.step[1] > STEP) fail('platform, step and deck rise more than a step (' + STEP + ' m) apart');
 if (C.swim[2] - (SWIM.y - T.WATER_LEVEL) > SWIM.reach - 0.3) fail('the swim platform is out of a swimmer\'s reach (SWIM.reach)');
+for (const key of ['groundAt', 'resolve', 'blocked']) if (typeof ch[key] !== 'function') fail('Charters is missing physics.extra ' + key + '()');
+{
+  const v = W(0, C.deck - 0.5, -3), u = W(0, C.deck + 0.5, -3), c = W(0, C.deck + 1, (C.cabin[0] + C.cabin[1]) / 2);
+  if (!ch.blocked(v.x, v.y, v.z) || ch.blocked(u.x, u.y, u.z) || !ch.blocked(c.x, c.y, c.z)) fail('blocked() should be solid below the deck and in the cabin, and clear above the cockpit');
+}
 const walk = (from, to, r = 0.36) => {
   const v = W(...from), a = W(...from), b = W(...to), n = 60;
   for (let k = 1; k <= n; k++) {
