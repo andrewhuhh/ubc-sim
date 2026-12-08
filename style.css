@@ -1907,5 +1907,5 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 #rod-peek .rod-card, .quickswap .qs-card .rod-card { margin: 0; }
 .quickswap .qs-card { pointer-events: none; }
 #chat-tip:empty { display: none; }
-#chat-tip .ui-guide { position: static; pointer-events: auto; }
-#chat-tip .guide-link { display: none; }
+#chat-tip .ui-hudcap { margin: 0; color: var(--ui-hud-ink); font-size: var(--ui-t-sm); }
+#chat-tip .ui-hudcap::after { display: none; }

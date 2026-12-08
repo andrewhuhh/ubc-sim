@@ -71,14 +71,15 @@ export class Tips {
     this.active = null;
   }
 
-  show(id, host) {
+  show(id, host, line = false) {
     const bare = !host;
     host ??= document.getElementById('tip-stack');
     this.seen ??= store.get('tips', {});
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
-    const el = document.createElement('aside');
-    el.className = bare ? 'ui-nudge' : 'ui-guide';
-    el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
+    const el = document.createElement(line ? 'p' : 'aside');
+    el.className = line ? 'ui-hudcap' : bare ? 'ui-nudge' : 'ui-guide';
+    if (line) el.setAttribute('role', 'status');
+    el.innerHTML = line ? nudges[id]() : '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
       + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
     el.addEventListener('click', (event) => {
       event.stopPropagation();

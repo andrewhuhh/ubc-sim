@@ -307,6 +307,7 @@ export class Chat {
   setScope(scope) {
     if (!this.order().includes(scope)) return;
     this.scope = scope;
+    this.tips?.hide('chatscopes');
     if (isDm(scope)) {
       this.dm().at = performance.now();
       if (this.isOpen) this.dmRead?.(scope.slice(3));
@@ -483,7 +484,7 @@ export class Chat {
     }
     this.fit();
     this.follow(true);
-    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined);
+    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined, TOUCH);
     this.fit();
     return true;
   }
