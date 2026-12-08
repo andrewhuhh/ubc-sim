@@ -22,6 +22,7 @@ import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, ro
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
+import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
@@ -716,7 +717,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
       if (deep && rod?.scrap) return { ok: false, err: 'deep_sea' };
-      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
+      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
         const wound = (meter.cast || 0) + Math.max(LINE.gap, meter.wind || 0);

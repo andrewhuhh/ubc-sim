@@ -121,6 +121,9 @@ import { lookSettings } from './ui/looksettings.js';
 import { lookDelta, sensitivity } from './player/lookinput.js';
 import { Wildlife } from './world/wildlife.js';
 import { Seascape } from './world/seascape.js';
+import { Charters } from './world/charters.js';
+import { MOOR } from './world/charterdata.js';
+import { Aboard } from './player/aboard.js';
 import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
@@ -376,6 +379,8 @@ for (const run = drawnColliders(world.drawn, physics); pumpDrawn(run, 12); ) awa
 await bootStep('drawn colliders');
 if (world.fountain) physics.extra.push(world.fountain);
 physics.extra.push(world.pools);
+const charters = new Charters({ scene });
+physics.extra.push(charters);
 const surface = new Surface(data);
 const splash = new Splash(scene);
 const wake = new Wake(scene);
@@ -490,6 +495,7 @@ busStops.ctx.player = P;
 const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm')(), seen: () => phoneEarned.grant('posters') }) : NO_POSTERS;
 const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
+const aboard = new Aboard({ charters, player: P, turn: (d) => { cam.yaw += d; } });
 const drone = new Drone({ player: P, rig: () => rig });
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55, noTouch: true },
@@ -603,7 +609,7 @@ mp.players.isFriend = (code) => social.isFriend(code);
 mp.me = () => social.code;
 setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => !!aboard.on, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 await breathe();
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -650,6 +656,7 @@ const drive = new Driving({
   view: () => facing(camera, aim),
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
+  moored: (x, z) => charters.near(x, z, MOOR),
 });
 await trafficPlanned;
 await breathe();
@@ -1917,7 +1924,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
@@ -2017,6 +2024,10 @@ function frame(now) {
   if (!realm.inside) traffic.update(serverClock.now(), P.pos);
   prof.lap('traffic');
   drive.syncRemote(mp.net.peers);
+  charters.update(serverClock.now(), P.pos, realm.inside);
+  aboard.carry();
+  aboard.sync(mp.net);
+  prof.lap('charters');
   const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
@@ -2028,6 +2039,7 @@ function frame(now) {
     }
     simulate(TICK);
   }
+  aboard.update();
   if (n) {
     for (const t of shown) t.end();
     view.end();
