@@ -11,7 +11,8 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind } from './catchfind.js';
 import { rodCard } from './rodcard.js';
-import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
+import { fishHud, paintTackle, paintMap, hideMap, streakChip, paintStreak } from './fishhud.js';
+import { GRADES as MAP_GRADES, MAP, notesOf, judge } from './beatmap.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
@@ -65,6 +66,8 @@ const ALERT_WHILE = { warn: (m) => m.warn, run: (m) => m.run > 0, breach: (m) =>
 const ALERT_LIVE = 150;
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
+/** How long (ms) a beatmap's grade stays up after the map ends, and how long a tap's mark flashes on the ring. */
+const MAP_SHOW = { grade: 1400, hit: 160 };
 /** The catch on the reel rail, one white silhouette per tier (common to Fabled); junk shows as a common. */
 const RAIL_FISH = [
   'M7 10C10 6.5 16 6.5 19 10C16 13.5 10 13.5 7 10ZM18.5 10L24 6.5V13.5Z',
@@ -427,7 +430,7 @@ export class Fishing {
       case 'idle': return TOUCH ? '' : 'Hold ' + castKeys() + ' to cast';
       case 'charge': return 'Release to cast';
       case 'wait': {
-        const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
+        const tk = this.bait && this.castRod?.tackle, work = this.bait?.map && !this.bait.map.j?.end ? ' on the beat' : tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
         if (TOUCH) return '';
         if (work) return 'Tap ' + castKeys() + work + ' · hold to reel in';
         return 'Hold ' + castKeys() + ' to reel in';
@@ -506,6 +509,7 @@ export class Fishing {
     this.meter.hide();
     this.view.hide();
     for (const k of ['bite', 'reel', 'tackle', 'dead', 'streak']) this.el[k].hidden = true;
+    hideMap(this.el);
     this.skKey = null;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
@@ -556,7 +560,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(this.castRod?.tackle?.map ? { bm: MAP.v } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -570,6 +574,7 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
+        if (r.line.bm) cast.map = { notes: notesOf(r.line.bm.s), j: null, sent: false, g: null, hit: null, hitAt: -Infinity, retry: 0 };
       }
     });
     this.nibI = 0;
@@ -582,6 +587,7 @@ export class Fishing {
 
   /** Plays the bite the server rolled for the line: its nibbles, then the bite itself, unless the lure snags first (tackle.js). */
   waitBite(pressed) {
+    if (this.bait.map && !this.bait.line.b) return this.playMap(pressed);
     const line = this.bait.line, b = line.b, since = serverNow() - line.at, rod = this.castRod, tk = rod?.tackle;
     const T = TEMPERS[b.k] || TEMPERS.nibbler;
     if (pressed && !tk?.beat && !tk?.drop && since - this.nibAt < NIB_TELL) {
@@ -601,6 +607,49 @@ export class Fishing {
       this.ring(this.land, 0.15 + T.tell[0] * 0.3);
     }
     if (since >= at) this.bite(at);
+  }
+
+  /**
+   * Plays a jig's beatmap (beatmap.js): taps work the jig and play the notes; once the map ends (played through or
+   * failed) its taps go to the server, which grades them, rolls the catch and answers the line with its bite.
+   */
+  playMap(pressed) {
+    const cast = this.bait, M = cast.map, line = cast.line, since = serverNow() - line.at;
+    if (pressed) this.tap(this.castRod.tackle, since);
+    if (M.sent) return;
+    const j = judge(M.notes, this.work, since), was = M.j, marked = j.marks.filter(Boolean).length;
+    if (marked > (was?.marks.filter(Boolean).length || 0) || j.misses > (was?.misses || 0)) {
+      M.hit = j.misses > (was?.misses || 0) ? 'm' : j.marks[marked - 1];
+      M.hitAt = performance.now();
+      if (M.hit === 'p') this.tone('triangle', 1568, 1568, 0.07, 0.045);
+      else if (M.hit === 'g') this.tone('triangle', 1175, 1175, 0.07, 0.04);
+      else this.tone('square', 220, 160, 0.1, 0.035);
+    }
+    M.j = j;
+    if (j.end == null || performance.now() < M.retry) return;
+    M.sent = true;
+    request({ t: 'beat', w: this.work.filter((t) => t <= j.end), line }).then((r) => {
+      if (this.bait !== cast) return;
+      if (r.ok) {
+        cast.line = r.line;
+        M.g = r.g;
+      } else if (r.err === 'too_soon') {
+        M.sent = false;
+        M.retry = performance.now() + 250;
+      } else {
+        this.bait = null;
+        this.lineOut();
+      }
+    });
+  }
+
+  /** The beatmap lane while a map plays and its grade for a moment after (fishhud.js paintMap), or null. */
+  mapHud() {
+    const M = this.bait?.map, line = this.bait?.line;
+    if (this.state !== 'wait' || !M || !line || !this.wet) return null;
+    const t = serverNow() - line.at, j = M.j, end = j?.end;
+    if (end != null && t > end + MAP_SHOW.grade) return null;
+    return { t, notes: M.notes, marks: j?.marks || [], cleared: j?.cleared || 0, lead: Math.min(1, Math.max(0, t / M.notes[0].t)), hit: performance.now() - M.hitAt < MAP_SHOW.hit ? M.hit : null, grade: end == null ? null : MAP_GRADES[M.g ?? j.level] };
   }
 
   /** The fish takes the lure `at` ms after the cast. */
@@ -1124,7 +1173,7 @@ export class Fishing {
 
   /** How far (0 to 1) a sinking or dragging lure has gone toward a snag since it was last worked. */
   sunk(line) {
-    return Math.min(1, Math.max(0, serverNow() - line.at - (this.work.at(-1) ?? 0)) / sitOf(this.castRod, ZONES[line.zone], line.at));
+    return Math.min(1, Math.max(0, serverNow() - line.at - Math.max(this.work.at(-1) ?? 0, line.bm?.e ?? 0)) / sitOf(this.castRod, ZONES[line.zone], line.at));
   }
 
   lineOut() {
@@ -1526,16 +1575,19 @@ export class Fishing {
     const perfect = this.rod?.cast?.perfect ?? PERFECT;
     if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
     else this.meter.hide();
-    const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg, dead = this.deadLine();
-    const at = tk || biting || m || dead ? this.anchor(camera) : null;
+    const el = this.el, mp = this.mapHud(), tk = mp ? null : this.tackleHud(), biting = this.state === 'bite', m = this.mg, dead = this.deadLine();
+    const at = tk || mp || biting || m || dead ? this.anchor(camera) : null;
     el.tackle.hidden = !tk || !at;
     el.bite.hidden = !biting || !at;
     el.reel.hidden = !m || !at;
     el.dead.hidden = !dead || !at;
+    if (!mp || !at) hideMap(el);
     if (!at) return;
     for (const e of [el.tackle, el.bite, el.reel, el.dead]) if (!e.hidden) e.style.transform = at;
+    if (mp) el.map.style.transform = at;
     if (dead && el.deadName.textContent !== dead) el.deadName.textContent = dead;
     if (tk) paintTackle(el, tk);
+    if (mp) paintMap(el, mp);
     if (!m) return;
     el.reel.classList.toggle('run', m.run > 0);
     el.reel.classList.toggle('warn', !!m.warn);

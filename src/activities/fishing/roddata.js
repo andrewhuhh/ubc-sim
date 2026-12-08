@@ -29,6 +29,8 @@
 //   braid can be ripped out of a snag by holding the tension in the rod's red band. `beat`: taps this many ms apart,
 //   each within `even` of the last, fill a hot hand of `full`, and a full hand adds one more to the streak of the catch
 //   it hooks; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
+//   `map`: each cast plays a beatmap first (beatmap.js): no fish bites until it ends, and its level lifts the Rare,
+//   Epic and Legendary bites (economy/actions.js 'beat'); the jig sinks and drops from the map's end.
 //   `wander`: the free-lined live bait swims about this many m around where it landed. `line`: the line's colour.
 // par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster or slower.
 // fight.pace: the catch bar fills this many times as fast.
@@ -40,7 +42,7 @@
 // scrap: catches no fish, only junk and treasure, treasure with chance `treasure` a cast.
 export const RODS = [
   { id: 'surf', name: 'Long-Cast Surf Rod', short: 'Surf Rod', shop: 'searchlight', price: 18000, colors: ['#d9dde0', '#2a6fdb'], cast: { speed: 1.4, perfect: 0.975, far: 60, junk: 0, size: 1.2, miss: 0.7 }, tackle: { lure: 'sinker', sit: 4500, tide: true, hop: 0.3 } },
-  { id: 'jig', name: 'Hair-Trigger Jig Rod', short: 'Jig Rod', shop: 'jetty', price: 15000, colors: ['#2b2f36', '#f2a900'], bite: { wait: 0.6, win: 0.58 }, fast: { ms: 190, prog: 0.15, stamina: 0.3 }, par: 0.45, tackle: { lure: 'jig', sit: 2200, drop: 900, hop: 0.5 } },
+  { id: 'jig', name: 'Hair-Trigger Jig Rod', short: 'Jig Rod', shop: 'jetty', price: 15000, colors: ['#2b2f36', '#f2a900'], bite: { wait: 0.6, win: 0.58 }, fast: { ms: 190, prog: 0.15, stamina: 0.3 }, par: 0.45, tackle: { lure: 'jig', sit: 2200, drop: 900, hop: 0.5, map: 1 } },
   { id: 'redline', name: 'Redline Braid Rod', short: 'Redline Rod', shop: 'booming', price: 24000, colors: ['#8f1d1d', '#f4efe2'], fight: { bar: 0.8, rise: 1.35, drain: 0.4, red: [0.7, 0.95], gain: 1.5, burn: 0.35 }, par: 0.45, tackle: { lure: 'lead', snag: 0.35, rip: true, line: '#b3202a' } },
   { id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.3, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } },
   { id: 'heavy', name: 'Hawser Heavy-Line Rod', short: 'Heavy-Line Rod', shop: 'booming', price: 52000, colors: ['#2f3a4a', '#e8dcc0'], reach: 0.85, legend: 2.5, bite: { wait: 1.35 }, fight: { rise: 0.5, drain: 1.3 }, tackle: { line: '#e8dcc0' } },

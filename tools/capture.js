@@ -9,6 +9,31 @@ const q = new URLSearchParams(location.search), stage = document.getElementById(
 const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
+/** Paints the jig's beatmap shot `arg` (UI.fishhud's map-*) on the fishing HUD `el` at the anchor transform `at`. */
+async function jigMap(el, arg, at) {
+  const [{ paintMap }, { notesOf, judge, fullEnd, GRADES }] = await Promise.all([import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/beatmap.js')]);
+  const seed = 12345, notes = notesOf(seed), at0 = (i, d = 0) => notes[i].t + d;
+  const clean = notes.map((n, i) => n.t + [8, -22, 35, -10, 51, 14, -40, 90, 3][i % 9]);
+  const shot = {
+    'map-lead': { t: notes[0].t * 0.55, w: [] },
+    'map-mid': { t: at0(4, 30), w: clean.slice(0, 5), hit: 'p' },
+    'map-last': { t: at0(notes.length - 1, 40), w: clean, hit: 'p' },
+    'map-s': { t: fullEnd(seed) + 200, w: notes.map((n) => n.t + 10) },
+    'map-fail': { t: at0(5, 400), w: clean.slice(0, 3) },
+    'map-bite': { t: 0, w: [] },
+  }[arg];
+  if (arg === 'map-bite') {
+    el.bite.hidden = false;
+    el.bite.style.transform = at;
+    return;
+  }
+  const j = judge(notes, shot.w, shot.t);
+  el.map.hidden = false;
+  el.map.style.transform = at;
+  const m = { t: shot.t, notes, marks: j.marks, cleared: j.cleared, lead: Math.min(1, shot.t / notes[0].t), hit: shot.hit ?? null, grade: j.end == null ? null : GRADES[j.level] };
+  for (let i = 0; i < 4; i++) paintMap(el, m);
+}
+
 const UI = {
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
@@ -78,14 +103,22 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
+  /**
+   * The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink'
+   * (sinking toward a snag), 'nib' (a nibble on the jig), 'dead' (a line out with no bait), or a jig's beatmap graded by
+   * beatmap.js judge: 'map-lead' (the lead-in), 'map-mid' (mid-map, a Perfect just struck), 'map-last' (the last note's
+   * tap, no bite), 'map-s' (the final grade of a clean run), 'map-fail' (a failed map's grade) and 'map-bite' (the normal
+   * bite that follows it).
+   */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
     const hud = Object.assign(document.createElement('div'), { id: 'hud' });
     document.body.append(hud);
     const el = fishHud(hud), at = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
-    if (arg === 'dead') {
+    if (arg.startsWith('map-')) {
+      await jigMap(el, arg, at);
+    } else if (arg === 'dead') {
       el.dead.hidden = false;
       el.dead.style.transform = at;
       el.deadName.textContent = 'No bait';
@@ -100,7 +133,8 @@ const UI = {
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
-   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&map=<shot>' a jig's
+   * beatmap (UI.fishhud's map-* shots) over it, '&tip=1' the first-use tip.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -125,6 +159,7 @@ const UI = {
       el.tackle.style.transform = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
       paintTackle(el, { k: 'hot' + (n >= full ? ' full' : ''), name: 'Hot hand', v: n / full });
     }
+    if (q.get('map')) await jigMap(el, q.get('map'), 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)');
     if (q.get('tip')) new Tips(() => {}).show('streak');
     await frames(4);
     return { shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
