@@ -268,7 +268,7 @@ export class Social {
     } else if (m[0] === '!' && m[1] && typeof m[1] === 'object') {
       this.emit('notice', m[1]);
     } else if (m[0] === 'g') {
-      this.emit('global', m[1], m[2]);
+      this.emit('global', m[1], m[2], m[3] === 1);
     } else if (m[0] === 'gf' && m[1] && typeof m[1] === 'object') {
       this.emit('fightcall', m[1]);
     }

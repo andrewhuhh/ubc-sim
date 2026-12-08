@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, SFU, HOME_ROOM } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM } from '../src/net/protocol.js';
 import { hasLink, sameKey } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
@@ -320,7 +320,8 @@ export class Region extends DurableObject {
    * the line, with its original text and verdict, to the chat log (server/chatlog.js) when it is sent, replaced or
    * dropped for a mute or a flood (a global line once Presence takes it or refuses it with a wait).
    * msg[3] is the line's scope (CHAT.scopes, local when missing): see deliver. A party line from someone in no party is
-   * dropped with limit 'party', a global line from a new player with limit 'global'.
+   * dropped with limit 'party', a global line from a new player with limit 'global'. msg[4] lists the players it
+   * @mentions (cleanMentions); a replaced line mentions nobody.
    */
   chat(c, msg, now) {
     if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
@@ -359,7 +360,7 @@ export class Region extends DurableObject {
     if (caught) this.text(c, [0, ['e', 'said', line]]);
     const verdict = verdictOf(text, caught), sent = caught ? line : null;
     if (scope !== 'global') this.logChat(c, scope, text, verdict, sent, now);
-    const out = this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z });
+    const out = this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z }, caught ? [] : cleanMentions(msg[4], c.code, line));
     if (scope === 'global') out.then((wait) => this.logChat(c, scope, text, wait ? 'dropped:flood' : verdict, sent, now));
   }
 
@@ -398,11 +399,12 @@ export class Region extends DurableObject {
    * the sender blocks: local to the tabs here within CHAT.local metres of `at` (where the sender stood when it was
    * sent; nobody when unknown), party to the other members' tabs as a party say, global to Presence, which fans it out
    * to every room and holds the global bucket (a refusal comes back as limit 'global' with its wait). Resolves with
-   * that wait for a global line, else undefined.
+   * that wait for a global line, else undefined. A recipient whose code is in `mentions` gets its copy flagged (1 after
+   * the line, m: 1 on a party say); nobody else learns who was mentioned.
    */
-  async deliver(c, scope, line, at) {
+  async deliver(c, scope, line, at, mentions = []) {
     if (scope === 'global') {
-      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, text: line }).catch((err) => (console.error('global chat', err), null));
+      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, text: line, mentions }).catch((err) => (console.error('global chat', err), null));
       if (r?.wait) this.text(c, [0, ['e', 'limit', { why: 'global', wait: r.wait }]]);
       return r?.wait;
     }
@@ -410,12 +412,12 @@ export class Region extends DurableObject {
     if (scope === 'party') {
       const p = this.parties.of.get(c.account);
       const out = { t: 'say', from: [c.code, c.name], text: line };
-      for (const m of p?.members || []) if (!blocked.has(m.account)) this.parties.tell(m.account, out, c);
+      for (const m of p?.members || []) if (!blocked.has(m.account)) this.parties.tell(m.account, mentions.includes(m.code) ? { ...out, m: 1 } : out, c);
       return;
     }
     if (!at) return;
-    const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code]]);
-    for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && !blocked.has(o.account)) this.send(o, out);
+    const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code]]), named = JSON.stringify([c.tid, ['e', 'chat', line, 1], [c.id, c.name, c.code]]);
+    for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && !blocked.has(o.account)) this.send(o, mentions.includes(o.code) ? named : out);
   }
 
   /** The accounts that block this one or that it blocks, held BLOCKS_MS and dropped early by blocksChanged. */

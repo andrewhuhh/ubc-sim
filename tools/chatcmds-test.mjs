@@ -26,7 +26,7 @@ import { opensChat, chatText } from '/src/core/chatkey.js';
 const log = (window.calls = []);
 const on = {};
 const peer = (code, name) => ({ code, name, state: { x: 10, z: 0 } });
-const net = { kind: 'relay', status: 'online', on: (k, fn) => (on[k] = fn), send: (k, v) => log.push(['send', k, v]),
+const net = { kind: 'relay', status: 'online', on: (k, fn) => (on[k] = fn), send: (k, v, to, more, extra) => log.push(['send', k, v, more, extra]),
   peers: new Map([[1, peer('LUCAS01', 'Lucas Chan')], [2, peer('SAMSAM1', 'Sam')], [3, peer('SAMSAM2', 'Sam')], [4, peer('BLOCKD1', 'Blocky')], [5, peer('MAYAMA1', 'Maya')]]) };
 const safety = { muted: new Set(), reported: new Set(), onMute() {}, isMuted: (c) => safety.muted.has(c), hear() {}, show: (t) => t, mute: (c) => safety.muted.add(c), report: async (c, why) => { log.push(['report', c, why]); return null; } };
 const friends = new Map([['LUCAS01', { code: 'LUCAS01', name: 'Lucas Chan' }]]);
@@ -50,6 +50,7 @@ addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
 }, true);
 window.chat = chat;
+window.on = on;
 window.ready = true;
 </script></body></html>`;
 
@@ -193,7 +194,53 @@ async function run(type, launcher, touch) {
   r = await line('/p');
   check(r.open && !r.calls.some((c) => c[0] === 'send'), tag + ': /p with no text never reaches the room');
   r = await line('hello all');
-  check(r.calls.some((c) => c[0] === 'send' && c[1] === 'chat' && c[2] === 'hello all'), tag + ': a plain line still reaches the room');
+  check(r.calls.some((c) => c[0] === 'send' && c[1] === 'chat' && c[2] === 'hello all' && c[4] === undefined), tag + ': a plain line still reaches the room, naming nobody');
+
+  // @mentions: names from the channel's known players, duplicates told apart by code, typed names only when unique.
+  await page.evaluate(() => window.chat.setScope('local'));
+  await fresh();
+  await input.type('hey @sa');
+  check(JSON.stringify(await rows()) === '["Sam","Sam"]' && (await page.locator('.chat-cmds .cc-row small').allTextContents()).join() === 'SAMSAM1,SAMSAM2', tag + ': @ lists the players nearby, duplicates with their code');
+  if (!touch) {
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+  } else await page.locator('.chat-cmds .cc-row').nth(1).tap();
+  check((await val()) === 'hey @Sam ' && (await page.evaluate(() => window.chat.scope)) === 'local', tag + ': picking a name fills it in and keeps the channel');
+  await input.type('look');
+  await input.press('Enter');
+  await page.waitForTimeout(50);
+  let said = (await calls()).find((c) => c[0] === 'send' && c[1] === 'chat');
+  check(said?.[2] === 'hey @Sam look' && JSON.stringify(said[4]) === '["SAMSAM2"]', tag + ': the picked Sam is the one named (' + JSON.stringify(said) + ')');
+  r = await line('@maya and @Lucas Chan, fish?');
+  said = r.calls.find((c) => c[0] === 'send');
+  check(JSON.stringify(said?.[4]?.slice().sort()) === '["LUCAS01","MAYAMA1"]', tag + ': typed names that only one player has are named, spaces and all (' + JSON.stringify(said?.[4]) + ')');
+  r = await line('@Sam hi');
+  check(r.calls.find((c) => c[0] === 'send')?.[4] === undefined, tag + ': a typed name two players share names nobody');
+  r = await line('@Blocky @Me @everyone @Mayan hi');
+  check(r.calls.find((c) => c[0] === 'send')?.[4] === undefined, tag + ': blocked players, yourself, @everyone and a longer word name nobody');
+  await fresh();
+  await input.type('@Blo');
+  check(!(await shown()), tag + ': a blocked player is never offered');
+  await page.evaluate(() => window.chat.setScope('global'));
+  await fresh();
+  await input.type('@');
+  check(JSON.stringify(await rows()) === '["Lucas Chan"]', tag + ': Global offers online friends only, never everyone nearby (' + JSON.stringify(await rows()) + ')');
+  await page.evaluate(() => window.chat.setScope('local'));
+
+  // The recipient: only a line the server flagged and that names you is highlighted, as text.
+  const shownLine = (text, more) => page.evaluate(([t, m]) => {
+    window.on.chat(t, 7, { name: 'Zed', code: 'ZEDZED1' }, m);
+    const li = document.querySelector('#chat-log li:last-child');
+    return { mention: li.classList.contains('mention'), marks: [...li.querySelectorAll('mark')].map((x) => x.textContent), tags: [...li.querySelectorAll('*')].map((x) => x.tagName).join(), text: li.textContent };
+  }, [text, more]);
+  let got = await shownLine('@me over here, @Me!', 1);
+  check(got.mention && got.marks.join() === '@me,@Me', tag + ': a flagged line naming you is highlighted (' + JSON.stringify(got) + ')');
+  got = await shownLine('@Me look', undefined);
+  check(!got.mention && !got.marks.length, tag + ': the same words unflagged are not (a bystander, or typed at another Me)');
+  got = await shownLine('@Meadow is here', 1);
+  check(!got.mention && !got.marks.length, tag + ': a flag on a line that doesn\'t name you highlights nothing');
+  got = await shownLine('<img src=x onerror=alert(1)> @Me', 1);
+  check(got.mention && got.tags === 'B,MARK' && got.text.includes('<img'), tag + ': markup in a mention line stays text (' + got.tags + ')');
 
   r = await line('/pay lucas 12.50 lunch');
   check(r.calls.some((c) => c[0] === 'compose' && c[1] === 'LUCAS01' && c[3].c === 1250 && c[3].memo === 'lunch') && r.calls.some((c) => c[0] === 'phone' && c[1] === 'bank') && !r.open, tag + ': /pay opens the Bank form filled in');

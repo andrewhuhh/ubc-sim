@@ -19,6 +19,8 @@ const DM_TABS = 4;
 /** Own lines and commands kept for Up and Down (store key chathist). */
 const HISTORY = 50;
 const isDm = (scope) => String(scope).startsWith('dm:');
+/** Global speakers kept as @mention suggestions for Global. */
+const HEARD = 30;
 const LABEL = { local: 'Nearby', party: 'Party', global: 'Global' };
 const HINT = { local: 'Within ' + CHAT.local + ' m', party: 'Your party', global: 'Everyone online' };
 /** The placeholder's nudge to the command list; alone on touch, where the input is too narrow for the channel hint too. */
@@ -114,6 +116,8 @@ export class Chat {
     this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'global';
     this.unread = { local: 0, party: 0, global: 0 };
     this.dms = [];
+    this.heard = new Map();
+    this.tagged = [];
     const hist = store.get('chathist', []);
     this.history = Array.isArray(hist) ? hist.filter((s) => typeof s === 'string').slice(-HISTORY) : [];
     this.hpos = this.history.length;
@@ -135,7 +139,7 @@ export class Chat {
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.isComposing) return;
-      const tab = chatTab(e, { value: this.input.value, completing: !!this.completing?.() });
+      const tab = chatTab(e, { value: this.input.value, completing: this.completing?.() || false });
       if (tab && tab !== 'complete') {
         e.preventDefault();
         this.setScope(stepScope(this.order(), this.scope, tab, this.inParty()));
@@ -166,7 +170,7 @@ export class Chat {
       const zone = go && FIGHT_ZONES[go.dataset.v];
       if (go) this.onGo?.(go.dataset.go, go.dataset.go === 'at' ? zone && { name: zone.name, x: zone.x, z: zone.z } : go.dataset.v);
     });
-    net.on('chat', (data, id, peer) => this.receive(data, id, peer));
+    net.on('chat', (data, id, peer, more) => this.receive(data, id, peer, more));
     net.on('said', (data, id) => { if (id == null) this.said(data); });
     net.on('limit', (data, id) => { if (id == null && data && LIMITS[data.why]) this.limited(data); });
     net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
@@ -454,6 +458,7 @@ export class Chat {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.tagged = [];
     this.raised = false;
     this.root.classList.remove('open');
     this.input.value = '';
@@ -525,7 +530,7 @@ export class Chat {
       this.dmSend?.(d, text);
       return this.close();
     }
-    if (this.send(text, this.scope)) this.close();
+    if (this.send(text, this.scope, this.mentionsIn?.(text, this.scope) || [])) this.close();
   }
 
   /**
@@ -533,7 +538,7 @@ export class Chat {
    * may be replaced (a slur), when the server answers with the line everyone saw. Local lines also go over your head.
    * Answers false when a limit held it back.
    */
-  send(text, scope) {
+  send(text, scope, mentions = []) {
     const held = this.check(text, scope);
     if (held) {
       this.limited(held);
@@ -543,13 +548,14 @@ export class Chat {
     this.recent = [...this.recent.filter((s) => performance.now() - s.at < DUP.ms), { key: sameKey(text), at: performance.now() }].slice(-DUP.lines);
     this.saidAt = performance.now();
     const out = scope === 'local' ? undefined : scope;
+    const named = mentions.length ? mentions : undefined;
     if (!replaced(text)) {
       this.remember(text);
-      this.net.send('chat', text, undefined, out);
+      this.net.send('chat', text, undefined, out, named);
       this.lastSelf = this.add(this.name(), text, 'self', null, null, scope);
       if (scope === 'local') this.players.say(null, text);
     } else if (this.net.kind === 'relay') {
-      this.net.send('chat', text, undefined, out);
+      this.net.send('chat', text, undefined, out, named);
       (this.awaiting ||= []).push(scope);
     } else {
       const line = (this.silly = sillyLine(this.silly));
@@ -595,7 +601,8 @@ export class Chat {
     if (FRESH_WHY.has(l.why) || (l.why === 'global' && !l.wait)) this.tips?.show('newchat');
   }
 
-  receive(data, id, peer) {
+  /** A Nearby line; `more` is 1 on the copy the server flagged for you as @mentioned. */
+  receive(data, id, peer, more) {
     if (!this.enabled || typeof data !== 'string') return;
     const text = cleanText(data);
     if (!text) return;
@@ -617,17 +624,20 @@ export class Chat {
     }
     this.safety.hear(code, text);
     const shown = this.safety.show(text);
-    this.add(peer.name, shown, 'peer', id, code, 'local');
+    this.add(peer.name, shown, 'peer', id, code, 'local', more === 1);
     this.players.say(id, shown);
   }
 
   /** A global line from Presence (['g', [code, name], text]): the server already left out anyone the sender blocks or is blocked by. */
-  global(from, data) {
+  global(from, data, named = false) {
     if (!this.enabled || !Array.isArray(from) || typeof data !== 'string') return;
     const text = cleanText(data), code = typeof from[0] === 'string' ? from[0] : null, name = cleanText(from[1]).slice(0, 18) || 'Player';
     if (!text || !code || this.safety.isMuted(code)) return;
     this.safety.hear(code, text);
-    this.add(name, this.safety.show(text), 'peer', code, code, 'global');
+    this.heard.delete(code);
+    this.heard.set(code, name);
+    if (this.heard.size > HEARD) this.heard.delete(this.heard.keys().next().value);
+    this.add(name, this.safety.show(text), 'peer', code, code, 'global', named);
   }
 
   /**
@@ -657,10 +667,10 @@ export class Chat {
     this.push(li);
   }
 
-  /** A party line, yours (self) or a member's, in the Party channel. */
-  partyLine(name, text, code, self) {
+  /** A party line, yours (self) or a member's (named when the server flagged it as @mentioning you), in the Party channel. */
+  partyLine(name, text, code, self, named = false) {
     if (self) this.lastSelf = this.add(name, text, 'self', null, null, 'party');
-    else this.add(name, text, 'peer', code, code, 'party');
+    else this.add(name, text, 'peer', code, code, 'party', named);
   }
 
   /** A moderation notice from the server (server/autoban.js), for this player alone. */
@@ -677,7 +687,7 @@ export class Chat {
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
    * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
    */
-  add(name, text, kind, id, code, ch = 'local') {
+  add(name, text, kind, id, code, ch = 'local', named = false) {
     const li = document.createElement('li');
     li.className = kind + (ch === 'local' || ch === 'all' ? '' : ' ' + (isDm(ch) ? 'dm' : ch));
     li.dataset.ch = ch;
@@ -695,9 +705,36 @@ export class Chat {
       if (badge) li.append(' ', badge);
       li.append(' ');
     }
-    li.append(text);
+    if (named && kind === 'peer' && this.mention(li, text)) li.classList.add('mention');
+    else li.append(text);
     this.push(li);
     return li;
+  }
+
+  /**
+   * Appends text with each @ of your name in a <mark>, as text nodes only, and answers whether it found one: the
+   * server's flag alone never highlights a line that doesn't name you.
+   */
+  mention(li, text) {
+    const me = this.name?.();
+    if (!me) return false;
+    const at = '@' + me.toLocaleLowerCase(), low = text.toLocaleLowerCase(), parts = [];
+    let from = 0, i = low.indexOf(at);
+    while (i >= 0) {
+      const end = i + at.length, next = text[end];
+      if ((i === 0 || /\s/.test(text[i - 1])) && (next === undefined || !/[\p{L}\p{N}_]/u.test(next))) {
+        parts.push(text.slice(from, i));
+        const m = document.createElement('mark');
+        m.className = 'at';
+        m.textContent = text.slice(i, end);
+        parts.push(m);
+        from = end;
+      }
+      i = low.indexOf(at, end);
+    }
+    if (!from) return false;
+    li.append(...parts, text.slice(from));
+    return true;
   }
 
   /**

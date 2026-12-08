@@ -503,7 +503,7 @@ export function staffCan(role, perm, ms) {
  * bucket per account, `global.burst` then one per `global.ms`, on top of the room chat's, and a new player
  * (CHAT_GUARD.fresh) reads Global but can't post to it.
  */
-export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50, local: 50, scopes: ['local', 'party', 'global'], global: { burst: 2, ms: 10000 } };
+export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50, local: 50, scopes: ['local', 'party', 'global'], global: { burst: 2, ms: 10000 }, mentions: 3 };
 /**
  * The server-side chat log (server/chatlog.js, D1 chat_log), read by staff alone: each Region holds the room, Global
  * and party lines it accepted, replaced or dropped (a mute or a flood) and writes them together every `flushMs`, or at
@@ -564,6 +564,15 @@ export const POSTERS = {
 export const posterTile = (x, z) => [Math.floor(x / POSTERS.tile), Math.floor(z / POSTERS.tile)];
 
 /** @returns {string | null} an upper-cased friend code, or null when it can't be one */
+/**
+ * The players a chat line @mentions, as the sender's client named them (friend codes, at most CHAT.mentions, never the
+ * sender's own): none unless the line has an @. The server only flags the copy of the line each named recipient gets.
+ */
+export function cleanMentions(v, self, text) {
+  if (!Array.isArray(v) || typeof text !== 'string' || !text.includes('@')) return [];
+  return [...new Set(v.slice(0, CHAT.mentions).map(cleanCode).filter((c) => c && c !== self))];
+}
+
 export function cleanCode(v) {
   if (typeof v !== 'string') return null;
   const s = v.replace(/[\s-]/g, '').toUpperCase();
