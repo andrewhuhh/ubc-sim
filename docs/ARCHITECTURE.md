@@ -561,6 +561,19 @@ The scales, roles and component anatomy are in [UI-SYSTEM.md](UI-SYSTEM.md).
 - Scrollbars use the system default from the tokens file (6 px translucent thumb, transparent track). Hide one only for a horizontal strip that scrolls by drag.
 - Copy stays short (AGENTS.md); a complex mechanic gets a first-time tip (`ui/tips.js`), not a standing paragraph. Passive tips (a bottom-right toast once per player, after seconds played, metres walked, a first key press, a live context such as running or a held catch, or paced through the session; doing the action first retires the tip) are data in `ui/tipdata.js`; `Tips.tick` queues them one at a time and holds them while a menu or focused view is open. On touch a tip takes no taps and has no guidebook link (so it never catches a thumb), uses shorter copy, and a passive one also waits while a toast, a banner or another nudge is up.
 
+### HUD conventions
+
+What Interface review checks a screen or HUD PR against. Tokens and kit components are in the rules above.
+
+- **Panels:** a panel or backing only groups several related controls or reads. A single value is a bare number or chip, with no panel background and no pips where a number does (a streak is a number chip).
+- **Hidden until relevant:** context buttons, the bike, chat and the Leave notice (`LEAVE_QUIET` in `ui/leave.js`, 4 s of quiet) show only when they apply. Every HUD element can be explained from its label or icon, or a first-time tip. A tip never points at something the player can't see yet (a phone tile before `INTRODUCED` in `ui/phone/homeplan.js` grants it).
+- **Alerts:** an alert word ("Snagged", "Locked") has a short action line under it saying what to do. Copy is short, with no decorative explainer text. Complex mechanics get a first-time guided tip (`ui/tips.js`), one at a time in the centre column.
+- **Touch labels:** no context pill that only restates the main button. Drop the key hint and keep the verb ("Hold to reel in"). A hold says "Hold to …" and shows fill progress. Context labels split at " · " (`ui/touch.js`), so the price or tail never truncates.
+- **Touch input:** hover styles live inside `@media (hover: hover)`, and press feedback uses `:active`. Insets come from `--ui-safe-*` and `--ui-edge`, never raw `env()`.
+- **Surfaces:** a highlight spans its group's padding and is clipped to the group's radius (one `::before` box). No tinted card inside a tinted group (`tools/backing-test.mjs`). Phone group overrides carry the `.ph-device` prefix to beat `.ph-device .ui-group`.
+- **Cinematic:** while the UI is hidden only critical notices (`.ui-crit`: incoming call, race countdown and result, KO) show; see Cinematic mode.
+- **Review:** a PR that adds or reshapes a screen or HUD element gets an Interface chef review before the release gate. Copy-only tweaks are exempt.
+
 ## Frame loop (`frame` in `main.js`)
 
 The order matters wherever one system reads what another wrote in the same frame:
