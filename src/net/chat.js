@@ -205,6 +205,9 @@ export class Chat {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
     this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>' + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    const seg = this.tabs.firstChild;
+    seg.addEventListener('scroll', () => this.fadeTabs(), { passive: true });
+    addEventListener('resize', () => this.fadeTabs());
     const typing = () => this.root.classList.toggle('typing', document.activeElement === this.input);
     this.input.addEventListener('focus', typing);
     this.input.addEventListener('blur', typing);
@@ -259,6 +262,14 @@ export class Chat {
     return isDm(scope) ? this.dmUnread?.(scope.slice(3)) || 0 : this.unread[scope];
   }
 
+  /** Marks the tab row .more-l or .more-r while it can scroll further that way, for the edge fades. */
+  fadeTabs() {
+    const seg = this.tabs?.firstChild;
+    if (!seg) return;
+    seg.classList.toggle('more-l', seg.scrollLeft > 1);
+    seg.classList.toggle('more-r', seg.scrollLeft + seg.clientWidth < seg.scrollWidth - 1);
+  }
+
   drawTabs() {
     if (!this.tabs) return;
     const party = this.inParty(), blocked = this.scope === 'party' && !party, d = this.dm();
@@ -284,6 +295,8 @@ export class Chat {
     }));
     seg.insertAdjacentHTML('beforeend', '<button type="button" class="chat-tab chat-new" aria-label="New message">+</button>');
     seg.querySelector('.chat-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this.fadeTabs();
+    requestAnimationFrame(() => this.fadeTabs());
     if (blocked && this.input.offsetHeight) this.noParty.style.height = this.input.offsetHeight + 'px';
     this.noParty.hidden = !blocked;
     this.root.classList.toggle('noparty', blocked);
