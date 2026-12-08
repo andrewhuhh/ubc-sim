@@ -91,24 +91,24 @@ export const ITEMS = {
   decor: { reload: true, ...tierItem(['decor']) },
 };
 
-/** The per-device save: { preset: 'auto' or a tier, over: { item: option } (see ITEMS), bench: { tier, ms, at } }. */
+/** The per-device save: { preset: 'auto', 'eco' or a tier, over: { item: option } (see ITEMS), bench: { tier, ms, at } }. */
 export function graphicsSave() {
   const g = store.get('graphics', null) || {};
   return {
-    preset: g.preset === 'auto' || TIERS.includes(g.preset) ? g.preset : 'auto',
+    preset: g.preset === 'eco' || g.preset === 'auto' || TIERS.includes(g.preset) ? g.preset : 'auto',
     over: g.over && typeof g.over === 'object' ? g.over : {},
     bench: TIERS.includes(g.bench?.tier) ? g.bench : null,
   };
 }
 
 /** ?quality=<tier> pins a preset with no overrides, for profiling. */
-export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
+export const PINNED = query.get('quality') === 'eco' || TIERS.includes(query.get('quality')) ? query.get('quality') : null;
 
 /** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the GPU probe's tier, else the device fallback. */
 let probed = null;
 
 export function resolvedTier(g = graphicsSave()) {
-  if (LEAN) return 'low';
+  if (LEAN || (PINNED || g.preset) === 'eco') return 'low';
   return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || probed || FALLBACK);
 }
 
@@ -129,6 +129,7 @@ export function resolveQuality(g = graphicsSave()) {
   const tier = resolvedTier(g);
   const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0, lean: LEAN };
   if (LEAN) return Object.assign(q, LEAN_FIELDS);
+  if ((PINNED || g.preset) === 'eco') Object.assign(q, LEAN_FIELDS, { lean: true });
   if (!PINNED) for (const [k, v] of Object.entries(g.over)) if (ITEMS[k]?.options.includes(v)) Object.assign(q, ITEMS[k].fields(v));
   return q;
 }
@@ -138,7 +139,7 @@ export const QUALITY = resolveQuality();
 
 export function pixelRatio() {
   const budget = Math.sqrt(QUALITY.pixelBudget / Math.max(1, innerWidth * innerHeight));
-  return Math.min(devicePixelRatio || 1, QUALITY.maxPixelRatio, Math.max(1, budget));
+  return Math.min(devicePixelRatio || 1, QUALITY.maxPixelRatio, Math.max(QUALITY.lean ? 0.5 : QUALITY.level === 0 ? 0.65 : 1, budget));
 }
 
 /** The values QUALITY booted with. Fields the renderer or the world bakes in at boot only change on a reload. */

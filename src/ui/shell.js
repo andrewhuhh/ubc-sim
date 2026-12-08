@@ -10,7 +10,8 @@ import { placeholderName } from '../net/protocol.js';
 import { connect, rename, account } from '../net/account.js';
 import { loadEvents } from '../net/events.js';
 import { loadNewsletter } from '../net/newsletter.js';
-import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
+import { TOUCH, PINNED, graphicsSave, saveGraphics, setProbedTier } from '../core/quality.js';
+import { DEFAULT_PRESET } from '../core/device.js';
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
@@ -105,21 +106,45 @@ async function crashStep() {
 }
 
 function nameStep(carried) {
-  if (carried && !placeholderName(carried)) return Promise.resolve(carried);
-  if (!placeholderName(store.get('look', null)?.name)) return Promise.resolve(null);
+  const query = new URLSearchParams(location.search);
+  const manual = !PINNED && !query.has('lean') &&
+    (query.get('choose') === '1' || (!query.has('perf') && !query.has('autostart')));
+  const saved = carried && !placeholderName(carried) ? carried : null;
+  const returning = !!saved || !placeholderName(store.get('look', null)?.name);
+  if (returning && (!manual || query.get('choose') !== '1')) return Promise.resolve(saved);
+  if (manual) {
+    const row = document.createElement('label');
+    row.className = 'bd-quality';
+    row.textContent = 'Graphics';
+    const select = document.getElementById('opt-graphics').cloneNode(true);
+    select.id = 'start-quality';
+    select.value = store.get('graphics', null) ? graphicsSave().preset : DEFAULT_PRESET;
+    select.addEventListener('change', () => saveGraphics({ ...graphicsSave(), preset: select.value, over: {} }));
+    row.append(select);
+    form.prepend(row);
+    if (returning) {
+      input.hidden = true;
+      go.textContent = 'Enter campus';
+    }
+  }
   root.dataset.boot = 'name';
   bootNamed();
-  if (!TOUCH) input.focus({ preventScroll: true });
+  if (!TOUCH && !returning) input.focus({ preventScroll: true });
   return new Promise((done) => {
     let busy = false;
     session.then(() => {
-      if (!busy && !input.value.trim() && !placeholderName(account.name)) done(account.name);
+      if (!busy && !returning && !input.value.trim() && !placeholderName(account.name)) {
+        if (!manual) return done(account.name);
+        input.value = account.name;
+      }
     });
     input.addEventListener('input', () => say(''));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
+      if (returning) return done(saved);
       const v = input.value.trim();
+      if (v && v === account.name && !placeholderName(v)) return done(v);
       if (!v || placeholderName(v)) {
         say(v ? nameError({ error: 'name_blocked' }) : 'Type a name to continue');
         return input.focus();
@@ -147,10 +172,9 @@ appStep().then(crashStep).then(nameStep).then((name) => {
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 }).then(() => session).then(() => {
   if (account.banned) return new Promise(() => {});
-  const g = graphicsSave();
   const probe = probeGpu(document.getElementById('scene'), TOUCH);
   noGL = !probe;
-  if (!PINNED && g.preset === 'auto' && !g.bench) setProbedTier(probe?.tier);
+  setProbedTier(probe?.tier);
   crumbStep('import');
   return import('../main.js');
 }).catch((err) => {
