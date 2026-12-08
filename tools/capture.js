@@ -100,7 +100,7 @@ const UI = {
   /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
-   * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
+   * (a reset) or 'glass:8>surf:8' (a swap). '&bg=sky|water|night' sets the backdrop (water by default), '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip.
    */
   async fishstreak(arg = 'glass:4') {
     localStorage.clear();
@@ -110,8 +110,8 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    document.body.style.background = '#3f6f86';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span>km/h</span></div></div></div>');
+    document.body.style.background = { sky: '#cfe6f7', water: '#3f6f86', night: '#0a1424' }[q.get('bg')] || '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div><div id="speedo" class="ui-hudtext on"><b>0</b><span class=\"ui-hudcap\">km/h</span></div></div></div>');
     const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner')), shown = [];
     for (const step of arg.split('>')) {
       const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
