@@ -4,6 +4,7 @@ import { store } from '../core/store.js';
 import { autoclose, closeChip } from './ui.js';
 import { enter, exit } from './kit/motion.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
+import { markShown } from './tipshown.js';
 import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { items } from '../economy/inventory.js';
@@ -89,6 +90,7 @@ export class Tips {
     this.active = id;
     this.seen[id] = 1;
     store.set('tips', this.seen);
+    markShown(id);
   }
 
   hide(id = this.active) {
