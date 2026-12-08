@@ -125,7 +125,8 @@ const UI = {
    * or state, 'hooked' (stage 1), 'sounding', 'fray' (the line fraying in the sounding band's red), the signature stages
    * 'coils' (Caddy), 'ink' (Kraken), 'bite' (Old Jaws) and 'pinch' (Hoarder), 'veiled' (a signature stage before the
    * creature is named), 'breach', 'final' or 'run' (a final-stage run), each with its cue and the hint under it, and
-   * 'hooked' with the first-fight tip ('&tip=0' leaves it out). Reports each part's box (`parts`).
+   * 'hooked' with the first-fight tip ('&tip=0' leaves it out). '&bar=<name>' paints the player's bar as candidate
+   * FABLED_BARS[name]. Reports each part's box (`parts`).
    */
   async fabledhud(arg = 'hooked') {
     localStorage.clear();
@@ -167,6 +168,7 @@ const UI = {
     el.alert.className = 'fr-alert ' + cue[2];
     const hint = fabledHint(cue[0], m, TOUCH);
     if (hint) el.alert.append(Object.assign(document.createElement('small'), { textContent: hint }));
+    if (FABLED_BARS[q.get('bar')]) document.head.insertAdjacentHTML('beforeend', '<style>' + FABLED_BARS[q.get('bar')] + '</style>');
     if (arg === 'hooked' && q.get('tip') !== '0') new Tips(() => {}).show('fabled');
     await frames(4);
     const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x, r.y, r.width, r.height].map(Math.round) : null; };
@@ -2753,6 +2755,18 @@ async function furnishBar(view) {
   if (view !== 'touch' && (btn.hidden || btn.previousElementSibling !== recall.btn)) throw new Error('the decor button is not shown after the house button');
   return { shown: view === 'touch' ? !document.querySelector('#touch [data-act="decor"]').hidden : !btn.hidden, on: decor.editing, title: btn.title, programs: 0 };
 }
+
+/**
+ * Candidate looks for the player's bar in a Fabled fight (ui=fabledhud&bar=<name>), each still red but apart from the
+ * tension glow: a deep crimson with no glow, the same with a static Perlin grain (an SVG feTurbulence tile, made once),
+ * and that grain drifting slowly upward.
+ */
+const FABLED_BAR_GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.45' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 1.5'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E\")";
+const FABLED_BARS = {
+  crimson: '#fish-reel.fabled .fr-zone { background: var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); } #fish-reel.fabled .fr-zone.on { background: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); }',
+  grain: '#fish-reel.fabled .fr-zone { background: ' + FABLED_BAR_GRAIN + ' 0 0 / var(--ui-s6) var(--ui-s6), var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); } #fish-reel.fabled .fr-zone.on { background-color: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); }',
+  drift: '#fish-reel.fabled .fr-zone { background: ' + FABLED_BAR_GRAIN + ' 0 0 / var(--ui-s6) var(--ui-s6), var(--ui-fabled-ink); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-fabled); animation: fr-grain calc(var(--ui-dur-5) * 10) linear infinite; } #fish-reel.fabled .fr-zone.on { background-color: color-mix(in srgb, var(--ui-fabled-ink) 55%, var(--ui-fabled)); } @keyframes fr-grain { to { background-position: 0 calc(var(--ui-s6) * -1), 0 0; } }',
+};
 
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
