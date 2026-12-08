@@ -91,6 +91,7 @@ export function relayTransport(room, h) {
     const tag = m[0];
     if (tag === 'w') {
       self = m[1];
+      h.level?.(m[2] | 0);
       up = true;
       backoff = 1000;
       clearInterval(ping);
@@ -100,7 +101,10 @@ export function relayTransport(room, h) {
       population = m[1] | 0;
     } else if (tag === '+') {
       known.add(m[1]);
-      h.message(m[2], m[1], { why: m[3] ? 'joined' : 'near', code: typeof m[4] === 'string' ? m[4] : null });
+      h.message(m[2], m[1], { why: m[3] ? 'joined' : 'near', code: typeof m[4] === 'string' ? m[4] : null, level: m[5] | 0 });
+    } else if (tag === 'l') {
+      if (m[1] === self) h.level?.(m[2] | 0);
+      else h.message(['l', m[2] | 0], m[1]);
     } else if (tag === '-') {
       known.delete(m[1]);
       hangUp(m[1]);

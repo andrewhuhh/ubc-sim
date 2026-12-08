@@ -1,5 +1,5 @@
 // The touch ways to close chat, on a phone-sized touch viewport through the isolated capture page (tools/capture.html?ui=chat):
-// the × in the chat panel, a tap on the game view outside chat, and the soft keyboard going away while the input keeps focus
+// a tap on the game view outside chat, and the soft keyboard going away while the input keeps focus
 // (Android's back gesture never blurs it). Also that the channel tabs and a tap on the log keep chat open.
 // node tools/chatclose-test.mjs [--shots dir]
 import fs from 'node:fs';
@@ -42,18 +42,16 @@ try {
     };
 
     await fresh();
-    check(await isOpen(page) && await page.locator('.chat-x').isVisible(), tag + ': open chat shows the close control');
+    check(await isOpen(page) && !await page.locator('.chat-x').count(), tag + ': open chat has no close button of its own');
     if (shots) await page.screenshot({ path: path.join(shots, 'open-' + w + 'x' + h + '.png') });
     await page.locator('.chat-tab[data-scope="global"]').tap();
     check(await isOpen(page) && await page.evaluate(() => window.chat.scope === 'global'), tag + ': a tab tap switches channel and keeps chat open');
     await page.locator('#chat-log li:visible').last().tap();
     check(await isOpen(page), tag + ': a tap on the log keeps chat open');
-    await page.locator('.chat-x').tap();
-    check(!await isOpen(page), tag + ': the × closes chat');
     if (shots) await page.screenshot({ path: path.join(shots, 'closed-' + w + 'x' + h + '.png') });
 
     await fresh();
-    await page.touchscreen.tap(w / 2, h * 0.6);
+    await page.touchscreen.tap(w - 12, h * 0.6);
     check(!await isOpen(page), tag + ': a tap on the game view outside chat closes it');
 
     await fresh();
