@@ -33,11 +33,13 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Call bike | B |
 | Go home with your residence key (stand still) | Home or 0 |
 | Ride along / switch seat | U |
-| Flashlight (on foot) / horn (driving) / close popups | H |
+| Flashlight (on foot or on the bike) / horn (driving) | R |
+| Close popups | H |
 | Next view / swap shoulder | F / unbound |
 | Inventory / Parcels / Student handbook | I / K / J |
 | Plant seeds | V |
 | Hold last item / put it away | L |
+| Vehicle or bike lights on/off (automatic after dark until you switch them; driver's seat or the bike) | L |
 | Choice 1–3 (counter shift orders at Blue Chip and DaBao) | 1–3 |
 | Unstuck | Unbound; also Settings → World |
 
@@ -56,4 +58,4 @@ Driving: W/S throttle, brake and reverse, A/D steer, Space handbrake. On a scoot
 
 ## Phones and tablets
 
-A coarse pointer with touch points gets touch controls (`src/ui/touch.js`, `touch.css`); `?touch=1` or `?touch=0` forces it either way. The left half is a joystick (push past the ring to sprint) and dragging the right half looks around. Buttons cover jump, crouch, tricks, the web sling, view, bike, chat, inventory and handbook, and the current prompt shows as a button at the bottom centre. Touch defaults to the Medium graphics preset (`FALLBACK` in `src/core/quality.js`).
+A coarse pointer with touch points gets touch controls (`src/ui/touch.js`, `touch.css`); `?touch=1` or `?touch=0` forces it either way. The left half is a joystick (push past the ring to sprint) and dragging the right half looks around. Buttons cover jump, crouch, tricks, the web sling, view, bike, vehicle lights (while driving or riding), chat, inventory and handbook, and the current prompt shows as a button at the bottom centre. Touch defaults to the Medium graphics preset (`FALLBACK` in `src/core/quality.js`).

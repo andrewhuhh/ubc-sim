@@ -3078,6 +3078,92 @@ async function npcRim(arg) {
   return { selected: picked.name, act, heading: +deg || 0, centre: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], axis: [+b.ax.toFixed(2), b.ay, +b.az.toFixed(2)], len: +b.len.toFixed(2), compiled };
 }
 
+/**
+ * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
+ * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
+ * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
+ * does (core/perf.js), then drawn through the switch's states (automatic by day, toggled on, a new ride at night,
+ * toggled off) ending on the asked one: automatic unless `on` is given. Fails if any of it compiles a program after
+ * the first frame. `touch=1` lays the touch HUD over it with the Lights button. stats: compiled (0), lit, mode.
+ */
+async function lightsShot(spec) {
+  const [kind, when] = spec.split('@'), night = when === 'night';
+  const [{ TYPES, vehicleGeometry }, { makeBike }, { Flashlight }, { lampsOf, BIKE_LAMPS }, { precompile }] = await Promise.all([
+    import('../src/world/vehicles.js'), import('../src/player/avatar.js'), import('../src/player/flashlight.js'), import('../src/player/vehiclelights.js'), import('../src/core/perf.js'),
+  ]);
+  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  renderer.setScissorTest(true);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(night ? '#0a1020' : '#9fbcd8');
+  const sun = new THREE.DirectionalLight(night ? '#9fb4e0' : '#fff4e2', night ? 0.12 : 1.6);
+  sun.position.set(-8, 14, 10);
+  scene.add(new THREE.HemisphereLight(night ? '#2a3550' : '#cfdcec', night ? '#0c0d10' : '#5d564c', night ? 0.12 : 0.9), sun, sun.target);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(80, 0.1, 80).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#3b3e42', roughness: 0.95 })));
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 60).translate(-2.4, 0.01, 0), new THREE.MeshStandardMaterial({ color: '#d8d2bc', roughness: 0.8 })));
+  const bike = kind === 'bike', T = bike ? null : TYPES.find((t) => t.kind === kind);
+  if (!bike && !T) throw new Error('lights=<' + ['bike', ...TYPES.map((t) => t.kind)].join('|') + '>[@night]');
+  const L = bike ? BIKE_LAMPS : lampsOf(T);
+  if (bike) scene.add(makeBike());
+  else {
+    const g = vehicleGeometry(T, T.paints[Math.min(1, T.paints.length - 1)]);
+    const body = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
+    scene.add(body);
+    if (g.glass) scene.add(new THREE.Mesh(g.glass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false })));
+  }
+  const fl = new Flashlight(scene);
+  const len = bike ? 1.8 : T.L, tall = bike ? 1.1 : T.H ?? 1.5, d = Math.max(2.6, len * 0.35 + 2.4), cams = [1, -1].map((dir) => {
+    const cam = new THREE.PerspectiveCamera(50, w / 2 / h, 0.05, 400);
+    cam.position.set(d * 0.8, tall + 1.1, dir * (len / 2 + d));
+    cam.lookAt(0, tall * 0.4, dir * len * 0.2);
+    return cam;
+  });
+  const P = { pos: new THREE.Vector3(), heading: 0, driving: bike ? null : {}, riding: bike };
+  const ride = { key: 'ride', bike, mine: true, x: 0, y: 0, z: 0, a: 0, lamps: L, driverLit: null };
+  const draw = (dark) => {
+    fl.update(P, null, ride, dark);
+    cams.forEach((cam, i) => {
+      renderer.setViewport(i * w / 2, 0, w / 2, h);
+      renderer.setScissor(i * w / 2, 0, w / 2, h);
+      renderer.render(scene, cam);
+    });
+  };
+  await precompile(renderer, scene, cams[0], { shadows: false, target: null });
+  draw(0);
+  const warmed = renderer.info.programs.length;
+  fl.lights();
+  draw(0);
+  ride.key = 'next';
+  draw(1);
+  fl.lights();
+  draw(1);
+  ride.key = 'shot';
+  const dark = night ? 1 : 0;
+  draw(dark);
+  if (q.has('on') && fl.lit !== (q.get('on') === '1')) fl.lights();
+  draw(dark);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('switching the vehicle lights compiled ' + compiled + ' programs the warm-up missed');
+  stage.append(out);
+  if (q.get('touch') === '1') {
+    const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+    const none = () => false;
+    new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: () => !bike, bikeCallable: none, chatty: () => true, lights: fl,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: '' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    }).update();
+  }
+  await frames(4);
+  return { compiled, lit: fl.lit, mode: fl.lamps.mode, lamps: L };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -3094,6 +3180,7 @@ try {
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events');
   window.capture = { ok: true, stats };
 } catch (e) {
