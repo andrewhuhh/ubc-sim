@@ -39,10 +39,34 @@ export function crumbStart(lean) {
 export function crumbStep(step, extra) {
   if (!crumb) return;
   crumb.step = step;
+  crumb.w = null;
   crumb.t = Date.now();
   if (extra) Object.assign(crumb, extra);
   keep();
 }
+
+/**
+ * How far the running step is (the warm-up: `c` or `e` objects compiled and programs linking, `d` slices drawn with the
+ * textures and geometries uploaded and the seconds in), kept with the crumb so a killed load says where in the step it
+ * died. Written before the work it names.
+ */
+export function crumbNote(note) {
+  if (!crumb) return;
+  crumb.w = note;
+  crumb.t = Date.now();
+  keep();
+}
+
+/** Marks a side job of the load done (`R`: the dressing room's warm-up), shown after the note. */
+export function crumbFlag(ch) {
+  if (!crumb || (crumb.fl || '').includes(ch)) return;
+  crumb.fl = (crumb.fl || '') + ch;
+  keep();
+}
+
+/** The last boot step this load finished with its note and flags, as a failure's detail carries it. */
+export const crumbWhere = () => (crumb ? where(crumb) : null);
+const where = (c) => [c.step, c.w, c.fl].filter(Boolean).join(' ');
 
 /** The load lost its WebGL context: the crumb stays as a killed load's would, so the reload retries the way a crash does. */
 export function crumbLost() {
@@ -62,7 +86,7 @@ export function crumbDone() {
 }
 
 /**
- * The previous load if it was killed mid-boot: { step, lean, name }, else null. Asks the other tabs for ASK_MS first,
+ * The previous load if it was killed mid-boot: { step, where (the step with its note), lean, name }, else null. Asks the other tabs for ASK_MS first,
  * so a load that is still running elsewhere doesn't count.
  */
 export async function lastCrash() {
@@ -79,5 +103,5 @@ export async function lastCrash() {
     });
     if (live) return null;
   }
-  return { step: String(prev.step), lean: !!prev.lean, name: prev.name || null };
+  return { step: String(prev.step), where: where(prev).slice(0, 56), lean: !!prev.lean, name: prev.name || null };
 }

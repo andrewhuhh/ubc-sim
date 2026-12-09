@@ -5,6 +5,7 @@
 // its last material.
 import * as THREE from 'three';
 import { stage, draw, LightRig, LIGHTS } from './dressroom.js';
+import { crumbFlag } from '../core/bootcrumb.js';
 
 /** makes: functions returning a Thumbs job's { object }. Resolves once their programs are linked. */
 export async function warmRoom(makes) {
@@ -22,4 +23,5 @@ export async function warmRoom(makes) {
   renderer.setRenderTarget(was);
   draw(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }), new THREE.Scene(), new THREE.PerspectiveCamera(), LIGHTS.studio);
   await done;
+  crumbFlag('R');
 }

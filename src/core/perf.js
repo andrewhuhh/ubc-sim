@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY, IOS_BOOT, pixelRatio } from './quality.js';
 import { bootMark } from './bootperf.js';
 import { setPart } from './bootclock.js';
+import { crumbNote } from './bootcrumb.js';
 
 /** Render scales; the last is Auto's floor, only on the low tier. */
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
@@ -304,7 +305,7 @@ const standIns = (m, stand) => {
  * programs are still linking, across every precompile running, so the driver never holds the whole scene's compiles at
  * once but still links several side by side. `count` reports how far it is to the loader (core/bootclock.js setPart).
  */
-const SERIAL_OBJECTS = 8, LINK_WINDOW = 12, LINK_POLL_MS = 4;
+const SERIAL_OBJECTS = 8, LINK_WINDOW = 8, LINK_POLL_MS = 4;
 const linking = new Set();
 const windowOpen = () => new Promise((done) => {
   const poll = () => {
@@ -354,6 +355,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
     renderer.shadowMap.enabled = enabled;
     renderer.setRenderTarget(was);
     if (count) setPart(0.95 * i / objects.length);
+    if (serial) crumbNote((count ? 'c' : 'e') + i + '/' + objects.length + ' w' + linking.size);
     if (serial) await windowOpen();
     if (i < objects.length) await nextTask();
   }
@@ -477,7 +479,9 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
       if (range !== undefined) o.geometry.drawRange.count = range;
     }
   };
+  const began = performance.now();
   for (let k = 0; k < slices.length;) {
+    if (count && IOS_BOOT) crumbNote('d' + k + '/' + slices.length + ' t' + renderer.info.memory.textures + ' g' + renderer.info.memory.geometries + ' ' + Math.round((performance.now() - began) / 1000) + 's');
     const end = performance.now() + (IOS_BOOT ? IOS_SLICE_MS : BOOT_SLICE_MS), state = [], lights = [], empty = [];
     scene.traverse((o) => {
       state.push([o, o.visible, o.frustumCulled, o.layers.mask]);
