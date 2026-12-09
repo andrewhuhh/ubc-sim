@@ -440,7 +440,13 @@ describe('hub zones', () => {
     await f.c.call('POST', '/api/friends', { body: { action: 'accept', code: a.code } });
     await enter(a, 1, NEST.levels[4]);
     const [x, z] = inside(EAST, 20);
+    /** Presence batches friend updates every PRESENCE.tick; the test runs the batch itself once the report is in. */
+    const told = async (ok) => {
+      await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => ok(p.accts.get(a.id))));
+      await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.tick());
+    };
     a.pres1(['p', r, x, z, 0, 'nest']);
+    await told((acct) => acct.hub === 'nest');
     const here = (m) => (m[0] === 'f' || m[0] === 'p' || Array.isArray(m[1])) && JSON.stringify(m).includes('"nest"');
     const got = await until(() => f.pres.find(here));
     expect(JSON.stringify(got)).toContain(JSON.stringify([a.code, r, Math.round(SOUTH.x), Math.round(SOUTH.z), 0, 'nest']));
@@ -450,9 +456,11 @@ describe('hub zones', () => {
     const grid = RT.census.grid, at = (v) => Math.round(v / grid) * grid;
     expect(list.add.find((row) => row[0] === a.tid).slice(4)).toEqual([at(SOUTH.x), at(SOUTH.z), 0, 'nest']);
     await leave(a);
-    const moved = await until(() => f.events('everyone').find((m) => m.move?.some((row) => row[0] === a.tid)), 8000);
+    await f.conn((o, reg) => reg.recount());
+    const moved = await until(() => f.events('everyone').find((m) => m.move?.some((row) => row[0] === a.tid)));
     expect(moved.move.find((row) => row[0] === a.tid)).toHaveLength(4);
     a.pres1(['p', r, EAST.x, EAST.z, 0]);
+    await told((acct) => !acct.hub);
     await until(() => f.pres.some((m) => JSON.stringify(m).includes(JSON.stringify([a.code, r, Math.round(EAST.x), Math.round(EAST.z), 0]))));
     g.pres1(['p', g.room, 1, 2, 0, 'nest']);
     await sleep(50);
