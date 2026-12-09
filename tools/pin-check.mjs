@@ -17,7 +17,9 @@ const found = [...html.matchAll(/\b(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
 const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html);
 if (map) found.push(...Object.values(JSON.parse(map[1]).imports));
 found.push(...[...html.matchAll(/'((?:assets|data|vendor|src)\/[^']*)'/g)].map((m) => m[1]));
-const urls = found.filter((u) => u && !/^(?:[a-z]+:|#|\/\/)/i.test(u)).map((u) => u.replace(/^\.\//, ''));
+// The site icons and manifest keep one root URL across releases, outside the pin (tools/site-check.mjs checks them).
+const ROOT_URLS = /^\/(?:favicon\.ico|site\.webmanifest|icons\/[\w.-]+)$/;
+const urls = found.filter((u) => u && !/^(?:[a-z]+:|#|\/\/)/i.test(u) && !ROOT_URLS.test(u)).map((u) => u.replace(/^\.\//, ''));
 for (const u of urls) if (u.startsWith('/') || !PINNED.includes(u.split('/')[0])) bad.push('index.html loads ' + u + ', outside the pinned set ' + PINNED.join(', '));
 
 const headers = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');

@@ -102,6 +102,28 @@ describe('POST /api/feedback', () => {
     expect(escapeDiscord('<@1>')).toBe('<\u200b@\u200b1\\>');
   });
 
+  it('stores a campus fix with the place the player named beside where they stood', async () => {
+    const sent = hooked();
+    const c = await player();
+    const r = await send(c, { text: 'The bus loop moved north of here', kind: 'campus', ctx: { ...CTX, spot: '  Gordon [Shrum](https://evil.test) Building ' + 'x'.repeat(200) } });
+    expect(r.status).toBe(201);
+    const stored = await row(r.data.id);
+    expect(stored.kind).toBe('campus');
+    const ctx = JSON.parse(stored.ctx);
+    expect(ctx).toMatchObject({ place: 'Nest', pos: [12.3, 5, -7.9] });
+    expect(ctx.spot).toHaveLength(FEEDBACK.spot);
+    expect(ctx.spot.startsWith('Gordon [Shrum]')).toBe(true);
+    const [embed] = sent[0].embeds;
+    expect(embed.title).toBe('Campus fix');
+    const where = embed.fields.find((f) => f.name === 'Where').value;
+    expect(where).toContain('Gordon \\[Shrum\\]');
+    expect(where).toContain('Nest');
+    expect(where).not.toMatch(/(^|[^\\])\[/);
+    expect((await send(c, { kind: 'campus', ctx: CTX })).data.error).toBe('empty');
+    const listed = await client().call('GET', '/api/admin/feedback?kind=campus', { headers: ADMIN });
+    expect(listed.data.items.map((i) => i.id)).toContain(r.data.id);
+  });
+
   it('limits the text and the body size', async () => {
     hooked();
     const c = await player();

@@ -601,7 +601,9 @@ export class Phone {
     if (n.open && !this.ctx.isOut()) this.pending = { open: n.open, until: Date.now() + FOLLOW_MS };
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
-    if (!buzz || this.trayOn) return;
+    if (!buzz) return;
+    if (n.social) this.ctx.noted?.();
+    if (this.trayOn) return;
     this.el.inbox.classList.add('unread');
     if (this.ctx.isOut()) return this.flash(n);
     this.unread++;

@@ -1,7 +1,8 @@
 // The feedback panel: a small dialog with a text box, an optional kind and Send, opened by the feedback key, the HUD
 // button or the Settings entry. It posts to /api/feedback (server/feedback.js) with context the player doesn't type:
 // build, quality tier, GPU, device, state and place. While it is up it takes every key (the game sees none) and Esc
-// closes it. Kudos makes the text optional. The stylesheet loads at import; the dialog is built on the first open.
+// closes it. Kudos makes the text optional. Campus fix (a place that differs from the real campus) adds a Place line,
+// filled in with where the player stands and sent as ctx.spot. The stylesheet loads at import; the dialog is built on the first open.
 import { FEEDBACK } from '../net/protocol.js';
 import { call } from '../net/account.js';
 import { build } from '../core/version.js';
@@ -11,9 +12,10 @@ import { unlockPointer } from '../core/escape.js';
 import { dialog } from './kit/overlay.js';
 import { icon } from './kit/icons.js';
 
-const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], ['other', 'message-square', 'Other'], ['kudos', 'thumbs-up', 'Kudos']];
-const FIXED = { bug: 'Fixed: the bug you reported', idea: 'Done: your idea', other: 'Fixed: what you reported' };
-const PLACEHOLDER = { kudos: 'Anything to add? (optional)' };
+const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], ['other', 'message-square', 'Other'], ['kudos', 'thumbs-up', 'Kudos'], ['campus', 'map-pin', 'Campus fix']];
+const FIXED = { bug: 'Fixed: the bug you reported', idea: 'Done: your idea', other: 'Fixed: what you reported', campus: 'Fixed: the place you reported' };
+const PLACEHOLDER = { kudos: 'Anything to add? (optional)', campus: 'What differs from the real place?' };
+const SENT = { kudos: 'Kudos sent. Thanks!', campus: 'Campus fix sent. Thanks!' };
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 let panel = null;
 
@@ -56,13 +58,15 @@ export class Feedback {
       + '<div class="ui-dialog-head"><h2 id="fb-h">Feedback</h2><button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>'
       + '<div class="ui-dialog-body"><div class="ui-seg fb-kind" role="radiogroup" aria-label="Kind">'
       + KINDS.map(([id, ic, label]) => '<button type="button" role="radio" aria-checked="false" data-kind="' + id + '">' + icon(ic, 'sm') + '<span>' + label + '</span></button>').join('')
-      + '</div><label class="ui-field"><textarea class="ui-input fb-text" maxlength="' + FEEDBACK.max + '" rows="5" aria-label="Feedback" placeholder="What happened?" spellcheck="true"></textarea>'
+      + '</div><label class="ui-field fb-spot" hidden>Place<input class="ui-input" maxlength="' + FEEDBACK.spot + '" autocomplete="off"></label>'
+      + '<label class="ui-field fb-msg"><textarea class="ui-input fb-text" maxlength="' + FEEDBACK.max + '" rows="5" aria-label="Feedback" placeholder="What happened?" spellcheck="true"></textarea>'
       + '<small class="fb-hint" aria-live="polite"></small></label></div>'
       + '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="send" disabled>Send</button></div></div>';
     document.body.append(scrim);
     this.text = scrim.querySelector('textarea');
     this.hint = scrim.querySelector('.fb-hint');
-    this.field = scrim.querySelector('.ui-field');
+    this.field = scrim.querySelector('.fb-msg');
+    this.spot = scrim.querySelector('.fb-spot input');
     this.send = scrim.querySelector('[data-close="send"]');
     this.kinds = [...scrim.querySelectorAll('[data-kind]')];
     for (const b of this.kinds) b.addEventListener('click', () => this.pick(this.kind === b.dataset.kind ? null : b.dataset.kind));
@@ -75,6 +79,8 @@ export class Feedback {
       b.classList.toggle('on', b.dataset.kind === kind);
       b.setAttribute('aria-checked', String(b.dataset.kind === kind));
     }
+    this.spot.parentElement.hidden = kind !== 'campus';
+    if (kind === 'campus' && !this.spot.value) this.spot.value = (this.ctx.context().place || '').split(', ')[0].slice(0, FEEDBACK.spot);
     this.text.placeholder = PLACEHOLDER[kind] || 'What happened?';
     this.send.textContent = kind === 'kudos' ? 'Send kudos' : 'Send';
     this.count();
@@ -96,7 +102,7 @@ export class Feedback {
     return {
       text: this.text.value.trim().slice(0, FEEDBACK.max),
       ...(this.kind ? { kind: this.kind } : {}),
-      ctx: { sha: build.sha || 'dev', dev: TOUCH ? 'touch' : 'desktop', view: innerWidth + 'x' + innerHeight, ...c },
+      ctx: { sha: build.sha || 'dev', dev: TOUCH ? 'touch' : 'desktop', view: innerWidth + 'x' + innerHeight, ...c, ...(this.kind === 'campus' && this.spot.value.trim() ? { spot: this.spot.value.trim() } : {}) },
     };
   }
 
@@ -106,11 +112,11 @@ export class Feedback {
     const r = await call('POST', FEEDBACK.path, this.payload()).catch(() => null);
     this.send.disabled = false;
     if (r?.ok) {
-      const kudos = this.kind === 'kudos';
-      this.text.value = '';
+      const sent = SENT[this.kind] || 'Feedback sent. Thanks!';
+      this.text.value = this.spot.value = '';
       this.pick(null);
       this.say('');
-      this.ctx.toast(kudos ? 'Kudos sent. Thanks!' : 'Feedback sent. Thanks!');
+      this.ctx.toast(sent);
       return true;
     }
     const err = r?.data?.error;

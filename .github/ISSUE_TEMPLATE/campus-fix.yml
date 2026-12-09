@@ -1,0 +1,56 @@
+name: Campus fix
+description: A place in the game that differs from today's UBC campus.
+title: "Campus fix: "
+labels: ["campus-fix"]
+body:
+  - type: input
+    id: place
+    attributes:
+      label: Place
+      description: Building, stop, path or landmark. One place per issue.
+      placeholder: Gordon Shrum Building
+    validations:
+      required: true
+  - type: textarea
+    id: differs
+    attributes:
+      label: What differs
+      description: What the game shows and what is there today.
+    validations:
+      required: true
+  - type: input
+    id: pin
+    attributes:
+      label: Map pin or in-game coordinates
+      description: An OpenStreetMap or other map link, latitude and longitude, or the place name the game shows in the top corner while you stand there.
+      placeholder: https://www.openstreetmap.org/#map=19/49.26600/-123.25000
+    validations:
+      required: true
+  - type: textarea
+    id: photo
+    attributes:
+      label: Recent photo
+      description: Drag a photo in. Your own photos only (nothing from UBC's site, Street View or news), with no identifiable people. Photos are reference only and never become textures in the game.
+    validations:
+      required: false
+  - type: checkboxes
+    id: photo-rights
+    attributes:
+      label: Photo
+      options:
+        - label: I took any photo attached here, or I have permission to share it.
+          required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source link
+      description: Optional. A public page that shows the change, for example a construction notice.
+    validations:
+      required: false
+  - type: checkboxes
+    id: claim
+    attributes:
+      label: Working on it
+      options:
+        - label: I would like to make this change myself (see CONTRIBUTING.md).
+          required: false

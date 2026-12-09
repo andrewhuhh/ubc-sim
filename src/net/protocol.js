@@ -81,7 +81,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
  * `fixed` is where the game claims the fixed notices for its player's items, each item's text cut to `snip` characters.
  */
-export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40, max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40, max: 1000, kinds: ['bug', 'idea', 'other', 'kudos', 'campus'], spot: 80, burst: 3, ms: 10 * 60e3, bytes: 4096 };
 
 /**
  * Inbound and first-day funnel (server/funnel.js, net/funnel.js, net/arrival.js). POST /api/session carries where the

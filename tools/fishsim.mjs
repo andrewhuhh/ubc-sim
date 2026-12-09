@@ -143,7 +143,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
     const birds = boat && chase && (now - start) % 3600e3 < chase * 3600e3 ? deepFrenzies(now)[0] : null;
     from = birds ? [birds.x - d, birds.z] : home;
     zone = from ? offshoreZone(...from) : spot;
-    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(from ? { p: from, at: [from[0] + d, from[1]] } : {}), ...(boat ? { boat: 1 } : {}) }, ctx());
+    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(from ? { p: from, at: [from[0] + d, from[1]] } : {}), ...(boat ? { boat: 1 } : {}), dr: 1 }, ctx());
     if (!cast.ok) { now += 1000; continue; }
     out.casts++;
     if (cast.line.dz) out.birds++;

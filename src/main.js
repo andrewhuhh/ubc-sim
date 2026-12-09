@@ -48,6 +48,7 @@ import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
+import { tabIcon } from './ui/tabicon.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { ClubGear } from './activities/clubs/clubgear.js';
@@ -323,6 +324,7 @@ const phone = new Phone({
   play: () => start(true),
   isOut: () => held?.active === 'phone',
   putAway: () => held.close(),
+  noted: tabIcon.waiting,
   buzz: (n) => {
     const b = $('phone-btn');
     b.querySelector('.hud-dot').hidden = !n;
@@ -634,7 +636,7 @@ mp.players.isFriend = (code) => social.isFriend(code);
 mp.me = () => social.code;
 setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => !!aboard.on, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => (aboard.on ? { speed: charters.speed[aboard.on.i] } : null), avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 await breathe();
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -711,6 +713,7 @@ function setState(next) {
   if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
+  if (next === 'play') tabIcon.play();
   if (next === 'play' && !busStops.open && !held?.active) lockPointer();
   else unlockPointer();
 }
@@ -1642,7 +1645,7 @@ function resolveTarget() {
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (engaged.helm()) return { prompt: helm.prompt, act: () => helm.act() };
-  if (fishing.equipped) return { prompt: fishing.prompt };
+  if (fishing.equipped) return helm.rodTarget(fishing.prompt, () => fishing.toggle(false)) || { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
   if (sports.held) return sports.target(hint);
   if (posters.placing) return posters.placeTarget(hint);
@@ -2326,6 +2329,7 @@ if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
 newsNotes((n) => notices.post(n));
 if (devQuery.has('autostart')) start(true);
+if (devQuery.has('probe')) window.__probe = { P, helm, aboard, charters, fishing, teleport, engaged, net, cam, trav, settings, serverClock, target: () => target, prompt: () => document.getElementById('prompt')?.textContent };
 if (benchFirst) benchOnce();
 remoteLook.then(() => {
   if (!account.online) return;
