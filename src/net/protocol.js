@@ -443,6 +443,44 @@ export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM :
  */
 export const VISIT = { cap: 4, ttl: 5 * 60e3, invites: 5, rate: { burst: 10, ms: 6000 }, ask: 60e3, admit: 30e3, grace: 60e3, notice: 10e3, close: 4010, seats: { bed: 2 }, seatKey: /^[a-z0-9:_-]{1,24}$/, home: 1000 };
 
+/**
+ * Hub zones (server/hubzone.js; data and geometry in src/interiors/hubdata.js, HUB and HUBS; the client is the hub
+ * realm). A hub interior (the Nest first) is a zone of the room's Region on the same socket: no reconnect at its door,
+ * and parties, the party call, Global chat, bans and mutes carry on across it. One zone per hub per room; a unit's room
+ * has none. A hub keeps its world x and z and stands at HUB.realmY, Level 1's floor there.
+ *
+ * Capability: the relay welcome's caps carry `hubs: 1` while the server has zones on (['w', tid, level, { hubs: 1 }],
+ * beside `visits`); without it the client keeps the walk-in interior.
+ * To the region:
+ *   [0, ['e', 'hub', [1, key, door]]]  enter hub `key` (a HUBS key) at door index `door`: granted on foot within HUB.near m
+ *                                      of that door, or after announcing a travel (['t', x, z]) that lands by it
+ *   [0, ['e', 'hub', [0]]]             leave: always granted
+ *   [0, ['e', 'seat', key | null]]     inside: claim seat 'h<i>' (HUB.seatKey, i under the hub's `seats`) or free it
+ * From the region (tid 0):
+ *   ['e', 'hub', [1, key, door]]       granted; land within HUB.cross ms: the first state within HUB.land m (x and z)
+ *                                      of the door and inside the hub (hubdata.js inHub). States sent from outside in
+ *                                      the meantime are dropped unflagged, and until landing nobody sees the player.
+ *   ['e', 'hubno', [why]]              refused: 'off' (zones off, or none in this room), 'full' (the hub's `cap`),
+ *                                      'far', 'mode' (riding, driving, swimming, seated, in a ball fight, or still landing from the last crossing), 'slow' (asked too often)
+ *   ['e', 'hub', [0, door, why?]]      out, at this door's outside spot (the door the region holds the player by, else
+ *                                      the one they came in at); land there the same way. `why` only when the region
+ *                                      put the player out: 'slow' (the crossing never landed) or 'stray' (states
+ *                                      outside the hub for 3 s).
+ *   ['e', 'seat', key, 1 | 0]          a claim's answer: one holder per key in the zone, freed on null, on leaving
+ *                                      and when the socket goes
+ * Inside, only the modes idle, walk, air, climb and sit are relayed, and only from within the hub's ring and floors
+ * (give or take HUB.slack); anything else is dropped and flagged (rt_hub). Players see and are seen only by the zone.
+ * Nearby lines stay in the zone, within CHAT.local m and HUB.hear m of height, and are logged and mirrored under
+ * '<room>#<key>' (world#nest). Events that go to the players in view ('clubscore') reach the zone only. A new socket
+ * (reload, reconnect) starts outside.
+ * Who is inside, wherever a player is shown (the key only when inside):
+ *   Presence: the client reports ['p', room, x, z, away, key]; friends get [code, room, x, z, away, key] with x and z
+ *     the hub's first door (HUBS[key].doors[0]).
+ *   Party roster: a member's row is [code, name, on, key]; a ping from inside is { t: 'ping', from, p, k, h: key }.
+ *   Room player list ('everyone'): a row is [tid, name, code, look, x, z, f, key] and a move [tid, x, z, f, key], x and
+ *     z the first door's on the list's grid.
+ */
+
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
 
@@ -669,7 +707,7 @@ export function cleanMessage(v) {
  */
 
 // Presence (/api/presence): one WebSocket per tab to the global Presence Durable Object, for friends only.
-// Client to server: ['p', room, x, z, away] where it is (room null when multiplayer is off), at about 1 Hz;
+// Client to server: ['p', room, x, z, away, hub?] where it is (room null when multiplayer is off; hub: the hub zone it is inside, see HUBS), at about 1 Hz;
 // ['c', code, signal] a call signal for a friend.
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
