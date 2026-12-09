@@ -70,7 +70,7 @@ describe('the deep-only species', () => {
       const s = fresh(), meter = {};
       s.wallet.owned = ['deep'];
       s.fishbook.total = AMBUSH.after;
-      const r = apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', depth: BANDS, dd: BANDS }, ctx(meter, T0, seed));
+      const r = apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, depth: BANDS, dd: BANDS }, ctx(meter, T0, seed));
       expect(r.ok).toBe(true);
       expect(IDS.has(meter.line.id)).toBe(false);
       const d = apply(s, { t: 'drop', w: HITS, depth: BANDS, dd: BANDS }, ctx(meter, T0 + markAt(0) + DEPTH.tol + 30, seed + 500));
