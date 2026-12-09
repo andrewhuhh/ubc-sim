@@ -32,6 +32,9 @@ const WHY = {
   stray: () => null,
 };
 
+/** Hubs when residences (and so realms) are off: never on, never busy. */
+export const NO_HUBS = { on: false, busy: false, hubOn: () => null, target: () => null, update() {} };
+
 export class Hubs {
   /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, busy() } */
   constructor(ctx) {
@@ -82,14 +85,14 @@ export class Hubs {
   target() {
     const P = this.ctx.player.pos;
     if (this.inside) {
-      const { hub } = this.inside, i = this.doorInside(hub, P);
-      return i < 0 ? null : { label: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
+      const { hub } = this.inside, i = this.doorInside(hub, P), d = hub.doors[i];
+      return i < 0 ? null : { key: 'hub-out:' + i, x: d.x - d.nx, z: d.z - d.nz, r: d.w / 2, prompt: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
     }
     if (!this.on || this.asking || this.ctx.realm.inside || this.ctx.realm.fading || this.ctx.busy?.()) return null;
     for (const [key, hub] of Object.entries(HUBS)) {
       if (Math.abs(P.y - hub.y) > 2) continue;
-      const i = hubDoor(hub, P.x, P.z, DOOR_R);
-      if (i >= 0) return { label: K.hint('interact') + ' Enter ' + hub.name, act: () => this.ask(key, i) };
+      const i = hubDoor(hub, P.x, P.z, DOOR_R), d = hub.doors[i];
+      if (i >= 0) return { key: 'hub-in:' + key + i, x: d.x, z: d.z, r: d.w / 2, prompt: K.hint('interact') + ' Enter ' + hub.name, act: () => this.ask(key, i) };
     }
     return null;
   }

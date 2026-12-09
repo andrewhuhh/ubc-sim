@@ -150,6 +150,7 @@ import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
+import { Hubs, NO_HUBS } from './activities/hubs/hubs.js';
 import { HomeNudge } from './activities/residences/homenudge.js';
 import { Recall } from './activities/residences/recall.js';
 import { Furnish } from './activities/residences/furnish.js';
@@ -450,7 +451,8 @@ const engaged = {
   study: () => !!study.active,
   sport: () => !!sports.held,
   poster: () => posters.busy,
-  realm: () => !!realm.inside || !!realm.fading || !!realm.pending,
+  realm: () => (!!realm.inside || !!realm.fading || !!realm.pending) && !hubs.busy,
+  hub: () => hubs.busy,
   feedback: () => feedback.open,
   paint: () => painter.busy,
 };
@@ -461,7 +463,7 @@ let focusView = false;
 const busStops = new BusStops({
   scene, player: null, sound, toast, open: openGround, stops: data.stops, trees: data.trees, roads: data.roads,
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'gear', 'fight', 'driving', 'study', 'sport', 'realm'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'gear', 'fight', 'driving', 'study', 'sport', 'realm', 'hub'),
   resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
@@ -501,7 +503,7 @@ const P = {
   posed: null,
 };
 busStops.ctx.player = P;
-const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm')(), seen: () => phoneEarned.grant('posters') }) : NO_POSTERS;
+const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub')(), seen: () => phoneEarned.grant('posters') }) : NO_POSTERS;
 const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const aboard = new Aboard({ charters, player: P, turn: (d) => { cam.yaw += d; } });
@@ -556,7 +558,7 @@ const clubGear = new ClubGear({
 const fight = new BallFight({
   scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, sound, toast, tips,
   state: () => state,
-  busy: () => engaged.realm() || engaged.club() || engaged.table() || engaged.study(),
+  busy: () => engaged.realm() || engaged.hub() || engaged.club() || engaged.table() || engaged.study(),
   inside: () => !!interiors.inside,
   teleport: (x, z) => teleport(x, z, true),
   track: (place) => marks.track(place),
@@ -612,7 +614,9 @@ net.on('wall', (at, from) => { if (!from && Array.isArray(at)) teleport(at[0], a
 net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) helm.heard(r, serverClock.now()); });
 net.on('up', () => helm.reset());
 const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, avatarOf: (id) => mp.players.avatarOf(id) }) : null;
-const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
+const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? []), ...(hubs.busy ? interiors.riders : [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
+const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
+interiors.shut = (id) => !!hubs.hubOn(id);
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
@@ -627,16 +631,16 @@ const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, map
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => !!aboard.on, avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 await breathe();
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind });
-const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const tracker = new QuestTracker();
 const raceHud = new RaceHud({ tracker });
 const clubs = new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, seats, hour: hourSetting, dress: updateLook });
-const farm = new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const farm = new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const shops = new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') });
 const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'gear', 'fight', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
-const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm') });
+const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm', 'hub') });
 const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'gear', 'fight', 'table', 'held', 'parcel', 'study', 'sport')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
@@ -665,7 +669,7 @@ const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
   player: P, avatar, physics, clubGear, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z), surface: (x, z) => surface.at(x, z).kind,
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport', 'realm'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
   players: mp.players,
@@ -687,7 +691,7 @@ const garage = new Garage({ net, hud: $('hud'), vehicles: world.vehicles, drive,
 let spot = null;
 const saveSpot = () => { if (spot) store.set(district.spot, spot); };
 setInterval(() => {
-  if (state === 'play' && P.grounded && !P.driving && !P.seat && !P.swimming && !interiors.inside && !engaged.realm() && openGround(P.pos.x, P.pos.z)) spot = { x: Math.round(P.pos.x * 10) / 10, z: Math.round(P.pos.z * 10) / 10, heading: Math.round(P.heading * 100) / 100 };
+  if (state === 'play' && P.grounded && !P.driving && !P.seat && !P.swimming && !interiors.inside && !engaged.realm() && !engaged.hub() && openGround(P.pos.x, P.pos.z)) spot = { x: Math.round(P.pos.x * 10) / 10, z: Math.round(P.pos.z * 10) / 10, heading: Math.round(P.heading * 100) / 100 };
   saveSpot();
 }, 2000);
 addEventListener('pagehide', saveSpot);
@@ -876,7 +880,7 @@ addEventListener('keydown', (e) => {
     if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
   }
-  if (K.is(e, 'bike') && !engaged.realm()) garage.down();
+  if (K.is(e, 'bike') && !engaged.realm() && !engaged.hub()) garage.down();
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
@@ -900,7 +904,7 @@ addEventListener('keydown', (e) => {
     setOption('fps', (settings.fps + 1) % 3);
     toast('Resource view: ' + devPanel.name, 1000);
   }
-  if (K.is(e, 'unstuck') && !engaged.realm()) trav.unstuck();
+  if (K.is(e, 'unstuck') && !engaged.realm() && !engaged.hub()) trav.unstuck();
   if (K.is(e, 'lights') && flashlight.lights()) return;
   if (K.is(e, 'hold') && !P.driving && !P.riding) carry.toggle();
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
@@ -1346,7 +1350,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside && !hubs.busy, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
@@ -1438,7 +1442,7 @@ saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
 const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
-const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm')() || (!bag && engaged.held()) ? 'Not now' : null);
+const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm', 'hub')() || (!bag && engaged.held()) ? 'Not now' : null);
 const recall = residencesOn ? new Recall({ units, player: P, rapture, request, blocked: recallBlocked, playing: () => state === 'play', atEase, toast, tips, sound, hud: $('hud'), bar: $('hud-btns') }) : null;
 const furnish = residencesOn ? new Furnish({ units, decor, busy: () => painter.busy || busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport')(), playing: () => state === 'play', toast, bar: $('hud-btns'), after: recall?.btn }) : null;
 const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
@@ -1599,14 +1603,14 @@ const leave = new LeaveNudge([
 ]);
 const bounds = new Bounds({
   player: P, hud: new BoundsHud($('hud')), tips, net, toast,
-  live: () => !booting && state !== 'intro', held: () => fight.active || !!interiors.inside || engaged.realm() || knockcam.active,
+  live: () => !booting && state !== 'intro', held: () => fight.active || !!interiors.inside || engaged.realm() || engaged.hub() || knockcam.active,
   alone: () => drive.alone, relay: () => net.kind === 'relay',
   stop: () => { leave.leaveAll(); raceHud.quit?.(); helm.home(); },
   park: () => drive.abandon(),
   land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
 const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
-const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
+const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -1661,6 +1665,8 @@ function resolveTarget() {
   if (lobby) near.push(lobby);
   const attendant = valet.target(hint);
   if (attendant) near.push(attendant);
+  const door = hubs.target();
+  if (door) near.push(door);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
   for (const c of fungi.target(hint)) near.push(c);
   if (!club?.counter) for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
@@ -2129,7 +2135,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow, lit.day);
   setNight(lit.day);
   traffic.light(lit.day);
-  lightPool.update(dt, realm.inside ? 1 : lit.glow, focus, camera);
+  lightPool.update(dt, realm.inside && !hubs.busy ? 1 : lit.glow, focus, camera);
   prof.lap('sky');
   skyEvents.update(dt, { now: serverClock.now(), day: lit.day, weather: look, storm: weatherAt(serverClock.now()).event === 'storm' });
   prof.lap('skyevents');
@@ -2204,7 +2210,8 @@ function frame(now) {
   if (!realm.inside) {
     interiors.update(dt, P.pos, lit.glow);
     shopStaff.update(dt);
-  }
+  } else if (hubs.busy) shopStaff.update(dt);
+  hubs.update(dt, lit.glow);
   prof.lap('interiors');
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
