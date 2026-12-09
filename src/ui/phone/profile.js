@@ -2,7 +2,8 @@
 // Nearby or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
 // track and map for friends, their records (highest net worth; a friend also sees their wallet, net worth and best coin flip, from GET /api/player)
 // and Stats (ui/phone/profilestats.js, from the same answer),
-// a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
+// a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block, or for staff the moderation
+// section (phone/modacts.js) on its own under them.
 // Other systems add buttons to the action row with addAction. Your own profile (show({ self: true })) uses the same
 // layout: your portrait, name, friend code, your records and links to the apps that change them, and its pencil edits
 // the header extras others see (player/carddata.js): bio line, header tint and showcase tile. Hidden from the home screen.
@@ -209,12 +210,15 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       ...played(card),
     ].filter((r) => r && r[0]);
     const records = recList(recs) + statsSection(card?.stats);
+    const staff = ready && rel !== 'blocked' && mod.can(code);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
-      (friend ? btn('remove', 'Remove', ' ghost') : '') + (mod.can(code) ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true }) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
-    const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, level: card?.level, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
+      (friend ? btn('remove', 'Remove', ' ghost') : '') + (staff ? '' : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
+    const modRow = staff ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true, name }) : '';
+    const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, level: card?.level, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '') + (modRow ? '<div class="pf-staff">' + modRow + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;
+    if (html && el.querySelector('.ui-confirm input')?.value) return;
     el.innerHTML = html = next;
     paint(card?.identity);
     if (duelNext && card) {
@@ -340,7 +344,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
           return note ? null : done();
         }
         b.disabled = true;
-        if (mod.can(code) && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent, b.dataset.role))) return redraw();
+        if (mod.can(code) && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent, b.dataset.role, b))) return redraw();
         if (!(await safetyAct(act, code, { safety, social, toast, name: el.querySelector('.pf-name')?.textContent }))) {
           const err = await social.act(act, code);
           if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);

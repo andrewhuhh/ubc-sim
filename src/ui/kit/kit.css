@@ -7,6 +7,9 @@
 
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
                .ui-btn.undo: a state that offers its undo on hover, focus or .armed (three spans: state, undo, ask; ui/kit/undo.js)
+               .ui-btn[data-arm]: acts on the second press; .armed reads its ask in alert red over a draining bar (ui/kit/arm.js)
+  Confirm      .ui-confirm: an inline confirm for a long or permanent action: b title, small detail, optional reason .ui-input,
+               .ui-confirm-foot with Cancel and a .danger Confirm (confirmSheet in ui/kit/arm.js)
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label; .inline sits in a line of text inside its line box
@@ -52,6 +55,16 @@
   .ui-btn.undo:is(:hover, :focus-visible):not(.armed) > span:nth-child(2) { visibility: visible; }
   .ui-btn.undo:is(:hover, :focus-visible) { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
 }
+
+.ui-btn[data-arm] { position: relative; overflow: hidden; }
+.ui-btn[data-arm].armed { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); white-space: nowrap; }
+.ui-btn[data-arm].armed::after { content: ''; position: absolute; inset: auto 0 0; height: var(--ui-bw-strong); background: var(--ui-white); transform-origin: left; animation: ui-drain var(--arm-ms) linear calc(-1 * var(--arm-gone)) forwards; }
+.ui-confirm { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--ui-gap-sm); padding: var(--ui-inset-sm) var(--ui-inset); border: var(--ui-bw) solid var(--ui-red-fill); border-radius: var(--ui-r-lg); text-align: left; }
+.ui-confirm > b { color: var(--ui-text-strong); font-size: var(--ui-t-md); font-weight: var(--ui-w-bold); overflow-wrap: anywhere; }
+.ui-confirm > small { color: var(--ui-text-2); font-size: var(--ui-t-sm); }
+.ui-confirm > .ui-input { width: 100%; }
+.ui-confirm-foot { display: flex; justify-content: flex-end; gap: var(--ui-gap-sm); }
+.ui-confirm-foot .ui-btn.danger { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
 
 .ui-key.sm, .ui-legend kbd, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.xs, .tr-chip kbd { min-width: 16px; height: 16px; padding: 0 3px; border-width: var(--ui-bw-hair); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }

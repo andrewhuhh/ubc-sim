@@ -4,6 +4,7 @@
 // node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--dpr 1] [--size 512] [--ua <user agent>] [--cpu 4] [--examples]
 //   A stats `trace` (rows of numbers) is written beside the PNG as a .csv.
 //   --cpu slows the page's CPU that many times (CDP throttling), for timing captures on a slow phone's budget.
+//   --touch emulates a touch phone (hasTouch, isMobile: coarse pointer, touch-sized hit targets).
 //   target: ui=<name>[&arg=...] or model=<kind>:<id>, e.g. ui=inventory, model=piece:tidewater.hoodie.solid.kelp,
 //   model=item:catch:coho, model=prop:ubcsign. --examples captures the documented examples. Needs: npx playwright install chromium
 import fs from 'node:fs';
@@ -22,9 +23,10 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const OUT = path.resolve(opt('out', path.join(ROOT, 'captures'))), SIZE = +opt('size', 512);
 const [VW, VH] = opt('viewport', '1280x800').split('x').map(Number), DPR = +opt('dpr', 1), UA = opt('ua', undefined), CPU = +opt('cpu', 1);
+const TOUCH = args.includes('--touch');
 const targets = [...args.filter((a, i) => !a.startsWith('--') && !['--out', '--size', '--viewport', '--dpr', '--ua', '--cpu'].includes(args[i - 1])), ...(args.includes('--examples') ? EXAMPLES : [])];
 if (!targets.length) {
-  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look] | interior=place[@view] | unit=id[@view] | home=door | sky=shot[@view]> [...] [--out dir] [--viewport WxH] [--dpr n] [--size px] [--ua agent] [--cpu slowdown] [--examples]');
+  console.error('usage: node tools/capture.mjs <ui=name | model=kind:id | fp=shot[@look] | interior=place[@view] | unit=id[@view] | home=door | sky=shot[@view]> [...] [--out dir] [--viewport WxH] [--dpr n] [--size px] [--ua agent] [--cpu slowdown] [--touch] [--examples]');
   process.exit(2);
 }
 
@@ -41,7 +43,7 @@ let failed = 0;
 try {
   for (const target of targets) {
     const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit|home|sky)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
-    const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
+    const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(TOUCH ? { hasTouch: true, isMobile: true } : {}), ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
     page.on('pageerror', (e) => errors.push(e.message));
