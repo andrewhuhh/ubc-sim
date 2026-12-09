@@ -301,9 +301,10 @@ const pick = (list, rand) => {
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
- * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk.
+ * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk, and `tiers` (a deep-sea
+ * frenzy, deepfrenzy.js) multiplies the tier weights.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, tiers = null } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
   const all = pool(zone, tags).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
@@ -317,6 +318,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1, range);
     if (rod?.legend) tw[4] *= rod.legend;
     D?.tiers?.forEach((m, t) => (tw[t] *= m));
+    tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);

@@ -19,6 +19,7 @@ import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
+import { BirdPiles } from './birdpile.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
@@ -46,6 +47,8 @@ const PERFECT = 0.95;
 const LINE_IN = 2;
 /** How near (m) a fishing sign must be to read it. */
 const SIGN_REACH = 2.5;
+/** The first-time bird pile tip shows within this many m of a live deep-sea frenzy. */
+const BIRDS_TIP = 200;
 /** A snapped line comes in this many times as fast as a reeled one: nothing on the end drags. */
 const SNAP_REEL = 3;
 /** The cast's drop marker spans this share of the view's height, whatever the distance or field of view. */
@@ -189,6 +192,7 @@ export class Fishing {
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
     this.frenzies = this.coast ? new FrenzyView({ scene: ctx.scene, models: this.models, player: ctx.player, now: serverNow }) : null;
+    this.piles = this.coast ? new BirdPiles({ scene: ctx.scene, player: ctx.player, now: serverNow }) : null;
     this.showUntil = 0;
     this.leap = null;
     this.starterGeo = rodGeometry();
@@ -240,7 +244,7 @@ export class Fishing {
     this.buildHud();
     this.bindInput();
     this.attachNet(ctx.net);
-    this.materials = [this.mat, this.signs[1].material, this.lineMat, ...this.models.materials];
+    this.materials = [this.mat, this.signs[1].material, this.lineMat, ...this.models.materials, ...(this.piles?.materials ?? [])];
   }
 
   seed(n) {
@@ -415,9 +419,9 @@ export class Fishing {
     return best && { key: best, x: best.x, z: best.z, prompt: [hint + ' Read guide', this.prompt].filter(Boolean).join(' · '), act: () => this.board.show(best) };
   }
 
-  /** Live frenzies for the map and minimap. */
+  /** Live frenzies and deep-sea frenzies for the map and minimap. */
   markers() {
-    return { frenzies: this.frenzies?.markers() ?? [] };
+    return { frenzies: [...(this.frenzies?.markers() ?? []), ...(this.piles?.markers() ?? [])] };
   }
 
   get busy() {
@@ -462,6 +466,7 @@ export class Fishing {
       this.deepSaid = performance.now();
       this.ctx.toast(DEEP_SEA.note, 2400);
     }
+    if (this.piles?.near(x, z, BIRDS_TIP)) this.ctx.tips.show('birds');
   }
 
   /** The boat the player is in, as its driver or a passenger, or on a charter's deck (an anchored hull that never drifts), or null. */
@@ -1252,6 +1257,7 @@ export class Fishing {
     this.updateRings(dt);
     this.updateRemote(dt);
     this.frenzies?.update(dt);
+    this.piles?.update(dt);
     this.card.update();
     this.board.update();
     if (playing) this.watchDeep(dt);

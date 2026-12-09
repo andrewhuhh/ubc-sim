@@ -34,6 +34,7 @@ export const nudges = {
   heavy: () => 'The thick line takes twice the strain and draws Legendaries. Wary fish take longer to bite.',
   twin: () => 'Two hooks: half the fish you land come up in pairs. The fight is harder with two on.',
   deep: () => 'Take a boat out past 250 m and cast. Fish run heavier, and the fights run longer.',
+  birds: () => 'Birds working the water: fish feed below. Cast into the pile for rarer fish.',
   dredge: () => 'No fish bite this. Junk comes up fast, and treasure five times as often as any other rod.',
   grade: () => 'Catches are graded on a fast hook, keeping the fish in the bar and a quick landing. Better grades sell for up to ' + gradeBonus(3).slice(1) + ' more.',
   streak: () => 'Great or better catches in a row build your streak and draw rarer fish. A weaker or lost catch resets it.',
