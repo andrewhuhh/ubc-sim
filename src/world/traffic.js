@@ -193,7 +193,7 @@ export class Traffic {
   players(focus) {
     const ghost = this.ctx.ghost?.(), out = ghost ? [] : [{ x: focus.x, z: focus.z, r: 0.4 }];
     this.ctx.riders?.((x, y, z, vx, vz, r) => out.push({ x, z, r }));
-    for (const it of this.ctx.vehicles.items) {
+    for (const it of [...this.ctx.vehicles.items, ...this.ctx.vehicles.own.values()]) {
       if (it === ghost || it.T.spec.boat || (!it.driver && Math.abs(it.x - it.home.x) + Math.abs(it.z - it.home.z) < 0.5)) continue;
       const r = it.T.W / 2, k = Math.max(0, it.T.L / 2 - r), dx = Math.sin(it.a), dz = Math.cos(it.a);
       for (const a of [-k, 0, k]) out.push({ x: it.x + dx * a, z: it.z + dz * a, r });

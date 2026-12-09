@@ -728,15 +728,19 @@ export function addVehicles(data, group, paint, parking = {}) {
   };
   const list = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const place = (g, T, paint, x, z, a) => {
+  const make = (g, T, paint, x, z, a, slot, group = null) => {
     const c = Math.cos(a), s = Math.sin(a), boat = T.spec.boat, y = boat ? Math.max(WATER_LEVEL, heightAt(x, z) + boat.draft) : heightAt(x, z), L = T.L;
     const pitch = boat ? 0 : Math.atan2(heightAt(x - s * L * 0.45, z - c * L * 0.45) - heightAt(x + s * L * 0.45, z + c * L * 0.45), L * 0.9);
-    const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a }, drawn: new THREE.Matrix4() };
+    const it = { slot, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a }, drawn: new THREE.Matrix4() };
     for (const [ox, oz, hx, hz] of T.solids) {
-      const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH);
+      const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH, group);
       shape.d = { veh: it, frame: () => matrix(it) };
       it.shapes.push(shape);
     }
+    return it;
+  };
+  const place = (g, T, paint, x, z, a) => {
+    const it = make(g, T, paint, x, z, a, list.length);
     list.push(it);
     solidify(it);
   };
@@ -802,6 +806,11 @@ export function addVehicles(data, group, paint, parking = {}) {
   gmesh.name = 'vehicle-glass';
   gmesh.renderOrder = 2;
   const show = (it, on) => {
+    if (it.own) {
+      it.own.visible = on;
+      it.on = on;
+      return;
+    }
     mesh.setVisibleAt(it.id, on);
     if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on);
     it.on = on;
@@ -816,6 +825,11 @@ export function addVehicles(data, group, paint, parking = {}) {
   const put = (it) => {
     const m = matrix(it);
     it.drawn.copy(m);
+    if (it.own) {
+      it.own.matrix.copy(m);
+      it.own.matrixWorldNeedsUpdate = true;
+      return;
+    }
     mesh.setMatrixAt(it.id, m);
     bodyRow(it.id);
     if (it.gid < 0) return;
@@ -840,11 +854,46 @@ export function addVehicles(data, group, paint, parking = {}) {
   group.add(mesh, gmesh);
 
   let fx = Infinity, fz = Infinity;
+  /** Personal vehicles (server/cars.js), by slot (-cid): each its own meshes, its geometry shared per kind and paint. */
+  const own = new Map(), ownGeo = new Map();
   return {
     count: { car: V.car.length / 3, bus: V.bus.length / 3 },
     materials: [mat, glassMat, cabMat],
     items: list,
     kinds: TYPES,
+    own,
+    /** The vehicle in a drive state's slot: a parked one by index, a personal one (negative) by its cid. */
+    at: (slot) => (slot < 0 ? own.get(slot) : list[slot]),
+    /** Adds personal vehicle `kind` in paint `paint` (an index into its kind's paints) at (x, z), heading a, as slot -cid. */
+    spawn(kind, paint, x, z, a, slot) {
+      const T = TYPES.find((t) => t.kind === kind);
+      if (!T || own.has(slot)) return own.get(slot) ?? null;
+      const key = kind + ':' + paint;
+      if (!ownGeo.has(key)) ownGeo.set(key, vehicleGeometry(T, T.paints[paint % T.paints.length]));
+      const g = ownGeo.get(key), root = new THREE.Group(), body = new THREE.Mesh(g.geo, mat);
+      body.castShadow = body.receiveShadow = true;
+      root.add(body);
+      if (g.glass) root.add(Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }));
+      root.matrixAutoUpdate = false;
+      root.name = 'own-vehicle';
+      const shapes = {}, it = make(g, T, paint, x, z, a, slot, shapes);
+      it.own = root;
+      it.group = shapes;
+      group.add(root);
+      own.set(slot, it);
+      solidify(it);
+      put(it);
+      show(it, true);
+      return it;
+    },
+    /** Takes a personal vehicle away. */
+    despawn(it) {
+      if (!it?.own) return;
+      colliders.remove(it.group);
+      it.own.removeFromParent();
+      own.delete(it.slot);
+      if (cab && cabins.get(it.T) === cab) cab.root.visible = false;
+    },
     docks,
     view(it, eye, tilt, seat = 0) {
       eye.fromArray(it.T.seats[seat].eye).applyMatrix4(matrix(it));

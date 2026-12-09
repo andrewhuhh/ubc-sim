@@ -104,7 +104,7 @@ export class Driving {
     vehicles.near(P.pos.x, P.pos.z, (it) => {
       if (Math.abs(it.y - P.pos.y) > 1.6 || (P.swimming && !it.T.spec.boat)) return;
       it.T.seats.forEach((seat, i) => {
-        if (this.taken(it, i)) return;
+        if (this.taken(it, i) || (i === 0 && it.own && !it.mine)) return;
         const p = this.local(it, seat.board[0], seat.board[1], tmp), d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
         if (d >= REACH) return;
         const s = dir ? score({ x: it.x, z: it.z, r: it.T.W / 2 }, P.pos, dir) - (it === prev ? KEEP : 0) : d;
@@ -231,7 +231,7 @@ export class Driving {
 
   claim(d, from) {
     if (!Array.isArray(d)) return;
-    const [slot, i, op] = d, it = this.ctx.vehicles.items[slot];
+    const [slot, i, op] = d, it = this.ctx.vehicles.at(slot);
     if (!it || !Number.isInteger(i) || i < 0 || i >= it.T.seats.length) return;
     const key = slot + ':' + i, now = performance.now(), mine = this.it === it && this.idx === i;
     if (op === 0) {
@@ -257,8 +257,14 @@ export class Driving {
       it.driver = null;
       this.roll(it, this.vx, this.vz, this.spin);
       this.vx = this.vz = 0;
+      if (!this.loose.has(it.slot)) this.report(it);
     } else it.pax[this.idx] = null;
     this.tell(it, this.idx, 0);
+  }
+
+  /** Tells the region where your own personal vehicle stands now that nobody drives it (server/cars.js park). */
+  report(it) {
+    if (it.own && it.mine) this.ctx.send('car', [2, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
   }
 
   roll(it, vx, vz, spin = 0) {
@@ -375,7 +381,8 @@ export class Driving {
       this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     }
     this.ctx.vehicles.pose(it);
-    this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+    if (it.own) this.report(it);
+    else this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
   }
 
   eject(vx, vz) {
@@ -783,7 +790,9 @@ export class Driving {
       const rest = Math.hypot(b.vx, b.vz) < 0.05 && Math.abs(b.spin) < 0.02;
       it.vx = rest ? 0 : b.vx;
       it.vz = rest ? 0 : b.vz;
-      if (rest || now - b.sent > 100) {
+      if (it.own) {
+        if (rest) this.report(it);
+      } else if (rest || now - b.sent > 100) {
         b.sent = now;
         this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
       }
@@ -994,7 +1003,7 @@ export class Driving {
       if (b.sprayT <= 0) b.sprayT = spray(splash, wx, q.level, wz, speed, size);
     }
     b.wet = wet;
-    if (afloat && dt < 1 && !this.drowned.has(it.slot) && !this.sinking.has(it.slot)) this.drowned.set(it.slot, { it, t: 0 });
+    if (afloat && dt < 1 && !it.own && !this.drowned.has(it.slot) && !this.sinking.has(it.slot)) this.drowned.set(it.slot, { it, t: 0 });
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
@@ -1107,7 +1116,7 @@ export class Driving {
     for (const [id, peer] of peers) {
       const s = peer.state, d = s?.drive;
       if (s?.mode !== 'drive' || !d) continue;
-      const it = vehicles.items[d[0]], seat = d[5] | 0;
+      const it = vehicles.at(d[0]), seat = d[5] | 0;
       if (!it || vehicles.kinds[d[1]] !== it.T || it.paint !== d[2] || seat >= it.T.seats.length) continue;
       if (this.it === it && this.idx === seat && selfId > id) clash = true;
       if (seat > 0) {
