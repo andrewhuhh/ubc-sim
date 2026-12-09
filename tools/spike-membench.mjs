@@ -36,9 +36,9 @@ for (let run = 0; run < N; run++) {
     // On SwiftShader the page runs a few frames a second, so the Nest's 0.75 ms-a-frame build would take minutes: finish
     // the build at once (pump(Infinity)); staging and showing then run through the game's own frames.
     if (VARIANT === 'main') await page.waitForFunction(() => { const i = window.ubcPerf.live.interiors; if (i.pending?.e.id === 426 && i.pending.build) { i.pump(Infinity); return true; } return [...i.open.values()].some((st) => st.e.id === 426); }, null, { timeout: 60000, polling: 250 }).catch(() => {});
-    const opened = await page.waitForFunction(() => { const i = window.ubcPerf?.live?.interiors; if (!i) return false; if (i.pending?.wait) i.stage(1 << 30); return [...i.open.values()].some((st) => st.e.id === 426) && !i.pending ? 'open' : false; }, null, { timeout: 180000, polling: 250 }).then(() => Date.now() - t1).catch(() => null);
+    const opened = VARIANT === 'nestout' ? null : await page.waitForFunction(() => { const i = window.ubcPerf?.live?.interiors; if (!i) return false; if (i.pending?.wait) i.stage(1 << 30); return [...i.open.values()].some((st) => st.e.id === 426) && !i.pending ? 'open' : false; }, null, { timeout: 180000, polling: 250 }).then(() => Date.now() - t1).catch(() => null);
     if (VARIANT === 'main' && opened == null) errors.push('nest never opened');
-    await page.waitForTimeout(VARIANT === 'main' ? 5000 : 5000 + 8000);
+    await page.waitForTimeout(VARIANT === "main" ? 5000 : 7300);
     const live = await page.evaluate(() => { const L = window.ubcPerf.live, i = L.interiors, r = L.renderer; const g = window.ubcPerf.gpuBytes(); return { heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), gpu: { b: g.buffers, t: g.textures, rt: g.renderTargets }, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures, open: [...i.open.values()].map((st) => st.e.id + ':' + st.e.name), kept: [...i.kept.keys()], pos: [L.P.pos.x, L.P.pos.z].map(Math.round) }; });
     const hu = await cdp.send('Runtime.getHeapUsage').catch(() => null);
     await cdp.send('HeapProfiler.collectGarbage').catch(() => {});

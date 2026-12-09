@@ -124,10 +124,14 @@ async function main() {
   // Fetch and decode: the upgrade's own textures (the game's prop texture is already resident).
   const bitmaps = [];
   if (UP.has('tex')) {
-    const r = await fetch('assets/gen/spines-1024.webp');
-    const blob = await r.blob();
+    // A sharper prop texture and the view out of the windows: a baked panorama of the campus (stood in for by the
+    // title backdrop, a game render of the same size and weight such a bake would have) on a cylinder round the realm.
+    const files = ['assets/gen/spines-1024.webp', 'assets/backdrop/' + (innerWidth < 600 ? 'clock-phone' : 'clock-desktop') + '.webp'];
+    const blobs = await Promise.all(files.map((f) => fetch(f).then((r) => r.blob())));
+    report.texBytes = blobs.reduce((a, b) => a + b.size, 0);
     lap('fetch');
-    bitmaps.push(await createImageBitmap(blob, { imageOrientation: 'flipY' }));
+    for (const b of blobs) bitmaps.push(await createImageBitmap(b, { imageOrientation: 'flipY' }));
+    report.texPx = bitmaps.map((b) => b.width + 'x' + b.height);
     lap('decode');
   } else {
     phases.fetch = 0;
@@ -179,6 +183,11 @@ async function main() {
     const t = new THREE.Texture(bitmaps[0]);
     Object.assign(t, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4, flipY: false, needsUpdate: true });
     interiors.mats.propTex.map = t;
+    const pano = new THREE.Texture(bitmaps[1]);
+    Object.assign(pano, { colorSpace: THREE.SRGBColorSpace, flipY: false, needsUpdate: true });
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(90, 90, 70, 48, 1, true, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ map: pano, side: THREE.BackSide, fog: false }));
+    ring.position.y = 18;
+    realm.add(ring);
   }
   for (let i = 0; i < EXTRA_LIGHTS; i++) {
     const L = new THREE.PointLight('#ffe3b8', 6, 18, 2);

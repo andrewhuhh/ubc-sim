@@ -1,0 +1,499 @@
+// Unlock check (docs/STREAMING.md, After unlock): once play unlocks the world streams without
+// fetching, decoding or compiling anything, no world update takes more than LIMIT_MS of the main thread in a frame, and
+// a frame's GPU uploads stay under UPLOAD_MAX. Runs in Node (tools/browserish.mjs), no page and no full-map load: the
+// real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
+// (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
+// at driving speed (two teleports, a stop at the Ladner Clock Tower, a peer alongside) with each frame's world update, interiors update
+// and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
+// createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
+// than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
+// buffers and textures.
+// Work on the CPU is read from the main thread's own CPU clock (`cpuClock`, Linux), so time the thread spends off the
+// CPU (another process or thread running, a wait) never fails a frame: such frames are listed as off the CPU, not
+// failed. Without a CPU clock it is wall time less GC, or the profiler samples' under the profiler.
+// Each slow frame is listed with what else happened inside it: garbage collection, the main thread losing the CPU to
+// another thread or process (nonvoluntary context switches), the thread waiting (voluntary ones) and major page faults.
+// When only frame times fail, the tier is repeated and attributed: a second pass under V8's sampling profiler names the
+// function each slow frame ran in and, unless that already settles it, a third plain pass follows. A slow frame's site
+// (that frame and NEAR either side on the deterministic route) fails when its work on the CPU is over LIMIT_MS in at
+// least two of the passes (VOTES), or over HARD_MS in any one, so one run's unlucky reading doesn't fail it and work
+// that is over in most runs does. Every pass is printed, and each site with its work in every pass. A site over
+// LIMIT_MS in any pass that doesn't fail is a warning, written to the job summary in CI too: it goes on the watch list
+// (docs/STREAMING.md, After unlock, and AGA-429) as work to do (docs/ARCHITECTURE.md, Review boundaries).
+// node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6;
+const args = process.argv.slice(2), REPORT = args.includes('--report');
+const TIER = process.env.UNLOCK_TIER;
+if (!TIER) {
+  const only = args.includes('--tier') ? [args[args.indexOf('--tier') + 1]] : TIERS;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-'));
+  let failed = 0;
+  const run = (tier, pass) => {
+    const out = path.join(dir, tier + '-' + pass + '.json');
+    let code = 0;
+    try {
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: tier, UNLOCK_OUT: out, UNLOCK_PROFILE: pass === 2 ? '1' : '' } });
+    } catch (e) {
+      code = e.status || 1;
+    }
+    return { code, ...(fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { slow: [] }) };
+  };
+  // A slow frame's site: its frame and NEAR either side (half a second of the walk, as stepped work lands a few frames
+  // earlier or later from run to run). Its work in a pass is the most any frame of it had there.
+  const at = (p, what, i) => Math.max(0, ...(p.cpu?.[what] || []).slice(Math.max(0, i - NEAR), i + NEAR + 1));
+  const sites = (passes) => {
+    const all = [];
+    for (const p of passes) for (const f of p.slow) if (f.work > LIMIT_MS && !all.some((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR)) all.push(f);
+    return all.sort((a, b) => a.i - b.i).map((f) => {
+      const work = passes.map((p) => at(p, f.what, f.i)), top = passes.map((p) => p.slow.find((o) => o.what === f.what && Math.abs(o.i - f.i) <= NEAR && o.top)?.top).find(Boolean);
+      const votes = work.filter((w) => w > LIMIT_MS).length;
+      return { ...f, work, top, votes, fails: votes >= VOTES || work.some((w) => w > HARD_MS) };
+    });
+  };
+  for (const tier of only) {
+    const passes = [run(tier, 1)];
+    let code = passes[0].code;
+    if (code === TIMING) {
+      console.log('unlock ' + tier + ': pass 1 failed on frame work only; repeating it, the next pass under the sampling profiler');
+      do passes.push(run(tier, passes.length + 1));
+      while (passes.length < PASSES && !passes.some((p) => p.code === 1) && !sites(passes).some((x) => x.fails));
+      const found = sites(passes), failing = found.filter((x) => x.fails);
+      for (const x of found) {
+        const line = tier + ' ' + x.what + ' frame ' + x.n + ' at ' + x.spot + ': work on the CPU ' + x.work.map((w) => w.toFixed(1)).join(' / ') + ' ms in passes ' + x.work.map((_, k) => k + 1).join(' / ') + (x.top ? ' (mostly in ' + x.top + ')' : '') + '; over ' + LIMIT_MS + ' ms in ' + x.votes + ' of ' + x.work.length;
+        console.log(x.fails ? '  failed: ' + line + (x.votes < VOTES ? ', over ' + HARD_MS + ' ms in one' : '') : 'unlock warning: ' + line + ', not failed; on the watch list (docs/STREAMING.md, AGA-429) as work to do');
+        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- unlock-check ' + (x.fails ? '**failed**' : 'warning') + ': ' + line + '\n');
+      }
+      code = passes.some((p) => p.code === 1) || failing.length ? 1 : 0;
+      console.log('unlock ' + tier + ': ' + (code ? 'failed' : 'passed') + ' after ' + passes.length + ' passes (' + (failing.length ? failing.length + ' site(s) over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one' : 'no site over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one') + ')');
+    }
+    if (code) failed++;
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  process.exit(failed ? 1 : 0);
+}
+
+await import('./browserish.mjs');
+const { stubGL } = await import('./stubgl.mjs');
+const { PerformanceObserver } = await import('node:perf_hooks');
+location.search = TIER === 'lean' ? '?quality=low&lean=1' : '?quality=' + TIER;
+
+const unlocked = { on: false, events: new Map() };
+const where = () => (new Error().stack.split('\n').slice(3).find((l) => l.includes('/src/')) || '').trim().replace(/.*\/src\//, 'src/').replace(/\)$/, '');
+const trap = (what) => {
+  if (!unlocked.on) return;
+  const k = what + ' at ' + where();
+  unlocked.events.set(k, (unlocked.events.get(k) || 0) + 1);
+};
+const wrapFn = (obj, key, what = key) => {
+  const f = obj[key];
+  if (typeof f !== 'function') return;
+  obj[key] = function (...a) {
+    trap(what);
+    return f.apply(this, a);
+  };
+};
+const wrapClass = (key) => {
+  const C = globalThis[key];
+  globalThis[key] = C
+    ? class extends C {
+      constructor(...a) {
+        trap(key);
+        super(...a);
+      }
+    }
+    : class {
+      constructor() {
+        trap(key);
+        throw new Error(key + ' is not available');
+      }
+    };
+};
+wrapFn(globalThis, 'fetch');
+for (const k of ['compile', 'instantiate', 'compileStreaming', 'instantiateStreaming']) wrapFn(WebAssembly, k, 'WebAssembly.' + k);
+for (const k of ['Worker', 'SharedWorker', 'DecompressionStream']) wrapClass(k);
+// Before unlock an image decodes (the boot chain's textures); after it, a decode is trapped and fails.
+globalThis.createImageBitmap = async (blob) => {
+  trap('createImageBitmap');
+  if (unlocked.on) throw new Error('no createImageBitmap');
+  const img = await (await import('@napi-rs/canvas')).loadImage(Buffer.from(await blob.arrayBuffer()));
+  return { width: img.width, height: img.height, close() {} };
+};
+globalThis.caches = {
+  open: async () => {
+    trap('Cache Storage');
+    return { match: async () => undefined, put: async () => {}, keys: async () => [], delete: async () => false };
+  },
+};
+
+const THREE = await import('three');
+const S = (p) => import('../src/' + p);
+const { loadTerrain, heightAt } = await S('world/terrain.js');
+const { plantRealTrees } = await S('world/vegetation.js');
+const { prepareFarm } = await S('activities/farm/farm.js');
+const { prepareArchery } = await S('activities/clubs/clubdata.js');
+const { keepClear } = await S('world/clear.js');
+const { stormKeep } = await S('activities/rec/stormrules.js');
+const { nearLine, raceKeep } = await S('activities/races/racerules.js');
+const { buildWorld } = await S('world/world.js');
+const { district } = await S('core/district.js');
+const { loadWorldData } = await S('world/tileload.js');
+const { loadChunkIndex } = await S('world/chunks.js');
+const { Physics } = await S('world/physics.js');
+const { Interiors } = await S('interiors/interiors.js');
+const { drawnColliders } = await S('world/drawn.js');
+const { useStorefronts } = await S('interiors/types/shops.js');
+const { warmUp, warmLate } = await S('core/perf.js');
+const { Avatar } = await S('player/avatar.js');
+const { RemotePlayers } = await S('net/players.js');
+const { HELD_BALL } = await S('activities/ballfight/fightlook.js');
+const { Beam } = await S('player/flashlight.js');
+const { paintSettled } = await S('world/painttiles.js');
+const { QUALITY } = await S('core/quality.js');
+
+const { gl, canvas, bytes } = stubGL();
+for (const k of ['compileShader', 'linkProgram']) wrapFn(gl, k, 'gl.' + k);
+const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+renderer.shadowMap.enabled = !!QUALITY.shadows;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 7000);
+const sun = new THREE.DirectionalLight();
+sun.castShadow = !!QUALITY.shadows;
+scene.add(sun, sun.target, new THREE.HemisphereLight());
+
+const t0 = performance.now();
+const [[data, lots]] = await Promise.all([loadWorldData(district), loadTerrain(district.terrain), loadChunkIndex(district)]);
+data.lots = lots;
+plantRealTrees(data, nearLine);
+prepareArchery(data);
+prepareFarm(data);
+keepClear([...stormKeep(), ...raceKeep()]);
+const world = await buildWorld(data, renderer);
+scene.add(world.group);
+const physics = new Physics(data);
+for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
+useStorefronts(world.storefronts);
+const interiors = new Interiors(data, world, physics, scene);
+if (process.env.NEST_OUT) interiors.nestOut = true;
+await interiors.loadTextures(renderer);
+// After unlock a peer joins beside the player at night with its light on and a fight ball in hand, and fades out and back in at
+// the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
+const avatar = new Avatar({}), peers = new Map(), players = new RemotePlayers(scene, { on() {}, peers }, document.body);
+scene.add(avatar.root);
+
+// Time inside the streaming entry points that can be reached from here, listed with a slow frame.
+const lap = {};
+const timed = (obj, key, name) => {
+  const f = obj[key];
+  lap[name] = 0;
+  obj[key] = function (...a) {
+    const t = performance.now();
+    try {
+      return f.apply(this, a);
+    } finally {
+      lap[name] += performance.now() - t;
+    }
+  };
+};
+// --report: which code set needsUpdate on the attributes and textures a frame uploads (the first caller in src/).
+const touched = new Set();
+if (REPORT) {
+  for (const C of [THREE.BufferAttribute.prototype, THREE.InterleavedBuffer.prototype, THREE.Texture.prototype]) {
+    const d = Object.getOwnPropertyDescriptor(C, 'needsUpdate');
+    Object.defineProperty(C, 'needsUpdate', {
+      set(v) {
+        if (unlocked.on) {
+          this.who ??= where();
+          touched.add(this.who);
+        }
+        d.set.call(this, v);
+      },
+      configurable: true,
+    });
+  }
+  const setAttribute = THREE.BufferGeometry.prototype.setAttribute;
+  THREE.BufferGeometry.prototype.setAttribute = function (name, a) {
+    a.made ??= where();
+    return setAttribute.call(this, name, a);
+  };
+  THREE.BufferAttribute.prototype.onUploadCallback = function () {
+    if (unlocked.on) touched.add('new ' + (this.made || '?'));
+  };
+}
+timed((await S('world/tiles.js')).TileLayer.prototype, 'update', 'ground tiles');
+timed((await S('world/nearcover.js')).NearCover.prototype, 'update', 'near cover');
+timed(world.buildings, 'update', 'near buildings');
+for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors.' + k);
+
+// Points to drive through; null teleports to the next point; 'stop' stands still for STOP_S.
+const ROUTE = process.env.WALK_ROUTE ? JSON.parse(process.env.WALK_ROUTE) : [[0, 0], [700, -300], [300, -1200], null, [-900, -1500], [-668.8, -778.4], 'stop', [-200, 400], null, [1100, 1400], [600, 900]];
+const SPEED = +(process.env.WALK_SPEED || 24), STOP_S = +(process.env.WALK_STOP || 4);
+const focus = new THREE.Vector3();
+let yaw = 0, n = 0;
+const place = (x, z) => {
+  focus.set(x, heightAt(x, z), z);
+  yaw += 0.05;
+  camera.position.set(x, focus.y + 1.7, z);
+  camera.lookAt(x + Math.sin(yaw), focus.y + 1.6, z + Math.cos(yaw));
+  sun.position.set(x + 100, focus.y + 200, z + 50);
+  sun.target.position.copy(focus);
+};
+const sent = () => {
+  let s = 0;
+  for (const v of bytes.values()) s += v;
+  return s;
+};
+// What the main thread went through apart from running: [voluntary context switches (it waited), nonvoluntary ones
+// (another thread or process took the CPU), major page faults]. Linux only; elsewhere a slow frame lists GC alone.
+const status = (() => {
+  try {
+    return fs.openSync('/proc/thread-self/status', 'r');
+  } catch {
+    return null;
+  }
+})();
+const statusBuf = Buffer.alloc(4096);
+const sched = () => {
+  if (status === null) return [0, 0, 0];
+  const text = statusBuf.toString('latin1', 0, fs.readSync(status, statusBuf, 0, statusBuf.length, 0));
+  return [+/^voluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], +/^nonvoluntary_ctxt_switches:\s+(\d+)/m.exec(text)[1], process.resourceUsage().majorPageFault];
+};
+const since = (a, b) => b.map((v, k) => v - a[k]);
+// The main thread's CPU clock, in ms (Linux; elsewhere NaN). /proc/thread-self/schedstat's run
+// time is brought up to date when the thread is switched out, not while it runs, so each read first sleeps the thread
+// for NAP_MS (Atomics.wait) until its count of times run (the file's third field) shows it was switched out and back;
+// read so, it matches CLOCK_THREAD_CPUTIME_ID to within about 0.1 ms. `napAt` is when it went to sleep, so the GC
+// between two reads can be taken off. Reads happen outside the timed updates and before their context switches are
+// counted.
+const PROFILE = !!process.env.UNLOCK_PROFILE, NAP_MS = 0.05;
+const clockFd = (() => {
+  try {
+    return fs.openSync('/proc/thread-self/schedstat', 'r');
+  } catch {
+    return null;
+  }
+})();
+const nap = new Int32Array(new SharedArrayBuffer(4));
+const stat = [0, 0, 0];
+const schedstat = () => {
+  const len = fs.readSync(clockFd, statusBuf, 0, statusBuf.length, 0);
+  for (let i = 0, k = 0, v = 0; i <= len && k < 3; i++) {
+    const c = i < len ? statusBuf[i] : 32;
+    if (c >= 48 && c <= 57) v = v * 10 + c - 48;
+    else {
+      stat[k++] = v;
+      v = 0;
+    }
+  }
+  return stat;
+};
+let napAt = NaN;
+const cpuClock = () => {
+  if (clockFd === null) return NaN;
+  const runs = schedstat()[2];
+  for (;;) {
+    napAt = performance.now();
+    Atomics.wait(nap, 0, 0, NAP_MS);
+    if (schedstat()[2] !== runs) return stat[0] / 1e6;
+  }
+};
+const compiledBy = new Map();
+const frame = () => {
+  for (const k in lap) lap[k] = 0;
+  touched.clear();
+  const c0 = cpuClock(), a0 = napAt, s0 = sched(), w0 = performance.now();
+  world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
+  const w1 = performance.now(), s1 = sched(), c1 = cpuClock(), a1 = napAt, s2 = sched(), i0 = performance.now();
+  interiors.update(1 / 60, focus, 0);
+  const w2 = performance.now(), s3 = sched(), c2 = cpuClock(), a2 = napAt;
+  if (peers.size) Object.assign(peers.get('peer').state, { x: focus.x + 2, y: focus.y, z: focus.z + 2 });
+  players.update(1 / 60, camera, focus, false, null);
+  players.avatarOf('peer')?.holdBall(HELD_BALL);
+  const b0 = sent(), p0 = renderer.info.programs.length;
+  renderer.render(scene, camera);
+  if (unlocked.on && renderer.info.programs.length > p0) {
+    const fresh = new Set(renderer.info.programs.slice(p0));
+    scene.traverse((o) => {
+      for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat().filter(Boolean)) {
+        const pr = renderer.properties.get(m).programs;
+        for (const p of pr?.values() || []) if (fresh.has(p)) compiledBy.set(p, (o.name || o.parent?.name || o.type) + ' (' + (m.name || m.type) + ') at frame ' + (n + 1));
+      }
+    });
+  }
+  const nest = interiors.pending?.e.id === 426 ? (interiors.pending.build ? 'build' : 'stage') : [...interiors.open.values()].some((st) => st.e.id === 426) ? 'open' : '';
+  return { n: ++n, open: nest, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), worldCpu: c1 - c0, worldCpuAt: [a0, a1], interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s2, s3), interiorsCpu: c2 - c1, interiorsCpuAt: [a1, a2], up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
+};
+
+place(...ROUTE[0]);
+let settled = false;
+paintSettled().then(() => { settled = true; });
+for (let i = 0; i < 3000 && !settled; i++) {
+  frame();
+  await new Promise((r) => setTimeout(r, 0));
+}
+for (let i = 0; i < 60; i++) frame();
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
+await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
+const bootMs = performance.now() - t0;
+const warmed = new Set(renderer.info.programs);
+
+const session = PROFILE ? new (await import('node:inspector/promises')).Session() : null;
+if (session) {
+  session.connect();
+  await session.post('Profiler.enable');
+  await session.post('Profiler.setSamplingInterval', { interval: SAMPLE_US });
+  await session.post('Profiler.start');
+}
+const gc = [];
+new PerformanceObserver((list) => gc.push(...list.getEntries().map((e) => [e.startTime, e.startTime + e.duration]))).observe({ entryTypes: ['gc'] });
+unlocked.on = true;
+Beam.dark(1);
+peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
+const frames = [];
+for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
+  const to = ROUTE[r];
+  if (to === 'stop') {
+    for (let i = 0; i < STOP_S * 60; i++) {
+      players.veil = i < STOP_S * 30;
+      frames.push(frame());
+    }
+  } else if (to === null) {
+    from = ROUTE[++r];
+    place(...from);
+    frames.push({ ...frame(), jump: true });
+  } else {
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (SPEED / 60));
+    for (let i = 1; i <= steps; i++) {
+      place(from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps);
+      frames.push(frame());
+    }
+    from = to;
+  }
+}
+for (let i = 0; i < 120; i++) frames.push(frame());
+unlocked.on = false;
+const profile = session && (await session.post('Profiler.stop')).profile;
+await new Promise((r) => setTimeout(r, 50));
+
+const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0);
+const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
+const compiled = renderer.info.programs.filter((p) => !warmed.has(p)).map((p) => 'a program for ' + (compiledBy.get(p) || p.name || 'an object no longer in the scene'));
+const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
+const hard = fails.length, slow = [], offCpu = [];
+// Why a slow world or interiors update was slow: what else happened inside it, and where the timed entry points spent it.
+const cause = (f, what, gcMs) => {
+  const [waited, lost, faults] = f[what + 'Sched'];
+  const parts = [lost && 'lost the CPU ' + lost + 'x to another thread or process', waited && 'waited ' + waited + 'x', faults && faults + ' major page faults', gcMs >= 0.1 && 'GC ' + gcMs.toFixed(1) + ' ms (not counted)'].filter(Boolean);
+  const laps = Object.entries(f.laps).filter(([k, v]) => v >= 0.5 && k.startsWith('interiors') === (what === 'interiors')).map(([k, v]) => k + ' ' + v.toFixed(1) + ' ms');
+  return (parts.length ? parts.join(', ') : 'no GC, CPU loss, wait or page fault inside it') + (laps.length ? '; in ' + laps.join(', ') : '');
+};
+// Under the profiler: the function in src/ a frame's samples were mostly in, and its time on the CPU where the thread
+// has no CPU clock. V8 asks for a sample every SAMPLE_US but takes one about every 1.3x that, so the nominal interval
+// is not used: each sample stands for the time since the one before it (the profile's timeDeltas), and the frame's
+// time on the CPU is the part of those intervals inside [start, end] (performance.now ms), GC samples counted apart and
+// idle ones not at all. An interval longer than GAP times the run's median counts as GAP medians when the thread was
+// switched out in the frame (the rest it was off the CPU), in full otherwise (V8 missed samples). It can't tell a
+// wait from work: a thread waiting on a lock still answers samples.
+const sampled = (() => {
+  if (!profile) return null;
+  const nodes = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map();
+  for (const n of profile.nodes) for (const c of n.children || []) up.set(c, n.id);
+  const off = Number(process.hrtime.bigint()) / 1e6 - performance.now(), at = [];
+  let t = profile.startTime;
+  profile.samples.forEach((id, k) => at.push([(t += profile.timeDeltas[k]) / 1000 - off, profile.timeDeltas[k] / 1000, nodes.get(id)]));
+  const busy = at.filter((s) => s[2].callFrame.functionName !== '(idle)').map((s) => s[1]).sort((a, b) => a - b);
+  const every = busy.length ? busy[busy.length >> 1] : SAMPLE_US / 1000;
+  const inSrc = (n) => {
+    for (let q = n.id; q !== undefined; q = up.get(q)) {
+      const c = nodes.get(q).callFrame;
+      if (c.url.includes('/src/')) return (c.functionName || 'a function') + ' (' + c.url.replace(/.*\/src\//, 'src/') + ':' + (c.lineNumber + 1) + ')';
+    }
+    return n.callFrame.functionName || 'V8';
+  };
+  const first = (ms) => {
+    let a = 0, b = at.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (at[m][0] < ms) a = m + 1;
+      else b = m;
+    }
+    return a;
+  };
+  return {
+    every,
+    at([start, end], [waited, lost, faults]) {
+      const cap = waited || lost || faults ? GAP * every : Infinity;
+      let cpu = 0, gc = 0;
+      const where = new Map();
+      for (let k = first(start); k < at.length && at[k][0] - at[k][1] < end; k++) {
+        const [ts, dt, n] = at[k], name = n.callFrame.functionName;
+        if (name === '(idle)') continue;
+        const ms = Math.min(Math.max(0, Math.min(end, ts) - Math.max(start, ts - dt)), cap);
+        cpu += ms;
+        if (name === '(garbage collector)') gc += ms;
+        else if (ts <= end) where.set(inSrc(n), (where.get(inSrc(n)) || 0) + ms);
+      }
+      return { cpu, gc, top: [...where].sort((a, b) => b[1] - a[1])[0]?.[0] };
+    },
+  };
+})();
+// Each frame's work on the CPU: the thread's CPU clock less the GC between its two reads; without a clock the profiler
+// samples', or wall time less GC.
+const clocked = clockFd !== null, cpu = { world: [], interiors: [] };
+const onCpu = (f, what, lessGc) => {
+  const s = sampled ? sampled.at(f[what + 'At'], f[what + 'Sched']) : {};
+  if (!clocked && !sampled) return { work: lessGc, text: '' };
+  const [a, b] = clocked ? f[what + 'CpuAt'] : f[what + 'At'];
+  const ms = clocked ? f[what + 'Cpu'] : s.cpu, work = clocked ? ms - gcIn([a, b]) : s.cpu - s.gc;
+  const by = clocked ? 'by its clock' : 'from samples every ' + (sampled.every * 1000).toFixed(0) + ' µs';
+  return { work, top: s.top, text: '; on the CPU ' + ms.toFixed(1) + ' ms ' + by + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
+};
+frames.forEach((f, i) => {
+  for (const what of ['world', 'interiors']) {
+    const gcMs = gcIn(f[what + 'At']), wall = f[what];
+    f[what] = Math.max(0, wall - gcMs);
+    const s = onCpu(f, what, f[what]);
+    cpu[what].push(+Math.max(0, s.work).toFixed(2));
+    if (f[what] <= LIMIT_MS && s.work <= LIMIT_MS) continue;
+    const why = cause(f, what, gcMs) + s.text;
+    slow.push({ i, n: f.n, spot: spot(f), what, ms: f[what], work: +s.work.toFixed(2), top: s.top, cause: why });
+    const line = 'frame ' + f.n + ' at ' + spot(f) + (f.jump ? ', landing from a teleport' : '') + ': ' + what + '.update took ' + wall.toFixed(1) + ' ms, ' + f[what].toFixed(1) + ' ms less GC (' + why + ')';
+    if (s.work <= LIMIT_MS) offCpu.push(line);
+    else fails.push(line);
+  }
+});
+if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ at: frames.map((f) => f.at.map(Math.round)), open: frames.map((f) => f.open), programs: renderer.info.programs.length, slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
+fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
+const timingOnly = fails.length && fails.every((f) => / took /.test(f));
+const worst = (k) => Math.max(...frames.map((f) => f[k]));
+const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
+const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
+if (REPORT) {
+  const seen = new Map();
+  for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
+  for (const f of frames) f.who = f.who.filter((w) => seen.get(w) < frames.length / 5);
+  if (process.env.UNLOCK_DUMP) fs.writeFileSync(process.env.UNLOCK_DUMP, JSON.stringify(frames));
+  for (const k of ['world', 'interiors', 'up']) {
+    console.log('worst ' + k + ':');
+    for (const f of [...frames].sort((a, b) => b[k] - a[k]).slice(0, 8)) console.log('  frame ' + f.n + ' ' + spot(f) + ': world ' + f.world.toFixed(2) + ' ms, interiors ' + f.interiors.toFixed(2) + ' ms, ' + (f.up / 1024).toFixed(0) + ' KB  ' + Object.entries(f.laps).filter(([, v]) => v > 0.2).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ') + (k === 'up' ? '  updated by ' + f.who.join(', ') : ''));
+  }
+  const pct = (k) => {
+    const a = frames.map((f) => f[k]).sort((x, y) => x - y);
+    return [0.5, 0.9, 0.99].map((q) => a[Math.floor(q * (a.length - 1))].toFixed(2)).join(' / ');
+  };
+  console.log('p50 / p90 / p99: world ' + pct('world') + ' ms, interiors ' + pct('interiors') + ' ms, upload ' + pct('up') + ' B');
+}
+if (fails.length) {
+  console.log('unlock ' + summary);
+  for (const f of fails.slice(0, 30)) console.log('  ' + f);
+  if (fails.length > 30) console.log('  ... and ' + (fails.length - 30) + ' more');
+  for (const f of offCpu) console.log('  off the CPU, not failed: ' + f);
+  process.exit(timingOnly ? TIMING : 1);
+}
+console.log('unlock ok: ' + summary);
+for (const f of offCpu) console.log('  off the CPU, not failed: ' + f);
+process.exit(0);
