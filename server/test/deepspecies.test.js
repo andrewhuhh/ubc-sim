@@ -43,6 +43,16 @@ describe('the deep-only species', () => {
     }
   });
 
+  it('never roll for another rod fishing its own deep-sea band', () => {
+    const zone = ZONES[offshoreZone(...FROM)], rand = seeded(6);
+    for (const rod of RODS.filter((r) => !r.deep && r.sea)) {
+      for (let i = 0; i < 4000; i++) {
+        const c = roll(zone, new Set(['night', 'perfect']), rand, { rod, deepSea: true, luck: 0.4, depth: rod.sea.band || BANDS - 1 });
+        expect(IDS.has(c.item.id)).toBe(false);
+      }
+    }
+  });
+
   it('roll at their band on the Deep-Sea Rod, and none from a deeper band rolls above it', () => {
     const zone = ZONES[offshoreZone(...FROM)], rand = seeded(9);
     for (let band = 1; band <= BANDS; band++) {
