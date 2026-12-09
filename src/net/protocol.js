@@ -95,6 +95,10 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
  * question (ui/phone/whoask.js), posted once to `whoPath`. An in-app page's "Open in browser" link carries a random
  * token as `?ho=`, which the arrival it opens sends back within `handoffMs` so the two count as one (net/arrival.js).
+ * `server` are the steps only the server raises, from what it sees itself, for `days` after sign-up and never from a
+ * client post: a first friendship, a first party joined or hosted, a first use of voice (talking to someone in
+ * earshot, a seat in a party call, a friend call answered), a first dorm visit as its 'host' and as its 'guest'.
+ * `paths` are the two ways through the onboarding, which the client reports once (client-claimed, like `who`).
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -110,7 +114,9 @@ export const BOOT = {
 export const FUNNEL = {
   path: '/funnel',
   window: 24 * 3600e3,
-  steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
+  steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend', 'voice', 'host', 'guest'],
+  server: ['friend', 'party', 'voice', 'host', 'guest'],
+  paths: ['quick', 'custom'],
   acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],

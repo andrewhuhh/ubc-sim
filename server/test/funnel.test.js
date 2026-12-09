@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { FUNNEL } from '../../src/net/protocol.js';
+import { recordVisit, cleanArrival, serverMilestone } from '../funnel.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
@@ -92,6 +93,53 @@ describe('inbound funnel', () => {
     await b.call('POST', '/api/friends', { body: { action: 'accept', code: await codeOf(a) } });
     expect(await keys(a.id)).toEqual([{ key: 'friend', s: 0 }]);
     expect(await keys(b.id)).toEqual([{ key: 'friend', s: 0 }]);
+  });
+
+  it('never takes a server-raised step from a client, and keeps the onboarding path once', async () => {
+    const c = await guest({});
+    await c.call('POST', '/api/funnel', { body: { s: 1, ms: [['play', 0], ...FUNNEL.server.map((k) => [k, 0])], info: { path: 'quick' } } });
+    expect(await keys(c.id)).toEqual([{ key: 'play', s: 1 }]);
+    expect((await inbound(c.id)).onboard).toBe('quick');
+    await c.call('POST', '/api/funnel', { body: { s: 1, ms: [], info: { path: 'custom' } } });
+    expect((await inbound(c.id)).onboard).toBe('quick');
+    const d = await guest({});
+    await d.call('POST', '/api/funnel', { body: { s: 1, ms: [], info: { path: 'speedrun', tier: 'low' } } });
+    expect(await inbound(d.id)).toMatchObject({ onboard: null, tier: 'low' });
+  });
+
+  it('keeps the inviter of an invite arrival on the server and reports counts, never the account', async () => {
+    const tag = 'inv' + Date.now();
+    const host = await guest({}), solo = await guest({ src: tag, link: 'invite' }), room = await guest({ src: tag, link: 'room' });
+    const make = async (arrival, inviter) => {
+      const id = crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO accounts (id, created_at, updated_at) VALUES (?, ?, ?)').bind(id, Date.now(), Date.now()).run();
+      await recordVisit(env, { accountId: id, created: true, arrival: cleanArrival(arrival), inviter });
+      return id;
+    };
+    const a = await make({ src: tag, link: 'invite' }, host.id), b = await make({ src: tag, link: 'invite' }, host.id);
+    const plain = await make({ src: tag }, host.id);
+    expect((await inbound(a)).inviter).toBe(host.id);
+    expect((await inbound(plain)).inviter).toBe(null);
+    expect((await inbound(solo.id)).inviter).toBe(null);
+    await solo.call('POST', '/api/funnel', { body: { s: 1, ms: [['play', 0]], info: { path: 'custom' } } });
+    await serverMilestone(env, [a, b], 'party');
+    await serverMilestone(env, [a], 'voice');
+    await serverMilestone(env, [a], 'guest');
+    await serverMilestone(env, [b], 'host');
+    const get = (q) => client(ORIGIN).call('GET', '/api/admin/funnel?days=7' + q, { headers: ADMIN });
+    const mine = (x) => x.k === tag + ' / - / -';
+    const r = await get('&by=utm');
+    expect(r.data.cohorts.find(mine)).toMatchObject({ n: 5, invite: 3, room: 1, invited: 2, party: 2, voice: 1, host: 1, guest: 1, quick: 0, custom: 1 });
+    expect(r.data.totals.inviters).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(r.data)).not.toContain(host.id);
+    expect(r.data.curve.map((x) => x.key)).toEqual(expect.arrayContaining(['voice', 'host', 'guest']));
+    const by = (await get('&by=link')).data.cohorts;
+    expect(by.find((x) => x.k === 'invite, inviter known').n).toBeGreaterThanOrEqual(2);
+    expect(by.find((x) => x.k === 'room, inviter unknown').n).toBeGreaterThanOrEqual(1);
+    expect((await get('&by=onboard')).data.cohorts.find((x) => x.k === 'custom').n).toBeGreaterThanOrEqual(1);
+    await env.DB.prepare("UPDATE inbound SET sus = 'driver' WHERE account_id IN (?, ?)").bind(a, b).run();
+    expect((await get('&by=utm')).data.cohorts.find(mine)).toMatchObject({ n: 3, invited: 0, party: 0, voice: 0 });
+    expect((await get('&by=utm&bots=only')).data.cohorts.find(mine)).toMatchObject({ n: 2, invited: 2, party: 2 });
   });
 
   it('reports cohorts, the milestone curve, quits and returns to the admin key only', async () => {

@@ -139,6 +139,8 @@ describe('presence', () => {
     pc.send(['c', b.code, { t: 'ring', id: 'k2' }]);
     await sleep(200);
     expect(pb.got.some((m) => m[0] === 'c' && m[2].id === 'k2')).toBe(false);
+    const voiced = (await env.DB.prepare("SELECT a.code FROM milestones m JOIN accounts a ON a.id = m.account_id WHERE m.key = 'voice' AND a.code IN (?, ?, ?)").bind(a.code, b.code, c.code).all()).results.map((x) => x.code);
+    expect(voiced.sort()).toEqual([a.code, b.code].sort());
     for (const p of [pa, pb, pb2, pc]) p.ws.close(1000);
   });
 

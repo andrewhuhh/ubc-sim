@@ -31,6 +31,7 @@ import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
 import { STANDING, markPlay, levelsOf } from './standing.js';
+import { serverMilestone } from './funnel.js';
 import { shouted } from './news.js';
 
 const GLOBAL = new Set(RT.global);
@@ -42,6 +43,8 @@ const FABLED_ST = new Set(['on', 'won', 'lost']);
 const HELLO_MAX = 1500;
 /** A party SFU message (an offer or answer) may pass RT.textMax, up to SFU.sdpMax. */
 const SFU_OP = '[0,["e","party",["sfu",';
+/** The WebRTC description a talker opens a proximity voice link with (net/relay.js); a listener only answers. */
+const VOICE_OFFER = 'offer';
 const PENDING_MAX = 4;
 const REVIEW_EVERY = 4;
 const FRESH_MS = 5000;
@@ -356,7 +359,13 @@ export class Region extends DurableObject {
       } else this.fanout(c, JSON.stringify([c.tid, msg]));
     } else if (kind === 'v') {
       const now = Date.now();
-      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && !this.hubs.apart(c, target) && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
+      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && !this.hubs.apart(c, target) && dist2(c.pos, target.pos) < RT.voice * RT.voice) {
+        this.text(target, [c.tid, msg]);
+        if (!c.voiced && c.account && msg[1]?.d?.type === VOICE_OFFER) {
+          c.voiced = 1;
+          this.ctx.waitUntil?.(serverMilestone(this.env, [c.account], 'voice', now));
+        }
+      }
     }
   }
 
