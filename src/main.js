@@ -1368,7 +1368,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
 const units = residencesOn ? new Units({ scene, player: P, physics, realm, seats, toast, claim: (key, go) => visits.claim(key, go), model: itemModel, hour: hourSetting, ok: (x, z) => openGround(x, z), landed: () => recall?.landed(), decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
-const visits = residencesOn ? new Visits({ net, social, units, realm, seats, toast, post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
+const visits = residencesOn ? new Visits({ net, social, units, realm, seats, tips, toast, post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound, tips }) : NO_DECOR;
 if (residencesOn) painter = new Painter({ units, avatar, toast, release: () => { keys.clear(); unlockPointer(); }, lock: lockIfFree });
 units.resume(spawnAt);

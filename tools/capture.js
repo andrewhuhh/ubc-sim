@@ -452,7 +452,7 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
     const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
     phone.addApp(profile);
-    const hosting = String(arg).startsWith('host'), visits = hosting ? { hosting, offer: (code) => (social.online.has(code) ? 'invite' : null), invite: async () => null, remove: async () => null } : null;
+    const hosting = String(arg).startsWith('host'), visits = hosting ? { hosting, isGuest: (code) => code === players[0].code || code === players[3]?.code, offer: (code) => (social.online.has(code) ? 'invite' : null), invite: async () => null, remove: async () => null } : null;
     phone.addApp(nearApp({ mp, social, visits, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
     phone.addApp(friendsApp({ social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
     phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
@@ -472,6 +472,10 @@ const UI = {
       phone.openApp('messages');
       await dm.open(players[0].code);
     } else phone.openApp(view === 'friends' || view === 'host' ? 'friends' : 'near');
+    if (view === 'hostnear' && at === 'arm') {
+      await frames(2);
+      root.querySelector('[data-act="remove"]')?.click();
+    }
     if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
       await frames(2);
       root.querySelector(view === 'me' || view === 'edit' ? '.nm-me' : '[data-act="profile"][data-code="' + (view === 'friend' ? players[0].code : 'CODE004') + '"]').click();

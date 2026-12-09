@@ -22,7 +22,7 @@ const ENDED = { left: 'Your host left', lease: 'The lease on this room ended', m
 const CLAIM_MS = 3000;
 
 export class Visits {
-  /** ctx: { net, social, units, realm, seats, post({ kind: 'invite', inv } | { kind: 'ask', code, name }) (main.js makes the notice), toast, busy() (the player is doing something a visit can't interrupt) } */
+  /** ctx: { net, social, units, realm, seats, tips, post({ kind: 'invite', inv } | { kind: 'ask', code, name }) (main.js makes the notice), toast, busy() (the player is doing something a visit can't interrupt) } */
   constructor(ctx) {
     this.ctx = ctx;
     this.invites = new Map();
@@ -37,6 +37,7 @@ export class Visits {
     ctx.net.on('visitend', (d) => this.end(d));
     ctx.net.on('seat', (key, _a, _b, ok) => this.seated(key, ok));
     ctx.net.on('closed', () => this.closed());
+    ctx.net.on('join', () => { if (this.hosting) ctx.tips?.show('visithost'); });
     onConfirmed((s) => {
       if (s.home === home) return;
       home = s.home;
@@ -52,6 +53,13 @@ export class Visits {
   /** Whether the player is in their own room with visits on, so friends can be invited and the room told of changes. */
   get hosting() {
     return this.on && this.ctx.units.keyed;
+  }
+
+  /** Whether `code` is a guest in your room: someone in it while you host. */
+  isGuest(code) {
+    if (!this.hosting || !code) return false;
+    for (const p of this.ctx.net.peers.values()) if (p.code === code) return true;
+    return false;
   }
 
   /** What the Friends app offers for friend `code`: 'invite' while hosting, 'ask' when they're at home and you're out, else null. */
