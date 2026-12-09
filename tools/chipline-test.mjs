@@ -3,7 +3,9 @@
 // line with chips has the same text inset above its first line and below its last as a plain name line, the same
 // height per line, and each chip sits inside its line box with equal space above and below. Each name line carries one
 // chip at most, leading the line: a staff author's badge in place of their Lv chip, your own lines too when you are staff
-// (ui=chatmix&arg=staff). Then ui=profile: the level is an Lv chip
+// (ui=chatmix&arg=staff). With the Contributor badge (ui=chatmix&arg=contrib) a line may carry one more chip, Contributor,
+// right after the lead chip (staff first), under the same line-box rules; a staff contributor's name label (ui=labellevel&arg=contrib)
+// shows Dev, then the Contributor mark, then the name. Then ui=profile: the level is an Lv chip
 // centred on the avatar circle's lower edge and never in the tag row, which holds only identity and role chips at one
 // height and is absent when there are none; pronouns follow year and faculty before Dev, and Other pronouns never show.
 // Exits non-zero on a failure.
@@ -88,7 +90,28 @@ for (const type of [chromium, webkit]) {
     const own = (await sp.evaluate(lines)).filter((l) => /\bself\b/.test(l.kind));
     check(own.length >= 2 && own.every((l) => l.lead && l.chips.length === 1 && l.chips[0].text === 'Dev'), where + 'your own lines as staff lead with Dev alone: ' + own.map((l) => l.chips.map((c) => c.text).join('+')).join(', '));
     await sctx.close();
-    for (const arg of ['staff', 'staffbare', 'player', 'playerbare', 'staffnolv', 'staffpronouns', 'playerother']) {
+    const { ctx: cctx, page: cp } = await open(browser, opts, 'ui=chatmix&arg=contrib' + q);
+    const mixed = await cp.evaluate(lines), plainC = mixed.find((l) => /\bpeer\b/.test(l.kind) && !l.chips.length && l.n === 1);
+    const chipsOf = (l) => l.chips.map((c) => c.text).join('+');
+    check(mixed.filter((l) => /\bAndrew\b/.test(l.text) && l.chips.length).every((l) => chipsOf(l) === 'Dev+Contributor') && mixed.some((l) => chipsOf(l) === 'Dev+Contributor'), where + 'a staff contributor\'s lines show Dev then Contributor');
+    check(mixed.filter((l) => /\bself\b/.test(l.kind)).every((l) => chipsOf(l) === 'Dev+Contributor'), where + 'your own lines as a staff contributor show Dev then Contributor');
+    check(mixed.some((l) => /^Lv \d+\+Contributor$/.test(chipsOf(l))), where + 'a player contributor\'s line shows its level then Contributor');
+    if (plainC) for (const l of mixed.filter((m) => m.chips.length)) {
+      const label = where + 'contrib ' + JSON.stringify(l.text.slice(0, 40));
+      check(l.lead && l.chips.length <= 2 && l.chips.slice(1).every((c) => c.text === 'Contributor'), label + ': lead chip, then Contributor at most (' + chipsOf(l) + ')');
+      check(near(l.h - l.n * l.lh, plainC.h - plainC.lh) && near(l.padT, plainC.padT) && near(l.padB, plainC.padB), label + ': same height and text inset as a plain line');
+      for (const c of l.chips) check(c.inline && c.above >= -0.01 && c.below >= -0.01 && near(c.above, c.below), label + ': chip ' + c.text + ' inside its line box ' + c.above.toFixed(2) + '/' + c.below.toFixed(2));
+    }
+    await cctx.close();
+    if (view === '1440') {
+      const { ctx: lctx, page: lp } = await open(browser, opts, 'ui=labellevel&arg=contrib' + q);
+      const tags = await lp.evaluate(() => [...document.querySelectorAll('.label.player')].filter((t) => t.style.display !== 'none').map((t) => ({ name: t.querySelector('.nm').textContent, shown: [...t.children].filter((c) => !c.hidden).map((c) => c.className) })));
+      const rowan = tags.find((t) => t.name === 'Rowan'), tess = tags.find((t) => t.name === 'Tess');
+      check(rowan?.shown.join() === 'lv staff,ct,nm', where + 'a staff contributor\'s name label shows Dev, then the Contributor mark, then the name: ' + JSON.stringify(rowan));
+      check(tess?.shown.join() === 'lv staff,nm', where + 'a staff name label without the badge has no Contributor mark: ' + JSON.stringify(tess));
+      await lctx.close();
+    }
+    for (const arg of ['staff', 'staffbare', 'player', 'playerbare', 'staffnolv', 'staffpronouns', 'playerother', 'staffcontrib', 'playercontrib']) {
       const { ctx: pctx, page: pp } = await open(browser, opts, 'ui=profile&arg=' + arg + q);
       const card = await pp.evaluate(() => {
         const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom, h: r.height }; };
@@ -104,6 +127,7 @@ for (const type of [chromium, webkit]) {
       else check(!card.lv && !card.levels, label + 'no level chip');
       const texts = card.row?.map((c) => c.text) || [];
       if (arg === 'staffpronouns') check(texts.slice(-2).join() === 'she/her,Dev', label + 'pronouns after year and faculty, before Dev: ' + JSON.stringify(texts));
+      if (arg.endsWith('contrib')) check(texts.slice(-2).join() === (staff ? 'Dev,Contributor' : 'Contributor') || (!staff && texts.at(-1) === 'Contributor' && !texts.includes('Dev')), label + 'Contributor after the staff badge: ' + JSON.stringify(texts));
       if (arg === 'playerother') check(!texts.some((t) => /other|\//i.test(t)), label + 'Other pronouns not shown: ' + JSON.stringify(texts));
       check(!texts.some((t) => /^L(v|evel)\b/.test(t)) && texts.includes('Dev') === staff && (staff || tagged ? !!card.row : !card.row), label + 'tag row ' + JSON.stringify(texts) + ' holds identity and role only');
       if (card.row) {

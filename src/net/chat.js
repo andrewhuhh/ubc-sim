@@ -5,6 +5,7 @@ import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage } from './protocol.js';
 import { leadChip } from './levelrule.js';
+import { isContributor, contribChip } from '../ui/badges.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
@@ -408,11 +409,10 @@ export class Chat {
       who.dataset.code = code;
       who.style.color = hue(code);
       li.prepend(you, ' to ', who, ': ');
-      const chip = nameChip(this.net?.level, account.role);
-      if (chip) {
-        li.classList.add('lv');
-        li.prepend(chip);
-      }
+      const chip = nameChip(this.net?.level, account.role), ct = isContributor(null, true);
+      if (chip || ct) li.classList.add('lv');
+      if (ct) li.prepend(contribChip());
+      if (chip) li.prepend(chip);
       return this.push(li);
     }
     const li = this.line(them, this.safety.show(text), 'peer', code, code, scope, false, this.seen.get(code) || 0), gap = li.lastChild.previousSibling;
@@ -800,7 +800,8 @@ export class Chat {
 
   /**
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from. The name
-   * leads with one chip: a staff account's badge (account.roles, from the server; yours from account.role), else its level.
+   * leads with one chip: a staff account's badge (account.roles, from the server; yours from account.role), else its level,
+   * then the Contributor badge when it has one (ui/badges.js).
    */
   add(name, text, kind, id, code, ch = 'local', named = false, level = 0) {
     return this.push(this.line(name, text, kind, id, code, ch, named, level));
@@ -815,10 +816,10 @@ export class Chat {
     if (name) {
       if (code && level > 0) this.seen.set(code, level);
       const chip = nameChip(kind === 'self' ? this.net?.level : level, kind === 'self' ? account.role : code ? account.roles.get(code) : null);
-      if (chip) {
-        li.classList.add('lv');
-        li.append(chip);
-      }
+      const ct = isContributor(code, kind === 'self');
+      if (chip || ct) li.classList.add('lv');
+      if (chip) li.append(chip);
+      if (ct) li.append(contribChip());
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);

@@ -8,7 +8,9 @@ import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { BIKE } from '../player/movedata.js';
 import { leadChip, levelOnLabel } from './levelrule.js';
+import { isContributor, contribMark } from '../ui/badges.js';
 import { account } from './account.js';
+import { CONTRIBUTOR } from './protocol.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -137,9 +139,11 @@ export class RemotePlayers {
     const tag = document.createElement('div');
     tag.className = 'label player';
     const lvEl = Object.assign(document.createElement('span'), { className: 'lv', hidden: true }), nameEl = Object.assign(document.createElement('span'), { className: 'nm', textContent: peer.name });
-    tag.append(lvEl, nameEl);
+    const ctEl = Object.assign(document.createElement('span'), { className: 'ct', hidden: true, title: CONTRIBUTOR.badge, innerHTML: contribMark() });
+    ctEl.setAttribute('aria-label', CONTRIBUTOR.badge);
+    tag.append(lvEl, ctEl, nameEl);
     this.layer.appendChild(tag);
-    e = { avatar, tag, lvEl, nameEl, lvOn: false, lv: '', beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
+    e = { avatar, tag, lvEl, ctEl, nameEl, lvOn: false, ctOn: false, lv: '', beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
     this.entries.set(peer.id, e);
     return e;
   }
@@ -257,6 +261,8 @@ export class RemotePlayers {
           e.lvEl.classList.toggle('staff', chip.staff);
         }
       }
+      const ct = isContributor(peer.code) && levelOnLabel(e.ctOn, d);
+      if (ct !== e.ctOn) e.ctEl.hidden = !(e.ctOn = ct);
       const friend = this.isFriend(peer.code);
       if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';

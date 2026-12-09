@@ -22,6 +22,7 @@ export async function profileCard(view = 'staff', frames) {
   const pronouns = { staffpronouns: 'she/her', playerother: 'other' }[view];
   const staff = view.startsWith('staff'), identity = view.endsWith('bare') ? null : { standing: 'alum', program: 'philosophy-ba', ...(pronouns && { pronouns }) };
   account.staff = new Set(staff ? ['ANDREW2'] : []);
+  account.contributors = new Set(view.endsWith('contrib') ? ['ANDREW2'] : []);
   const social = { ready: true, code: 'SAMPLE1', listen: noop, friends: new Map(), online: new Map(), relation: () => null,
     player: async () => ({ code: 'ANDREW2', level: view === 'staffnolv' ? undefined : 8, identity, races: [], fish: [] }) };
   account.online = true;

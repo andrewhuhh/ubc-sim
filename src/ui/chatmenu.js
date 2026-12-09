@@ -11,6 +11,7 @@ import { safetyButtons, safetyAct } from './phone/safetyacts.js';
 import { reportForm, pickReason, readReport } from './phone/reportpick.js';
 import { modActs } from './phone/modacts.js';
 import { TOUCH } from '../core/quality.js';
+import { nameBadges } from './badges.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -38,7 +39,8 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
       return;
     }
     const friend = !ready || rel === 'friend' || rel === 'blocked' ? '' : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend');
-    el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' +
+    const badges = nameBadges(code);
+    el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' + (badges ? '<div class="cm-row cm-badges">' + badges + '</div>' : '') +
       '<div class="cm-row">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
       (mod.can(code) ? mod.buttons(code, btn, { name: who.name }) : '<div class="cm-row">' + safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls)) + '</div>');
   };

@@ -136,7 +136,7 @@ export const FUNNEL = {
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
- * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'helper' | 'mod' | 'admin' }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff
+ * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number, role?: 'helper' | 'mod' | 'admin', contributor?: true }} Account  renameAt: when the name may next change (server ms), 0 for now; role only on staff; contributor only on a contributor
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: Record<string, [string, number]>, writesFloor?: number }} SaveState
@@ -146,7 +146,7 @@ export const FUNNEL = {
  * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
  * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
  *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
- * @typedef {{ account: Account, save: { version: number }, created: boolean, staff: string[] }} SessionResponse  POST /api/session; staff: the friend codes badged as Dev
+ * @typedef {{ account: Account, save: { version: number }, created: boolean, staff: string[], contributors?: string[] }} SessionResponse  POST /api/session; staff: the friend codes badged as Dev; contributors: the friend codes with the Contributor badge
  * @typedef {{ name?: string, look?: Look, bio?: string, tint?: string | null, showcase?: object | null, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }; bio, tint or showcase (player/carddata.js) add { card } to the answer
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
@@ -626,6 +626,8 @@ export const STAFF = {
   badge: { helper: 'Helper', mod: 'Mod', admin: 'Dev' },
   page: 20,
 };
+/** The Contributor badge (accounts.contributor): recognition only, never a staff role; shown after a staff badge. */
+export const CONTRIBUTOR = { badge: 'Contributor', icon: 'heart' };
 /** A role's rank in STAFF.roles: -1 for a player. */
 export const staffRank = (role) => STAFF.roles.indexOf(role);
 /** Whether `role` may `perm`, and for mute or timeout, for `ms` (null: permanent). */

@@ -131,11 +131,12 @@ export function detailText(detail) {
 const account = (env, id) => (id && id !== 'key' ? env.DB.prepare('SELECT id, name, code FROM accounts WHERE id = ?').bind(id).first() : null);
 /** Staff actions that already have their own alert (staffAlert, capAlert). */
 const TOLD = new Set(['ban', 'timeout', 'cap']);
-const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', market_reverse: 'Market sale reversed', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
+const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', market_reverse: 'Market sale reversed', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', contributor: 'Contributor', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
 const stamp = (ms) => '<t:' + Math.floor(ms / 1000) + ':t>';
 function auditDetail(action, d) {
   if (action === 'mute') return [span(d.ms ?? null), d.reason ? safe(d.reason) : ''];
   if (action === 'role') return [safe(d.from ?? 'player') + ' → ' + safe(d.to ?? 'player')];
+  if (action === 'contributor') return [d.on ? 'given' : 'taken away'];
   if (action === 'resolve' || action === 'dismiss') return [d.reports + (d.reports === 1 ? ' report' : ' reports')];
   if (action === 'sky') return [safe(d.id), d.off ? 'ended' : (d.windows || []).map((w) => Math.round((w.end - w.start) / 60e3) + ' min from ' + stamp(w.start)).join(', ')];
   if (action === 'reverse') return [d.step ? safe(d.step) : ''];
