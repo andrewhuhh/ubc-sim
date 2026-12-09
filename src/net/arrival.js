@@ -1,10 +1,11 @@
 // Where this page came from, for the inbound funnel (FUNNEL in net/protocol.js, server/funnel.js): the referring site's
-// host (never its path or query), the utm_source, utm_medium and utm_campaign tags, whether it is an invite (?near) or
-// private room (?room) link, which in-app browser opened it, and the device class. Sent with POST /api/session, and
-// kept by the server only for the account that request creates. An in-app page also sends the random token its
-// "Open in browser" link will carry (`out`), and the page that link opens sends it back (`ho`), so the server can tell
-// a hand-off from a lost player; `auto` is the browser saying it is automated (navigator.webdriver).
+// host (never its path or query), the utm_source, utm_medium and utm_campaign tags, whether it is an invite (?i, its
+// token sent as `inv`, or the older ?near) or private room (?room) link, which in-app browser opened it, and the device
+// class. Sent with POST /api/session, and kept by the server only for the account that request creates. An in-app page
+// also sends the random token its "Open in browser" link will carry (`out`), and the page that link opens sends it back
+// (`ho`), so the server can tell a hand-off from a lost player; `auto` is the browser saying it is automated (navigator.webdriver).
 import { FUNNEL } from './protocol.js';
+import { inviteToken } from './invitelink.js';
 
 const tag = (v) => (v ? String(v).toLowerCase().replace(/[^a-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || null : null);
 
@@ -55,8 +56,9 @@ export function handoffUrl(href, token) {
 /** The arrival as POST /api/session takes it. `out` is kept only in an in-app browser. */
 export function arrivalOf({ search = '', referrer = '', host = '', ua = '', coarse = false, w = 0, h = 0, token = null, auto = false } = {}) {
   const q = new URLSearchParams(search);
-  const link = q.has('near') ? 'invite' : q.has('room') ? 'room' : null;
-  const out = { ref: refHost(referrer, host), src: tag(q.get('utm_source')), med: tag(q.get('utm_medium')), camp: tag(q.get('utm_campaign')), link, app: appOf(ua), dev: devOf(coarse, w, h), ho: TOKEN.test(q.get('ho') || '') ? q.get('ho') : null, auto: auto === true ? true : null };
+  const inv = inviteToken(search);
+  const link = q.has('i') || q.has('near') ? 'invite' : q.has('room') ? 'room' : null;
+  const out = { ref: refHost(referrer, host), src: tag(q.get('utm_source')), med: tag(q.get('utm_medium')), camp: tag(q.get('utm_campaign')), link, app: appOf(ua), dev: devOf(coarse, w, h), ho: TOKEN.test(q.get('ho') || '') ? q.get('ho') : null, inv, auto: auto === true ? true : null };
   if (out.app && TOKEN.test(token || '')) out.out = token;
   return Object.fromEntries(Object.entries(out).filter(([k, v]) => v != null && (k !== 'link' || FUNNEL.links.includes(v))));
 }

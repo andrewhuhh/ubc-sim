@@ -8,7 +8,7 @@
 // A new arrival that looks automated is marked (inbound.sus, suspect()) and left out of reports by default (SUSPECT,
 // ARRIVED); it is never refused. An in-app page's "Open in browser" link carries a random token (inbound.ho), and the
 // arrival that brings it back within FUNNEL.handoffMs continues that row (handed_at, origin, via) instead of counting twice.
-import { FUNNEL } from '../src/net/protocol.js';
+import { FUNNEL, INVITE } from '../src/net/protocol.js';
 import { HttpError, json, readJson, sha256 } from './http.js';
 import { requireSession } from './session.js';
 import { requireAdmin } from './staff.js';
@@ -51,6 +51,7 @@ export function cleanArrival(b) {
     dev: pick(o.dev, (v) => FUNNEL.devs.includes(v)),
     out: pick(o.out, (v) => TOKEN.test(v)),
     ho: pick(o.ho, (v) => TOKEN.test(v)),
+    inv: pick(o.inv, (v) => INVITE.token.test(v)),
     auto: o.auto === true,
   };
 }

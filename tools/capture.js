@@ -982,6 +982,23 @@ const UI = {
     refresh(hud);
     await frames(4);
   },
+  /** The party card under the wallet (ui/partyhud.js) for a party of three, or (arg 'solo') just you with Share invite link. */
+  async partyhud(arg) {
+    localStorage.clear();
+    const [{ PartyHud }, html] = await Promise.all([import('../src/ui/partyhud.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    for (const el of [...hud.children]) if (el.id !== 'party-hud') el.remove();
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    const names = ['Maya', 'Jun', 'Priya'].slice(0, arg === 'solo' ? 1 : 3);
+    const fns = [];
+    const party = { id: 'p1', lead: 'C0', members: names.map((name, i) => ({ code: 'C' + i, name, on: i !== 2 })), call: new Set(['C0', 'C1']), invites: new Map(), get size() { return this.members.length; }, listen: (t, fn) => t === 'change' && fns.push(fn), peerOf: () => null };
+    const chat = { notice() {}, drawTabs() {}, command() {}, system() {}, partyLine() {} };
+    new PartyHud({ party, call: { on: true, muted: false, linkState: () => 'live' }, chat, safety: {}, toast() {}, invite() {}, tips: null, root: document.getElementById('party-hud'), me: () => 'C0', talking: (c) => c === 'C1', open() {}, share() {}, warm() {} });
+    for (const fn of fns) fn(null);
+    await frames(4);
+  },
   async controls(arg) {
     localStorage.clear();
     const doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
