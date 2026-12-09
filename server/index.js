@@ -4,6 +4,7 @@ import { retryFeedback } from './feedback.js';
 import { flushAlerts } from './alerts.js';
 import { postDigest } from './digest.js';
 import { tickEvents } from './events.js';
+import { tickSkycast } from './skycast.js';
 import { tickTops } from './tops.js';
 import { pruneChatLog } from './chatlog.js';
 
@@ -33,7 +34,7 @@ export default {
   /**
    * Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks) and feedback
    * Discord didn't take (server/feedback.js), sends the report alerts held back for batching (server/alerts.js),
-   * posts the daily digest once a day (server/digest.js), runs timed events (server/events.js: Discord posts, settling, awards)
+   * posts the daily digest once a day (server/digest.js), posts sky-event forecasts (server/skycast.js), runs timed events (server/events.js: Discord posts, settling, awards)
    * and the newsletter (server/tops.js: the weekly issue, the midweek tally and record news), and deletes chat log lines
    * past CHATLOG.days (server/chatlog.js).
    */
@@ -42,6 +43,7 @@ export default {
     ctx.waitUntil(retryFeedback(env).catch((err) => console.error('retry feedback', String(err))));
     ctx.waitUntil(flushAlerts(env).catch((err) => console.error('flush alerts', String(err))));
     ctx.waitUntil(postDigest(env).catch((err) => console.error('digest', String(err))));
+    ctx.waitUntil(tickSkycast(env).catch((err) => console.error('skycast', String(err))));
     ctx.waitUntil(tickEvents(env).catch((err) => console.error('events', String(err))));
     ctx.waitUntil(tickTops(env).catch((err) => console.error('tops', String(err))));
     ctx.waitUntil(pruneChatLog(env).catch((err) => console.error('chat log prune', String(err))));

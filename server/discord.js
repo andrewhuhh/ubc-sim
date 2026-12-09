@@ -19,6 +19,7 @@ export const KINDS = {
   digest: 'automations',
   newsletter: 'automations',
   event: 'automations',
+  sky: 'automations',
   summary: 'automations',
   feedback: 'feedback',
   kudos: 'kudos',

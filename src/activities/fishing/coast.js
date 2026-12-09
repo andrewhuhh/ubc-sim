@@ -1,5 +1,6 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../../world/terrain.js';
 import { isClear } from '../../world/clear.js';
+import { clearOfEdge } from '../../world/playarea.js';
 import { SECTIONS } from './fishzones.js';
 
 const STEP = 6;
@@ -59,7 +60,7 @@ export class Coast {
     }).filter((s) => s.anchor);
     this.spots = [];
     for (const s of this.shore) {
-      if (!isClear(s.x, s.z, 0.4) || this.spots.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < SIGN_GAP)) continue;
+      if (!clearOfEdge(s.x, s.z) || !isClear(s.x, s.z, 0.4) || this.spots.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < SIGN_GAP)) continue;
       this.spots.push({ ...s, section: this.sectionAt(s.x, s.z) });
     }
   }
