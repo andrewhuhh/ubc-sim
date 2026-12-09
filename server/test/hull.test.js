@@ -224,6 +224,7 @@ describe('hull records', () => {
   it('refuses a spoofed hull speed or teleport, flags it, and keeps the record where it was', async () => {
     const room = newRoom(), t0 = Date.now(), home = berth(0, t0);
     const helm = await player(room, home.x, home.z, 'Cheat');
+    await setClock(room, t0);
     const got = await claim(helm), top = HELM.top * HELM.slack * 0.999;
     const legit = await steer(room, helm, { t0, n: 60, step: 1, v: HELM.top });
     expect(legit.took.every(Boolean)).toBe(true);
