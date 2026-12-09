@@ -114,6 +114,27 @@ const at = (o, t) => runInDurableObject(unit(o), async (r) => {
   r.shared.now = () => t;
   await r.shared.alarm();
 });
+/** The party grace the test Workers run with (vitest.config.js). */
+const GRACE = Number(env.PARTY_GRACE_MS);
+/** Tells Presence where p is, and waits until it has it. */
+async function report(p, room) {
+  p.presence.send(JSON.stringify(['p', room, 1, 1, 0]));
+  await until(() => runInDurableObject(presence(env), (x) => x.accts.get(p.id)?.room === presenceRoom(room)));
+}
+/** Puts the others in lead's party in room (lead's socket there is wl); returns their sockets. */
+async function partyOf(wl, lead, room, others) {
+  const socks = [];
+  for (const p of others) {
+    const w = await join(p, room);
+    wl.ws.send(JSON.stringify([0, ['e', 'party', ['invite', p.code]]]));
+    await until(() => w.events('party').some((e) => e[0]?.t === 'invite'));
+    w.ws.send(JSON.stringify([0, ['e', 'party', ['yes', lead.code]]]));
+    await until(() => w.events('party').some((e) => e[0]?.t === 'state' && e[0].id));
+    socks.push(w);
+  }
+  return socks;
+}
+const members = (room) => runInDurableObject(region(room), (r) => [...r.parties.list.values()].flatMap((p) => p.members.map((m) => m.account)));
 const roomOf = (o, fn) => runInDurableObject(unit(o), (r) => fn(r.shared, r));
 
 describe('dorm visits', () => {
@@ -219,24 +240,71 @@ describe('dorm visits', () => {
     expect(so.closed).toBe(0);
   });
 
-  it('invites a party member who is no friend only while the owner\'s party row stands after leaving its room (PARTY.grace)', async () => {
-    const { o } = await atHome(), s = await person(), t = await person();
-    const wo = await join(o, 'vis-crew'), ws = await join(s, 'vis-crew');
-    wo.send(['e', 'party', ['invite', s.code]]);
-    await until(() => ws.events('party').some((e) => e[0]?.t === 'invite'));
-    ws.send(['e', 'party', ['yes', o.code]]);
-    await until(() => ws.events('party').some((e) => e[0]?.t === 'state' && e[0].members?.length === 2));
-    s.presence.send(JSON.stringify(['p', 'vis-crew', 1, 1, 0]));
-    await until(() => runInDurableObject(presence(env), (p) => p.accts.get(s.id)?.room === 'vis-crew'));
+  it('keeps a host in their party while they sit in their unit, lists it for them and lets a non-friend member in after twice the grace', async () => {
+    const o = await person(), s = await person(), b = await person(), c = await person(), bad = await person(), x = await person();
+    await lease(o);
+    const room = 'vis-host-' + crypto.randomUUID().slice(0, 8), wo = await join(o, room), socks = await partyOf(wo, o, room, [s, b, c, bad]);
+    await report(o, room);
+    expect(await post(o, 'invite', { code: x.code })).toEqual({ ok: false, err: 'not_party' });
     wo.ws.close(1000);
-    await until(() => ws.events('party').some((e) => e[0]?.t === 'state' && e[0].members?.some((m) => m[0] === o.code && !m[2])));
+    const so = await join(o, unitRoom(o.id));
+    await report(o, unitRoom(o.id));
+    await until(() => socks[0].events('party').at(-1)?.[0]?.members?.find((m) => m[0] === o.code)?.[2] === 0);
+    await sleep(GRACE * 2 + 300);
+    expect(await members(room)).toHaveLength(5);
+    expect(await runInDurableObject(region(room), (r) => r.parties.of.get(o.id).members.find((m) => m.account === o.id).home > 0)).toBe(true);
+    expect(socks[0].events('party').at(-1)[0].lead).toBe(o.code);
     expect(await post(o, 'invite', { code: s.code })).toMatchObject({ ok: true });
-    await until(() => runInDurableObject(region('vis-crew'), (r) => !r.partied(o.id, s.id)));
-    expect(await post(o, 'invite', { code: s.code })).toEqual({ ok: false, err: 'not_friend' });
-    await befriend(o, s);
-    expect(await post(o, 'invite', { code: s.code })).toMatchObject({ ok: true });
-    expect(await post(o, 'invite', { code: t.code })).toEqual({ ok: false, err: 'not_friend' });
-  });
+    expect(await post(o, 'invite', { code: x.code })).toEqual({ ok: false, err: 'not_party' });
+    const all = (await post(o, 'party')).members;
+    expect(all.map((m) => m[0]).sort()).toEqual([s, b, c, bad].map((p) => p.code).sort());
+    expect(all.find((m) => m[0] === s.code)).toEqual([s.code, s.name, 1]);
+    expect(JSON.stringify(all)).not.toMatch(new RegExp([o, s, b, c, bad].map((p) => p.id).join('|')));
+
+    await b.call('POST', '/api/friends', { body: { action: 'block', code: o.code } });
+    await o.call('POST', '/api/friends', { body: { action: 'block', code: c.code } });
+    await banAccount(env, bad.id, { quiet: true });
+    expect(await post(o, 'invite', { code: b.code })).toEqual({ ok: false, err: 'blocked' });
+    expect(await post(o, 'invite', { code: c.code })).toEqual({ ok: false, err: 'blocked' });
+    expect(await post(o, 'invite', { code: bad.code })).toEqual({ ok: false, err: 'blocked' });
+    expect((await post(o, 'party')).members).toEqual([[s.code, s.name, 1]]);
+    expect(await post(x, 'party')).toEqual({ ok: true, members: [] });
+    expect((await client(ORIGIN, { VISITS: '1' }).call('POST', '/api/visit/party')).status).toBe(401);
+    let last = null;
+    for (let i = 0; i < VISIT.rate.burst + 1; i++) last = await post(o, 'party');
+    expect(last).toEqual({ ok: false, err: 'rate' });
+
+    const back = await join(o, room);
+    await until(() => back.events('party').at(-1)?.[0]?.members?.find((m) => m[0] === o.code)?.[2] === 1);
+    expect(await runInDurableObject(region(room), (r) => r.parties.of.get(o.id).members.find((m) => m.account === o.id))).toEqual({ account: o.id, code: o.code, name: o.name, off: 0 });
+    expect(so.closed).toBe(0);
+  }, 20000);
+
+  it('drops a host who goes offline or leaves their unit for somewhere else a grace later, and ends a party of hosts with nobody connected', async () => {
+    const o = await person(), s = await person(), t = await person();
+    const room = 'vis-host-' + crypto.randomUUID().slice(0, 8), wo = await join(o, room), [ws, wt] = await partyOf(wo, o, room, [s, t]);
+    for (const [p, w] of [[o, wo], [s, ws], [t, wt]]) {
+      await report(p, room);
+      w.ws.close(1000);
+      await report(p, unitRoom(p.id));
+    }
+    await sleep(GRACE * 2 + 300);
+    expect(await members(room)).toHaveLength(3);
+    expect(await runInDurableObject(region(room), async (r, state) => [r.conns.size, (await state.storage.getAlarm()) > 0, r.parties.due() > 0])).toEqual([0, true, true]);
+
+    await report(t, 'vis-elsewhere');
+    await until(async () => (await members(room)).length === 2, 4000);
+    expect(await runInDurableObject(region(room), (r) => r.parties.of.has(t.id))).toBe(false);
+    expect(await post(o, 'invite', { code: t.code })).toEqual({ ok: false, err: 'not_party' });
+
+    o.presence.close(1000);
+    await until(() => runInDurableObject(presence(env), (p) => !p.accts.has(o.id)));
+    const gone = Date.now();
+    await until(async () => (await members(room)).length === 0, 4000);
+    expect(Date.now() - gone).toBeGreaterThanOrEqual(GRACE - 50);
+    expect(await runInDurableObject(region(room), (r) => [r.parties.list.size, r.parties.of.size, r.parties.due()])).toEqual([0, 0, null]);
+    expect(await post(s, 'party')).toEqual({ ok: true, members: [] });
+  }, 20000);
 
   it('asks a friend at home, once a minute', async () => {
     const { o } = await atHome(), g = await person(), away = await person();

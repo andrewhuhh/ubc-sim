@@ -792,7 +792,7 @@ export class Region extends DurableObject {
 
   /** While anyone is connected, sets the alarm for the next minute's sample or the next frenzy start, whichever is first; an empty region lets it lapse. */
   async arm() {
-    const due = this.shared.due();
+    const due = [this.shared.due(), this.parties.due()].reduce((a, b) => (b == null ? a : a == null ? b : Math.min(a, b)), null);
     if (!this.conns.size && due == null) return;
     const now = Date.now();
     const at = Math.min(this.conns.size ? Math.min(starting(now, now + FRENZY_AHEAD)[0]?.start ?? now + FRENZY_AHEAD, (Math.floor(now / MINUTE) + 1) * MINUTE) : Infinity, due == null ? Infinity : Math.max(due, now + 200));
@@ -815,6 +815,7 @@ export class Region extends DurableObject {
     else await this.fights.save();
     this.hulls.minute(now);
     this.cars.minute(now);
+    this.parties.sweep(now);
     this.reap(now);
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
@@ -1104,10 +1105,16 @@ export class Region extends DurableObject {
     return this.shared.remove(account, why);
   }
 
-  /** RPC from the Worker (server/visit.js): whether both accounts are in one party here. */
+  /** RPC from the Worker (server/visit.js): 2 when both accounts are in one party here, 1 when only a is in a party here, else 0. */
   partied(a, b) {
+    this.parties.sweep();
     const p = this.parties.of.get(a);
-    return !!p && p === this.parties.of.get(b);
+    return !p ? 0 : p === this.parties.of.get(b) ? 2 : 1;
+  }
+
+  /** RPC from the Worker (server/visit.js): the other members of account's party here, [[account, code, name, on]], or null. */
+  partyRoster(account) {
+    return this.parties.roster(account);
   }
 
   /**

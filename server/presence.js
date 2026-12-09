@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
+import { PRESENCE, BAN, SFU, CHAT, VISIT, HOME_ROOM, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { hubOf } from '../src/interiors/hubdata.js';
 import { SfuLinks, sfuMode } from './sfu.js';
@@ -13,6 +13,7 @@ const RATE = 5;
 const TOLD = new Set(['ok', 'no']);
 const ENDS = new Set(['no', 'busy', 'end']);
 const RING_KEEP = 60000;
+const LASTS_MAX = 10000;
 const SFU_OP = '["s",';
 const tabId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -39,6 +40,7 @@ export class Presence extends DurableObject {
     this.calls = new Map();
     this.tabs = new Map();
     this.globalTalk = new Map();
+    this.lasts = new Map();
     this.sfu = sfuMode(env) ? new SfuLinks(env, { send: (ep, m) => this.text(ep.owner.ws, ['s', ep.owner.k.id, m]), group: (ep) => [ep.owner.k.a.ep, ep.owner.k.b.ep], tag: (ep) => ep.owner.code, keep: (ep) => this.keepCall(ep.owner.k) }) : null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -72,6 +74,7 @@ export class Presence extends DurableObject {
       this.accts.set(a.id, a);
     }
     a.conns.add(ws);
+    if (att.last && !this.lasts.has(a.id)) this.lasts.set(a.id, att.last);
     this.conns++;
     if (att.tab) this.tabs.set(att.tab, ws);
     this.byWs.set(ws, { a, tab: att.tab || '', hubs: !!att.hubs, tokens: BURST, filled: Date.now() });
@@ -156,6 +159,7 @@ export class Presence extends DurableObject {
       if (room && !(Math.abs(x) < BOUND && Math.abs(z) < BOUND)) return;
       a.room = room;
       a.pass = room && isPass(m[1]) ? m[1] : null;
+      if (room && room !== HOME_ROOM && this.lasts.get(a.id) !== room) this.shared(ws, a.id, room);
       const hub = c.hubs && room && !room.startsWith('realm:') ? hubOf(m[5]) : null;
       a.hub = hub ? m[5] : null;
       a.x = hub ? hub.doors[0].x : room ? x : 0;
@@ -184,6 +188,17 @@ export class Presence extends DurableObject {
       if (!a.friends) await this.load(a);
       await this.duels.message(a, m);
     }
+  }
+
+  /**
+   * Remembers the shared room an account last reported, which is where its party is while it sits in its unit: kept past
+   * a reload (the oldest LASTS_MAX go) and on the socket for hibernation.
+   */
+  shared(ws, id, room) {
+    this.lasts.delete(id);
+    this.lasts.set(id, room);
+    if (this.lasts.size > LASTS_MAX) this.lasts.delete(this.lasts.keys().next().value);
+    try { ws.serializeAttachment({ ...ws.deserializeAttachment(), last: room }); } catch {}
   }
 
   alarm() {
@@ -453,6 +468,29 @@ export class Presence extends DurableObject {
   locate(id) {
     const a = this.accts.get(id);
     return a?.conns.size ? this.entry(a) : null;
+  }
+
+  /** RPC from a Region (server/party.js): whether the account is online and inside its own unit, as its tab reports it (a visitor reports a pass). */
+  atHome(id) {
+    const a = this.accts.get(id);
+    return !!a?.conns.size && a.room === HOME_ROOM && !a.pass;
+  }
+
+  /** RPC from the Worker (server/visit.js): the shared room an online account plays in or last did, where its party is, or null. */
+  partyRoom(id) {
+    return this.accts.get(id)?.conns.size ? this.lasts.get(id) ?? null : null;
+  }
+
+  /** RPC from the Worker (server/visit.js): partyRoom as { room } for the roster call, or { rate: 1 } past VISIT.rate for the account. */
+  rosterRoom(id, now = Date.now()) {
+    const a = this.accts.get(id);
+    if (!a?.conns.size) return { room: null };
+    const b = (a.rosterAsks ||= { at: now, left: VISIT.rate.burst });
+    b.left = Math.min(VISIT.rate.burst, b.left + (now - b.at) / VISIT.rate.ms);
+    b.at = now;
+    if (b.left < 1) return { rate: 1 };
+    b.left -= 1;
+    return { room: this.partyRoom(id) };
   }
 
   /** RPC from the Worker (server/staff.js): which of these accounts are online, as booleans in the same order. */

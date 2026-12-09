@@ -85,7 +85,7 @@ Nested corners stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, 
 
 | Level | Token | Value | Used for |
 | --- | --- | --- | --- |
-| World | none | | text and marks drawn on the 3D scene; tips and tutorial hints (`.ui-nudge` in `#tip-stack`: bottom-right above the speedo and race counter, top-right on touch) as bare text over a soft dark glow (`--ui-nudge-glow`) |
+| World | none | | text and marks drawn on the 3D scene; tips and tutorial hints (`.ui-nudge` in `#tip-stack`, a layer above every panel: bottom-right above the speedo and race counter, the centre lane on touch, clear of the frame a tip is about) as bare text over a soft dark glow (`--ui-nudge-glow`) |
 | HUD | `--ui-surface-hud` | navy at 84% with a 12 px blur (`--ui-blur`) | prompts, toasts, HUD cards and buttons |
 | Panel | `--ui-surface` | navy at 94% with a 16 px blur (`--ui-blur-lg`) | panels, dialogs, sheets, the phone screen |
 | Sunken | `--ui-sunken` | darker navy | inputs, key caps, tracks, preview wells |

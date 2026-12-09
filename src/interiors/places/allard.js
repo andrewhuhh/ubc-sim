@@ -20,11 +20,12 @@ override({ id: 2514 }, function* (room) {
   // Entrances: the main doors on East Mall (the west vestibule, 180), the south plaza doors out of the student lounge
   // (the OSM entrance), and the Forum's glass doors to the courtyard.
   room.doors = [];
-  const door = (u, w, wide) => {
-    const d = room.door(...P.at(u, w), { w: wide });
+  const door = (u, w, wide, o = {}) => {
+    const d = room.door(...P.at(u, w), { w: wide, ...o });
     return d && uw(d.s, d.t);
   };
-  const west = door(0, (W.south + W.north) / 2, 2.0), south = door(21.6, 0, 2.0), court = door(25.0, W.glass, 1.8);
+  // The East Mall door stands under a flat dark canopy (Commons 2011 and 2013), at grade with push-button doors.
+  const west = door(0, (W.south + W.north) / 2, 2.0, { canopy: 2.0 }), south = door(21.6, 0, 2.0), court = door(25.0, W.glass, 1.8);
   yield;
 
   // Floors: polished concrete in the vestibule, the street and the lounge, the Forum's red-brown wood strip, slate in

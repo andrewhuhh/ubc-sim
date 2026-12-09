@@ -94,7 +94,6 @@ export class TouchControls {
     this.chips.id = 't-chips';
     this.chips.append(...['call-chip', 'voice-me', 'fare-chip'].map($).filter(Boolean));
     $('hud').append(this.chips);
-    $('banners').append($('tip-stack'));
     this.zone = root.querySelector('.t-zone');
     this.stickEl = root.querySelector('.t-stick');
     this.knob = this.stickEl.firstElementChild;

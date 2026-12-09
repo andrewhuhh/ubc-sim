@@ -427,7 +427,11 @@ export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM :
  * Capability: the relay welcome is ['w', tid, level, { visits: 1 }] while the server has visits on (level 0 when none);
  * otherwise ['w', tid, level?] and the client keeps Invite, Ask to visit and Go hidden.
  * HTTP, each answering { ok: true, ... } or { ok: false, err } ('off' while visits are off):
- *   POST /api/visit/invite { code } -> { ok, id, expires }   err: not_found | not_home | not_friend | blocked | rate | outstanding | full
+ *   POST /api/visit/invite { code } -> { ok, id, expires }   err: not_found | not_home | not_friend | not_party | blocked | rate | outstanding | full
+ *     (not_party: no friend, and the caller has a party they are not in; not_friend: no friend and the caller has no party)
+ *   POST /api/visit/party           -> { ok, members: [[code, name, on]] }   err: rate
+ *     (the caller's party without the caller, for a host inside their unit, who keeps their place in it while they stay
+ *     there: on is 1 for a member in the party's room now; nobody blocked either way or banned; empty with no party)
  *   POST /api/visit/ask { code }    -> { ok }                err: not_found | not_friend | blocked | rate | away
  *   POST /api/visit/go { id }       -> { ok, room, owner: [code, name], home }   err: expired | full | gone | blocked
  *   POST /api/visit/remove { code } -> { ok }                err: not_found | not_here

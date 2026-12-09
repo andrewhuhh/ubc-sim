@@ -240,9 +240,7 @@ export class Chat {
     });
     this.chips = document.createElement('p');
     this.chips.id = 'chat-unread';
-    this.tipHost = document.createElement('div');
-    this.tipHost.id = 'chat-tip';
-    this.log.after(this.chips, this.tipHost, this.tabs, this.noParty);
+    this.log.after(this.chips, this.tabs, this.noParty);
     this.drawTabs();
   }
 
@@ -510,7 +508,7 @@ export class Chat {
     }
     this.fit();
     this.follow(true);
-    this.tips?.show('chatscopes', TOUCH ? this.tipHost : undefined, TOUCH);
+    this.tips?.show('chatscopes', this.root);
     this.fit();
     return true;
   }
@@ -657,7 +655,7 @@ export class Chat {
   /** A held-back line: one short system line, and the first time a new-player limit is met, the tip that explains them. */
   limited(l) {
     this.system(LIMITS[l.why](l));
-    if (FRESH_WHY.has(l.why) || (l.why === 'global' && !l.wait)) this.tips?.show('newchat');
+    if (FRESH_WHY.has(l.why) || (l.why === 'global' && !l.wait)) this.tips?.show('newchat', this.root);
   }
 
   /** A Nearby line; `more` is 1 on the copy the server flagged for you as @mentioned. */
