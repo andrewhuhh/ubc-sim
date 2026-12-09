@@ -79,6 +79,8 @@ jobs:
         run: node tools/backing-test.mjs
       - name: Inline chips keep chat line padding
         run: node tools/chipline-test.mjs
+      - name: Staff actions need a second press
+        run: node tools/modconfirm-test.mjs
       - name: System chat lines hold AA over sky, water and night
         run: node tools/contrast-audit.mjs --fail chat-log sysmix 'sysmix&bg=water' 'sysmix&bg=night' 'sysmix&arg=more' 'sysmix&arg=more&bg=water' 'sysmix&arg=more&bg=night'
 

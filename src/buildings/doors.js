@@ -1,4 +1,5 @@
 import { DOORS } from './doordata.js';
+import { OPEN } from './opendoors.js';
 
 // The real entrances of a building, from UBC GIS (doordata.js, baked by tools/doors-check.mjs --write): where the
 // engine puts an interior's doors and the shell paints them. campus.json ids repeat and landmarks reorder and reshape
@@ -10,8 +11,12 @@ export function doorSize(type, leaves) {
   return { w: Math.min(6.2, 0.2 + n), h: n === 1 ? 2.3 : n === 2 ? 2.5 : 2.8 };
 }
 
-const BY_ID = new Map();
-for (const row of DOORS) (BY_ID.get(row[0]) || BY_ID.set(row[0], []).get(row[0])).push(row);
+const index = (rows) => {
+  const m = new Map();
+  for (const row of rows) (m.get(row[0]) || m.set(row[0], []).get(row[0])).push(row);
+  return m;
+};
+const BY_ID = index(DOORS), OPEN_BY_ID = index(OPEN);
 
 const ringDist = (p, x, z) => {
   let d = Infinity;
@@ -23,18 +28,44 @@ const ringDist = (p, x, z) => {
   return d;
 };
 
+const centre = (p) => {
+  let x = 0, z = 0;
+  for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; }
+  return [x / (p.length / 2), z / (p.length / 2)];
+};
+
+/** Building b's row of a table ([id, name, centroid x, z, ...doors]): the doors on its footprint ([] for a row with none at its centroid), or null. */
+function rowOf(table, b) {
+  const rows = table.get(b.id);
+  if (!rows || !b.p) return null;
+  for (const [, n, cx, cz, ...doors] of rows) {
+    if (n !== (b.n || '')) continue;
+    if (!doors.length) {
+      const [x, z] = centre(b.p);
+      if (Math.hypot(x - cx, z - cz) < 1) return [];
+      continue;
+    }
+    const on = doors.filter(([x, z]) => ringDist(b.p, x, z) < 3);
+    if (on.length) return on;
+  }
+  return null;
+}
+
 /**
  * The UBC GIS entrances of building record b, main ones first: [{ x, z, nx, nz, w, h, type: 'M' | 'A' | 'S', acc,
  * power, leaves }] (type A is a main accessible entrance; nx, nz face out), or null when UBC lists none for it.
  */
 export function gisDoors(b) {
-  const rows = BY_ID.get(b.id);
-  if (!rows || !b.p) return null;
-  const name = b.n || '';
-  for (const [, n, , , ...doors] of rows) {
-    const on = n === name ? doors.filter(([x, z]) => ringDist(b.p, x, z) < 3) : [];
-    if (!on.length) continue;
-    return on.map(([x, z, yaw, type, leaves, acc, power]) => ({ x, z, nx: Math.sin(yaw), nz: Math.cos(yaw), ...doorSize(type, leaves), type, acc: !!acc, power: !!power, leaves }));
-  }
-  return null;
+  const on = rowOf(BY_ID, b);
+  return on?.length ? on.map(([x, z, yaw, type, leaves, acc, power]) => ({ x, z, nx: Math.sin(yaw), nz: Math.cos(yaw), ...doorSize(type, leaves), type, acc: !!acc, power: !!power, leaves })) : null;
+}
+
+/**
+ * The doors the shell paints on building b, [{ x, z, nx, nz, w, h, leaves }]: the doors its interior opens (opendoors.js,
+ * baked by tools/entrances-check.mjs --write), else its UBC GIS entrances, else null (the shell picks its own).
+ */
+export function paintedDoors(b) {
+  const open = rowOf(OPEN_BY_ID, b);
+  if (open) return open.map(([x, z, yaw, w, h, leaves]) => ({ x, z, nx: Math.sin(yaw), nz: Math.cos(yaw), w, h, leaves }));
+  return gisDoors(b);
 }

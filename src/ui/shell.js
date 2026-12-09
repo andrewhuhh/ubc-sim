@@ -7,7 +7,7 @@
 // the funnel (net/loadfail.js).
 import { store } from '../core/store.js';
 import { placeholderName } from '../net/protocol.js';
-import { connect, rename, account } from '../net/account.js';
+import { connect, rename, account, onSessionLost, requestLink } from '../net/account.js';
 import { loadEvents } from '../net/events.js';
 import { loadNewsletter } from '../net/newsletter.js';
 import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
@@ -17,7 +17,7 @@ import { nameError } from './phone/namefield.js';
 import { crumbStart, crumbStep, crumbDone, crumbAt, lastCrash } from '../core/bootcrumb.js';
 import { appOf } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
-import { inAppGate, lowMemory } from './loadgate.js';
+import { inAppGate, lowMemory, signInGate } from './loadgate.js';
 import { stageEnd } from '../core/bootclock.js';
 import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
 import { trackBoot, bootNamed } from '../net/bootbeacon.js';
@@ -26,6 +26,11 @@ const root = document.documentElement;
 const form = document.getElementById('shell');
 const input = form.querySelector('input'), go = form.querySelector('button'), hint = form.querySelector('.bd-hint');
 const GATED = ['#phone', '#hud', '#intro-vol', '#touch'];
+let inApp = null;
+onSessionLost(async () => {
+  await inApp;
+  return signInGate(requestLink);
+});
 const session = connect();
 loadEvents();
 loadNewsletter();
@@ -136,8 +141,9 @@ function nameStep(carried) {
 }
 
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
+inApp = appStep();
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
-appStep().then(crashStep).then(nameStep).then((name) => {
+inApp.then(crashStep).then(nameStep).then((name) => {
   stageEnd('name');
   picked = name;
   if (name) crumbStep('name', { name });
