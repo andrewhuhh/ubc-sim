@@ -10,6 +10,7 @@ export class ShopStaff {
   /** ctx: { scene, player, camera }, interiors: the Interiors system. */
   constructor(ctx, interiors) {
     this.cast = new Cast(ctx, POOL);
+    interiors.riders.push(this.cast.bodies.people, this.cast.bodies.umbrellas);
     this.free = Array.from({ length: POOL }, () => this.cast.add({ name: '', x: 0, z: 0, shown: false }));
     this.held = new Map();
     interiors.on(OPEN, (e, st) => {
