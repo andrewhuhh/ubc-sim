@@ -9,6 +9,12 @@ import { tideAt } from '../../core/gametime.js';
  * next cast back (ms); the least time from the snag to working it free by sweeping, or ripping it out on a rod with
  * `rip` (ms); and how many taps a line keeps, how close two can be (ms) and how far past the server's clock one may be.
  */
+/** The least time (ms) from a press to its cast reaching the server: a flight's floor (fishing.js). */
+export const CAST_LEAD = 450;
+
+/** Whether a press at server time `now` must wait for a line given up until `held` (server ms): its cast lands CAST_LEAD later at the soonest. */
+export const castHeld = (now, held) => now + CAST_LEAD < held;
+
 export const SNAG = { bottom: { rock: 1, kelp: 0.65, pond: 0.45, sand: 0.3 }, cut: 6000, free: { sweep: 1500, rip: 700 }, taps: 400, gap: 60, lag: 250 };
 
 export const bottomOf = (zone) => zone?.bottom ?? zone?.kind;

@@ -17,7 +17,7 @@ import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
 import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
-import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
+import { SNAG, CAST_LEAD, castHeld, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { BirdPiles } from './birdpile.js';
 import { DEPTH, BANDS, markAt, depthOf, stopAt, seaOf } from './depth.js';
@@ -564,7 +564,7 @@ export class Fishing {
     this.from.copy(this.tip);
     this.wet = this.isWater(this.zone, this.land.x, this.land.z);
     this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
-    this.flight = 0.45 + d * 0.018;
+    this.flight = CAST_LEAD / 1000 + d * 0.018;
     this.arc = 1 + d * 0.22;
     this.whoosh(this.power);
     this.noise(this.flight, 'bandpass', 4200, 2400, 0.035 + 0.02 * this.power, 3, 0.08);
@@ -1336,7 +1336,7 @@ export class Fishing {
       case 'idle':
         if (this.view.item) tilt = 0.55;
         if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
-        else if (pressed && (performance.now() < (this.windUntil || 0) || serverNow() < this.held)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed && (performance.now() < (this.windUntil || 0) || castHeld(serverNow(), this.held))) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed && this.shallow()) this.ctx.toast(this.shallow(), 2200);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
