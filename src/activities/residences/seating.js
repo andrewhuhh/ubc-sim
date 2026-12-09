@@ -1,5 +1,9 @@
 import { DECOR_PIECE } from './decordata.js';
+<<<<<<< HEAD
 import { bedOf, extent, goneBoxes } from './decorfit.js';
+=======
+import { bedOf, extent } from './decorfit.js';
+>>>>>>> origin/main
 
 // Where you sit or lie in a residence room (units.js), as pure data over the plan (unitplan.js) and the decor that is
 // out (decordata.js `sit`): the plan's chairs (a 'seat' box, facing away from its 'chairback', or towards the counter
@@ -37,9 +41,15 @@ export function planSeats(P) {
   return out;
 }
 
+<<<<<<< HEAD
 /** Every seat in the room: the plan's but the stock put away (`gone`, home.gone) and the decor pieces out that you sit on (`decor`, home.decor). */
 export function seatsOf(P, decor = [], gone = []) {
   const skip = goneBoxes(P, gone), out = planSeats(P).filter((st) => st.box == null || !skip.has(st.box));
+=======
+/** Every seat in the room: the plan's and the decor pieces out that you sit on (`decor`, home.decor). */
+export function seatsOf(P, decor = []) {
+  const out = [...planSeats(P)];
+>>>>>>> origin/main
   decor.forEach((e, i) => {
     const piece = DECOR_PIECE[e?.id];
     if (!piece?.sit || e.s == null) return;

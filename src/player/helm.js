@@ -1,4 +1,4 @@
-import { CHARTER as C, HELM, HELMED, COASTING, hullPose } from '../world/charterdata.js';
+import { CHARTER as C, HELM, HELMED, COASTING, hullPose, homeHull } from '../world/charterdata.js';
 import { seaAt } from '../activities/fishing/offshore.js';
 
 // A charter's helm (server/hulls.js holds who has it). The holder stands at the flybridge console and steers: forward
@@ -138,6 +138,14 @@ export class Helm {
     this.drop();
     const vx = Math.sin(s.a) * s.v, vz = Math.cos(s.a) * s.v, moving = Math.abs(s.v) > 0.01 || Math.abs(s.w) > 0.001;
     charters.apply([s.i, moving ? COASTING : 0, s.x, s.z, s.a, moving ? vx : 0, moving ? vz : 0, moving ? s.w : 0, ms, 0], ms);
+  }
+
+  /** Out of bounds (world/bounds.js): lets go of the helm and the charter is home at once, as the region sends her. */
+  home() {
+    const s = this.s;
+    if (!s) return;
+    this.drop();
+    this.ctx.charters.apply(homeHull(s.i), this.ctx.clock());
   }
 
   act() {
