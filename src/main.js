@@ -143,7 +143,7 @@ import { PingWheel } from './ui/marks/pingwheel.js';
 import { snapper, allDoors } from './ui/marks/snap.js';
 import { TrackOffer } from './ui/marks/track.js';
 import { FightNudge, zoneSnap } from './activities/ballfight/fightnudge.js';
-import { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote } from './ui/notices.js';
+import { Notices, joinNote, waveNote, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
 import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -611,7 +611,7 @@ onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
 await breathe();
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, joined: (t) => notices.show({ line: t, open: ['near'], acts: [{ label: 'Nearby', open: ['near'] }] }), tips, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, joined: (t, friends) => notices.show(joinNote(social, t, friends)), tips, onChatClose: lockIfFree });
 const net = mp.net;
 const helm = new Helm({ charters, aboard, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact') });
 net.on('hull', (d, from) => { if (!from) helm.heard(d, serverClock.now()); });
@@ -1489,7 +1489,7 @@ function callChanged() {
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
 const callFriend = (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); };
-const friends = friendsApp({ social, visits, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile(code ? { code } : { self: true }, from) });
+const friends = friendsApp({ social, wave: social, visits, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile(code ? { code } : { self: true }, from) });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1506,7 +1506,7 @@ const coinFlip = new CoinFlip({
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
-const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
+const profile = profileApp({ social, wave: social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
 phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
 phone.addApp(modPanelApp({ toast }));
@@ -1538,6 +1538,8 @@ new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, 
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
+social.listen('wave', (code) => { if (!mp.safety.isMuted(code)) notices.post(waveNote(social, code)); });
+social.listen('waved', () => { if (emotes.ready()) emotes.play('wave'); });
 social.listen('notice', (n) => mp.chat.moderation(n));
 watchKicks();
 social.listen('global', (from, text, named) => mp.chat.global(from, text, named));

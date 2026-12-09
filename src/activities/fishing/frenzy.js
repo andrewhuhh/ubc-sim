@@ -28,7 +28,7 @@ const pick = (list, rand) => {
   for (const [v, w] of list) if (w > 0 && (r -= w) <= 0) return v;
   return list.findLast(([, w]) => w > 0)?.[0];
 };
-const swims = (zone, it) => it.kind === 'fish' && !it.req && (it.water === 'both' || it.water === (zone.fresh ? 'fresh' : 'sea')) && (!it.where || it.where.includes(zone.id));
+const swims = (zone, it) => it.kind === 'fish' && !it.req && !it.band && (it.water === 'both' || it.water === (zone.fresh ? 'fresh' : 'sea')) && (!it.where || it.where.includes(zone.id));
 const tierOf = (fish, weights, rand) => pick(weights.map((w, t) => [t, fish.some((it) => it.tier === t) ? w : 0]), rand);
 const speciesOf = (fish, tier, rand) => pick(fish.filter((it) => it.tier === tier).map((it) => [it, it.w]), rand);
 

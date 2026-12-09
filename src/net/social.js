@@ -1,7 +1,7 @@
 // Friends, messages and presence for the client. Talks to /api/friends and /api/messages, and holds one WebSocket
 // to the Presence Durable Object (server/presence.js), which says where online friends are in any region and
-// delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
-import { PRESENCE } from './protocol.js';
+// delivers messages, call signals, waves and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
+import { PRESENCE, WAVE } from './protocol.js';
 import { account, onAccount, call, kicked } from './account.js';
 import { staffKicked, holdOpen } from './kick.js';
 import { note } from '../core/diag.js';
@@ -189,6 +189,37 @@ export class Social {
   }
 
   /** Sends a call signal to a friend through the Presence object. */
+  /** Waves at friend code over the presence socket; resolves to the server's WAVE_WHY ('offline' unanswered), raising 'waved' on 'ok'. */
+  wave(code) {
+    if (!this.isFriend(code)) return Promise.resolve('friends');
+    if (!this.up || this.ws.readyState !== 1) return Promise.resolve('offline');
+    const waits = (this.waits ||= new Map());
+    if (waits.has(code)) return waits.get(code).p;
+    const w = {};
+    w.p = new Promise((r) => { w.done = r; });
+    w.timer = setTimeout(() => this.waveAnswer(code, 'offline'), WAVE.wait);
+    waits.set(code, w);
+    this.ws.send(JSON.stringify(['wave', code]));
+    return w.p;
+  }
+
+  waveAnswer(code, why) {
+    const w = this.waits?.get(code);
+    if (!w) return;
+    this.waits.delete(code);
+    clearTimeout(w.timer);
+    if (why === 'ok') {
+      (this.wavedAt ||= new Map()).set(code, Date.now());
+      this.emit('waved', code);
+    }
+    w.done(why);
+  }
+
+  /** Whether friend code can be waved at: a friend you haven't waved at in the last WAVE.pair. */
+  canWave(code) {
+    return this.isFriend(code) && !(Date.now() - (this.wavedAt?.get(code) ?? -Infinity) < WAVE.pair);
+  }
+
   signal(code, data) {
     if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['c', code, data]));
     return this.up;
@@ -271,6 +302,10 @@ export class Social {
       this.emit('global', m[1], m[2], m[3] === 1);
     } else if (m[0] === 'v' && typeof m[1] === 'string' && m[2] && typeof m[2] === 'object') {
       this.emit('visit', m[1], m[2]);
+    } else if (m[0] === 'wave' && this.isFriend(m[1])) {
+      this.emit('wave', m[1]);
+    } else if (m[0] === 'waved' && typeof m[1] === 'string') {
+      this.waveAnswer(m[1], m[2]);
     } else if (m[0] === 'gf' && m[1] && typeof m[1] === 'object') {
       this.emit('fightcall', m[1]);
     } else if (m[0] === 'gfo' && m[1] && typeof m[1] === 'object') {
