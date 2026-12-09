@@ -119,7 +119,7 @@ const DEEP_FROM = [-1900, -900];
 export const OPEN = { tower: [-1900, -900], wreck: [-1500, 0], spanish: [1200, -2300] };
 /** A deep-sea mark (offshore.js deepSea, about 320 m out) off each spot, for --deep. */
 export const DEEP = { tower: [-1620, -1180], wreck: [-1520, 360], spanish: [1560, -2280] };
-const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0), depth: Array(BANDS + 1).fill(0) });
+const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0), depth: Array(BANDS + 1).fill(0), snap: 0 });
 
 /** One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`; `pin` holds the streak there every cast; `open` casts from the spot's OPEN mark. */
 export function session(rodId, S, spot, start, hours, seed, pin = null, open = false, sea = false) {
@@ -189,8 +189,10 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       if (legend) { out.legOn++; if (ambusher) out.legAmbOn++; }
       if (fab) out.fabOn++;
       const hot = !!meter.line?.hh, depth = meter.line?.dd || 0, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot, depth } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth });
-      const won = f.result === 'won', par = fab ? fabledPar(hot) : (parOf(c, hot) / (rod?.fight?.pace ?? 1)) * stretchAt(depth), ml = meter.line;
-      now = Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
+      const ls = meter.line?.ls, snapped = ls != null && f.t * 1000 > ls;
+      if (snapped) out.snap++;
+      const won = f.result === 'won' && !snapped, par = fab ? fabledPar(hot) : (parOf(c, hot) / (rod?.fight?.pace ?? 1)) * stretchAt(depth), ml = meter.line;
+      now = snapped ? (ml?.hk ?? now) + ls : Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
       const land = apply(s, { t: 'land', won, q: { ...f.q, r, t: Math.round(f.t * 1000) } }, ctx());
       if (!won || !land.ok) { now += 2500 + reelMs; break; }
       if (land.ambush) {

@@ -19,7 +19,7 @@ import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
-import { DEPTH, BANDS, markAt, depthOf, stopAt } from './depth.js';
+import { DEPTH, BANDS, markAt, depthOf, stopAt, seaOf } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
@@ -444,10 +444,10 @@ export class Fishing {
     }
   }
 
-  /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), the dredge rod never in the deep sea. */
+  /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), a rod with no deep-sea reach (depth.js seaOf) never in the deep sea. */
   shallow() {
     const D = this.rod?.deep, P = this.ctx.player.pos;
-    if (this.rod?.scrap && this.deep) return this.rod.short + ' finds no bottom out here';
+    if (this.deep && !seaOf(this.rod)) return this.rod.short + ' finds no bottom out here';
     if (!D) return '';
     if (!this.boat()) return this.rod.short + ' casts from a boat';
     return coastDist(P.x, P.z, D.off) < D.off ? 'Head out past ' + D.off + ' m from shore' : '';
@@ -706,7 +706,13 @@ export class Fishing {
     request({ t: 'hook', r, left: this.out(), ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => {
       this.hold(res);
       if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400);
-      else if (res.ok) this.settleHot(m, c, !!res.hh);
+      else if (res.ok) {
+        if (Number.isFinite(res.ls)) {
+          c.line.ls = res.ls;
+          this.ctx.tips.show('seasnap');
+        }
+        this.settleHot(m, c, !!res.hh);
+      }
     });
     if (hot) c.line.hh = 1;
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth: c.line.dd || 0 });
@@ -800,6 +806,7 @@ export class Fishing {
         this.ring(this.land, this.mg?.fab ? 3 : 1.4);
       }
     }
+    if (!m.result && this.catch?.line.ls != null && m.t * 1000 >= this.catch.line.ls) m.result = 'snap';
     if (m.result) this.finish(m.result);
   }
 

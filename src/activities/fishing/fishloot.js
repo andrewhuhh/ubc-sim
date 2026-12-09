@@ -2,7 +2,7 @@ import { gameAt, tideState, skyLive } from '../../core/gametime.js';
 import { SKY } from '../../core/skydata.js';
 import { FABLED } from './fableddata.js';
 import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
-import { tiersAt, growAt, paceAt } from './depth.js';
+import { tiersAt, growAt, paceAt, REACH_CAP } from './depth.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
@@ -304,7 +304,7 @@ const pick = (list, rand) => {
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
  * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk; `depth`, the band a
- * Deep-Sea drop reached (depth.js), weights the tiers and grows the fish (growAt).
+ * Deep-Sea drop reached or another rod's deep-sea band (depth.js), weights the tiers and grows the fish (growAt).
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, depth = 0 } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
@@ -320,7 +320,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
     const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1, range);
     if (rod?.legend) tw[4] *= rod.legend;
     D?.tiers?.forEach((m, t) => (tw[t] *= m));
-    if (D && depth) tiersAt(depth).forEach((m, t) => (tw[t] *= m));
+    if (depth && (D || deepSea)) tiersAt(depth).forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
@@ -329,7 +329,8 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
   const deep = rod?.deep && (it.kind === 'fish' || it.kind === 'crab');
   const rolled = Math.pow(rand(), (long ? long.size : small ? rod.ambush.small : deep ? rod.deep.size : SIZE_ROLL) * (1 - RANGE.size * range)) * (deep ? rod.deep.over : 1);
-  const size = deep && depth ? growAt(depth, rolled, rand(), rod.deep.over, rod.deep.cap) : rolled, kg = kgOf(it, size);
+  const grows = depth && (deep || (deepSea && (it.kind === 'fish' || it.kind === 'crab')));
+  const size = grows ? growAt(depth, rolled, rand(), deep ? rod.deep.over : 1, deep ? rod.deep.cap : REACH_CAP) : rolled, kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < (it.tier === 4 ? legend : odds) * sky;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
