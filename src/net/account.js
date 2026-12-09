@@ -9,7 +9,7 @@ import { serverClock } from '../core/realtime.js';
 import { pageArrival } from './arrival.js';
 import { forceSky } from '../core/gametime.js';
 
-export const account = { online: false, lost: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
+export const account = { online: false, lost: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, contributor: false, staff: new Set(), roles: new Map(), contributors: new Set(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -204,7 +204,7 @@ async function open() {
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data, name = ownName(acc);
     account.confirmedLook = !placeholderName(name) && !!acc.look;
-    Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
+    Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), contributor: acc.contributor === true, contributors: new Set(Array.isArray(r.data.contributors) ? r.data.contributors : []), chatOpenAt: acc.chatOpenAt || 0 });
     store.set('known', { id: acc.id, email: !!acc.email });
     store.del('fresh');
     forceSky(r.data.sky);

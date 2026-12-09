@@ -114,9 +114,9 @@ export async function createGuest(env, now = Date.now()) {
 /** @returns {Promise<import('../src/net/protocol.js').Account | null>} */
 /** The account as its owner sees it; `vpn` (the session's network, server/vpn.js) sets when its chat limits end. */
 export async function loadAccount(env, id, vpn = false) {
-  const row = await env.DB.prepare('SELECT id, email, name, name_draft, look, created_at, name_changed_at, name_changes, role FROM accounts WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT id, email, name, name_draft, look, created_at, name_changed_at, name_changes, role, contributor FROM accounts WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { id: row.id, name: row.name, ...(row.name_draft ? { draft: true } : {}), look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn), ...(row.role ? { role: row.role } : {}) };
+  return { id: row.id, name: row.name, ...(row.name_draft ? { draft: true } : {}), look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn), ...(row.role ? { role: row.role } : {}), ...(row.contributor ? { contributor: true } : {}) };
 }
 
 /** The friend codes of admin accounts, which clients before staff roles badge as Dev (current ones read the roles from server/staff.js staffRoles). */

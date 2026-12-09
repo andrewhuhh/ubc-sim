@@ -1105,7 +1105,7 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
-  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
+  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother|staffcontrib|playercontrib> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
@@ -1618,13 +1618,16 @@ const UI = {
   /**
    * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
    * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
-   * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev.
+   * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev;
+   * '&arg=contrib' also makes you, Andrew (Dev), Kai and Jun contributors, so their lines carry the Contributor badge after the lead chip.
    */
   async chatmix(arg) {
     localStorage.clear();
     const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { account }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/account.js')]);
-    account.role = arg === 'staff' ? 'admin' : null;
+    account.role = arg === 'staff' || arg === 'contrib' ? 'admin' : null;
     for (const [code, role] of [['ANDREW2', 'admin'], ['PRIYA23', 'mod'], ['OWEN234', 'helper']]) account.roles.set(code, role);
+    account.contributor = arg === 'contrib';
+    account.contributors = new Set(arg === 'contrib' ? ['ANDREW2', 'KAI2345', 'JUNJUN2'] : []);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1768,8 +1771,11 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the lead chip shows within 15 m, a staff badge (Rowan Dev, Tess Mod, Koerner Ghost Helper) in place of the level. */
-  async labellevel() {
+  /**
+   * The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the lead chip shows within 15 m, a staff badge (Rowan Dev, Tess Mod, Koerner Ghost Helper) in place of the level.
+   * '&arg=contrib' makes Rowan (Dev), Mika and Koerner Ghost contributors: their labels carry the Contributor mark after the lead chip, within the same 15 m.
+   */
+  async labellevel(arg) {
     localStorage.clear();
     const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }, { account }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
     const roles = { Rowan: 'admin', Tess: 'mod', 'Koerner Ghost': 'helper', Jun: 'admin' };
@@ -1794,6 +1800,7 @@ const UI = {
     for (const [d, list] of rows) for (const [f, name, level] of list) {
       const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
       if (roles[name]) account.roles.set('C' + n, roles[name]);
+      if (arg === 'contrib' && ['Rowan', 'Mika', 'Koerner Ghost'].includes(name)) account.contributors.add('C' + n);
       peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
     }
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';

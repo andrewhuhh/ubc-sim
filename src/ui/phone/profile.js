@@ -17,6 +17,7 @@ import { safetyButtons, safetyAct } from './safetyacts.js';
 import { WAVE_ERRORS } from './socialerrors.js';
 import { modActs } from './modacts.js';
 import { account } from '../../net/account.js';
+import { isContributor, contribBadge } from '../badges.js';
 import { fmtKg } from '../../economy/prices.js';
 import { lapClock } from '../../core/realtime.js';
 import { COURSES } from '../../activities/races/coursedata.js';
@@ -92,7 +93,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
    */
   const head = (p) => {
     const t = TINT[p.tint];
-    const tags = p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '', lv = levelText(p.level);
+    const tags = (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (isContributor(p.code, p.self) ? contribBadge() : ''), lv = levelText(p.level);
     return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') +
       '<span class="pf-av">' + face(p.look, p.name, ' lg') + (lv ? '<span class="ui-badge navy inline pf-lv">' + lv + '</span>' : '') + '</span><b class="pf-name">' + esc(p.name) + '</b>' +
       (tags ? '<div class="identity-tags">' + tags + '</div>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
@@ -156,7 +157,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
   const selfPage = () => {
     if (identity.active) return identity.html();
     const L = me(), code = social.code, ts = transcript?.();
-    const self = { look: L, name: L?.name || 'Player', code, level: ts?.level ?? mine?.level, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
+    const self = { self: true, look: L, name: L?.name || 'Player', code, level: ts?.level ?? mine?.level, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
     if (edit) {
       Object.assign(self, { tint: edit.tint, show: edit.picks.find((s) => pickKey(s) === edit.pick) || null });
       self.bioField = '<input class="ui-input pf-bio-in" type="text" maxlength="' + CARD.bioMax + '" placeholder="Bio" aria-label="Bio" value="' + esc(edit.bio) + '">';
