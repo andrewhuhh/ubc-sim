@@ -153,6 +153,7 @@ Sites the unlock-check walk has seen doing more than 4 ms of work on the CPU (th
 | Yards (2752, 576, -580) | High | `world/yards.js` `tri` | 4.7 ms, 876 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 1.8) |
 | Ground paint (9804, 1082, 1382) | Lean | `world/painttiles.js` `join` | 4.7 ms, 1046 waits in the frame | Not reproduced: 11 of 11 under 4 ms (worst 2.2) |
 | Interiors pump (6691, -651, -733) | Low | `interiors.pump` | 5.7 ms | Not reproduced: 3 of 3 under 4 ms (worst 0.8) |
+| Nest in-place build, interiors.pump (7588–7633, -367 to -380, -689 to -693) | Low, Lean | No one step: V8's main-thread incremental-marking steps (up to 12 ms), which the GC observer doesn't report, charged to whichever build step allocated while the marking cycle the Nest's build starts was running (a 0.2 ms make read as 2–18 ms) | 6.6 ms | unlock-check counts those steps as GC (AGA-515): the run where a make read 17.9 ms read 1.6 ms of work for its frame. The window's mullion runs are now one allocation set (AGA-515) |
 
 ## Far-field LOD
 
