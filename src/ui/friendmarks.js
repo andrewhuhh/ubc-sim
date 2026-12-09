@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { store } from '../core/store.js';
 import { HOME_ROOM } from '../net/protocol.js';
 import { atHome } from '../activities/residences/homedata.js';
+import { hubOf } from '../interiors/hubdata.js';
 import { staffTrack } from '../net/locate.js';
 
 const MAX_PINS = 2;
@@ -51,7 +52,8 @@ export class FriendMarks {
     for (const [code, o] of seen) {
       const f = social.friends.get(code) || { name: o.name };
       const peer = peers.get(code);
-      const home = !peer && o.room === HOME_ROOM && !net.room.startsWith(HOME_ROOM) ? atHome(o.x, o.z) : null;
+      const inn = !peer && o.room === net.room ? hubOf(o.hub) : null;
+      const home = !peer && o.room === HOME_ROOM && !net.room.startsWith(HOME_ROOM) ? atHome(o.x, o.z) : inn ? 'In ' + inn.name : null;
       if (!peer && !home && o.room !== net.room) continue;
       const s = peer?.state;
       out.push({ code, name: peer?.name || f.name || 'Player', color: colour(peer?.look?.topColor || f.look?.topColor), x: s ? s.x : o.x, y: s ? s.y : ground(o.x, o.z), z: s ? s.z : o.z, peer, away: o.away, home });

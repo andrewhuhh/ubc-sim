@@ -5,6 +5,7 @@ import { FRIEND_ERRORS } from './socialerrors.js';
 import { face, paintFaces } from '../face.js';
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
+import { hubOf } from '../../interiors/hubdata.js';
 import { requestedBtn, confirmCancel, selfRow } from './people.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -18,6 +19,8 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
     if (!o) return 'Offline';
     const w = where();
     if (o.room === HOME_ROOM) return atHome(o.x, o.z);
+    const inn = o.room && w?.room === o.room ? hubOf(o.hub) : null;
+    if (inn) return 'In ' + inn.name + (o.away ? ' · away' : '');
     if (o.room && w?.room === o.room) return fmtDist(Math.hypot(o.x - w.x, o.z - w.z)) + (o.away ? ' · away' : '');
     return o.room?.startsWith('room-') ? 'In a private room' : o.room ? 'Online elsewhere' : 'Online';
   };

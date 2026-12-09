@@ -11,6 +11,7 @@ import { ROOT } from './browserish.mjs';
 await import('./browserish.mjs');
 const { stubGL } = await import('./stubgl.mjs');
 const THREE = await import('three');
+await import('../src/render/instancecolor.js');
 const { loadTerrain } = await import('../src/world/terrain.js');
 const { addLandmarks } = await import('../src/landmarks/landmarks.js');
 const { prepareNorthShore } = await import('../src/landmarks/northshore.js');
@@ -75,8 +76,9 @@ const hub = HUBS.nest;
 const { ShopStaff } = await import('../src/interiors/shopstaff.js');
 const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
 let hubs = null;
-const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport: (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z), spot: () => {} });
-hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast: (t) => console.log('toast: ' + t), busy: () => false });
+const teleport = (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z);
+const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport, spot: () => {} });
+hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
 const opened = [];
 interiors.on('open', (e, st) => opened.push(e.id));
 let failed = 0;
@@ -88,7 +90,9 @@ const DT = 1 / 60, tick = () => new Promise((r) => setImmediate(r));
 
 if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
 
+const settle = () => new Promise((r) => setTimeout(r, 600));
 for (const visit of ['first', 'kept']) {
+  if (visit === 'kept') await settle();
   const door = hub.doors[0];
   P.pos.set(door.x + door.nx * 1.2, hub.y, door.z + door.nz * 1.2);
   const t = hubs.target();
@@ -166,5 +170,31 @@ for (const visit of ['first', 'kept']) {
   if (scene.children.length < 3) fail(visit + ': the campus did not come back');
   console.log(`hub realm ${visit}: ${black} frames behind the black, ${loadMs.toFixed(0)} ms of work in them (worst ${worst.toFixed(1)} ms), ${(wall / 1000).toFixed(1)} s wall; ${fresh} programs after, worst frame inside ${slow.toFixed(2)} ms`);
 }
+// Just out, the door waits for the landing state before it asks again (the region would answer 'mode').
+const door0 = hub.doors[0], door2 = hub.doors[2];
+P.pos.set(door0.x + door0.nx * 1.2, hub.y, door0.z + door0.nz * 1.2);
+if (hubs.target()) fail('the door asks again before the leave has landed');
+// The region holding the player by another door moves them out there, so they land where it expects.
+listeners.get('hub')([0, 2]);
+if (Math.hypot(P.pos.x - door2.x, P.pos.z - door2.z) > HUB.land) fail('a leave answered with another door did not move the player there');
+// Put out by the region (states outside the hub): back out at the door it names, with no toast.
+await settle();
+P.pos.set(door0.x + door0.nx * 1.2, hub.y, door0.z + door0.nz * 1.2);
+hubs.target()?.act();
+await tick();
+for (let i = 0; i < 600 && (realm.fading || !realm.inside); i++) {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  await tick();
+}
+if (!realm.inside) fail('evict: did not get inside');
+listeners.get('hub')([0, 2, 'stray']);
+for (let i = 0; i < 600 && (realm.inside || realm.fading); i++) {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  await tick();
+}
+if (realm.inside || hubs.inside) fail('evict: still inside after the region put the player out');
+else if (Math.hypot(P.pos.x - door2.x, P.pos.z - door2.z) > 3) fail('evict: not put out at the door the region named');
 if (sent.some(([t]) => t !== 'hub')) fail('sent something other than hub messages: ' + JSON.stringify(sent));
 process.exit(failed ? 1 : 0);
