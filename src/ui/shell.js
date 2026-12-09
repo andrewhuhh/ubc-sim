@@ -14,7 +14,7 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier, LEAN as ON_FLOOR } from '..
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
-import { crumbStart, crumbStep, crumbDone, crumbAt, crumbLost, lastCrash } from '../core/bootcrumb.js';
+import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash } from '../core/bootcrumb.js';
 import { appOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory, signInGate } from './loadgate.js';
@@ -88,7 +88,7 @@ const screenTag = () => ' ' + screen.width + 'x' + screen.height + '@' + (Math.r
 const GL_RETRIES = 2;
 document.getElementById('scene').addEventListener('webglcontextlost', () => {
   if (!locked) return;
-  reportFail('gl-lost', crumbAt() + screenTag());
+  reportFail('gl-lost', crumbWhere() + screenTag());
   let n = 0;
   try {
     n = Number(sessionStorage.getItem('ubcsim.glLost')) || 0;
@@ -114,7 +114,7 @@ function appStep() {
 async function crashStep() {
   const crash = await lastCrash();
   if (!crash) return null;
-  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.step + screenTag()));
+  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.where + screenTag()));
   if (TOUCH) {
     const hold = crash.lean || !LEAN;
     if (LEAN) {
