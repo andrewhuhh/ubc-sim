@@ -4,7 +4,7 @@
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
 // Words are read through net/textfold.js, the folding the name filter uses too. The harass rule reads whole phrases
 // (bullying and harassment aimed at someone); a line with a slur or a harass hit is replaced on the server.
-import { foldChar, foldWord, plainWords, loose, squeeze, NAMES } from './textfold.js';
+import { foldChar, foldWord, plainWords, loose, squeeze, swapSlur, NAMES } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
 export const SLURS = {
@@ -23,7 +23,7 @@ export const PROFANITY = {
 const ALLOWED = ['scunthorpe', 'shiitake', 'shitake', 'twatt', 'swank', 'snigger', 'niggard', 'retardant', 'retardation'];
 
 const compile = (list) => ({ inside: new RegExp(list.inside.map(loose).join('|')), whole: new RegExp('^(?:' + list.whole.map(loose).join('|') + ')$') });
-const LISTS = { slurs: compile(SLURS), profanity: compile(PROFANITY) };
+const LISTS = { slurs: { ...compile(SLURS), swap: true }, profanity: compile(PROFANITY) };
 const ALLOWED_RE = new RegExp([...ALLOWED.map(loose), ...NAMES].join('|'), 'g');
 const LEAD = /^["'“‘(\[{<]+/;
 const TRAIL = /["'”’)\]}>!?.,;:~]+$/;
@@ -42,7 +42,8 @@ function words(text) {
   return out;
 }
 
-const hits = (re, w) => re.whole.test(w) || re.inside.test(w.replace(ALLOWED_RE, ' '));
+// A plain reading leaves out the swapped-letter n-word (textfold swapSlur), so a line caught only by it is an evasion.
+const hits = (re, w, plain = false) => re.whole.test(w) || re.inside.test(w.replace(ALLOWED_RE, ' ')) || (!plain && !!re.swap && swapSlur(w));
 const matches = (re, a, b) => hits(re, a) || (b !== a && hits(re, b));
 
 /**
@@ -78,7 +79,7 @@ function scan(text, re) {
 export const hasSlur = (text) => typeof text === 'string' && scan(text, LISTS.slurs).length > 0;
 
 /** True when the text carries a slur only in disguise: no plain lower-case word of it is one (net/textfold.js plainWords). */
-export const slurEvasion = (text) => hasSlur(text) && !plainWords(text).some((w) => hits(LISTS.slurs, w));
+export const slurEvasion = (text) => hasSlur(text) && !plainWords(text).some((w) => hits(LISTS.slurs, w, true));
 
 const TLD = 'com|net|org|gg|io|ly|me|ca|co|uk|us|xyz|tv|to|link|app|dev|ru|cn|info|biz|site|shop|club|top|online|live|store|lol|sh|cc|tk|ml|ga|cf|gq|ws|su|onion';
 const LINK = new RegExp('(?:https?|hxxps?):|://|\\bwww\\s*\\.|\\b[a-z0-9-]+(?:\\.|\\s*[(\\[{]\\s*(?:dot|\\.)\\s*[)\\]}]\\s*|\\s+dot\\s+)(?:' + TLD + ')(?![a-z0-9])', 'i');

@@ -45,5 +45,13 @@ export const NAMES = ['[aeiou]shita$', 'kshiti', '^shitala?$', '^shitole$', '^sh
 /** Runs of a repeated letter squeezed to one ("fuuuck" to "fuck"). */
 export const squeeze = (s) => s.replace(/(.)\1+/g, '$1');
 
+// The n-word with its first letter swapped (gigger, kigga, miggah), dropped (igga) or a letter slipped in after the i
+// (gilgger), read only as a whole folded word. Real words of that shape (squeezed) pass: bigger, digger, jigger, ligger, rigger, tigger.
+const SWAP = /^(?:([a-z])\1*)?i+(?:([a-z])\2*)?g{2,}(?:e+r+|a+h*|u+h+)[sz]*$/;
+const SWAP_WORDS = /^[bdjlrt]igers?$/;
+
+/** True when one folded word is a deliberate n-word substitution: never a plain spelling, so a hit is always an evasion. */
+export const swapSlur = (w) => SWAP.test(w) && !SWAP_WORDS.test(squeeze(w));
+
 /** A regex source that matches the word with any letter repeated ("f+u+c+k+"), so repeats never dodge a list. */
 export const loose = (w) => [...w].map((ch) => ch + '+').join('');
