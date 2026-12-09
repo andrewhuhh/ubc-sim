@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { UNIT, PAINTS, BUILDINGS, RESIDENCE, siteOf, homeSite } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
 import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
-import { DECOR_PIECE } from './decordata.js';
+import { DECOR_PIECE, PRINT_PIECE } from './decordata.js';
 import { pieceBoxes, extent, bare, stockBoxes } from './decorfit.js';
 import { zoneAt } from './zones.js';
 import { seatsOf, restOf } from './seating.js';
@@ -18,7 +18,8 @@ import { price, category } from '../../economy/prices.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
 import { addEmitter } from '../../render/emitters.js';
-import { unitRoom } from '../../net/protocol.js';
+import { unitRoom, POSTERS } from '../../net/protocol.js';
+import { posterImage } from '../../net/posters.js';
 import { account } from '../../net/account.js';
 import { stat, stats } from '../../core/stats.js';
 import { outline } from '../../render/highlight.js';
@@ -95,7 +96,7 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
 /** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
 const hungKey = (h, b, guest = false) => (h?.unit !== b.unit.id ? '' : guest ? JSON.stringify(h.hung || []) : shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join());
-const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r, e.y, e.k].join()).join(';') + '|' + (h?.gone || []).join();
+const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r, e.y, e.k, e.poster].join()).join(';') + '|' + (h?.gone || []).join();
 
 /** Buildings that share an entrance (Arbutus and Maple's lobby) share one front: its key is the door point. */
 const doorKey = (b) => b.door[0] + ',' + b.door[1];
@@ -285,7 +286,7 @@ export class Units {
     group.scale.setScalar(pl.k);
     const hung = new THREE.Group();
     group.add(hung);
-    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, glows: [], shapes: [], closet: false, hungKey: null, decorKey: null };
+    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, prints: [], glows: [], shapes: [], closet: false, hungKey: null, decorKey: null };
   }
 
   /** The room's ceiling lamp, lit as it is shown. */
@@ -497,6 +498,7 @@ export class Units {
       }
     });
     this.light(b);
+    this.hangPrints(b, (mine ? h.decor || [] : []).filter((e, i) => i !== this.held && e.s != null && DECOR_PIECE[e.id]?.print && e.poster));
     b.decorKey = decorKey(h);
     if (!boxes.length) return;
     b.decor = new THREE.Mesh(merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])), this.material);
@@ -504,7 +506,46 @@ export class Units {
     b.group.add(b.decor);
   }
 
+  /**
+   * The faces of the prints out in room b: each draws its poster's image (GET /api/posters/:id, served only while the poster
+   * is live, so a print that moderation hides or removes stays a blank frame). A room shows at most PRINT.out, each a
+   * POSTERS.w x POSTERS.h RGBA texture with mipmaps, about 1 MB of GPU memory.
+   */
+  hangPrints(b, prints) {
+    const W = b.pl.P.size[0], [fw, , fh] = PRINT_PIECE.size, [pw, ph] = POSTERS.size;
+    for (const e of prints) {
+      const k = e.k || 1, c = [1, 0, -1, 0][e.r], n = [0, 1, 0, -1][e.r], out = 0.006 * k, y0 = e.y ?? PRINT_PIECE.y;
+      const face = { mesh: null, dead: false };
+      b.prints.push(face);
+      posterImage(e.poster).then((img) => {
+        if (face.dead || !img) return img?.close?.();
+        const cv = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+        cv.getContext('2d').drawImage(img, 0, 0);
+        img.close?.();
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        const mat = decorMaterials().print.clone();
+        mat.map = tex;
+        face.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(pw, fw) * k, Math.min(ph, fh) * k), mat);
+        face.mesh.position.set(e.s + out * n - W / 2, y0 + (fh / 2) * k, -(e.t - out * c));
+        face.mesh.rotation.y = Math.atan2(n, c);
+        face.mesh.receiveShadow = true;
+        b.group.add(face.mesh);
+      });
+    }
+  }
+
   clearDecor(b) {
+    for (const f of b.prints) {
+      f.dead = true;
+      if (!f.mesh) continue;
+      f.mesh.removeFromParent();
+      f.mesh.geometry.dispose();
+      f.mesh.material.map.dispose();
+      f.mesh.material.dispose();
+    }
+    b.prints = [];
     colliders.remove(b.cg + ':decor');
     for (const g of b.glows) g.remove();
     b.glows = [];
