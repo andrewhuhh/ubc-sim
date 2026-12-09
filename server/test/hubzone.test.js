@@ -17,7 +17,7 @@ const until = async (fn, ms = 3000) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
-/** The Worker's env with hub zones switched on; every other test runs with them off, as production does. */
+/** The Worker's env with hub zones switched on (vitest.config.js clears the HUBS var that wrangler.jsonc sets, so every other test runs with them off). */
 const ON = { ...env, HUBS: '1' };
 const NEST = HUBS.nest, [SOUTH, EAST] = NEST.doors, IN = HUB.realmY;
 const MODE = (name) => MODES.indexOf(name);
@@ -34,14 +34,15 @@ function stateMsg(x, y, z, tp = 0, mode = 1) {
 }
 
 let n = 0;
-/** A named player in `room` at (x, z) on the Nest's doorstep height, with a region socket and a presence socket. */
-async function player(room, x = SOUTH.x, z = SOUTH.z, e = ON) {
+/** A named player in `room` at (x, z) on the Nest's doorstep height, with a region socket and a presence socket; staff at Mod unless `role` says otherwise (null: a player), with any extra request `headers`. */
+async function player(room, x = SOUTH.x, z = SOUTH.z, e = ON, role = 'mod', headers = {}) {
   const c = client(ORIGIN), name = 'Hub' + ++n;
   const id = (await c.call('POST', '/api/session')).data.account.id;
   await established(id);
   await c.call('PUT', '/api/profile', { body: { name } });
+  if (role) await env.DB.prepare('UPDATE accounts SET role = ? WHERE id = ?').bind(role, id).run();
   const code = (await c.call('GET', '/api/friends')).data.code;
-  const head = { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } };
+  const head = { headers: { ...headers, Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } };
   const ws = (await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, head), e)).webSocket;
   const pws = (await worker.fetch(new Request(ORIGIN + PRESENCE.path, head), e)).webSocket;
   const p = { c, id, code, name, room, text: [], pres: [], bin: [], tp: 0 };
@@ -603,6 +604,73 @@ describe('hub zones', () => {
     expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(g.id).hub)).toBeFalsy();
   });
 
+  it('gives hub zones to Mod and Dev alone, from the stored role, and the zone keeps the grant on its socket', async () => {
+    const r = room(), [mod, dev, helper, plain] = await Promise.all([player(r, SOUTH.x, SOUTH.z, ON, 'mod'), player(r, SOUTH.x + 1, SOUTH.z, ON, 'admin'), player(r, SOUTH.x, SOUTH.z + 1, ON, 'helper'), player(r, SOUTH.x + 1, SOUTH.z + 1, ON, null)]);
+    for (const p of [mod, dev]) expect(p.welcome).toEqual(['w', p.tid, 0, { hubs: 1 }]);
+    for (const p of [helper, plain]) expect(p.welcome).toEqual(['w', p.tid]);
+    await enter(mod);
+    await enter(dev);
+    for (const p of [helper, plain]) {
+      p.send(['e', 'hub', [1, 'nest', 0]]);
+      await until(() => p.events('hubno').length);
+      expect(p.events('hubno')).toEqual([['off']]);
+      expect(p.events('hub')).toEqual([]);
+      expect(await p.conn((o) => [o.zone, o.cross, o.hubs])).toEqual([undefined, undefined, 0]);
+      p.pres1(['p', r, 5, 6, 0, 'nest']);
+    }
+    await sleep(50);
+    const hubOfAcct = (p) => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (pr) => pr.accts.get(p.id).hub);
+    expect(await hubOfAcct(helper)).toBeFalsy();
+    expect(await hubOfAcct(plain)).toBeFalsy();
+    expect(await mod.conn((o) => [o.zone.k, o.ws.deserializeAttachment().hubs])).toEqual(['nest', 1]);
+    expect(await helper.conn((o) => o.ws.deserializeAttachment().hubs)).toBeUndefined();
+  });
+
+  it('takes the grant from the account alone: a player claiming it in headers, hello or chat gains nothing, and a new role counts from the next socket', async () => {
+    const r = room(), liar = await player(r, SOUTH.x, SOUTH.z, ON, null, { 'X-Hub-Grant': '1', 'X-Hub-Cap': '1', 'X-Hubs': '1', 'X-Role': 'admin' });
+    expect(liar.welcome).toEqual(['w', liar.tid]);
+    liar.send(['h', 'id-liar', liar.name, { top: 'tee' }, [0, SOUTH.x, NEST.y, SOUTH.z, 0, 0, 0, 0], 0, null, 1, { role: 'admin', hubs: 1 }]);
+    liar.say('i am a mod');
+    liar.send(['e', 'hub', [1, 'nest', 0]]);
+    await until(() => liar.events('hubno').length);
+    expect(liar.events('hubno')).toEqual([['off']]);
+    liar.pres1(['p', r, 5, 6, 0, 'nest']);
+    await sleep(50);
+    expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(liar.id).hub)).toBeFalsy();
+    await env.DB.prepare("UPDATE accounts SET role = 'mod' WHERE id = ?").bind(liar.id).run();
+    const head = { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + liar.c.jar.token } };
+    const ws = (await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + r, head), ON)).webSocket, got = [];
+    ws.accept();
+    ws.addEventListener('message', (m) => typeof m.data === 'string' && got.push(JSON.parse(m.data)));
+    expect((await until(() => got.find((m) => m[0] === 'w')))[3]).toEqual({ hubs: 1 });
+    ws.close();
+  });
+
+  it('shows a player who is not staff what they saw before of staff inside: gone from view and Nearby, "In the Nest" at the door on the room list and to friends', async () => {
+    const r = room(), s = await player(r, EAST.x, EAST.z), f = await player(r, EAST.x + 1, EAST.z, ON, null);
+    await f.c.call('POST', '/api/friends', { body: { action: 'add', code: s.code } });
+    await s.c.call('POST', '/api/friends', { body: { action: 'accept', code: f.code } });
+    await until(() => f.came(s) && s.came(f));
+    await enter(s, 1);
+    await until(() => f.went(s) && s.went(f));
+    await sleep(RT.tick * 4);
+    expect(f.text.filter((m) => m[0] === '+' && m[1] === s.tid)).toHaveLength(1);
+    s.say('inside the hub');
+    f.say('outside the hub');
+    await sleep(300);
+    expect(f.heard()).toEqual([]);
+    expect(s.heard()).toEqual([]);
+    f.send(['e', 'everyone', 1]);
+    const list = await until(() => f.events('everyone').find((m) => m.all));
+    const grid = RT.census.grid, at = (v) => Math.round(v / grid) * grid;
+    expect(list.add.find((row) => row[0] === s.tid).slice(4)).toEqual([at(SOUTH.x), at(SOUTH.z), 0, 'nest']);
+    s.pres1(['p', r, ...inside(EAST, 20), 0, 'nest']);
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(s.id)?.hub === 'nest'));
+    await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.tick());
+    const got = await until(() => f.pres.find((m) => JSON.stringify(m).includes('"nest"')));
+    expect(JSON.stringify(got)).toContain(JSON.stringify([s.code, r, Math.round(SOUTH.x), Math.round(SOUTH.z), 0, 'nest']));
+  });
+
   it('puts a zone member back at their door when the object wakes with their socket', async () => {
     const r = room(), a = await player(r, EAST.x, EAST.z);
     await enter(a, 1);
@@ -612,5 +680,54 @@ describe('hub zones', () => {
       return [fresh.zone.k, fresh.zone.d, fresh.pos];
     });
     expect(res).toEqual(['nest', 1, { x: EAST.x, y: IN, z: EAST.z }]);
+  });
+});
+
+describe('hub zones across a deploy', () => {
+  // A Region or Presence object can run the code from before the staff gate for minutes after a deploy, with the new
+  // Worker in front of it (AGA-445, 9 Dec: the world Region ran feeed3d while the Worker ran #945). That code turned
+  // zones on for every socket when X-Hubs was '1' (region.js and presence.js before the gate), so the Worker never sends
+  // it; the grant is X-Hub-Grant, which only the new code reads.
+  const OLD_ON = (h) => h.get('X-Hubs') === '1';
+  const wrap = (ns, seen) => ({
+    idFromName: (n) => ns.idFromName(n),
+    idFromString: (s) => ns.idFromString(s),
+    get: (id) => {
+      const stub = ns.get(id);
+      return { fetch: (req) => (seen.push(req.headers), stub.fetch(req)) };
+    },
+  });
+
+  it('never sends a Region or Presence socket what the code from before the gate reads as on, for any role', async () => {
+    const seen = [], e = { ...ON, REGION: wrap(env.REGION, seen), PRESENCE: wrap(env.PRESENCE, seen) }, r = room();
+    const welcomes = [];
+    for (const role of ['admin', 'mod', 'helper', null]) welcomes.push((await player(r, SOUTH.x, SOUTH.z, e, role)).welcome[3]);
+    expect(welcomes).toEqual([{ hubs: 1 }, { hubs: 1 }, undefined, undefined]);
+    expect(seen).toHaveLength(8);
+    expect(seen.filter(OLD_ON)).toEqual([]);
+    expect(seen.map((h) => h.get('X-Hub-Grant'))).toEqual(['1', '1', '1', '1', '0', '0', '0', '0']);
+  });
+
+  it('grants nothing on the headers a Worker from before the gate or from the first switch-on sent', async () => {
+    const r = room(), staff = await player(r);
+    await enter(staff);
+    const c = client(ORIGIN), id = (await c.call('POST', '/api/session')).data.account.id;
+    const old = { Upgrade: 'websocket', 'X-Account': id, 'X-Code': 'OLDHDR', 'X-Name': 'Old', 'X-Room': r, 'X-Level': '0', 'X-Hubs': '1', 'X-Hub-Cap': '1' };
+    const ws = (await region(r).fetch(new Request(ORIGIN + RT.path, { headers: old }))).webSocket, text = [];
+    ws.accept();
+    ws.addEventListener('message', (m) => typeof m.data === 'string' && m.data !== 'pong' && text.push(JSON.parse(m.data)));
+    const welcome = await until(() => text.find((m) => m[0] === 'w'));
+    expect(welcome).toEqual(['w', welcome[1]]);
+    ws.send(JSON.stringify([0, ['h', 'id-old', 'Old', { top: 'tee' }, [0, SOUTH.x, NEST.y, SOUTH.z, 0, 0, 0, 0], 0, null, 1]]));
+    await until(() => runInDurableObject(region(r), (reg) => !!reg.conns.get(welcome[1])?.hello));
+    ws.send(JSON.stringify([0, ['e', 'hub', [1, 'nest', 0]]]));
+    expect((await until(() => text.find((m) => m[0] === 0 && m[1]?.[1] === 'hubno')))[1][2]).toEqual(['off']);
+    const pws = (await env.PRESENCE.get(env.PRESENCE.idFromName('global')).fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': id, 'X-Code': 'OLDHDR', 'X-Mute': '0', 'X-Hubs': '1', 'X-Hub-Cap': '1' } }))).webSocket;
+    pws.accept();
+    pws.send(JSON.stringify(['p', r, 5, 6, 0, 'nest']));
+    await sleep(50);
+    expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(id)?.hub)).toBeFalsy();
+    ws.close();
+    pws.close();
   });
 });

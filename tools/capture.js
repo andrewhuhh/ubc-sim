@@ -2109,6 +2109,45 @@ const MODEL = {
   },
 };
 
+/** The Asian Centre's site for its capture: the footprint (campus data) and the terrain round it, sampled every 4 m
+ *  from data/terrain.bin along the building's axes (u along its longest wall, v across), bilinear between samples. */
+const ASIAN = {
+  p: [-1040.5, -666.1, -1007.1, -683.9, -1013.6, -695.8, -1012.2, -696.5, -1016.2, -703.9, -1017.8, -703.0, -1024.3, -715.8, -1028.2, -713.7, -1028.0, -713.4, -1051.3, -700.9, -1051.5, -701.2, -1057.7, -697.9, -1045.1, -674.6, -1046.1, -674.0, -1043.3, -668.7, -1042.2, -669.3],
+  o: { x: -1032.244, z: -691.033, a: -0.48965 },
+  h: [
+    [77.0, 77.1, 77.1, 77.1, 77.2, 77.2, 77.1, 77.1, 77.1, 77.0, 77.0, 77.0, 77.0, 77.0],
+    [77.1, 77.1, 77.1, 77.2, 77.2, 77.2, 77.2, 77.1, 77.1, 77.1, 77.1, 77.0, 77.0, 77.0],
+    [77.1, 77.1, 77.1, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.1, 77.1, 77.0, 77.0],
+    [77.1, 77.1, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.1, 77.0],
+    [77.2, 77.1, 77.1, 77.1, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.2, 77.1, 77.1],
+    [77.1, 77.0, 77.0, 77.0, 77.0, 77.0, 77.1, 77.1, 77.1, 77.1, 77.1, 77.1, 77.1, 77.1],
+    [77.0, 76.8, 76.7, 76.6, 76.6, 76.6, 76.7, 76.7, 76.7, 76.8, 76.8, 76.9, 77.0, 77.1],
+    [76.8, 76.5, 76.2, 76.0, 75.9, 75.9, 75.9, 76.0, 76.0, 76.1, 76.3, 76.5, 76.7, 76.9],
+    [76.6, 76.1, 75.6, 75.2, 75.1, 75.0, 75.0, 75.1, 75.1, 75.3, 75.5, 75.9, 76.4, 76.7],
+    [76.4, 75.7, 75.0, 74.5, 74.2, 74.1, 74.0, 74.1, 74.2, 74.4, 74.7, 75.3, 75.9, 76.5],
+    [76.1, 75.3, 74.4, 73.7, 73.4, 73.2, 73.1, 73.2, 73.3, 73.6, 74.1, 74.8, 75.6, 76.3],
+    [75.7, 74.9, 74.0, 73.2, 72.9, 72.7, 72.6, 72.7, 72.8, 73.2, 73.7, 74.6, 75.5, 76.3],
+    [75.5, 74.7, 73.9, 73.3, 72.9, 72.9, 72.9, 72.8, 73.0, 73.3, 73.9, 74.8, 75.6, 76.3],
+    [75.6, 75.0, 74.4, 74.0, 73.8, 73.7, 73.7, 73.7, 73.8, 74.0, 74.6, 75.2, 75.9, 76.5],
+  ],
+};
+const asianGround = (x, z) => {
+  const { o, h } = ASIAN, c = Math.cos(o.a), s = Math.sin(o.a), dx = x - o.x, dz = z - o.z;
+  const fu = Math.min(12.999, Math.max(0, ((dx * c + dz * s) + 26) / 4)), fv = Math.min(12.999, Math.max(0, ((-dx * s + dz * c) + 26) / 4));
+  const i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j;
+  return (h[j][i] * (1 - a) + h[j][i + 1] * a) * (1 - b) + (h[j + 1][i] * (1 - a) + h[j + 1][i + 1] * a) * b;
+};
+/** The stand-in lawn: a 60 m square on the building's axes following asianGround. */
+const asianLawn = () => {
+  const { o } = ASIAN, c = Math.cos(o.a), s = Math.sin(o.a), g = new THREE.PlaneGeometry(60, 60, 60, 60).rotateX(-Math.PI / 2), pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i), v = pos.getZ(i), x = o.x + c * u - s * v, z = o.z + s * u + c * v;
+    pos.setXYZ(i, x, asianGround(x, z) - 0.02, z);
+  }
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#7d9a5e', roughness: 0.95 }));
+};
+
 /** World props: builders run against a stand-in for their world context, then re-centred on the origin. */
 const PROPS = {
   /** A derby's poster stand and a fishing sign post with its countdown placard (activities/events/derbyprops.js), the derby 2 d out. */
@@ -2194,6 +2233,24 @@ const PROPS = {
     const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: +(q.get('yaw') ?? 5.5), elev: 0.3, pad: 0.9 } };
+  },
+  /** The Asian Centre (landmarks/asian.js) on its footprint and a stand-in of its sloping site (ASIAN); &yaw, &elev, &pad. */
+  async asian() {
+    await import('../src/render/instancecolor.js');
+    const [{ planAsianCentre, addAsianCentre }, { Merge }, { libraryMaterial }] = await Promise.all([import('../src/landmarks/asian.js'), import('../src/landmarks/shapes.js'), import('../src/buildings/materials.js')]);
+    const group = new THREE.Group(), merges = new Map();
+    const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+    const mats = {
+      darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }), paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95 }),
+      glass: M('#7fb4b8', { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }),
+    };
+    const b = { n: 'Asian Centre', id: 4376, p: ASIAN.p.slice() };
+    addAsianCentre(planAsianCentre(b, 72.674, asianGround), { merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), M, mats });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    group.add(asianLawn());
+    const c = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    group.position.set(-c.x, 0, -c.z);
+    return { object: group, view: { yaw: +(q.get('yaw') ?? 0.6), elev: +(q.get('elev') ?? 0.2), pad: +(q.get('pad') ?? 0.9) } };
   },
   /** Storefront fascia signs from the real sign atlas (buildings/storefronts.js), at the tier's `art` scale: add &quality=low or &lean=1. */
   async signs() {
@@ -4467,6 +4524,7 @@ try {
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
+  else if (q.get('fish') === 'hull') stats = await (await import('./capture-hull.js')).hullShot(q.get('arg'), frames, stage);
   else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
   else if (q.get('fish') === 'birds') stats = await (await import('./capture-birdpile.js')).birdShot(q.get('arg') || 'near', frames, stage, SIZE);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
@@ -4474,6 +4532,7 @@ try {
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
+  else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
 } catch (e) {
