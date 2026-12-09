@@ -20,3 +20,7 @@
 .ph-mk-cash { position: relative; display: block; }
 .ph-mk-cash::before { content: '$'; position: absolute; left: var(--ui-s4); top: 50%; transform: translateY(-50%); color: var(--ph-ink-2); font-size: var(--ui-t-h); font-weight: var(--ui-w-bold); pointer-events: none; }
 .ph-mk-cash .ph-mk-price { width: 100%; padding-left: calc(var(--ui-s4) + 1ch); }
+.ph-mk-paints { display: flex; justify-content: center; gap: var(--ui-s3); }
+.ph-mk-paint { width: var(--ui-hit-touch); height: var(--ui-hit-touch); padding: 0; border: var(--ui-bw-strong) solid var(--ui-line-soft); border-radius: 50%; background: var(--paint); box-shadow: none; }
+.ph-mk-paint.on { outline: var(--ui-bw-strong) solid var(--ui-gold); outline-offset: var(--ui-s1); }
+.ph-mk-paint:disabled { opacity: 1; }
