@@ -311,10 +311,11 @@ async function claim(env, me, body, now) {
   return r;
 }
 
-/** A row as the client sees it: no IPs, nonces or other account's ids. */
+/** A row as the client sees it: no IPs, nonces or other account's ids; your own sold rows name the buyer. */
 const view = (r, me) => ({
   id: r.id, item: itemOfRow(r), c: r.c, ref: r.ref, fee: r.seller_id === me ? r.fee : undefined, state: r.state, why: r.why,
   until: r.expires_at, mine: r.seller_id === me, bought: r.buyer_id === me, seller: r.code ? { code: r.code, name: r.name } : undefined, sold: r.sold_at,
+  buyer: r.seller_id === me && r.bname ? r.bname : undefined,
 });
 
 async function listing(env, me, k, now = Date.now()) {
@@ -324,7 +325,7 @@ async function listing(env, me, k, now = Date.now()) {
     kind
       ? env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? AND m.k = ? ORDER BY m.created_at DESC LIMIT ?").bind(now, kind, LISTINGS.page)
       : env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? ORDER BY m.created_at DESC LIMIT ?").bind(now, LISTINGS.page),
-    env.DB.prepare(SEL + " WHERE m.seller_id = ? AND (m.state IN ('open', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
+    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
   ]);
   return { open: open.results.map((r) => view(r, me)), mine: mine.results.map((r) => view(r, me)), max: LISTINGS.open };
 }
