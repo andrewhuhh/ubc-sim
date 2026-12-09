@@ -165,13 +165,13 @@ export class Region extends DurableObject {
     const refused = this.shared.admit(account, visit);
     if (refused) return new Response(refused, { status: 403 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')) };
+    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')), ...(request.headers.get('X-Hub-Cap') === '1' ? { hubs: 1 } : {}) };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
     this.cars.connect(this.conns.get(att.tid), request.headers.get('X-Garage'));
     this.shared.joined(this.conns.get(att.tid));
-    const caps = this.hubs.caps(this.shared.caps);
+    const caps = this.hubs.caps(this.shared.caps, att);
     server.send(JSON.stringify(['w', att.tid, ...(caps ? [att.level, caps] : att.level > 0 ? [att.level] : [])]));
     await this.arm();
     return new Response(null, { status: 101, webSocket: client });
@@ -190,7 +190,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, heard: a.at || 0, seat: a.seat || null };
+      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, heard: a.at || 0, seat: a.seat || null, hubs: a.hubs || 0 };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -229,7 +229,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}), ...(c.zone ? { zone: c.zone } : {}) }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}), ...(c.zone ? { zone: c.zone } : {}), ...(c.hubs ? { hubs: 1 } : {}) }); } catch {}
   }
 
   /**
