@@ -1,4 +1,5 @@
 import { createNet, roomFromUrl } from './net.js';
+import { shareInvite } from './invite.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
@@ -76,18 +77,7 @@ export class Multiplayer {
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
-    $('btn-invite').addEventListener('click', async () => {
-      const q = new URLSearchParams(this.code ? { room: this.code } : {});
-      q.set('near', this.net.selfId);
-      const url = location.origin + location.pathname + '?' + q;
-      try {
-        await navigator.clipboard.writeText(url);
-        $('btn-invite').textContent = 'Link copied';
-      } catch {
-        $('btn-invite').textContent = url;
-      }
-      setTimeout(() => { $('btn-invite').textContent = 'Copy invite link'; }, 2500);
-    });
+    $('btn-invite').addEventListener('click', () => shareInvite({ toast, room: this.code }));
     this.render();
   }
 

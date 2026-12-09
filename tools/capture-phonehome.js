@@ -94,9 +94,10 @@ export async function phonehome(arg = 'new', frames) {
   phone.addApp(profile);
   phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
   phone.addApp(modPanelApp({ toast: noop }));
-  phone.addApp(nearApp({ mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));
-  phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message: noop, toast: noop, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping: noop, call: noop, profile: profileOf }));
-  phone.addApp(partyApp({ party, call: { on: false, muted: false }, net: mp.net, social, player: { pos: { x: 0, z: 0 } }, me: () => myCode, look: (c) => players.find((p) => p.code === c)?.look }));
+  const invite = Object.assign(() => {}, { warm: noop });
+  phone.addApp(nearApp({ invite, mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));
+  phone.addApp(friendsApp({ invite, social, me: () => me, marks: { pinned: () => false }, message: noop, toast: noop, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping: noop, call: noop, profile: profileOf }));
+  phone.addApp(partyApp({ invite, party, call: { on: false, muted: false }, net: mp.net, social, player: { pos: { x: 0, z: 0 } }, me: () => myCode, look: (c) => players.find((p) => p.code === c)?.look }));
   party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
   phone.addApp(stub('messages', 'Messages'));
   phone.addApp(bank);

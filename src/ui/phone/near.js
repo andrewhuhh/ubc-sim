@@ -16,7 +16,7 @@ const SKELETONS = 6;
 /** How long (ms) Ask to leave stays armed for its confirming second tap. */
 const ARM_MS = 3000;
 
-export function nearApp({ mp, social, list, people, profile, message, toast, me, visits = null }) {
+export function nearApp({ mp, social, list, people, profile, message, toast, me, visits = null, invite = null }) {
   let leaving = null;
   let el = null, timer = 0, html = '';
   const draw = () => {
@@ -49,7 +49,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
     const missing = list.live && !list.fresh ? Math.max(0, others - known) : 0;
     const names = (sum?.names || []).filter((n) => !all.some((p) => p.name === n));
     const skeleton = Array.from({ length: Math.min(missing, SKELETONS) }, (_, i) => '<li class="ui-row nm-skel" aria-hidden="true"><i class="face"></i><span class="fr-name">' + (names[i] ? '<b>' + esc(names[i]) + '</b>' : '<b><i></i></b>') + '<small><i></i></small></span></li>').join('');
-    const next = selfRow(me()) + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
+    const next = selfRow(me(), !!invite) + (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
       (all.length || skeleton ? group('Friends online', friends) + group('Within ' + RT.view + ' m', nearby) + group('Everyone else', rest, skeleton, rest.length + missing) :
         '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
@@ -67,6 +67,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const code = b.dataset.code, act = b.dataset.act;
+        if (act === 'invite-link') return invite();
         if (act === 'profile') return profile(code || null, { id: 'near', name: 'Nearby' });
         if (act === 'message') return message(code);
         if (act === 'remove') {
@@ -90,6 +91,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
       list.listen(() => { if (el && !el.hidden) draw(); });
     },
     onOpen() {
+      invite?.warm?.();
       list.watch('near', true);
       redraw();
       clearInterval(timer);

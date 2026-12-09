@@ -5,6 +5,7 @@ import { atHome } from '../../activities/residences/homedata.js';
 import { hubOf } from '../../interiors/hubdata.js';
 import { undoBtn, confirmUndo } from '../kit/undo.js';
 import { face } from '../face.js';
+import { icon } from '../kit/icons.js';
 
 export const BUSY = new Set(['ride', 'sit', 'drive']);
 const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
@@ -15,7 +16,9 @@ export const requestedBtn = (code, cls = '', attrs = '') => undoBtn('cancel:' + 
 export const confirmCancel = (code, e) => confirmUndo('cancel:' + code, e);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 /** Your own row, pinned on top of Nearby and Friends: portrait, name and You; a click (data-act="profile", no code) opens your profile. */
-export const selfRow = (L) => '<ul class="ui-group fr-list"><li class="ui-row nm-open nm-me" data-act="profile">' + face(L, L?.name) + '<span class="fr-name"><b>' + esc(L?.name || 'Player') + '</b><small>You</small></span></li></ul>';
+export const selfRow = (L, invite = false) => '<ul class="ui-group fr-list"><li class="ui-row nm-open nm-me" data-act="profile">' + face(L, L?.name) + '<span class="fr-name"><b>' + esc(L?.name || 'Player') + '</b><small>You</small></span>' + (invite ? inviteBtn : '') + '</li></ul>';
+/** Invite a friend (net/invite.js shareInvite), on your own row in Friends and Nearby and in the Party app. */
+export const inviteBtn = '<span class="fr-acts"><button type="button" class="ui-btn sm primary" data-act="invite-link">' + icon('plus', 'sm') + 'Invite a friend</button></span>';
 export const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 
 export function people({ net, social, list, me }) {

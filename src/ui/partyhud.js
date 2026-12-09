@@ -1,7 +1,9 @@
-// Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking), party
-// chat lines in the chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
+// Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking, and Invite a
+// friend while there is room, which shares a link instead of opening the app), party chat lines in the chat feed (/p
+// sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
+import { PARTY } from '../net/protocol.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
@@ -14,14 +16,14 @@ const NOTES = {
 };
 
 export class PartyHud {
-  /** ctx: { party, call, chat, safety, toast, invite: (code, name) (a fresh invite to answer), tips, root, me: () => code, talking: (code) => bool, open: () => void } */
+  /** ctx: { party, call, chat, safety, toast, invite: (code, name) (a fresh invite to answer), tips, root, me: () => code, talking: (code) => bool, open: () => void, share?: () => void (Invite a friend), warm?: () => void } */
   constructor(ctx) {
     this.ctx = ctx;
     this.html = '';
     this.timer = 0;
     this.names = new Map();
     const { party, chat, root } = ctx;
-    root.addEventListener('click', () => ctx.open());
+    root.addEventListener('click', (e) => (ctx.share && e.target.closest('.pt-inv') ? ctx.share() : ctx.open()));
     party.listen('change', (was) => this.changed(was));
     party.listen('invite', (code, name) => ctx.invite(code, name));
     party.listen('note', (why, code) => {
@@ -64,7 +66,10 @@ export class PartyHud {
     chat.drawTabs();
     this.draw();
     clearInterval(this.timer);
-    if (party.id) this.timer = setInterval(() => this.draw(), TALK_EVERY);
+    if (party.id) {
+      this.timer = setInterval(() => this.draw(), TALK_EVERY);
+      this.ctx.warm?.();
+    }
   }
 
   draw() {
@@ -73,7 +78,7 @@ export class PartyHud {
     const links = call.on ? party.members.filter((m) => m.code !== mine && party.call.has(m.code)).map((m) => call.linkState(m.code)) : [];
     const cut = (code) => (code === mine ? links.length > 0 && !links.includes('live') : party.call.has(mine) && call.linkState(code) !== null && call.linkState(code) !== 'live');
     const next = !party.id ? '' : party.members.map((m) =>
-      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && call.muted ? 'mic-off' : 'mic', 'sm pt-mic' + (cut(m.code) ? ' pt-wait' : '')) : '') + '</p>').join('');
+      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && call.muted ? 'mic-off' : 'mic', 'sm pt-mic' + (cut(m.code) ? ' pt-wait' : '')) : '') + '</p>').join('') + (this.ctx.share && party.size < PARTY.max ? '<p class="pt-row pt-inv" role="button">' + icon('plus', 'sm') + '<span>Invite a friend</span></p>' : '');
     root.hidden = !next;
     if (next === this.html) return;
     root.innerHTML = this.html = next;
