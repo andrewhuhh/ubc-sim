@@ -7,9 +7,28 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>UBC Simulator</title>
-  <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
-  <link rel="icon" href="data:,">
+  <title>UBC Simulator: free multiplayer campus game in your browser</title>
+  <meta name="description" content="Free multiplayer game in your browser. Walk, ride and fish around a stylised UBC Point Grey campus with friends. Unofficial fan project, not affiliated with UBC.">
+  <link rel="canonical" href="https://ubcsim.ca/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="UBC Simulator">
+  <meta property="og:title" content="UBC Simulator: free multiplayer campus game in your browser">
+  <meta property="og:description" content="Free multiplayer game in your browser. Walk, ride and fish around a stylised UBC Point Grey campus with friends. Unofficial fan project, not affiliated with UBC.">
+  <meta property="og:url" content="https://ubcsim.ca/">
+  <meta property="og:image" content="https://ubcsim.ca/icons/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The clock tower on the UBC Simulator campus at dusk">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="UBC Simulator: free multiplayer campus game in your browser">
+  <meta name="twitter:description" content="Free multiplayer game in your browser. Walk, ride and fish around a stylised UBC Point Grey campus with friends. Unofficial fan project, not affiliated with UBC.">
+  <meta name="twitter:image" content="https://ubcsim.ca/icons/share.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"UBC Simulator","alternateName":"ubcsim.ca","url":"https://ubcsim.ca/","description":"Free multiplayer game in your browser. Walk, ride and fish around a stylised UBC Point Grey campus with friends. Unofficial fan project, not affiliated with UBC."}</script>
   <link rel="preload" href="vendor/fonts/barlow-500-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="vendor/fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/ui/kit/tokens.css">
@@ -20,7 +39,7 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
 </head>
 <body class="intro booting">
-  <div id="backdrop"><div class="bd-pan" aria-hidden="true"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><form id="shell" class="bd-name" autocomplete="off" onsubmit="return false"><div class="bd-field"><input class="ui-input" name="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name"><button class="ui-btn primary" type="submit">Continue</button></div><small class="bd-hint" aria-live="polite"></small></form><div class="bd-load" role="status"><div class="bd-line"><small class="bd-stage">Loading…</small><small class="bd-eta"></small></div><div class="bd-scene" aria-hidden="true"><div class="bd-layer far"><div><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg></div></div><div class="bd-layer near"><div><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg></div></div><div class="bd-lane"><div class="bd-bus"><svg viewBox="0 0 36 12" aria-hidden="true"><rect x="0.5" y="0.5" width="35" height="8.5" rx="2"/><path class="bd-bus-win" d="M3 2.5h7v3H3zm9 0h7v3h-7zm9 0h7v3h-7zm9 0h4v3h-4z"/><circle cx="7" cy="10" r="1.8"/><circle cx="27" cy="10" r="1.8"/></svg></div></div><i class="bd-bar"><i></i></i></div></div></div></div>
+  <div id="backdrop"><div class="bd-pan" aria-hidden="true"><img alt="" decoding="async"></div><div class="bd-title"><h1>UBC Simulator</h1><span></span><noscript><p class="bd-about">A free multiplayer game in your browser. Walk, ride and fish around UBC's Point Grey campus with friends. Needs JavaScript. Unofficial fan project, not affiliated with UBC.</p></noscript><form id="shell" data-nosnippet class="bd-name" autocomplete="off" onsubmit="return false"><div class="bd-field"><input class="ui-input" name="name" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name"><button class="ui-btn primary" type="submit">Continue</button></div><small class="bd-hint" aria-live="polite"></small></form><div class="bd-load" data-nosnippet role="status"><div class="bd-line"><small class="bd-stage">Loading…</small><small class="bd-eta"></small></div><div class="bd-scene" aria-hidden="true"><div class="bd-layer far"><div><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg><svg class="bd-sky-far" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V28l30-10 25 8 35-16 30 14 30-8 35 11 35-15 40 13 30-8 30 11v12z"/></svg></div></div><div class="bd-layer near"><div><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg><svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V34c4-6 10-6 14 0v-6l6-9 6 9v12h10V9l4-7 4 7v31h8V30l6-8 6 8v10h6V24c0-3 7-5 15-5s15 2 15 5v16h10V27h48v13h6V30l5-7 5 7v10h6V19h34v21h8V30l40-6v16h6V29l6-9 6 9v11h8V33c3-5 9-5 12 0v7h16V31l6-8 6 8v9z"/></svg></div></div><div class="bd-lane"><div class="bd-bus"><svg viewBox="0 0 36 12" aria-hidden="true"><rect x="0.5" y="0.5" width="35" height="8.5" rx="2"/><path class="bd-bus-win" d="M3 2.5h7v3H3zm9 0h7v3h-7zm9 0h7v3h-7zm9 0h4v3h-4z"/><circle cx="7" cy="10" r="1.8"/><circle cx="27" cy="10" r="1.8"/></svg></div></div><i class="bd-bar"><i></i></i></div></div></div></div>
   <script>
     (() => {
       const shots = [['clock', 'Ladner Clock Tower'], ['chan', 'Chan Centre'], ['fountain', 'Martha Piper Fountain']];
@@ -46,9 +65,9 @@
     })();
   </script>
   <canvas id="scene"></canvas>
-  <div id="labels"></div>
+  <div id="labels" data-nosnippet></div>
 
-  <div id="hud" hidden>
+  <div id="hud" data-nosnippet hidden>
     <div id="held-legend" class="ui-legend" aria-hidden="true"><span><kbd class="ui-key sm ink">Esc</kbd>Back</span></div>
     <div id="hud-btns">
       <button id="feedback-btn" class="hud-btn" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 15h.01"/><path d="M12 7v4"/></svg><kbd class="ui-key xs ink hud-key" data-act="feedback">F8</kbd></button>
@@ -89,11 +108,11 @@
       <div id="gfx-nudge" class="ui-card" role="status" hidden><span class="gn-icon ui-int-icon info"></span><span class="gn-text"></span><button class="gn-reload ui-btn sm primary" type="button">Reload</button></div>
     </div>
   </div>
-  <div id="tip-stack" aria-live="polite"></div>
+  <div id="tip-stack" data-nosnippet aria-live="polite"></div>
 
-  <div id="credits">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
+  <div id="credits" data-nosnippet>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
 
-  <div id="phone" hidden>
+  <div id="phone" data-nosnippet hidden>
     <div data-app="settings">
       <nav class="ui-tabs ph-seg" role="tablist">
         <button type="button" role="tab" data-tab="controls" class="on">Controls</button>
