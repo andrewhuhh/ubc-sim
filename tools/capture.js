@@ -499,7 +499,7 @@ const UI = {
     if (prints) stubPosters();
     bar.show({});
     bar.set({ turn: true, turnback: true, smaller: true, bigger: true, nudge: true, store: true, next: false, place: true, buy: buy ? 'Buy · ' + money(decorPrice('beanbag')) : null });
-    const shop = DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]);
+    const shop = DECOR_PIECES.filter((p) => !p.store).map((p) => [p.id, '$' + decorPrice(p.id) / 100]);
     if (prints) bar.fill([['bookshelf', '1'], ['print:3', '', posterAt(1)]], [['print', '', 'add'], ...shop], 'print', [1, 2, 3].map((n) => ['poster:' + posterAt(n), n === 1 ? '✓' : '+', posterAt(n)]));
     else bar.fill(buy ? [['bookshelf', '1']] : [], shop, buy ? 'beanbag' : 'bookshelf');
     await bar.thumbs.load('all');
