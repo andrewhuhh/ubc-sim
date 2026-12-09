@@ -1,12 +1,16 @@
 // Arm-to-confirm for a button that acts on another player (kit.css .ui-btn.armed): mark it with armAttr or armButton
 // and its owner's click handler runs only on the second press. The first press arms it: it turns alert red and reads
 // its ask ("Kick Sam?") with a countdown under it. A second press (tap, click, or Enter or Space while focused) within ARM_MS
-// passes the click through. Esc, the mouse leaving it after it was over it, a press anywhere else or the timeout disarms
-// it. One button is armed at a time, page-wide. A button the owner redraws keeps its armed state when the new markup
-// has the same ask and data attributes. The listeners are registered at import, ahead of the owners' own.
+// passes the click through; one sooner than ARM_GUARD after arming is ignored, so a double click or double tap arms
+// and never confirms. Esc, the mouse leaving it after it was over it, a press anywhere else or the timeout disarms
+// it. One button is armed at a time, page-wide. A button the owner redraws keeps its armed state, and the focus if it
+// had it, when the new markup has the same ask and data attributes. The listeners are registered at import, ahead of
+// the owners' own.
 import { pushEsc, popEsc } from '../../core/escape.js';
 
 export const ARM_MS = 3000;
+/** A second press this soon after arming (ms) is taken as part of the first: a double click or double tap. */
+export const ARM_GUARD = 350;
 let armed = null;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -61,7 +65,7 @@ export function disarm() {
 function arm(el) {
   disarm();
   const watch = new MutationObserver(follow);
-  armed = { key: keyOf(el), at: performance.now(), over: el.matches(':hover'), timer: setTimeout(disarm, ARM_MS), watch };
+  armed = { key: keyOf(el), at: performance.now(), over: el.matches(':hover'), focus: document.activeElement === el, timer: setTimeout(disarm, ARM_MS), watch };
   show(el);
   watch.observe(document.body, { childList: true, subtree: true });
   pushEsc(onEsc);
@@ -79,6 +83,7 @@ function follow() {
   if (!next) return disarm();
   hide(armed.el, '');
   show(next);
+  if (armed.focus) next.focus({ preventScroll: true });
 }
 
 function enter(e) {
@@ -99,10 +104,15 @@ addEventListener('pointerdown', (e) => {
 addEventListener('click', (e) => {
   const b = e.target.closest?.('button[data-arm]');
   if (!b || b.disabled) return;
-  if (isArmed(b)) return disarm();
+  if (isArmed(b) && performance.now() - armed.at >= ARM_GUARD) return disarm();
   e.preventDefault();
   e.stopImmediatePropagation();
+  if (isArmed(b)) return;
   arm(b);
+}, true);
+
+addEventListener('focusin', (e) => {
+  if (armed && e.target === armed.el) armed.focus = true;
 }, true);
 
 addEventListener('focusout', (e) => {

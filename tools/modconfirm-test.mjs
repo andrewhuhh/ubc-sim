@@ -1,7 +1,8 @@
 // Staff actions on a player need a second step (ui/kit/arm.js, phone/modacts.js): through the isolated capture page
 // (tools/capture.html?ui=profile&arg=staffview[.menu|.mod], an admin with every call answered by a stand-in) in the
 // profile, the chat-name menu and the Mod app, by click and by tap, in Chromium and WebKit. A single press on Kick or
-// a short mute never calls the server and arms the button ("Kick Sam Lee?"); a second press within ARM_MS does, once.
+// a short mute never calls the server and arms the button ("Kick Sam Lee?"); a second press after ARM_GUARD and within
+// ARM_MS does, once, and a double press only arms.
 // The armed state runs out after ARM_MS, Esc and a press elsewhere disarm it, a mouse leaving it disarms it, only one
 // button is armed at a time, and with the keyboard Enter arms and a second Enter fires. Ban and long lengths open the
 // confirm with the duration and a reason that reaches the server; Cancel goes back without a call. The profile and Mod
@@ -39,10 +40,10 @@ async function run(type, launcher, touch) {
     await page.goto(BASE + (where === 'profile' ? '' : '.' + where));
     await page.waitForFunction(() => window.capture);
     check(!!(await page.evaluate(() => window.capture.ok)), tag + 'mounts');
-    const ARM_MS = await page.evaluate(async () => (await import('/src/ui/kit/arm.js')).ARM_MS);
+    const { ARM_MS, ARM_GUARD } = await page.evaluate(async () => { const m = await import('/src/ui/kit/arm.js'); return { ARM_MS: m.ARM_MS, ARM_GUARD: m.ARM_GUARD }; });
     const reopen = async () => { if (where === 'menu') await page.evaluate(() => [...document.querySelectorAll('#chat-log b.who')].at(-1).click()); await page.waitForTimeout(50); };
     const scope = page.locator(SCOPE[where]);
-    const press = (loc) => (touch ? loc.tap() : loc.click());
+    const press = async (loc) => { await (touch ? loc.tap() : loc.click()); await page.waitForTimeout(ARM_GUARD); };
     const kick = (n = 0) => scope.locator('button[data-act="kick"]').nth(n);
     const calls = (end) => page.evaluate((e) => window.staffCalls.filter((c) => c[0].endsWith(e)), end);
     const armed = () => page.evaluate(() => [...document.querySelectorAll('button.armed')].map((b) => b.textContent));
@@ -50,6 +51,11 @@ async function run(type, launcher, touch) {
 
     if (where !== 'menu') check(/ID 3f9c2a7e-51b4-4d0e-9a6f-0c8e7b1d2f45/.test(await scope.locator('.ms-ids').first().textContent()) && /Code SAML4K2/.test(await scope.locator('.ms-ids').first().textContent()), tag + 'the staff section shows the account id and friend code');
     await reset();
+    if (touch) { await kick().tap(); await kick().tap(); } else await kick().dblclick();
+    await page.waitForTimeout(100);
+    check((await calls('/admin/kick')).length === 0 && (await armed()).length === 1, tag + 'a double press on Kick only arms it');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
     await press(kick());
     await page.waitForTimeout(100);
     check((await calls('/admin/kick')).length === 0, tag + 'a single press on Kick never kicks');
@@ -108,7 +114,7 @@ async function run(type, launcher, touch) {
       check((await armed()).length === 0, tag + 'moving the mouse away disarms');
       await kick().focus();
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(ARM_GUARD);
       check((await armed()).length === 1 && (await calls('/admin/kick')).length === 0, tag + 'Enter arms');
       check(await page.evaluate(() => document.activeElement?.classList.contains('armed')), tag + 'focus stays on the armed button');
       await page.keyboard.press('Enter');

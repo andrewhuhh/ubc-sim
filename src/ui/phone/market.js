@@ -6,6 +6,7 @@ import { PARKADES } from '../../world/parkingdata.js';
 import { CARS_OPEN } from '../../core/flags.js';
 import { CAR_THUMBS, CAR_THUMBS_BIG } from '../../activities/garage/garagedata.js';
 import { money } from '../../economy/format.js';
+import { balance } from '../../economy/wallet.js';
 import { home, keyOpens, buyStoreDecor } from '../../economy/home.js';
 import { items } from '../../economy/inventory.js';
 import { onEconomy } from '../../net/ledger.js';
@@ -74,6 +75,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
  */
 export function marketApp({ market, toast, sound, tips, at = () => null, mark = () => {}, showMap = () => {}, carsOn = CARS_OPEN }) {
   let posters = null, el = null, phone = null, mode = 'buy', filter = 'all', open = null, pending = null, draft = '', busy = false, paint = 0;
+  /** What the last render showed ('page' or the list's mode/filter), the list it came from and where that list and the filter strip were scrolled. */
+  let shown = '', list = '', listTop = 0, stripLeft = 0, reveal = false;
   const thumbs = { cars: sheets(CAR_THUMBS.index, 1), carsBig: sheets(CAR_THUMBS_BIG.index, 1), decor: sheets(DECOR_THUMBS.index, 1), decorBig: sheets(DECOR_THUMBS_BIG.index, 1), items: sheets(ITEMS.index, 4), itemsBig: sheets(ITEMS_BIG.index) };
   const live = () => !!market?.on;
   const owned = (id) => (home().decor || []).filter((e) => e.id === id).length;
@@ -127,6 +130,11 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       + '</div>';
   };
 
+  /** The wallet under a page's Buy, and what it is short of price c. */
+  const purse = (c) => {
+    const have = balance();
+    return '<p class="ph-mk-bal">You have ' + money(have) + (have < c ? ' · ' + money(c - have) + ' short' : '') + '</p>';
+  };
   const carPage = (x) => {
     const mine = carOf(x.car), spot = mine && !mine.keys && PARKADE[mine.spot];
     const name = (i) => PAINTS[x.car][i][0].toUpperCase() + PAINTS[x.car][i].slice(1);
@@ -137,12 +145,12 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       + '<p class="ph-mk-facts">' + ownedTag(x.item) + '<span>' + WORD.car + ' · ' + factsOf(x.item) + '</span></p>'
       + swatches
       + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span><button type="button" class="ui-btn sm" data-map="' + esc(spot.id) + '">Show on map</button></p>' : '')
-      + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go')) + '</div></div>';
+      + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go')) + '</div>' + (mine ? '' : purse(x.c)) + '</div>';
   };
   const buyPage = (x) => x.car ? carPage(x) : '<div class="ph-decor ph-decor-page">' + (x.item.decor || x.item.print ? noLease() : '') + '<div class="ph-decor-hero">' + thumb(x.item, '', 576).replace('<canvas class=""', '<canvas').replace('data-set="decor"', 'data-set="decorBig"').replace('data-set="items"', 'data-set="itemsBig"') + '</div>'
     + '<p class="ph-mk-facts">' + (x.store && mixed() ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + '<span>' + WORD[groupOf(x.item)] + ' · ' + factsOf(x.item) + '</span></p>'
     + (x.row ? '<p class="ph-mk-facts"><span>' + (x.row.seller ? 'Sold by ' + esc(x.row.seller.name || x.row.seller.code) + ' · ' : '') + left(x.row.until) + '</span></p>' : '')
-    + '<div class="ph-decor-acts">' + armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go', canBuy(x)) + '</div></div>';
+    + '<div class="ph-decor-acts">' + armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go', canBuy(x)) + '</div>' + (canBuy(x) ? purse(x.c) : '') + '</div>';
 
   const sellList = () => {
     const rows = sellRows();
@@ -185,13 +193,27 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     if (!el) return;
     const x = open && find(open);
     if (open && !x) open = null;
+    const box = phone?.body || el, view = x ? 'page' : mode + '/' + filter, from = shown;
+    if (view === 'page' && from !== 'page') listTop = box.scrollTop;
     el.innerHTML = mode === 'sell' ? (x ? sellPage(x) : sellList()) : mode === 'mine' && live() ? mineList() : x ? buyPage(x) : buyList();
+    if (view !== from) box.scrollTop = from === 'page' && view === list ? listTop : 0;
+    if (view !== 'page') list = view;
+    shown = view;
     if (phone) phone.title.textContent = x ? nameOfItem(x.item) : 'Marketplace';
     for (const cv of el.querySelectorAll('canvas[data-set]')) paintCell(cv, thumbs[cv.dataset.set], cv.dataset.sheet, cv.dataset.key);
     for (const cv of el.querySelectorAll('canvas[data-none]')) placeholder(cv, cv.dataset.none);
     markTerms(el);
     const row = el.querySelector('.ph-mk-filter');
-    if (row) { const fade = () => { row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); }; row.addEventListener('scroll', fade, { passive: true }); fade(); }
+    if (row) {
+      const fade = () => { stripLeft = row.scrollLeft; row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); };
+      row.scrollLeft = stripLeft;
+      const on = reveal ? row.querySelector('.on') : null, a = row.getBoundingClientRect(), b = on?.getBoundingClientRect();
+      reveal = false;
+      if (b && b.left < a.left) row.scrollLeft += b.left - a.left;
+      else if (b && b.right > a.right) row.scrollLeft += b.right - a.right;
+      row.addEventListener('scroll', fade, { passive: true });
+      fade();
+    }
     if (mode === 'sell' && x) {
       const input = el.querySelector('.ph-mk-price');
       input?.addEventListener('input', () => { draft = input.value; const at = input.selectionStart; render(); const again = el.querySelector('.ph-mk-price'); again?.focus(); again?.setSelectionRange(at, at); });
@@ -257,6 +279,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
           mode = b.dataset.mode;
           open = null;
           filter = 'all';
+          stripLeft = 0;
           if (mode === 'sell') {
             tips?.show('market', el.closest('.ph-device'));
             listPrints().then((list) => { posters = list || []; render(); });
@@ -274,6 +297,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
         }
         if (b?.dataset.filter) {
           filter = b.dataset.filter;
+          reveal = true;
           return render();
         }
         if (b?.dataset.buy) return confirm('buy', b.dataset.buy);
@@ -304,7 +328,6 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
           paint = 0;
           disarm();
           render();
-          el.scrollTop = 0;
         }
       });
     },

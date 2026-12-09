@@ -28,3 +28,5 @@
 .ph-mk-dot { width: var(--ui-s3); height: var(--ui-s3); border-radius: 50%; background: var(--paint); }
 .ph-mk-art { object-fit: cover; }
 .ph-decor-hero .ph-mk-art { display: block; width: 78%; height: auto; margin: 0 auto; aspect-ratio: 1; }
+[data-app="market"] .ph-decor-row .ui-btn.sm, [data-app="market"] .ph-mk-modes button, [data-app="market"] .ph-mk-facts .ui-btn.sm { min-height: var(--ui-hit); }
+.ph-mk-bal { margin: 0; color: var(--ph-ink-2); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; text-align: center; }
