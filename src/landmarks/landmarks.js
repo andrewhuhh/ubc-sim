@@ -442,7 +442,7 @@ export function addLandmarks({ data, group, paint }) {
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
     wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
     hedge: soft(M('#466f37', { roughness: 0.95, flatShading: true })),
-    turf: M(AREA_STYLE.grass.color, { roughness: 0.95 }),
+    turf: paint(new THREE.MeshStandardMaterial({ color: AREA_STYLE.grass.color, roughness: 0.95 }), { ground: true }),
     soil: M('#5b4636', { roughness: 1 }),
     paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),

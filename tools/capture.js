@@ -2090,7 +2090,7 @@ const PROPS = {
       stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
       concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
       darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
-      soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true }),
+      soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true, ground: true }),
     };
     // Local game elevation and centred gradients over 16 m east-west and 12 m north-south.
     const groundAt = (x, z) => 83.6 + 0.105 * (x + 688) - 0.2 * (z + 751);
