@@ -2048,6 +2048,36 @@ const PROPS = {
     group.position.set(-c.x, 0, -c.z);
     return { object: group, view: { yaw: Math.atan2(UBC_SIGN.face[0], UBC_SIGN.face[1]) + 0.35, elev: 0.12, pad: 1.1 } };
   },
+  /** The four curved Main Mall ledges on a stand-in lawn matching the local terrain grade. */
+  async mallterraces() {
+    const [{ addMallTerraces }, { Merge }, { libraryMaterial }, { paintMaterial }] = await Promise.all([
+      import('../src/landmarks/mallterraces.js'), import('../src/landmarks/shapes.js'), import('../src/buildings/materials.js'), import('../src/render/paint.js'),
+    ]);
+    const group = new THREE.Group(), batches = new Map();
+    const material = color => new THREE.MeshStandardMaterial({ color, roughness: 0.95 });
+    const mats = {
+      stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
+      concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
+      darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
+      soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true }),
+    };
+    // Local game elevation and centred gradients over 16 m east-west and 12 m north-south.
+    const groundAt = (x, z) => 83.6 + 0.105 * (x + 688) - 0.2 * (z + 751);
+    addMallTerraces({ groundAt, mats, merge: mat => batches.get(mat) || batches.set(mat, new Merge()).get(mat) });
+    for (const [mat, batch] of batches) group.add(new THREE.Mesh(batch.geometry(), mat));
+    const bounds = new THREE.Box3().setFromObject(group), size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
+    const lawn = new THREE.BoxGeometry(size.x + 3, 0.32, size.z + 3);
+    const positions = lawn.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      const x = centre.x + positions.getX(i), z = centre.z + positions.getZ(i);
+      positions.setXYZ(i, x, groundAt(x, z) + positions.getY(i) - 0.16, z);
+    }
+    lawn.computeVertexNormals();
+    const grass = paintMaterial(material('#86ab62'), { ground: true });
+    group.add(new THREE.Mesh(lawn, [mats.soil, mats.soil, grass, mats.soil, mats.soil, mats.soil]));
+    group.position.set(-centre.x, -centre.y, -centre.z);
+    return { object: group, view: { yaw: -1.02, elev: 0.64, pad: 1.22 } };
+  },
   /** The Chan Centre's exterior (landmarks/chan.js) on flat ground: the base, the Rotunda, the Telus block and the hall drum. */
   async chan() {
     const { addChan } = await import('../src/landmarks/chan.js'), group = new THREE.Group(), merges = new Map();

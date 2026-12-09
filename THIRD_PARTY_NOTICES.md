@@ -168,3 +168,9 @@ Baked world chunks (`src/world/chunkcodec.js`) are compressed with [meshoptimize
 ## Generated textures
 
 The images under `assets/gen/` were generated with Google Gemini image generation (`gemini-nano-banana-3`) from the prompts in `tools/texgen/manifest.json` and carry its invisible SynthID watermark. Under the Gemini API Additional Terms of Service Google does not claim ownership of generated content.
+
+## Main Mall terraces
+
+The four curved stone terraces by Ladner Clock Tower use measurements adapted from the [City of Vancouver's 2022 orthophotos](https://opendata.vancouver.ca/explore/assets/orthophoto-imagery-2022/) and [Metro Vancouver's 2022 classified LiDAR](https://www.arcgis.com/home/item.html?id=ebadc167ec38483ab6407f55b90b3415). See the [terrace measurements and method](docs/main-mall-terraces.md).
+
+Contains information licensed under the [Open Government Licence – Vancouver](https://opendata.vancouver.ca/pages/licence/) and the [Open Government Licence – Metro Vancouver](https://open-data-portal-metrovancouver.hub.arcgis.com/pages/Open%20Government%20Licence).
