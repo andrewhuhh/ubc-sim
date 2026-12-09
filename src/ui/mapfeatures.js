@@ -41,39 +41,53 @@ export function mapFeatures(data) {
   };
 }
 
-function item(f, closed) {
-  const rings = [f.p, ...(f.h || [])], p = new Float32Array(rings.reduce((n, r) => n + r.length, 0)), ends = [];
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, o = 0;
-  for (const ring of rings) {
-    for (let i = 0; i < ring.length; i += 2) {
-      p[o++] = ring[i];
-      p[o++] = ring[i + 1];
-      x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]);
-      z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]);
+/** A list of features packed into flat typed arrays: every ring's points in p, ring ends in ends, item i's rings from ring[i] to ring[i + 1], its bounds (padded by half its width) in box. */
+function pack(list, closed) {
+  let pts = 0, rings = 0;
+  for (const f of list) {
+    rings += 1 + (f.h?.length || 0);
+    pts += f.p.length + (f.h || []).reduce((n, h) => n + h.length, 0);
+  }
+  const n = list.length, L = { n, closed, p: new Float32Array(pts), ends: new Uint32Array(rings), ring: new Uint32Array(n + 1), box: new Float32Array(4 * n), t: list.map((f) => f.t), w: new Float32Array(n), nb: new Uint8Array(n) };
+  let o = 0, r = 0;
+  list.forEach((f, i) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    L.ring[i] = r;
+    for (const ring of [f.p, ...(f.h || [])]) {
+      for (let k = 0; k < ring.length; k += 2) {
+        L.p[o++] = ring[k];
+        L.p[o++] = ring[k + 1];
+        x0 = Math.min(x0, ring[k]); x1 = Math.max(x1, ring[k]);
+        z0 = Math.min(z0, ring[k + 1]); z1 = Math.max(z1, ring[k + 1]);
+      }
+      L.ends[r++] = o;
     }
-    ends.push(o);
-  }
-  const pad = (f.w || 0) / 2;
-  return { p, ends, closed, x0: x0 - pad, z0: z0 - pad, x1: x1 + pad, z1: z1 + pad, t: f.t, w: f.w, n: f.n };
+    const pad = (f.w || 0) / 2;
+    L.box.set([x0 - pad, z0 - pad, x1 + pad, z1 + pad], 4 * i);
+    L.w[i] = f.w || 0;
+    L.nb[i] = f.n ? 1 : 0;
+  });
+  L.ring[n] = r;
+  return L;
 }
 
-function trace(g, it) {
+function trace(g, L, i) {
   g.beginPath();
-  for (let r = 0, i = 0; r < it.ends.length; r++) {
-    g.moveTo(it.p[i], it.p[i + 1]);
-    for (i += 2; i < it.ends[r]; i += 2) g.lineTo(it.p[i], it.p[i + 1]);
-    if (it.closed) g.closePath();
+  for (let r = L.ring[i], k = r ? L.ends[r - 1] : 0; r < L.ring[i + 1]; r++) {
+    g.moveTo(L.p[k], L.p[k + 1]);
+    for (k += 2; k < L.ends[r]; k += 2) g.lineTo(L.p[k], L.p[k + 1]);
+    if (L.closed) g.closePath();
   }
 }
 
-/** The features as flat coordinate arrays with bounding boxes, built once (at boot) and drawn by drawFeatures. */
+/** The features packed into flat arrays per kind (pack), built once (at boot) and drawn by drawFeatures. */
 export function prepFeatures(f) {
   return {
-    land: item(f.land, true),
-    areas: f.areas.map((a) => item(a, true)),
-    sites: f.sites.map((s) => item(s, true)),
-    roads: f.roads.map((r) => item(r, false)),
-    buildings: f.buildings.map((b) => item(b, true)),
+    land: pack([f.land], true),
+    areas: pack(f.areas, true),
+    sites: pack(f.sites, true),
+    roads: pack(f.roads, false),
+    buildings: pack(f.buildings, true),
   };
 }
 
@@ -85,10 +99,13 @@ export function prepFeatures(f) {
  */
 export function* featureSteps(g, s, px, view = MAP_RECT, line = 1) {
   const [vx0, vz0, vx1, vz1] = view, min = MIN_PX / px, u = line / px;
-  const seen = (it) => it.x1 >= vx0 && it.x0 <= vx1 && it.z1 >= vz0 && it.z0 <= vz1 && Math.max(it.x1 - it.x0, it.z1 - it.z0) >= min;
+  const seen = (L, i) => {
+    const b = L.box, k = 4 * i;
+    return b[k + 2] >= vx0 && b[k] <= vx1 && b[k + 3] >= vz0 && b[k + 1] <= vz1 && Math.max(b[k + 2] - b[k], b[k + 3] - b[k + 1]) >= min;
+  };
   const [bx0, bz0, bx1, bz1] = MAP_SAFE;
   g.save();
-  trace(g, s.land);
+  trace(g, s.land, 0);
   g.fillStyle = MAP_LAND;
   g.fill('evenodd');
   g.clip('evenodd');
@@ -99,40 +116,42 @@ export function* featureSteps(g, s, px, view = MAP_RECT, line = 1) {
   g.fill('evenodd');
   g.restore();
   let n = 0;
-  for (const a of s.areas) {
-    if (!seen(a)) continue;
-    g.fillStyle = MAP_AREA[a.t];
-    trace(g, a);
+  const { areas, sites, roads, buildings } = s;
+  for (let i = 0; i < areas.n; i++) {
+    if (!seen(areas, i)) continue;
+    g.fillStyle = MAP_AREA[areas.t[i]];
+    trace(g, areas, i);
     g.fill('evenodd');
     if (++n % STEP === 0) yield;
   }
   g.setLineDash([4 * u, 3 * u]);
   g.strokeStyle = 'rgba(96, 84, 72, 0.6)';
   g.lineWidth = 1.2 * u;
-  for (const t of s.sites) {
-    if (!seen(t)) continue;
-    trace(g, t);
+  for (let i = 0; i < sites.n; i++) {
+    if (!seen(sites, i)) continue;
+    trace(g, sites, i);
     g.stroke();
   }
   g.setLineDash([]);
   g.lineCap = g.lineJoin = 'round';
-  const roads = s.roads.filter(seen);
-  for (const [paint, color, extra] of [[(r) => r.t !== 'road', '#ffffff', 0], [(r) => r.t === 'road', '#b8b2a6', 2], [(r) => r.t === 'road', '#fdfbf6', 0]]) {
+  const shown = [];
+  for (let i = 0; i < roads.n; i++) if (seen(roads, i)) shown.push(i);
+  for (const [road, color, extra] of [[false, '#ffffff', 0], [true, '#b8b2a6', 2], [true, '#fdfbf6', 0]]) {
     g.strokeStyle = color;
-    for (const r of roads) {
-      if (!paint(r)) continue;
-      g.lineWidth = Math.max(u, r.w + extra * u);
-      trace(g, r);
+    for (const i of shown) {
+      if ((roads.t[i] === 'road') !== road) continue;
+      g.lineWidth = Math.max(u, roads.w[i] + extra * u);
+      trace(g, roads, i);
       g.stroke();
       if (++n % STEP === 0) yield;
     }
   }
   g.strokeStyle = '#8b8277';
   g.lineWidth = 0.8 * u;
-  for (const b of s.buildings) {
-    if (!seen(b)) continue;
-    g.fillStyle = b.n ? '#a79d90' : '#bdb6ab';
-    trace(g, b);
+  for (let i = 0; i < buildings.n; i++) {
+    if (!seen(buildings, i)) continue;
+    g.fillStyle = buildings.nb[i] ? '#a79d90' : '#bdb6ab';
+    trace(g, buildings, i);
     g.fill('evenodd');
     g.stroke();
     if (++n % STEP === 0) yield;
