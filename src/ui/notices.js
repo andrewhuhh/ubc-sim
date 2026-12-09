@@ -5,7 +5,7 @@
 // note first (stale) and says why it can't run instead of acting on a withdrawn request, an expired invite or an
 // ended call. A question (ask) shows every answer plain and never takes E, so no answer is favoured or picked by
 // accident. The builders below turn each source's event into a note; one from another player (a message, a friend
-// request, a party or room invite, a call) is `social`, which lights the tab icon's dot (ui/tabicon.js).
+// request, a wave, a party or room invite, a call) is `social`, which lights the tab icon's dot (ui/tabicon.js).
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { WAVE_ERRORS } from './phone/socialerrors.js';
@@ -121,7 +121,7 @@ export const joinNote = (social, line, friends) => ({
 export const waveNote = (social, code) => {
   const name = social.name(code) || 'Player';
   return {
-    icon: 'hand', from: name, text: 'Waved', line: name + ' waved',
+    icon: 'hand', social: true, from: name, text: 'Waved', line: name + ' waved',
     stale: () => (social.isFriend(code) ? null : 'No longer friends'),
     acts: [{ label: 'Wave back', run: () => waveAt(social, code) }],
   };
