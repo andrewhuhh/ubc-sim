@@ -31,6 +31,7 @@ import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, ITEMS, clothesTile, itemTile } from '../inventory/tiledata.js';
 import { statsSection } from './profilestats.js';
+import { levelText } from '../../net/levelrule.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const CHIPS = [100, 500, 2000, 10000];
@@ -84,13 +85,14 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     paintThumbs(el);
   };
   /**
-   * The top of a profile from { look, name, code, bio, tint, show, subs, btns, tool }: the tint band, portrait, name and
-   * badges (one row that paint fills with the identity chips), the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
+   * The top of a profile from { look, name, code, level, bio, tint, show, subs, btns, tool }: the tint band, portrait with its
+   * level chip, name and role badges (one row that paint fills with the identity chips), the bio line (or tool's bio field), sub lines, the button row, then the showcase tile.
    */
   const head = (p) => {
     const t = TINT[p.tint];
-    const tags = (p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '') + (p.level ? '<span class="ui-badge navy pf-year">' + 'Level ' + esc(p.level) + '</span>' : '');
-    return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') + face(p.look, p.name, ' lg') + '<b class="pf-name">' + esc(p.name) + '</b>' +
+    const tags = p.code && account.staff.has(p.code) ? '<span class="ui-badge gold">Dev</span>' : '', lv = levelText(p.level);
+    return '<div class="pf' + (t ? ' tinted' : '') + '"' + (t ? ' style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '"' : '') + '>' + (p.tool || '') +
+      '<span class="pf-av">' + face(p.look, p.name, ' lg') + (lv ? '<span class="ui-badge navy inline pf-lv">' + lv + '</span>' : '') + '</span><b class="pf-name">' + esc(p.name) + '</b>' +
       (tags ? '<div class="identity-tags">' + tags + '</div>' : '') + (p.bioField || (p.bio ? '<span class="pf-bio">' + esc(p.bio) + '</span>' : '')) +
       p.subs.filter(Boolean).map((t) => '<span class="pf-sub">' + t + '</span>').join('') + (p.btns ? '<div class="pf-btns">' + p.btns + '</div>' : '') + showTile(p.show) + '</div>';
   };

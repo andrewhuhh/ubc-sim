@@ -1,6 +1,8 @@
 import { reportAlert } from './alerts.js';
 import { profileIdentity } from './identity.js';
-import { SOCIAL, CHAT, REPORT, HOME_ROOM, regionName, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
+import { SOCIAL, CHAT, REPORT, HOME_ROOM, unitRoom, regionName, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
+import { regionOf } from './rt.js';
+import { visitBlocked } from './visit.js';
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { HttpError, json, readJson } from './http.js';
@@ -66,10 +68,10 @@ async function byCode(env, raw) {
   return row;
 }
 
-const blockedEither = (env, a, b) =>
+export const blockedEither = (env, a, b) =>
   env.DB.prepare('SELECT 1 FROM blocks WHERE (account_id = ? AND blocked_id = ?) OR (account_id = ? AND blocked_id = ?)').bind(a, b, b, a).first();
 
-const areFriends = (env, a, b) => env.DB.prepare('SELECT 1 FROM friends WHERE account_id = ? AND friend_id = ?').bind(a, b).first();
+export const areFriends = (env, a, b) => env.DB.prepare('SELECT 1 FROM friends WHERE account_id = ? AND friend_id = ?').bind(a, b).first();
 
 const person = (r) => ({ code: r.code, name: r.name, look: r.look ? JSON.parse(r.look) : null, since: r.created_at });
 
@@ -164,6 +166,7 @@ export async function postFriends(request, env) {
   if (them.id === accountId) throw new HttpError(400, 'self');
   if (await act(env, accountId, them, Date.now())) await changed(env, [accountId, them.id]);
   if (body.action === 'block' || body.action === 'unblock') await blocksChanged(env, [accountId, them.id]);
+  if (body.action === 'block') await visitBlocked(env, accountId, them.id);
   return json(await listing(env, accountId));
 }
 
@@ -274,11 +277,12 @@ export async function postReport(request, env) {
   return json({ ok: true }, 201);
 }
 
-/** The reported player's logged lines a report reads (server/chatlog.js): the reporter's room and party, and Global. Never throws. */
+/** The reported player's logged lines a report reads (server/chatlog.js): the reporter's room and party, and Global. In a residence unit (the reporter's own, or the one whose pass their Presence tab reported) the room is HOME_ROOM. Never throws. */
 async function serverLines(env, me, about, now) {
   try {
-    const room = (await presence(env).where(me).catch(() => null))?.room;
-    const rooms = room && !room.startsWith(HOME_ROOM) ? await env.REGION.get(env.REGION.idFromName(regionName(room))).reportRooms(me).catch(() => [room]) : [];
+    const seen = await presence(env).where(me).catch(() => null), room = seen?.room;
+    const home = room?.startsWith(HOME_ROOM), stub = !room ? null : home ? regionOf(env, seen.pass || unitRoom(me)) : regionOf(env, room);
+    const rooms = stub ? await stub.reportRooms(me).catch(() => [home ? HOME_ROOM : room]) : [];
     return await reportedLines(env, about, [...rooms, 'global'], now);
   } catch (err) {
     console.error('report lines', String(err));

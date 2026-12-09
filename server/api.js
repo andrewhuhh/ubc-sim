@@ -7,6 +7,7 @@ import { setCard, cardOf } from './card.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
+import { visit } from './visit.js';
 import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
 import { getEvents, getBoard, adminEvents, adminSchedule, markVisit } from './events.js';
@@ -18,6 +19,7 @@ import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { listPrints, addPrint, dropPrint } from './prints.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postBoot, adminBoot } from './boot.js';
+import { adminFishStats } from './fishstats.js';
 import { postPlay, adminPlay } from './play.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminKick, adminPlayers, adminReports } from './bans.js';
@@ -118,6 +120,10 @@ const ROUTES = {
   'POST /api/study': postStudy,
   'GET /api/rt': realtime,
   'GET /api/rt/ice': ice,
+  'POST /api/visit/invite': visit('invite'),
+  'POST /api/visit/ask': visit('ask'),
+  'POST /api/visit/go': visit('go'),
+  'POST /api/visit/remove': visit('remove'),
   'GET /api/presence': presenceSocket,
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,
@@ -152,6 +158,7 @@ const ROUTES = {
   'GET /api/admin/play': adminPlay,
   'POST /api/boot': postBoot,
   'GET /api/admin/boot': adminBoot,
+  'GET /api/admin/fishstats': adminFishStats,
   'POST /api/rtc': postRtc,
   'GET /api/admin/rtc': adminRtc,
   'GET /api/admin/bans': adminBans,

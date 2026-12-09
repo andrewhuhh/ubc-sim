@@ -3,8 +3,9 @@
 // line with chips has the same text inset above its first line and below its last as a plain name line, the same
 // height per line, and each chip sits inside its line box with equal space above and below. Each name line carries one
 // chip at most, leading the line: a staff author's badge in place of their Lv chip, your own lines too when you are staff
-// (ui=chatmix&arg=staff). Then ui=profile: the staff
-// and level chips share the identity row at one height, on a 412 and a 360 phone. Exits non-zero on a failure.
+// (ui=chatmix&arg=staff). Then ui=profile: the level is an Lv chip
+// centred on the avatar circle's lower edge and never in the tag row, which holds only identity and role chips at one
+// height and is absent when there are none. Exits non-zero on a failure.
 // node tools/chipline-test.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -86,15 +87,27 @@ for (const type of [chromium, webkit]) {
     const own = (await sp.evaluate(lines)).filter((l) => /\bself\b/.test(l.kind));
     check(own.length >= 2 && own.every((l) => l.lead && l.chips.length === 1 && l.chips[0].text === 'Dev'), where + 'your own lines as staff lead with Dev alone: ' + own.map((l) => l.chips.map((c) => c.text).join('+')).join(', '));
     await sctx.close();
-    if (view === '1440') continue;
-    for (const arg of ['staff', 'staffbare', 'player']) {
+    for (const arg of ['staff', 'staffbare', 'player', 'playerbare', 'staffnolv']) {
       const { ctx: pctx, page: pp } = await open(browser, opts, 'ui=profile&arg=' + arg + q);
-      const row = await pp.evaluate(() => {
-        const chips = [...document.querySelectorAll('.pf .ui-badge')].map((c) => ({ text: c.textContent, row: !!c.closest('.identity-tags'), r: c.getBoundingClientRect() }));
-        return { chips: chips.map((c) => ({ text: c.text, row: c.row, top: c.r.top, h: c.r.height })) };
+      const card = await pp.evaluate(() => {
+        const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom, h: r.height }; };
+        const face = document.querySelector('.pf-av > .face'), lv = document.querySelector('.pf-av > .pf-lv'), row = document.querySelector('.pf > .identity-tags');
+        return { face: face && box(face), lv: lv && { text: lv.textContent, inline: lv.matches('.ui-badge.navy.inline'), ...box(lv) },
+          row: row ? [...row.children].map((c) => ({ text: c.textContent, chip: c.matches('.ui-badge'), ...box(c) })) : null,
+          levels: [...document.querySelectorAll('.pf .ui-badge, .pf .identity-tags > *')].filter((c) => /^L(v|evel)\b/.test(c.textContent)).length };
       });
-      const tops = new Set(row.chips.map((c) => Math.round(c.top))), hs = new Set(row.chips.map((c) => Math.round(c.h * 4)));
-      check(row.chips.length >= 2 && row.chips.every((c) => c.row) && tops.size === 1 && hs.size === 1, where + 'profile ' + arg + ': ' + row.chips.map((c) => c.text).join(', ') + ' in one row at one height');
+      const label = where + 'profile ' + arg + ': ';
+      const leveled = arg !== 'staffnolv', staff = arg.startsWith('staff'), tagged = !arg.endsWith('bare');
+      if (leveled) check(card.face && card.lv?.text === 'Lv 8' && card.lv.inline && card.levels === 1 && near(card.lv.x, card.face.x, 1) && near(card.lv.y, card.face.bottom, 1),
+        label + 'Lv 8 chip centred on the avatar\'s lower edge (' + JSON.stringify(card.lv) + ' on ' + JSON.stringify(card.face) + ')');
+      else check(!card.lv && !card.levels, label + 'no level chip');
+      const texts = card.row?.map((c) => c.text) || [];
+      check(!texts.some((t) => /^L(v|evel)\b/.test(t)) && texts.includes('Dev') === staff && (staff || tagged ? !!card.row : !card.row), label + 'tag row ' + JSON.stringify(texts) + ' holds identity and role only');
+      if (card.row) {
+        const chips = card.row.filter((c) => c.chip), tops = new Set(chips.map((c) => Math.round(c.top))), hs = new Set(chips.map((c) => Math.round(c.h * 4)));
+        check(chips.length && tops.size === 1 && hs.size === 1, label + chips.map((c) => c.text).join(', ') + ' in one row at one height');
+        if (card.lv) check(card.lv.bottom < Math.min(...card.row.map((c) => c.top)), label + 'level chip above the tag row');
+      }
       await pctx.close();
     }
   }

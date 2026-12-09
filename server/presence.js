@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom } from '../src/net/protocol.js';
+import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 import { CALL, ZONES as FIGHT_ZONES, callLine, seasonSkin } from '../src/activities/ballfight/fightdata.js';
@@ -154,6 +154,7 @@ export class Presence extends DurableObject {
       const x = Number(m[2]), z = Number(m[3]);
       if (room && !(Math.abs(x) < BOUND && Math.abs(z) < BOUND)) return;
       a.room = room;
+      a.pass = room && isPass(m[1]) ? m[1] : null;
       a.x = room ? x : 0;
       a.z = room ? z : 0;
       a.away = m[4] ? 1 : 0;
@@ -398,12 +399,12 @@ export class Presence extends DurableObject {
     return this.where(id);
   }
 
-  /** RPC from the Worker (server/bans.js): the room the account was last in and every room any player is in now. */
+  /** RPC from the Worker (server/bans.js): the room the account was last in and every room any player is in now; `pass` is the unit it is visiting (protocol.js isPass), as its tab reported it, or null. */
   where(id) {
     const room = this.accts.get(id)?.room ?? null;
     const rooms = new Set();
     for (const o of this.accts.values()) if (o.room) rooms.add(o.room);
-    return { room, rooms: [...rooms] };
+    return { room, rooms: [...rooms], pass: this.accts.get(id)?.pass ?? null };
   }
 
   /** RPC from the Worker (server/staff.js): where an online account is, [code, room, x, z, away], or null when offline. */
@@ -428,6 +429,12 @@ export class Presence extends DurableObject {
   tell(id, notice) {
     const a = this.accts.get(id);
     if (a?.conns.size) this.all(a, ['!', notice]);
+  }
+
+  /** RPC from a unit's Region or the Worker (server/sharedroom.js, server/visit.js): a dorm visit notice for this account's tabs, ['v', kind, body]. */
+  visit(id, kind, body) {
+    const a = this.accts.get(id);
+    if (a?.conns.size) this.all(a, ['v', kind, body]);
   }
 
   /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
