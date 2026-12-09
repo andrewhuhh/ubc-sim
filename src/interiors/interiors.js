@@ -354,7 +354,7 @@ export class Interiors {
     e.y = b.door ?? top + GROUND;
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
-    e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: d.type ? d.w : DOOR.w, h: d.type ? d.h : DOOR.h }));
+    e.doors = doors.map((d) => (d.type ? { x: d.x, z: d.z, w: d.w, h: d.h, leaves: d.leaves } : { x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
     if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
     e.frame = o;
   }
