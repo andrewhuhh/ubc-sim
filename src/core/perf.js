@@ -304,7 +304,7 @@ const standIns = (m, stand) => {
  * programs are still linking, across every precompile running, so the driver never holds the whole scene's compiles at
  * once but still links several side by side. `count` reports how far it is to the loader (core/bootclock.js setPart).
  */
-const SERIAL_OBJECTS = 8, LINK_WINDOW = 8, LINK_POLL_MS = 4;
+const SERIAL_OBJECTS = 8, LINK_WINDOW = 12, LINK_POLL_MS = 4;
 const linking = new Set();
 const windowOpen = () => new Promise((done) => {
   const poll = () => {
@@ -376,6 +376,38 @@ const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 200
 /** The iOS boot profile's warm-up draws per task: a short burst, then gl.finish(), so uploads never queue far ahead of the GPU. */
 const IOS_SLICE_MS = 12;
 let DREW = new WeakSet();
+
+/**
+ * The iOS boot profile holds a big static mesh only on the GPU: once the warm-up draw uploads an attribute its array is
+ * swapped for an empty one, so the geometry isn't kept twice (about 100 MB on Low). Only plain meshes of GPU_ONLY_BYTES
+ * or more whose attributes are static and were never marked for an update: the builders' merged meshes, not the small
+ * shared parts later code clones or merges. The mesh stops answering raycasts (posters on
+ * it go by the colliders); drawAll settles every mesh's bounds before the first drop, since two geometries can share an
+ * attribute. `geometry.userData.cpu` keeps a geometry's arrays. A lost context can't be redrawn from
+ * them, so on this profile it reloads (core/loading.js guardContext).
+ */
+const GPU_ONLY_BYTES = 256 << 10, STATIC_DRAW = 35044, EMPTY = new Map(), GPU_ONLY = new WeakSet();
+function dropArray() {
+  const C = this.array.constructor;
+  if (!EMPTY.has(C)) EMPTY.set(C, new C(0));
+  this.array = EMPTY.get(C);
+}
+function noRaycast() {}
+function gpuOnly(o) {
+  const g = o.geometry;
+  if (!o.isMesh || o.isSkinnedMesh || !g?.isBufferGeometry || GPU_ONLY.has(g)) return;
+  GPU_ONLY.add(g);
+  const list = [...Object.values(g.attributes), g.index].filter(Boolean);
+  if (g.userData.cpu || !g.attributes.position || Object.keys(g.morphAttributes).length) return;
+  let bytes = 0;
+  for (const a of list) {
+    if (!a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== STATIC_DRAW || a.version > 0 || a.updateRanges.length || !a.array) return;
+    bytes += a.array.byteLength;
+  }
+  if (bytes < GPU_ONLY_BYTES) return;
+  for (const a of list) a.onUpload(dropArray);
+  o.raycast = noRaycast;
+}
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [], count = false }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const drawable = (m) => {
@@ -407,6 +439,12 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     if (o.parent !== extra) DREW.add(o);
     plain.push(o);
   });
+  if (IOS_BOOT) for (const o of plain) {
+    const g = o.geometry;
+    if (!o.isMesh || !g?.attributes?.position?.array?.length) continue;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (!g.boundingBox) g.computeBoundingBox();
+  }
   fill(plain, 'plain');
   for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
@@ -421,6 +459,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   const draw = (slice) => {
     const kept = slice.objects.map((o) => [o, o.material, o.count, o.geometry?.drawRange.count]);
     for (const o of slice.objects) {
+      if (IOS_BOOT && slice.kind === 'plain' && o.parent !== extra) gpuOnly(o);
       o.layers.mask = bit;
       if (o.isInstancedMesh) o.count = Math.max(o.count, 1);
       if (o.geometry?.drawRange.count === 0) o.geometry.drawRange.count = Infinity;
