@@ -1,4 +1,5 @@
-import { RT, PRESENCE, CASINO, RACE, cleanRoom, mayJoin, regionName, raceName } from '../src/net/protocol.js';
+import { RT, PRESENCE, CASINO, RACE, cleanRoom, mayJoin, isPass, regionName, raceName } from '../src/net/protocol.js';
+import { visitsOn } from './sharedroom.js';
 import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
@@ -20,20 +21,32 @@ function upgrade(request) {
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const ICE_TTL = 24 * 3600;
 
+/** The Region of a room: by its name, or for a visitor's pass (protocol.js isPass) by the object id it carries; null when that id is no Region's. */
+export function regionOf(env, room) {
+  if (!isPass(room)) return env.REGION.get(env.REGION.idFromName(regionName(room)));
+  try {
+    return env.REGION.get(env.REGION.idFromString(room.slice(room.lastIndexOf('x') + 1)));
+  } catch {
+    return null;
+  }
+}
+
 /** GET /api/rt?room=world: upgrades to a WebSocket held by the room's Region Durable Object (server/region.js), with the account's stored name (a nameless account gets its generated one first, names.js ensureName). */
 export async function realtime(request, env) {
   const url = upgrade(request);
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
   const s = await requireSession(env, request), accountId = s.accountId;
-  if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
+  const pass = isPass(room);
+  if (pass ? !visitsOn(env) : !mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
   const vpn = s.vpn || isVpn(request);
   const acct = await loadAccount(env, accountId, vpn);
   const first = !room.startsWith('realm:') && (await firstEntry(env, accountId, vpn || !!s.mute));
   const level = (await levelsOf(env, [accountId]).catch(() => null))?.get(accountId) ?? 0;
-  const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
+  const stub = regionOf(env, room);
+  if (!stub) throw new HttpError(400, 'bad_room');
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': pass ? '' : room, 'X-Visit': pass ? '1' : '0', 'X-Visits': visitsOn(env) ? '1' : '0', 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */

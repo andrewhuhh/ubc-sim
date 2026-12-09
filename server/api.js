@@ -7,6 +7,7 @@ import { setCard, cardOf } from './card.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
+import { visit } from './visit.js';
 import { getFriends, getPlayer, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
 import { getEvents, getBoard, adminEvents, adminSchedule, markVisit } from './events.js';
@@ -117,6 +118,10 @@ const ROUTES = {
   'POST /api/study': postStudy,
   'GET /api/rt': realtime,
   'GET /api/rt/ice': ice,
+  'POST /api/visit/invite': visit('invite'),
+  'POST /api/visit/ask': visit('ask'),
+  'POST /api/visit/go': visit('go'),
+  'POST /api/visit/remove': visit('remove'),
   'GET /api/presence': presenceSocket,
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,
