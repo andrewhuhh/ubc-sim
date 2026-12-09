@@ -81,6 +81,17 @@ export class Helm {
     return { key: 'helm', x, z, r: 0.5, prompt: this.ctx.hint() + ' Take the helm', act: () => this.claim(i) };
   }
 
+  /**
+   * With the rod out (the rod's prompt has no E of its own): the helm, when the player stands where it is taken, with
+   * the rod's line beside it; E puts the rod away (stow) and claims. Null elsewhere.
+   */
+  rodTarget(rodPrompt, stow) {
+    const t = this.target();
+    if (!t) return null;
+    const act = t.act;
+    return { ...t, prompt: [t.prompt, rodPrompt].filter(Boolean).join(' · '), act: () => { stow(); act(); } };
+  }
+
   get prompt() {
     return this.s ? this.ctx.hint() + ' Leave the helm' : null;
   }
