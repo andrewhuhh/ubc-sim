@@ -240,9 +240,9 @@ export class Social {
     if (!Array.isArray(m)) return;
     if (m[0] === 'f') {
       const now = performance.now();
-      for (const [code, room, x, z, away] of m[1] || []) {
+      for (const [code, room, x, z, away, hub] of m[1] || []) {
         const came = !this.online.has(code);
-        this.online.set(code, { room, x, z, away: !!away, at: now });
+        this.online.set(code, { room, x, z, away: !!away, hub: typeof hub === 'string' ? hub : null, at: now });
         if (came) this.emit('online', code, true);
       }
       this.emit('presence');
@@ -283,10 +283,12 @@ export class Social {
     const w = this.where();
     if (!w) return;
     const now = performance.now(), s = this.sent;
-    const changed = !s || s.room !== w.room || s.away !== w.away || Math.hypot(w.x - s.x, w.z - s.z) > MOVED;
+    const changed = !s || s.room !== w.room || s.away !== w.away || (s.hub ?? null) !== (w.hub ?? null) || Math.hypot(w.x - s.x, w.z - s.z) > MOVED;
     if (!changed && now - this.sentAt < KEEP_EVERY) return;
     this.sent = { ...w };
     this.sentAt = now;
-    this.ws.send(JSON.stringify(['p', w.room, Math.round(w.x), Math.round(w.z), w.away ? 1 : 0]));
+    const p = ['p', w.room, Math.round(w.x), Math.round(w.z), w.away ? 1 : 0];
+    if (w.hub) p.push(w.hub);
+    this.ws.send(JSON.stringify(p));
   }
 }

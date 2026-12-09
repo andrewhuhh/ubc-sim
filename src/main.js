@@ -615,12 +615,12 @@ net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d)
 net.on('up', () => helm.reset());
 const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, avatarOf: (id) => mp.players.avatarOf(id) }) : null;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? []), ...(hubs.busy ? interiors.riders : [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
-const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
+const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast, teleport: (x, z) => teleport(x, z, true), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
 interiors.shut = (id) => !!hubs.hubOn(id);
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
-const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
+const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden, hub: hubs.zone }) });
 const roster = roomList(net);
 const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
@@ -1519,7 +1519,7 @@ const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, m
 phone.addApp(partyScreen);
 party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
-const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, zone: () => hubs.zone, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
 const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !clubGear.active && !fight.active, resolve: (t) => {
   const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
   return p ? { name: t.name, x: p.x, z: p.z } : null;

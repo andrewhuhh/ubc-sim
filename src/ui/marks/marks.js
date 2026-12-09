@@ -10,6 +10,7 @@ import { TOUCH } from '../../core/quality.js';
 import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { PING, PINGS, WAYPOINT, SNAP } from './markdata.js';
+import { hubPin } from '../../interiors/hubdata.js';
 
 const LIFT = 0.4;
 const EDGE = 40;
@@ -66,7 +67,10 @@ export class Marks {
     this.b = new THREE.Vector3();
     this.tracked = null;
     for (const [x, z, name] of ctx.load || []) this.add(x, z, { name, quiet: true });
-    ctx.party.listen('ping', (code, p, k) => this.show(code, p, PINGS[k]?.id || 'go', null));
+    ctx.party.listen('ping', (code, p, k, h) => {
+      const pin = h && h !== ctx.zone?.() ? hubPin(h) : null;
+      this.show(code, pin ? [pin.x, pin.y, pin.z] : p, PINGS[k]?.id || 'go', null);
+    });
     ctx.party.listen('change', () => { if (!ctx.party.id) this.clear(true); });
   }
 
