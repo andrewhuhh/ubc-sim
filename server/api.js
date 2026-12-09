@@ -13,6 +13,7 @@ import { econ } from './econ.js';
 import { getEvents, getBoard, adminEvents, adminSchedule, markVisit } from './events.js';
 import { getTransfers, postTransfers } from './etransfer.js';
 import { getMarket, postMarket } from './market.js';
+import { adminReverse, adminTrades, marketNotes } from './marketreverse.js';
 import { adminPrints, adminPrintsAct, reportPrint } from './printqueue.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
@@ -154,6 +155,9 @@ const ROUTES = {
   'GET /api/market': getMarket,
   'POST /api/market': postMarket,
   'POST /api/market/report': reportPrint,
+  'GET /api/market/notes': marketNotes,
+  'GET /api/admin/market/trades': adminTrades,
+  'POST /api/admin/market/reverse': adminReverse,
   'GET /api/admin/market/prints': adminPrints,
   'POST /api/admin/market/prints': adminPrintsAct,
   'GET /api/posters': listPosters,

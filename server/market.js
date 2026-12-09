@@ -39,12 +39,12 @@ async function ipHash(request) {
   return Array.from(new Uint8Array(d).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const isConstraint = (e) => /UNIQUE|constraint|NOT NULL/i.test(String(e?.message));
+export const isConstraint = (e) => /UNIQUE|constraint|NOT NULL/i.test(String(e?.message));
 
 /** A guard statement for a write batch: fails the batch unless the statement before it changed exactly one row. */
-const guard = (env, account, key, c, now) => env.DB.prepare('INSERT INTO market_moves (account_id, key, c, at) VALUES (?, ?, CASE WHEN changes() = 1 THEN ? END, ?)').bind(account, key, c, now);
+export const guard = (env, account, key, c, now) => env.DB.prepare('INSERT INTO market_moves (account_id, key, c, at) VALUES (?, ?, CASE WHEN changes() = 1 THEN ? END, ?)').bind(account, key, c, now);
 
-async function load(env, id) {
+export async function load(env, id) {
   const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(id).first();
   if (!row) return null;
   const data = stored(row);
@@ -73,7 +73,7 @@ async function step(env, r, from, set, now) {
 }
 
 /** Whether s has room for the listed item: a backpack slot, for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
-function room(s, item, now) {
+export function room(s, item, now) {
   const decor = s.home.decor || [];
   if (item.print) return !keyLive(s.home, now) ? 'locked' : decor.some((e) => e.poster === item.print) ? 'hung' : decor.filter((e) => DECOR_PIECE[e.id]?.print).length >= PRINT.own ? 'prints' : decor.length >= DECOR_OWN ? 'full' : null;
   if (item.decor) return !keyLive(s.home, now) ? 'locked' : (s.home.decor?.length || 0) >= DECOR_OWN ? 'full' : null;
@@ -81,7 +81,7 @@ function room(s, item, now) {
 }
 
 /** Puts the listed item into s: decor packed into the home (a print naming listing m), anything else in the backpack on a new uid. Returns the uid (decor: its index). */
-function deliver(s, item, now, m) {
+export function deliver(s, item, now, m) {
   if (item.print) {
     (s.home.decor ||= []).push({ id: 'print', poster: item.print, m });
     return s.home.decor.length - 1;
@@ -113,7 +113,7 @@ function takeOut(s, body, now) {
   return { item };
 }
 
-const itemOfRow = (r) => JSON.parse(r.item);
+export const itemOfRow = (r) => JSON.parse(r.item);
 
 /** Closes a returning print row: nothing goes back, and the poster's keep the row held is let go. */
 export async function letGo(env, r, now) {
@@ -158,7 +158,7 @@ async function giveBack(env, r, now) {
 }
 
 /** Pays a sold row's seller what it sold for less the fee, once. Answers null when paid. */
-async function payOut(env, r, now) {
+export async function payOut(env, r, now) {
   const m = await tableMove(env, r.seller_id, 'mkt:' + r.id + ':pay', r.c - r.fee, GAME, now);
   if (!m.ok) return m.err;
   await step(env, r, 'sold', { state: 'paid', settled_at: now }, now);

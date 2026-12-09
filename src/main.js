@@ -241,6 +241,7 @@ import { flipApp } from './ui/phone/flip.js';
 import { bankApp, bankLine } from './ui/phone/bank.js';
 import { phoneUnlocks } from './ui/phone/unlocks.js';
 import { Transfers } from './net/transfers.js';
+import { MarketNotes } from './net/marketnotes.js';
 import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
@@ -1550,6 +1551,7 @@ transfers.listen('change', () => {
   phone.balanceNote(bankLine(transfers));
 });
 transfers.listen('note', (n) => notices.post(openNote({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] })));
+new MarketNotes({ social }).listen((n) => notices.post(openNote({ icon: 'store', from: 'Marketplace', text: n.text, open: ['market'] })));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) notices.post(friendNote(social, f));

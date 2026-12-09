@@ -577,7 +577,8 @@ export const BAN = {
  * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
  * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
  * the audit log in the Mod app; prints: approve or reject print listings (server/printqueue.js); printsRevoke: take back
- * an approval (delist it and blank every print of it sold); kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
+ * an approval (delist it and blank every print of it sold); market: find player trades in the Mod app's Market tab;
+ * marketReverse: reverse one (server/marketreverse.js, MARKET_REV); kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
  * online player is, friend or not, away included; ids: a player's account id in their profile (GET /api/player) and the
  * Mod app's queue and search, for bug reports (no other read ever carries it); roles: promote and demote; admin: every other admin route.
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
@@ -589,9 +590,9 @@ export const BAN = {
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true, kick: true, prints: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },
@@ -755,6 +756,17 @@ export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, 
  * `window` ms stop new listings for `cooldown` ms after the last. Staff hear of a queue whose oldest listing has waited
  * `waiting` ms, at most once per `alertMs`. `reasons`: why a listing was rejected.
  */
+/**
+ * Staff reversal of a player-listing sale (server/marketreverse.js, the Mod app's Market tab). `reasons`: why, required.
+ * `hour[role]`: reversals per hour on top of STAFF.caps (absent: none). A sale over `adminOver` cents needs an admin.
+ * `refund`: the reasons whose buyer is refunded in full when the seller is short (with no device link between the two);
+ * otherwise the buyer gets back only what was recovered. `burn`: the reason whose money goes to nobody.
+ */
+export const MARKET_REV = {
+  reasons: { dupe: 'Dupe or exploit', scam: 'Scam', alt: 'Alt transfer', mistake: 'Mistake', other: 'Other' },
+  noteMax: 140, hour: { mod: 10 }, adminOver: 100000, refund: ['scam', 'mistake'], burn: 'alt',
+};
+
 export const PRINTQ = {
   pending: 3, stale: 7 * 24 * 3600 * 1000, rejects: 3, window: 7 * 24 * 3600 * 1000, cooldown: 24 * 3600 * 1000, history: 30 * 24 * 3600 * 1000,
   waiting: 24 * 3600 * 1000, alertMs: 12 * 3600 * 1000,

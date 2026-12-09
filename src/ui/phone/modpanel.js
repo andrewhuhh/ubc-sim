@@ -4,12 +4,15 @@
 // role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js). Prints
 // is the print review queue (server/printqueue.js): pending print listings, oldest first, with Approve and Reject (a reason
 // first), and for a role that may printsRevoke the approved images, most reported first, with Revoke (a confirm sheet first).
-import { STAFF, REPORT, PRINTQ, API, POSTERS, staffCan } from '../../net/protocol.js';
+// Market finds player sales by name, code or listing id (server/marketreverse.js): both sides, the price and floor, whether
+// the buyer still has the item and any reversal; a role that may marketReverse picks a MARKET_REV reason, then confirms
+// on a sheet with what moves and a note (required for Other). An item gone from the buyer offers the premium only.
+import { STAFF, REPORT, PRINTQ, MARKET_REV, API, POSTERS, staffCan } from '../../net/protocol.js';
 import { money } from '../../economy/format.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
-import { confirmSheet } from '../kit/arm.js';
+import { confirmSheet, sheetReason } from '../kit/arm.js';
 import { dialog } from '../kit/overlay.js';
 import { staffTrack } from '../../net/locate.js';
 
@@ -19,8 +22,11 @@ styles.href = new URL('src/ui/phone/modpanel.css', document.baseURI).href;
 document.head.append(styles);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const TABS = [['reports', 'Reports', 'reports'], ['find', 'Players', 'kick'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['prints', 'Prints', 'prints'], ['log', 'Log', 'audit']];
-const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.', self: 'That\'s your own listing.', linked: 'That player shares a device with you.', gone: 'That poster is gone.' };
+const TABS = [['reports', 'Reports', 'reports'], ['find', 'Players', 'kick'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['prints', 'Prints', 'prints'], ['market', 'Market', 'market'], ['log', 'Log', 'audit']];
+const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.', self: 'That\'s your own listing.', linked: 'That player shares a device with you.', gone: 'That poster is gone.',
+  item_gone: 'The buyer no longer has it.', admin: 'Over ' + money(MARKET_REV.adminOver) + ' needs an admin.', note: 'Add a note for Other.', not_sold: 'Not a sale.', no_premium: 'Sold at the floor.', busy: 'Busy. Try again.' };
+const HOLDS = { held: 'Buyer has it', relisted: 'Buyer relisted it', gone: 'Item gone' };
+const MOVED = { back: 'item back to seller', waiting: 'item waiting for seller', destroyed: 'item removed', removed: 'print taken down', kept: 'item kept' };
 const KIND = { mute: 'Mute', ban: 'Ban', timeout: 'Timeout' };
 const AUTO = { warn: 'Warning', mute: 'Mute', ban: 'Ban', review: 'Review' };
 const VERDICT = { 'replaced:slur': 'slur, shown as', 'replaced:harass': 'harassment, shown as', 'dropped:muted': 'muted, not sent', 'dropped:flood': 'flood, not sent' };
@@ -38,7 +44,7 @@ const who = (name, code, role) => '<b>' + esc(name || 'Player') + badge(role) + 
 const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + (code ? ' data-code="' + esc(code) + '"' : '') + extra + '>' + text + '</button>';
 
 export function modPanelApp({ toast }) {
-  let shelf = 'pending', rejecting = null, el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', confirming = null;
+  let shelf = 'pending', rejecting = null, el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', mquery = '', confirming = null, reversing = null;
   const mod = modActs({ toast });
   staffTrack.listen((why, name) => { if (why) toast(why === 'offline' ? (name || 'Player') + ' went offline' : 'Tracking ended', 2000); });
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
@@ -47,14 +53,14 @@ export function modPanelApp({ toast }) {
     if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
   };
 
-  const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', prints: 'market/prints', log: 'audit' };
+  const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', prints: 'market/prints', market: 'market/trades', log: 'audit' };
   const load = async () => {
     const n = ++gen;
-    confirming = rejecting = null;
+    confirming = rejecting = reversing = null;
     data = tab === 'find' && !query ? { players: [] } : null;
     draw();
     if (data) return;
-    const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : tab === 'prints' ? '?state=' + shelf + '&page=' + page : '?page=' + page;
+    const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : tab === 'prints' ? '?state=' + shelf + '&page=' + page : tab === 'market' ? '?q=' + encodeURIComponent(mquery) + '&page=' + page : '?page=' + page;
     const r = await call('GET', '/admin/' + PATHS[tab] + q).catch(() => null);
     if (n !== gen) return;
     data = r?.ok ? r.data : { error: true };
@@ -111,6 +117,32 @@ export function modPanelApp({ toast }) {
   };
   const shelves = () => (staffCan(account.role, 'printsRevoke') ? '<div class="ui-tabs mp-shelf">' + [['pending', 'In review'], ['approved', 'Approved']].map(([id, label]) => '<button type="button" data-shelf="' + id + '"' + (id === shelf ? ' class="on"' : '') + '>' + label + '</button>').join('') + '</div>' : '');
 
+  const whyPick = (attrs, cancel) => '<div class="mp-reasons">' + Object.entries(MARKET_REV.reasons).map(([why, label]) => '<button type="button" class="ui-btn sm ghost"' + attrs(why) + '>' + esc(label) + '</button>').join('') + '</div>' +
+    '<div class="mp-cancel">' + cancel + '</div>';
+  /** What a reversal of t for `why` would move, at most: "Buyer +$112 · seller −$100.80 · item to seller". */
+  const moves = (t, why, premium) => {
+    const back = premium ? t.c - t.ref : t.c, owed = premium ? t.c - t.ref : t.c - t.fee;
+    return ['Buyer ' + (why === MARKET_REV.burn ? 'no refund' : '+' + money(back)), 'seller −' + money(owed), premium ? 'item stays' : t.item.print ? 'print taken down' : why === 'dupe' ? 'item removed' : 'item to seller'].join(' · ');
+  };
+  const trade = (t) => {
+    const v = t.reversal, id = ' data-tid="' + esc(t.id) + '"', premium = t.holds === 'gone';
+    const may = !v && t.holds && staffCan(account.role, 'marketReverse') && !(premium && t.c <= t.ref);
+    const can = may && (t.c <= MARKET_REV.adminOver || account.role === 'admin');
+    const status = v ? '<small class="mp-why">Reversed · ' + esc(MARKET_REV.reasons[v.why] || v.why) + (v.mode === 'premium' ? ', premium' : '') + ' · ' + (MOVED[v.item] || '') + ' · refund ' + money(v.refund) + ', took ' + money(v.clawed) + (v.short ? ', short ' + money(v.short) : '') + '</small><small>' + esc(v.by) + ' · ' + ago(v.at) + '</small>'
+      : t.holds ? '<small' + (premium ? ' class="mp-why"' : '') + '>' + HOLDS[t.holds] + '</small>' : '';
+    let acts = '';
+    if (can && reversing?.id === t.id) {
+      acts = reversing.why
+        ? confirmSheet({ title: (premium ? 'Reverse premium' : 'Reverse sale') + ' · ' + MARKET_REV.reasons[reversing.why], detail: moves(t, reversing.why, premium), reasonMax: MARKET_REV.noteMax, placeholder: reversing.why === 'other' ? 'Note (required)' : 'Note (optional)',
+          cancel: btn('mcancel', null, 'Cancel', ' ghost'), confirm: pbtn('mgo', 'Reverse', ' danger', id) })
+        : whyPick((why) => ' data-act="mwhy"' + id + ' data-why="' + why + '"', btn('mcancel', null, 'Cancel', ' ghost'));
+    } else if (can) acts = '<div class="mp-acts">' + pbtn('mrev', premium ? 'Reverse premium' : 'Reverse', ' ghost', id) + '</div>';
+    else if (may) acts = '<small>Admin only</small>';
+    return '<li class="ui-row stack mp-item"><div class="mp-top"><span class="mp-text"><b>' + esc(t.name) + '</b></span><small>' + money(t.c) + '</small></div>' +
+      '<span class="mp-text mp-sides">' + who(t.seller.name, t.seller.code, t.seller.role) + ' → ' + who(t.buyer.name, t.buyer.code, t.buyer.role) + '</span>' +
+      '<small>Floor ' + money(t.ref) + ' · ' + ago(t.sold) + '</small>' + status + acts + '</li>';
+  };
+
   const log = (a) => '<li class="ui-row mp-item"><span class="mp-text"><b>' + esc(a.actor === 'key' ? 'Admin key' : a.actor_name || 'Staff') + badge(a.role) + '</b>' +
     '<small>' + esc(a.action) + (a.target_name || a.target_code ? ' · ' + esc(a.target_name || 'Player') + ' ' + esc(a.target_code || '') : '') + (a.detail?.ms ? ' · ' + span(a.detail.ms) : '') + ' · ' + ago(a.at) + '</small></span></li>';
 
@@ -123,11 +155,12 @@ export function modPanelApp({ toast }) {
     else if (data.error) body = '<p class="ui-empty">Couldn\'t load.</p>';
     else {
       const rows = tab === 'reports' ? data.players.map(report) : tab === 'find' ? data.players.map(found) : tab === 'active' ? data.bans.map(active) : tab === 'auto' ? data.actions.map(auto)
-        : tab === 'prints' ? (shelf === 'approved' ? data.images.map(approved) : data.prints.map(pending)) : data.actions.map(log);
-      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : tab === 'find' && !query ? '' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : tab === 'find' ? 'No players found.' : tab === 'prints' && shelf === 'pending' ? 'Nothing to review.' : 'Nothing here.') + '</p>';
+        : tab === 'prints' ? (shelf === 'approved' ? data.images.map(approved) : data.prints.map(pending)) : tab === 'market' ? data.trades.map(trade) : data.actions.map(log);
+      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : tab === 'find' && !query ? '' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : tab === 'find' ? 'No players found.' : tab === 'prints' && shelf === 'pending' ? 'Nothing to review.' : tab === 'market' ? 'No sales found.' : 'Nothing here.') + '</p>';
       if (page > 0 || data.more) body += '<div class="mp-pager">' + btn('prev', null, icon('chevron-left', 'sm'), ' ghost icon', page > 0 ? ' aria-label="Newer"' : ' aria-label="Newer" disabled') + '<span>Page ' + (page + 1) + '</span>' + btn('next', null, icon('chevron-right', 'sm'), ' ghost icon', data.more ? ' aria-label="Older"' : ' aria-label="Older" disabled') + '</div>';
     }
-    const find = tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
+    const find = tab === 'market' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Player or listing id" autocomplete="off" spellcheck="false" aria-label="Player or listing id" value="' + esc(mquery) + '"><button class="ui-btn sm" type="submit">Find</button></form>'
+      : tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
     el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + '</div>';
     const row = el.querySelector('.mp-tabs');
     if (row) {
@@ -200,7 +233,25 @@ export function modPanelApp({ toast }) {
     }
     const b = e.target.closest('button[data-act]');
     if (!b || b.disabled || busy) return;
-    const { pid, hash } = b.dataset;
+    const { pid, hash, tid } = b.dataset;
+    if (act0(b) === 'mrev' || act0(b) === 'mwhy' || act0(b) === 'mcancel') {
+      reversing = act0(b) === 'mcancel' ? null : { id: tid, why: act0(b) === 'mwhy' ? b.dataset.why : null };
+      return draw();
+    }
+    if (act0(b) === 'mgo') {
+      const t = data?.trades?.find((x) => x.id === tid);
+      if (!t || !reversing?.why) return;
+      const note = sheetReason(b);
+      if (reversing.why === 'other' && !note) return toast(ERRORS.note, 2000);
+      busy = true;
+      try {
+        if (await post('market/reverse', { id: tid, why: reversing.why, ...(note ? { note } : {}), ...(t.holds === 'gone' ? { premium: true } : {}) })) toast('Reversed', 1500);
+        await load();
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     if (act0(b) === 'preject' || act0(b) === 'pcancel') {
       rejecting = act0(b) === 'preject' ? pid : null;
       return draw();
@@ -246,7 +297,11 @@ export function modPanelApp({ toast }) {
       el.addEventListener('click', click);
       el.addEventListener('submit', (e) => {
         e.preventDefault();
-        query = String(new FormData(e.target).get('q') || '').trim();
+        const q = String(new FormData(e.target).get('q') || '').trim();
+        if (tab === 'market') {
+          mquery = q;
+          page = 0;
+        } else query = q;
         mod.reset();
         load();
       });

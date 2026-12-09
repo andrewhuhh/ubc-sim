@@ -318,7 +318,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -341,6 +341,13 @@ const UI = {
         { hash: 'f'.repeat(64), poster_id: 'p4', at: now - 2 * 86400e3, code: 'RIO7M3Q', name: 'Rio', role: null, sold: 3, reports: 2 },
         { hash: 'e'.repeat(64), poster_id: 'p5', at: now - 5 * 86400e3, code: 'JUNE4K2', name: 'June', role: null, sold: 1, reports: 0 },
       ], page: 0, more: false },
+      market: { trades: [
+        { id: 'd1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 20 }, name: 'Tyee salmon', c: 11200, ref: 5600, fee: 1120, sold: now - 40 * 60000, state: 'paid', seller: { name: 'June', code: 'JUNE4K2', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'held' },
+        { id: 'e1b2c3d4e5f60718', item: { decor: 'arcade' }, name: 'Arcade cabinet', c: 48000, ref: 24000, fee: 4800, sold: now - 5 * 3600e3, state: 'paid', seller: { name: 'Ash', code: 'ASH2P8W', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'gone' },
+        { id: 'f1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 22, shiny: true }, name: 'Shiny Tyee salmon', c: 180000, ref: 61600, fee: 18000, sold: now - 26 * 3600e3, state: 'paid', seller: { name: 'Tara', code: 'TARA7Q2', role: null }, buyer: { name: 'Taro', code: 'TARO5K9', role: null }, reversal: null, holds: 'held' },
+        { id: 'a9b2c3d4e5f60718', item: { k: 'fungi', id: 'matsutake', kg: 0.3 }, name: 'Matsutake', c: 9000, ref: 1800, fee: 900, sold: now - 2 * 86400e3, state: 'reversed', seller: { name: 'Tarquin', code: 'TAR3M8B', role: null }, buyer: { name: 'June', code: 'JUNE4K2', role: null },
+          reversal: { why: 'scam', note: '', mode: 'full', rule: 'refund', item: 'back', refund: 9000, clawed: 8100, short: 0, at: now - 86400e3, by: 'Moe' }, holds: null },
+      ], page: 0, more: false },
     };
     window.fetch = async (url) => {
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
@@ -356,7 +363,7 @@ const UI = {
     phone.showApp('mod', true);
     phone.openApp('mod');
     await frames(2);
-    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : 'find') + '"]');
+    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : arg.startsWith('market') ? 'market' : 'find') + '"]');
     tab?.click();
     await frames(2);
     if (arg.startsWith('prints')) {
@@ -369,6 +376,10 @@ const UI = {
       await new Promise((r) => setTimeout(r, 300));
       if (arg === 'printsviewreject') document.querySelector('[data-act="vreject"]').click();
       paintArt(document, '.mp-art, .mp-big');
+    } else if (arg.startsWith('market')) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (arg !== 'market') root.querySelector('[data-act="mrev"]').click();
+      if (arg === 'marketsheet') root.querySelector('[data-act="mwhy"][data-why="scam"]').click();
     } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
       const input = root.querySelector('.mp-find input');
