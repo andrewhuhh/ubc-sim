@@ -27,6 +27,7 @@ import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
+import { DROP_END, depthOf, stopAt, waitAt, stretchAt, afterDrop } from '../activities/fishing/depth.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -84,7 +85,28 @@ export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8,
 export const STREAK = { step: 0.05, max: 5 };
 
 /** How far over a species' heaviest a catch may be: the deep-sea rod's `over` (roddata.js). */
-const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.over ?? 1));
+const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.cap ?? r.deep?.over ?? 1));
+
+/**
+ * Rolls a cast's catch onto `line`: the fish, its bite plan, the ambusher or Fabled waiting behind it and a snag. A
+ * Deep-Sea line (`line.dp`) bites after its drop, which reached `depth` and stopped `at` ms after the cast (depth.js):
+ * the depth weights the roll and lengthens the bite.
+ */
+function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, sk = 0, range = 0, deep = false, gear = null, dev = false, amb = false, depth = 0, at = 0 }) {
+  const S = rod?.streak ?? STREAK;
+  const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true), deepSea: deep, depth }), it = c.item;
+  Object.assign(line, { id: it.id, kg: c.kg, shiny: c.shiny });
+  if (it.msgs) line.m = Math.floor(rand() * it.msgs.length);
+  else delete line.m;
+  const b = tuneBite(bitePlan(it, tags, rand, !!fz, rod, line.dp ? waitAt(depth) : 1), gear);
+  line.b = line.dp ? afterDrop(b, at) : b;
+  const am = ambushOf(zone, tags, it, s.fishbook.total, rand, amb, rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
+  if (am) line.am = am;
+  else delete line.am;
+  const sn = rollSnag(rod, zone, line.b.at, rand);
+  if (sn != null) line.sn = sn;
+  else delete line.sn;
+}
 
 /**
  * Whether a split-hook rod's landed catch on `line` comes up with a second fish (roddata.js twin): any fish or crab of
@@ -836,19 +858,27 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       }
       const br = thrown && !fz && !rod?.scrap ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
+      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0;
       if (a.perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
       const far = a.perfect ? d : Math.min(d, (LINE.near + LINE.bar) * k), range = rangeOf(Math.min(far / Math.max(1, k), ZONES[a.zone].fresh || rod?.deep ? LINE.far : Infinity));
-      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true), deepSea: deep }), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
+      const dp = rod?.deep && deep && !fz && !br ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
-      if (am) line.am = am;
-      const sn = rollSnag(rod, zone, line.b.at, rand);
-      if (sn != null) line.sn = sn;
+      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}) };
+      fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: 0, at: dp ? DROP_END : 0 });
       if (dev) line.fx = 1;
       if (meter) meter.line = line;
+      return { ok: true, line: meter && dp ? { zone: line.zone, tags: line.tags, at: now, ...(sk ? { sk } : {}), rod: rod.id, dp: 1 } : line };
+    }
+    case 'drop': {
+      const line = meter ? meter.line : a.line;
+      if (!line?.dp || line.hk || line.dd != null) return { ok: false, err: 'no_line' };
+      const el = now - line.at, w = workOf(a.w, el), depth = el > DROP_END + LINE.lag ? null : depthOf(w), stop = depth == null ? el : stopAt(depth, w);
+      if (meter && stop > el + LINE.lag) return { ok: false, err: 'early' };
+      line.dd = depth ?? 0;
+      if (depth != null) {
+        fillLine(line, s, ROD[line.rod], ZONES[line.zone], new Set(line.dp.t), new Set(line.dp.q), rand, { sk: line.sk || 0, range: line.dp.r, deep: true, gear, dev: !!line.fx, depth, at: Math.max(0, Math.min(el, stop)) });
+      }
       return { ok: true, line };
     }
     case 'hook': {
@@ -916,12 +946,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : parOf(c, !!line.hh);
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : parOf(c, !!line.hh) * stretchAt(line.dd);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       const x = line.am && FISH[line.am.id];
       if (x && x.tier > c.item.tier && x.tier >= 3) {
         const k = temperOf(x), zone = ZONES[line.zone];
-        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.fx ? { fx: 1 } : {}) };
+        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.dd ? { dd: line.dd } : {}), ...(line.fx ? { fx: 1 } : {}) };
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
         if (fb) next.am = fb;
         const sr = x.tier === 5 && strainOf(rod, rand);

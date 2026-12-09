@@ -17,7 +17,8 @@ import { FABLED } from '../src/activities/fishing/fableddata.js';
 import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
-import { biteAt, snagAt, freeMs } from '../src/activities/fishing/tackle.js';
+import { biteAt, snagAt, freeMs, workOf } from '../src/activities/fishing/tackle.js';
+import { BANDS, DEPTH, markAt, depthOf, stopAt } from '../src/activities/fishing/depth.js';
 import { price } from '../src/economy/prices.js';
 import { DAY_MS } from '../src/core/gametime.js';
 
@@ -118,7 +119,7 @@ const DEEP_FROM = [-1900, -900];
 export const OPEN = { tower: [-1900, -900], wreck: [-1500, 0], spanish: [1200, -2300] };
 /** A deep-sea mark (offshore.js deepSea, about 320 m out) off each spot, for --deep. */
 export const DEEP = { tower: [-1620, -1180], wreck: [-1520, 360], spanish: [1560, -2280] };
-const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0) });
+const blank = () => ({ hours: 0, casts: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0), depth: Array(BANDS + 1).fill(0) });
 
 /** One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`; `pin` holds the streak there every cast; `open` casts from the spot's OPEN mark. */
 export function session(rodId, S, spot, start, hours, seed, pin = null, open = false, sea = false) {
@@ -139,7 +140,21 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
     out.casts++;
     const sk = Math.min(8, cast.line.sk || 0);
     out.castSk[sk]++;
-    const line = cast.line, flight = 0.45 + d * 0.018, T = rod?.tackle;
+    let line = cast.line;
+    if (line.dp) {
+      const dw = [];
+      for (let i = 0; i < BANDS; i++) {
+        dw.push(Math.max((dw.at(-1) ?? 0) + 60, Math.round(markAt(i) + gauss(brand) * S.tap * DEPTH.gap[i])));
+        if (depthOf(dw) <= i) break;
+      }
+      const cw = workOf(dw, Infinity), band = depthOf(cw);
+      now = line.at + Math.max(0, stopAt(band, cw));
+      const dr = apply(s, { t: "drop", w: dw.filter((t) => t <= now - line.at) }, ctx());
+      if (!dr.ok) throw new Error(JSON.stringify({ dr, dw, band, el: now - line.at }));
+      line = dr.line;
+      out.depth[band]++;
+    }
+    const flight = 0.45 + d * 0.018, T = rod?.tackle;
     const reelMs = (d / (LINE.reel * (!perfect && rod?.cast ? rod.cast.miss : 1))) * 1000;
     const beat = T?.beat ? (T.beat[0] + T.beat[1]) / 2 : T?.drop ? T.drop * 0.85 : T?.sit ? Math.min(1500, T.sit * 0.4) : 0, w = [];
     if (beat) for (let t = flight * 1000 + beat; t < 120e3; t += beat * (1 + gauss(brand) * S.tap)) w.push(Math.round(t));
