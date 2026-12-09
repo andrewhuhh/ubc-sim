@@ -15,6 +15,7 @@ import { materialFor, skinFlag, skinnedMaterial } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, GROUND, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
+import { paintedDoors } from './doors.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
@@ -447,10 +448,11 @@ function edgeFrame(p, q) {
   return { len, ux: dx / len, uz: dz / len, nx: dz / len, nz: -dx / len };
 }
 
-function entrance(T, p, e, u, style, plinthOut, wall, gy = 0) {
+/** A painted door on edge e at u; size { w, h, leaves } is the door the interior opens there (a mullion between leaves). */
+function entrance(T, p, e, u, style, plinthOut, wall, gy = 0, size = null) {
   const B = (x, z, ux, uz, y0, y1, ...rest) => box(T, x, z, ux, uz, y0 + gy, y1 + gy, ...rest);
   const gothic = style === 'gothic';
-  const dw = gothic ? 2.0 : 2.4, dh = gothic ? 3.0 : 2.7;
+  const dw = size?.w ?? (gothic ? 2.0 : 2.4), dh = size?.h ?? (gothic ? 3.0 : 2.7), leaves = size ? size.leaves || Math.max(1, Math.round(dw / 1.1)) : 2;
   const frame = style === 'modern' ? wall.clone().multiplyScalar(0.92) : gothic ? wall.clone().multiplyScalar(1.12) : new THREE.Color(FRAME[style]);
   const X = (s, d) => [p[0] + e.ux * (u + s) + e.nx * d, p[1] + e.uz * (u + s) + e.nz * d];
   const fd = plinthOut + 0.26;
@@ -462,8 +464,11 @@ function entrance(T, p, e, u, style, plinthOut, wall, gy = 0) {
   B(x, z, e.ux, e.uz, dh, dh + 0.32, dw / 2 + 0.3, fd / 2, frame);
   [x, z] = X(0, plinthOut + 0.05);
   B(x, z, e.ux, e.uz, 0, dh, dw / 2, 0.04, DOOR_GLASS);
+  for (let k = 1; k < leaves; k++) {
+    [x, z] = X(-dw / 2 + (k * dw) / leaves, plinthOut + 0.09);
+    B(x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
+  }
   [x, z] = X(0, plinthOut + 0.09);
-  B(x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
   B(x, z, e.ux, e.uz, dh - 0.55, dh - 0.48, dw / 2, 0.03, frame);
   [x, z] = X(0, fd + 0.45);
   B(x, z, e.ux, e.uz, -FOOTING, 0.22, dw / 2 + 0.5, 0.45, STEP);
@@ -486,6 +491,19 @@ function entrance(T, p, e, u, style, plinthOut, wall, gy = 0) {
     [x, z] = X(0, 0.85);
     B(x, z, e.ux, e.uz, dh + 0.5, dh + 0.7, dw / 2 + 0.9, 0.85, frame, new THREE.Color('#8e8f8c'));
   }
+}
+
+/** Where door d ({ x, z, nx, nz, w }) stands on the ring: the nearest edge facing its way, { i, u, size }, or null. */
+function onEdge(ring, d) {
+  let best = null;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], e = edgeFrame(p, ring[(i + 1) % ring.length]);
+    if (e.len < d.w + 0.4 || e.nx * d.nx + e.nz * d.nz < 0.7) continue;
+    const u = Math.max(d.w / 2 + 0.2, Math.min(e.len - d.w / 2 - 0.2, (d.x - p[0]) * e.ux + (d.z - p[1]) * e.uz));
+    const dist = Math.hypot(p[0] + e.ux * u - d.x, p[1] + e.uz * u - d.z);
+    if (dist < 3 && (!best || dist < best.dist)) best = { i, u, dist, size: d };
+  }
+  return best;
 }
 
 function pickEntrances(ring, ctx, perimeter, base) {
@@ -783,14 +801,17 @@ function* campus(rec, out, ctx) {
 
   const doors = [];
   if (m < 0.5 && !plain && H >= 3.2) {
-    const picks = pickEntrances(outer, ctx, perimeter, baseOf(b));
+    // The doors the building's interior opens, or its real entrances (buildings/doors.js); else the shell picks its own.
+    const real = paintedDoors(b);
+    const picks = real ? real.map((d) => onEdge(outer, d)).filter(Boolean) : pickEntrances(outer, ctx, perimeter, baseOf(b)).map((c) => {
+      const len = edgeFrame(outer[c.i], outer[(c.i + 1) % outer.length]).len, n = Math.floor(len / bay);
+      return { i: c.i, u: n > 0 ? (Math.floor(n / 2) + 0.5) * (len / n) : len / 2 };
+    });
     yield;
     for (const c of picks) {
-      const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]);
-      const n = Math.floor(e.len / bay);
-      const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
+      const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]), u = c.u;
       const gy = Math.max(0, heightAt(p[0] + e.ux * u + e.nx * 1.2, p[1] + e.uz * u + e.nz * 1.2) - baseOf(b));
-      entrance(T, p, e, u, style, pout, rec.near, gy);
+      entrance(T, p, e, u, style, pout, rec.near, gy, c.size);
       doors.push({ i: c.i, u });
       const d = pout + 0.75, y = baseOf(b) + gy;
       out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
