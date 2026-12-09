@@ -27,10 +27,14 @@ const UI = {
     panel.update(performance.now() + 2000);
     await frames(4);
   },
-  /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
+  /**
+   * arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page.
+   * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
+   */
   async inventory(arg) {
     localStorage.clear();
-    const bag = [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']]
+    const only = q.get('bag')?.split(',').map((s) => { const [k, id] = s.includes(':') ? s.split(':') : ['catch', s]; return [k, id.replace('*', ''), id.endsWith('*') ? 1 : 0]; });
+    const bag = (only || [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']])
       .map(([k, id, shiny, q], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), ...(q ? { q } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
     const award = arg === 'award' || arg === 'badge';
     if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
@@ -46,6 +50,7 @@ const UI = {
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
     else if (arg === 'graded') inv.pick(inv.groups.find((g) => g.list[0].id === 'coho'));
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
+    else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
   },
   /**
