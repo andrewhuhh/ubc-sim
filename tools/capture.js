@@ -4221,11 +4221,11 @@ async function fishLine(arg) {
  * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
  */
 async function charterShot(view) {
-  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { Helm, STATION, LADDER }, { GAIT, GRAVITY }] = await Promise.all([
     import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'), import('../src/player/movedata.js'),
   ]);
-  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
+  if (!['deck', 'stern', 'helm', 'ladder'].includes(view)) throw new Error('charter views: deck, stern, helm, ladder');
   const w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -4268,7 +4268,15 @@ async function charterShot(view) {
   const stats = {};
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
   const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
-  if (view === 'helm') {
+  if (view === 'ladder') {
+    const me = put({ name: 'Me', topColor: '#c8102e' }, 0, D.deckAt(LADDER.lz), LADDER.lz, 0, 'idle');
+    const aboard = new Aboard({ charters, player: { pos: me.root.position.clone(), vel: new THREE.Vector3() } });
+    aboard.update();
+    const helm = new Helm({ charters, aboard, net: { tid: 1, send() {} }, hint: () => 'E' });
+    Object.assign(stats, { meFeet: feet(me), helmFromLadder: helm.near() === 0, jumpApex: +(GAIT.normal.jump ** 2 / (2 * GRAVITY)).toFixed(2), roofAboveDeck: D.CHARTER.cabin[3] });
+    cam.position.copy(at(3.5, 4.5, -8));
+    cam.lookAt(at(0, 2.2, -0.5));
+  } else if (view === 'helm') {
     put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
     const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
     Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
