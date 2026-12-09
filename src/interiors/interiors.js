@@ -30,6 +30,8 @@ const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
 // Ramps for accessible doors standing above the ground: 1:12, a level landing at the door, up to max of rise (more takes steps).
 const RAMP = { slope: 12, land: 1.5, max: 0.75, step: 0.08, rail: 0.9 };
 const HEADROOM = 2.0;
+// How far straight out of a door must be clear of other buildings for a walker to come back out through it.
+const CLEAR = 3.2;
 // Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
 const GIS_MAX = 6;
 const CUT_N = 16;
@@ -425,7 +427,16 @@ export class Interiors {
       d.ramp = run > 0 && !this.blocks(rec, d, run + 0.4, d.w / 2 + 0.6, rise);
     }
     const n = rise > 0.05 && !d.ramp ? Math.ceil(rise / TREAD.rise) - 1 : 0, out = Math.max(1.6, 1.3 + TREAD.run * n), hw = (d.w ?? DOOR.w) / 2 + 0.4 + TREAD.run * n;
-    return this.blocks(rec, d, out, hw, rise);
+    return this.blocks(rec, d, out, hw, rise) || this.faces(rec, d, rise);
+  }
+
+  /** Whether a building, its own included (a notch in its footprint), stands within CLEAR m straight out of door d. */
+  faces(rec, d, rise) {
+    for (let r = 0.3; r <= CLEAR; r += 0.25) {
+      const b = this.physics.buildingAt(d.x + d.nx * r, d.z + d.nz * r);
+      if (b && (b === rec || !b.open) && b.top > d.y - rise + 0.5 && b.m < d.y + 1.8) return true;
+    }
+    return false;
   }
 
   /** Whether something other than the building's own shell stands in the strip out m from door d, hw either side. */
