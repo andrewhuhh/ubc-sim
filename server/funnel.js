@@ -32,6 +32,17 @@ const BOT = /bot\b|bot\/|crawl|spider|slurp|preview|externalhit|headless|lightpa
 export function isBot(request) {
   return !!request.cf?.verifiedBotCategory || BOT.test(request.headers.get('User-Agent') || '');
 }
+/** The coarse operating system of a user agent (inbound.os); the agent itself is never kept. An iPad asking for the desktop site reads as mac. */
+export function osOf(ua) {
+  const s = String(ua || '');
+  if (/iPhone|iPad|iPod/.test(s)) return 'ios';
+  if (/Android/.test(s)) return 'android';
+  if (/CrOS/.test(s)) return 'chromeos';
+  if (/Windows/.test(s)) return 'windows';
+  if (/Macintosh|Mac OS X/.test(s)) return 'mac';
+  if (/Linux|X11/.test(s)) return 'linux';
+  return 'other';
+}
 const TAG = /^[a-z0-9._-]{1,40}$/, HOST = /^[a-z0-9.-]{1,80}$/, TOKEN = /^[a-z0-9]{16}$/;
 /** A 'cold' arrival that leaves the name step sooner than this, or sends nothing, is a suspected bot. */
 const COLD_MS = 10e3;
@@ -96,9 +107,9 @@ const deviceHash = async (id) => (await sha256('device|' + id)).slice(0, 24);
  * younger. A bot (isBot) gets no inbound row. An arrival carrying a hand-off token (`ho`) closes the in-app row that
  * issued it, and a new account continues that row (origin, via, and its referrer when this one has none). `http` is
  * the request's protocol, for suspect(). `inviter` is the account whose invite link brought a new account, when the
- * caller could resolve one: kept as inbound.inviter, on the server only. Never throws: the funnel must not fail a sign-in.
+ * caller could resolve one: kept as inbound.inviter, on the server only; `os` is osOf() of its user agent. Never throws: the funnel must not fail a sign-in.
  */
-export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, bot = false, http = null, inviter = null, now = Date.now() }) {
+export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, bot = false, http = null, inviter = null, os = null, now = Date.now() }) {
   try {
     if (bot) return;
     const a = arrival || cleanArrival(null);
@@ -119,7 +130,7 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
     const row = [accountId, now, a.ref ?? from?.ref ?? null, a.src, a.med, a.camp, a.link, a.app, a.dev, device ? await deviceHash(device) : null, prior];
     const insert = (cols, marks, more) => env.DB.prepare('INSERT OR IGNORE INTO inbound (account_id, created_at, ref, utm_source, utm_medium, utm_campaign, link, app, dev, device, prior' + cols + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?' + marks + ')').bind(...row, ...more);
     const batch = [
-      insert(', sus, ho, origin, via', ', ?, ?, ?, ?', [suspect(a, { http, prior }), a.app ? a.out : null, from?.account_id ?? null, from?.app ?? null]),
+      insert(', sus, ho, origin, via, os', ', ?, ?, ?, ?, ?', [suspect(a, { http, prior }), a.app ? a.out : null, from?.account_id ?? null, from?.app ?? null, os]),
       active(env, accountId, now),
     ];
     if (prior) batch.push(env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
@@ -127,7 +138,7 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
     try {
       await env.DB.batch(batch);
     } catch (err) {
-      if (!/no column named sus/.test(String(err?.message))) throw err;
+      if (!/no column named (sus|os)/.test(String(err?.message))) throw err;
       batch[0] = insert('', '', []);
       await env.DB.batch(batch);
     }
@@ -235,6 +246,8 @@ export const GROUPS = {
   utm: "coalesce(i.utm_source, '-') || ' / ' || coalesce(i.utm_medium, '-') || ' / ' || coalesce(i.utm_campaign, '-')",
   ref: "coalesce(i.ref, '(none)')",
   dev: "coalesce(i.dev, '?') || ' ' || coalesce(i.tier, '?')",
+  os: "coalesce(i.os, '?')",
+  devos: "coalesce(i.dev, '?') || ' ' || coalesce(i.os, '?')",
   device: "coalesce(i.dev, '?')",
   who: "coalesce(i.who, '(not asked)')",
   day: "date(i.created_at / 1000, 'unixepoch')",
@@ -244,10 +257,12 @@ export const GROUPS = {
 
 /** Per group: accounts, those tied to an earlier account, milestone reach, and returns over the accounts old enough for each. */
 export const cohortSql = (by, keep = ARRIVED) => `
-WITH c AS (SELECT i.account_id, i.created_at, i.prior, i.link, i.inviter, i.onboard, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1 AND ${keep}),
+WITH c AS (SELECT i.account_id, i.created_at, i.prior, i.link, i.inviter, i.onboard, CAST((i.created_at + ${DAY_OFFSET}) / ${DAY} AS INTEGER) AS day0, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1 AND ${keep}),
 m AS (SELECT account_id, max(key = 'loaded') loaded, max(key = 'play') play, max(key = 'move') move, max(key = 'm5') m5, max(key = 'm15') m15, max(key = 'm30') m30,
   max(key = 'chat') chat, max(key = 'friend') friend, max(key = 'party') party, max(key = 'voice') voice, max(key = 'host') host, max(key = 'guest') guest, max(key LIKE 'act:%') act
   FROM milestones WHERE account_id IN (SELECT account_id FROM c) GROUP BY account_id),
+p AS (SELECT p.account_id, max(p.day > c.day0) pback, max(p.day = c.day0 + 1) pd1, max(p.day = c.day0 + 7) pd7, sum(CASE WHEN p.day = c.day0 THEN p.ms END) ms0, sum(CASE WHEN p.day = c.day0 THEN p.visits END) v0
+  FROM play_days p JOIN c ON c.account_id = p.account_id GROUP BY p.account_id),
 r AS (SELECT account_id, max(day = 1) d1, max(day = 7) d7, max(day = 30) d30, max(day >= 1) back FROM seen WHERE account_id IN (SELECT account_id FROM c) GROUP BY account_id)
 SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
   sum(coalesce(m.loaded, 0)) loaded, sum(coalesce(m.play, 0)) play, sum(coalesce(m.move, 0)) move, sum(coalesce(m.act, 0)) act, sum(coalesce(m.chat, 0)) chat,
@@ -258,16 +273,22 @@ SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
   sum(c.created_at <= ?2 - 2 * ?3) e1, sum(c.created_at <= ?2 - 2 * ?3 AND coalesce(r.d1, 0)) d1,
   sum(c.created_at <= ?2 - 8 * ?3) e7, sum(c.created_at <= ?2 - 8 * ?3 AND coalesce(r.d7, 0)) d7,
   sum(c.created_at <= ?2 - 31 * ?3) e30, sum(c.created_at <= ?2 - 31 * ?3 AND coalesce(r.d30, 0)) d30,
-  sum(c.created_at <= ?2 - 2 * ?3 AND coalesce(r.back, 0)) back
-FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
+  sum(c.created_at <= ?2 - 2 * ?3 AND coalesce(r.back, 0)) back,
+  sum(p.account_id IS NOT NULL) played, sum(c.created_at <= ?2 - 2 * ?3 AND coalesce(p.pd1, 0)) pd1, sum(c.created_at <= ?2 - 8 * ?3 AND coalesce(p.pd7, 0)) pd7,
+  sum(c.created_at <= ?2 - 2 * ?3 AND coalesce(p.pback, 0)) pback, sum(p.ms0 IS NOT NULL) n0, round(avg(p.ms0) / 60000.0, 1) min0, sum(coalesce(p.v0, 0)) visits0
+FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id LEFT JOIN p ON p.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
 
 /**
- * GET /api/admin/funnel?days=14[&by=source|onboard|link|utm|ref|dev|device|day|social|who|quest][&bots=exclude|only|all]: accounts made in the window, grouped (cohorts by
+ * GET /api/admin/funnel?days=14[&by=source|onboard|link|utm|ref|dev|device|os|devos|day|social|who|quest][&bots=exclude|only|all]: accounts made in the window, grouped (cohorts by
  * `by`, by sign-up day and by device), each milestone's reach and median minutes after sign-up, the quit points of
  * first sessions, the load failures by kind, browser and detail (`fails`), and how many distinct devices made them.
  * Every cohort row also counts the server-raised steps (friend, party, voice, host, guest: FUNNEL.server), the
  * onboarding path the client reported (quick, custom), arrivals on an invite or room link (invite, room) and those whose
  * inviter the server resolved (invited; totals.inviters is how many distinct accounts they came from, never which).
+ * Play by day (play_days, raised by the Region: server/standing.js): `played` accounts the server saw in play at all,
+ * `pd1`, `pd7` and `pback` those in play on the calendar day (UTC-8) 1, 7 or any later after their sign-up day, over
+ * e1, e7 and e1; `n0`, `min0` and `visits0` the accounts in play on their sign-up day, their mean minutes and their
+ * visits that day. Unlike d1 and back, which a page load sets, these need play. `by=os|devos` groups by inbound.os.
  * Returns count only accounts old enough: e1 for day 1, e7 for day 7, e30 for day 30. Suspected bots (SUSPECT) are left
  * out unless `bots` is 'all', or are the only rows with 'only'; `suspected` counts them either way. An in-app arrival
  * that went on in the browser counts once, as the arrival it became: `handoff` has how many did (`reopened`), how many

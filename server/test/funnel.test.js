@@ -2,7 +2,8 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { FUNNEL } from '../../src/net/protocol.js';
-import { recordVisit, cleanArrival, serverMilestone } from '../funnel.js';
+import { recordVisit, cleanArrival, serverMilestone, osOf, digestDay } from '../funnel.js';
+import { markPlay, playSpent, STANDING } from '../standing.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
@@ -140,6 +141,42 @@ describe('inbound funnel', () => {
     await env.DB.prepare("UPDATE inbound SET sus = 'driver' WHERE account_id IN (?, ?)").bind(a, b).run();
     expect((await get('&by=utm')).data.cohorts.find(mine)).toMatchObject({ n: 3, invited: 0, party: 0, voice: 0 });
     expect((await get('&by=utm&bots=only')).data.cohorts.find(mine)).toMatchObject({ n: 2, invited: 2, party: 2 });
+  });
+
+  it('keeps a coarse operating system from the session request and never the user agent', async () => {
+    const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+    const c = await guest({ dev: 'phone' }, { 'User-Agent': ua });
+    const row = await inbound(c.id);
+    expect(row.os).toBe('ios');
+    expect(JSON.stringify(row)).not.toContain('Mozilla');
+    expect([osOf('Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/158 Mobile Safari/537.36'), osOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158'), osOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'),
+      osOf('Mozilla/5.0 (X11; CrOS x86_64 16000.0.0) Chrome/158'), osOf('Mozilla/5.0 (X11; Linux x86_64) Firefox/150'), osOf(''), osOf(null)]).toEqual(['android', 'windows', 'mac', 'chromeos', 'linux', 'other', 'other']);
+    const r = await client(ORIGIN).call('GET', '/api/admin/funnel?days=7&by=devos', { headers: ADMIN });
+    expect(r.data.cohorts.find((x) => x.k === 'phone ios').n).toBeGreaterThanOrEqual(1);
+  });
+
+  it('counts visits and minutes in play per account and day from the server, and returns that need play', async () => {
+    const tag = 'days' + Date.now();
+    const a = await guest({ src: tag }), b = await guest({ src: tag }), idle = await guest({ src: tag });
+    const rows = async (id) => (await env.DB.prepare('SELECT day, visits, ms FROM play_days WHERE account_id = ? ORDER BY day').bind(id).all()).results;
+    await age(a.id, 3 * DAY);
+    await age(b.id, 3 * DAY);
+    await age(idle.id, 3 * DAY);
+    const t0 = (await inbound(a.id)).created_at + 60e3, d0 = digestDay(t0);
+    await markPlay(env, [a.id, b.id], true, t0);
+    await markPlay(env, [a.id], true, t0 + 60e3);
+    await markPlay(env, [a.id, b.id], false, t0 + STANDING.beatMs, new Map([[a.id, STANDING.beatMs], [b.id, 90e3]]));
+    await markPlay(env, [a.id], false, t0 + 7 * 60e3, new Map([[a.id, 2 * 60e3]]));
+    expect(await rows(a.id)).toEqual([{ day: d0, visits: 1, ms: 7 * 60e3 }]);
+    await markPlay(env, [a.id], true, t0 + 7 * 60e3 + STANDING.returnMs);
+    expect(await rows(a.id)).toEqual([{ day: d0, visits: 2, ms: 7 * 60e3 }]);
+    await markPlay(env, [a.id], true, t0 + DAY);
+    await markPlay(env, [a.id], false, t0 + DAY + 60e3, new Map([[a.id, 60e3]]));
+    expect(await rows(a.id)).toEqual([{ day: d0, visits: 2, ms: 7 * 60e3 }, { day: d0 + 1, visits: 1, ms: 60e3 }]);
+    await idle.call('POST', '/api/session');
+    const row = (await client(ORIGIN).call('GET', '/api/admin/funnel?days=7&by=utm', { headers: ADMIN })).data.cohorts.find((x) => x.k === tag + ' / - / -');
+    expect(row).toMatchObject({ n: 3, e1: 3, played: 2, n0: 2, visits0: 3, min0: 4.3, pd1: 1, pback: 1, pd7: 0, back: 1 });
+    expect([playSpent(1, t0), playSpent(0, t0), playSpent(t0 - 60e3, t0), playSpent(t0 - 3600e3, t0), playSpent(t0 + 5, t0)]).toEqual([0, 0, 60e3, 2 * STANDING.beatMs, 0]);
   });
 
   it('reports cohorts, the milestone curve, quits and returns to the admin key only', async () => {

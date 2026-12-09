@@ -31,7 +31,7 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, staffRoles } from './staff.js';
-import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
+import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot, osOf } from './funnel.js';
 import { postInvite, getInvite, invitedBy } from './invite.js';
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
@@ -86,7 +86,7 @@ async function session(request, env) {
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
   const arrival = await arrivalOf(request);
   const inviter = created && arrival.inv ? await invitedBy(env, accountId, arrival.inv) : null;
-  const visit = Promise.all([recordVisit(env, { accountId, created, arrival, inviter, devices, device, bot: isBot(request), http: request.cf?.httpProtocol }), markVisit(env, accountId)]);
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival, inviter, devices, device, bot: isBot(request), http: request.cf?.httpProtocol, os: osOf(request.headers.get('User-Agent')) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };
