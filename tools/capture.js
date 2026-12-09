@@ -2675,6 +2675,7 @@ async function interior(spec) {
   const map = await new THREE.TextureLoader().loadAsync('assets/gen/spines-' + (q.get('quality') === 'low' ? 512 : 1024) + '.webp');
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 });
   materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map });
+  if (q.has('skin')) materials.prop = materials.paint = (await import('../src/interiors/indoorskin.js')).skinDetail(materials.paint);
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -2699,6 +2700,7 @@ async function interior(spec) {
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  if (q.has('skin')) (await import('../src/render/skins.js')).bakeSkins(renderer);
   let cam;
   if (kind === 'ext') {
     if (!P.outside) throw new Error('no outside for ' + id);
