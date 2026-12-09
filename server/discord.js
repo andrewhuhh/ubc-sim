@@ -1,9 +1,10 @@
 // Where each Discord message goes. Every sender in server/ posts through postDiscord with a message kind; KINDS maps
 // the kind to a channel and HOOKS the channel to the Worker secret holding its webhook URL. A channel whose secret is
 // unset falls back along FALLBACK (ending at DISCORD_WEBHOOK_URL, the one webhook there was before channels), so a
-// missing secret moves a message and never silences it. The chat mirror alone has no fallback: without
-// CHAT_WEBHOOK_URL it is off, so in-game chat never lands in another channel. Every body goes out with
-// allowed_mentions that parse nothing, and a webhook URL is never logged.
+// missing secret moves a message and never silences it. The chat mirror alone never leaves its own webhooks: its system
+// lines (kind chat) go to CHAT_WEBHOOK_URL or nowhere, and its player lines (kind chatplayer) go to
+// PLAYER_MESSAGES_WEBHOOK_URL, else CHAT_WEBHOOK_URL, else nowhere, so in-game chat never lands in another channel.
+// Every body goes out with allowed_mentions that parse nothing, and a webhook URL is never logged.
 
 /** Channel -> the secret that holds its webhook URL. */
 export const HOOKS = {
@@ -12,6 +13,7 @@ export const HOOKS = {
   kudos: 'KUDOS_WEBHOOK_URL',
   logs: 'LOGS_WEBHOOK_URL',
   chat: 'CHAT_WEBHOOK_URL',
+  players: 'PLAYER_MESSAGES_WEBHOOK_URL',
 };
 
 /** Message kind -> channel. */
@@ -28,6 +30,7 @@ export const KINDS = {
   automod: 'logs',
   admin: 'logs',
   chat: 'chat',
+  chatplayer: 'players',
 };
 
 /** Channel -> the secrets tried in order when its own is unset. */
@@ -37,6 +40,7 @@ export const FALLBACK = {
   kudos: ['FEEDBACK_WEBHOOK_URL', 'DISCORD_WEBHOOK_URL'],
   logs: ['DISCORD_WEBHOOK_URL'],
   chat: [],
+  players: ['CHAT_WEBHOOK_URL'],
 };
 
 const url = (v) => (typeof v === 'string' && /^https:\/\//.test(v.trim()) ? v.trim() : '');
