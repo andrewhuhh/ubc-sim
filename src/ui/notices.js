@@ -113,6 +113,23 @@ export const partyNote = (party, code, name) => ({
     : [{ label: 'Join', run: () => (party.accept(code) ? null : "Can't reach the server") }, { label: 'Decline', run: () => { party.decline(code); } }],
 });
 
+/** A friend's invite into their dorm room (activities/residences/visits.js): Go or Decline; stale once it expires or is voided. */
+export const visitNote = (visits, inv) => {
+  const name = String(inv.from[1] || 'Player');
+  return {
+    icon: 'house', from: name, text: 'Room invite', line: name + ' invited you over',
+    stale: () => (visits.invites.get(inv.id) === inv && inv.expires > Date.now() ? null : 'That invite has expired'),
+    acts: [{ label: 'Go', run: () => visits.go(inv.id) }, { label: 'Decline', run: () => { visits.invites.delete(inv.id); } }],
+  };
+};
+
+/** A friend asking to visit your room: Invite; stale once you've left it. */
+export const visitAskNote = (visits, code, name) => ({
+  icon: 'house', from: name || 'Player', text: 'Wants to visit', line: (name || 'Player') + ' wants to visit',
+  stale: () => (visits.hosting ? null : 'You left your room'),
+  acts: [{ label: 'Invite', run: () => visits.invite(code) }],
+});
+
 /** A direct message from the player with code from: Reply opens the thread. */
 export const messageNote = (from, name, text) => ({
   icon: 'message-square', from: name || 'Player', text, open: ['messages', from], acts: [{ label: 'Reply', open: ['messages', from] }],

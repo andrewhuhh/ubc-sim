@@ -11,7 +11,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 
-export function friendsApp({ social, where, me, marks, message, ping, call, profile, toast }) {
+export function friendsApp({ social, where, me, marks, message, ping, call, profile, toast, visits = null }) {
   let el = null, timer = 0, html = '', note = '';
   const status = (code) => {
     const o = social.online.get(code);
@@ -37,7 +37,8 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
     const friends = [...social.friends.values()].sort((a, b) => (social.online.has(b.code) - social.online.has(a.code)) || String(a.name).localeCompare(String(b.name)));
     const friendRow = (f) => {
       const on = social.online.has(f.code), here = near(f.code), pinned = marks.pinned(f.code);
-      const acts = (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
+      const visit = visits?.offer(f.code);
+      const acts = (visit ? btn('visit', f.code, visit === 'invite' ? 'Invite' : 'Visit') : '') + (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
       return '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const next = selfRow(me()) +
@@ -81,6 +82,13 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
           return redraw();
         }
         if (act === 'ping') return ping(code);
+        if (act === 'visit') {
+          const invite = visits.offer(code) === 'invite';
+          b.disabled = true;
+          const err = await (invite ? visits.invite(code) : visits.ask(code));
+          toast(err || (invite ? 'Invite sent' : 'Asked to visit'), 1600);
+          return redraw();
+        }
         if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         b.disabled = true;
         const err = await social.act(act, code);

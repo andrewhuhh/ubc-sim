@@ -12,7 +12,7 @@ const AWAY_TIMEOUT = 180000;
 const TELEPORT = 15;
 const MAX_PEERS = 64;
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
-const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream', 'up']);
+const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream', 'up', 'caps', 'closed']);
 const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'ponytail', 'buzz', 'none'], bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
@@ -174,7 +174,7 @@ export function createNet(opts = {}) {
   let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
   const build = opts.build || null;
   let transport = null;
-  let selfLevel = 0;
+  let selfLevel = 0, caps = {};
   let leaving = null;
   let session = 0;
   let status = 'off';
@@ -288,7 +288,7 @@ export function createNet(opts = {}) {
     }
     if (tid === 0 && kind === 'e') {
       const type = String(msg[1]);
-      if (!SYSTEM.has(type)) emit(type, msg[2], null, null);
+      if (!SYSTEM.has(type)) emit(type, msg[2], null, null, msg[3]);
       return;
     }
     const id = byTid.get(tid);
@@ -323,6 +323,8 @@ export function createNet(opts = {}) {
   const link = {
     message: (m, tid, meta) => receive(m, tid, meta),
     level: (n) => { selfLevel = n; },
+    caps: (c) => { caps = c; emit('caps', c); },
+    closed: (code) => emit('closed', code),
     join: (tid) => raw(hello(), tid),
     leave: (tid, why) => drop(tid, why || 'left'),
     up: () => {
@@ -428,6 +430,8 @@ export function createNet(opts = {}) {
     get tid() { return transport?.self || 0; },
     /** Your own public level (0 when none is shown yet), from the relay. */
     get level() { return selfLevel; },
+    /** What the region has switched on, from its welcome: { visits: 1 } while dorm visits are on (VISIT). */
+    get caps() { return caps; },
     get population() { return transport?.population || peers.size + 1; },
     /** Sends an event; `more` and `extra`, when given, ride after the data (a chat line's channel and the players it mentions). */
     send(type, data, to, more, extra) {

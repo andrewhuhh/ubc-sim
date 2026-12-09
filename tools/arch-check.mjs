@@ -141,11 +141,12 @@ for (const m of mods.values()) {
   for (const k of m.src.matchAll(/\b(?:store|saves)\.(?:get|set|onReplace)\(\s*['"]([\w.-]+)['"]/g)) bucket(storage, 'ubcsim.' + k[1], () => new Set()).add(mod(m.file));
   for (const k of m.src.matchAll(/\.(send|on)\(\s*['"]([\w-]+)['"]/g)) bucket(net, k[2], () => ({ send: new Set(), on: new Set() }))[k[1]].add(mod(m.file));
 }
-for (const name of ['region.js', 'fight.js', 'hulls.js']) {
+for (const name of ['region.js', 'fight.js', 'hulls.js', 'sharedroom.js']) {
   const file = path.join(SRC, '..', 'server', name);
   if (!fs.existsSync(file)) continue;
   const src = fs.readFileSync(file, 'utf8');
   for (const k of src.matchAll(/\['e', '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).send.add('server/' + name);
+  for (const route of src.matchAll(/kind === 'e' && \(([^{]*)\) \{\s*if \(!to\) this\.shared\.message/g)) for (const k of route[1].matchAll(/msg\[1\] === '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).on.add('server/sharedroom.js');
   for (const k of src.matchAll(/\btype === '([\w-]+)'/g)) bucket(net, k[1], () => ({ send: new Set(), on: new Set() })).on.add('server/' + name);
 }
 const system = /const SYSTEM = new Set\((\[[^\]]*\])\)/.exec(mods.get(path.join(SRC, 'net', 'net.js'))?.src || '');
