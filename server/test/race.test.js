@@ -120,6 +120,13 @@ describe('race go', () => {
   });
 });
 
+describe('course versions', () => {
+  it('starts a fresh Skyline board for its re-measured roofs and keeps the Point Grey Traverse board', () => {
+    expect(course('skyline').version).not.toBe('13d84l2');
+    expect(course('traverse').version).toBe('187er4x');
+  });
+});
+
 describe('race mode lock', () => {
   const rig = (fun) => {
     const saved = [], toasts = [], settings = { fun };

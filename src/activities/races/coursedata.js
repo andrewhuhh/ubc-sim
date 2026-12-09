@@ -3,7 +3,8 @@
 // [x, z] or { x, z, y?, band?, floor?, r? }: `r` is how close (m) a racer must pass its centre (the course's `r`, else
 // GATE.hit); an aerial gate with `y` and `band` also needs the racer within `band` m of that height, and a gate with
 // `floor` needs them at or above that height. `par` is the target time (ms) that sizes the time cap and the finish
-// grace; `cap` and `grace` (ms) set them outright, and `max` sets the player limit (RACE.max by default). A loop comes
+// grace; `cap` and `grace` (ms) set them outright, and `max` sets the player limit (RACE.max by default). `rev` starts a
+// fresh leaderboard (racerules.js version) when the route changes without its gates moving. A loop comes
 // back through the start; `laps` repeats it; `passes` runs out and back, alternating, ending at the start on an odd
 // count. `kind` is what a racer races in: car (a club coupe), bike (their own bike) or foot. `fun` is the race's mode:
 // true races in Fun mode, anything else in Standard; the Race object tells every entrant at the countdown and the game
@@ -55,14 +56,14 @@ export const COURSES = [
     lines: ['Saturday stairs. Down Trail 4, along the sand, up Trail 6.', 'Save something for the top flights.', 'Volunteers at the top and bottom of both staircases.'],
   },
   {
-    id: 'skyline', name: 'Skyline', kind: 'parkour', crew: 'Skyline crew', par: 454000, r: 8, hidden: true, fun: true,
+    id: 'skyline', name: 'Skyline', kind: 'parkour', crew: 'Skyline crew', par: 454000, r: 8, hidden: true, fun: true, rev: 2,
     gates: [[-339, -1010], [-380, -962], [-500, -995], [-545, -897], [-650, -893], [-667, -757], [-773, -678], [-835, -711], [-700, -560], [-565, -278], [-714, -349], [-835, -304], [-757, -65], [-535, -31], [-480, 16], [-511, 142], [-350, 330], [-224, 502], [-66, 663], [250, 690], [548, 641], [693, 640], [958, 567], [977, 640], [992, 706], [1013, 775], [918, 1057], [1000, 1250], [1088, 1357], [1002, 1421], [1000, 1700], [900, 1800], { x: 794, z: 1939, r: 10 }],
-    cue: [-335.5, -1006.5, 154.6], lobby: [-339, -1010, 22, 150], hang: [[-337.5, -1003.5, 200]],
+    cue: [-335.5, -1006.5, 140.2], lobby: [-339, -1010, 22, 135.6], hang: [[-337.5, -1003.5, 200]],
     talk: ['Roof to roof across campus, then down to the farm.', 'Swing where you can. The cranes hold.', 'Follow the light.'],
     rig: [
-      ['mast', -373, -971, 152.6], ['crane', -429, -1017, 86.6, 86, -440, -978.5], ['mast', -652, -881, 124.5], ['mast', -666.5, -757.5, 122.4],
-      ['mast', -829, -307, 134], ['crane', -798, -171, 79.3, 86, -785.6, -133], ['crane', -690, -55, 81, 85, -650.5, -49], ['mast', -500, -10, 137.8],
-      ['mast', 673, 636, 106.3], ['mast', 977, 630, 153.4], ['mast', 985, 700, 145.1], ['mast', 1000, 765, 138.9], ['crane', 971, 918, 72.2, 91, 958.3, 955.9], ['mast', 1059, 1370, 76.1],
+      ['mast', -373, -971, 140.2], ['crane', -429, -1017, 86.6, 86, -440, -978.5], ['mast', -652, -881, 130.1], ['mast', -666.5, -757.5, 122.4],
+      ['mast', -829, -307, 134], ['crane', -798, -171, 79.3, 86, -785.6, -133], ['crane', -690, -55, 81, 85, -650.5, -49], ['mast', -500, -10, 146.2],
+      ['mast', 673, 636, 106.3], ['mast', 977, 630, 153.4], ['mast', 985, 700, 145.1], ['mast', 1000, 765, 138.9], ['crane', 971, 918, 72.2, 91, 958.3, 955.9], ['mast', 1059, 1370, 71.5],
     ],
   },
   {
