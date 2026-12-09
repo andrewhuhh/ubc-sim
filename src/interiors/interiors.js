@@ -35,6 +35,9 @@ const CLEAR = 3.2;
 // Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
 const GIS_MAX = 6;
 const CUT_N = 16;
+// How far either side of a door's plane its hole in the shell and landmarks reaches: past a landmark's fins and piers
+// standing off the wall (the Earth Sciences glulam fins stand 0.74 m out), so none is left across an open doorway.
+export const HOLE = 0.8;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
 const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
@@ -941,7 +944,7 @@ export class Interiors {
       for (const d of st.doors) {
         if (n >= CUT_N) break;
         A[n].set(d.x, d.y + d.h / 2, d.z, d.ex);
-        B[n].set(d.w / 2, d.h / 2, 0.7, d.ez);
+        B[n].set(d.w / 2, d.h / 2, HOLE, d.ez);
         n++;
       }
       for (const c of st.cuts) {
