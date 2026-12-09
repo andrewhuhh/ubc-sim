@@ -134,7 +134,7 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'drop' (a Deep-Sea drop running to its next mark), 'hit' (a mark hit), 'depth' (the depth a drop reached) or 'dead' (a line out with no bait). */
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'drop' (a Deep-Sea drop running to its next mark, ticked), 'now' (the mark's window open), 'hit' (a mark hit), 'miss' (a stray tap or a missed mark setting the depth), 'depth' (the depth a drop reached) or 'dead' (a line out with no bait). */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
@@ -146,7 +146,7 @@ const UI = {
       el.dead.style.transform = at;
       el.deadName.textContent = 'No bait';
     } else {
-      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 }, drop: { k: 'depth', name: '120 m', v: 0.4 }, hit: { k: 'depth hit', name: '180 m', v: 0.5 }, depth: { k: 'depth set', name: '300 m', v: 1 } }[arg];
+      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 }, drop: { k: 'depth', name: '120 m', v: 0.4, g: 0.5 }, now: { k: 'depth now', name: '120 m', v: 0.49, g: 0.5 }, hit: { k: 'depth hit', name: '180 m', v: 0.5, g: 0.75 }, miss: { k: 'depth set miss', name: '120 m', v: 0.25 }, depth: { k: 'depth set', name: '300 m', v: 1 } }[arg];
       el.tackle.hidden = false;
       el.tackle.style.transform = at;
       paintTackle(el, { name: 'Jig', ...tk });

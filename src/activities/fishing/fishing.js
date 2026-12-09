@@ -614,6 +614,7 @@ export class Fishing {
     this.work = [];
     this.drop = [];
     this.dropStop = 0;
+    this.dropMiss = 0;
     this.hop = 0;
     this.setState('wait');
     this.sendRod();
@@ -639,6 +640,7 @@ export class Fishing {
     if (since < stop) return;
     line.sent = 1;
     this.dropStop = stop;
+    if (depthOf(this.drop) < BANDS) this.dropMiss = performance.now() + 600;
     this.ctx.tips.hide('drop');
     this.sendDrop(line, 0);
   }
@@ -1244,10 +1246,14 @@ export class Fishing {
 
   /** The line counter on a Deep-Sea drop: the sinker running down the braid's colour bands to the next mark, then the depth it reached. */
   depthHud(line) {
-    if (line.dd != null) return { k: 'depth set', name: DEPTH.m[line.dd] + ' m', v: line.dd / BANDS };
+    const now = performance.now(), miss = now < (this.dropMiss || 0) ? ' miss' : '';
+    if (line.dd != null || line.sent) {
+      const band = line.dd ?? depthOf(this.drop);
+      return { k: 'depth set' + miss, name: DEPTH.m[band] + ' m', v: band / BANDS };
+    }
     const band = depthOf(this.drop), since = serverNow() - line.at, from = band ? markAt(band - 1) : DEPTH.splash, to = markAt(Math.min(band, BANDS - 1));
-    const u = band >= BANDS ? 0 : Math.min(1, Math.max(0, (since - from) / (to - from)));
-    return { k: 'depth' + (performance.now() < (this.dropHit || 0) ? ' hit' : ''), name: DEPTH.m[band] + ' m', v: (band + u) / BANDS };
+    const u = band >= BANDS ? 0 : Math.min(1, Math.max(0, (since - from) / (to - from))), open = band < BANDS && Math.abs(since - markAt(band)) <= DEPTH.tol;
+    return { k: 'depth' + (now < (this.dropHit || 0) ? ' hit' : '') + (open ? ' now' : ''), name: DEPTH.m[band] + ' m', v: (band + u) / BANDS, g: Math.min(band + 1, BANDS) / BANDS };
   }
 
   /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
