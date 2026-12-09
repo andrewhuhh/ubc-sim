@@ -1,6 +1,6 @@
 import { cleanEmail, SIGNIN_PARAM } from '../src/net/protocol.js';
 import { HttpError, json, readJson, randomToken, sha256 } from './http.js';
-import { requireSession, findSession, issueSession, loadAccount, activeBan, banInfo, ipHash, deviceIds, requestAsn } from './session.js';
+import { findSession, issueSession, loadAccount, activeBan, banInfo, ipHash, deviceIds, requestAsn } from './session.js';
 import { saveVersion } from './save.js';
 import { isVpn } from './vpn.js';
 
@@ -20,9 +20,36 @@ async function sendEmail(env, to, link) {
   }
 }
 
-/** POST /api/auth/email { email }: mails a one-time link that attaches the email to this account (or signs into the account that has it). */
+/**
+ * A browser without a session (it lost its account's, POST /api/session 409 session_lost) asks for its email's link.
+ * Only an email that has an account is mailed; any other gets the same answer, so the route never says which emails play.
+ */
+async function requestLost(request, env, now) {
+  const email = cleanEmail((await readJson(request)).email);
+  if (!email) throw new HttpError(400, 'bad_email');
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: 'link|' + ip })).success) throw new HttpError(429, 'rate_limited');
+  const sent = await env.DB.prepare('SELECT COUNT(*) AS n FROM magic_links WHERE email = ? AND created_at > ?').bind(email, now - PER_ACCOUNT.ms).first('n');
+  if (sent >= PER_ACCOUNT.n) throw new HttpError(429, 'rate_limited');
+  const owner = await env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(email).first('id');
+  if (owner) {
+    const token = randomToken();
+    await env.DB.prepare('INSERT INTO magic_links (token_hash, account_id, email, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(await sha256(token), owner, email, now, now + LINK_TTL).run();
+    await sendEmail(env, email, new URL(request.url).origin + '/?' + SIGNIN_PARAM + '=' + token);
+  }
+  return json({ sent: true, expiresIn: LINK_TTL / 1000 }, 202);
+}
+
+/**
+ * POST /api/auth/email { email }: mails a one-time link that attaches the email to this account (or signs into the
+ * account that has it). Without a session it only signs in (requestLost).
+ */
 export async function requestLink(request, env, now = Date.now()) {
-  const { accountId } = await requireSession(env, request);
+  const s = await findSession(env, request);
+  if (!s) return requestLost(request, env, now);
+  if (s.ban) throw new HttpError(403, 'banned', { ban: s.ban });
+  const { accountId } = s;
   const email = cleanEmail((await readJson(request)).email);
   if (!email) throw new HttpError(400, 'bad_email');
   const counts = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM magic_links WHERE account_id = ? AND created_at > ?) AS a, (SELECT COUNT(*) FROM magic_links WHERE email = ? AND created_at > ?) AS e')
@@ -38,7 +65,8 @@ export async function requestLink(request, env, now = Date.now()) {
 /**
  * POST /api/auth/consume { token }: uses the link once. If another account already has the email, this browser
  * signs into it (merging comes later; the guest's local progress stays on the device). Otherwise the email is
- * attached to the account that asked for the link, and this browser signs into that account.
+ * attached to the account that asked for the link, and this browser signs into that account. A guest left behind for
+ * another account loses its session at once and, when it carried the same name, the name.
  */
 export async function consumeLink(request, env, now = Date.now()) {
   const { token } = await readJson(request);
@@ -67,6 +95,12 @@ export async function consumeLink(request, env, now = Date.now()) {
   if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
   const current = await findSession(env, request);
   const cookie = await issueSession(env, target, current?.hash ?? null, Date.now(), await ipHash(env, request), { device: deviceIds(request)[0] || null, asn: requestAsn(request), vpn: isVpn(request) });
+  if (current && current.accountId !== target) {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (token_hash = ? OR device IS ?)').bind(current.accountId, current.hash, current.device),
+      env.DB.prepare('UPDATE accounts SET name = NULL, name_draft = 0, updated_at = ? WHERE id = ? AND email IS NULL AND name = (SELECT name FROM accounts WHERE id = ?) COLLATE NOCASE').bind(now, current.accountId, target),
+    ]);
+  }
   const body = { account: await loadAccount(env, target), save: { version: await saveVersion(env, target) }, switched: current?.accountId !== target };
   return json(body, 200, { 'Set-Cookie': cookie });
 }

@@ -5,7 +5,10 @@ import { chatOpenAt } from './chatguard.js';
 import { getCookie, randomToken, sha256, HttpError, json } from './http.js';
 
 export const SESSION_TTL = 400 * 24 * 3600 * 1000;
+/** How long a rotated token stays once its browser has shown the newer one: long enough for a second tab's request in flight. */
 export const ROTATE_GRACE = 60 * 1000;
+/** How long a rotated token still signs in when its browser never showed a newer one (the answer carrying it was lost). */
+export const ROTATE_KEEP = 30 * 24 * 3600 * 1000;
 
 export const sessionCookie = (token) =>
   SESSION_COOKIE + '=' + token + '; Path=/api; Max-Age=' + SESSION_TTL / 1000 + '; HttpOnly; Secure; SameSite=Lax';
@@ -31,29 +34,29 @@ export const requestAsn = (request) => Number(request.cf?.asn) || null;
 /** Whether a ban may IP-block an address on this network: never a shared one (server/modconfig.js). */
 export const ipBlockable = (asn) => !SAFE_ASNS.has(asn);
 
-/** POST /api/auth/logout: ends this browser's session and clears its cookie. The next POST /api/session starts a new guest. */
+/** POST /api/auth/logout: ends this browser's session, with the rotated tokens it held before, and clears its cookie. The next POST /api/session starts a new guest. */
 export async function logout(request, env) {
   const s = await findSession(env, request);
-  if (s) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(s.hash).run();
+  if (s) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ? OR (account_id = ? AND device IS ? AND replaced_at IS NOT NULL)').bind(s.hash, s.accountId, s.device).run();
   return json({ ok: true }, 200, { 'Set-Cookie': SESSION_COOKIE + '=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax' });
 }
 
 /**
  * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null,
  * and an active mute as `mute`: its end in ms, -1 when permanent, 0 when none.
- * A rotated token still counts for ROTATE_GRACE.
+ * A rotated token still counts (`replaced`) for ROTATE_KEEP, or until its browser shows a newer one (issueSession).
  */
 export async function findSession(env, request, now = Date.now()) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!token || token.length > 64) return null;
   const hash = await sha256(token);
   const row = await env.DB.prepare(
-    'SELECT s.token_hash, s.account_id, s.replaced_at, s.vpn, b.id, b.kind, b.reason, b.expires_at FROM sessions s ' +
+    'SELECT s.token_hash, s.account_id, s.replaced_at, s.vpn, s.device, b.id, b.kind, b.reason, b.expires_at FROM sessions s ' +
       'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY kind = \'ban\' DESC, expires_at IS NULL DESC, expires_at DESC LIMIT 1) ' +
       'WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(now, hash, now).first();
-  if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id, ban: row.kind === 'ban' ? banInfo(row) : null, banId: row.kind === 'ban' ? row.id : null, mute: row.kind === 'mute' ? (row.expires_at ?? -1) : 0, vpn: !!row.vpn };
+  if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_KEEP)) return null;
+  return { hash: row.token_hash, accountId: row.account_id, device: row.device ?? null, replaced: row.replaced_at != null, ban: row.kind === 'ban' ? banInfo(row) : null, banId: row.kind === 'ban' ? row.id : null, mute: row.kind === 'mute' ? (row.expires_at ?? -1) : 0, vpn: !!row.vpn };
 }
 
 /** A session that may act: signed in and not banned. Every write and socket goes through it. */
@@ -84,16 +87,23 @@ export async function ipHash(env, request) {
 /**
  * Issues a fresh token for the account from IP hash `ip` on network `asn` and device `device`, tagged `vpn`
  * (server/vpn.js), retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value.
+ * A retired token keeps signing in to the same account until the browser proves it holds a newer one: `current` says the
+ * request came with a token that was never retired, so the answers before it arrived and this device's retired tokens go
+ * after ROTATE_GRACE. Without that proof (the answer with the new cookie was lost) they stay for ROTATE_KEEP.
  */
-export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null, { device = null, asn = null, vpn = false } = {}) {
+export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null, { device = null, asn = null, vpn = false, current = false } = {}) {
   const token = randomToken();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash, vpn, device, asn) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip, vpn ? 1 : 0, device, asn),
     env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ? AND replaced_at IS NULL').bind(now, replaces),
-    env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (expires_at <= ? OR replaced_at < ?)').bind(accountId, now, now - ROTATE_GRACE),
+    env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (expires_at <= ? OR replaced_at < ? OR (? AND device IS ? AND replaced_at < ?))').bind(accountId, now, now - ROTATE_KEEP, current ? 1 : 0, device, now - ROTATE_GRACE),
   ]);
   return sessionCookie(token);
 }
+
+/** Whether an account with an email has signed in from one of these device ids: such a browser is asked to sign in before it gets a new guest. */
+export const emailOnDevice = async (env, ids) =>
+  !!ids.length && !!(await env.DB.prepare('SELECT 1 FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.device IN (' + ids.map(() => '?').join(', ') + ') AND a.email IS NOT NULL LIMIT 1').bind(...ids).first());
 
 export async function createGuest(env, now = Date.now()) {
   const id = crypto.randomUUID();

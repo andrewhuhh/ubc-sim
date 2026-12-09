@@ -2,7 +2,11 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client } from './helpers.js';
 import { sha256 } from '../http.js';
-import { ROTATE_GRACE } from '../session.js';
+import { ROTATE_GRACE, ROTATE_KEEP } from '../session.js';
+
+const retire = async (token, ago) => env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ?').bind(Date.now() - ago, await sha256(token)).run();
+const accounts = () => env.DB.prepare('SELECT COUNT(*) AS n FROM accounts').first('n');
+const withEmail = (id, email) => env.DB.prepare('UPDATE accounts SET email = ? WHERE id = ?').bind(email, id).run();
 
 describe('POST /api/session', () => {
   it('creates a guest account and sets a hardened cookie', async () => {
@@ -49,10 +53,81 @@ describe('POST /api/session', () => {
     const racing = await tab.call('POST', '/api/session');
     expect(racing.data.account.id).toBe(first.data.account.id);
 
-    await env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ?').bind(Date.now() - ROTATE_GRACE - 1000, await sha256(old)).run();
+    await retire(old, ROTATE_KEEP + 1000);
     const stale = client();
     stale.jar.token = old;
     expect((await stale.call('GET', '/api/save')).status).toBe(401);
+  });
+
+  it('keeps the account when the answer with the rotated cookie was lost', async () => {
+    const c = client(), device = { 'X-Device': 'device-lost-answer-0001' };
+    const first = await c.call('POST', '/api/session', { headers: device });
+    const old = c.jar.token;
+    await c.call('POST', '/api/session', { headers: device });
+    c.jar.token = old;
+    await retire(old, 17 * 60 * 1000);
+    expect((await c.call('GET', '/api/save')).status).toBe(200);
+    const n = await accounts();
+    const next = await c.call('POST', '/api/session', { headers: device });
+    expect(next.data.created).toBe(false);
+    expect(next.data.account.id).toBe(first.data.account.id);
+    expect(await accounts()).toBe(n);
+    expect(c.jar.token).not.toBe(old);
+  });
+
+  it('keeps the account when another session start sweeps while this browser still holds the rotated token', async () => {
+    const c = client(), device = { 'X-Device': 'device-lost-answer-0002' };
+    const first = await c.call('POST', '/api/session', { headers: device });
+    const old = c.jar.token;
+    await c.call('POST', '/api/session', { headers: device });
+    c.jar.token = old;
+    await retire(old, 5 * 60 * 1000);
+    await c.call('POST', '/api/session', { headers: device });
+    c.jar.token = old;
+    const again = await c.call('POST', '/api/session', { headers: device });
+    expect(again.data.account.id).toBe(first.data.account.id);
+  });
+
+  it('drops a rotated token once the browser shows the newer one', async () => {
+    const c = client(), device = { 'X-Device': 'device-lost-answer-0003' };
+    await c.call('POST', '/api/session', { headers: device });
+    const old = c.jar.token;
+    await c.call('POST', '/api/session', { headers: device });
+    await retire(old, ROTATE_GRACE + 1000);
+    await c.call('POST', '/api/session', { headers: device });
+    const stale = client();
+    stale.jar.token = old;
+    expect((await stale.call('GET', '/api/save')).status).toBe(401);
+    expect((await c.call('GET', '/api/save')).status).toBe(200);
+  });
+
+  it('makes no guest for a device that had an email account until it asks for one', async () => {
+    const c = client(), device = { 'X-Device': 'device-with-email-0001' };
+    const first = await c.call('POST', '/api/session', { headers: device });
+    await withEmail(first.data.account.id, 'lost@example.com');
+    const n = await accounts();
+    const bare = client();
+    const r = await bare.call('POST', '/api/session', { headers: device });
+    expect(r.status).toBe(409);
+    expect(r.data.error).toBe('session_lost');
+    expect(bare.jar.token).toBe(null);
+    const dead = client();
+    dead.jar.token = 'x'.repeat(43);
+    expect((await dead.call('POST', '/api/session', { headers: device })).status).toBe(409);
+    expect((await client().call('POST', '/api/session', { headers: { 'X-Session': 'known' } })).status).toBe(409);
+    expect(await accounts()).toBe(n);
+    const fresh = await bare.call('POST', '/api/session', { headers: { ...device, 'X-Session': 'fresh' } });
+    expect(fresh.status).toBe(201);
+    expect(fresh.data.account.id).not.toBe(first.data.account.id);
+    expect((await c.call('POST', '/api/session', { headers: device })).data.account.id).toBe(first.data.account.id);
+  });
+
+  it('still starts a guest on a device that only had guests', async () => {
+    const device = { 'X-Device': 'device-guests-only-0001' };
+    const first = await client().call('POST', '/api/session', { headers: device });
+    const next = await client().call('POST', '/api/session', { headers: device });
+    expect(next.status).toBe(201);
+    expect(next.data.account.id).not.toBe(first.data.account.id);
   });
 
   it('starts a new guest for an unknown or expired cookie', async () => {
@@ -106,6 +181,16 @@ describe('POST /api/auth/logout', () => {
     expect(next.status).toBe(201);
     expect(next.data.account.id).not.toBe(first.data.account.id);
     expect(await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(first.data.account.id).first()).not.toBe(null);
+  });
+
+  it('ends the tokens the browser rotated away too', async () => {
+    const c = client(), device = { 'X-Device': 'device-signs-out-0001' };
+    await c.call('POST', '/api/session', { headers: device });
+    const old = c.jar.token;
+    await c.call('POST', '/api/session', { headers: device });
+    await c.call('POST', '/api/auth/logout');
+    c.jar.token = old;
+    expect((await c.call('GET', '/api/save')).status).toBe(401);
   });
 
   it('answers without a session', async () => {

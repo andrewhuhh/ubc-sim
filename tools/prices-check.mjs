@@ -2,7 +2,8 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
+import { DRIVE, PAINTS } from '../src/world/vehicledata.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
@@ -78,6 +79,11 @@ for (const p of [...DECOR_PIECES, PRINT_PIECE]) {
   if (Object.hasOwn(MARKET_DECOR, p.id) !== !!p.store) bad.push('decor ' + p.id + (p.store ? ' has no price in MARKET_DECOR' : ' is priced in MARKET_DECOR but sold in the Decor app'));
 }
 for (const id of [...Object.keys(DECOR), ...Object.keys(MARKET_DECOR)]) if (!DECOR_PIECE[id]) bad.push('decor price ' + id + ' matches no piece');
+for (const [id, c] of Object.entries(VEHICLES)) {
+  if (!DRIVE[id]) bad.push('vehicle ' + id + ' is no DRIVE kind');
+  if (!((PAINTS[id]?.length ?? 0) >= CAR_PAINTS)) bad.push('vehicle ' + id + ' comes in fewer than ' + CAR_PAINTS + ' paints');
+  if (!(Number.isInteger(c) && c > 0)) bad.push('vehicle ' + id + ' has a bad price');
+}
 if (new Set(DECOR_PIECES.map((p) => p.id)).size !== DECOR_PIECES.length) bad.push('duplicate decor ids');
 for (const k of BOUND) for (const it of REGISTRY[k]?.list || []) {
   const e = { k, id: it.id };

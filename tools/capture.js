@@ -976,7 +976,8 @@ const UI = {
   /**
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
-   * 'hold' the note once the floor ran out too.
+   * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
+   * link is sent.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -990,8 +991,16 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg === 'inapp') {
+    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('signin')) {
+      root.dataset.boot = 'load';
+      signInGate(async () => 'sent');
+      if (arg === 'signin.sent') {
+        const form = document.querySelector('.bd-note form');
+        form.querySelector('input').value = 'sam@student.ubc.ca';
+        form.requestSubmit();
+      }
+    } else if (arg === 'inapp') {
       if (!appOf(ua)) throw new Error('not an in-app browser: ' + ua);
       root.dataset.boot = 'inapp';
       inAppGate(/\b(iPhone|iPad|iPod)\b/.test(ua));
@@ -1027,8 +1036,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
-  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv> (tools/capture-campusidentity.js). */
-  profile: async (arg) => (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
+  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
+  profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
     localStorage.clear();
@@ -1086,7 +1095,7 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
-   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
@@ -1098,6 +1107,7 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
     store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -1117,7 +1127,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1127,6 +1137,9 @@ const UI = {
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
+    if (arg === 'cars') click('[data-filter="car"]');
+    if (arg === 'car') { click('[data-go="c:coupe"]'); click('[data-paint="1"]'); }
+    if (arg === 'carkeys') click('[data-go="c:coupe"]');
     await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },

@@ -9,7 +9,7 @@ import { serverClock } from '../core/realtime.js';
 import { pageArrival } from './arrival.js';
 import { forceSky } from '../core/gametime.js';
 
-export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
+export const account = { online: false, lost: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, created: false, banned: null, role: null, staff: new Set(), roles: new Map(), chatOpenAt: 0 };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -143,7 +143,8 @@ export async function logout() {
   clearTimeout(profileTimer);
   profileTimer = 0;
   profileBody = null;
-  for (const k of ['look', 'profile', 'friendPins']) store.del(k);
+  for (const k of ['look', 'profile', 'friendPins', 'known']) store.del(k);
+  store.set('fresh', true);
   Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false, confirmedLook: false, chatOpenAt: 0 });
   return true;
 }
@@ -165,7 +166,16 @@ async function consumeLink() {
   store.set('profile', { ...store.get('profile', null), dirty: false });
 }
 
-let session = null;
+let session = null, lost = null;
+
+/**
+ * Sets what happens when this browser had an email's account and its session is gone (POST /api/session 409
+ * session_lost): fn() resolves 'retry' once the player has signed in again (a link opened in another tab), or 'fresh'
+ * when they chose a new guest. Until it resolves no account is made. Without one the page stays offline.
+ */
+export function onSessionLost(fn) {
+  lost = fn;
+}
 
 /**
  * Starts or resumes the session, once per page: the shell starts it and main.js shares the result. Resolves with the
@@ -179,7 +189,13 @@ async function open() {
   try {
     await consumeLink();
     const device = store.get('device', null);
-    const r = await call('POST', '/session', pageArrival(), typeof device === 'string' ? { 'X-Device': device } : {});
+    const start = (how) => call('POST', '/session', pageArrival(), { ...(typeof device === 'string' ? { 'X-Device': device } : {}), ...(how ? { 'X-Session': how } : {}) });
+    let r = await start(store.get('fresh', false) ? 'fresh' : store.get('known', null)?.email ? 'known' : null);
+    while (r.status === 409 && r.data?.error === 'session_lost' && lost) {
+      account.lost = true;
+      r = await start((await lost()) === 'fresh' ? 'fresh' : store.get('known', null)?.email ? 'known' : null);
+    }
+    account.lost = false;
     if (typeof r.data?.device === 'string') store.set('device', r.data.device);
     if (r.status === 403 && r.data?.error === 'banned') {
       account.banned = r.data.ban || {};
@@ -189,6 +205,8 @@ async function open() {
     const { account: acc } = r.data, name = ownName(acc);
     account.confirmedLook = !placeholderName(name) && !!acc.look;
     Object.assign(account, { online: true, created: r.data.created === true, id: acc.id, email: acc.email, name, renameAt: acc.renameAt || 0, role: acc.role || null, staff: new Set(Array.isArray(r.data.staff) ? r.data.staff : []), roles: new Map(Object.entries(r.data.roles && typeof r.data.roles === 'object' ? r.data.roles : {})), chatOpenAt: acc.chatOpenAt || 0 });
+    store.set('known', { id: acc.id, email: !!acc.email });
+    store.del('fresh');
     forceSky(r.data.sky);
     changed();
     const local = store.get('look', null);
