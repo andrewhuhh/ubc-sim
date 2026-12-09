@@ -11,6 +11,8 @@ import { pushEsc, popEsc } from '../../core/escape.js';
 import { stat } from '../../core/stats.js';
 import { DecorBar } from '../../ui/decorbar.js';
 import { TOUCH } from '../../core/quality.js';
+import { listPrints, addPrint, dropPrint } from '../../net/posters.js';
+import { absorb, postersOpen } from '../../net/ledger.js';
 
 // Decorating your own room (units.js) from the decor box or the phone's Decor app, with your pieces or the shop's (decordata.js,
 // both in the box's tray, ui/decorbar.js): an edit mode, only
@@ -23,7 +25,7 @@ import { TOUCH } from '../../core/quality.js';
 
 /** How far (m) from the camera the view reaches into the room. */
 const REACH = 6;
-const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your meal plan', blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended', stack: 'That stack is full', under: 'Take what\'s on it off first' };
+const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your meal plan', blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended', stack: 'That stack is full', prints: 'The walls hold no more prints', hung: 'That one is up already', under: 'Take what\'s on it off first' };
 /** The nudge keys and buttons: which way each moves the piece in hand, as [across the view, into it]. */
 const NUDGE = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Vector3();
@@ -101,18 +103,59 @@ export class Decor {
     return true;
   }
 
-  /** A tray piece: your first one of it packed away, else a trial of it from the shop. */
+  /** A tray piece: your first one of it packed away, else a trial of it from the shop; a print of yours; or the print shelf. */
   choose(id) {
+    if (id === 'print') return this.shelf();
+    if (id.startsWith('print:')) return this.take(Number(id.slice(6)));
+    if (id.startsWith('poster:')) return this.hang(id.slice(7));
     const i = this.list.findIndex((e) => e.id === id && e.s == null);
     if (i >= 0) this.take(i);
     else this.tryOn(id);
   }
 
-  /** The tray: your pieces packed away by kind with how many, then the whole shop with prices, the one in hand marked. */
+  /**
+   * The tray: your pieces packed away by kind with how many (each print on its own), then the whole shop with prices, the
+   * one in hand marked; and while the print shelf is open, your posters a print can show, the ones up ticked.
+   */
   fill() {
-    const packed = new Map();
-    this.list.forEach((e, j) => { if (e.s == null && j !== this.i && DECOR_PIECE[e.id]) packed.set(e.id, (packed.get(e.id) || 0) + 1); });
-    this.bar.fill([...packed].map(([id, n]) => [id, String(n)]), DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), this.hand()?.id || null);
+    const packed = new Map(), prints = [];
+    this.list.forEach((e, j) => {
+      if (e.s != null || j === this.i || !DECOR_PIECE[e.id]) return;
+      if (DECOR_PIECE[e.id].print) prints.push(['print:' + j, '', e.poster]);
+      else packed.set(e.id, (packed.get(e.id) || 0) + 1);
+    });
+    const up = new Set(this.list.map((e) => e.poster).filter(Boolean));
+    const shelf = this.posters?.map((p) => ['poster:' + p.id, up.has(p.id) ? '✓' : '+', p.id]) || null;
+    const shop = [...(postersOpen() ? [['print', '', 'add']] : []), ...DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100])];
+    this.bar.fill([...[...packed].map(([id, n]) => [id, String(n)]), ...prints], shop, this.posters ? 'print' : this.i >= 0 && DECOR_PIECE[this.hand()?.id]?.print ? 'print:' + this.i : this.hand()?.id || null, shelf);
+  }
+
+  /** Opens or closes the print shelf: your posters (server/prints.js), each one a print can show. */
+  async shelf() {
+    if (this.posters) {
+      this.posters = null;
+      return this.fill();
+    }
+    const list = await listPrints();
+    if (!this.editing) return;
+    if (!list) return this.ctx.toast?.('Can\'t reach your posters now', 1800);
+    if (!list.length) return this.ctx.toast?.('Pin a poster on campus first', 2000);
+    this.posters = list;
+    this.fill();
+  }
+
+  /** Hangs a print of poster `id` in hand, packed away first; one already up comes down for good instead. */
+  async hang(id) {
+    if (this.busy) return;
+    const j = this.list.findIndex((e) => e.poster === id);
+    if (j >= 0 && this.i === j) this.take(-1);
+    this.busy = true;
+    const r = await (j >= 0 ? dropPrint(j) : addPrint(id)).finally(() => { this.busy = false; });
+    if (!r.ok) return this.ctx.toast?.(WHY[r.data?.error] || (j >= 0 ? 'Can\'t take it down now' : 'Can\'t hang it now'), 1800);
+    absorb(r.data.sections, r.data.from, r.data.version);
+    this.ctx.sound?.chime?.(j >= 0 ? [660, 494] : [660, 880]);
+    if (j < 0 && this.editing) this.take(r.data.i);
+    this.fill();
   }
 
   /** The piece in hand, { id, r }, or null: a trial piece or one of yours. */
@@ -125,6 +168,7 @@ export class Decor {
     this.editing = false;
     this.take(-1);
     this.hover = -1;
+    this.posters = null;
     this.ghost.removeFromParent();
     this.bar.hide();
     popEsc(this.esc);

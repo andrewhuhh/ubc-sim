@@ -15,6 +15,7 @@ import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
+import { listPrints, addPrint, dropPrint } from './prints.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postBoot, adminBoot } from './boot.js';
 import { postPlay, adminPlay } from './play.js';
@@ -142,6 +143,9 @@ const ROUTES = {
   'GET /api/posters': listPosters,
   'POST /api/posters': placePoster,
   'GET /api/admin/posters': adminList,
+  'GET /api/home/prints': listPrints,
+  'POST /api/home/prints': addPrint,
+  'POST /api/home/prints/drop': dropPrint,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
   'POST /api/play': postPlay,

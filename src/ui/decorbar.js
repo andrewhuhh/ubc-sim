@@ -8,6 +8,7 @@ import { TOUCH } from '../core/quality.js';
 import { bindings as K } from '../core/bindings.js';
 import { sheets, paintCell } from '../render/thumbsheets.js';
 import { DECOR_THUMBS } from '../activities/residences/decordata.js';
+import { posterImage } from '../net/posters.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -69,17 +70,31 @@ export class DecorBar {
   }
 
   /**
-   * Fills the tray: packed, [[id, count]] of your pieces packed away; shop, [[id, price label]]; on, the id in hand. Redraws
-   * only when one of them changes.
+   * Fills the tray: packed, [[id, count, art?]] of your pieces packed away; shop, [[id, price label, art?]]; on, the id in
+   * hand; shelf, the print shelf's [[id, badge, art]] or null. `art` is a poster id whose image the cell shows, or 'add' for
+   * the print shelf's button. Redraws only when one of them changes.
    */
-  fill(packed, shop, on) {
-    const key = JSON.stringify([packed, shop, on]);
+  fill(packed, shop, on, shelf = null) {
+    const key = JSON.stringify([packed, shop, on, shelf]);
     if (key === this.key) return;
     this.key = key;
-    const cell = ([id, badge], own) => '<button type="button" class="dc-piece' + (id === on ? ' on' : '') + '" data-id="' + id + '" aria-label="' + id + '"><canvas width="96" height="96" data-cell="' + id + '"></canvas><b' + (own ? ' class="own"' : '') + '>' + badge + '</b></button>';
-    this.tray.innerHTML = (packed.length ? '<div class="dc-pieces">' + packed.map((p) => cell(p, true)).join('') + '</div><span class="dc-sep"></span>' : '')
-      + '<div class="dc-pieces">' + shop.map((p) => cell(p, false)).join('') + '</div>';
-    for (const cv of this.tray.querySelectorAll('canvas')) paintCell(cv, this.thumbs, 'all', cv.dataset.cell);
+    const face = (id, art) => (art === 'add' ? icon('image', 'lg') : '<canvas width="96" height="96" data-cell="' + id + '"' + (art ? ' data-art="' + art + '"' : '') + '></canvas>');
+    const cell = ([id, badge, art], own) => '<button type="button" class="dc-piece' + (art ? ' dc-art' : '') + (id === on ? ' on' : '') + '" data-id="' + id + '" aria-label="' + (art ? 'Poster print' : id) + '">' + face(id, art) + (badge ? '<b' + (own ? ' class="own"' : '') + '>' + badge + '</b>' : '') + '</button>';
+    const row = (list, own) => '<div class="dc-pieces">' + list.map((p) => cell(p, own)).join('') + '</div>';
+    this.tray.innerHTML = (packed.length ? row(packed, true) + '<span class="dc-sep"></span>' : '') + (shelf ? row(shelf, true) + '<span class="dc-sep"></span>' : '') + row(shop, false);
+    for (const cv of this.tray.querySelectorAll('canvas')) {
+      if (cv.dataset.art) this.art(cv, cv.dataset.art);
+      else paintCell(cv, this.thumbs, 'all', cv.dataset.cell);
+    }
+  }
+
+  /** Draws a poster's image into a tray cell, fitted to its height. */
+  async art(cv, id) {
+    const img = await posterImage(id);
+    if (!img || !cv.isConnected) return img?.close?.();
+    const h = cv.height, w = (img.width / img.height) * h;
+    cv.getContext('2d').drawImage(img, (cv.width - w) / 2, 0, w, h);
+    img.close?.();
   }
 
   hide() {

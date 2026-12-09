@@ -672,6 +672,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const home = s.home, i = int(a.i), e = home.decor?.[i];
       if (!trusted) return { ok: false, err: 'server_only' };
       if (!e || !DECOR_PIECE[e.id]?.print) return { ok: false, err: 'bad_item' };
+      if (holding(home, i)) return { ok: false, err: 'under' };
       home.decor.splice(i, 1);
       return { ok: true, poster: e.poster };
     }
