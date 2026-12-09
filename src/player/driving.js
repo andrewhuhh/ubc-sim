@@ -10,6 +10,7 @@ import { waterDrag, spray } from './wading.js';
 import { GRAVITY as FALL, JUMP } from './movedata.js';
 import { score, HOLD as KEEP } from '../core/interact.js';
 import { lampsOf } from './vehiclelights.js';
+import { HARD } from '../world/bounddata.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -347,6 +348,34 @@ export class Driving {
     this.engineOff();
     if (fast && !thrown) this.ctx.bail?.();
     return true;
+  }
+
+  /** A passenger whose vehicle has no driver. */
+  get alone() {
+    return !!this.it && this.idx > 0 && !this.it.driver;
+  }
+
+  /** Gets out, and sends the vehicle back where the world parked it when nobody is left aboard (the bounds return, world/bounds.js). */
+  abandon() {
+    const it = this.it;
+    if (!it) return;
+    this.exit();
+    this.park(it);
+  }
+
+  /** Puts a vehicle nobody is aboard back where the world parked it, for everyone. */
+  park(it) {
+    if (it.driver || it.pax.some(Boolean)) return;
+    this.loose.delete(it.slot);
+    [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+    it.vx = it.vz = 0;
+    if (it.T.spec.boat) this.float((it.rest ||= { it, vx: 0, vz: 0, vy: 0 }), 1);
+    else {
+      it.roll = it.T.spec.kickstand ?? 0;
+      this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+    }
+    this.ctx.vehicles.pose(it);
+    this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
   }
 
   eject(vx, vz) {
@@ -720,7 +749,7 @@ export class Driving {
   }
 
   tick(dt) {
-    const { vehicles, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
+    const { vehicles } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = HARD;
     for (const k of this.ctx.kinematic?.() ?? []) {
       if (k.vx * k.vx + k.vz * k.vz < 0.04) continue;
       vehicles.near(k.x + Math.sin(k.a) * k.T.L * 0.5, k.z + Math.cos(k.a) * k.T.L * 0.5, (o) => { if (!o.driver && !o.T.spec.boat) this.body(o); });
@@ -877,7 +906,7 @@ export class Driving {
   }
 
   allowed() {
-    const it = this.it, [minX, minZ, maxX, maxZ] = this.ctx.bounds;
+    const it = this.it, [minX, minZ, maxX, maxZ] = HARD;
     return !(it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5);
   }
 

@@ -15,7 +15,7 @@ const STONE = '#dfe0de';
 /** Heights above the Level 2 floor: the wing roofs, the front range's parapet, the gable bay, the Concourse walls and ridge. */
 export const IKB_H = { roof: 13.6, front: 14, bay: 17, walls: 16, ridge: 21 };
 /** Depth of the front range (Main Mall face to the Concourse's south wall) and of the Concourse, metres. */
-const RANGE = 15.5, CONCOURSE = 15.8, BAY = 6, DOOR = 3.4, NICHE = 1.2;
+const RANGE = 15.5, CONCOURSE = 15.8, BAY = 6, DOOR = 3.4, NICHE = 0.6;
 
 function frameOf(p) {
   let a = 0, best = 0;
@@ -54,7 +54,8 @@ export function prepareIkb(data, add, clock) {
   add(rect(o, s0, s1, back, front - RANGE), dy + IKB_H.walls, k);
   for (const [a, b] of [[s0, sc - BAY], [sc + BAY, s1]]) add(rect(o, a, b, front - RANGE, front), dy + IKB_H.front, k);
   // The bay is cut back round the Level 2 doorway (DOOR wide, NICHE deep) so its block lets a walker up to the door, with
-  // the stone over the opening as its own block from the door head up.
+  // the stone over the opening as its own block from the door head up. NICHE stays inside the depth an open interior holes
+  // the shell behind a door (interiors.js updateCuts), so the block's face never shows through the open doorway.
   add(rect(o, sc - BAY, sc + BAY, front - RANGE, front - NICHE), dy + IKB_H.bay, k);
   for (const [a, b] of [[sc - BAY, sc - DOOR / 2], [sc + DOOR / 2, sc + BAY]]) add(rect(o, a, b, front - NICHE, front), dy + IKB_H.bay, k);
   add(rect(o, sc - DOOR / 2, sc + DOOR / 2, front - NICHE, front), dy + IKB_H.bay, { ...k, m: dy + 3.3 });

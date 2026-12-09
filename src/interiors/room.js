@@ -631,7 +631,7 @@ export class Room {
     this.hole(level, rect);
   }
 
-  /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width] along it (door openings). */
+  /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width, head?] along it (door openings, up to head, at least a door's height). */
   wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null, glass = true } = {}) {
     const len = Math.hypot(s1 - s0, t1 - t0);
     if (len < 0.05) return;
@@ -642,9 +642,9 @@ export class Room {
       const um = (u0 + u1) / 2;
       this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
     };
-    const cuts = gaps.map(([u, w]) => [u - w / 2, u + w / 2]).sort((a, b) => a[0] - b[0]);
+    const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]);
     let u = -thick / 2;
-    for (const [g0, g1] of [...cuts, [len + thick / 2, len + thick / 2]]) {
+    for (const [g0, g1, head] of [...cuts, [len + thick / 2, len + thick / 2, DOOR.h]]) {
       const a = Math.max(u, -thick / 2), b = Math.min(g0, len + thick / 2);
       if (b > a) {
         if (windows) {
@@ -659,7 +659,7 @@ export class Room {
         const um = (a + b) / 2;
         this.solid(s0 + es * um, t0 + et * um, y0, y0 + hh, b - a, thick, rot);
       }
-      if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(DOOR.h, hh), hh);
+      if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(head, hh), hh);
       u = g1;
     }
   }
@@ -686,7 +686,7 @@ export class Room {
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
+        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1, d.h]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
         yield;

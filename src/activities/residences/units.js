@@ -5,6 +5,7 @@ import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, pain
 import { DECOR_PIECE } from './decordata.js';
 import { pieceBoxes, extent } from './decorfit.js';
 import { zoneAt } from './zones.js';
+import { seatsOf, restOf } from './seating.js';
 import { entranceGeometry } from './entrance.js';
 import { REALM_Y } from './realm.js';
 import { merge } from '../kit/clubkit.js';
@@ -75,6 +76,11 @@ function roomOf(unit) {
   return { P, yaw, n, r, k, G: { x: x + r.x * off, z: z + r.z * off }, y: REALM_Y };
 }
 
+/** A plan direction [fs, ft] as a world heading (the way sin, cos of it point). */
+const headingOf = (pl, [fs, ft]) => Math.atan2(pl.r.x * fs - pl.n.x * ft, pl.r.z * fs - pl.n.z * ft);
+/** How near (m, plan) a seat offers Sit, and the body length (m, world) a resting player lies along. */
+const SIT = { reach: 1.1, body: 1.62 };
+
 /** Unit-local (s, t) to world [x, z]. */
 export const world = (pl, s, t) => [pl.G.x + (pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t) * pl.k, pl.G.z + (pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t) * pl.k];
 /** World (x, z) to unit-local [s, t], world's inverse. */
@@ -98,7 +104,7 @@ const doorKey = (b) => b.door[0] + ',' + b.door[1];
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
 export class Units {
-  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip } */
+  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), seats (world/furniture.js Seats, which sits and lays the player down), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip } */
   constructor(ctx) {
     this.ctx = ctx;
     this.material = decorMaterials().placed;
@@ -472,12 +478,41 @@ export class Units {
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
-    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions), out = this.lamps(b, hint);
+    const seats = this.ctx.seats;
+    if (seats?.sitting) return [{ key: 'stand:' + b.unit.id, x: P.x, z: P.z, prompt: hint + (seats.seat.lie ? ' Get up' : ' Stand up'), act: () => seats.stand() }];
+    const pl = b.pl, zone = zoneAt(pl.P, ...plan(pl, P.x, P.z)), use = zone && this.use(b, zone.k, hint, actions), out = [...this.lamps(b, hint), ...this.chairs(b, hint)];
     if (use) {
-      const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.k];
+      const [x, z] = world(pl, ...zone.at), object = b.look?.objects[zone.o || zone.k];
       out.unshift({ key: zone.k + ':' + b.unit.id, x, z, ...use, hl: object ? { object } : null });
     }
     return out.length ? out : null;
+  }
+
+  /** Faced-pick candidates for the seats within reach (seating.js): the plan's chairs and sofas and the decor seats. */
+  chairs(b, hint) {
+    const pl = b.pl, me = plan(pl, this.ctx.player.pos.x, this.ctx.player.pos.z), out = [];
+    if (!this.ctx.seats || this.ctx.busy?.()) return out;
+    const decor = this.home?.unit === b.unit.id ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
+    for (const st of seatsOf(pl.P, decor)) {
+      if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
+      const [x, z] = world(pl, st.s, st.t);
+      out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });
+    }
+    return out;
+  }
+
+  /** Sits on seat `st` (seating.js), standing back up where the player stood. */
+  sit(b, st) {
+    const pl = b.pl, P = this.ctx.player.pos, [x, z] = world(pl, st.s, st.t);
+    this.ctx.seats.sit({ x, z, h: headingOf(pl, st.f), y: pl.y + st.y * pl.k, ground: pl.y, rise: { x: P.x, z: P.z }, shape: null });
+  }
+
+  /** Lies down on the bed, head on the pillow (seating.js restOf), getting up where the player stood. */
+  rest(b) {
+    const pl = b.pl, r = restOf(pl.P), P = this.ctx.player.pos;
+    if (!r) return;
+    const [hx, hz] = world(pl, r.s, r.t), h = headingOf(pl, r.f), fx = Math.sin(h), fz = Math.cos(h), y = pl.y + r.y * pl.k;
+    this.ctx.seats.sit({ lie: true, x: hx + fx * SIT.body * 0.5, z: hz + fz * SIT.body * 0.5, h, y, feet: { x: hx + fx * SIT.body, z: hz + fz * SIT.body }, ground: pl.y, rise: { x: P.x, z: P.z }, shape: null });
   }
 
   /** Where the player stands in the room, unit-local [s, t]. */
@@ -496,6 +531,7 @@ export class Units {
     if (k === 'closet') return { prompt: hint + ' Open closet', act: () => { b.closet = !!actions.locker(); } };
     if (k === 'paint') return { prompt: hint + ' Repaint', act: () => this.ctx.paint?.() };
     if (k === 'decor') return { prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() };
+    if (k === 'rest') return this.ctx.seats && !this.ctx.busy?.() ? { prompt: hint + ' Rest', act: () => this.rest(b) } : null;
     if (k !== 'bed') return null;
     const here = this.wake === b.unit.id;
     return { prompt: hint + (here ? ' Stop waking here' : ' Wake up here'), act: () => this.setWake(here ? null : b.unit.id) };

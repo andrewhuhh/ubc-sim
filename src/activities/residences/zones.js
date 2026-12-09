@@ -3,7 +3,7 @@ import { bedOf } from './decorfit.js';
 
 // Where each of a residence room's prompts is live (units.js target), as pure data and arithmetic over the plan
 // (unitplan.js): one zone per object, shaped by it, the doorway for Leave, a band in front of the closet's face, the
-// bed's open sides, and a patch around the paint tin and the decor box. A spot on the floor counts for a zone only when
+// bed's open sides (its head half to rest, its foot half to wake there), and a patch around the paint tin and the decor box. A spot on the floor counts for a zone only when
 // it is clear of solid furniture and the object is in plain view from it (no wall or tall piece between them), and a
 // spot two zones reach goes to the nearer object, so a place in the room offers one prompt. Built once per plan on a
 // CELL grid, so the per-frame test is one lookup. Plan metres throughout (the realm draws them ROOM_SCALE times).
@@ -85,8 +85,11 @@ export function zonesOf(P) {
   const b = bedOf(P);
   if (b) {
     const m = ZONE.bed, frame = [b.s - b.w / 2, b.s + b.w / 2, b.t - b.d / 2, b.t + b.d / 2], [hs, ht] = b.head;
-    out.push({ k: 'bed', at: [b.s, b.t], has: (s, t) => inRect(s, t, [frame[0] - m, frame[1] + m, frame[2] - m, frame[3] + m]) && !inRect(s, t, frame)
-      && !(hs && Math.sign(s - b.s) === hs && Math.abs(s - b.s) > b.w / 2) && !(ht && Math.sign(t - b.t) === ht && Math.abs(t - b.t) > b.d / 2) });
+    const band = (s, t) => inRect(s, t, [frame[0] - m, frame[1] + m, frame[2] - m, frame[3] + m]) && !inRect(s, t, frame)
+      && !(hs && Math.sign(s - b.s) === hs && Math.abs(s - b.s) > b.w / 2) && !(ht && Math.sign(t - b.t) === ht && Math.abs(t - b.t) > b.d / 2);
+    const head = (s, t) => (s - b.s) * hs + (t - b.t) * ht > 0, q = (hs ? b.w : b.d) / 4;
+    out.push({ k: 'rest', o: 'bed', at: [b.s + hs * q, b.t + ht * q], has: (s, t) => band(s, t) && head(s, t) });
+    out.push({ k: 'bed', at: [b.s - hs * q, b.t - ht * q], has: (s, t) => band(s, t) && !head(s, t) });
   }
   for (const k of ['paint', 'decor']) {
     const at = P[k];

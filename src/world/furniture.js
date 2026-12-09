@@ -345,6 +345,9 @@ export function addTreeColliders(trees, forest) {
   });
 }
 
+/** How far (m) above a bed's top a lying body's root sits, so its back rests on it. */
+const LIE_BACK = 0.13;
+
 export class Seats {
   constructor(ctx) {
     this.ctx = ctx;
@@ -393,21 +396,33 @@ export class Seats {
     return best && (this.ctx.vehicleDist?.() ?? Infinity) >= bd ? best : null;
   }
 
-  /** Sits on the nearest seat, or on a given spot: a festival table's stool, which carries `table` and the `rise` point to stand up to. */
+  /**
+   * Sits on the nearest seat, or on a given spot: a festival table's stool, which carries `table` and the `rise` point to
+   * stand up to, or a residence room's chair or bed (activities/residences/units.js); a `lie` spot lays the player along
+   * `h` with the feet at `feet`, their middle at (x, y, z).
+   */
   sit(spot = this.spot) {
     const { player: P, sound } = this.ctx;
     this.seat = { ...spot };
     P.seat = this.seat;
     P.vel.set(0, 0, 0);
     P.heading = this.seat.h;
-    P.pos.set(this.seat.x + Math.sin(this.seat.h) * 0.06, this.seat.y - 0.45, this.seat.z + Math.cos(this.seat.h) * 0.06);
+    this.place();
     sound?.land?.(0.25, 'indoor');
   }
 
+  /** Puts the player on the seat: hips on it, or (a `lie` spot: a bed) lying along it at its middle. */
+  place() {
+    const P = this.ctx.player, st = this.seat;
+    if (st.lie) P.pos.set(st.x, st.y, st.z);
+    else P.pos.set(st.x + Math.sin(st.h) * 0.06, st.y - 0.45, st.z + Math.cos(st.h) * 0.06);
+  }
+
   stand() {
-    const { player: P, physics } = this.ctx;
+    const { player: P, physics, avatar } = this.ctx;
     const st = this.seat;
     this.seat = P.seat = null;
+    if (st.lie) avatar.root.rotation.set(0, st.h, 0, 'XYZ');
     if (st.rise) P.pos.set(st.rise.x, st.ground, st.rise.z);
     else P.pos.set(st.x + Math.sin(st.h) * 0.62, st.ground, st.z + Math.cos(st.h) * 0.62);
     physics.resolve(P.pos, 0.36, 1.7);
@@ -425,13 +440,20 @@ export class Seats {
     const st = this.seat;
     if (P.seat !== st || Math.abs(P.pos.x - st.x) + Math.abs(P.pos.z - st.z) > 1) {
       this.seat = P.seat = null;
+      if (st.lie) avatar.root.rotation.set(0, st.h, 0, 'XYZ');
       return false;
     }
-    P.pos.set(st.x + Math.sin(st.h) * 0.06, st.y - 0.45, st.z + Math.cos(st.h) * 0.06);
+    this.place();
     P.vel.set(0, 0, 0);
     P.grounded = true;
     P.air = 0;
     P.heading = st.h;
+    if (st.lie) {
+      avatar.queue('lie');
+      avatar.root.position.set(st.feet.x, st.y + LIE_BACK, st.feet.z);
+      avatar.root.rotation.set(-Math.PI / 2, st.h, 0, 'YXZ');
+      return true;
+    }
     avatar.queue('sit', 0, { bench: true });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(0, st.h, 0);
