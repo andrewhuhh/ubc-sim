@@ -112,7 +112,7 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     const ns = -et * inward * 0.17, nt = es * inward * 0.17;
     for (const [p, q] of spans) if (q - p > 0.35) room.solid(r[a] + es * (p + q) / 2 + ns, r[a + 1] + et * (p + q) / 2 + nt, -1, 6, q - p - 0.3, 0.3, rot);
   }
-});
+}, { grade: true });
 
 // The street front seen from inside: the storefront (buildings/storefronts.js) faces the street only, so the unit draws
 // its own inner face on the same lines: piers either side of the glazing, a kick plate, mullions on the bay lines, the

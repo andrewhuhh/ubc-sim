@@ -162,4 +162,4 @@ template('parkade', function* (room, entry) {
   }
   room.lift(core.s - 1.2, core.t - 0.32, { rot: 0 });
   room.spot('stand', core.s - 1.2, core.t - 1.6, 0, { heading: Math.PI });
-});
+}, { grade: false });
