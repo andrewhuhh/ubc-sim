@@ -19,7 +19,7 @@
 // and a seat ([0, ['e', 'seat', key | null]], answered [0, ['e', 'seat', key, 1 | 0]]) has one holder per key, freed on
 // null, on leaving and when the socket goes (a silent one after RT.silent). The zone a tab is in rides on its socket,
 // so it survives the object sleeping; a new socket starts outside. Refusals and evictions are logged as one JSON line
-// each ({ tag: 'hub', ev, why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code.
+// each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code.
 import { HUB, HUBS, hubOf, hubDoor, inHub } from '../src/interiors/hubdata.js';
 import { MODES } from '../src/net/protocol.js';
 import { roomKind } from './sharedroom.js';
@@ -62,7 +62,7 @@ export class HubZones {
   }
 
   log(ev, c, more) {
-    console.log(JSON.stringify({ tag: 'hub', ev, room: !this.host.room || this.host.room === 'world' ? 'world' : 'invite', tid: c.tid, ...more }));
+    console.log(JSON.stringify({ t: 'hub', ev, room: !this.host.room || this.host.room === 'world' ? 'world' : 'invite', tid: c.tid, ...more }));
   }
 
   /** Distinct players in a hub's zone, those still crossing in included. */
@@ -102,7 +102,7 @@ export class HubZones {
     const hub = this.open ? hubOf(key) : null, d = hub && Number.isInteger(door) ? hub.doors[door] : null;
     const no = (why) => {
       this.host.text(c, [0, ['e', 'hubno', [why]]]);
-      if (hub) this.log('refused', c, { why, hub: key, n: this.count(key).size });
+      if (hub) this.log('refuse', c, { why, hub: key, n: this.count(key).size });
     };
     if (!hub) return no('off');
     if (!draw((c.hubAsks ||= { at: now, left: ASKS.burst }), ASKS.burst, ASKS.ms, now)) return no('slow');
@@ -130,7 +130,7 @@ export class HubZones {
     c.stray = 0;
     this.place(c, hub.doors[door], hub.y, now);
     this.host.text(c, [0, ['e', 'hub', why ? [0, door, why] : [0, door]]]);
-    if (why) this.log('evicted', c, { why, hub: z.k, n: this.count(z.k).size, ms: Math.max(0, now - z.at) });
+    if (why) this.log('evict', c, { why, hub: z.k, n: this.count(z.k).size, ms: Math.max(0, now - z.at) });
     this.told(c);
   }
 

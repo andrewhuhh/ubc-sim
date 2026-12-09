@@ -569,7 +569,7 @@ A hub interior (the Nest first) is a zone inside its parent room's Region on the
 - Who is inside: Presence takes the hub from the client's `['p', ...]` and reports the first door's x and z; a party roster row and a ping carry the hub's key; the room's player list puts the player at the door with the key.
 - State: the zone and seat ride on the socket's attachment (nothing in storage or D1), so they survive hibernation, and a new socket starts outside. One zone per hub per room, `cap` players, no overflow instance yet. A unit's room has no zones.
 - Switch: the `HUBS` var (unset, so off). `server/rt.js` tells the Region and Presence on every socket (`X-Hubs`); off, the welcome is unchanged, `hub` asks answer `off`, and no other message changes.
-- Logs: refusals, evictions and refused seats write one JSON line each to the Worker log, `{ tag: 'hub', ev: 'refused' | 'evicted' | 'seat_refused', why, hub, room: 'world' | 'invite', tid, n, seat?, ms? }`, never an account, name or code.
+- Logs: refusals, evictions and refused seats write one JSON line each to the Worker log, `{ t: 'hub', ev: 'refuse' | 'evict' | 'seat_refused', why, hub, room: 'world' | 'invite', tid, n, seat?, ms? }`, never an account, name or code.
 - A second hub is a row in `HUBS` (and the client's realm for it). What the data doesn't cover: overflow instances, per-hub door rules (opening hours, event tickets), and a ring per floor for a building whose floors differ.
 
 ### Pings and waypoints (`ui/marks/`)
