@@ -46,12 +46,17 @@ export const NAMES = ['[aeiou]shita$', 'kshiti', '^shitala?$', '^shitole$', '^sh
 export const squeeze = (s) => s.replace(/(.)\1+/g, '$1');
 
 // The n-word with its first letter swapped (gigger, kigga, miggah), dropped (igga) or a letter slipped in after the i
-// (gilgger), read only as a whole folded word. Real words of that shape (squeezed) pass: bigger, digger, jigger, ligger, rigger, tigger.
+// (gilgger), read only as a whole folded word. Real words of that shape (squeezed) pass: bigger, digger, jigger, ligger, rigger, tigger,
+// and German digga (bro). Jigga and bigga are slang in their own right, so they count as a plain spelling rather than a disguise.
 const SWAP = /^(?:([a-z])\1*)?i+(?:([a-z])\2*)?g{2,}(?:e+r+|a+h*|u+h+)[sz]*$/;
-const SWAP_WORDS = /^[bdjlrt]igers?$/;
+const SWAP_WORDS = /^(?:[bdjlrt]igers?|digas?)$/;
+const SWAP_PLAIN = /^[bj]iga[sz]?$/;
 
-/** True when one folded word is a deliberate n-word substitution: never a plain spelling, so a hit is always an evasion. */
+/** True when one folded word is a deliberate n-word substitution (gigger, gilgger, jigga). */
 export const swapSlur = (w) => SWAP.test(w) && !SWAP_WORDS.test(squeeze(w));
+
+/** True for the substitutions that are a plain spelling, not a disguise (jigga, bigga): any other swapSlur hit is an evasion. */
+export const swapPlain = (w) => swapSlur(w) && SWAP_PLAIN.test(squeeze(w));
 
 /** A regex source that matches the word with any letter repeated ("f+u+c+k+"), so repeats never dodge a list. */
 export const loose = (w) => [...w].map((ch) => ch + '+').join('');

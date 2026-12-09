@@ -4,7 +4,7 @@
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
 // Words are read through net/textfold.js, the folding the name filter uses too. The harass rule reads whole phrases
 // (bullying and harassment aimed at someone); a line with a slur or a harass hit is replaced on the server.
-import { foldChar, foldWord, plainWords, loose, squeeze, swapSlur, NAMES } from './textfold.js';
+import { foldChar, foldWord, plainWords, loose, squeeze, swapSlur, swapPlain, NAMES } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
 export const SLURS = {
@@ -42,8 +42,8 @@ function words(text) {
   return out;
 }
 
-// A plain reading leaves out the swapped-letter n-word (textfold swapSlur), so a line caught only by it is an evasion.
-const hits = (re, w, plain = false) => re.whole.test(w) || re.inside.test(w.replace(ALLOWED_RE, ' ')) || (!plain && !!re.swap && swapSlur(w));
+// A plain reading takes only jigga and bigga of the swapped-letter n-word (textfold swapSlur), so a line caught by any other is an evasion.
+const hits = (re, w, plain = false) => re.whole.test(w) || re.inside.test(w.replace(ALLOWED_RE, ' ')) || (!!re.swap && (plain ? swapPlain : swapSlur)(w));
 const matches = (re, a, b) => hits(re, a) || (b !== a && hits(re, b));
 
 /**

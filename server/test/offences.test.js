@@ -117,7 +117,7 @@ describe('display-name rules', () => {
   });
 
   it('reads the n-word with a swapped or slipped-in letter as a slur evasion, in names and chat', () => {
-    for (const t of ['gigger', 'gilgger', 'kigger', 'migger', 'jigga', 'diggah', 'bigguh', 'g1gger', 'nilgger', 'Giggers']) {
+    for (const t of ['gigger', 'gilgger', 'kigger', 'migger', 'diggah', 'bigguh', 'g1gger', 'nilgger', 'Giggers', 'j1gga']) {
       expect(nameVerdict(t), t).toEqual({ rule: 'slur', evasion: true });
       expect(slurEvasion(t), t).toBe(true);
     }
@@ -125,9 +125,17 @@ describe('display-name rules', () => {
     expect(maskProfanity('big gigger')).toBe('big g*****');
   });
 
+  it('reads jigga and bigga as a plain slur, not an evasion', () => {
+    for (const t of ['jigga', 'Bigga', 'jiggas', 'my jigga']) {
+      expect(hasSlur(t), t).toBe(true);
+      expect(slurEvasion(t), t).toBe(false);
+    }
+    for (const t of ['jigga', 'Bigga']) expect(nameVerdict(t), t).toEqual({ rule: 'slur', evasion: false });
+  });
+
   it('passes real words and names shaped like a swapped n-word', () => {
     for (const t of ['jigger', 'bigger', 'trigger', 'digger', 'rigger', 'ligger', 'snigger', 'Tigger', 'Giger', 'Gigi', 'gig', 'Higgins', 'Wiggins', 'figure', 'giggle', 'niggle',
-      'bigger fish', 'the trigger', 'gold digger', 'jiggers', 'Diggers']) {
+      'bigger fish', 'the trigger', 'gold digger', 'jiggers', 'Diggers', 'digga', 'Digga', 'was geht digga']) {
       expect(hasSlur(t), t).toBe(false);
       expect(maskProfanity(t), t).toBe(t);
       expect(nameVerdict(t), t).toBe(null);
