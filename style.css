@@ -1588,6 +1588,9 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .cl-btn.on { background: var(--ph-ink); color: var(--ph-bg); }
 .pf { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); padding: calc(var(--ui-s4) + var(--ui-s1)) 0 calc(var(--ui-s1) + var(--ui-s0)); text-align: center; }
 .pf-name { font-size: var(--ui-t-h); font-weight: 750; }
+.pf-av { margin-bottom: var(--ui-s3); }
+.pf-av .face.lg { display: block; margin: 0; }
+.pf-av > .pf-lv { position: absolute; left: 50%; bottom: 0; margin: 0; transform: translate(-50%, 50%); box-shadow: 0 0 0 var(--ui-bw-strong) var(--ph-bg); }
 .pf-sub { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
 .pf-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); margin-top: calc(var(--ui-s2) + var(--ui-s0)); }
 .pf-btns .ui-btn.on { background: var(--ui-green-ink); border-color: var(--ui-green-ink); color: var(--ui-on-green); opacity: 1; }
