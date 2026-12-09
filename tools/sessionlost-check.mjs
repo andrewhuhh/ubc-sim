@@ -1,5 +1,5 @@
 // The account client (src/net/account.js connect()) when its session is gone, against a fake API: a browser that had an
-// email's account makes no guest until the player picks Start fresh, a failed or refused session start never asks for
+// email's account makes no guest until the player picks Play as a new guest, a failed or refused session start never asks for
 // one, and only signing out does.
 // node tools/sessionlost-check.mjs
 import './browserish.mjs';
@@ -36,7 +36,7 @@ localStorage.clear();
   mod.onSessionLost(async () => (++asked === 1 ? 'retry' : 'fresh'));
   await mod.connect();
   check(starts(calls).join() === 'known,known,fresh', 'a lost session says known, waits for the player twice and starts fresh only when told: ' + starts(calls).join());
-  check(asked === 2 && mod.account.id === 'guest' && !mod.account.lost, 'and the guest starts after Start fresh');
+  check(asked === 2 && mod.account.id === 'guest' && !mod.account.lost, 'and the guest starts after Play as a new guest');
 }
 localStorage.setItem('ubcsim.known', JSON.stringify({ id: 'real', email: true }));
 {

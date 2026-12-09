@@ -68,13 +68,13 @@ let linkSent = false;
 
 /**
  * The sign-in for a browser whose account's session is gone (net/account.js onSessionLost): an email field whose link
- * signs back in, and Start fresh. `send(email)` mails the link and resolves 'sent', 'bad_email', 'rate_limited' or
- * 'failed'. Resolves 'retry' when the player comes back to this tab after a link was sent, or 'fresh' on Start fresh.
+ * signs back in, and Play as a new guest. `send(email)` mails the link and resolves 'sent', 'bad_email', 'rate_limited' or
+ * 'failed'. Resolves 'retry' when the player comes back to this tab after a link was sent, or 'fresh' on Play as a new guest.
  */
 export function signInGate(send) {
   return new Promise((done) => {
     const root = document.documentElement;
-    const n = note([['bd-note-head', 'Sign in with your email']], [['Start fresh', '', () => close('fresh')]]);
+    const n = note([['bd-note-head', 'Sign in with your email'], ['', "This browser was signed in. We'll email a link to pick up where you left off."]], [['Play as a new guest', 'link', () => close('fresh')]]);
     const form = Object.assign(document.createElement('form'), { className: 'bd-field', noValidate: true });
     const input = Object.assign(document.createElement('input'), { className: 'ui-input', type: 'email', name: 'email', autocomplete: 'email', placeholder: 'Email', enterKeyHint: 'send' });
     input.setAttribute('aria-label', 'Email');

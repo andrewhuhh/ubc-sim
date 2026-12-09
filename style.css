@@ -428,6 +428,9 @@ html[data-boot="name"] .bd-load, html[data-boot="inapp"] .bd-load, html[data-boo
 .bd-note .bd-field .ui-btn { flex: 1; text-shadow: none; }
 .bd-note form.bd-field .ui-input { flex: 1; min-width: 0; }
 .bd-note form.bd-field .ui-btn { flex: none; }
+.bd-note form.bd-field .ui-input { background: var(--ui-surface-hud); text-shadow: none; }
+.bd-note form.bd-field .ui-input::placeholder { color: var(--ui-text-2); opacity: 1; }
+.bd-note .bd-field .ui-btn.link { flex: none; }
 .bd-note + .bd-load { margin-top: var(--ui-s2); }
 #shell { display: flex; flex-direction: column; gap: var(--ui-s2); width: var(--ui-tip-w); margin-top: var(--ui-s4); pointer-events: auto; text-shadow: none; }
 .bd-field { display: flex; gap: var(--ui-s2); }
