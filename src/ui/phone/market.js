@@ -112,7 +112,7 @@ export function marketApp({ market, toast, sound, tips }) {
     const rows = sellRows();
     return '<div class="ph-decor">' + modes()
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-sell="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span>'
-        + '<span class="ph-mk-ref">' + money(marketBand(x.item)[0]) + '</span></li>').join('') + '</ul>' : empty('Nothing to sell'))
+        + (x.item.decor ? '' : '<span class="ph-mk-ref">Shops pay ' + money(marketBand(x.item)[0]) + '</span>') + '</li>').join('') + '</ul>' : empty('Nothing to sell'))
       + '</div>';
   };
 
@@ -124,7 +124,7 @@ export function marketApp({ market, toast, sound, tips }) {
     const [lo, hi] = marketBand(x.item), c = cents(), out = c && (c < lo || c > hi);
     const hint = x.item.decor ? 'List for ' + money(lo) + '–' + money(hi) + '.' : 'Shops pay ' + money(lo) + '. List for up to ' + money(hi) + '.';
     return '<div class="ph-decor ph-decor-page"><ul class="ph-decor-list"><li class="ph-decor-row">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span></li></ul>'
-      + '<label class="ui-field' + (out ? ' bad' : '') + '">Price<input class="ui-input lg ph-mk-price" inputmode="decimal" autocomplete="off" value="' + esc(draft) + '"><small>' + hint + '</small></label>'
+      + '<label class="ui-field' + (out ? ' bad' : '') + '">Price<span class="ph-mk-cash"><input class="ui-input lg ph-mk-price" inputmode="decimal" autocomplete="off" value="' + esc(draft) + '"></span><small>' + hint + '</small></label>'
       + '<div class="ph-mk-sum"><span>Fee ' + Math.round(MARKET.fee * 100) + '%</span><b>' + (c ? '−' + money(marketFee(c)) : '—') + '</b><span class="net">You get</span><b class="net">' + (c ? money(c - marketFee(c)) : '—') + '</b><span>Listed for</span><b>' + Math.round(LISTINGS.ttl / 864e5) + ' days</b></div>'
       + '<div class="ph-decor-acts"><button type="button" class="ph-go" data-act="list"' + (!c || out || busy ? ' disabled' : '') + '>List · ' + (c ? money(c) : '—') + '</button></div></div>';
   };
@@ -151,6 +151,8 @@ export function marketApp({ market, toast, sound, tips }) {
     for (const cv of el.querySelectorAll('canvas[data-set]')) paintCell(cv, thumbs[cv.dataset.set], cv.dataset.sheet, cv.dataset.key);
     for (const cv of el.querySelectorAll('canvas[data-none]')) placeholder(cv, cv.dataset.none);
     markTerms(el);
+    const row = el.querySelector('.ph-mk-filter');
+    if (row) { const fade = () => { row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); }; row.addEventListener('scroll', fade, { passive: true }); fade(); }
     if (mode === 'sell' && x) {
       const input = el.querySelector('.ph-mk-price');
       input?.addEventListener('input', () => { draft = input.value; const at = input.selectionStart; render(); const again = el.querySelector('.ph-mk-price'); again?.focus(); again?.setSelectionRange(at, at); });

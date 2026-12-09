@@ -7,10 +7,16 @@
 .ph-decor-row .ui-btn.armed, .ph-go.armed { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
 .ph-mk-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s1); margin: 0; color: var(--ph-ink-2); font-size: var(--ui-t-md); }
 .ph-decor-tag.ph-mk-store { background: var(--ui-blue-fill); color: var(--ui-white); }
-.ph-mk-left { color: var(--ph-ink-2); font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; }
+.ph-mk-left { white-space: nowrap; color: var(--ph-ink-2); font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; }
 .ph-mk-ref { flex: none; color: var(--ph-ink-2); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
 .ph-mk-head { margin: var(--ui-s1) 0 0; color: var(--ph-ink-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
 .ph-mk-sum { display: grid; grid-template-columns: 1fr auto; gap: var(--ui-s1) var(--ui-gap); padding: var(--ui-inset-sm) var(--ui-inset); border-radius: var(--ui-r-xl); background: var(--ph-card); color: var(--ph-ink-2); font-size: var(--ui-t-md); }
 .ph-mk-sum b { color: var(--ph-ink); font-variant-numeric: tabular-nums; text-align: right; }
 .ph-mk-sum .net { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
 .ph-mk-price { font-variant-numeric: tabular-nums; }
+.ph-mk-filter.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); }
+.ph-mk-filter.more-l { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); }
+.ph-mk-filter.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); }
+.ph-mk-cash { position: relative; display: block; }
+.ph-mk-cash::before { content: '$'; position: absolute; left: var(--ui-s4); top: 50%; transform: translateY(-50%); color: var(--ph-ink-2); font-size: var(--ui-t-h); font-weight: var(--ui-w-bold); pointer-events: none; }
+.ph-mk-cash .ph-mk-price { width: 100%; padding-left: calc(var(--ui-s4) + 1ch); }
