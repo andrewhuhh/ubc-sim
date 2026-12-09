@@ -215,5 +215,30 @@ if (realm.inside || hubs.inside || interiors.hub || realm.fading) fail('drop: st
 if (!sent.slice(asked).some(([t, m]) => t === 'hub' && m[0] === 0)) fail('drop: the region was not told');
 if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('drop: the leave answer moved the player off the teleport');
 if (scene.children.length < 3) fail('drop: the campus did not come back');
+// A teleport during the leave's fade-out: the leave goes out first, then the travel, and the player stays at the teleport.
+await settle();
+P.pos.set(door0.x + door0.nx * 1.2, hub.y, door0.z + door0.nz * 1.2);
+hubs.target()?.act();
+await tick();
+for (let i = 0; i < 600 && (realm.fading || !realm.inside); i++) {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  await tick();
+}
+P.pos.set(door0.x - door0.nx, HUB.realmY + 0.02, door0.z - door0.nz);
+hubs.target()?.act();
+realm.update(DT);
+if (!realm.fading || !realm.inside) fail('fade drop: the leave did not start fading');
+const before = sent.length;
+hubs.drop();
+P.pos.set(0, heightAt(0, 0), 0);
+for (let i = 0; i < 60; i++) {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  await tick();
+}
+if (realm.inside || hubs.inside || realm.fading) fail('fade drop: still in the hub or fading after a teleport out');
+if (sent.slice(before).filter(([t, m]) => t === 'hub' && m[0] === 0).length !== 1) fail('fade drop: the region was not told exactly once');
+if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('fade drop: the fade-out put the player back at the door');
 if (sent.some(([t]) => t !== 'hub')) fail('sent something other than hub messages: ' + JSON.stringify(sent));
 process.exit(failed ? 1 : 0);
