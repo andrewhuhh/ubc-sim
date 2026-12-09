@@ -332,6 +332,18 @@ export function cleanSave(blob) {
 // Charter hulls (server/hulls.js, world/charterdata.js HELM): a client sends ['e', 'helm', [i, 1]] to claim charter i's helm, ['e', 'helm', [i, 0]] to let it go and, holding it,
 // ['e', 'hull', [i, x, z, a, vx, vz, w]]. The region answers and reports with [0, ['e', 'hull', record]] and, after a hello while any charter is away from home,
 // [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. Clients may not send these to anyone else; the region keeps them.
+// Personal vehicles (server/cars.js, CAR): a client sends ['e', 'car', [1, id, x, z, a]] to call the car `id` it owns (with keys) to (x, z) facing a,
+// ['e', 'car', [0]] to dismiss its car and, as its owner, ['e', 'car', [2, x, z, a]] to report where it now stands (on leaving the seat). The region answers a
+// refused call or dismiss, to the caller alone, with [0, ['e', 'carno', [why]]]: 'realm' (a realm room), 'own' (not in the garage with keys), 'aboard' (another
+// account rides in the current car), 'slow' (one call per CAR.every ms; ['slow', ms to wait]), 'far' (over CAR.near m from where the region has the caller) or
+// 'road' (outside world/roadmask.js). A call that passes takes a new cid (1 to 65535): the caller's current car goes with [0, ['e', 'cargone', [cid]]] and the
+// new one comes with [0, ['e', 'car', record]], both to the whole room; record is [cid, owner tid (0 while the owner has no socket here), id, paint, x, z, a, mine
+// (1 on the owner account's sockets, else 0)]. A 'car' for a cid already held is a new pose or owner tid. [0, ['e', 'cars', [record, ...]]] follows a hello
+// while any car is out. A car goes ('cargone') on a dismiss, a new call, CAR.grace ms after its owner's last socket here closed (kept while Presence has the
+// owner online in a realm) or CAR.idle ms with nobody in it. In a movement state a personal car is drive = [-cid, kind, paint, pitch, roll, seat]: world slots
+// are 0 or more and the charter deck is drive[1] = -1 with drive[0] >= 0, so a negative drive[0] is a cid. Seat 0 is relayed only from the owner's account
+// (else dropped and logged as rt_car_seat), any other seat from anyone, and a state naming a cid that isn't out is dropped. Clients may not send 'car',
+// 'cars', 'cargone' or 'carno' to anyone else; the region keeps them.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
@@ -375,6 +387,13 @@ export const RT = {
 export const TOPS = { path: '/newsletter', tz: 'America/Vancouver', day: 0, hour: 18, tallyDay: 3, top: 3, cap: 20, liveMs: 5 * 60e3, past: 26 };
 
 export const NEWS = { minWin: 2000, minLoss: 10000, fishTier: 3, forageTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
+
+/**
+ * Personal vehicles (server/cars.js): a call lands within `near` m of where the region has the caller, at most one per
+ * `every` ms an account; a park report within `park` m. The car goes `grace` ms after its owner's last socket in
+ * the room closed, or after `idle` ms with nobody in it. `garage` cars at most are read from a save.
+ */
+export const CAR = { near: 30, park: 15, every: 5000, grace: 30000, idle: 900000, garage: 16, paints: 16 };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];
@@ -457,6 +476,14 @@ export function stateSizeAt(dv, o) {
   const b = dv.getUint8(o + 24), n = b & ~(TILT | LIGHT);
   const size = STATE_BASE + 4 * n + (b & TILT ? 2 : 0);
   return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
+}
+
+/** The movement mode index of the state at byte offset o. */
+export const stateMode = (dv, o) => dv.getUint8(o + 18);
+
+/** Element i of the drive array of the state at byte offset o, or null when it carries fewer. */
+export function stateDrive(dv, o, i) {
+  return i < (dv.getUint8(o + 24) & ~(TILT | LIGHT)) ? dv.getFloat32(o + STATE_BASE + i * 4, true) : null;
 }
 
 /** Reads the state at byte offset o back into net.js's packed array. */
