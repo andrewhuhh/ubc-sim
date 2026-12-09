@@ -146,9 +146,19 @@ export const seasonSkin = (ms) => {
  * Announce in Global (server/fight.js call, server/presence.js fightCall): before a round (waiting for a 2nd fighter or
  * counting down) and with fewer than `full` fighters in the zone, a fighter may call others to it, once per `accountMs`
  * per account and once per `zoneMs` per zone and room. The line is built on the server from the fighter's name, the
- * zone and the season's ball.
+ * zone and the season's ball. A call lives `zoneMs`: until then any other player in the caller's room may answer it
+ * once with On my way (server/fight.js go, server/presence.js fightGo), up to `goMax` players per call, at most one
+ * try per `goGapMs` per connection.
  */
-export const CALL = { accountMs: 5 * 60e3, zoneMs: 10 * 60e3, full: 8 };
+export const CALL = { accountMs: 5 * 60e3, zoneMs: 10 * 60e3, full: 8, goMax: 24, goGapMs: 2000 };
+
+/** The On my way tail on a call: `names` newest first (muted ones left out), `n` everyone on their way. */
+export const goLine = (names, n) => {
+  if (!names.length) return n + ' on their way';
+  if (n === 1) return names[0] + ' is on their way';
+  if (n === 2 && names.length > 1) return names[0] + ' and ' + names[1] + ' are on their way';
+  return names[0] + ' +' + (n - 1) + ' on their way';
+};
 
 /** The announcement's parts: the name and the place are the two links in chat. */
 export const callParts = (name, place, ball) => ['Join ', name, ' at ', place, ' for a ' + ball + ' fight'];
