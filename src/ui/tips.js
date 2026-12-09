@@ -10,7 +10,8 @@ import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { OUT } from '../world/bounddata.js';
 import { items } from '../economy/inventory.js';
-import { category, sellable, gradeBonus } from '../economy/prices.js';
+import { category, sellable, gradeBonus, MARKET } from '../economy/prices.js';
+import { LISTINGS } from '../net/protocol.js';
 import { FIGHT } from '../activities/ballfight/fightdata.js';
 
 const READ_MS = 8000;
@@ -55,6 +56,7 @@ export const nudges = {
   decoredit: () => (TOUCH ? 'Turn, nudge and resize it with the buttons under the tray.' : 'Turn with ' + K.hint('decorTurn') + ' ' + K.hint('decorTurnBack') + ', nudge with ' + ['decorUp', 'decorLeft', 'decorDown', 'decorRight'].map((id) => K.hint(id)).join(' ') + ', resize with ' + K.hint('decorSmaller') + ' ' + K.hint('decorBigger') + '.') + ' Pieces stand on shelves and the fridge.',
   prints: () => (TOUCH ? 'Tap' : 'Click') + ' a poster of yours to hang a print of it, or a ticked one to take it down.',
   decorbox: () => (TOUCH ? 'Tap a piece to hold it.' : 'Hold ' + K.hint('quickCursor') + ' and click a piece to hold it.') + ' A new one is paid for when you place it.',
+  market: () => 'A listing stays up for ' + Math.round(LISTINGS.ttl / 864e5) + ' days, and you can have ' + LISTINGS.open + ' at once. A sale pays its price less a ' + Math.round(MARKET.fee * 100) + '% fee.',
   courier: () => 'Go to the pin to pick up, then deliver before the clock runs out.',
   poster: () => 'Aim at a wall, a stump or the ground. ' + (TOUCH ? 'Hold Place' : 'Hold the left mouse button') + ' to pin it there for a week.',
   party: () => 'Pick the Party tab in chat to talk only to your party.',
