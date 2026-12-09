@@ -63,10 +63,10 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
 
   const list = (s) => '<div class="ph-decor">' + room(s)
     + '<div class="ui-tabs ph-decor-tabs">' + TABS.map(([id, name]) => '<button type="button" data-tab="' + id + '"' + (id === tab ? ' class="on"' : '') + '>' + name + '</button>').join('') + '</div>'
-    + '<ul class="ph-decor-list">' + DECOR_PIECES.filter((p) => tab === 'all' || groupOf(p) === tab).map((p) => {
+    + '<ul class="ph-decor-list">' + DECOR_PIECES.filter((p) => (tab === 'all' || groupOf(p) === tab) && (!p.store || s.mine(p.id).length)).map((p) => {
       const rows = s.mine(p.id), i = units.inside && s.live ? packedOf(rows) : undefined;
       return '<li class="ph-decor-row" data-open="' + p.id + '"><canvas class="ph-decor-thumb" width="112" height="112" data-cell="' + p.id + '"></canvas><span class="ph-decor-name"><b>' + p.name + '</b><small>'
-        + tags(rows) + sizeOf(p) + '</small></span>' + (i !== undefined ? placeBtn(i) : buyBtn(p, s.live)) + '</li>';
+        + tags(rows) + sizeOf(p) + '</small></span>' + (i !== undefined ? placeBtn(i) : p.store ? '' : buyBtn(p, s.live)) + '</li>';
     }).join('') + '</ul></div>';
 
   const page = (s, p) => {
@@ -79,7 +79,7 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
       + '<div class="ph-decor-facts">' + tags(rows) + facts.join('') + '</div>'
       + (p.glow && s.live ? lampBtns(rows) : '')
       + '<div class="ph-decor-acts">' + (i !== undefined ? placeBtn(i, 'ph-back') : '')
-      + '<button type="button" class="ph-go" data-act="buy" data-id="' + p.id + '"' + (s.live ? '' : ' disabled') + '>' + (units.inside ? 'Try in room · ' : 'Buy · ') + money(decorPrice(p.id)) + '</button></div></div>';
+      + (p.store ? '' : '<button type="button" class="ph-go" data-act="buy" data-id="' + p.id + '"' + (s.live ? '' : ' disabled') + '>' + (units.inside ? 'Try in room · ' : 'Buy · ') + money(decorPrice(p.id)) + '</button>') + '</div></div>';
   };
 
   /** Says on the open page whether the piece fits the room as it stands, after the page is on screen. */
