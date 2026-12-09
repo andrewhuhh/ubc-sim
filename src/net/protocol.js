@@ -93,7 +93,8 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
  * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
- * question (ui/phone/whoask.js), posted once to `whoPath`.
+ * question (ui/phone/whoask.js), posted once to `whoPath`. An in-app page's "Open in browser" link carries a random
+ * token as `?ho=`, which the arrival it opens sends back within `handoffMs` so the two count as one (net/arrival.js).
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -115,6 +116,7 @@ export const FUNNEL = {
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
   firstMs: 3600e3,
+  handoffMs: 30 * 60e3,
   batch: 40,
   days: 30,
   devs: ['desktop', 'phone', 'tablet'],

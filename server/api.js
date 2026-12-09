@@ -71,7 +71,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
-  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) }), markVisit(env, accountId)]);
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: await arrivalOf(request), devices, device, bot: isBot(request), http: request.cf?.httpProtocol }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };

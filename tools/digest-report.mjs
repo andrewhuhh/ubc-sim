@@ -18,7 +18,9 @@ const dw = [12, 9, 7, 6, 6, 7, 7, 8, 7, 9, 9];
 console.log(row(['day', 'players', 'back', 'new', 'peak', 'at', 'median', 'visits', 'saw', 'friends', 'parties'], dw));
 for (const d of r.daily) console.log(row([d.day, d.players, d.returning, d.new, d.peak, d.peakHour == null ? '-' : d.peakHour + ':00', d.median, d.sessions, pct(d.social, d.sessions), d.friends, d.parties], dw));
 
-for (const [name, rows] of Object.entries(r.arrivals)) {
+const { suspected, ...arrivals } = r.arrivals;
+if (suspected) console.log(`\n${suspected} suspected bots left out of arrivals`);
+for (const [name, rows] of Object.entries(arrivals)) {
   console.log('\nArrivals by ' + name);
   const w = Math.min(40, Math.max(8, ...rows.map((x) => String(x.k).length))) + 2;
   for (const x of rows) console.log(row([String(x.k).slice(0, w - 2), x.n, pct(x.loaded, x.n) + ' loaded'], [w, 6, 12]));
