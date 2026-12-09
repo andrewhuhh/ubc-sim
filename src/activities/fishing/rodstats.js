@@ -110,6 +110,7 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (C && C.junk === 0) pro.push('No junk on a perfect cast');
   if (C?.size > 1) add('size', 'Bigger fish on a perfect cast');
   if (B?.wait < 1) add('bite', 'Bites ' + pct(B.wait) + ' sooner');
+  if (rod.deep?.bite < 1) add('bite', 'Bites ' + pct(rod.deep.bite) + ' sooner in the deep sea');
   if (B?.win > 1) add('window', 'Hook window ' + pct(B.win) + ' longer');
   if (rod.fast) pro.push('Quick hooks start the fight ahead');
   if (F?.red) pro.push('Holding in the red lands fish faster', 'Near-snaps keep the grade');
