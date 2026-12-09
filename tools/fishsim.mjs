@@ -135,7 +135,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
     const speed = rod?.cast?.speed ?? 1, err = Math.abs(gauss(brand) * S.cast), power = 1 - (err * speed) / 0.9;
     now += Math.round((0.9 / speed + err + 0.25) * 1000);
     const perfect = power >= (rod?.cast?.perfect ?? 0.95), k = rod?.reach ?? 1, d = perfect ? (rod?.cast?.far ?? LINE.far) * k : (LINE.near + power * 24) * k;
-    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(from ? { p: from, at: [from[0] + d, from[1]] } : {}), ...(boat ? { boat: 1 } : {}) }, ctx());
+    const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(from ? { p: from, at: [from[0] + d, from[1]] } : {}), ...(boat ? { boat: 1 } : {}), dr: 1 }, ctx());
     if (!cast.ok) { now += 1000; continue; }
     out.casts++;
     const sk = Math.min(8, cast.line.sk || 0);

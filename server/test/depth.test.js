@@ -11,7 +11,7 @@ const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, FROM = [-1620, -1180];
 const HITS = Array.from({ length: BANDS }, (_, i) => markAt(i) + 20);
 const angler = (rod = 'deep') => { const s = fresh(); s.wallet.owned = [rod]; s.fishbook.total = AMBUSH.after; return { s, meter: {} }; };
 const ctx = (meter, now, seed = 1) => ({ now, meter, rand: seeded(seed), server: true, fix: { mode: 'sit', at: now, x: FROM[0], z: FROM[1] } });
-const cast = ({ s, meter }, rod = 'deep', seed = 1) => apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod }, ctx(meter, T0, seed));
+const cast = ({ s, meter }, rod = 'deep', seed = 1) => apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod, dr: 1 }, ctx(meter, T0, seed));
 const drop = ({ s, meter }, w, now, seed = 2) => apply(s, { t: 'drop', w }, ctx(meter, now, seed));
 
 describe('the Deep-Sea drop', () => {
