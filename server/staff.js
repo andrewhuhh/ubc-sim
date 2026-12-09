@@ -3,7 +3,7 @@
 // hourly cap, STAFF.caps, past which it is refused and Discord told) and is written to staff_actions with the actor and
 // the role they held. Also the Mod app's own routes: the report queue (open chat reports grouped by player, resolve or
 // dismiss), the audit log, promoting and demoting staff, finding players and locating online ones.
-import { STAFF, CHATLOG, staffRank, staffCan, cleanCode } from '../src/net/protocol.js';
+import { STAFF, CHATLOG, staffRank, staffCan, cleanCode, cleanEmail } from '../src/net/protocol.js';
 import { HttpError, json, readJson, sha256 } from './http.js';
 import { findSession } from './session.js';
 import { capAlert, auditAlert } from './alerts.js';
@@ -74,6 +74,12 @@ export async function guard(env, actor, perm, acct, { ms, action = perm } = {}, 
 export async function staffRoles(env) {
   const { results } = await env.DB.prepare("SELECT code, role FROM accounts WHERE role IN ('helper', 'mod', 'admin') AND code IS NOT NULL").all();
   return Object.fromEntries(results.map((r) => [r.code, r.role]));
+}
+
+/** The friend codes of accounts with the Contributor badge (accounts.contributor), sent beside the staff roles. */
+export async function contributorCodes(env) {
+  const { results } = await env.DB.prepare('SELECT code FROM accounts WHERE contributor = 1 AND code IS NOT NULL').all();
+  return results.map((r) => r.code);
 }
 
 const page = (request) => Math.max(0, Math.min(1000, Math.floor(Number(new URL(request.url).searchParams.get('page')) || 0)));
@@ -198,4 +204,31 @@ export async function adminRole(request, env, now = Date.now()) {
   await env.DB.prepare('UPDATE accounts SET role = ? WHERE id = ?').bind(role, acct.id).run();
   await audit(env, actor, 'role', acct.id, { from: acct.role ?? null, to: role }, now);
   return json({ code: acct.code, name: acct.name, role });
+}
+
+/**
+ * POST /api/admin/contributor { code | id | email, on: boolean }: an admin (the ADMIN_KEY or an admin session) gives or
+ * takes the Contributor badge (accounts.contributor). Recognition only: no role, rank, permission or cap changes. The
+ * answer names the account by code and name only, never its email, and the change is written to staff_actions.
+ */
+export async function adminContributor(request, env, now = Date.now()) {
+  const actor = await requireRole(request, env, 'admin');
+  const body = await readJson(request);
+  if (typeof body?.on !== 'boolean') throw new HttpError(400, 'bad_on');
+  let acct;
+  if (body.email !== undefined) {
+    const email = cleanEmail(body.email);
+    if (!email) throw new HttpError(400, 'bad_email');
+    acct = await env.DB.prepare('SELECT id, name, code, contributor FROM accounts WHERE email = ?').bind(email).first();
+    if (!acct) throw new HttpError(404, 'not_found');
+  } else {
+    acct = await target(env, body);
+    acct.contributor = await env.DB.prepare('SELECT contributor FROM accounts WHERE id = ?').bind(acct.id).first('contributor');
+  }
+  const on = body.on ? 1 : 0;
+  if ((acct.contributor ? 1 : 0) !== on) {
+    await env.DB.prepare('UPDATE accounts SET contributor = ? WHERE id = ?').bind(on, acct.id).run();
+    await audit(env, actor, 'contributor', acct.id, { on: !!on }, now);
+  }
+  return json({ code: acct.code ?? null, name: acct.name ?? null, contributor: !!on });
 }

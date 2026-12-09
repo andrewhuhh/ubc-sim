@@ -17,6 +17,7 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
 //   ADMIN_KEY=... node tools/mod-admin.mjs chat <who> [--hours 24]   their room, Global and party lines from the chat log (originals of replaced lines)
 //   ADMIN_KEY=... node tools/mod-admin.mjs role <who> <helper|mod|admin|none>   promote or demote staff (STAFF in src/net/protocol.js)
+//   ADMIN_KEY=... node tools/mod-admin.mjs contrib <who|email> <on|off>   give or take the Contributor badge (recognition only, no staff powers)
 // Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a timeout or mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
   find <name|code>                              who is it (recent first)
@@ -33,6 +34,7 @@ const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <c
   offences [--days 7]                           filter evasion: disguised names and chat, retried names
   chat <who> [--hours 24]                       their logged room, Global and party lines
   role <who> <helper|mod|admin|none>            promote or demote staff
+  contrib <who|email> <on|off>                  give or take the Contributor badge
 <who> is a friend code, an account id or an exact display name.`;
 process.on('uncaughtException', (err) => {
   console.error(/not_banned/.test(err.message) ? 'That player is not banned.' : /not_found/.test(err.message) ? 'No such player.' : err.message);
@@ -47,12 +49,12 @@ const opt = (name, flag = false) => {
 const base = (opt('--url') || 'https://ubcsim.ca').replace(/\/+$/, '');
 const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), hours = opt('--hours'), quiet = opt('--quiet', true), open = opt('--open', true);
 const [cmd, ...rest] = args;
-const role = cmd === 'role' ? rest.pop() : null;
+const role = cmd === 'role' || cmd === 'contrib' ? rest.pop() : null;
 const arg = rest.join(' ').trim();
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
-const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm', 'role', 'chat'];
+const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm', 'role', 'contrib', 'chat'];
 if (!key || ![...NEEDS, 'list', 'reports', 'auto', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
@@ -125,6 +127,15 @@ if (cmd === 'find') {
   const out = await call('chat?' + new URLSearchParams({ ...(code ? { code } : { id }), ...(hours ? { hours: String(Number(hours)) } : {}) }));
   console.log((out.player.name || '?') + ' ' + (out.player.code || '') + ', last ' + out.hours + 'h: ' + out.lines.length + ' lines');
   for (const l of out.lines.reverse()) console.log('  ' + said(l));
+} else if (cmd === 'contrib') {
+  if (!['on', 'off'].includes(role)) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  const target = arg.includes('@') ? { email: arg } : await who(arg);
+  delete target.label;
+  const out = await call('contributor', { method: 'POST', body: JSON.stringify({ ...target, on: role === 'on' }) });
+  console.log((out.name || '?') + ' ' + (out.code || '') + (out.contributor ? ' now has the Contributor badge' : ' no longer has the Contributor badge'));
 } else {
   const { label, ...target } = await who(arg);
   const post = (body) => call('bans', { method: 'POST', body: JSON.stringify({ action: cmd, ...target, ...body }) });

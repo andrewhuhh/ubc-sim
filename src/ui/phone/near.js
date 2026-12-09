@@ -5,9 +5,9 @@
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
-import { RT, STAFF } from '../../net/protocol.js';
+import { RT } from '../../net/protocol.js';
 import { BUSY, status, requestedBtn, confirmCancel, selfRow } from './people.js';
-import { account } from '../../net/account.js';
+import { nameBadges } from '../badges.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
@@ -41,7 +41,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm') +
         (p.here && visits?.isGuest(p.code) ? btn('remove', p.code, leaving?.code === p.code && leaving.until > performance.now() ? 'Ask ' + esc(p.name) + ' to leave?' : 'Ask to leave', '', 'sm ghost') : '');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && STAFF.badge[account.roles.get(p.code)] ? ' <span class="ui-badge gold">' + STAFF.badge[account.roles.get(p.code)] + '</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && nameBadges(p.code) ? ' ' + nameBadges(p.code) : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const group = (title, rows, extra = '', n = rows.length) => (rows.length || extra ? '<h3 class="ui-h">' + title + ' · ' + n + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + extra + '</ul>' : '');
     const sum = list.summary, others = Math.max(sum?.n ?? 0, (net.population || 0) - 1);

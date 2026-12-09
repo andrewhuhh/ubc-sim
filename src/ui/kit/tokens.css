@@ -28,6 +28,7 @@
                --ui-wood, -2, -3 (casino rail); --ui-poster-black (poster editor ink). The table felt is a 3D material, not CSS.
   Apps         --ui-app-<id>: each phone app's tile colour, white glyph (4:1 or better) unless --ui-app-<id>-ink is set
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
+  Badges       --ui-contributor fill and --ui-on-contributor ink: the Contributor badge (ui/badges.js), in every scope
   Health       --ui-hp-hi, -mid, -lo (a fight's health pips at full, one hit down, one pip left), --ui-hp-regen (a pip coming back)
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus, --ui-ring-w wide)
   Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
@@ -155,6 +156,8 @@
   --ui-newcomer: var(--ui-gold-hi);
   --ui-newcomer-mark: 2px;
   --ui-party: #d4a8ff;
+  --ui-contributor: #6a3fc9;
+  --ui-on-contributor: var(--ui-white);
   --ui-paper: #fbf7ee;
   --ui-paper-2: #f4ead2;
   --ui-paper-3: #efe4c8;
@@ -220,7 +223,7 @@
   /*
     Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):
       text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0,
-      on-green (navy on green-ink) 8.6. Text on gold, gold-ink or green-ink fills takes on-gold or on-green, never white.
+      on-green (navy on green-ink) 8.6, on-contributor (white on contributor) 6.6. Text on gold, gold-ink or green-ink fills takes on-gold or on-green, never white.
       tools/contrast-audit.mjs measures the rendered text of every ui= capture against these minimums.
     Over the world, always with --ui-hud-shadow: hud-ink, gold-hi (and newcomer), friend, you, up-hi and down-hi.
     Chat lines with no backing (system and feed lines) take --ui-hud-line-shadow and, for coloured runs, those plus tier-N, party,
