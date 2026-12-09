@@ -28,14 +28,14 @@ const ERR = {
 };
 const err = (r, fallback) => ERR[r?.error] || fallback;
 /** The filters, and the word each row and page names its item's group with: one vocabulary for both. */
-const GROUPS = [['car', 'Cars', 'Vehicle'], ['fish', 'Fish', 'Fish'], ['photo', 'Photos', 'Photo'], ['trophy', 'Trophies', 'Trophy'], ['fungi', 'Mushrooms', 'Mushroom'], ['floor', 'Floor', 'Floor'], ['desk', 'Desk', 'Desk'], ['wall', 'Wall', 'Wall'], ['lamp', 'Lamps', 'Lamp']];
-const STORE_GROUPS = new Set(['car', 'floor', 'desk', 'wall', 'lamp']);
+const GROUPS = [['car', 'Cars', 'Vehicle'], ['fish', 'Fish', 'Fish'], ['photo', 'Photos', 'Photo'], ['trophy', 'Trophies', 'Trophy'], ['fungi', 'Mushrooms', 'Mushroom'], ['floor', 'Floor', 'Floor'], ['desk', 'Desk', 'Desk'], ['wall', 'Wall', 'Wall'], ['bed', 'Bedding', 'Bedding'], ['lamp', 'Lamps', 'Lamp']];
+const STORE_GROUPS = new Set(['car', 'floor', 'desk', 'wall', 'bed', 'lamp']);
 const PARKADE = Object.fromEntries(PARKADES.map((p) => [p.id, p]));
 const WORD = Object.fromEntries(GROUPS.map(([id, , word]) => [id, word]));
-const pieceGroup = (p) => (p.glow ? 'lamp' : p.kind === 'wall' ? 'wall' : p.kind === 'top' ? 'desk' : 'floor');
+const pieceGroup = (p) => (p.glow ? 'lamp' : p.kind === 'wall' ? 'wall' : p.kind === 'top' ? 'desk' : p.kind === 'bed' ? 'bed' : 'floor');
 /** An item's group: a listed decor piece ({ decor: id }) by its piece, a backpack item by its kind. */
 const groupOf = (it) => (it.car ? 'car' : it.decor ? pieceGroup(DECOR_PIECE[it.decor]) : it.k === 'catch' ? 'fish' : it.k);
-const sizeOf = (p) => p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m';
+const sizeOf = (p) => !p.size ? 'Fits your bed' : p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m';
 const kg = (v) => (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' kg';
 /** A backpack item's facts as plain text, grades and shinies marked as terms after render (markTerms). */
 const factsOf = (it) => (it.car ? 'Top ' + Math.round(DRIVE[it.car].top * 3.6) + ' km/h' : it.decor ? sizeOf(DECOR_PIECE[it.decor]) : [gradeName(it), it.shiny ? 'Shiny' : '', Number.isFinite(it.kg) ? kg(it.kg) : ''].filter(Boolean).join(' · '));
