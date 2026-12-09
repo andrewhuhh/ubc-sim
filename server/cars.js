@@ -9,6 +9,9 @@
 // One car per account is out at a time, under a cid of its own. It stays while its owner is in the room, CAR.grace ms
 // after the owner's last socket here closed (an owner Presence still has online in a realm keeps it: entering a
 // residence closes the room's socket), and until nobody has been in it for CAR.idle ms.
+//
+// Trace: a call taken, a call or dismiss refused, a park taken and a car leaving the room each write one console.log
+// line of JSON (trace below), in the visit trace's shape (server/sharedroom.js trace), never with an account, name or code.
 import { CAR, MODES, stateMode, stateDrive, regionName, cleanRoom } from '../src/net/protocol.js';
 import { nearRoad } from '../src/world/roadmask.js';
 import { presence } from './social.js';
@@ -20,6 +23,8 @@ const CID_MAX = 65535;
 const REALM = 'realm:';
 /** Park reports: PARKS.burst per connection, then one per PARKS.ms. */
 const PARKS = { burst: 4, ms: 2000 };
+/** Refusal lines in the trace: one per connection per REFUSALS.ms; the rest are dropped (the carno answer is not). */
+const REFUSALS = { burst: 1, ms: 2000 };
 const ID = /^[a-z0-9_]{1,24}$/;
 const r2 = (v) => Math.round(v * 100) / 100;
 const turn = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000) / 1000;
@@ -139,10 +144,25 @@ export class Cars {
     for (const o of this.region.conns.values()) if (o.hello) this.region.send(o, o.account === car.account ? mine : other);
   }
 
+  /**
+   * One line of the car trace: { t: 'car', ev, room ('world' | 'invite'), tid (the caller's or the owner's; 0 when the
+   * owner has no socket here), kind (the car id, left out when the one asked for is not a well-formed id), ...f }. ev and what f adds:
+   *   call    cid
+   *   refuse  why ('realm' | 'own' | 'aboard' | 'slow' | 'far' | 'road'), and x, z (the spot asked for, in whole metres) for 'far' and 'road';
+   *           at most one line per connection per REFUSALS.ms
+   *   park    cid, x, z (whole metres)
+   *   gone    cid, why ('dismiss' | 'replaced' | 'garage' | 'idle' | 'owner': gone past the grace and not in a realm)
+   */
+  trace(ev, tid, id, f) {
+    const room = this.region.room;
+    console.log(JSON.stringify({ t: 'car', ev, room: !room || room === 'world' ? 'world' : 'invite', tid, kind: ID.test(id) ? id : undefined, ...f }));
+  }
+
   /** Takes a car out of the room and tells everyone. */
-  despawn(car) {
+  despawn(car, why) {
     if (this.cars.get(car.cid) !== car) return;
     this.cars.delete(car.cid);
+    this.trace('gone', car.tid, car.id, { cid: car.cid, why });
     const out = JSON.stringify([0, ['e', 'cargone', [car.cid]]]);
     for (const o of this.region.conns.values()) {
       if (o.car === car.cid) o.car = 0;
@@ -163,7 +183,7 @@ export class Cars {
       Object.assign(car, { tid: c.tid, gone: 0, away: false });
       this.all(car);
     }
-    if (car && !g.has(car.id)) this.despawn(car);
+    if (car && !g.has(car.id)) this.despawn(car, 'garage');
     else if (g.size || had || car) this.save();
   }
 
@@ -174,7 +194,7 @@ export class Cars {
     if (g.size) this.garages.set(account, g);
     else this.garages.delete(account);
     const car = this.of(account);
-    if (car && !g.has(car.id)) this.despawn(car);
+    if (car && !g.has(car.id)) this.despawn(car, 'garage');
     else this.save();
   }
 
@@ -190,8 +210,11 @@ export class Cars {
     return false;
   }
 
-  no(c, ...why) {
-    this.region.text(c, [0, ['e', 'carno', why]]);
+  /** Refuses c with a carno of why (and wait, for 'slow'); at is the spot asked for, which only the trace carries. */
+  no(c, id, why, wait, at) {
+    const now = this.region.clock();
+    if (draw((c.carLogs ||= { at: now, left: REFUSALS.burst }), REFUSALS.burst, REFUSALS.ms, now)) this.trace('refuse', c.tid, id, at ? { why, x: Math.round(at[0]), z: Math.round(at[1]) } : { why });
+    this.region.text(c, [0, ['e', 'carno', wait === undefined ? [why] : [why, wait]]]);
   }
 
   message(c, d, now) {
@@ -205,19 +228,20 @@ export class Cars {
   call(c, d, now) {
     const [, id, x, z, a] = d;
     if (typeof id !== 'string' || ![x, z, a].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
-    if (!this.region.room || this.region.room.startsWith(REALM)) return this.no(c, 'realm');
+    if (!this.region.room || this.region.room.startsWith(REALM)) return this.no(c, id, 'realm');
     const paint = this.garages.get(c.account)?.get(id);
-    if (paint === undefined) return this.no(c, 'own');
+    if (paint === undefined) return this.no(c, id, 'own');
     const cur = this.of(c.account);
-    if (cur && this.ridden(cur)) return this.no(c, 'aboard');
+    if (cur && this.ridden(cur)) return this.no(c, id, 'aboard');
     const wait = CAR.every - (now - (this.called.get(c.account) ?? -Infinity));
-    if (wait > 0) return this.no(c, 'slow', Math.ceil(wait));
-    if (!c.pos || Math.hypot(x - c.pos.x, z - c.pos.z) > CAR.near) return this.no(c, 'far');
-    if (!nearRoad(x, z)) return this.no(c, 'road');
+    if (wait > 0) return this.no(c, id, 'slow', Math.ceil(wait));
+    if (!c.pos || Math.hypot(x - c.pos.x, z - c.pos.z) > CAR.near) return this.no(c, id, 'far', undefined, [x, z]);
+    if (!nearRoad(x, z)) return this.no(c, id, 'road', undefined, [x, z]);
     this.called.set(c.account, now);
-    if (cur) this.despawn(cur);
+    if (cur) this.despawn(cur, 'replaced');
     const car = { cid: this.alloc(), account: c.account, tid: c.tid, id, paint, x: r2(x), z: r2(z), a: turn(a), seen: now, gone: 0, away: false };
     this.cars.set(car.cid, car);
+    this.trace('call', c.tid, id, { cid: car.cid });
     this.all(car);
     this.save();
   }
@@ -234,8 +258,8 @@ export class Cars {
   dismiss(c) {
     const car = this.of(c.account);
     if (!car) return;
-    if (this.ridden(car)) return this.no(c, 'aboard');
-    this.despawn(car);
+    if (this.ridden(car)) return this.no(c, car.id, 'aboard');
+    this.despawn(car, 'dismiss');
   }
 
   /** The owner's report of where the car now stands, taken near where the region has the owner. */
@@ -245,6 +269,7 @@ export class Cars {
     if (!draw((c.parks ||= { at: now, left: PARKS.burst }), PARKS.burst, PARKS.ms, now)) return;
     if (!c.pos || Math.hypot(x - c.pos.x, z - c.pos.z) > CAR.park) return;
     Object.assign(car, { x: r2(x), z: r2(z), a: turn(a) });
+    this.trace('park', c.tid, car.id, { cid: car.cid, x: Math.round(x), z: Math.round(z) });
     this.all(car);
     this.save();
   }
@@ -288,7 +313,7 @@ export class Cars {
   sweep(now) {
     for (const car of [...this.cars.values()]) {
       for (const o of this.region.conns.values()) if (o.car === car.cid) car.seen = now;
-      if (now - car.seen >= CAR.idle) this.despawn(car);
+      if (now - car.seen >= CAR.idle) this.despawn(car, 'idle');
       else if (car.gone && !car.away && now - car.gone >= CAR.grace) this.settle(car);
     }
   }
@@ -306,7 +331,7 @@ export class Cars {
     }
     car.asking = false;
     if (this.cars.get(car.cid) !== car || !car.gone) return;
-    if (!home) return this.despawn(car);
+    if (!home) return this.despawn(car, 'owner');
     if (!car.away) {
       car.away = true;
       this.save();

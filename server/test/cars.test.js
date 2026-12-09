@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, PRESENCE, CAR, MODES, regionName, unitRoom, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
@@ -369,5 +369,109 @@ describe('when a personal vehicle goes', () => {
       return [[...here.cars.values()].map((c) => [c.tid, c.gone]), [...away.cars.values()].map((c) => [c.tid, c.gone > 0]), here.garages.get(a.account).get('coupe'), here.next];
     });
     expect(woke).toEqual([[[a.tid, 0]], [[0, true]], 2, kept.next]);
+  });
+});
+
+describe('the car trace', () => {
+  /** The car lines written to the console while fn runs, parsed. */
+  async function traced(fn) {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await fn();
+    } finally {
+      var lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith('{"t":"car"'));
+      log.mockRestore();
+    }
+    return lines.map((l) => JSON.parse(l));
+  }
+
+  it('writes one line for each refusal, call, park and car gone, and never an account', async () => {
+    const room = 'cars-trace';
+    const a = await owner(room, 'Ann', [...COUPE, { id: 'ev', paint: 5, keys: 1 }]), b = await guest(room, 'Bo');
+    let cid, next;
+    const lines = await traced(async () => {
+      const refused = async (n, ms, ...call) => {
+        await skip(room, ms);
+        a.call(...call);
+        return (await until(() => a.of('carno')[n]))[0];
+      };
+      expect(await refused(0, 0, 'sedan')).toBe('own');
+      expect(await refused(1, 2100, 'ann@example.com')).toBe('own');
+      expect(await refused(2, 4200, 'coupe', LAWN.x + 0.4, LAWN.z - 0.4)).toBe('road');
+      expect(await refused(3, 6300, 'coupe', ROAD.x + 40.6, ROAD.z)).toBe('far');
+      cid = (await called(a))[0];
+      expect(await refused(4, 8400, 'coupe')).toBe('slow');
+      await skip(room, 10500);
+      a.send(['e', 'car', [2, ROAD.x + 3.4, ROAD.z - 1.6, 1]]);
+      await until(() => b.of('car').length === 2);
+      a.send(['e', 'car', [2, ROAD.x + 400, ROAD.z, 1]]);
+      b.state(ROAD.x, ROAD.z, DRIVE, [-cid, 0, 2, 0, 0, 1], 0);
+      await until(() => runInDurableObject(region(room), (r) => r.conns.get(b.tid).car === cid));
+      a.send(['e', 'car', [0]]);
+      expect(await until(() => a.of('carno')[5])).toEqual(['aboard']);
+      b.state(ROAD.x, ROAD.z + 1);
+      await until(() => runInDurableObject(region(room), (r) => r.conns.get(b.tid).car === 0));
+      await skip(room, 12600);
+      next = (await called(a, 'ev'))[0];
+      a.send(['e', 'car', [0]]);
+      await until(() => b.of('cargone').length === 2);
+    });
+    const at = { t: 'car', room: 'invite', tid: a.tid };
+    expect(lines).toEqual([
+      { ...at, ev: 'refuse', kind: 'sedan', why: 'own' },
+      { ...at, ev: 'refuse', why: 'own' },
+      { ...at, ev: 'refuse', kind: 'coupe', why: 'road', x: Math.round(LAWN.x + 0.4), z: Math.round(LAWN.z - 0.4) },
+      { ...at, ev: 'refuse', kind: 'coupe', why: 'far', x: Math.round(ROAD.x + 40.6), z: ROAD.z },
+      { ...at, ev: 'call', kind: 'coupe', cid },
+      { ...at, ev: 'refuse', kind: 'coupe', why: 'slow' },
+      { ...at, ev: 'park', kind: 'coupe', cid, x: Math.round(ROAD.x + 3.4), z: Math.round(ROAD.z - 1.6) },
+      { ...at, ev: 'refuse', kind: 'coupe', why: 'aboard' },
+      { ...at, ev: 'gone', kind: 'coupe', cid, why: 'replaced' },
+      { ...at, ev: 'call', kind: 'ev', cid: next },
+      { ...at, ev: 'gone', kind: 'ev', cid: next, why: 'dismiss' },
+    ]);
+    expect(Object.keys(lines[2])).toEqual(['t', 'ev', 'room', 'tid', 'kind', 'why', 'x', 'z']);
+    const text = JSON.stringify(lines);
+    for (const secret of [a.account, b.account, 'Ann', 'id-Ann', 'example.com']) expect(text).not.toContain(secret);
+  });
+
+  it('traces a realm refusal and why a car left on its own, caps refusal lines at one per 2 s, and names the world room', async () => {
+    const who = await signUp(COUPE), home = unitRoom(who.account);
+    const a = await join(who, home, ROAD, 'Ann');
+    await runInDurableObject(region(home), (r) => r.cars.garages.set(who.account, parseGarage('coupe.2')));
+    const room = 'cars-trace-gone';
+    const c = await owner(room, 'Cy'), d = await guest(room, 'Di');
+    let cid;
+    const lines = await traced(async () => {
+      a.call('coupe');
+      await until(() => a.of('carno')[0]);
+      cid = (await called(c))[0];
+      await skip(room, CAR.idle + 1000);
+      await until(() => d.of('cargone')[0]);
+      cid = [cid, (await called(c))[0]];
+      await runInDurableObject(region(room), (r) => r.cars.refresh(c.account, ''));
+      await until(() => d.of('cargone')[1]);
+    });
+    const at = { t: 'car', room: 'invite', tid: c.tid, kind: 'coupe' };
+    expect(lines).toEqual([
+      { ...at, tid: a.tid, ev: 'refuse', why: 'realm' },
+      { ...at, ev: 'call', cid: cid[0] },
+      { ...at, ev: 'gone', cid: cid[0], why: 'idle' },
+      { ...at, ev: 'call', cid: cid[1] },
+      { ...at, ev: 'gone', cid: cid[1], why: 'garage' },
+    ]);
+    expect(JSON.stringify(lines)).not.toContain(who.account);
+    expect(await traced(async () => {
+      await skip(room, CAR.idle * 2);
+      for (let i = 0; i < 5; i++) d.call('coupe', LAWN.x, LAWN.z);
+      await until(() => d.of('carno').length === 5);
+      await skip(room, CAR.idle * 2 + 2100);
+      d.call('coupe');
+      await until(() => d.of('carno').length === 6);
+    })).toEqual([{ t: 'car', ev: 'refuse', room: 'invite', tid: d.tid, kind: 'coupe', why: 'own' }, { t: 'car', ev: 'refuse', room: 'invite', tid: d.tid, kind: 'coupe', why: 'own' }]);
+    expect(await traced(() => {
+      new Cars({ room: 'world' }).trace('call', 4, 'coupe', { cid: 9 });
+      new Cars({ room: '' }).trace('refuse', 5, 'Not An Id', { why: 'own' });
+    })).toEqual([{ t: 'car', ev: 'call', room: 'world', tid: 4, kind: 'coupe', cid: 9 }, { t: 'car', ev: 'refuse', room: 'world', tid: 5, why: 'own' }]);
   });
 });
