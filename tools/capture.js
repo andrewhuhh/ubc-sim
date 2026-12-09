@@ -10,6 +10,17 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** A hub realm's loading scene (activities/hubs/hubs.js loadingScene) over the realm's black fade, arg the meter's fill (0 to 1, default 0.6). */
+  async hubload(arg) {
+    const [{ loadingScene }, { HUBS }] = await Promise.all([import('../src/activities/hubs/hubs.js'), import('../src/interiors/hubdata.js')]);
+    const veil = Object.assign(document.createElement('div'), { className: 'realm-fade' });
+    veil.style.opacity = '1';
+    const { el, title, bar } = loadingScene(), name = HUBS[q.get('hub') || 'nest'].name;
+    title.textContent = name[0].toUpperCase() + name.slice(1);
+    bar.style.width = Math.round((arg == null ? 0.6 : Number(arg)) * 100) + '%';
+    el.style.animation = 'none';
+    document.body.append(veil, el);
+  },
   /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
   async devpanel() {
     const fps = document.createElement('div');
@@ -2524,6 +2535,44 @@ const OUTSIDE = {
 };
 
 /**
+ * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
+ * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from 7 m out.
+ */
+async function hubFront(spec) {
+  const [key, door = '0'] = spec.split('@');
+  const [{ HUBS }, { frontMaterials, frontTint, hubFronts }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const hub = HUBS[key], d = hub?.doors[+door];
+  if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
+  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
+  const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
+  sun.position.set(d.x + d.nx * 30 - d.nz * 20, hub.y + 40, d.z + d.nz * 30 + d.nx * 20);
+  sun.target.position.set(d.x, hub.y, d.z);
+  scene.add(sun, sun.target, new THREE.HemisphereLight(night ? '#2a3550' : '#dfe9f2', night ? '#14161a' : '#8a8478', night ? 0.5 : 1.4));
+  const ry = Math.atan2(d.nx, d.nz);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
+  wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
+  wall.rotation.y = ry;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
+  ground.position.set(d.x, hub.y - 0.01, d.z);
+  const mats = frontMaterials();
+  frontTint(mats, night ? 1 : 0);
+  scene.add(wall, ground, hubFronts(mats));
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w + 'px', height: h + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 400), side = Number(q.get('side')) || 0;
+  cam.position.set(d.x + d.nx * 7 - d.nz * side, hub.y + 1.7, d.z + d.nz * 7 + d.nx * side);
+  cam.lookAt(d.x, hub.y + 1.5, d.z);
+  renderer.setSize(w, h, false);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+}
+
+/**
  * &venues=1 on an interior target: the venues (activities/venues) bound to the layout's spots as an open interior binds
  * them, their cast stood on its marks and run for ten seconds (a counter's first customers walk in).
  */
@@ -4239,11 +4288,11 @@ async function fishLine(arg) {
  * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
  */
 async function charterShot(view) {
-  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { Helm, STATION, LADDER }, { GAIT, GRAVITY }] = await Promise.all([
     import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'), import('../src/player/movedata.js'),
   ]);
-  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
+  if (!['deck', 'stern', 'helm', 'ladder'].includes(view)) throw new Error('charter views: deck, stern, helm, ladder');
   const w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -4286,7 +4335,15 @@ async function charterShot(view) {
   const stats = {};
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
   const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
-  if (view === 'helm') {
+  if (view === 'ladder') {
+    const me = put({ name: 'Me', topColor: '#c8102e' }, 0, D.deckAt(LADDER.lz), LADDER.lz, 0, 'idle');
+    const aboard = new Aboard({ charters, player: { pos: me.root.position.clone(), vel: new THREE.Vector3() } });
+    aboard.update();
+    const helm = new Helm({ charters, aboard, net: { tid: 1, send() {} }, hint: () => 'E' });
+    Object.assign(stats, { meFeet: feet(me), helmFromLadder: helm.near() === 0, jumpApex: +(GAIT.normal.jump ** 2 / (2 * GRAVITY)).toFixed(2), roofAboveDeck: D.CHARTER.cabin[3] });
+    cam.position.copy(at(3.5, 4.5, -8));
+    cam.lookAt(at(0, 2.2, -0.5));
+  } else if (view === 'helm') {
     put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
     const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
     Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
@@ -4336,6 +4393,7 @@ try {
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
+  else if (q.has('hubfront')) stats = await hubFront(q.get('hubfront'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
