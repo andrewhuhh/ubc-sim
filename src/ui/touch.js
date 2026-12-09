@@ -65,7 +65,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('lights', 'Lights'), btn('home', 'Go home'), btn('decor', 'Decorate'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike or vehicle'), btn('lights', 'Lights'), btn('home', 'Go home'), btn('decor', 'Decorate'), BALLFIGHT_OPEN ? btn('leave', 'Leave the ball fight') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       btn('voice', 'Voice chat', 't-voice'),
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
@@ -171,8 +171,8 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice' };
-    const tap = { view: 'view', bike: 'bike', lights: 'lights', reload: 'reload', trick: 'trick' };
+    const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice', bike: 'bike' };
+    const tap = { view: 'view', lights: 'lights', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         let wasOpen = false;

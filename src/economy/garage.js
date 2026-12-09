@@ -1,5 +1,8 @@
 import { economy, act } from '../net/ledger.js';
 
+/** Each vehicle's name in the Marketplace, the B picker and toasts. */
+export const CAR_NAME = { motorcycle: 'Motorcycle', compact: 'Hatchback', sedan: 'Sedan', minivan: 'Minivan', pickup: 'Pickup', suv: 'SUV', ev: 'Electric', coupe: 'Sports coupe' };
+
 /** The personal vehicles the account owns (economy/actions.js `garage`): [{ id, paint, got, keys, spot? }]. */
 export const cars = () => economy().garage?.cars || [];
 

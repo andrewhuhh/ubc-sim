@@ -141,7 +141,7 @@ for (const m of mods.values()) {
   for (const k of m.src.matchAll(/\b(?:store|saves)\.(?:get|set|onReplace)\(\s*['"]([\w.-]+)['"]/g)) bucket(storage, 'ubcsim.' + k[1], () => new Set()).add(mod(m.file));
   for (const k of m.src.matchAll(/\.(send|on)\(\s*['"]([\w-]+)['"]/g)) bucket(net, k[2], () => ({ send: new Set(), on: new Set() }))[k[1]].add(mod(m.file));
 }
-for (const name of ['region.js', 'fight.js', 'hulls.js', 'sharedroom.js']) {
+for (const name of ['region.js', 'fight.js', 'hulls.js', 'cars.js', 'sharedroom.js']) {
   const file = path.join(SRC, '..', 'server', name);
   if (!fs.existsSync(file)) continue;
   const src = fs.readFileSync(file, 'utf8');

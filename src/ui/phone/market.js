@@ -1,9 +1,10 @@
 import { DECOR_PIECES, DECOR_PIECE, DECOR_THUMBS, DECOR_THUMBS_BIG } from '../../activities/residences/decordata.js';
 import { decorPrice, nameOf, gradeName, listable, marketBand, marketFee, MARKET, VEHICLES, CAR_PAINTS } from '../../economy/prices.js';
-import { cars, buyCar } from '../../economy/garage.js';
+import { cars, buyCar, CAR_NAME } from '../../economy/garage.js';
 import { DRIVE, PAINT, PAINTS } from '../../world/vehicledata.js';
 import { PARKADES } from '../../world/parkingdata.js';
 import { CARS_OPEN } from '../../core/flags.js';
+import { CAR_THUMBS, CAR_THUMBS_BIG } from '../../activities/garage/garagedata.js';
 import { money } from '../../economy/format.js';
 import { home, keyOpens, buyStoreDecor } from '../../economy/home.js';
 import { items } from '../../economy/inventory.js';
@@ -29,7 +30,6 @@ const err = (r, fallback) => ERR[r?.error] || fallback;
 /** The filters, and the word each row and page names its item's group with: one vocabulary for both. */
 const GROUPS = [['car', 'Cars', 'Vehicle'], ['fish', 'Fish', 'Fish'], ['photo', 'Photos', 'Photo'], ['trophy', 'Trophies', 'Trophy'], ['fungi', 'Mushrooms', 'Mushroom'], ['floor', 'Floor', 'Floor'], ['desk', 'Desk', 'Desk'], ['wall', 'Wall', 'Wall'], ['lamp', 'Lamps', 'Lamp']];
 const STORE_GROUPS = new Set(['car', 'floor', 'desk', 'wall', 'lamp']);
-const CAR_NAME = { motorcycle: 'Motorcycle', compact: 'Hatchback', sedan: 'Sedan', minivan: 'Minivan', pickup: 'Pickup', suv: 'SUV', ev: 'Electric', coupe: 'Sports coupe' };
 const PARKADE = Object.fromEntries(PARKADES.map((p) => [p.id, p]));
 const WORD = Object.fromEntries(GROUPS.map(([id, , word]) => [id, word]));
 const pieceGroup = (p) => (p.glow ? 'lamp' : p.kind === 'wall' ? 'wall' : p.kind === 'top' ? 'desk' : 'floor');
@@ -64,7 +64,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
  */
 export function marketApp({ market, toast, sound, tips, at = () => null, mark = () => {}, showMap = () => {}, carsOn = CARS_OPEN }) {
   let el = null, phone = null, mode = 'buy', filter = 'all', open = null, armed = null, disarm = 0, selling = null, draft = '', busy = false, paint = 0;
-  const thumbs = { decor: sheets(DECOR_THUMBS.index, 1), decorBig: sheets(DECOR_THUMBS_BIG.index, 1), items: sheets(ITEMS.index, 4), itemsBig: sheets(ITEMS_BIG.index) };
+  const thumbs = { cars: sheets(CAR_THUMBS.index, 1), carsBig: sheets(CAR_THUMBS_BIG.index, 1), decor: sheets(DECOR_THUMBS.index, 1), decorBig: sheets(DECOR_THUMBS_BIG.index, 1), items: sheets(ITEMS.index, 4), itemsBig: sheets(ITEMS_BIG.index) };
   const live = () => !!market?.on;
   const owned = (id) => (home().decor || []).filter((e) => e.id === id).length;
 
@@ -79,7 +79,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   };
 
   const thumb = (it, cls = 'ph-decor-thumb', size = 112) => {
-    if (it.car) return '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-none="car:' + esc(it.car) + '"></canvas>';
+    if (it.car) return '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-set="' + (size > 112 ? 'carsBig' : 'cars') + '" data-sheet="all" data-key="' + esc(it.car + ':' + (carOf(it.car)?.paint ?? it.paint ?? 0)) + '"></canvas>';
     if (it.decor) return '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-set="decor" data-sheet="all" data-key="' + esc(it.decor) + '"></canvas>';
     const t = itemTile(it);
     return t ? '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-set="items" data-sheet="' + t[0] + '" data-key="' + esc(t[1]) + '"></canvas>' : '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-none="' + esc(it.k + ':' + it.id) + '"></canvas>';
@@ -117,7 +117,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const swatches = mine
       ? '<p class="ph-mk-facts"><span class="ph-mk-dot" style="--paint: ' + PAINT[PAINTS[x.car][mine.paint]] + '"></span><span>' + name(mine.paint) + '</span></p>'
       : '<div class="ph-mk-paints" role="radiogroup">' + [...Array(CAR_PAINTS).keys()].map((i) => '<button type="button" role="radio" class="ph-mk-paint' + (i === paint ? ' on' : '') + '" data-paint="' + i + '" style="--paint: ' + PAINT[PAINTS[x.car][i]] + '" aria-label="' + name(i) + '" aria-checked="' + (i === paint) + '"></button>').join('') + '</div>';
-    return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero">' + thumb(x.item, '', 576) + '</div>'
+    return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero">' + thumb({ ...x.item, paint }, '', 576) + '</div>'
       + '<p class="ph-mk-facts">' + ownedTag(x.item) + '<span>' + WORD.car + ' · ' + factsOf(x.item) + '</span></p>'
       + swatches
       + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span><button type="button" class="ui-btn sm" data-map="' + esc(spot.id) + '">Show on map</button></p>' : '')
