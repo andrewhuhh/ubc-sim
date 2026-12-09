@@ -233,15 +233,20 @@ export const temperOf = (it) => TEMPER[it.id] || (it.tier >= 2 ? 'cautious' : 'n
 /** Frenzy fish bite within this many s; nibbles stop NIB_GAP s before the bite, so a hook on one is clearly early. */
 const FRENZY_BITE = [0.4, 1.6], NIB_GAP = 0.8;
 
+/** A cast from the deep sea (offshore.js deepSea) waits this many s longer for its bite, after every other modifier but the Deep-Sea Rod's own (roddata.js deep.bite). */
+export const DEEP_BITE = 3;
+
 /**
  * Rolls when a catch bites, from its temperament: `at` ms after the cast, test nibbles `nib` (ms after the cast) and
  * the hook window `win` (ms). Rain, dawn and dusk, and a perfect cast shorten the wait; a frenzy fish strikes at once.
+ * A cast from the deep sea (`deepSea`) waits DEEP_BITE s more, all of it times the rod's `deep.bite` there.
  */
-export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = null) {
+export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = null, deepSea = false) {
   const k = frenzy ? 'striker' : temperOf(it), T = TEMPERS[k], ms = (s) => Math.round(s * 1000), win = ms(T.win * (rod?.bite?.win ?? 1));
   if (frenzy) return { k, at: ms(FRENZY_BITE[0] + rand() * (FRENZY_BITE[1] - FRENZY_BITE[0])), nib: [], win };
   const z = Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
-  const wait = clamp(T.wait[0] * Math.exp(T.wait[1] * z), ...T.clamp) * (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1) * (tags.has('perfect') ? 0.6 : 1) * (rod?.bite?.wait ?? 1);
+  const base = clamp(T.wait[0] * Math.exp(T.wait[1] * z), ...T.clamp) * (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1) * (tags.has('perfect') ? 0.6 : 1) * (rod?.bite?.wait ?? 1);
+  const wait = deepSea ? (base + DEEP_BITE) * (rod?.deep?.bite ?? 1) : base;
   const n = T.nib[0] + Math.floor(rand() * (T.nib[1] - T.nib[0] + 1)), room = wait - NIB_GAP - 0.6, nib = [];
   for (const t of Array.from({ length: room > 0 ? n : 0 }, () => 0.6 + rand() * room).sort((a, b) => a - b)) if (!nib.length || t - nib.at(-1) > 0.4) nib.push(t);
   return { k, at: ms(wait), nib: nib.map(ms), win };

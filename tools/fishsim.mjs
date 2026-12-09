@@ -176,7 +176,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       if (legend) { out.legOn++; if (ambusher) out.legAmbOn++; }
       if (fab) out.fabOn++;
       const hot = !!meter.line?.hh, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
-      const won = f.result === 'won', par = fab ? fabledPar(hot) : parOf(c, hot), ml = meter.line;
+      const won = f.result === 'won', par = fab ? fabledPar(hot) : parOf(c, hot) / (rod?.fight?.pace ?? 1), ml = meter.line;
       now = Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
       const land = apply(s, { t: 'land', won, q: { ...f.q, r, t: Math.round(f.t * 1000) } }, ctx());
       if (!won || !land.ok) { now += 2500 + reelMs; break; }
