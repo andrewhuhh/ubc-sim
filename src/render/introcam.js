@@ -57,10 +57,19 @@ export class IntroCam {
     this.view = { focus: this.ground, hour: this.hour, day: day + this.hour / 24, weather: 'clear', season: SEASON, snow: 0 };
   }
 
+  /**
+   * Holds the title camera on a fixed view instead of a shot (a bake: activities/hubs/hubview.js): place(camera) poses
+   * it each frame, view is what the sky, lights and world centre on. The live view shows at once.
+   */
+  fixed(view, place) {
+    this.shot = { place };
+    this.view = view;
+  }
+
   /** Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view and the still. Phones keep the still. */
   ready(capable) {
     if (!this.shot) return;
-    if (mode === 'live') this.show();
+    if (mode === 'live' || this.shot.place) this.show();
     else if (capable && !TOUCH) this.trial = { left: TRIAL, times: [] };
   }
 
@@ -93,6 +102,11 @@ export class IntroCam {
         if (sorted[sorted.length >> 1] <= SLOW_MS) this.show();
         else this.trial = null;
       }
+    }
+    if (this.shot.place) {
+      this.shot.place(camera);
+      camera.updateMatrixWorld();
+      return this.view;
     }
     if (!reduced) this.t += dt;
     const s = this.shot, e = 0.5 - 0.5 * Math.cos((2 * Math.PI * this.t) / PERIOD);

@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { HUB_REALMS } from '../../core/flags.js';
 import { bindings as K } from '../../core/bindings.js';
 import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
+import { QUALITY } from '../../core/quality.js';
+import { fetchRelease } from '../../core/loading.js';
+import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
 // in place. At one of the building's doors E asks the room's Region to let the player into the hub's zone (the same
 // socket: party, calls, Global chat and the rest carry on); on its answer the screen fades, the campus is put away and
 // the interior is built behind a loading scene (Interiors.hubBuild, a time budget a frame), its shaders compiled, then
-// shown at HUB.realmY over its own footprint. E at a door inside, or the region sending the player out, fades back to
+// shown at HUB.realmY over its own footprint, its glass looking out on the view baked for the hour (hubview.js), fetched
+// and decoded behind the same loading scene. E at a door inside, or the region sending the player out, fades back to
 // that door. A refused ask toasts why. The kept group makes a second visit in the session quick.
 
 /** Build time (ms) a frame behind the loading scene. */
@@ -38,7 +42,7 @@ const WHY = {
 export const NO_HUBS = { on: false, busy: false, zone: null, hubOn: () => null, target: () => null, update() {} };
 
 export class Hubs {
-  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, teleport(x, z), busy() } */
+  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, teleport(x, z), busy(), hour() } */
   constructor(ctx) {
     this.ctx = ctx;
     this.root = new THREE.Group();
@@ -175,7 +179,7 @@ export class Hubs {
     this.zone = key;
     this.exit = door;
     this.note = null;
-    const run = { it: null, st: null, n: 0, compiled: false, compiling: false };
+    const run = { it: null, st: null, n: 0, compiled: false, compiling: false, view: undefined, background: null };
     this.inside = { key, hub, run };
     const ok = realm.enter({
       room: null,
@@ -187,6 +191,7 @@ export class Hubs {
       out: () => this.outside(hub, this.exit),
       load: () => {
         if (!run.it) {
+          this.view(key, run);
           run.it = interiors.hubBuild(e, HUB.realmY, this.kept.get(key) ?? null);
           this.kept.delete(key);
           this.loading(hub, 0);
@@ -204,13 +209,15 @@ export class Hubs {
           if (renderer.compileAsync) renderer.compileAsync(run.st.group, camera, scene).then(done, done);
           else done();
         }
-        if (!run.compiled) return false;
+        if (!run.compiled || run.view === undefined) return false;
         this.loading(hub, 1);
         return true;
       },
       build: () => {
         this.root.add(run.st.group);
         interiors.showHub(run.st);
+        run.background = scene.background;
+        if (run.view) scene.background = run.view;
         this.load.hidden = true;
       },
       live: () => this.zone === key,
@@ -220,6 +227,8 @@ export class Hubs {
         this.zone = null;
       },
       close: () => {
+        scene.background = run.background;
+        run.view?.dispose();
         const group = interiors.hideHub();
         if (group) this.kept.set(key, group);
         this.root.clear();
@@ -233,6 +242,31 @@ export class Hubs {
       this.inside = null;
       this.zone = null;
       this.ctx.net.send('hub', [0]);
+    }
+  }
+
+  /**
+   * Fetches and decodes the hub's window view for the hour's band, then uploads it: run.view is the cube texture, or
+   * null when it can't be had (the glass then shows the plain background). All of it behind the loading scene.
+   */
+  async view(key, run) {
+    const band = bandAt(this.ctx.hour?.() ?? 12), size = QUALITY.level === 0 ? VIEW_SIZE.low : VIEW_SIZE.high;
+    try {
+      const images = await Promise.all(CUBE.map(async (face) => {
+        const res = await fetchRelease(viewUrl(key, band, face, size), true);
+        if (!res.ok) throw new Error('hub view ' + res.status);
+        return createImageBitmap(await res.blob());
+      }));
+      const tex = new THREE.CubeTexture(images);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      this.ctx.renderer.initTexture?.(tex);
+      run.view = tex;
+    } catch (e) {
+      if (e?.gone) throw e;
+      run.view = null;
     }
   }
 
