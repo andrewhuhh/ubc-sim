@@ -195,9 +195,10 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       rel === 'blocked' ? '' : btn(rel === 'incoming' ? 'accept' : 'add', rel === 'incoming' ? 'Accept' : 'Add friend', ' primary');
     const ctx = { rel, online, here: !!p?.here };
     const row = relBtn + (ready && rel !== 'blocked' ? btn('message', 'Message') : '') +
-      (friend && social.online.has(code) ? btn('call', 'Call') + (!wave ? '' : wave.canWave(code) ? btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Wave" title="Wave"') : btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Waved" title="Waved" disabled')) : '') +
+      (friend && social.online.has(code) ? btn('call', 'Call') : '') +
       (friend && p?.here ? btn('pin', marks.pinned(code) ? 'Tracking' : 'Track', marks.pinned(code) ? ' on' : '') + btn('ping', 'Map') : '') +
-      actions.filter((a) => a.show?.(code, ctx) ?? true).map((a) => btn('ext', esc(a.label), '', ' data-ext="' + esc(a.id) + '"')).join('');
+      actions.filter((a) => a.show?.(code, ctx) ?? true).map((a) => btn('ext', esc(a.label), '', ' data-ext="' + esc(a.id) + '"')).join('') +
+      (wave && friend && social.online.has(code) ? (!wave ? '' : wave.canWave(code) ? btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Wave" title="Wave"') : btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Waved" title="Waved" disabled')) : '');
     const duel = !friend ? '' :
       '<h3 class="ui-h">Coin flip</h3><div class="pf-duel ui-group"><div class="pf-chips">' + CHIPS.map((c) => '<button type="button" class="ui-btn sm' + (c === wager ? ' on' : '') + '" data-chip="' + c + '">' + money(c).replace('.00', '') + '</button>').join('') +
       '</div><div class="pf-wager"><span>$</span><input class="ui-input" type="number" min="' + DUEL.min / 100 + '" step="1" inputmode="decimal" value="' + wager / 100 + '" aria-label="Wager"><button type="button" class="ui-btn primary" data-act="flip"' + (flip.busy ? ' disabled' : '') + '>Challenge</button></div>' +
