@@ -9,10 +9,11 @@
 import { VISIT, HOME_ROOM } from '../../net/protocol.js';
 import { inviteVisit, askVisit, goVisit, removeVisit } from '../../net/visit.js';
 import { onConfirmed } from '../../net/ledger.js';
+import { seatTaken, TAKEN } from './seatheld.js';
 
 /** What a refused visit call says (VISIT's errors; busy is the client's own: you're in a room or doing something). */
 export const VISIT_ERRORS = {
-  off: 'Visits are off right now', not_found: 'They\'re not around', not_home: 'Go into your room first', not_friend: 'Only friends and party members',
+  off: 'Visits are off right now', not_found: 'They\'re not around', not_home: 'Go into your room first', not_friend: 'Only friends and party members', not_party: 'They\'re not in your party',
   blocked: 'You can\'t visit them', rate: 'Slow down a little', outstanding: 'Too many invites out', full: 'The room is full', away: 'They\'re not home',
   expired: 'That invite has expired', gone: 'They\'ve left their room', not_here: 'They\'re not in your room', busy: 'Finish what you\'re doing first', net: 'Can\'t reach the server',
 };
@@ -28,6 +29,7 @@ export class Visits {
     this.invites = new Map();
     this.pend = null;
     this.claimed = null;
+    this.refused = new Map();
     this.dirty = false;
     this.sent = 0;
     this.ending = 0;
@@ -145,11 +147,19 @@ export class Visits {
     this.ctx.net.send('seat', key);
   }
 
+  /** Whether seat `key` at world (x, z) reads as taken, so it offers no Sit (seatheld.js); never while visits are off. */
+  taken(key, x, z) {
+    return this.on && seatTaken(key, x, z, this.ctx.net.peers.values(), this.refused.get(key), performance.now());
+  }
+
   seated(key, ok) {
     const p = this.pend;
     if (!p || p.key !== key) return;
     this.pend = null;
-    if (!ok) return this.ctx.toast?.('Someone is sitting there', 1600);
+    if (!ok) {
+      this.refused.set(key, performance.now() + TAKEN.ms);
+      return this.ctx.toast?.('Someone is sitting there', 1600);
+    }
     this.claimed = key;
     p.go();
   }
