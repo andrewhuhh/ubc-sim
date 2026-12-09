@@ -30,7 +30,7 @@ try {
   bad.push('index.html needs a WebSite JSON-LD block');
 }
 if (/<link rel="icon" href="data:/.test(head)) bad.push('index.html still has the empty data: icon');
-for (const href of ['/favicon.ico', '/favicon.svg', '/icons/apple-touch-icon.png', '/site.webmanifest']) if (!head.includes('href="' + href + '"')) bad.push('index.html must link ' + href);
+for (const href of ['/favicon.ico', '/icons/icon-192.png', '/icons/apple-touch-icon.png', '/site.webmanifest']) if (!head.includes('href="' + href + '"')) bad.push('index.html must link ' + href);
 
 const png = (rel, size) => {
   const b = read(rel);
@@ -38,11 +38,15 @@ const png = (rel, size) => {
 };
 for (const n of [48, 96, 144, 192, 512]) png('icons/icon-' + n + '.png', n);
 png('icons/apple-touch-icon.png', 180);
-read('favicon.svg');
+const tab = String(read('src/ui/tabicon.js') || '');
+const tabUrls = [...tab.matchAll(/'(\/?icons\/[^']+)'/g)].map((m) => m[1]);
+if (tabUrls.length !== 2) bad.push('src/ui/tabicon.js must name its two icons under /icons/');
+for (const u of tabUrls) if (!u.startsWith('/')) bad.push('src/ui/tabicon.js: ' + u + ' must be root-absolute (the page has a <base> when pinned)'); else png(u.slice(1), 64);
+if (/icons\/tab-/.test(html)) bad.push('index.html must not load the in-play tab icons: they are fetched after Play');
 const ico = read('favicon.ico');
 if (ico) {
   const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.readUInt8(6 + 16 * i));
-  if (!sizes.includes(48)) bad.push('favicon.ico needs a 48 px entry (Google wants a multiple of 48)');
+  for (const n of [16, 32, 48]) if (!sizes.includes(n)) bad.push('favicon.ico needs a ' + n + ' px entry (Google wants a multiple of 48)');
 }
 const share = read('icons/share.jpg');
 if (share) {
@@ -69,7 +73,7 @@ if (!/^Disallow: \/api\/$/m.test(robots) || /^Disallow: \/$/m.test(robots)) bad.
 if (!robots.includes('Sitemap: ' + ORIGIN + '/sitemap.xml')) bad.push('robots.txt must name the sitemap');
 if (!String(read('sitemap.xml') || '').includes('<loc>' + ORIGIN + '/</loc>')) bad.push('sitemap.xml must list ' + ORIGIN + '/');
 const ignore = String(read('.assetsignore') || '').split('\n');
-for (const f of ['robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico', 'favicon.svg', 'icons']) if (ignore.includes(f)) bad.push('.assetsignore must not list ' + f);
+for (const f of ['robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico', 'icons']) if (ignore.includes(f)) bad.push('.assetsignore must not list ' + f);
 
 for (const id of ['shell', 'labels', 'hud', 'tip-stack', 'credits', 'phone']) if (!new RegExp('<\\w+ id="' + id + '" data-nosnippet[ >]').test(html)) bad.push('#' + id + ' must carry data-nosnippet');
 if (!/<div class="bd-load" data-nosnippet /.test(html)) bad.push('.bd-load must carry data-nosnippet');
