@@ -1095,7 +1095,7 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
-   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
@@ -1131,6 +1131,8 @@ const UI = {
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
+    if (arg.startsWith('f-')) click('[data-filter="' + arg.slice(2) + '"]');
+    if (arg === 'duvet') click('[data-open="s:duvetblossom"] .ph-decor-name');
     if (arg === 'armed') click('[data-arm="buy:l:a2"]');
     if (arg === 'item') click('[data-open="s:chesterfield"] .ph-decor-name');
     if (arg === 'listing') click('[data-open="l:a1"] .ph-decor-name');
@@ -1376,6 +1378,7 @@ const UI = {
     const { Garage } = await import('../src/activities/garage/garage.js');
     const noop = () => {};
     const garage = new Garage({ net: { on: noop, send: (t, d) => (window.sent ||= []).push([t, d]) }, hud: document.getElementById('hud'), player: { pos: { x: 0, z: 0 } }, roads: () => (arg === 'noroad' ? [] : [{ t: 'road', w: 9, p: [-50, 0, 50, 0] }]), vehicles: { near: noop, own: new Map() }, indoors: () => false, callBike: noop, toast: noop });
+    await garage.thumbs.load('all');
     garage.open();
     if (arg === 'noroad') garage.swap.select(1);
     await frames(4);

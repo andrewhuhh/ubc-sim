@@ -123,6 +123,10 @@ export const MARKET_DECOR = {
   ladder: 7000, skaterack: 7000, canopy: 7500, sunsetprint: 8000, clockprint: 8000, papasan: 8500, opensign: 9000, shagrug: 9000,
   recordwall: 9500, hammock: 11000, arclamp: 12000, espresso: 12000, drafting: 13000, futon: 15000, retrofridge: 15000, surfboard: 14000,
   console: 18000, neonbird: 22000, chesterfield: 24000, aquarium: 26000, piano: 30000, eggchair: 32000, pcdesk: 38000, arcade: 48000,
+  succulents: 3000, candles: 2800, diffuser: 3500, teaset: 4000, corkboard: 4500, saltlamp: 5000, globe: 5500, neonmoon: 18000,
+  duvetwreck: 6000, duvetpier: 6000, duvetblossom: 6000, pouf: 6500, campusmap: 7000, bonsai: 7500, tapestry: 8500, plantstand: 8500,
+  speaker: 9000, roundrug: 9000, mirror: 9500, sidetable: 9500, paddle: 11000, tatami: 11000, cattree: 11000, easel: 12000,
+  rocker: 16000, turntable: 16000, guitar: 18000, armchair: 21000, fixie: 26000, rower: 29000, drumkit: 34000,
 };
 /**
  * Personal vehicles (the Marketplace's Cars, `mktbuy` with `car`), in cents, by DRIVE kind (world/vehicledata.js): bought
