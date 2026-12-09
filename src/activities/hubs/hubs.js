@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import { HUB_REALMS } from '../../core/flags.js';
+import { bindings as K } from '../../core/bindings.js';
+import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
+
+// Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
+// in place. At one of the building's doors E asks the room's Region to let the player into the hub's zone (the same
+// socket: party, calls, Global chat and the rest carry on); on its answer the screen fades, the campus is put away and
+// the interior is built behind a loading scene (Interiors.hubBuild, a time budget a frame), its shaders compiled, then
+// shown at HUB.realmY over its own footprint. E at a door inside, or the region sending the player out, fades back to
+// that door. A refused ask toasts why. The kept group makes a second visit in the session quick.
+
+/** Build time (ms) a frame behind the loading scene. */
+const LOAD_MS = 12;
+/** How close (m, planar) to a door its prompt shows, outside or in. */
+const DOOR_R = 2.4;
+/** How far (m) past a door the player stands after crossing it, either way. */
+const STEP_IN = 2.5, STEP_OUT = 1.8;
+/** How long (ms) an unanswered ask waits before it is dropped. */
+const ASK_MS = 5000;
+/** The loading bar's guess at a first build's steps, until one has been counted. */
+const STEPS = 600;
+
+const dev = typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('hubs');
+const upper = (s) => s[0].toUpperCase() + s.slice(1);
+const WHY = {
+  full: (h) => upper(h.name) + ' is full right now',
+  far: () => 'Stand at the door',
+  mode: () => 'Not right now',
+  slow: () => 'Try again in a moment',
+  off: () => null,
+  stray: () => null,
+};
+
+export class Hubs {
+  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, busy() } */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.root = new THREE.Group();
+    this.root.name = 'hub';
+    this.kept = new Map();
+    this.steps = new Map();
+    this.asking = null;
+    this.zone = null;
+    this.inside = null;
+    this.note = null;
+    this.exit = -1;
+    this.load = document.createElement('div');
+    this.load.className = 'hub-load';
+    this.load.hidden = true;
+    this.title = document.createElement('div');
+    this.title.className = 'hub-load-name';
+    const meter = document.createElement('div');
+    meter.className = 'ui-meter thin';
+    this.bar = document.createElement('i');
+    meter.append(this.bar);
+    this.load.append(this.title, meter);
+    document.body.append(this.load);
+    ctx.net.on('hub', (m) => this.answer(m));
+    ctx.net.on('hubno', (m) => this.refused(m));
+    ctx.net.on('up', () => this.lost());
+    ctx.net.on('closed', () => this.lost());
+  }
+
+  /** Whether hubs open as realms now: the switch (or ?hubs on localhost) and the region's welcome both say so. */
+  get on() {
+    return (HUB_REALMS || dev) && this.ctx.net.caps?.hubs === 1;
+  }
+
+  /** Whether the realm shown is a hub's (or one is on its way). */
+  get busy() {
+    return !!this.inside || !!this.asking;
+  }
+
+  /** The hub on this building id while hubs are on, else null (Interiors leaves it shut in place). */
+  hubOn(id) {
+    if (!this.on) return null;
+    return Object.values(HUBS).find((h) => h.id === id) ?? null;
+  }
+
+  /** The E target at the player's position: a hub door outside ("Enter …") or, inside, a door out. */
+  target() {
+    const P = this.ctx.player.pos;
+    if (this.inside) {
+      const { hub } = this.inside, i = this.doorInside(hub, P);
+      return i < 0 ? null : { label: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
+    }
+    if (!this.on || this.asking || this.ctx.realm.inside || this.ctx.realm.fading || this.ctx.busy?.()) return null;
+    for (const [key, hub] of Object.entries(HUBS)) {
+      if (Math.abs(P.y - hub.y) > 2) continue;
+      const i = hubDoor(hub, P.x, P.z, DOOR_R);
+      if (i >= 0) return { label: K.hint('interact') + ' Enter ' + hub.name, act: () => this.ask(key, i) };
+    }
+    return null;
+  }
+
+  /** The door inside a hub's realm the player stands at, or -1. */
+  doorInside(hub, P) {
+    if (Math.abs(P.y - HUB.realmY) > 1.5) return -1;
+    let best = -1, bd = DOOR_R;
+    hub.doors.forEach((d, i) => {
+      const dd = Math.hypot(P.x - (d.x - d.nx), P.z - (d.z - d.nz));
+      if (dd < bd) [best, bd] = [i, dd];
+    });
+    return best;
+  }
+
+  ask(key, door) {
+    this.asking = { key, door, t: performance.now() };
+    this.ctx.net.send('hub', [1, key, door]);
+  }
+
+  /** The region's answer: [1, key, door] lets the player in, [0, door, why?] puts them out (or confirms a leave). */
+  answer(m) {
+    if (!Array.isArray(m)) return;
+    if (m[0] === 1) {
+      const a = this.asking, hub = hubOf(m[1]);
+      this.asking = null;
+      if (!a || a.key !== m[1] || !hub || !hub.doors[m[2]]) return this.ctx.net.send('hub', [0]);
+      this.go(a.key, hub, m[2] | 0);
+      return;
+    }
+    if (m[0] === 0 && this.zone) {
+      const hub = this.inside?.hub;
+      this.zone = null;
+      if (hub?.doors[m[1]]) this.exit = m[1] | 0;
+      this.note = (m[2] && hub && WHY[m[2]]?.(hub)) || null;
+    }
+  }
+
+  refused(m) {
+    const a = this.asking, hub = a && hubOf(a.key);
+    this.asking = null;
+    const why = Array.isArray(m) ? m[0] : null, text = hub && WHY[why]?.(hub);
+    if (text) this.ctx.toast?.(text, 2200);
+  }
+
+  /** The socket went away or came back: the region no longer has the player in a zone, so out by the door used. */
+  lost() {
+    this.asking = null;
+    if (this.zone) this.zone = null;
+  }
+
+  /** Where the player stands outside door i. */
+  outside(hub, i) {
+    const d = hub.doors[i];
+    return { x: d.x + d.nx * STEP_OUT, z: d.z + d.nz * STEP_OUT, heading: Math.atan2(d.nx, d.nz) };
+  }
+
+  go(key, hub, door) {
+    const { interiors, realm, renderer, camera, scene } = this.ctx, d = hub.doors[door];
+    const e = interiors.find({ id: hub.id });
+    if (!e) return this.ctx.net.send('hub', [0]);
+    this.zone = key;
+    this.exit = door;
+    this.note = null;
+    const run = { it: null, st: null, n: 0, compiled: false, compiling: false };
+    this.inside = { key, hub, run };
+    const ok = realm.enter({
+      room: null,
+      group: this.root,
+      cg: 'hub:' + hub.id,
+      layers: [interiors],
+      at: { x: d.x - d.nx * STEP_IN, y: HUB.realmY + 0.02, z: d.z - d.nz * STEP_IN, heading: Math.atan2(-d.nx, -d.nz) },
+      back: this.outside(hub, door),
+      out: () => this.outside(hub, this.exit),
+      load: () => {
+        if (!run.it) {
+          run.it = interiors.hubBuild(e, HUB.realmY, this.kept.get(key) ?? null);
+          this.kept.delete(key);
+          this.loading(hub, 0);
+        }
+        if (!run.st) {
+          run.n++;
+          run.st = interiors.hubPump(run.it, hub.id, LOAD_MS);
+          this.loading(hub, Math.min(0.9, (run.n / (this.steps.get(key) ?? STEPS)) * 0.9));
+          if (run.st) this.steps.set(key, run.n);
+          return false;
+        }
+        if (!run.compiling) {
+          run.compiling = true;
+          const done = () => { run.compiled = true; };
+          if (renderer.compileAsync) renderer.compileAsync(run.st.group, camera, scene).then(done, done);
+          else done();
+        }
+        if (!run.compiled) return false;
+        this.loading(hub, 1);
+        return true;
+      },
+      build: () => {
+        this.root.add(run.st.group);
+        interiors.showHub(run.st);
+        this.load.hidden = true;
+      },
+      live: () => this.zone === key,
+      get lapsed() { return null; },
+      leaving: () => {
+        if (this.zone === key) this.ctx.net.send('hub', [0]);
+        this.zone = null;
+      },
+      close: () => {
+        const group = interiors.hideHub();
+        if (group) this.kept.set(key, group);
+        this.root.clear();
+        this.inside = null;
+        if (this.note) this.ctx.toast?.(this.note, 2400);
+        this.note = null;
+      },
+    });
+    if (!ok) {
+      this.inside = null;
+      this.zone = null;
+      this.ctx.net.send('hub', [0]);
+    }
+  }
+
+  /** Out of the hub by door i (the region picks the same door from where it holds the player). */
+  leave(i) {
+    if (!this.inside || this.ctx.realm.fading) return;
+    this.exit = i;
+    this.ctx.realm.leave();
+  }
+
+  loading(hub, f) {
+    if (this.load.hidden) {
+      this.title.textContent = upper(hub.name);
+      this.load.hidden = false;
+    }
+    this.bar.style.width = Math.round(f * 100) + '%';
+  }
+
+  /** A frame: drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
+  update(dt, glow) {
+    if (this.asking && performance.now() - this.asking.t > ASK_MS) this.asking = null;
+    if (this.inside && this.ctx.interiors.hub) this.ctx.interiors.hubUpdate(dt, this.ctx.player.pos, glow);
+  }
+}

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 // A realm: a place of its own, off the map. While the player is in one, the campus is taken out of the scene (every
 // top-level object but the kept ones and the lights), physics sees only the realm's collider group, the world's
-// streaming and simulation pause (main.js skips them while `inside`), and multiplayer moves to the realm's own room.
-// Entering and leaving fade through black. The realm stands high above its door (REALM_Y), clear of the terrain, the
+// streaming and simulation pause (main.js skips them while `inside`), and multiplayer moves to the realm's own room (a
+// hub realm has none: it is a zone of the room the player is in, activities/hubs/). Entering and leaving fade through
+// black; a realm with a load (a hub's interior, built in steps) holds the black until it is ready. The realm stands high above its door (REALM_Y), clear of the terrain, the
 // water and every building, so the player's step, camera and floor queries work there unchanged.
 
 /** The height (m) a realm stands at, above anything on campus. */
@@ -12,6 +13,8 @@ export const REALM_Y = 500;
 export const FADE = 0.3;
 /** How often (s) the realm asks whether the player may still be inside. */
 const CHECK = 0.5;
+/** Frames a loaded realm stays black once shown, so its first draw (the uploads) happens before the fade lifts. */
+const SETTLE = 2;
 
 /** The fade's opacity t seconds in, rising over the first FADE and falling over the second. */
 export const veilAt = (t) => Math.max(0, Math.min(1, t < FADE ? t / FADE : 2 - t / FADE));
@@ -37,18 +40,20 @@ export class Realm {
   }
 
   /**
-   * Enters a realm. spec: { room (multiplayer room key), group (its Object3D), cg (its collider group), build() (fills
+   * Enters a realm. spec: { room (multiplayer room key; none for a hub, which stays on the room's socket), group (its Object3D), cg (its collider group), build() (fills
    * group and cg, run once the fade is black so its cost never shows), at { x, y, z,
    * heading } (where the player appears), back { x, z, heading } (the return point), out() (optional: the return point as it
    * stands when leaving, else back), live() (false shows the player
-   * out), lapsed (the toast then), leaving() (optional: just before the room is left), close() (after leaving) }. `instant` skips the fade and waits for ctx.ready()
+   * out), lapsed (the toast then), leaving() (optional: just before the room is left), close() (after leaving), load()
+   * (optional: run once a frame at black, the campus already put away, until it returns true; build() then runs as
+   * usual) }. `instant` skips the fade and waits for ctx.ready()
    * (waking there on load, once play starts).
    */
   enter(spec, instant = false) {
     if (this.inside || this.fading || this.pending) return false;
     this.ctx.spot(spec.back);
     if (instant) this.pending = spec;
-    else this.run(() => this.swapIn(spec));
+    else this.run(() => this.swapIn(spec), spec.load ?? null);
     return true;
   }
 
@@ -58,22 +63,31 @@ export class Realm {
     this.run(() => this.swapOut(note));
   }
 
-  run(fn) {
-    this.fading = { t: 0, fn, done: false };
+  run(fn, load = null) {
+    this.fading = { t: 0, fn, done: false, load, settle: load ? SETTLE : 0 };
     this.veil.hidden = false;
     this.veil.style.opacity = '0';
   }
 
-  swapIn(spec) {
-    const { scene, physics, net } = this.ctx, keep = new Set(this.ctx.keep());
-    this.inside = spec;
-    spec.build?.();
+  /** Puts the campus away: every top-level object but the kept ones and the lights, in its order for the way back. */
+  stashCampus() {
+    const { scene } = this.ctx, keep = new Set(this.ctx.keep());
     this.order = new Map(scene.children.map((o, i) => [o, i]));
     for (const o of [...scene.children]) if (!stays(o, keep)) this.stash.add(o);
+  }
+
+  swapIn(spec) {
+    const { scene, physics, net } = this.ctx;
+    this.inside = spec;
+    spec.build?.();
+    if (!this.order) this.stashCampus();
     scene.add(spec.group);
-    physics.scope(spec.cg);
-    this.room = net.room;
-    net.join(spec.room);
+    physics.scope(spec.cg, spec.layers);
+    this.room = null;
+    if (spec.room) {
+      this.room = net.room;
+      net.join(spec.room);
+    }
     this.place(spec.at.x, spec.at.y, spec.at.z, spec.at.heading);
     this.check = CHECK;
   }
@@ -87,7 +101,7 @@ export class Realm {
     scene.children.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
     this.order = null;
     spec.leaving?.();
-    net.join(this.room);
+    if (spec.room) net.join(this.room);
     const back = spec.out?.() ?? spec.back;
     this.ctx.teleport(back.x, back.z);
     this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, back.heading);
@@ -110,11 +124,20 @@ export class Realm {
     }
     const f = this.fading;
     if (f) {
-      f.t += dt;
-      if (!f.done && f.t >= FADE) {
+      f.t = f.load || f.settle ? Math.min(FADE, f.t + dt) : f.t + dt;
+      if (f.load && f.t >= FADE) {
+        if (!this.order) this.stashCampus();
+        this.hold = this.hold ?? { x: this.ctx.player.pos.x, y: this.ctx.player.pos.y, z: this.ctx.player.pos.z };
+        this.ctx.player.pos.set(this.hold.x, this.hold.y, this.hold.z);
+        this.ctx.player.vel.set(0, 0, 0);
+        if (f.load()) {
+          f.load = null;
+          this.hold = null;
+        }
+      } else if (!f.done && f.t >= FADE) {
         f.done = true;
         f.fn();
-      }
+      } else if (f.done && f.settle) f.settle--;
       this.veil.style.opacity = veilAt(f.t).toFixed(3);
       if (f.t >= 2 * FADE) {
         this.fading = null;
