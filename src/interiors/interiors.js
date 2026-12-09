@@ -9,6 +9,7 @@ import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
 import { Room, SLAB, DOOR, COLORS } from './room.js';
+import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
 import './index.js';
 
@@ -27,6 +28,8 @@ const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
 const HEADROOM = 2.0;
+// Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
+const GIS_MAX = 6;
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
@@ -316,17 +319,26 @@ export class Interiors {
     e.H = b.H;
     const n = Math.max(1, Math.floor((b.H - 0.5) / STOREY));
     e.levels = Array.from({ length: n }, (_, k) => k * STOREY);
+    // Doors: UBC GIS's main and secondary entrances (buildings/doors.js), else OSM entrances, else the longest walls.
     const near = [];
     const d2max = 9;
-    for (const [x, z, w] of this.ents) {
-      if (x < rec.minx - 3 || x > rec.maxx + 3 || z < rec.minz - 3 || z > rec.maxz + 3) continue;
+    for (const g of gisDoors(b) || []) {
       yield;
-      const [cx, cz, d2] = this.physics.closest(rec, x, z);
-      if (d2 > d2max || near.some((p) => Math.hypot(p.x - cx, p.z - cz) < 5) || this.blockedOutside(rec, cx, cz)) continue;
-      near.push({ x: cx, z: cz, w });
+      const [cx, cz, d2] = this.physics.closest(rec, g.x, g.z);
+      if (d2 > d2max || near.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.w + g.w) / 2 + 0.6) || this.blockedOutside(rec, cx, cz)) continue;
+      near.push({ ...g, x: cx, z: cz });
     }
-    near.sort((p, q) => q.w - p.w);
-    let doors = near.slice(0, 4);
+    if (!near.length) {
+      for (const [x, z, rank] of this.ents) {
+        if (x < rec.minx - 3 || x > rec.maxx + 3 || z < rec.minz - 3 || z > rec.maxz + 3) continue;
+        yield;
+        const [cx, cz, d2] = this.physics.closest(rec, x, z);
+        if (d2 > d2max || near.some((p) => Math.hypot(p.x - cx, p.z - cz) < 5) || this.blockedOutside(rec, cx, cz)) continue;
+        near.push({ x: cx, z: cz, rank });
+      }
+      near.sort((p, q) => q.rank - p.rank);
+    }
+    let doors = near.slice(0, near[0]?.type ? GIS_MAX : 4);
     if (!doors.length) doors = this.deriveDoors(e);
     yield;
     let top = base;
@@ -342,7 +354,7 @@ export class Interiors {
     e.y = b.door ?? top + GROUND;
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
-    e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
+    e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: d.type ? d.w : DOOR.w, h: d.type ? d.h : DOOR.h }));
     if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
     e.frame = o;
   }
