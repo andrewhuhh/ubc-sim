@@ -1,7 +1,7 @@
 /* The feedback dialog (src/ui/feedback.js). */
 .fb .ui-dialog-body { display: flex; flex-direction: column; gap: var(--ui-gap-lg); padding-top: calc(var(--ui-s2) + var(--ui-ring-w)); }
 .fb .ui-dialog-head { padding-right: calc(var(--ui-pad) + var(--ui-x-size)); }
-.fb .ui-dialog { width: min(460px, 100%); }
+.fb .ui-dialog { width: var(--ui-sheet-w); }
 .fb-kind { display: flex; flex-wrap: wrap; }
 .fb-kind button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-width: 0; padding: 0 var(--ui-inset-xs); }
 .fb-kind button span { padding-top: var(--ui-s0); }

@@ -58,7 +58,7 @@ export class Feedback {
       + '<div class="ui-dialog-head"><h2 id="fb-h">Feedback</h2><button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>'
       + '<div class="ui-dialog-body"><div class="ui-seg fb-kind" role="radiogroup" aria-label="Kind">'
       + KINDS.map(([id, ic, label]) => '<button type="button" role="radio" aria-checked="false" data-kind="' + id + '">' + icon(ic, 'sm') + '<span>' + label + '</span></button>').join('')
-      + '</div><label class="ui-field fb-spot" hidden><input class="ui-input" maxlength="' + FEEDBACK.spot + '" autocomplete="off" aria-label="Place" placeholder="Place"></label>'
+      + '</div><label class="ui-field fb-spot" hidden>Place<input class="ui-input" maxlength="' + FEEDBACK.spot + '" autocomplete="off"></label>'
       + '<label class="ui-field fb-msg"><textarea class="ui-input fb-text" maxlength="' + FEEDBACK.max + '" rows="5" aria-label="Feedback" placeholder="What happened?" spellcheck="true"></textarea>'
       + '<small class="fb-hint" aria-live="polite"></small></label></div>'
       + '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="send" disabled>Send</button></div></div>';
