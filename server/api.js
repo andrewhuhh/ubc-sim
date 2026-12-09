@@ -31,7 +31,7 @@ import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, staffRoles } from './staff.js';
-import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
+import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot, osOf } from './funnel.js';
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
@@ -83,7 +83,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
-  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: await arrivalOf(request), devices, device, bot: isBot(request), http: request.cf?.httpProtocol }), markVisit(env, accountId)]);
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: await arrivalOf(request), devices, device, bot: isBot(request), http: request.cf?.httpProtocol, os: osOf(request.headers.get('User-Agent')) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };

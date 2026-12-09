@@ -156,6 +156,19 @@ describe('realtime regions', () => {
     for (const p of [a, b, far]) p.ws.close(1000);
   });
 
+  it('opens a play day with one visit on an in-play hello and credits the time in play when the socket closes', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    await greeted(room, a);
+    const row = () => env.DB.prepare('SELECT visits, ms FROM play_days WHERE account_id = ?').bind(a.account).first();
+    expect(await until(row)).toEqual({ visits: 1, ms: 0 });
+    await new Promise((r) => setTimeout(r, 60));
+    a.ws.close(1000);
+    const done = await until(async () => { const r = await row(); return r.ms > 0 ? r : null; });
+    expect(done.visits).toBe(1);
+    expect(done.ms).toBeLessThan(60e3);
+  });
+
   it('shows nearby players, relays their movement and scopes events', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');
