@@ -34,11 +34,15 @@ if (!TIER) {
   const only = args.includes('--tier') ? [args[args.indexOf('--tier') + 1]] : TIERS;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-'));
   let failed = 0;
+  // With hub realms on, each tier is walked twice: as a player (the welcome's hubs cap is staff only, so the Nest opens in
+  // place as before) and as staff (the Nest shut in place, its doors' stand-ins shown).
+  const { HUB_REALMS } = await import('../src/core/flags.js');
+  const ways = HUB_REALMS ? ['', 'staff'] : [''];
   const run = (tier, pass) => {
-    const out = path.join(dir, tier + '-' + pass + '.json');
+    const [t, way = ''] = tier.split(' '), out = path.join(dir, t + (way && '-' + way) + '-' + pass + '.json');
     let code = 0;
     try {
-      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: tier, UNLOCK_OUT: out, UNLOCK_PROFILE: pass === 2 ? '1' : '' } });
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: t, UNLOCK_HUBS: way, UNLOCK_OUT: out, UNLOCK_PROFILE: pass === 2 ? '1' : '' } });
     } catch (e) {
       code = e.status || 1;
     }
@@ -56,7 +60,7 @@ if (!TIER) {
       return { ...f, work, top, votes, fails: votes >= VOTES || work.some((w) => w > HARD_MS) };
     });
   };
-  for (const tier of only) {
+  for (const tier of only.flatMap((t) => ways.map((w) => (w ? t + ' ' + w : t)))) {
     const passes = [run(tier, 1)];
     let code = passes[0].code;
     if (code === TIMING) {
@@ -179,6 +183,17 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+// With hub realms on (core/flags.js HUB_REALMS, main.js) and the welcome's hubs cap (staff only), a hub building stays shut
+// in place and its doors show the stand-ins; a player's welcome has no cap and the building opens in place as before.
+const { HUB_REALMS } = await S('core/flags.js');
+const STAFF = HUB_REALMS && process.env.UNLOCK_HUBS === 'staff', NEST = (await S('interiors/hubdata.js')).HUBS.nest.id;
+const hubFronts = STAFF ? await (async () => {
+  const [{ hubOn }, { frontMaterials, hubFronts: fronts }] = await Promise.all([S('interiors/hubdata.js'), S('activities/hubs/hubfront.js')]);
+  interiors.shut = (id) => !!hubOn(id);
+  const mats = frontMaterials();
+  scene.add(fronts(mats));
+  return Object.values(mats);
+})() : [];
 await interiors.loadTextures(renderer);
 // After unlock a peer joins beside the player at night with its light on and a fight ball in hand, and fades out and back in at
 // the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
@@ -335,7 +350,7 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
@@ -353,22 +368,24 @@ unlocked.on = true;
 Beam.dark(1);
 peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];
+let nestOpen = false;
+const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST)), f);
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
     for (let i = 0; i < STOP_S * 60; i++) {
       players.veil = i < STOP_S * 30;
-      frames.push(frame());
+      frames.push(seenNest(frame()));
     }
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);
-    frames.push({ ...frame(), jump: true });
+    frames.push({ ...seenNest(frame()), jump: true });
   } else {
     const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (SPEED / 60));
     for (let i = 1; i <= steps; i++) {
       place(from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps);
-      frames.push(frame());
+      frames.push(seenNest(frame()));
     }
     from = to;
   }
@@ -467,10 +484,11 @@ frames.forEach((f, i) => {
 });
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
+if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest never opened in place for a player on the walk past its south door');
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);

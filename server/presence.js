@@ -61,7 +61,7 @@ export class Presence extends DurableObject {
     if (this.conns >= CONNS_MAX || (this.accts.get(id)?.conns.size ?? 0) >= TABS_MAX) return new Response('full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    const att = { account: id, code, mute, tab: tabId(), ...(request.headers.get('X-Hubs') === '1' ? { hubs: 1 } : {}) };
+    const att = { account: id, code, mute, tab: tabId(), ...(request.headers.get('X-Hub-Grant') === '1' ? { hubs: 1 } : {}) };
     server.serializeAttachment(att);
     const a = this.attach(server, att);
     a.mute = mute;

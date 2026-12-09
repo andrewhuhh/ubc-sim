@@ -58,7 +58,7 @@
   "send_email": [
     { "name": "EMAIL", "allowed_sender_addresses": ["signin@ubcsim.ca"] }
   ],
-  "vars": { "EMAIL_FROM": "signin@ubcsim.ca", "VOICE_SFU": "1", "VISITS": "1" },
+  "vars": { "EMAIL_FROM": "signin@ubcsim.ca", "VOICE_SFU": "1", "VISITS": "1", "HUBS": "1" },
   "observability": { "enabled": true },
   "previews": {}
 }

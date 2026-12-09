@@ -100,6 +100,9 @@ export function saltCastFrom(x, z, zone) {
   return mine - all <= SALT_CAST.slack;
 }
 
+/** The boat fishing stands in: the vehicle being driven when it is a boat, else the charter `deck` ({ speed }, charters.js, moving or at anchor) underfoot, or null. */
+export const boatOf = (driving, deck) => (driving?.it?.T.spec.boat ? driving : deck || null);
+
 /**
  * Why a rod can't come out or change hands now, or '': not with a line out (`line`), from a boat only while it drifts
  * under BOAT_FISH.drift (`boat`, its `speed` m/s), as on foot otherwise, never from another vehicle, the bike or a swim.
