@@ -8,7 +8,8 @@ import { PROGRAM } from '../src/player/campusidentity.js';
 /**
  * A stranger's profile card head (ui/phone/profile.js): a level 8 Dev with a program and standing (staff), a level 8 Dev
  * with no identity (staffbare), a level 8 player with both (player) or with neither (playerbare), or a Dev with an
- * identity and no level (staffnolv). Throws when a badge sits loose on the card or a level chip sits off the avatar.
+ * identity and no level (staffnolv), a Dev with a program, standing and she/her (staffpronouns), or a player whose pronouns are
+ * Other (playerother). Throws when a badge sits loose on the card, a level chip sits off the avatar, or Other pronouns show.
  */
 export async function profileCard(view = 'staff', frames) {
   const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -18,7 +19,8 @@ export async function profileCard(view = 'staff', frames) {
   const noop = () => {};
   const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, pov: () => false, buzz: noop, isOut: () => true });
   phone.setStatus('', true);
-  const staff = view.startsWith('staff'), identity = view.endsWith('bare') ? null : { standing: 'alum', program: 'philosophy-ba' };
+  const pronouns = { staffpronouns: 'she/her', playerother: 'other' }[view];
+  const staff = view.startsWith('staff'), identity = view.endsWith('bare') ? null : { standing: 'alum', program: 'philosophy-ba', ...(pronouns && { pronouns }) };
   account.staff = new Set(staff ? ['ANDREW2'] : []);
   const social = { ready: true, code: 'SAMPLE1', listen: noop, friends: new Map(), online: new Map(), relation: () => null,
     player: async () => ({ code: 'ANDREW2', level: view === 'staffnolv' ? undefined : 8, identity, races: [], fish: [] }) };
@@ -32,6 +34,8 @@ export async function profileCard(view = 'staff', frames) {
   await frames(5);
   const loose = root.querySelector('.pf > .ui-badge') || [...root.querySelectorAll('.pf .ui-badge')].find((c) => /^L(v|evel)\b/.test(c.textContent) !== c.matches('.pf-av > .pf-lv'));
   if (loose) throw new Error('profile chip out of place: ' + loose.textContent);
+  const row = [...root.querySelectorAll('.pf > .identity-tags > .ui-badge')].map((c) => c.textContent);
+  if (row.some((t) => /^other$/i.test(t)) || (pronouns === 'she/her' && row.indexOf('she/her') !== row.length - (staff ? 2 : 1))) throw new Error('pronouns out of place: ' + row.join(', '));
 }
 
 export async function campusIdentity(view = 'join', frames) {
@@ -46,7 +50,7 @@ export async function campusIdentity(view = 'join', frames) {
     document.body.classList.add('intro');
     phone.onboard(true);
     phone.rise();
-    if (view === 'join-chosen') phone.identityDraft = { standing: 'exchange', program: 'computer-science-ba' };
+    if (view === 'join-chosen') phone.identityDraft = { standing: 'exchange', program: 'computer-science-ba', pronouns: 'they/them' };
     phone.renderStep(4);
     if (view === 'search') {
       const input = root.querySelector('[role=combobox]');
@@ -56,12 +60,12 @@ export async function campusIdentity(view = 'join', frames) {
     }
   } else {
     const program = view === 'long' ? Object.values(PROGRAM).reduce((a, b) => a.name.length > b.name.length ? a : b).id : view === 'joint' ? 'biomedical-engineering-basc' : 'computer-science-bsc';
-    const tags = { standing: 'visitor', program, chosen: 3, revision: 2, nextChange: view === 'locked' ? Date.now() + 7 * 864e5 : 0 };
+    const tags = { standing: 'visitor', program, pronouns: 'she/her', chosen: 3, revision: 2, nextChange: view === 'locked' ? Date.now() + 7 * 864e5 : 0 };
     const realFetch = window.fetch;
     window.fetch = (url, options) => new URL(url, location.href).pathname === '/api/identity'
       ? Promise.resolve(Response.json(tags)) : realFetch(url, options);
     const social = { ready: true, code: 'SAMPLE1', listen: noop, friends: new Map(), online: new Map(), relation: () => null,
-      player: async () => ({ identity: { standing: tags.standing, program: tags.program }, races: [], fish: [] }) };
+      player: async () => ({ identity: { standing: tags.standing, program: tags.program, pronouns: tags.pronouns }, races: [], fish: [] }) };
     account.online = true;
     const profile = profileApp({ social, me: () => me, people: { find: () => null }, safety: { isMuted: () => false, reported: new Set() } });
     phone.addApp(profile);

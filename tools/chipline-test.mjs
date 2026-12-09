@@ -5,7 +5,8 @@
 // chip at most, leading the line: a staff author's badge in place of their Lv chip, your own lines too when you are staff
 // (ui=chatmix&arg=staff). Then ui=profile: the level is an Lv chip
 // centred on the avatar circle's lower edge and never in the tag row, which holds only identity and role chips at one
-// height and is absent when there are none. Exits non-zero on a failure.
+// height and is absent when there are none; pronouns follow year and faculty before Dev, and Other pronouns never show.
+// Exits non-zero on a failure.
 // node tools/chipline-test.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -87,7 +88,7 @@ for (const type of [chromium, webkit]) {
     const own = (await sp.evaluate(lines)).filter((l) => /\bself\b/.test(l.kind));
     check(own.length >= 2 && own.every((l) => l.lead && l.chips.length === 1 && l.chips[0].text === 'Dev'), where + 'your own lines as staff lead with Dev alone: ' + own.map((l) => l.chips.map((c) => c.text).join('+')).join(', '));
     await sctx.close();
-    for (const arg of ['staff', 'staffbare', 'player', 'playerbare', 'staffnolv']) {
+    for (const arg of ['staff', 'staffbare', 'player', 'playerbare', 'staffnolv', 'staffpronouns', 'playerother']) {
       const { ctx: pctx, page: pp } = await open(browser, opts, 'ui=profile&arg=' + arg + q);
       const card = await pp.evaluate(() => {
         const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom, h: r.height }; };
@@ -102,6 +103,8 @@ for (const type of [chromium, webkit]) {
         label + 'Lv 8 chip centred on the avatar\'s lower edge (' + JSON.stringify(card.lv) + ' on ' + JSON.stringify(card.face) + ')');
       else check(!card.lv && !card.levels, label + 'no level chip');
       const texts = card.row?.map((c) => c.text) || [];
+      if (arg === 'staffpronouns') check(texts.slice(-2).join() === 'she/her,Dev', label + 'pronouns after year and faculty, before Dev: ' + JSON.stringify(texts));
+      if (arg === 'playerother') check(!texts.some((t) => /other|\//i.test(t)), label + 'Other pronouns not shown: ' + JSON.stringify(texts));
       check(!texts.some((t) => /^L(v|evel)\b/.test(t)) && texts.includes('Dev') === staff && (staff || tagged ? !!card.row : !card.row), label + 'tag row ' + JSON.stringify(texts) + ' holds identity and role only');
       if (card.row) {
         const chips = card.row.filter((c) => c.chip), tops = new Set(chips.map((c) => Math.round(c.top))), hs = new Set(chips.map((c) => Math.round(c.h * 4)));

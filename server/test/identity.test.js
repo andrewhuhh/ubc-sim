@@ -17,12 +17,14 @@ describe('voluntary campus identity', () => {
   it('keeps profiles available before deployment and leaves a chosen identity alone on a second migration', async () => {
     const a = await player();
     const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0047_'));
+    const pronouns = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0054_'));
     const apply = () => env.DB.batch(migration.queries.map((sql) => env.DB.prepare(sql)));
     await env.DB.prepare('DROP TABLE campus_identity').run();
     const old = await profile(a, a);
     expect(old.status).toBe(200);
     expect(old.data).not.toHaveProperty('identity');
     await apply();
+    await env.DB.batch(pronouns.queries.map((sql) => env.DB.prepare(sql)));
     const chosen = (await put(a, 0, 'exchange', null)).data;
     await apply();
     expect((await get(a)).data).toEqual(chosen);
@@ -84,5 +86,52 @@ describe('voluntary campus identity', () => {
     expect(corrections.map((r) => r.status).sort()).toEqual([200, 409]);
     expect((await get(a)).data.revision).toBe(2);
     expect((await put(a, 0, 'prospective', null)).status).toBe(409);
+  });
+});
+
+describe('optional pronouns', () => {
+  const said = (c, revision, pronouns, standing = null, program = null) => c.call('PUT', '/api/identity', { body: { revision, standing, program, pronouns } });
+  it('starts unset and accepts only the fixed choices', async () => {
+    const a = await player();
+    expect((await get(a)).data.pronouns).toBeNull();
+    for (const bad of ['He/Him', 'xe/xem', 'other ', '', 3, [], { he: 1 }]) expect((await said(a, 0, bad)).status).toBe(400);
+    for (const [rev, ok] of [[0, 'he/him'], [1, 'she/her'], [2, 'they/them'], [3, 'other'], [4, null]]) {
+      const r = await said(a, rev, ok);
+      expect(r.status).toBe(200);
+      expect(r.data.pronouns).toBe(ok);
+    }
+    expect((await get(a)).data.pronouns).toBeNull();
+  });
+  it('publishes he, she and they on the profile, never Other, and leaves them out when unset', async () => {
+    const a = await player(), b = await player();
+    expect((await profile(b, a)).data.identity).toBeUndefined();
+    await said(a, 0, 'they/them');
+    expect((await profile(b, a)).data.identity).toEqual({ pronouns: 'they/them' });
+    await said(a, 1, 'she/her', 'year2', program1);
+    expect((await profile(b, a)).data.identity).toEqual({ standing: 'year2', program: program1, pronouns: 'she/her' });
+    await said(a, 2, 'other', 'year2', program1);
+    expect((await get(a)).data.pronouns).toBe('other');
+    expect((await profile(b, a)).data.identity).toEqual({ standing: 'year2', program: program1 });
+    await said(a, 3, 'other');
+    expect((await profile(b, a)).data).not.toHaveProperty('identity');
+    expect(JSON.stringify((await profile(b, a)).data)).not.toContain('"other"');
+  });
+  it('can be corrected any time without spending or waiting on the weekly tag change', async () => {
+    const a = await player();
+    await said(a, 0, null, 'year4', program1);
+    const locked = (await said(a, 1, null, 'alum', program1)).data;
+    expect(locked.nextChange).toBeGreaterThan(Date.now());
+    const fixed = (await said(a, 2, 'he/him', 'alum', program1)).data;
+    expect(fixed).toMatchObject({ pronouns: 'he/him', nextChange: locked.nextChange, chosen: locked.chosen });
+    expect((await said(a, 3, 'they/them', 'alum', program1)).status).toBe(200);
+    expect((await said(a, 4, 'she/her', 'year1', program1)).status).toBe(429);
+    expect((await get(a)).data.pronouns).toBe('they/them');
+  });
+  it('keeps the saved pronouns when a client leaves them out', async () => {
+    const a = await player();
+    await said(a, 0, 'she/her');
+    const r = await put(a, 1, 'year1', null);
+    expect(r.status).toBe(200);
+    expect(r.data.pronouns).toBe('she/her');
   });
 });
