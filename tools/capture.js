@@ -615,7 +615,7 @@ const UI = {
     }
     await frames(4);
   },
-  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`) or on foot (`foot`). Shoot with a phone viewport, e.g. --viewport 844x390. */
+  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`), on foot (`foot`), or on foot with the out-of-bounds count at 3 s (`bounds`). Shoot with a phone viewport, e.g. --viewport 844x390. */
   async touch(arg = 'fight') {
     const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
     const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
@@ -628,6 +628,10 @@ const UI = {
       clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
     });
     t.update();
+    if (arg === 'bounds') {
+      const { BoundsHud } = await import('../src/ui/boundshud.js');
+      new BoundsHud(hud).show(3, 0.375);
+    }
     await frames(4);
   },
   /**
