@@ -1587,8 +1587,9 @@ const bounds = new Bounds({
   player: P, hud: new BoundsHud($('hud')), tips, net, toast,
   live: () => !booting && state !== 'intro', held: () => fight.active || !!interiors.inside || engaged.realm() || knockcam.active,
   alone: () => drive.alone, relay: () => net.kind === 'relay',
-  stop: () => { leave.leaveAll(); raceHud.quit?.(); },
+  stop: () => { leave.leaveAll(); raceHud.quit?.(); helm.home(); },
   park: () => drive.abandon(),
+  wall: (x, z) => teleport(x, z, true),
   land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
 const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;

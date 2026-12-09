@@ -5,7 +5,8 @@
 // offline), no answer within WAIT s or TRIES refusals the return goes ahead anyway, announced like any other travel.
 // A passenger whose driver has gone (sent back, or out) goes at once. Within OUT.warn m inside SAFE, heading out, the
 // first-time tip points out the edge. The count holds while another rule owns the player (the ball fight's own zone
-// count, an interior, the residence realm) and while the game is not running.
+// count, an interior, the residence realm) and while the game is not running. A state the region dropped past the hard
+// wall comes back as ['e', 'wall', [x, y, z]], the position it holds, and the player is put there.
 import { SAFE, OUT, beyond } from './bounddata.js';
 
 const WAIT = 1.5, RETRY = 0.5, TRIES = 3;
@@ -15,7 +16,7 @@ export class Bounds {
    * ctx: { player, hud (ui/boundshud.js), tips, net, live() (the world runs for the player), held() (another rule owns
    * the player now), alone() (a passenger with no driver), relay() (a region answers), stop() (leave what the player is
    * doing), park() (get out of a vehicle and send it back where it was parked if nobody is left aboard), land() (to the
-   * fountain), toast }
+   * fountain), wall(x, z) (put the player where the region holds them), toast }
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -25,6 +26,7 @@ export class Bounds {
     this.wait = 0;
     this.tries = 0;
     ctx.net.on('back', (ok, from) => { if (!from) this.answer(ok === 1); });
+    ctx.net.on('wall', (at, from) => { if (!from && Array.isArray(at)) ctx.wall(at[0], at[2]); });
   }
 
   /** Seconds the player has been outside SAFE, 0 inside. */

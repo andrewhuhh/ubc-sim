@@ -21,7 +21,7 @@ function rig({ relay = true, held = false, alone = false } = {}) {
     tips: { show: (id) => log.push('tip:' + id) },
     net: { on: (type, cb) => { on[type] = cb; }, send: (type) => log.push('send:' + type) },
     live: () => true, held: () => r.held, alone: () => r.alone, relay: () => r.relay,
-    stop: () => log.push('stop'), park: () => log.push('park'), land: () => { log.push('land'); r.in(); },
+    wall: (x, z) => log.push('wall:' + x + ',' + z), stop: () => log.push('stop'), park: () => log.push('park'), land: () => { log.push('land'); r.in(); },
   };
   const r = { relay, held, alone, P, log, shown, on, b: new Bounds(ctx) };
   r.run = (secs, dt = 1 / 60) => { for (let t = 0; t < secs - 1e-9; t += dt) r.b.update(dt); };
@@ -95,6 +95,12 @@ check('another rule owning the player holds the count', () => {
   r.run(10);
   eq(r.shown.length, 0, 'counts shown');
   eq(r.went(), [], 'return');
+});
+check("the region's hard-wall answer puts the player where it holds them; a peer's is ignored", () => {
+  const r = rig();
+  r.on.wall([10, 1, 20], 'peer');
+  r.on.wall([10, 1, 20]);
+  eq(r.log.filter((l) => l.startsWith('wall')), ['wall:10,20'], 'wall');
 });
 check('a passenger whose driver has gone returns at once', () => {
   const r = rig({ alone: true });
