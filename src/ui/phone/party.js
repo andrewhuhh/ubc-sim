@@ -54,7 +54,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
       const now = performance.now();
       const near = [...net.peers.values()].filter((p) => p.code && !party.has(p.code) && social.relation(p.code) !== 'blocked').map((p) => ({ p, d: dist(p) })).sort((a, b) => a.d - b.d).slice(0, NEARBY);
       if (near.length) {
-        rows.push('<h3 class="ui-h">Invite</h3><ul class="ui-group fr-list">' + near.map(({ p, d }) => {
+        rows.push('<h3 class="ui-h">Invite to party</h3><ul class="ui-group fr-list">' + near.map(({ p, d }) => {
           const wait = now - (sent.get(p.code) ?? -Infinity) < PARTY.invite;
           return '<li class="ui-row">' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + (d < Infinity ? fmtDist(d) : '') + '</small></span><span class="fr-acts">' + btn('invite', p.code, wait ? 'Sent' : 'Invite', wait ? ' disabled' : '') + '</span></li>';
         }).join('') + '</ul>');
