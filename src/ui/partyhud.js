@@ -1,9 +1,8 @@
-// Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking, and Invite a
-// friend while there is room, which shares a link instead of opening the app), party chat lines in the chat feed (/p
+// Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking, and Share
+// invite link while the party is just you, which shares a link instead of opening the app), party chat lines in the chat feed (/p
 // sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
-import { PARTY } from '../net/protocol.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
@@ -16,7 +15,7 @@ const NOTES = {
 };
 
 export class PartyHud {
-  /** ctx: { party, call, chat, safety, toast, invite: (code, name) (a fresh invite to answer), tips, root, me: () => code, talking: (code) => bool, open: () => void, share?: () => void (Invite a friend), warm?: () => void } */
+  /** ctx: { party, call, chat, safety, toast, invite: (code, name) (a fresh invite to answer), tips, root, me: () => code, talking: (code) => bool, open: () => void, share?: () => void (Share invite link), warm?: () => void } */
   constructor(ctx) {
     this.ctx = ctx;
     this.html = '';
@@ -78,7 +77,7 @@ export class PartyHud {
     const links = call.on ? party.members.filter((m) => m.code !== mine && party.call.has(m.code)).map((m) => call.linkState(m.code)) : [];
     const cut = (code) => (code === mine ? links.length > 0 && !links.includes('live') : party.call.has(mine) && call.linkState(code) !== null && call.linkState(code) !== 'live');
     const next = !party.id ? '' : party.members.map((m) =>
-      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && call.muted ? 'mic-off' : 'mic', 'sm pt-mic' + (cut(m.code) ? ' pt-wait' : '')) : '') + '</p>').join('') + (this.ctx.share && party.size < PARTY.max ? '<p class="pt-row pt-inv" role="button">' + icon('plus', 'sm') + '<span>Invite a friend</span></p>' : '');
+      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && call.muted ? 'mic-off' : 'mic', 'sm pt-mic' + (cut(m.code) ? ' pt-wait' : '')) : '') + '</p>').join('') + (this.ctx.share && party.size === 1 ? '<p class="pt-row pt-inv" role="button">' + icon('plus', 'sm') + '<span>Share invite link</span></p>' : '');
     root.hidden = !next;
     if (next === this.html) return;
     root.innerHTML = this.html = next;

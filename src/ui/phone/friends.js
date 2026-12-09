@@ -1,5 +1,5 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
-// wave, track (an arrow on screen) and find on the map. Invite a friend sits on your own row. A name opens the player's profile; your own row, pinned on top, opens yours.
+// wave, track (an arrow on screen) and find on the map. Share invite link sits on your own row. A name opens the player's profile; your own row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { FRIEND_ERRORS, WAVE_ERRORS } from './socialerrors.js';

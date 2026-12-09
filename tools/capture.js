@@ -982,16 +982,16 @@ const UI = {
     refresh(hud);
     await frames(4);
   },
-  /** The party card under the wallet (ui/partyhud.js) for a party of three, with Invite a friend; arg 'full' fills the party. */
+  /** The party card under the wallet (ui/partyhud.js) for a party of three, or (arg 'solo') just you with Share invite link. */
   async partyhud(arg) {
     localStorage.clear();
-    const [{ PartyHud }, { PARTY }, html] = await Promise.all([import('../src/ui/partyhud.js'), import('../src/net/protocol.js'), fetch('index.html').then((r) => r.text())]);
+    const [{ PartyHud }, html] = await Promise.all([import('../src/ui/partyhud.js'), fetch('index.html').then((r) => r.text())]);
     const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
     hud.hidden = false;
     for (const el of [...hud.children]) if (el.id !== 'party-hud') el.remove();
     stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.append(hud);
-    const names = ['Maya', 'Jun', 'Priya', 'Theo', 'Ana', 'Sam'].slice(0, arg === 'full' ? PARTY.max : 3);
+    const names = ['Maya', 'Jun', 'Priya'].slice(0, arg === 'solo' ? 1 : 3);
     const fns = [];
     const party = { id: 'p1', lead: 'C0', members: names.map((name, i) => ({ code: 'C' + i, name, on: i !== 2 })), call: new Set(['C0', 'C1']), invites: new Map(), get size() { return this.members.length; }, listen: (t, fn) => t === 'change' && fns.push(fn), peerOf: () => null };
     const chat = { notice() {}, drawTabs() {}, command() {}, system() {}, partyLine() {} };

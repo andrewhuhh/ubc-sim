@@ -1,4 +1,4 @@
-// Invite a friend (INVITE in net/protocol.js, server/invite.js). shareInvite copies the player's link, or opens the
+// Share invite link (INVITE in net/protocol.js, server/invite.js). shareInvite copies the player's link, or opens the
 // share sheet on a touch device that has one; warm() fetches the token ahead, so the tap shares at once and keeps the
 // browser's user gesture. InviteLanding lands a newcomer who came on a link beside the inviter, once they first play.
 import { account, call, onAccount } from './account.js';
