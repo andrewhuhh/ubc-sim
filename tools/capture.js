@@ -2605,6 +2605,13 @@ async function interior(spec) {
   const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
+  if (q.has('view')) {
+    // A hub's baked window view (activities/hubs/hubview.js) round the layout, turned from world axes into the interior's frame.
+    const { CUBE, VIEW_SIZE, viewUrl } = await import('../src/activities/hubs/hubviewdata.js');
+    scene.background = await new THREE.CubeTextureLoader().loadAsync(CUBE.map((f) => viewUrl(id, q.get('view'), f, VIEW_SIZE.high)));
+    scene.background.colorSpace = THREE.SRGBColorSpace;
+    scene.backgroundRotation.y = P.frame.a;
+  }
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
   if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
   if (q.has('colliders')) scene.add(await colliderBoxes(room));
