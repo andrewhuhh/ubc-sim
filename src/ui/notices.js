@@ -8,6 +8,7 @@
 // request, a party or room invite, a call) is `social`, which lights the tab icon's dot (ui/tabicon.js).
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
+import { WAVE_ERRORS } from './phone/socialerrors.js';
 
 const SHOW_MS = 6000;
 const SAY_MS = 2200;
@@ -103,6 +104,26 @@ export const friendNote = (social, f) => {
     icon: 'user', social: true, from: name, text: 'Friend request', line: name + ' sent a friend request', open: ['friends'],
     stale: () => (social.relation(f.code) === 'incoming' ? null : social.isFriend(f.code) ? 'Already friends' : 'Request withdrawn'),
     acts: [{ label: 'Accept', run: reply('accept') }, { label: 'Decline', run: reply('decline') }],
+  };
+};
+
+/** Waves at friend code, answering with what to say on a refusal or null. */
+const waveAt = (social, code) => social.wave(code).then((why) => (why === 'ok' ? null : WAVE_ERRORS[why] || "Couldn't wave. Try again."));
+
+/** Friends who joined your region (net/multiplayer.js rosterNews, [{ code, name }]): Wave waves at each; stale once none can be. */
+export const joinNote = (social, line, friends) => ({
+  line, open: ['near'],
+  stale: () => (friends.some((f) => social.canWave(f.code)) ? null : 'You waved recently.'),
+  acts: [{ label: 'Wave', run: () => Promise.all(friends.filter((f) => social.canWave(f.code)).map((f) => waveAt(social, f.code))).then((errs) => (errs.every(Boolean) ? errs[0] : null)) }],
+});
+
+/** A friend's wave: one line and Wave back; stale once you're no longer friends. */
+export const waveNote = (social, code) => {
+  const name = social.name(code) || 'Player';
+  return {
+    icon: 'hand', from: name, text: 'Waved', line: name + ' waved',
+    stale: () => (social.isFriend(code) ? null : 'No longer friends'),
+    acts: [{ label: 'Wave back', run: () => waveAt(social, code) }],
   };
 };
 

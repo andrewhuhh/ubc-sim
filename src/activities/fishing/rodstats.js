@@ -7,6 +7,7 @@ import { FABLED_ODDS } from './fableddata.js';
 import { ZONES } from './fishzones.js';
 import { lineOf } from './fabled.js';
 import { RODS } from './roddata.js';
+import { DEPTH } from './depth.js';
 import { LINE, STREAK } from '../../economy/actions.js';
 import { sizePay } from '../../economy/prices.js';
 
@@ -119,7 +120,9 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (T?.beat) pro.push('An even retrieve adds to the streak');
   if (T?.rip) pro.push('Rips free of snags');
   if (rod.par < LINE.par) pro.push('Lands fish faster');
+  if (rod.sea?.band) pro.push('Reaches ' + DEPTH.m[rod.sea.band] + ' m in the deep sea');
   if (rod.scrap) con.push('Catches no fish');
+  if (rod.sea === false) con.push('No use in the deep sea');
   if (rod.deep) con.push('Boat only, ' + rod.deep.off + ' m+ offshore');
   else if (rod.salt) con.push('Sea only');
   if (F?.pace < 1) con.push('Fights last ' + times(1 / F.pace) + ' as long');
