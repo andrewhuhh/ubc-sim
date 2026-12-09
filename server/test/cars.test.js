@@ -390,15 +390,18 @@ describe('the car trace', () => {
     const a = await owner(room, 'Ann', [...COUPE, { id: 'ev', paint: 5, keys: 1 }]), b = await guest(room, 'Bo');
     let cid, next;
     const lines = await traced(async () => {
-      a.call('sedan');
-      a.call('ann@example.com');
-      a.call('coupe', LAWN.x + 0.4, LAWN.z - 0.4);
-      a.call('coupe', ROAD.x + 40.6, ROAD.z);
-      await until(() => a.of('carno').length === 4);
-      expect(a.of('carno')).toEqual([['own'], ['own'], ['road'], ['far']]);
+      const refused = async (n, ms, ...call) => {
+        await skip(room, ms);
+        a.call(...call);
+        return (await until(() => a.of('carno')[n]))[0];
+      };
+      expect(await refused(0, 0, 'sedan')).toBe('own');
+      expect(await refused(1, 2100, 'ann@example.com')).toBe('own');
+      expect(await refused(2, 4200, 'coupe', LAWN.x + 0.4, LAWN.z - 0.4)).toBe('road');
+      expect(await refused(3, 6300, 'coupe', ROAD.x + 40.6, ROAD.z)).toBe('far');
       cid = (await called(a))[0];
-      a.call('coupe');
-      expect((await until(() => a.of('carno')[4]))[0]).toBe('slow');
+      expect(await refused(4, 8400, 'coupe')).toBe('slow');
+      await skip(room, 10500);
       a.send(['e', 'car', [2, ROAD.x + 3.4, ROAD.z - 1.6, 1]]);
       await until(() => b.of('car').length === 2);
       a.send(['e', 'car', [2, ROAD.x + 400, ROAD.z, 1]]);
@@ -408,7 +411,7 @@ describe('the car trace', () => {
       expect(await until(() => a.of('carno')[5])).toEqual(['aboard']);
       b.state(ROAD.x, ROAD.z + 1);
       await until(() => runInDurableObject(region(room), (r) => r.conns.get(b.tid).car === 0));
-      await skip(room, CAR.every + 100);
+      await skip(room, 12600);
       next = (await called(a, 'ev'))[0];
       a.send(['e', 'car', [0]]);
       await until(() => b.of('cargone').length === 2);
@@ -432,7 +435,7 @@ describe('the car trace', () => {
     for (const secret of [a.account, b.account, 'Ann', 'id-Ann', 'example.com']) expect(text).not.toContain(secret);
   });
 
-  it('traces a realm refusal and why a car left on its own, and names the world room', async () => {
+  it('traces a realm refusal and why a car left on its own, caps refusal lines at one per 2 s, and names the world room', async () => {
     const who = await signUp(COUPE), home = unitRoom(who.account);
     const a = await join(who, home, ROAD, 'Ann');
     await runInDurableObject(region(home), (r) => r.cars.garages.set(who.account, parseGarage('coupe.2')));
@@ -458,6 +461,14 @@ describe('the car trace', () => {
       { ...at, ev: 'gone', cid: cid[1], why: 'garage' },
     ]);
     expect(JSON.stringify(lines)).not.toContain(who.account);
+    expect(await traced(async () => {
+      await skip(room, CAR.idle * 2);
+      for (let i = 0; i < 5; i++) d.call('coupe', LAWN.x, LAWN.z);
+      await until(() => d.of('carno').length === 5);
+      await skip(room, CAR.idle * 2 + 2100);
+      d.call('coupe');
+      await until(() => d.of('carno').length === 6);
+    })).toEqual([{ t: 'car', ev: 'refuse', room: 'invite', tid: d.tid, kind: 'coupe', why: 'own' }, { t: 'car', ev: 'refuse', room: 'invite', tid: d.tid, kind: 'coupe', why: 'own' }]);
     expect(await traced(() => {
       new Cars({ room: 'world' }).trace('call', 4, 'coupe', { cid: 9 });
       new Cars({ room: '' }).trace('refuse', 5, 'Not An Id', { why: 'own' });

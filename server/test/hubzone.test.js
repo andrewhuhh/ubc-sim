@@ -150,9 +150,15 @@ describe('hub zones', () => {
     far.send(['e', 'hub', [1, 'ikb', 0]]);
     await until(() => far.events('hubno').length === 3);
     expect(far.events('hubno').slice(1)).toEqual([['far'], ['off']]);
+    await far.conn((c, reg) => { reg.clock = () => Date.now() + 2100; });
+    far.send(['e', 'hub', [1, 'nest', 0]]);
+    far.send(['e', 'hub', [1, 'nest', 0]]);
+    await until(() => far.events('hubno').length === 5);
+    await far.conn((c, reg) => { reg.clock = () => Date.now(); });
     const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"t":"hub"'));
     log.mockRestore();
     expect(JSON.parse(lines[0])).toEqual({ t: 'hub', ev: 'refuse', room: 'invite', tid: far.tid, why: 'far', hub: 'nest', n: 0 });
+    expect(lines.map((l) => JSON.parse(l).why)).toEqual(['far', 'far']);
     for (const l of lines) for (const secret of [far.id, far.code, far.name]) expect(l).not.toContain(secret);
     const rider = await player(r);
     rider.state(SOUTH.x, NEST.y, SOUTH.z, MODE('ride'));

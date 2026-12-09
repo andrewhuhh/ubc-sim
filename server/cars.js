@@ -23,6 +23,8 @@ const CID_MAX = 65535;
 const REALM = 'realm:';
 /** Park reports: PARKS.burst per connection, then one per PARKS.ms. */
 const PARKS = { burst: 4, ms: 2000 };
+/** Refusal lines in the trace: one per connection per REFUSALS.ms; the rest are dropped (the carno answer is not). */
+const REFUSALS = { burst: 1, ms: 2000 };
 const ID = /^[a-z0-9_]{1,24}$/;
 const r2 = (v) => Math.round(v * 100) / 100;
 const turn = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000) / 1000;
@@ -146,7 +148,8 @@ export class Cars {
    * One line of the car trace: { t: 'car', ev, room ('world' | 'invite'), tid (the caller's or the owner's; 0 when the
    * owner has no socket here), kind (the car id, left out when the one asked for is not a well-formed id), ...f }. ev and what f adds:
    *   call    cid
-   *   refuse  why ('realm' | 'own' | 'aboard' | 'slow' | 'far' | 'road'), and x, z (the spot asked for, in whole metres) for 'far' and 'road'
+   *   refuse  why ('realm' | 'own' | 'aboard' | 'slow' | 'far' | 'road'), and x, z (the spot asked for, in whole metres) for 'far' and 'road';
+   *           at most one line per connection per REFUSALS.ms
    *   park    cid, x, z (whole metres)
    *   gone    cid, why ('dismiss' | 'replaced' | 'garage' | 'idle' | 'owner': gone past the grace and not in a realm)
    */
@@ -209,7 +212,8 @@ export class Cars {
 
   /** Refuses c with a carno of why (and wait, for 'slow'); at is the spot asked for, which only the trace carries. */
   no(c, id, why, wait, at) {
-    this.trace('refuse', c.tid, id, at ? { why, x: Math.round(at[0]), z: Math.round(at[1]) } : { why });
+    const now = this.region.clock();
+    if (draw((c.carLogs ||= { at: now, left: REFUSALS.burst }), REFUSALS.burst, REFUSALS.ms, now)) this.trace('refuse', c.tid, id, at ? { why, x: Math.round(at[0]), z: Math.round(at[1]) } : { why });
     this.region.text(c, [0, ['e', 'carno', wait === undefined ? [why] : [why, wait]]]);
   }
 

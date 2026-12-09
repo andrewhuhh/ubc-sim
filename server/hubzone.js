@@ -19,7 +19,7 @@
 // and a seat ([0, ['e', 'seat', key | null]], answered [0, ['e', 'seat', key, 1 | 0]]) has one holder per key, freed on
 // null, on leaving and when the socket goes (a silent one after RT.silent). The zone a tab is in rides on its socket,
 // so it survives the object sleeping; a new socket starts outside. Refusals and evictions are logged as one JSON line
-// each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code.
+// each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code; 'refuse' and 'seat_refused' together at most one line per connection per 2 s.
 import { HUB, HUBS, hubOf, hubDoor, inHub } from '../src/interiors/hubdata.js';
 import { MODES } from '../src/net/protocol.js';
 import { roomKind } from './sharedroom.js';
@@ -28,6 +28,8 @@ import { roomKind } from './sharedroom.js';
 export const hubsOn = (env) => env.HUBS === '1';
 
 const ASKS = { burst: 4, ms: 2000 };
+/** 'refuse' and 'seat_refused' log lines: one per connection per REFUSALS.ms; the rest are dropped (the answer to the client is not). */
+const REFUSALS = { burst: 1, ms: 2000 };
 const STRAY = 3000;
 /** Modes a player may hold inside, and the ones they may walk in with. */
 const INSIDE = new Set(['idle', 'walk', 'air', 'climb', 'sit']);
@@ -62,6 +64,8 @@ export class HubZones {
   }
 
   log(ev, c, more) {
+    const now = this.host.clock();
+    if (ev !== 'evict' && !draw((c.hubLogs ||= { at: now, left: REFUSALS.burst }), REFUSALS.burst, REFUSALS.ms, now)) return;
     console.log(JSON.stringify({ t: 'hub', ev, room: !this.host.room || this.host.room === 'world' ? 'world' : 'invite', tid: c.tid, ...more }));
   }
 
