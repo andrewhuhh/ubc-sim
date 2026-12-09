@@ -9,6 +9,8 @@ import { cars, CAR_NAME } from '../../economy/garage.js';
 import { nearRoad } from '../../world/roadmask.js';
 import { CARS_OPEN } from '../../core/flags.js';
 import { TOUCH } from '../../core/quality.js';
+import { sheets } from '../../render/thumbsheets.js';
+import { CAR_THUMBS } from './garagedata.js';
 
 /** How far a car road may be, beyond its half width, in m; the clear radius around a spot; how far along the road to look for one. */
 const REACH = 8, ROOM = 3, ALONG = 24, STEP = 3, CELL = 50;
@@ -22,6 +24,8 @@ export class Garage {
     this.ctx = ctx;
     this.swap = CARS_OPEN ? new QuickSwap({ hud: ctx.hud, id: 'car-swap', verb: 'Call' }) : null;
     this.grid = null;
+    this.thumbs = CARS_OPEN ? sheets(CAR_THUMBS.index, 1) : null;
+    this.shots = new Map();
     this.swap?.row.addEventListener('click', (e) => {
       const i = e.target.closest('.qs-slot')?.dataset.i;
       if (i !== undefined) this.swap.close(true, +i);
@@ -39,9 +43,11 @@ export class Garage {
     return CARS_OPEN ? cars().filter((c) => c.keys) : [];
   }
 
-  /** Whether B calls more than the bike. */
+  /** Whether B calls more than the bike (and, once it does, fetches the car thumbnails for the picker). */
   get any() {
-    return this.keyed().length > 0;
+    const any = this.keyed().length > 0;
+    if (any) this.thumbs.load('all');
+    return any;
   }
 
   /** B went down. */
@@ -58,10 +64,21 @@ export class Garage {
     else if (this.swap?.open && !TOUCH) this.swap.close(true);
   }
 
+  /** A car's baked thumbnail as an image URL for the picker, or null until its sheet is in. */
+  shot(car) {
+    const key = car.id + ':' + car.paint;
+    if (!this.shots.has(key)) {
+      const cv = Object.assign(document.createElement('canvas'), { width: CAR_THUMBS.size, height: CAR_THUMBS.size });
+      if (!this.thumbs.paint(cv, 'all', key)) return null;
+      this.shots.set(key, cv.toDataURL());
+    }
+    return this.shots.get(key);
+  }
+
   open() {
     if (this.ctx.indoors()) return;
     const road = !!this.spot(), last = store.get(LAST, 'bike');
-    const list = [{ id: 'bike', name: 'Bike', icon: 'bike' }, ...this.keyed().map((c) => ({ id: c.id, name: CAR_NAME[c.id] || c.id, icon: 'car', card: road ? '' : '<p>No road here</p>' }))];
+    const list = [{ id: 'bike', name: 'Bike', icon: 'bike' }, ...this.keyed().map((c) => ({ id: c.id, name: CAR_NAME[c.id] || c.id, icon: 'car', img: this.shot(c), card: road ? '' : '<p>No road here</p>' }))];
     this.swap.show(list, Math.max(0, list.findIndex((r) => r.id === last)), (id) => this.call(id));
   }
 
