@@ -1,5 +1,5 @@
 import { env, runInDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE, RT, PRESENCE, VISIT, HOME_ROOM, MODES, unitRoom, regionName, isPass, cleanRoom, mayJoin, presenceRoom, writeState, stateBytes } from '../../src/net/protocol.js';
@@ -407,6 +407,38 @@ describe('dorm visits', () => {
     expect(await until(() => c.pushed('void')[0])).toEqual({ id: inv.id });
     expect(await post(c, 'go', { id: inv.id })).toEqual({ ok: false, err: 'expired' });
     expect(await roomOf(o, (s) => s.count())).toBe(1);
+  });
+
+  it('traces an eviction and a seat refusal as tagged JSON lines that never name an account', async () => {
+    const { o } = await atHome(), a = await person(), b = await person();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const lines = () => log.mock.calls.map((c) => c[0]).filter((l) => typeof l === 'string' && l.startsWith('{"t":"visit"'));
+      const of = (ev) => lines().map((l) => JSON.parse(l)).filter((l) => l.ev === ev);
+      const { sg: sa } = await bring(o, a), { sg: sb, go } = await bring(o, b);
+      expect(of('invite')).toEqual([0, 1].map((guests) => ({ t: 'visit', ev: 'invite', kind: 'unit', guests, op: 'created', n: 1, out: 1 })));
+      expect(of('admit')).toEqual([{ t: 'visit', ev: 'admit', kind: 'unit', guests: 1, g: 1 }, { t: 'visit', ev: 'admit', kind: 'unit', guests: 2, g: 2 }]);
+      expect(of('join').map((l) => [l.tid, l.g])).toEqual([[sa.tid, 1], [sb.tid, 2]]);
+      sa.send(['e', 'seat', 'chair:1']);
+      await until(() => sa.events('seat')[0]);
+      sb.send(['e', 'seat', 'chair:1']);
+      expect((await until(() => sb.events('seat')[0]))[1]).toBe(0);
+      const [seat] = of('seat_refused');
+      expect(seat).toEqual({ t: 'visit', ev: 'seat_refused', kind: 'unit', guests: 2, seat: 'chair:1', held: 1, tid: sb.tid, g: 2, ms: expect.any(Number) });
+      expect(of('seat_refused')).toHaveLength(1);
+      expect(await post(o, 'remove', { code: b.code })).toEqual({ ok: true });
+      await until(() => sb.closed === VISIT.close);
+      expect(of('visitend')).toEqual([{ t: 'visit', ev: 'visitend', kind: 'unit', guests: 1, why: 'removed', in: 0, n: 1, g: 2 }]);
+      expect(of('close')).toEqual([{ t: 'visit', ev: 'close', kind: 'unit', guests: 1, code: VISIT.close, why: 'removed', tid: sb.tid, g: 2, ms: expect.any(Number) }]);
+      expect(of('evict')).toEqual([{ t: 'visit', ev: 'evict', kind: 'unit', guests: 1, why: 'removed', g: 2, ms: expect.any(Number), tids: [sb.tid] }]);
+      expect((await join(b, go.room)).status).toBe(403);
+      expect(of('refuse')).toEqual([{ t: 'visit', ev: 'refuse', kind: 'unit', guests: 1, at: 'socket', why: 'not_invited', g: null }]);
+      const all = lines().join('\n');
+      expect(lines().length).toBeGreaterThanOrEqual(10);
+      for (const p of [o, a, b]) for (const secret of [p.id, p.code, p.name, p.jar.token, go.room, go.room.slice(-64)]) expect(secret && all.includes(secret)).toBe(false);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('refuses Go across a block made after the invite', async () => {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
 import { bake, baking } from './bake.js';
-import { DRIVE } from './vehicledata.js';
+import { DRIVE, PAINT, PAINTS } from './vehicledata.js';
 
 const RANGE = 220;
 const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', wood: '#9b7650', plank: '#6e5236', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147', aero: '#555b62', ride: '#e8197f', hair: '#2a211c' }).map(([k, v]) => [k, new THREE.Color(v)]));
@@ -83,7 +83,7 @@ function greenhouse(parts, { yb, yr, zf, zb, zrf, zrb, gw, tw, truck }, paint, p
   for (const s of [-1, 1]) for (const k of pillars) parts.push([...bar([s * gw, yb - 0.01, zf + (zb - zf) * k], [s * tw, yr, zrf + (zrb - zrf) * k], k ? 0.09 : 0.07), paint]);
 }
 
-const PAL = Object.fromEntries(Object.entries({ white: '#e9ecee', silver: '#a9b0b6', black: '#24272b', navy: '#2c3f66', red: '#8e2a2a', slate: '#5d6b74', beige: '#c9c2b0', teal: '#2f7d7a', forest: '#3b4a3a', lyme: '#4fc232', rosso: '#c0261f', yellow: '#e2ad1f', blue: '#1f5fbf', cream: '#f2f0e8' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const PAL = Object.fromEntries(Object.entries(PAINT).map(([k, v]) => [k, new THREE.Color(v)]));
 
 function car(d) {
   const { L, y0, r, wz, wr = wz, pillars = [0, 0.48, 1], nose = 0.2, hood = 0.32, grille = true } = d, f = frame(d), { yb, zf, zb, hw } = f, ya = y0 + 0.08, Z = L / 2, c = Math.min(0.22, (zb + Z) * 0.6), tilt = Math.atan2(0.05, yb - ya);
@@ -469,54 +469,54 @@ function busCockpit(d, [ex, ey, ez]) {
 
 // One row per vehicle type: model, roll weight (per pool), paints, and handling. Mass in kg (curb weight), speeds in m/s, accelerations in m/s², steer in radians.
 export const TYPES = [
-  { kind: 'compact', cls: 'car', weight: 20, paints: ['white', 'silver', 'red', 'blue', 'teal'], build: car, m: { L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 },
+  { kind: 'compact', cls: 'car', weight: 20, paints: PAINTS.compact, build: car, m: { L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 },
     pax: [[-0.4, 0], [-0.42, -0.8], [0.42, -0.8]],
     drive: DRIVE.compact },
-  { kind: 'sedan', cls: 'car', weight: 30, paints: ['white', 'silver', 'black', 'navy', 'red', 'slate', 'beige'], build: car, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
+  { kind: 'sedan', cls: 'car', weight: 30, paints: PAINTS.sedan, build: car, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
     pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
     drive: DRIVE.sedan },
-  { kind: 'suv', cls: 'car', weight: 17, paints: ['black', 'silver', 'navy', 'white', 'forest'], build: car, m: { L: 4.75, W: 1.92, y0: 0.32, body: 0.74, cab: 0.6, cabLen: 3.0, cabZ: -0.45, front: 0.6, back: 0.16, r: 0.38, wz: 1.48 },
+  { kind: 'suv', cls: 'car', weight: 17, paints: PAINTS.suv, build: car, m: { L: 4.75, W: 1.92, y0: 0.32, body: 0.74, cab: 0.6, cabLen: 3.0, cabZ: -0.45, front: 0.6, back: 0.16, r: 0.38, wz: 1.48 },
     pax: [[-0.4, 0], [0.45, -0.9], [0, -0.9], [-0.45, -0.9], [0.45, -1.65], [-0.45, -1.65]],
     drive: DRIVE.suv },
-  { kind: 'pickup', cls: 'car', weight: 10, paints: ['white', 'red', 'black', 'beige', 'navy'], build: pickup, m: { L: 5.35, W: 2.0, y0: 0.38, body: 0.72, cab: 0.64, cabLen: 2.3, cabZ: 0.62, front: 0.55, back: 0.08, r: 0.4, wz: 1.75, wr: 1.65 },
+  { kind: 'pickup', cls: 'car', weight: 10, paints: PAINTS.pickup, build: pickup, m: { L: 5.35, W: 2.0, y0: 0.38, body: 0.72, cab: 0.64, cabLen: 2.3, cabZ: 0.62, front: 0.55, back: 0.08, r: 0.4, wz: 1.75, wr: 1.65 },
     pax: [[-0.4, 0]], bed: [[0.6, -1.6], [-0.6, -1.6]],
     drive: DRIVE.pickup },
-  { kind: 'minivan', cls: 'car', weight: 11, paints: ['silver', 'white', 'navy', 'beige', 'slate'], build: car, m: { L: 5.1, W: 1.98, y0: 0.28, body: 0.72, cab: 0.82, cabLen: 3.95, cabZ: -0.42, front: 0.95, back: 0.1, r: 0.34, wz: 1.55, pillars: [0, 0.38, 0.7, 1] },
+  { kind: 'minivan', cls: 'car', weight: 11, paints: PAINTS.minivan, build: car, m: { L: 5.1, W: 1.98, y0: 0.28, body: 0.72, cab: 0.82, cabLen: 3.95, cabZ: -0.42, front: 0.95, back: 0.1, r: 0.34, wz: 1.55, pillars: [0, 0.38, 0.7, 1] },
     pax: [[-0.45, 0], [0.45, -0.85], [-0.45, -0.85], [0.5, -1.75], [0, -1.75], [-0.5, -1.75]],
     drive: DRIVE.minivan },
-  { kind: 'coupe', cls: 'car', weight: 4, paints: ['rosso', 'yellow', 'blue', 'black', 'white'], build: coupe, m: { L: 4.4, W: 1.88, y0: 0.18, body: 0.52, cab: 0.4, cabLen: 2.0, cabZ: -0.35, front: 0.75, back: 0.6, r: 0.33, wz: 1.36, pillars: [0, 1] },
+  { kind: 'coupe', cls: 'car', weight: 4, paints: PAINTS.coupe, build: coupe, m: { L: 4.4, W: 1.88, y0: 0.18, body: 0.52, cab: 0.4, cabLen: 2.0, cabZ: -0.35, front: 0.75, back: 0.6, r: 0.33, wz: 1.36, pillars: [0, 1] },
     pax: [[-0.4, 0]],
     drive: DRIVE.coupe },
-  { kind: 'boxtruck', cls: 'car', weight: 5, paints: ['white', 'yellow', 'navy'], build: boxTruck, m: { L: 6.4, W: 2.2, y0: 0.35, cabLen: 1.9, cabH: 1.05, boxLen: 4.3, boxH: 2.45, r: 0.42, wz: 2.15, wr: 1.75 },
+  { kind: 'boxtruck', cls: 'car', weight: 5, paints: PAINTS.boxtruck, build: boxTruck, m: { L: 6.4, W: 2.2, y0: 0.35, cabLen: 1.9, cabH: 1.05, boxLen: 4.3, boxH: 2.45, r: 0.42, wz: 2.15, wr: 1.75 },
     pax: [[-0.45, 0]],
     drive: DRIVE.boxtruck },
-  { kind: 'minibus', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 6.8, W: 2.2, H: 2.75, y: 0.4, r: 0.38, axles: [2.25, -1.75], secs: [[6.8, 0, 1, 1, [1.05]]] },
+  { kind: 'minibus', cls: 'bus', weight: 17.5, paints: PAINTS.minibus, build: bus, m: { L: 6.8, W: 2.2, H: 2.75, y: 0.4, r: 0.38, axles: [2.25, -1.75], secs: [[6.8, 0, 1, 1, [1.05]]] },
     drive: DRIVE.minibus },
-  { kind: 'bus', cls: 'bus', weight: 65, paints: ['white'], build: bus, m: { L: 12.2, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [3.75, -2.75], secs: [[12.2, 0, 1, 1, [5.25, 0.1]]] },
+  { kind: 'bus', cls: 'bus', weight: 65, paints: PAINTS.bus, build: bus, m: { L: 12.2, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [3.75, -2.75], secs: [[12.2, 0, 1, 1, [5.25, 0.1]]] },
     drive: DRIVE.bus },
-  { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
+  { kind: 'articulated', cls: 'bus', weight: 17.5, paints: PAINTS.articulated, build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
     drive: DRIVE.articulated },
-  { kind: 'motorcycle', cls: 'moto', weight: 0, paints: ['black', 'rosso', 'blue', 'silver', 'yellow'], build: motorcycle, cockpit: motoCockpit, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
+  { kind: 'motorcycle', cls: 'moto', weight: 0, paints: PAINTS.motorcycle, build: motorcycle, cockpit: motoCockpit, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
     seats: (d) => [
       { x: 0, z: d.seatZ + 0.05, y: -0.05, pose: 'ride', eye: [0, 1.52, d.seatZ + 0.22], board: [0.85, d.seatZ] },
       { x: 0, z: d.seatZ - 0.42, y: d.seatY + 0.08 - SIT, floor: 0.35 - (d.seatY + 0.08 - SIT), pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
     ],
     drive: DRIVE.motorcycle },
-  { kind: 'scooter', cls: 'scooter', weight: 0, paints: ['lyme'], build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
+  { kind: 'scooter', cls: 'scooter', weight: 0, paints: PAINTS.scooter, build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
     seats: (d) => [{ x: 0, z: -0.05, y: d.r + 0.09, pose: 'stand', eye: [0, 1.82, 0.05], board: [0.7, 0] }],
     drive: DRIVE.scooter },
-  { kind: 'rowboat', cls: 'boat', weight: 0, paints: ['white', 'teal', 'red', 'forest', 'navy'], build: rowboat, cockpit: rowCockpit, m: { L: 3.6, W: 1.4, H: 0.62, wz: 1.2 },
+  { kind: 'rowboat', cls: 'boat', weight: 0, paints: PAINTS.rowboat, build: rowboat, cockpit: rowCockpit, m: { L: 3.6, W: 1.4, H: 0.62, wz: 1.2 },
     seats: () => [0.15, -1.3, 1.2].map((z) => ({ x: 0, z, y: 0.385 - SIT, floor: 0.14 - (0.385 - SIT), pose: 'sit', eye: [0, 1.02, z + 0.1], board: [1.25, z] })),
     solids: () => [[0, 0, 0.66, 1.78, 0.62]],
     drive: DRIVE.rowboat },
-  { kind: 'motorboat', cls: 'boat', weight: 0, paints: ['navy', 'red', 'teal', 'black'], build: motorboat, cockpit: motorCockpit, m: { L: 4.8, W: 1.95, H: 0.82, wz: 1.6 },
+  { kind: 'motorboat', cls: 'boat', weight: 0, paints: PAINTS.motorboat, build: motorboat, cockpit: motorCockpit, m: { L: 4.8, W: 1.95, H: 0.82, wz: 1.6 },
     seats: () => [[0.42, -0.15], [-0.42, -0.15], [0.42, -1.65], [-0.42, -1.65]].map(([x, z]) => ({ x, z, y: 0.555 - SIT, floor: 0.225 - (0.555 - SIT), pose: 'sit', eye: [x, 1.2, z + 0.1], board: [1.55, z + (x < 0 ? 0.5 : 0)] })),
     solids: () => [[0, -0.05, 0.94, 2.38, 0.8]],
     drive: DRIVE.motorboat },
-  { kind: 'ev', cls: 'car', weight: 7, paints: ['white', 'black', 'silver', 'blue', 'rosso'], build: ev, m: { L: 4.7, W: 1.86, y0: 0.22, body: 0.6, cab: 0.54, cabLen: 2.75, cabZ: -0.3, front: 0.95, back: 0.72, r: 0.33, wz: 1.45, nose: 0.3, hood: 0.55, grille: false, pillars: [0, 0.45, 1] },
+  { kind: 'ev', cls: 'car', weight: 7, paints: PAINTS.ev, build: ev, m: { L: 4.7, W: 1.86, y0: 0.22, body: 0.6, cab: 0.54, cabLen: 2.75, cabZ: -0.3, front: 0.95, back: 0.72, r: 0.33, wz: 1.45, nose: 0.3, hood: 0.55, grille: false, pillars: [0, 0.45, 1] },
     pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
     drive: DRIVE.ev },
-  { kind: 'rideshare', cls: 'car', weight: 0, paints: ['black', 'white', 'silver', 'slate', 'navy'], build: rideshare, topper, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
+  { kind: 'rideshare', cls: 'car', weight: 0, paints: PAINTS.rideshare, build: rideshare, topper, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
     pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
     drive: DRIVE.sedan },
 ].map((t) => {

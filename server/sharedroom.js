@@ -22,6 +22,10 @@
 // Seats: [0, ['e', 'seat', key | null]] claims or frees one, answered [0, ['e', 'seat', key, 1 | 0]]; a tab holds one
 // seat, kept on its socket so it survives the object sleeping.
 //
+// Trace: every refusal, admission, notice, eviction and close writes one console.log line of JSON (trace below) for
+// Workers Logs, tagged t: 'visit'. A line never names an account, a code, a name or the pass: a guest is `g`, a number
+// the room hands out at Go (the owner is 0), kept with the room's state and meaning nothing outside this room.
+//
 // Everything is kept in the object's storage under KEY and timed by the Region's alarm (due), so it survives hibernation.
 import { VISIT, HOME_ROOM, passRoom } from '../src/net/protocol.js';
 import { keyLive } from '../src/economy/actions.js';
@@ -58,6 +62,9 @@ export async function homeOf(env, account, now = Date.now()) {
   view.hung = hungOf(home);
   return { live: keyLive(home, now), lease: home.own ? 0 : home.until || 0, view };
 }
+
+/** A kind's name in ROOMS, 'other' for one set by hand, null for a plain room. */
+const kindName = (cfg) => (cfg ? Object.keys(ROOMS).find((k) => ROOMS[k] === cfg) ?? 'other' : null);
 
 function draw(b, burst, ms, now) {
   b.left = Math.min(burst, b.left + (now - b.at) / ms);
@@ -136,12 +143,49 @@ export class SharedRoom {
     return [...this.host.conns.values()].filter((c) => m[c.account]);
   }
 
+  /**
+   * One line of the visit trace: { t: 'visit', ev, kind (ROOMS), guests (places held by guests as the line is written;
+   * accounts connected in an open room), ...f }. ev and what f adds:
+   *   refuse        at ('socket' | 'go'), why, g
+   *   admit         g                                  Go took up an invite
+   *   join          tid, g, ms                         a guest's socket came in
+   *   seat_refused  seat, held, tid, g, ms
+   *   visitend      why (null: a 'left' notice cancelled), in (ms), n (sockets told), and tid, g when it went to one guest
+   *   evict         why ('left' | 'lease' | 'moved' | 'removed' | 'blocked' | 'leave' | 'grace' | 'no_show'), g, ms, tids
+   *   close         code, why, tid, g, ms
+   *   invite        op ('created' | 'expired' | 'voided' | 'refused'), n, out (invites outstanding), why
+   * g: the guest's number in this room (0 the owner, null an account the room holds no place for); ms: since their Go.
+   */
+  trace(ev, f) {
+    const st = this.st, cfg = this.cfg;
+    console.log(JSON.stringify({ t: 'visit', ev, kind: kindName(cfg), guests: cfg && !cfg.owner ? this.count() : Object.keys(st?.members || {}).length, ...f }));
+  }
+
+  /** { g, ms } of an account for the trace. */
+  who(account) {
+    if (this.cfg?.owner && account === this.owner) return { g: 0, ms: null };
+    const tag = this.st?.tags?.[account];
+    return tag ? { g: tag[0], ms: this.now() - tag[1] } : { g: null, ms: null };
+  }
+
+  /** Traces a guest whose place is gone and forgets their number. */
+  gone(account, why, tids = []) {
+    this.trace('evict', { why, ...this.who(account), tids });
+    if (this.st?.tags) delete this.st.tags[account];
+  }
+
   push(account, kind, body) {
     this.host.ctx.waitUntil?.(presence(this.host.env).visit(account, kind, body).catch((err) => console.error('visit push', String(err))));
   }
 
   /** Why a new socket of `account` may not come in, or null. `visit` marks one that came by the room's pass, not its name. */
   admit(account, visit) {
+    const why = this.admits(account, visit);
+    if (why) this.trace('refuse', { at: 'socket', why, g: this.who(account).g });
+    return why;
+  }
+
+  admits(account, visit) {
     const cfg = this.cfg;
     if (!cfg) return visit ? 'not_invited' : null;
     if (cfg.owner && !visit) return null;
@@ -160,10 +204,14 @@ export class SharedRoom {
       st.away = 0;
       if (st.end?.why === 'left') {
         st.end = null;
-        for (const g of this.guests()) this.host.text(g, [0, ['e', 'visitend', null]]);
+        const told = this.guests();
+        for (const g of told) this.host.text(g, [0, ['e', 'visitend', null]]);
+        this.trace('visitend', { why: null, in: 0, n: told.length });
       }
-    } else if (st.members[c.account]) st.members[c.account] = { off: 0 };
-    else return;
+    } else if (st.members[c.account]) {
+      st.members[c.account] = { off: 0 };
+      this.trace('join', { tid: c.tid, ...this.who(c.account) });
+    } else return;
     this.save();
   }
 
@@ -172,7 +220,11 @@ export class SharedRoom {
     const st = this.st;
     if (!st?.members[c.account]) return;
     if (st.home) this.host.text(c, [0, ['e', 'home', st.home]]);
-    if (st.end) this.host.text(c, [0, ['e', 'visitend', { why: st.end.why, in: Math.max(0, st.end.at - this.now()) }]]);
+    if (st.end) {
+      const left = Math.max(0, st.end.at - this.now());
+      this.host.text(c, [0, ['e', 'visitend', { why: st.end.why, in: left }]]);
+      this.trace('visitend', { why: st.end.why, in: left, n: 1, tid: c.tid, g: this.who(c.account).g });
+    }
   }
 
   /** A socket closed: the owner's last starts the room's grace when anyone is in or invited, a guest's last its own. */
@@ -204,11 +256,13 @@ export class SharedRoom {
       const ok = held < (cfg.seats?.[key] ?? 1);
       if (ok && c.seat !== key) this.host.keep(Object.assign(c, { seat: key }));
       this.host.text(c, [0, ['e', 'seat', key, ok ? 1 : 0]]);
+      if (!ok) this.trace('seat_refused', { seat: key, held, tid: c.tid, ...this.who(c.account) });
     } else if (msg[2] === 'leave') {
       if (!this.st?.members[c.account]) return;
       const out = this.tabs(c.account);
       delete this.st.members[c.account];
-      for (const o of out) this.close(o);
+      for (const o of out) this.close(o, 'leave');
+      this.gone(c.account, 'leave', out.map((o) => o.tid));
       this.save();
     } else if (msg[2] === 'home') {
       const now = this.now();
@@ -240,26 +294,32 @@ export class SharedRoom {
   /** Ends every guest's stay in `ms` and voids the invites. */
   end(why, ms) {
     const st = this.state(), now = this.now();
-    for (const v of st.invites.splice(0)) this.push(v.guest, 'void', { id: v.id });
+    const void_ = st.invites.splice(0);
+    for (const v of void_) this.push(v.guest, 'void', { id: v.id });
+    if (void_.length) this.trace('invite', { op: 'voided', n: void_.length, out: 0, why });
     if (why !== 'left') st.home = null;
     st.away = 0;
     if (Object.keys(st.members).length) {
       st.end = { why, at: now + ms };
-      for (const g of this.guests()) this.host.text(g, [0, ['e', 'visitend', { why, in: ms }]]);
-      if (ms <= 0) this.evict();
+      const told = this.guests();
+      for (const g of told) this.host.text(g, [0, ['e', 'visitend', { why, in: ms }]]);
+      this.trace('visitend', { why, in: ms, n: told.length });
+      if (ms <= 0) this.evict(why);
     }
     this.save();
   }
 
   /** Closes every guest's sockets and frees their places. */
-  evict() {
-    const st = this.st, out = this.guests();
+  evict(why) {
+    const st = this.st, out = this.guests(), put = Object.keys(st.members);
     st.members = {};
     st.end = null;
-    for (const g of out) this.close(g);
+    for (const g of out) this.close(g, why);
+    for (const account of put) this.gone(account, why, out.filter((c) => c.account === account).map((c) => c.tid));
   }
 
-  close(c) {
+  close(c, why) {
+    this.trace('close', { code: VISIT.close, why, tid: c.tid, ...this.who(c.account) });
     try { c.ws.close(VISIT.close, 'visit over'); } catch {}
     this.host.drop(c.ws);
   }
@@ -270,14 +330,19 @@ export class SharedRoom {
     if (!st) return;
     let changed = false;
     const live = st.invites.filter((v) => v.expires > now);
-    if (live.length !== st.invites.length) changed = !!(st.invites = live);
+    if (live.length !== st.invites.length) {
+      const n = st.invites.length - live.length;
+      changed = !!(st.invites = live);
+      this.trace('invite', { op: 'expired', n, out: live.length });
+    }
     for (const [k, at] of Object.entries(st.asks)) if (now - at >= VISIT.ask) changed = delete st.asks[k];
     for (const [account, m] of Object.entries(st.members)) {
       if (!m.off || this.tabs(account).length || now < (m.until ?? m.off + VISIT.grace)) continue;
       delete st.members[account];
+      this.gone(account, m.until ? 'no_show' : 'grace');
       changed = true;
     }
-    if (st.end && now >= st.end.at) changed = !this.evict();
+    if (st.end && now >= st.end.at) changed = !this.evict(st.end.why);
     if (st.away && now - st.away >= VISIT.grace) return this.end('left', VISIT.notice);
     if (changed) this.save();
   }
@@ -309,7 +374,7 @@ export class SharedRoom {
 
   /** RPC (server/visit.js invite): the owner invites `guest` ({ account, code }); `h` is homeOf(owner). Answers { ok, id, expires } or { ok: false, err }. */
   invite(guest, h) {
-    const no = (err) => ({ ok: false, err }), cfg = this.cfg, now = this.now();
+    const no = (err) => (this.trace('invite', { op: 'refused', n: 1, out: this.st?.invites.length ?? 0, why: err }), { ok: false, err }), cfg = this.cfg, now = this.now();
     if (cfg?.entry !== 'invite') return no('not_home');
     this.settle(now);
     const who = this.host1();
@@ -319,9 +384,13 @@ export class SharedRoom {
     if (old < 0 && st.invites.length >= VISIT.invites) return no('outstanding');
     if (!st.members[guest.account] && this.count() >= cfg.cap) return no('full');
     if (!draw((st.rate ||= { at: now, left: VISIT.rate.burst }), VISIT.rate.burst, VISIT.rate.ms, now)) return (this.save(), no('rate'));
-    if (old >= 0) this.push(guest.account, 'void', { id: st.invites.splice(old, 1)[0].id });
+    if (old >= 0) {
+      this.push(guest.account, 'void', { id: st.invites.splice(old, 1)[0].id });
+      this.trace('invite', { op: 'voided', n: 1, out: st.invites.length, why: 'replaced' });
+    }
     const v = { id: nonce() + this.host.ctx.id.toString(), guest: guest.account, expires: now + VISIT.ttl };
     st.invites.push(v);
+    this.trace('invite', { op: 'created', n: 1, out: st.invites.length });
     this.save();
     this.push(guest.account, 'invite', { id: v.id, from: [who.code, who.name], expires: v.expires });
     return { ok: true, id: v.id, expires: v.expires };
@@ -342,7 +411,7 @@ export class SharedRoom {
 
   /** RPC (server/visit.js go): `account` takes up invite `id`. Answers { ok, room, owner: [code, name], home } or { ok: false, err }. */
   async go(id, account) {
-    const no = (err) => ({ ok: false, err });
+    const no = (err) => (this.trace('refuse', { at: 'go', why: err, g: this.who(account).g }), { ok: false, err });
     if (this.cfg?.entry !== 'invite' || !this.st) return no('expired');
     this.host.blocks.delete(this.owner);
     const [blocked, h] = await Promise.all([this.host.blocked(this.owner), homeOf(this.host.env, this.owner, this.now()).catch(() => null)]);
@@ -351,7 +420,7 @@ export class SharedRoom {
     const st = this.state(), find = () => st.invites.findIndex((v) => v.id === id && v.guest === account);
     if (find() < 0) return no('expired');
     if (blocked.has(account)) {
-      this.unvite(account);
+      this.unvite(account, 'blocked');
       return no('blocked');
     }
     const who = this.host1();
@@ -361,15 +430,21 @@ export class SharedRoom {
     if (!st.members[account] && this.count() >= cfg.cap) return no('full');
     st.invites.splice(find(), 1);
     if (!this.tabs(account).length) st.members[account] = { off: now, until: now + VISIT.admit };
+    if (st.members[account]) {
+      const tags = (st.tags ||= {});
+      tags[account] = [tags[account]?.[0] ?? (st.seq = (st.seq || 0) + 1), now];
+    }
+    this.trace('admit', { g: this.who(account).g });
     this.save();
     return { ok: true, room: passRoom(this.host.ctx.id.toString()), owner: [who.code, who.name], home: st.home };
   }
 
   /** Voids the invite held for `account`, telling them. */
-  unvite(account) {
+  unvite(account, why) {
     const st = this.st, i = st ? st.invites.findIndex((v) => v.guest === account) : -1;
     if (i < 0) return;
     this.push(account, 'void', { id: st.invites.splice(i, 1)[0].id });
+    this.trace('invite', { op: 'voided', n: 1, out: st.invites.length, why });
     this.save();
   }
 
@@ -377,14 +452,16 @@ export class SharedRoom {
   remove(account, why = 'removed') {
     const st = this.st;
     if (!st) return false;
-    if (why === 'blocked') this.unvite(account);
+    if (why === 'blocked') this.unvite(account, why);
     if (!st.members[account]) return false;
     const out = this.tabs(account);
     delete st.members[account];
+    this.trace('visitend', { why, in: 0, n: out.length, g: this.who(account).g });
     for (const c of out) {
       this.host.text(c, [0, ['e', 'visitend', { why, in: 0 }]]);
-      this.close(c);
+      this.close(c, why);
     }
+    this.gone(account, why, out.map((c) => c.tid));
     this.save();
     return true;
   }

@@ -58,5 +58,28 @@ export const DRIFT = { range: 30, idle: 60 };
 
 export const WADING = { ford: 0.4, lin: 0.5, quad: 0.03, stall: 1.2, stallQuad: 0.12, sink: 0.5, respawn: 30, sinkTime: 2.5 };
 
+/** Vehicle paints by name, as hex colours (world/vehicles.js draws them; the Marketplace shows them as swatches). */
+export const PAINT = { white: '#e9ecee', silver: '#a9b0b6', black: '#24272b', navy: '#2c3f66', red: '#8e2a2a', slate: '#5d6b74', beige: '#c9c2b0', teal: '#2f7d7a', forest: '#3b4a3a', lyme: '#4fc232', rosso: '#c0261f', yellow: '#e2ad1f', blue: '#1f5fbf', cream: '#f2f0e8' };
+
+/** The paints each kind comes in, by name, in order: parked cars pick among them, and a bought car is one of the first prices.js CAR_PAINTS. */
+export const PAINTS = {
+  compact: ['white', 'silver', 'red', 'blue', 'teal'],
+  sedan: ['white', 'silver', 'black', 'navy', 'red', 'slate', 'beige'],
+  suv: ['black', 'silver', 'navy', 'white', 'forest'],
+  pickup: ['white', 'red', 'black', 'beige', 'navy'],
+  minivan: ['silver', 'white', 'navy', 'beige', 'slate'],
+  coupe: ['rosso', 'yellow', 'blue', 'black', 'white'],
+  boxtruck: ['white', 'yellow', 'navy'],
+  minibus: ['white'],
+  bus: ['white'],
+  articulated: ['white'],
+  motorcycle: ['black', 'rosso', 'blue', 'silver', 'yellow'],
+  scooter: ['lyme'],
+  rowboat: ['white', 'teal', 'red', 'forest', 'navy'],
+  motorboat: ['navy', 'red', 'teal', 'black'],
+  ev: ['white', 'black', 'silver', 'blue', 'rosso'],
+  rideshare: ['black', 'white', 'silver', 'slate', 'navy'],
+};
+
 /** The fastest any vehicle drives, in m/s. */
 export const TOP_SPEED = Math.max(...Object.values(DRIVE).map((d) => d.top));
