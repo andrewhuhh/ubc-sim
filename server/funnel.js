@@ -5,6 +5,9 @@
 // day-1, day-7 and day-30 returns. A new guest from a browser whose device id (server/session.js deviceIds) an earlier
 // account used is tied to it (inbound.prior), and that visit counts as the earlier account's return. No IP, name or
 // text is stored; the device id is kept only as a hash.
+// A new arrival that looks automated is marked (inbound.sus, suspect()) and left out of reports by default (SUSPECT,
+// ARRIVED); it is never refused. An in-app page's "Open in browser" link carries a random token (inbound.ho), and the
+// arrival that brings it back within FUNNEL.handoffMs continues that row (handed_at, origin, via) instead of counting twice.
 import { FUNNEL } from '../src/net/protocol.js';
 import { HttpError, json, readJson, sha256 } from './http.js';
 import { requireSession } from './session.js';
@@ -29,7 +32,9 @@ const BOT = /bot\b|bot\/|crawl|spider|slurp|preview|externalhit|headless|lightpa
 export function isBot(request) {
   return !!request.cf?.verifiedBotCategory || BOT.test(request.headers.get('User-Agent') || '');
 }
-const TAG = /^[a-z0-9._-]{1,40}$/, HOST = /^[a-z0-9.-]{1,80}$/;
+const TAG = /^[a-z0-9._-]{1,40}$/, HOST = /^[a-z0-9.-]{1,80}$/, TOKEN = /^[a-z0-9]{16}$/;
+/** A 'cold' arrival that leaves the name step sooner than this, or sends nothing, is a suspected bot. */
+const COLD_MS = 10e3;
 const pick = (v, ok) => (typeof v === 'string' && ok(v) ? v : null);
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null);
 
@@ -44,6 +49,9 @@ export function cleanArrival(b) {
     link: pick(o.link, (v) => FUNNEL.links.includes(v)),
     app: pick(o.app, (v) => FUNNEL.apps.includes(v)),
     dev: pick(o.dev, (v) => FUNNEL.devs.includes(v)),
+    out: pick(o.out, (v) => TOKEN.test(v)),
+    ho: pick(o.ho, (v) => TOKEN.test(v)),
+    auto: o.auto === true,
   };
 }
 
@@ -58,17 +66,42 @@ export async function arrivalOf(request) {
   }
 }
 
+/**
+ * Why a new arrival is a suspected bot, or null: 'driver' when the browser reports automation (navigator.webdriver), or
+ * 'cold' when it came direct (no referrer, tag, link, in-app browser or hand-off) on a desktop with no earlier account
+ * on its device and over `http` (request.cf.httpProtocol) other than HTTP/3, which is how browsers behind a relaying
+ * proxy arrive. 'cold' alone proves nothing: SUSPECT also needs the arrival to never load.
+ */
+export function suspect(a, { http = null, prior = null } = {}) {
+  if (a.auto) return 'driver';
+  const direct = !a.ref && !a.src && !a.med && !a.camp && !a.link && !a.app && !a.ho;
+  return direct && a.dev === 'desktop' && !prior && !!http && http !== 'HTTP/3' ? 'cold' : null;
+}
+
+/** SQL over inbound `i`: 1 for a suspected bot. A 'cold' row stops counting once it loads or stays past the name step. */
+export const SUSPECT = `coalesce(i.sus = 'driver' OR (i.sus = 'cold' AND (i.quit IS NULL OR (i.quit = 'name' AND i.quit_at - i.created_at < ${COLD_MS})) AND NOT EXISTS (SELECT 1 FROM milestones x WHERE x.account_id = i.account_id AND x.key = 'loaded')), 0)`;
+/** SQL over inbound `i`: an in-app arrival that went on in the browser counts there, not here. */
+const HANDED = 'i.handed_at IS NOT NULL';
+/** SQL over inbound `i`: the rows a report counts as arrivals. */
+export const ARRIVED = `NOT ${SUSPECT} AND NOT ${HANDED}`;
+const KEEP = { exclude: ARRIVED, only: `${SUSPECT} AND NOT ${HANDED}`, all: `NOT ${HANDED}` };
+
 const deviceHash = async (id) => (await sha256('device|' + id)).slice(0, 24);
 
 /**
  * Records a session start (POST /api/session). For a new account: its inbound row with a hash of `device` (the id the
  * browser keeps from now on), and the earlier account last seen on one of the device ids it came with (`devices`), which
  * gets this day marked as seen. Otherwise the account's day since sign-up is marked seen while it is FUNNEL.days old or
- * younger. A bot (isBot) gets no inbound row. Never throws: the funnel must not fail a sign-in.
+ * younger. A bot (isBot) gets no inbound row. An arrival carrying a hand-off token (`ho`) closes the in-app row that
+ * issued it, and a new account continues that row (origin, via, and its referrer when this one has none). `http` is
+ * the request's protocol, for suspect(). Never throws: the funnel must not fail a sign-in.
  */
-export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, bot = false, now = Date.now() }) {
+export async function recordVisit(env, { accountId, created, arrival, devices = [], device = null, bot = false, http = null, now = Date.now() }) {
   try {
     if (bot) return;
+    const a = arrival || cleanArrival(null);
+    const from = a.ho ? await env.DB.prepare('UPDATE inbound SET handed_at = ?, ho = NULL WHERE ho = ? AND created_at > ? AND account_id != ? RETURNING account_id, app, ref')
+      .bind(now, a.ho, now - FUNNEL.handoffMs, accountId).first().catch(() => null) : null;
     if (!created) {
       await env.DB.batch([active(env, accountId, now), env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
         .bind(now, DAY, accountId, now, DAY, now, (FUNNEL.days + 1) * DAY)]);
@@ -81,15 +114,21 @@ export async function recordVisit(env, { accountId, created, arrival, devices = 
       prior = (await env.DB.prepare('SELECT account_id FROM inbound WHERE device IN (' + marks + ') AND account_id != ? ORDER BY created_at DESC LIMIT 1').bind(...hashes, accountId).first('account_id'))
         ?? (await env.DB.prepare('SELECT account_id FROM sessions WHERE device IN (' + marks + ') AND account_id != ? ORDER BY created_at DESC LIMIT 1').bind(...devices, accountId).first('account_id'));
     }
-    const a = arrival || cleanArrival(null);
+    const row = [accountId, now, a.ref ?? from?.ref ?? null, a.src, a.med, a.camp, a.link, a.app, a.dev, device ? await deviceHash(device) : null, prior];
+    const insert = (cols, marks, more) => env.DB.prepare('INSERT OR IGNORE INTO inbound (account_id, created_at, ref, utm_source, utm_medium, utm_campaign, link, app, dev, device, prior' + cols + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?' + marks + ')').bind(...row, ...more);
     const batch = [
-      env.DB.prepare('INSERT OR IGNORE INTO inbound (account_id, created_at, ref, utm_source, utm_medium, utm_campaign, link, app, dev, device, prior) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(accountId, now, a.ref, a.src, a.med, a.camp, a.link, a.app, a.dev, device ? await deviceHash(device) : null, prior),
+      insert(', sus, ho, origin, via', ', ?, ?, ?, ?', [suspect(a, { http, prior }), a.app ? a.out : null, from?.account_id ?? null, from?.app ?? null]),
       active(env, accountId, now),
     ];
     if (prior) batch.push(env.DB.prepare('INSERT OR IGNORE INTO seen (account_id, day) SELECT id, CAST((? - created_at) / ? AS INTEGER) FROM accounts WHERE id = ? AND created_at <= ? - ? AND created_at > ? - ?')
       .bind(now, DAY, prior, now, DAY, now, (FUNNEL.days + 1) * DAY));
-    await env.DB.batch(batch);
+    try {
+      await env.DB.batch(batch);
+    } catch (err) {
+      if (!/no column named sus/.test(String(err?.message))) throw err;
+      batch[0] = insert('', '', []);
+      await env.DB.batch(batch);
+    }
   } catch (err) {
     console.error('funnel visit', err);
   }
@@ -180,8 +219,8 @@ export async function postWho(request, env) {
   return json({ ok: true, stored: r.meta.changes > 0 });
 }
 
-/** The source a cohort row is grouped under: its link, else utm_source, else in-app browser, else referrer host, else direct. */
-const SOURCE = "CASE WHEN i.link IS NOT NULL THEN 'link:' || i.link WHEN i.utm_source IS NOT NULL THEN 'utm:' || i.utm_source WHEN i.app IS NOT NULL THEN 'app:' || i.app WHEN i.ref IS NOT NULL THEN 'ref:' || i.ref ELSE 'direct' END";
+/** The source a cohort row is grouped under: its link, else utm_source, else in-app browser (its own, or the one that handed it off), else referrer host, else direct. */
+const SOURCE = "CASE WHEN i.link IS NOT NULL THEN 'link:' || i.link WHEN i.utm_source IS NOT NULL THEN 'utm:' || i.utm_source WHEN i.app IS NOT NULL THEN 'app:' || i.app WHEN i.via IS NOT NULL THEN 'app:' || i.via WHEN i.ref IS NOT NULL THEN 'ref:' || i.ref ELSE 'direct' END";
 export const GROUPS = {
   source: SOURCE,
   utm: "coalesce(i.utm_source, '-') || ' / ' || coalesce(i.utm_medium, '-') || ' / ' || coalesce(i.utm_campaign, '-')",
@@ -195,8 +234,8 @@ export const GROUPS = {
 };
 
 /** Per group: accounts, those tied to an earlier account, milestone reach, and returns over the accounts old enough for each. */
-export const cohortSql = (by) => `
-WITH c AS (SELECT i.account_id, i.created_at, i.prior, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1),
+export const cohortSql = (by, keep = ARRIVED) => `
+WITH c AS (SELECT i.account_id, i.created_at, i.prior, ${GROUPS[by]} AS k FROM inbound i WHERE i.created_at > ?1 AND ${keep}),
 m AS (SELECT account_id, max(key = 'loaded') loaded, max(key = 'play') play, max(key = 'move') move, max(key = 'm5') m5, max(key = 'm15') m15, max(key = 'm30') m30,
   max(key = 'chat') chat, max(key = 'friend') friend, max(key = 'party') party, max(key LIKE 'act:%') act
   FROM milestones WHERE account_id IN (SELECT account_id FROM c) GROUP BY account_id),
@@ -211,34 +250,44 @@ SELECT c.k, count(*) n, sum(c.prior IS NOT NULL) relinked,
 FROM c LEFT JOIN m ON m.account_id = c.account_id LEFT JOIN r ON r.account_id = c.account_id GROUP BY c.k ORDER BY ${by === 'day' ? 'c.k' : 'n DESC'} LIMIT 60`;
 
 /**
- * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who|quest]: accounts made in the window, grouped (cohorts by
+ * GET /api/admin/funnel?days=14[&by=source|utm|ref|dev|device|day|social|who|quest][&bots=exclude|only|all]: accounts made in the window, grouped (cohorts by
  * `by`, by sign-up day and by device), each milestone's reach and median minutes after sign-up, the quit points of
  * first sessions, the load failures by kind, browser and detail (`fails`), and how many distinct devices made them.
- * Returns count only accounts old enough: e1 for day 1, e7 for day 7, e30 for day 30.
+ * Returns count only accounts old enough: e1 for day 1, e7 for day 7, e30 for day 30. Suspected bots (SUSPECT) are left
+ * out unless `bots` is 'all', or are the only rows with 'only'; `suspected` counts them either way. An in-app arrival
+ * that went on in the browser counts once, as the arrival it became: `handoff` has how many did (`reopened`), how many
+ * of those made a new account there (`continued`), and how many left at the in-app gate (`left`).
  */
 export async function adminFunnel(request, env, now = Date.now()) {
   await requireAdmin(request, env);
   const q = new URL(request.url).searchParams;
   const days = Math.max(1, Math.min(90, Number(q.get('days')) || 14)), by = q.get('by') || 'source';
   if (!GROUPS[by]) throw new HttpError(400, 'bad_by');
+  const bots = q.get('bots') || 'exclude', keep = KEEP[bots];
+  if (!Object.hasOwn(KEEP, bots)) throw new HttpError(400, 'bad_bots');
   const since = now - days * DAY;
-  const cohorts = (k) => env.DB.prepare(cohortSql(k)).bind(since, now, DAY);
-  const [groups, byDay, byDev, totals, curve, quits] = await env.DB.batch([
+  const cohorts = (k) => env.DB.prepare(cohortSql(k, keep)).bind(since, now, DAY);
+  const [groups, byDay, byDev, totals, curve, quits, flow] = await env.DB.batch([
     cohorts(by), cohorts('day'), cohorts('dev'),
-    env.DB.prepare('SELECT count(*) n, count(DISTINCT device) devices, sum(device IS NULL) nodevice, sum(prior IS NOT NULL) relinked FROM inbound WHERE created_at > ?').bind(since),
-    env.DB.prepare('SELECT m.key, count(*) n, sum(m.s = 1) first, group_concat((m.at - i.created_at) / 1000) secs FROM milestones m JOIN inbound i ON i.account_id = m.account_id WHERE i.created_at > ? GROUP BY m.key').bind(since),
-    env.DB.prepare("SELECT coalesce(quit, '(not seen)') quit, count(*) n FROM inbound WHERE created_at > ? GROUP BY quit ORDER BY n DESC").bind(since),
+    env.DB.prepare('SELECT count(*) n, count(DISTINCT device) devices, sum(device IS NULL) nodevice, sum(prior IS NOT NULL) relinked FROM inbound i WHERE created_at > ? AND ' + keep).bind(since),
+    env.DB.prepare('SELECT m.key, count(*) n, sum(m.s = 1) first, group_concat((m.at - i.created_at) / 1000) secs FROM milestones m JOIN inbound i ON i.account_id = m.account_id WHERE i.created_at > ? AND ' + keep + ' GROUP BY m.key').bind(since),
+    env.DB.prepare("SELECT coalesce(quit, '(not seen)') quit, count(*) n FROM inbound i WHERE created_at > ? AND " + keep + ' GROUP BY quit ORDER BY n DESC').bind(since),
+    env.DB.prepare(`SELECT coalesce(sum(${SUSPECT}), 0) n, coalesce(sum(${SUSPECT} AND i.sus = 'driver'), 0) driver, coalesce(sum(${SUSPECT} AND i.sus = 'cold'), 0) cold, coalesce(sum(${HANDED}), 0) reopened,
+      coalesce(sum(i.origin IS NOT NULL), 0) continued, coalesce(sum(i.quit = 'inapp' AND NOT ${HANDED}), 0) gone FROM inbound i WHERE created_at > ?`).bind(since),
   ]);
-  const fails = await env.DB.prepare('SELECT quit, coalesce(app, dev, \'?\') k, fail, count(*) n FROM inbound WHERE created_at > ? AND quit IN (' + FUNNEL.fails.map(() => '?').join(', ') + ') GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 60')
+  const fails = await env.DB.prepare('SELECT quit, coalesce(app, dev, \'?\') k, fail, count(*) n FROM inbound i WHERE created_at > ? AND ' + keep + ' AND quit IN (' + FUNNEL.fails.map(() => '?').join(', ') + ') GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 60')
     .bind(since, ...FUNNEL.fails).all().catch(() => ({ results: [] }));
+  const f = flow.results[0];
   const order = [...FUNNEL.steps, ...FUNNEL.acts.map((a) => 'act:' + a)], got = new Map(curve.results.map((r) => [r.key, r]));
   const median = (s) => {
     const v = String(s || '').split(',').map(Number).filter(Number.isFinite).sort((a, b) => a - b);
     return v.length ? Math.round(v[v.length >> 1] / 6) / 10 : null;
   };
   return json({
-    days, by, now,
+    days, by, bots, now,
     totals: totals.results[0],
+    suspected: { n: f.n, driver: f.driver, cold: f.cold },
+    handoff: { reopened: f.reopened, continued: f.continued, left: f.gone },
     cohorts: groups.results, byDay: byDay.results, byDev: byDev.results,
     curve: order.filter((k) => got.has(k) || FUNNEL.steps.includes(k)).map((k) => ({ key: k, n: got.get(k)?.n ?? 0, first: got.get(k)?.first ?? 0, medianMin: median(got.get(k)?.secs) })),
     quits: quits.results,

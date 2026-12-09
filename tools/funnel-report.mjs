@@ -1,11 +1,12 @@
 // Inbound and first-day funnel report (server/funnel.js, GET /api/admin/funnel): cohorts by source, by sign-up day and by
-// device, the milestone drop-off curve, first-session quit points and day-1/7/30 returns.
-// ADMIN_KEY=<key> node tools/funnel-report.mjs [--days 14] [--by source|utm|ref|dev|device|day|social|who|quest] [--url https://ubcsim.ca] [--json]
+// device, the milestone drop-off curve, first-session quit points and day-1/7/30 returns. Suspected bots are left out
+// unless --bots all (or shown alone with --bots only); an in-app arrival that reopened in the browser counts once.
+// ADMIN_KEY=<key> node tools/funnel-report.mjs [--days 14] [--by source|utm|ref|dev|device|day|social|who|quest] [--bots exclude|only|all] [--url https://ubcsim.ca] [--json]
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 const key = process.env.ADMIN_KEY;
 if (!key) { console.error('funnel-report: set ADMIN_KEY'); process.exit(1); }
-const q = new URLSearchParams({ days: opt('days', '14'), by: opt('by', 'source') });
+const q = new URLSearchParams({ days: opt('days', '14'), by: opt('by', 'source'), bots: opt('bots', 'exclude') });
 const res = await fetch(opt('url', 'https://ubcsim.ca') + '/api/admin/funnel?' + q, { headers: { Authorization: 'Bearer ' + key } });
 if (!res.ok) { console.error('funnel-report: ' + res.status + ' ' + (await res.text()).slice(0, 200)); process.exit(1); }
 const r = await res.json();
@@ -14,6 +15,8 @@ if (args.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.
 const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '-');
 const t = r.totals;
 console.log(`${t.n} new accounts in ${r.days} days from ${t.devices} devices (${t.nodevice} without a device id); ${t.relinked} tied to an earlier account on the same device`);
+if (r.suspected) console.log(`Suspected bots: ${r.suspected.n} (${r.suspected.cold} cold, ${r.suspected.driver} automated), ${{ exclude: 'left out', only: 'shown alone', all: 'included' }[r.bots]}`);
+if (r.handoff) console.log(`In-app gate: ${r.handoff.reopened} reopened in the browser (${r.handoff.continued} as a new account), ${r.handoff.left} left`);
 
 function table(title, rows) {
   console.log('\n' + title);

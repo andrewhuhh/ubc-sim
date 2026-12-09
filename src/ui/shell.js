@@ -15,7 +15,7 @@ import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
 import { crumbStart, crumbStep, crumbDone, crumbAt, crumbLost, lastCrash } from '../core/bootcrumb.js';
-import { appOf } from '../net/arrival.js';
+import { appOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory, signInGate } from './loadgate.js';
 import { stageEnd } from '../core/bootclock.js';
@@ -105,7 +105,7 @@ function appStep() {
   try { here = !!sessionStorage.getItem('ubcsim.here'); } catch {}
   if (!appOf(navigator.userAgent) || here) return Promise.resolve();
   root.dataset.boot = 'inapp';
-  return inAppGate(IOS).then(() => {
+  return inAppGate(IOS, (href) => handoffUrl(href, handoffToken())).then(() => {
     try { sessionStorage.setItem('ubcsim.here', '1'); } catch {}
   });
 }

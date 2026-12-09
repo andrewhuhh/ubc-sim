@@ -43,11 +43,11 @@ async function copy(text) {
   }
 }
 
-/** The in-app browser screen: open in Safari or the default browser, or play here anyway. Resolves on Play here. */
-export function inAppGate(ios) {
+/** The in-app browser screen: open in Safari or the default browser, or play here anyway. `link(href)` tags the link that leaves (the funnel's hand-off token). Resolves on Play here. */
+export function inAppGate(ios, link = (href) => href) {
   return new Promise((done) => {
     const out = () => {
-      const href = location.href;
+      const href = link(location.href);
       if (ios) copy(href).then((ok) => { n.hint.textContent = ok ? 'Link copied. If Safari didn\'t open, paste it there.' : 'Open this page in Safari.'; });
       location.href = browserUrl(href, ios);
     };

@@ -152,3 +152,120 @@ describe('inbound funnel', () => {
     expect(r.data.fails).toContainEqual({ quit: 'crash', k: 'instagram', fail: 'prepare datascript', n: expect.any(Number) });
   });
 });
+
+describe('funnel hygiene', () => {
+  const funnel = async (q = '') => (await client(ORIGIN).call('GET', '/api/admin/funnel?days=1&by=utm' + q, { headers: ADMIN })).data;
+  const digest = async () => (await client(ORIGIN).call('GET', '/api/admin/digest?days=1', { headers: ADMIN })).data;
+  const cold = async (body = { dev: 'desktop' }, cf = { httpProtocol: 'HTTP/2' }) => {
+    const c = client(ORIGIN);
+    const r = await c.call('POST', '/api/session', { body, cf });
+    c.id = r.data.account.id;
+    return c;
+  };
+  const token = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => (b % 36).toString(36)).join('');
+
+  it('marks a direct desktop arrival on a new device over HTTP/2 as cold, and nothing else', async () => {
+    expect((await inbound((await cold()).id)).sus).toBe('cold');
+    expect((await inbound((await cold({ dev: 'desktop' }, { httpProtocol: 'HTTP/1.1' })).id)).sus).toBe('cold');
+    expect((await inbound((await cold({ dev: 'desktop' }, { httpProtocol: 'HTTP/3' })).id)).sus).toBeNull();
+    expect((await inbound((await cold({ dev: 'desktop' }, {})).id)).sus).toBeNull();
+    for (const body of [{ dev: 'phone' }, { dev: 'desktop', ref: 'reddit.com' }, { dev: 'desktop', src: 'ig' }, { dev: 'desktop', link: 'invite' }, { dev: 'desktop', app: 'instagram' }, {}]) {
+      expect((await inbound((await cold(body)).id)).sus).toBeNull();
+    }
+    const first = await guest({ dev: 'desktop' });
+    await first.call('POST', '/api/auth/logout');
+    const again = client(ORIGIN);
+    const r = await again.call('POST', '/api/session', { body: { dev: 'desktop' }, headers: { 'X-Device': first.device }, cf: { httpProtocol: 'HTTP/2' } });
+    expect(await inbound(r.data.account.id)).toMatchObject({ prior: first.id, sus: null });
+    expect((await inbound((await cold({ dev: 'phone', ref: 'reddit.com', auto: true }, { httpProtocol: 'HTTP/3' })).id)).sus).toBe('driver');
+    expect((await inbound((await cold({ dev: 'phone', auto: 'yes' })).id)).sus).toBeNull();
+  });
+
+  it('never refuses a suspected arrival', async () => {
+    const c = client(ORIGIN);
+    const r = await c.call('POST', '/api/session', { body: { dev: 'desktop', auto: true }, cf: { httpProtocol: 'HTTP/2' } });
+    expect(r.status).toBe(201);
+    expect((await c.call('POST', '/api/funnel', { body: { s: 1, ms: [['loaded', 0]] } })).data).toMatchObject({ ok: true, stored: 1 });
+    expect((await c.call('PUT', '/api/profile', { body: { name: 'Suspect' + Math.floor(Math.random() * 1e6) } })).status).toBe(200);
+  });
+
+  it('counts a cold arrival as suspected only while it never loads and is silent or quits the name step fast', async () => {
+    const tag = 'sus' + Date.now();
+    const body = { dev: 'desktop' }, quit = (c, state) => c.call('POST', '/api/funnel', { body: { s: 1, ms: [], quit: [state, 0] } });
+    const [silent, fast, slow, loaded, other, real] = [await cold(), await cold(), await cold(), await cold(), await cold(), await cold(body, { httpProtocol: 'HTTP/3' })];
+    const ids = [silent, fast, slow, loaded, other, real].map((c) => c.id);
+    await env.DB.prepare("UPDATE inbound SET utm_source = ? WHERE account_id IN ('" + ids.join("', '") + "')").bind(tag).run();
+    await quit(fast, 'name');
+    await quit(real, 'name');
+    await env.DB.prepare('UPDATE inbound SET created_at = created_at - 60000 WHERE account_id = ?').bind(slow.id).run();
+    await quit(slow, 'name');
+    await loaded.call('POST', '/api/funnel', { body: { s: 1, ms: [['loaded', 0]] } });
+    await quit(other, 'loader');
+    const n = (r) => r.cohorts.filter((x) => x.k.startsWith(tag)).reduce((s, x) => s + x.n, 0);
+    const before = await funnel('&bots=all');
+    const def = await funnel(), only = await funnel('&bots=only');
+    expect(def.bots).toBe('exclude');
+    expect(n(def)).toBe(4);
+    expect(n(only)).toBe(2);
+    expect(n(before)).toBe(6);
+    expect(def.suspected.n).toBe(only.totals.n);
+    expect(def.suspected.cold).toBeGreaterThanOrEqual(2);
+    expect(def.totals.n + def.suspected.n).toBe(before.totals.n);
+    expect(def.byDev.reduce((s, x) => s + x.n, 0)).toBe(def.totals.n);
+    expect(def.quits.reduce((s, x) => s + x.n, 0)).toBe(def.totals.n);
+    expect((await client(ORIGIN).call('GET', '/api/admin/funnel?bots=nope', { headers: ADMIN })).status).toBe(400);
+    expect((await client(ORIGIN).call('GET', '/api/admin/funnel?bots=toString', { headers: ADMIN })).status).toBe(400);
+    const d = await digest();
+    expect(d.arrivals.suspected).toBe(def.suspected.n);
+    expect(d.arrivals.device.reduce((s, x) => s + x.n, 0)).toBe(d.daily.at(-1).new);
+    await silent.call('POST', '/api/funnel', { body: { s: 2, ms: [['loaded', 0]] } });
+    expect(n(await funnel())).toBe(5);
+    const driver = await cold({ dev: 'desktop', src: tag, auto: true });
+    await driver.call('POST', '/api/funnel', { body: { s: 1, ms: [['loaded', 0], ['play', 0]] } });
+    expect(n(await funnel())).toBe(5);
+    expect((await funnel()).suspected.driver).toBeGreaterThanOrEqual(1);
+  });
+
+  it('continues an in-app arrival in the browser its link opened, once and within FUNNEL.handoffMs', async () => {
+    const tag = 'ho' + Date.now(), out = token();
+    const app = await guest({ src: tag, ref: 'l.instagram.com', app: 'instagram', dev: 'phone', out });
+    expect(await inbound(app.id)).toMatchObject({ ho: out, handed_at: null, origin: null, via: null });
+    await app.call('POST', '/api/funnel', { body: { s: 1, ms: [], quit: ['inapp', 0] } });
+    const before = await funnel();
+    await app.call('POST', '/api/session', { body: { ho: out } });
+    expect((await inbound(app.id)).handed_at).toBeNull();
+    const safari = await guest({ src: tag, dev: 'phone', ho: out });
+    expect(await inbound(app.id)).toMatchObject({ ho: null, quit: 'inapp' });
+    expect((await inbound(app.id)).handed_at).toBeGreaterThan(0);
+    expect(await inbound(safari.id)).toMatchObject({ origin: app.id, via: 'instagram', ref: 'l.instagram.com', app: null, ho: null, sus: null });
+    const again = await guest({ src: tag, dev: 'phone', ho: out });
+    expect(await inbound(again.id)).toMatchObject({ origin: null, via: null });
+    const after = await funnel();
+    expect(after.cohorts.find((x) => x.k.startsWith(tag)).n).toBe(2);
+    expect(after.handoff.reopened).toBe(before.handoff.reopened + 1);
+    expect(after.handoff.continued).toBe(before.handoff.continued + 1);
+    expect(after.handoff.left).toBe(before.handoff.left - 1);
+    const source = (await client(ORIGIN).call('GET', '/api/admin/funnel?days=1&by=source', { headers: ADMIN })).data;
+    expect(source.cohorts.some((x) => x.k === 'utm:' + tag)).toBe(true);
+    const bare = await guest({ dev: 'phone', app: 'tiktok', out: token() }), on = await guest({ dev: 'phone', ho: (await inbound(bare.id)).ho });
+    expect(await inbound(on.id)).toMatchObject({ via: 'tiktok', origin: bare.id });
+    expect((await env.DB.prepare(`SELECT ${(await import('../funnel.js')).GROUPS.source} k FROM inbound i WHERE account_id = ?`).bind(on.id).first()).k).toBe('app:tiktok');
+  });
+
+  it('takes a hand-off from a browser that already has an account, and drops a late or malformed token', async () => {
+    const known = await guest({ dev: 'phone' });
+    const a = await guest({ app: 'facebook', dev: 'phone', out: token() });
+    await known.call('POST', '/api/session', { body: { ho: (await inbound(a.id)).ho } });
+    expect(await inbound(a.id)).toMatchObject({ ho: null });
+    expect((await inbound(a.id)).handed_at).toBeGreaterThan(0);
+    expect((await inbound(known.id)).origin).toBeNull();
+    const late = await guest({ app: 'instagram', dev: 'phone', out: token() });
+    const t = (await inbound(late.id)).ho;
+    await env.DB.prepare('UPDATE inbound SET created_at = created_at - ? WHERE account_id = ?').bind(FUNNEL.handoffMs + 1000, late.id).run();
+    expect((await inbound((await guest({ dev: 'phone', ho: t })).id)).origin).toBeNull();
+    expect((await inbound(late.id)).handed_at).toBeNull();
+    expect((await inbound((await guest({ dev: 'desktop', out: token() })).id)).ho).toBeNull();
+    expect((await inbound((await guest({ app: 'instagram', dev: 'phone', out: 'DROP TABLE inbound' })).id)).ho).toBeNull();
+    expect((await inbound((await guest({ dev: 'phone', ho: 'short' })).id)).origin).toBeNull();
+  });
+});

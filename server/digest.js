@@ -1,4 +1,5 @@
-// The daily digest (migration 0032): new arrivals and their loaded rate by source, device and identity answer, day-1/7/30
+// The daily digest (migration 0032): new arrivals (suspected bots and handed-off in-app rows left out, ARRIVED in
+// server/funnel.js) and their loaded rate by source, device and identity answer, day-1/7/30
 // returns per sign-up day, players and returning players per day (active, marked by POST /api/session), concurrency
 // (peak, median and the peak's hour, from the Region objects' per-minute samples in concurrency), the share of room
 // visits with another player in sight, and friendships and parties formed. Days and hours run on UTC-8 (DAY_OFFSET in
@@ -6,7 +7,7 @@
 // the Discord automations channel (AUTOMATIONS_WEBHOOK_URL, server/discord.js) once a day from DIGEST.postHour, unless DIGEST_DISCORD is '0' or 'off'.
 import { json } from './http.js';
 import { requireAdmin } from './staff.js';
-import { GROUPS, DAY_OFFSET, digestDay } from './funnel.js';
+import { GROUPS, ARRIVED, SUSPECT, DAY_OFFSET, digestDay } from './funnel.js';
 import { hookFor, postDiscord } from './discord.js';
 
 const DAY = 864e5, HOUR = 3600e3, MINUTE = 60e3;
@@ -19,9 +20,9 @@ const startOf = (day) => day * DAY - DAY_OFFSET;
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 
 const arrivalsSql = (by) => `SELECT ${GROUPS[by]} k, count(*) n, sum(EXISTS (SELECT 1 FROM milestones m WHERE m.account_id = i.account_id AND m.key = 'loaded')) loaded
-FROM inbound i WHERE i.created_at >= ?1 AND i.created_at < ?2 GROUP BY k ORDER BY n DESC LIMIT 20`;
+FROM inbound i WHERE i.created_at >= ?1 AND i.created_at < ?2 AND ${ARRIVED} GROUP BY k ORDER BY n DESC LIMIT 20`;
 
-const cohortsSql = `WITH c AS (SELECT account_id, created_at, ${dayOfSql} d FROM inbound WHERE created_at >= ?1 AND created_at < ?2),
+const cohortsSql = `WITH c AS (SELECT account_id, created_at, ${dayOfSql} d FROM inbound i WHERE created_at >= ?1 AND created_at < ?2 AND ${ARRIVED}),
 r AS (SELECT account_id, max(day = 1) d1, max(day = 7) d7, max(day = 30) d30 FROM seen WHERE account_id IN (SELECT account_id FROM c) GROUP BY account_id)
 SELECT c.d, count(*) n,
   sum(c.created_at <= ?5 - 2 * ?4) e1, sum(c.created_at <= ?5 - 2 * ?4 AND coalesce(r.d1, 0)) d1,
@@ -71,11 +72,12 @@ function online(sum, day, now) {
 export async function digest(env, { days = 7, end = null, now = Date.now() } = {}) {
   end ??= digestDay(now);
   const first = end - days + 1, from = startOf(first), to = Math.min(startOf(end + 1), now), cohortFrom = startOf(Math.min(first, end - 31));
-  const [source, device, who, cohorts, active, friends, conc] = await env.DB.batch([
+  const [source, device, who, cohorts, suspected, active, friends, conc] = await env.DB.batch([
     env.DB.prepare(arrivalsSql('source')).bind(from, to),
     env.DB.prepare(arrivalsSql('device')).bind(from, to),
     env.DB.prepare(arrivalsSql('who')).bind(from, to),
     env.DB.prepare(cohortsSql).bind(cohortFrom, to, DAY_OFFSET, DAY, now),
+    env.DB.prepare(`SELECT coalesce(sum(${SUSPECT}), 0) n FROM inbound i WHERE i.created_at >= ?1 AND i.created_at < ?2`).bind(from, to),
     env.DB.prepare('SELECT day d, count(*) players, sum(back) back FROM active WHERE day >= ? AND day <= ? GROUP BY day').bind(first, end),
     env.DB.prepare(`SELECT ${dayOfSql} d, count(*) / 2 n FROM friends WHERE created_at >= ?1 AND created_at < ?2 GROUP BY d`).bind(from, to, DAY_OFFSET, DAY),
     env.DB.prepare('SELECT room, hour, mins, peak, sessions, social, parties FROM concurrency WHERE hour >= ? AND hour < ?').bind(from - HOUR, to),
@@ -107,7 +109,7 @@ export async function digest(env, { days = 7, end = null, now = Date.now() } = {
   return {
     days, first: label(first), end: label(end), tz: 'UTC-8', now,
     daily,
-    arrivals: { source: shape(source), device: shape(device), who: shape(who) },
+    arrivals: { source: shape(source), device: shape(device), who: shape(who), suspected: suspected.results[0].n },
     cohorts: cohorts.results.map((r) => ({ day: label(r.d), n: r.n, e1: r.e1, d1: r.d1, e7: r.e7, d7: r.d7, e30: r.e30, d30: r.d30 })),
     rooms: [...rooms.values()].sort((a, b) => b.peak - a.peak || b.sessions - a.sessions).slice(0, 20),
   };
