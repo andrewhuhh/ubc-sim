@@ -1,6 +1,7 @@
 // The two screens the first-load shell (ui/shell.js) can show in the backdrop's title before the game loads: the way out
-// of an in-app browser (Instagram, Facebook, TikTok and other webviews), and the note after a load that ran out of
-// memory. DOM only, so it costs the shell nothing.
+// of an in-app browser (Instagram, Facebook, TikTok and other webviews), the note after a load that ran out of
+// memory, and the sign-in a browser gets when it had an email's account and its session is gone. DOM only, so it
+// costs the shell nothing.
 
 /** The URL that hands this page to the real browser: Safari's scheme on iOS (iOS 17 and later), a packageless intent on Android (the default browser). */
 export function browserUrl(href, ios) {
@@ -54,6 +55,53 @@ export function inAppGate(ios) {
       n.el.remove();
       done();
     }]]);
+  });
+}
+
+const LINK = {
+  sent: 'Link sent. Open it on this device.',
+  bad_email: "That email doesn't look right.",
+  rate_limited: 'Too many tries. Try again later.',
+  failed: "Couldn't send the link. Try again later.",
+};
+let linkSent = false;
+
+/**
+ * The sign-in for a browser whose account's session is gone (net/account.js onSessionLost): an email field whose link
+ * signs back in, and Start fresh. `send(email)` mails the link and resolves 'sent', 'bad_email', 'rate_limited' or
+ * 'failed'. Resolves 'retry' when the player comes back to this tab after a link was sent, or 'fresh' on Start fresh.
+ */
+export function signInGate(send) {
+  return new Promise((done) => {
+    const root = document.documentElement;
+    const n = note([['bd-note-head', 'Sign in with your email']], [['Start fresh', '', () => close('fresh')]]);
+    const form = Object.assign(document.createElement('form'), { className: 'bd-field', noValidate: true });
+    const input = Object.assign(document.createElement('input'), { className: 'ui-input', type: 'email', name: 'email', autocomplete: 'email', placeholder: 'Email', enterKeyHint: 'send' });
+    input.setAttribute('aria-label', 'Email');
+    const button = Object.assign(document.createElement('button'), { type: 'submit', className: 'ui-btn primary', textContent: 'Send link' });
+    form.append(input, button);
+    n.el.insertBefore(form, n.el.querySelector('.bd-field'));
+    n.hint.setAttribute('aria-live', 'polite');
+    if (linkSent) n.hint.textContent = LINK.sent;
+    const back = () => { if (linkSent && !document.hidden) close('retry'); };
+    function close(how) {
+      removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+      n.el.remove();
+      delete root.dataset.gate;
+      done(how);
+    }
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      const result = await send(input.value);
+      button.disabled = false;
+      n.hint.textContent = LINK[result] || LINK.failed;
+      if (result === 'sent') linkSent = true;
+    });
+    addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    root.dataset.gate = 'signin';
   });
 }
 

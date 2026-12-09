@@ -968,7 +968,8 @@ const UI = {
   /**
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
-   * 'hold' the note once the floor ran out too.
+   * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
+   * link is sent.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -982,8 +983,16 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg === 'inapp') {
+    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('signin')) {
+      root.dataset.boot = 'load';
+      signInGate(async () => 'sent');
+      if (arg === 'signin.sent') {
+        const form = document.querySelector('.bd-note form');
+        form.querySelector('input').value = 'sam@student.ubc.ca';
+        form.requestSubmit();
+      }
+    } else if (arg === 'inapp') {
       if (!appOf(ua)) throw new Error('not an in-app browser: ' + ua);
       root.dataset.boot = 'inapp';
       inAppGate(/\b(iPhone|iPad|iPod)\b/.test(ua));
