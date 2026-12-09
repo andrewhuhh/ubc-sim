@@ -48,6 +48,7 @@ import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
+import { tabIcon } from './ui/tabicon.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { ClubGear } from './activities/clubs/clubgear.js';
@@ -322,6 +323,7 @@ const phone = new Phone({
   play: () => start(true),
   isOut: () => held?.active === 'phone',
   putAway: () => held.close(),
+  noted: tabIcon.waiting,
   buzz: (n) => {
     const b = $('phone-btn');
     b.querySelector('.hud-dot').hidden = !n;
@@ -710,6 +712,7 @@ function setState(next) {
   if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
+  if (next === 'play') tabIcon.play();
   if (next === 'play' && !busStops.open && !held?.active) lockPointer();
   else unlockPointer();
 }
