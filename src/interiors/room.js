@@ -70,6 +70,16 @@ function boxPart(w, h, d, color, s, y, t, rot) {
   return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
 }
 
+/** Bare parts (boxPart's) as one bare part. */
+function joined(parts) {
+  const cat = (k) => {
+    const out = new Float32Array(parts.reduce((n, g) => n + g.attributes[k].array.length, 0));
+    parts.reduce((o, g) => (out.set(g.attributes[k].array, o), o + g.attributes[k].array.length), 0);
+    return { array: out };
+  };
+  return { attributes: { position: cat('position'), normal: cat('normal'), color: cat('color') }, dispose() {} };
+}
+
 /**
  * A copy of a position/normal/colour geometry (non-indexed), its colours multiplied by color (when given), turned rot
  * about y and moved to (s, y, t), as clone().rotateY().translate() would leave it. A bare part like boxPart's.
@@ -395,6 +405,7 @@ export class Room {
     this.free = new WeakSet();
     this.held = new WeakSet();
     this.doors = [];
+    this.courts = [];
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
     this.warms = new Map();
@@ -510,13 +521,22 @@ export class Room {
     const turned = Math.abs(Math.sin(rot)) > 0.5, a = (turned ? d : w) / 2, b = (turned ? w : d) / 2;
     const pieces = rectMinus([s - a, s + a, t - b, t + b], this.openings(level));
     if (pieces.length === 1 && pieces[0][1] - pieces[0][0] === 2 * a && pieces[0][3] - pieces[0][2] === 2 * b) return null;
-    const parts = pieces.map(([s0, s1, t0, t1]) => boxPart(s1 - s0, h, t1 - t0, color, (s0 + s1) / 2, y, (t0 + t1) / 2, 0));
-    const cat = (k) => {
-      const out = new Float32Array(parts.reduce((n, g) => n + g.attributes[k].array.length, 0));
-      parts.reduce((o, g) => (out.set(g.attributes[k].array, o), o + g.attributes[k].array.length), 0);
-      return { array: out };
+    return joined(pieces.map(([s0, s1, t0, t1]) => boxPart(s1 - s0, h, t1 - t0, color, (s0 + s1) / 2, y, (t0 + t1) / 2, 0)));
+  }
+
+  /**
+   * Boxes ([w, h, d, color, s, y, t, rot] as boxGeo takes them) made as one part when the meshes are built: a run of
+   * window mullions, a slatted screen. One part is one build step, where a box each would be one each.
+   */
+  boxesGeo(list, mat = 'paint') {
+    if (!this.draws || !list.length) return null;
+    const make = () => {
+      const geo = joined(list.map((b) => boxPart(...b)));
+      if (list.every(([w, h, d, , s, y, t, rot]) => y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot))) this.held.add(geo);
+      return geo;
     };
-    return { attributes: { position: cat('position'), normal: cat('normal'), color: cat('color') }, dispose() {} };
+    this.parts[mat].push(make);
+    return make;
   }
 
   /** The openings cut out of level i's floor: holes, voids and stairwells, as rects (their union is what is open). */
@@ -642,7 +662,7 @@ export class Room {
       const um = (u0 + u1) / 2;
       this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
     };
-    const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]);
+    const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]), mullions = [];
     let u = -thick / 2;
     for (const [g0, g1, head] of [...cuts, [len + thick / 2, len + thick / 2, DOOR.h]]) {
       const a = Math.max(u, -thick / 2), b = Math.min(g0, len + thick / 2);
@@ -653,7 +673,7 @@ export class Room {
           piece(a, b, w1, hh);
           if (glass) {
             this.boxGeo(b - a, w1 - w0, 0.04, COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
-            for (let m = a + 1.6; m < b - 0.4; m += 1.6) piece(m - 0.04, m + 0.04, w0, w1);
+            for (let m = a + 1.6; m < b - 0.4; m += 1.6) mullions.push([0.08, w1 - w0, thick, color, s0 + es * m, y0 + (w0 + w1) / 2, t0 + et * m, rot]);
           }
         } else piece(a, b, 0, hh);
         const um = (a + b) / 2;
@@ -662,6 +682,7 @@ export class Room {
       if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(head, hh), hh);
       u = g1;
     }
+    this.boxesGeo(mullions);
   }
 
   /**
@@ -778,12 +799,25 @@ export class Room {
 
   /**
    * Add a door at the wall nearest (s, t). level puts it on another floor than the door level (an entrance on a lower
-   * street, a basement at grade on a slope); steps: false leaves the stoop to whatever stands outside it (a landmark's).
+   * street, a basement at grade on a slope); steps: false leaves the stoop to whatever stands outside it (a landmark's);
+   * canopy: a flat canopy that many metres deep over it.
    */
-  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true, level = null, steps = true } = {}) {
-    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame, level, steps });
+  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true, level = null, steps = true, canopy = 0 } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame, level, steps, canopy });
     if (d) this.doors.push(d);
     return d;
+  }
+
+  /**
+   * One forecourt for doors on one wall in place of their own stoops (interiors.js forecourt): a landing land m deep,
+   * stairs across the doors down to the ground and, ramp -1 or 1, a 1:12 ramp beside the stairs off the first door's
+   * start or end, width m wide between its rails. margin: metres the landing and stairs run past the outer doors.
+   */
+  forecourt(doors, { land = 2.4, ramp = 0, margin = 0.6, width = 1.7 } = {}) {
+    const c = { land, ramp, margin, width };
+    for (const d of doors) if (d) d.court = c;
+    this.courts.push(c);
+    return c;
   }
 
   /** The entry's doors on the footprint, less the ones something outside blocks (or the clear spot nearest the first). In steps, before the layout. */
@@ -833,7 +867,7 @@ export class Room {
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
     const level = d.level ?? null, y = this.y + (level == null ? 0 : this.ly(level));
-    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, leaves: d.leaves ?? 0, acc: d.acc, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, leaves: d.leaves ?? 0, acc: d.acc, court: null, canopy: d.canopy ?? 0, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Places the doors, then lays the room out with build(room, entry): a layout function, or a generator function that yields where it may pause. In steps. */
