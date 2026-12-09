@@ -3,8 +3,6 @@
 // first visit kept. Fails if a frame of the load stalls the loading scene (over 80 ms), the player lands with no
 // floor under them, a program links once the loading scene is gone, a frame inside takes over 4 ms of work (this thread's CPU clock), the open
 // listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, or leaving doesn't land outside the door used.
-// First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
-// its door stand-ins show, its doors offer the realm or anything is sent.
 // node tools/hub-realm-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,7 +62,7 @@ const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0 };
 const listeners = new Map();
 const sent = [];
 const net = {
-  room: 'world', caps: {},
+  room: 'world', caps: { hubs: 1 },
   on(type, fn) { listeners.set(type, fn); },
   send(type, data) {
     sent.push([type, data]);
@@ -90,22 +88,7 @@ const fail = (why) => {
 };
 const DT = 1 / 60, tick = () => new Promise((r) => setImmediate(r));
 
-interiors.shut = (id) => !!hubs.hubOn(id);
-{
-  const door = hub.doors[0];
-  P.pos.set(door.x + door.nx * 1.2, hub.y, door.z + door.nz * 1.2);
-  hubs.update(DT, 0);
-  if (hubs.on) fail('player: hubs are on without the welcome\'s hubs cap');
-  if (interiors.shut(hub.id)) fail('player: the in-world Nest is shut');
-  if (hubs.fronts.visible) fail('player: the door stand-ins show');
-  if (hubs.target()) fail('player: the south door offers the hub realm');
-  if (sent.length) fail('player: sent ' + JSON.stringify(sent));
-}
-
-net.caps = { hubs: 1 };
-hubs.update(DT, 0);
 if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
-if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is not shut in place with its door stand-ins');
 
 const settle = () => new Promise((r) => setTimeout(r, 600));
 for (const visit of ['first', 'kept']) {

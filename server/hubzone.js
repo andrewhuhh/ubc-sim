@@ -29,14 +29,12 @@
 // so it survives the object sleeping; a new socket starts outside. Refusals and evictions are logged as one JSON line
 // each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code; 'refuse' and 'seat_refused' together at most one line per connection per 2 s.
 import { HUB, HUBS, hubOf, hubDoor, inHub } from '../src/interiors/hubdata.js';
-import { MODES, staffRank } from '../src/net/protocol.js';
+import { MODES } from '../src/net/protocol.js';
 import { pastWall } from '../src/world/bounddata.js';
 import { roomKind } from './sharedroom.js';
 
 /** Whether hub zones are switched on: the one server flag (the HUBS var). */
 export const hubsOn = (env) => env.HUBS === '1';
-/** Whether a socket gets hub zones (X-Hub-Cap): the switch is on and the account's stored role is Mod or Dev (admin), never anything the client sends. Staff first. */
-export const hubsFor = (env, role) => hubsOn(env) && staffRank(role) >= staffRank('mod');
 
 const ASKS = { burst: 4, ms: 2000 };
 /** 'refuse' and 'seat_refused' log lines: one per connection per REFUSALS.ms; the rest are dropped (the answer to the client is not). */
@@ -71,9 +69,9 @@ export class HubZones {
     return this.on && !roomKind(this.host.room);
   }
 
-  /** The welcome's capabilities with hubs: 1 added while this room has zones and the socket may use them (c.hubs). */
-  caps(caps, c) {
-    return this.open && c.hubs ? { ...caps, hubs: 1 } : caps;
+  /** The welcome's capabilities with hubs: 1 added while this room has zones. */
+  caps(caps) {
+    return this.open ? { ...caps, hubs: 1 } : caps;
   }
 
   log(ev, c, more) {
@@ -116,7 +114,7 @@ export class HubZones {
   }
 
   enter(c, key, door, now) {
-    const hub = this.open && c.hubs ? hubOf(key) : null, d = hub && Number.isInteger(door) ? hub.doors[door] : null;
+    const hub = this.open ? hubOf(key) : null, d = hub && Number.isInteger(door) ? hub.doors[door] : null;
     const no = (why) => {
       this.host.text(c, [0, ['e', 'hubno', [why]]]);
       if (hub) this.log('refuse', c, { why, hub: key, n: this.count(key).size });
