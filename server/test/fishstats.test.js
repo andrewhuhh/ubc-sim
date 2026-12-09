@@ -19,10 +19,10 @@ const signedIn = async () => {
 const graded = (id) => !['junk', 'treasure'].includes(FISH[id].kind);
 const lands = (since) => env.DB.prepare('SELECT * FROM fish_lands WHERE at >= ? ORDER BY id').bind(since).all().then((r) => r.results);
 
-/** Casts at t, hooks on the bite `r` ms late and lands the catch (won) with fight report `q` at `over` times par, or loses it. */
-const land = async (c, t, { won = true, r = 0, q = {}, over = 1 } = {}) => {
+/** Casts at t, hooks on the bite `r` ms late and lands the catch (won) with fight report `q` at `over` times par, or loses it; `won` may be a function of the cast's line. */
+const land = async (c, t, { won: wins = true, r = 0, q = {}, over = 1 } = {}) => {
   at(t);
-  const line = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line;
+  const line = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line, won = typeof wins === 'function' ? wins(line) : wins;
   at(t + line.b.at + r);
   await send(c, [{ t: 'hook', r }]);
   const par = parOf(catchOf(line.id, line.kg)) * 1000;
@@ -39,8 +39,9 @@ describe('fishing land telemetry', () => {
     let t = T0, kept = 0;
     const seen = [];
     for (let i = 0; i < 10 && kept < 3; i++, t += LINE.gap + 60e3) {
-      const won = i % 2 === 0;
-      const { line, res } = await land(c, t, { won, q: { f: 0.9, s: 1, l: 2 } });
+      const wins = (l) => !graded(l.id) || kept % 2 === 0;
+      const { line, res } = await land(c, t, { won: wins, q: { f: 0.9, s: 1, l: 2 } });
+      const won = wins(line);
       expect(res.ok).toBe(true);
       if (!graded(line.id) || res.ambush) continue;
       kept++;
