@@ -1363,7 +1363,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
-const units = residencesOn ? new Units({ scene, player: P, physics, realm, toast, model: itemModel, hour: hourSetting, ok: (x, z) => openGround(x, z), landed: () => recall?.landed(), decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
+const units = residencesOn ? new Units({ scene, player: P, physics, realm, seats, toast, model: itemModel, hour: hourSetting, ok: (x, z) => openGround(x, z), landed: () => recall?.landed(), decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound, tips }) : NO_DECOR;
 if (residencesOn) painter = new Painter({ units, avatar, toast, release: () => { keys.clear(); unlockPointer(); }, lock: lockIfFree });
 units.resume(spawnAt);

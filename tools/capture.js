@@ -2388,7 +2388,7 @@ async function interior(spec) {
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
  * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
  * object as the pick does (render/highlight.js, its materials warmed with the room's); &decor=<id>[,bad][&hold=1] arranges decor (decorRun); &paint=<i>[&at=<s>] rolls paint
- * colour i on (paintRun). The room's materials are drawn once first, as the game's warm-up does, and the
+ * colour i on (paintRun); &sit=<seat key|bed> sits the player on a seat or rests them on the bed (sitRun). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -2422,7 +2422,7 @@ async function unit(spec) {
   const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const q = new URLSearchParams(location.search), { Highlight } = await import('../src/render/highlight.js'), hl = new Highlight(scene);
   let avatar = null;
-  if (q.has('paint')) {
+  if (q.has('paint') || q.has('sit')) {
     const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
     avatar = new Avatar({ ...DEFAULT_LOOK, name: 'Me' });
     avatar.setVisible(true);
@@ -2458,7 +2458,8 @@ async function unit(spec) {
   const decor = q.has('decor') ? await decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) : undefined;
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
-  const painted = avatar ? await paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, yaw, s, t }) : undefined;
+  const painted = avatar && q.has('paint') ? await paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, yaw, s, t }) : undefined;
+  const sat = avatar && q.has('sit') ? await sitRun(q, { P, K, W, avatar, renderer, scene, cam }) : undefined;
   const t0 = performance.now();
   for (let i = 0; i < 30; i++) {
     renderer.render(scene, cam);
@@ -2468,7 +2469,7 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, compiled, ...(lights === undefined ? {} : { lights }), ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, ...(lights === undefined ? {} : { lights }), ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), ...(sat === undefined ? {} : { sat }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 
 /**
@@ -2618,6 +2619,33 @@ async function paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, y
   const compiled = renderer.info.programs.length - before;
   if (compiled) throw new Error('painting compiled ' + compiled + ' programs');
   return compiled;
+}
+
+/**
+ * &sit=<seat key|bed> on a unit target: the player sat on that seat (activities/residences/seating.js seatsOf, e.g.
+ * chair:0, sofa:0:1) or resting on the bed (restOf), posed as world/furniture.js Seats.hold poses them. Returns the spot.
+ */
+async function sitRun(q, { P, K, W, avatar, renderer, scene, cam }) {
+  const { seatsOf, restOf } = await import('../src/activities/residences/seating.js');
+  const key = q.get('sit'), st = key === 'bed' ? restOf(P) : seatsOf(P).find((x) => x.key === key);
+  if (!st) throw new Error('sit: ' + ['bed', ...seatsOf(P).map((x) => x.key)].join(', '));
+  const h = Math.atan2(st.f[0], -st.f[1]), dt = 1 / 30;
+  if (key === 'bed') {
+    const body = 1.62, x = (st.s - W / 2) * K + Math.sin(h) * body, z = -st.t * K + Math.cos(h) * body;
+    avatar.root.position.set(x, st.y * K + 0.13, z);
+    avatar.root.rotation.set(-Math.PI / 2, h, 0, 'YXZ');
+  } else {
+    avatar.root.position.set((st.s - W / 2) * K + Math.sin(h) * 0.06, st.y * K - 0.45, -st.t * K + Math.cos(h) * 0.06);
+    avatar.root.rotation.set(0, h, 0);
+  }
+  scene.add(avatar.root);
+  for (let i = 0; i < 40; i++) {
+    if (key === 'bed') avatar.animate(dt, 'lie', 0, {});
+    else avatar.animate(dt, 'sit', 0, { bench: true });
+    avatar.root.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+  }
+  return st.key;
 }
 
 /** A derby's awards as the server gives them (server/derby.js awards): a Chinook trophy and the badge. */
