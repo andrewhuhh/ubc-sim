@@ -10,7 +10,8 @@
 // wardrobe's face; `paint` and `decor` where the paint tin and the decor box stand (their boxes are added below); `lamp` the bedside light; `hooks` the display plaques [s, t, y, facing], facing +1 for a plaque on a
 // wall seen looking +s, -1 looking -s, 0 on a wall seen looking +t. tools/unitplan-check.mjs keeps every box inside the
 // unit and the door, bed and locker points reachable. A box may carry a ninth entry naming its part ('bed', 'mattress',
-// 'desk', 'drawers', 'doors', 'cabinets', ...), which roomlook.js gives detail; colliders and decor rules ignore it.
+// 'desk', 'drawers', 'doors', 'cabinets', ...), which roomlook.js gives detail; colliders and decor rules ignore it. A chair's
+// seat is 'seat', its back 'chairback' and its other parts 'chair', which seating.js reads to sit on it.
 // The realm draws every plan ROOM_SCALE times its real size, so the rooms read roomy around the player's body: the
 // plan's own numbers (and so decor rules, saved decor and the server) stay in real metres.
 
@@ -36,8 +37,8 @@ const bedAcross = (s, t, len, w, top) => [
 ];
 /** An office chair: seat, back on the side away from the desk (+1 back towards +s, -1 towards -s), and a pedestal. */
 const chair = (s, t, back) => [
-  [s, t, 0, 0.5, 0.05, 0.5, C.black, false], [s, t, 0.05, 0.06, 0.38, 0.06, C.black, false], [s, t, 0.43, 0.46, 0.07, 0.46, C.black, false],
-  [s + back * 0.22, t, 0.5, 0.05, 0.48, 0.44, C.black, false],
+  [s, t, 0, 0.5, 0.05, 0.5, C.black, false, 'chair'], [s, t, 0.05, 0.06, 0.38, 0.06, C.black, false, 'chair'], [s, t, 0.43, 0.46, 0.07, 0.46, C.black, false, 'seat'],
+  [s + back * 0.22, t, 0.5, 0.05, 0.48, 0.44, C.black, false, 'chairback'],
 ];
 const desk = (s, t, len) => [
   [s, t, 0, 0.6, 0.74, len, C.maple, true, 'desk'], [s, t, 0.74, 0.62, 0.03, len + 0.02, C.mapleDark, false],
@@ -55,8 +56,8 @@ const deskFar = (s, t, len) => [
 ];
 /** A chair at a far-wall desk, its back towards the door. */
 const chairFar = (s, t) => [
-  [s, t, 0, 0.5, 0.05, 0.5, C.black, false], [s, t, 0.05, 0.06, 0.38, 0.06, C.black, false], [s, t, 0.43, 0.46, 0.07, 0.46, C.black, false],
-  [s, t - 0.22, 0.5, 0.44, 0.48, 0.05, C.black, false],
+  [s, t, 0, 0.5, 0.05, 0.5, C.black, false, 'chair'], [s, t, 0.05, 0.06, 0.38, 0.06, C.black, false, 'chair'], [s, t, 0.43, 0.46, 0.07, 0.46, C.black, false, 'seat'],
+  [s, t - 0.22, 0.5, 0.44, 0.48, 0.05, C.black, false, 'chairback'],
 ];
 /** A desk lamp: base at s, t on a desk top. */
 const deskLamp = (s, t) => [[s, t, 0.77, 0.12, 0.3, 0.12, C.black, false], [s, t, 1.07, 0.22, 0.14, 0.22, C.lamp, false]];
@@ -87,8 +88,8 @@ const partition = (W, H, t, s, w, wall, door) => [
 ];
 /** A small table with two chairs, centred at s, t. */
 const table = (s, t, top) => [
-  [s, t, 0, 0.8, 0.74, 0.8, top, true], [s - 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false], [s + 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false],
-  [s - 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false], [s + 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false],
+  [s, t, 0, 0.8, 0.74, 0.8, top, true], [s - 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false, 'seat'], [s + 0.6, t, 0, 0.42, 0.45, 0.42, C.black, false, 'seat'],
+  [s - 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false, 'chairback'], [s + 0.8, t, 0.45, 0.04, 0.45, 0.4, C.black, false, 'chairback'],
 ];
 
 /** A wardrobe on the left wall, opening towards +s: centre t, depth along t. */
@@ -334,7 +335,7 @@ export const UNIT_PLANS = {
       ...bath(0, 2.15, 0, 2.4),
       ...kitchenetteRight(6.6, 1.6, 4.4, C.counter),
       [4.3, 3.0, 0, 0.9, 0.92, 1.8, C.black, true], [4.3, 3.0, 0.92, 1.0, 0.05, 2.0, C.counter, false],
-      [3.6, 2.6, 0, 0.4, 0.75, 0.4, C.black, false], [3.6, 3.4, 0, 0.4, 0.75, 0.4, C.black, false],
+      [3.6, 2.6, 0, 0.4, 0.75, 0.4, C.black, false, 'seat'], [3.6, 3.4, 0, 0.4, 0.75, 0.4, C.black, false, 'seat'],
       [1.1, 2.81, 0, 1.8, 2.3, 0.62, C.white, true], [1.1, 3.13, 0.06, 1.74, 2.2, 0.02, C.trim, false, 'doors'],
       ...sofa(1.9, 5.6, 2.4), ...lounge(1.9, 6.8, 1.2, 0.6),
       [0.4, 7.9, 0, 0.3, 1.8, 0.3, '#3d4a52', false],

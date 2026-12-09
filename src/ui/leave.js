@@ -35,6 +35,14 @@ export class LeaveNudge {
     return this.cur && performance.now() - this.at >= LEAVE_QUIET ? this.cur : null;
   }
 
+  /** Leaves every activity on the list that can be left now (the bounds return, world/bounds.js); one under its exit lock stays. */
+  leaveAll() {
+    for (const fn of this.list) {
+      const a = fn();
+      if (a && !(a.lock?.() > 0)) a.go();
+    }
+  }
+
   /** The activity the key would leave now, or null. */
   get current() {
     return this.cur;

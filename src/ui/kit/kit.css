@@ -22,6 +22,8 @@
   Stat         .ui-stat: small label, b value, .up/.down delta
   Empty        .ui-empty: icon, b title, small line, optional action
   Icon         .ui-icon (.sm, .lg, .xl, .xxl): an SVG from ui/kit/icons.js; never a glyph or emoji
+  Count        .ui-count > span (alert word), b (the big number, .tick as each second lands), small (action line): a countdown drawn
+               over the world (the ball fight's out-of-zone count, the out-of-bounds count); the owner places it
 
   Layouts      .ui-app (phone app screen: .ui-app-head, .ui-app-body, .ui-app-foot)
                .ui-side (docked side panel), .ui-overlay (full-screen over a scrim)
@@ -162,3 +164,10 @@
 .ui-term[data-tier="4"] { color: var(--ui-tier-4); }
 .ui-term[data-tier="5"] { color: var(--ui-tier-5); }
 .ui-nudge .ui-term { text-shadow: var(--ui-hud-cap-shadow); }
+
+.ui-count { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); pointer-events: none; }
+.ui-count span { font: var(--ui-w-heavy) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
+.ui-count b { font: var(--ui-w-heavy) calc(var(--ui-t-3xl) * 3) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
+.ui-count b.tick { animation: ui-count-tick var(--ui-dur-5) var(--ui-ease-out); }
+.ui-count small { font: var(--ui-w-bold) var(--ui-t-md) / var(--ui-lh-1) var(--ui-font-display); }
+@keyframes ui-count-tick { from { opacity: 0; transform: scale(1.6); } to { opacity: 1; transform: none; } }

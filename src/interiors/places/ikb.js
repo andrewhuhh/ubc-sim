@@ -12,11 +12,13 @@ import { IKB_H } from '../../landmarks/ikb.js';
 // (handoffs/UBCS-295). Local frame: s runs from the North Wing (-s) to the South Wing (+s), t from East Mall (-t) to
 // Main Mall (+t). Level 1 is at grade on East Mall and a basement under Main Mall; Level 2 is the Main Mall door level.
 
-const LEVELS = [-3.4, 0, 4.4, 8.8];
+const LEVELS = [-3.1, 0, 4.4, 8.8];
 const [L1, L2, L3, L4] = [0, 1, 2, 3];
 // The 1925 heritage core (landmarks/ikb.js draws its granite): the Concourse (Chapman) between BACK and RANGE, the
 // front range (Peña, the entrance stair hall, Dodson) from RANGE to the Main Mall face.
 const CORE = { s0: -6.4, s1: 28.1, back: -1.7, range: 14.1, hall: [4.8, 16.8] };
+/** How far the ground outside the Agricultural Road door stands over Level 1, metres (terrain at the door's foot). */
+const AG_SILL = 0.46;
 const VOID = [4.8, 13.3, -12.8, -5.6], SLOT = [25.2, 27.2, -12.8, -5.6];
 const C = {
   plaster: '#ece6d8', stone: '#d6c8a6', oak: '#8a6239', truss: '#3e2a1c', walnut: '#5a3a24', cherry: '#8a4a2e', maple: '#c9a272',
@@ -237,16 +239,18 @@ function kitFor(room) {
 
 /** The shell, the entrances, the lifts and stairs through every level and the heritage core. */
 function* core(room, { W, ly, top, label, column, rail, ring }) {
-  yield* room.shelling({ wall: C.white, floor: C.carpet, ceiling: '#f1efe9', windows: true, grade: -3.4, band: (i, hh, s, t) => (i === L1 && t > -20 ? null : [0.15, hh - 0.35]) });
-
-  yield;
-  // Entrances: East Mall doors at grade on Level 1, the heritage door on Level 2 up the landmark's granite steps, the
-  // Agricultural Road door at the foot of the south-east stair tower and the South Wing's Learners' Walk door.
+  // Entrances, placed before the shell so its walls open across them: East Mall doors at grade on Level 1, the heritage
+  // door on Level 2 up the landmark's granite steps, the Agricultural Road door on Level 1 at the foot of the south-east
+  // stair tower and the South Wing's Learners' Walk door. Agricultural Road stands about half a metre over Level 1
+  // there, so that door is that much taller and opens onto a landing with a step down inside.
   room.doors = [];
   room.door(10.5, -29.66, { w: 3.6, level: L1 });
   room.door(10.8, 29.66, { w: 2.6, h: 3.0, frame: false, steps: false });
-  room.door(68.6, -18.2, { w: 2.2 });
+  room.door(65.44, -25.4, { w: 2.2, h: 2.2 + AG_SILL, level: L1 });
   room.door(68.4, 18.6, { w: 2.2 });
+  yield* room.shelling({ wall: C.white, floor: C.carpet, ceiling: '#f1efe9', windows: true, grade: LEVELS[L1], band: (i, hh, s, t) => (i === L1 && t > -20 ? null : [0.15, hh - 0.35]) });
+
+  yield;
 
   // ---------- Vertical circulation, every level ----------
   for (const s of [22.6, 25.2]) room.lift(s, -19.5, { rot: 0 });
@@ -296,6 +300,9 @@ function* core(room, { W, ly, top, label, column, rail, ring }) {
   };
   flights([58.8, 65.0, -29.2, -21.6], ['-t', '+t']);
   tower([58.8, 65.0, -29.2, -21.6], C.crimson, 'South-east stair', [L1, L2, L3, L4]);
+  // The Agricultural Road door's landing at the ground outside, and its step down to Level 1.
+  room.box(64.15, -25.4, ly(L1), 2.5, AG_SILL, 3.2, C.terrazzo);
+  room.box(62.65, -25.4, ly(L1), 0.5, AG_SILL / 2, 3.2, C.terrazzo);
   for (const f of [L1, L2, L3, L4]) for (let k = 0; k < 9; k++) room.box(60.2 + (k % 3) * 1.6, -28.95, ly(f) + 0.6 + Math.floor(k / 3) * 1.2, 1.1, 0.9, 0.05, ['#e8c13a', '#e86a2a', '#c8362f', '#3f9a6a', '#2f8a9a', '#3a5ab0', '#7a4aa0', '#d85a8a', '#f0e070'][(k + f * 4) % 9], { mat: 'glow' });
   yield;
   flights([59.8, 64.4, 10.4, 17.2], ['+t', '-t']);
@@ -350,7 +357,7 @@ function* levelOne(room, { W, ly, top, fin, label, sign, lights, cls }) {
   label(L1, [18.9, 27.4, -15, -4.3], 'RBSC 112');
   W.rect(L1, [CORE.s0, 0.9, -15, 3.2], { doors: { t0: [[-2.5, 1.8]], s1: [[-6, 1.2]] } });
   label(L1, [CORE.s0, 0.9, -15, 3.2], 'University Archives');
-  for (let t = -13; t < 1; t += 1.3) bake(room, 'stackRange', -3.0, t, L1);
+  for (let t = -13; t < 1; t += 1.3) bake(room, 'stackRange', -3.0, t, L1, { y: 0.02 });
   yield;
   const bowering = [5.2, 17.3, 3.2, 16.4];
   W.rect(L1, bowering, { doors: { t0: [[11, 2]] }, color: C.white });
@@ -472,7 +479,9 @@ function* levelTwo(room, entry, { W, ly, top, fin, label, sign, lights, column, 
   lights(L2, foyer, 6.5);
   yield;
   // The heritage entrance hall: the Main Mall vestibule under the Canadian Jubilee window, the twin stone stairs up to
-  // the Chapman Commons, the Office of the University Librarian (202) and IKBLC Program Services (203).
+  // the Chapman Commons, the Office of the University Librarian (202) and IKBLC Program Services (203). The passage
+  // between the stairs runs on through the hall to the foyer and its glass stair (CTLT wayfinding: from Learners' Walk
+  // "walk straight through the lobby to the open area with a glass staircase").
   const hall = [CORE.hall[0], CORE.hall[1], CORE.range, 29.66];
   label(L2, [3.6, 18.2, 19.4, 29.66], 'Heritage entrance hall');
   fin(L2, [CORE.hall[0] + 0.3, CORE.hall[1] - 0.3, 19.4, 29.3], '#a39a88');
@@ -483,7 +492,6 @@ function* levelTwo(room, entry, { W, ly, top, fin, label, sign, lights, column, 
   W.line(L2, CORE.hall[1] + 0.25, CORE.range, CORE.hall[1] + 0.25, 29.4, { color: C.plaster, gaps: [[24, 1.6]] });
   W.line(L2, 8.3, 14.1, 8.3, 19.3, { color: C.stone });
   W.line(L2, 13.9, 14.1, 13.9, 19.3, { color: C.stone });
-  room.box(11.1, 19.25, ly(L2), 5.4, 2.4, 0.25, C.stone, { solid: true });
   for (const s of [8.4, 13.8]) room.box(s, 22.2, ly(L2) + 2.6, 0.5, 0.5, 0.5, '#1e1a16');
   bake(room, 'ikbLantern', 11.1, 25, L2, { y: 4.2, solid: false });
   W.line(L2, CORE.s0 + 0.3, CORE.range, CORE.hall[0] - 0.25, CORE.range, { color: C.plaster });
