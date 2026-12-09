@@ -547,7 +547,7 @@ const bikeMesh = makeBike();
 scene.add(bikeMesh);
 bikeMesh.rotation.order = 'YXZ';
 const flashlight = new Flashlight(scene);
-if (!IOS_BOOT) precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene });
+precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene });
 await breathe();
 guardKeys({ canvas, inWorld: () => state !== 'intro' });
 const lookDir = new THREE.Vector3();
