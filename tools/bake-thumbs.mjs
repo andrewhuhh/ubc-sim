@@ -7,8 +7,8 @@
 // thumbnail, so baked and live match. The sheets are committed under data/thumbs/: Workers Builds has no browser to
 // draw them. A sheet is stale once the catalog or the drawing code moves on (tools/thumbsets.mjs). pin-release hashes them under h/
 // with the rest of data/.
-// node tools/bake-thumbs.mjs [set ...] [--all] [--quality 0.82] [--pages 3]
-//   redraws the stale sheets of every set (or of the sets named); --all redraws them all. Needs: npx playwright install chromium
+// node tools/bake-thumbs.mjs [set|set/sheet ...] [--all] [--quality 0.82] [--pages 3]
+//   redraws the stale sheets of every set (or of the sets or single sheets named); --all redraws them all. Needs: npx playwright install chromium
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -77,9 +77,11 @@ await new Promise((r) => server.once('listening', r));
 
 const jobs = [];
 for (const set of Object.keys(SETS)) {
-  if (only.length && !only.includes(set)) continue;
+  const picked = only.filter((a) => a.split('/')[0] === set);
+  if (only.length && !picked.length) continue;
   const want = fingerprint(set), s = stale(set), redo = ALL || s[''];
-  for (const id of Object.keys(want.sheets)) if (redo || s[id]) jobs.push([set, id]);
+  const sheet = (id) => picked.includes(set) || !picked.length || picked.includes(set + '/' + id);
+  for (const id of Object.keys(want.sheets)) if ((redo || s[id]) && sheet(id)) jobs.push([set, id]);
 }
 if (!jobs.length) {
   server.close();
