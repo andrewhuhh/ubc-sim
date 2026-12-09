@@ -1018,7 +1018,7 @@ export class Driving {
     P.climbing = P.swimming = false;
     P.wallrun = 0;
     const rod = this.ctx.rod?.();
-    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0, still: !this.idx && this.still });
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, still: !this.idx && this.still });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(it.pitch, rod ? rod.yaw : it.a, it.roll, 'YXZ');
     this.net[3] = Math.round(it.pitch * 1000) / 1000;
