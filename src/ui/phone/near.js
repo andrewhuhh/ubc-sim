@@ -13,8 +13,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 const SKELETONS = 6;
+/** How long (ms) Ask to leave stays armed for its confirming second tap. */
+const ARM_MS = 3000;
 
-export function nearApp({ mp, social, list, people, profile, message, toast, me }) {
+export function nearApp({ mp, social, list, people, profile, message, toast, me, visits = null }) {
+  let leaving = null;
   let el = null, timer = 0, html = '';
   const draw = () => {
     const net = mp.net;
@@ -24,7 +27,7 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me 
       seen.add(key);
       if (!p.code || (p.code !== social.code && social.relation(p.code) !== 'blocked')) all.push(p);
     };
-    for (const p of net.peers.values()) add(p.code || p.id, { code: p.code, name: p.name, look: p.look, d: p.state ? people.dist(p.state.x, p.state.z) : Infinity, away: p.away, busy: BUSY.has(p.state?.mode) });
+    for (const p of net.peers.values()) add(p.code || p.id, { code: p.code, name: p.name, look: p.look, d: p.state ? people.dist(p.state.x, p.state.z) : Infinity, away: p.away, busy: BUSY.has(p.state?.mode), here: true });
     for (const r of list.rows.values()) add(r.code || 'tid' + r.tid, { ...r, d: people.dist(r.x, r.z), far: true });
     if (net.status !== 'off') for (const code of social.online.keys()) if (social.relation(code) === 'friend') add(code, { ...people.find(code), name: social.name(code) || 'Player' });
     const friend = (p) => social.relation(p.code) === 'friend';
@@ -35,7 +38,8 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me 
       const rel = social.relation(p.code), open = p.code && social.ready;
       const acts = !open ? '' :
         (rel === 'friend' ? '' : rel === 'outgoing' ? requestedBtn(p.code, ' sm', ' data-code="' + esc(p.code) + '"') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
-        btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
+        btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm') +
+        (p.here && visits?.isGuest(p.code) ? btn('remove', p.code, leaving?.code === p.code && leaving.until > performance.now() ? 'Ask ' + esc(p.name) + ' to leave?' : 'Ask to leave', '', 'sm ghost') : '');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
       return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && STAFF.badge[account.roles.get(p.code)] ? ' <span class="ui-badge gold">' + STAFF.badge[account.roles.get(p.code)] + '</span>' : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
@@ -65,6 +69,17 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me 
         const code = b.dataset.code, act = b.dataset.act;
         if (act === 'profile') return profile(code || null, { id: 'near', name: 'Nearby' });
         if (act === 'message') return message(code);
+        if (act === 'remove') {
+          if (leaving?.code !== code || leaving.until <= performance.now()) {
+            leaving = { code, until: performance.now() + ARM_MS };
+            return redraw();
+          }
+          leaving = null;
+          b.disabled = true;
+          const err = await visits.remove(code);
+          if (err) toast(err, 1800);
+          return redraw();
+        }
         if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         b.disabled = true;
         const err = await social.act(act === 'accept' || act === 'cancel' ? act : 'add', code);

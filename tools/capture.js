@@ -452,8 +452,9 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
     const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
     phone.addApp(profile);
-    phone.addApp(nearApp({ mp, social, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
-    phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
+    const hosting = String(arg).startsWith('host'), visits = hosting ? { hosting, isGuest: (code) => code === players[0].code || code === players[3]?.code, offer: (code) => (social.online.has(code) ? 'invite' : null), invite: async () => null, remove: async () => null } : null;
+    phone.addApp(nearApp({ mp, social, visits, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
+    phone.addApp(friendsApp({ social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
     phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
     for (const fn of listeners) fn();
     root.classList.add('held-in');
@@ -470,7 +471,11 @@ const UI = {
       phone.addApp(dm);
       phone.openApp('messages');
       await dm.open(players[0].code);
-    } else phone.openApp(view === 'friends' ? 'friends' : 'near');
+    } else phone.openApp(view === 'friends' || view === 'host' ? 'friends' : 'near');
+    if (view === 'hostnear' && at === 'arm') {
+      await frames(2);
+      root.querySelector('[data-act="remove"]')?.click();
+    }
     if (view === 'me' || view === 'edit' || view === 'other' || view === 'friend') {
       await frames(2);
       root.querySelector(view === 'me' || view === 'edit' ? '.nm-me' : '[data-act="profile"][data-code="' + (view === 'friend' ? players[0].code : 'CODE004') + '"]').click();
@@ -1273,13 +1278,13 @@ const UI = {
   },
   async notes(arg = 'hud') {
     localStorage.clear();
-    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
+    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
       import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed';
+    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -1323,6 +1328,13 @@ const UI = {
       window.fetch = async (url, o) => (new URL(url, location.href).pathname === '/api/feedback/fixed' ? new Response(JSON.stringify({ items: arg === 'fixed' ? items.slice(0, 1) : items }), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
       if (arg === 'fixedtray') phone.openTray(true);
       await (await import('../src/ui/feedback.js')).greetFixed((n) => notices.post(n));
+    } else if (arg === 'visit' || arg === 'visittray') {
+      const inv = { id: 'inv1', from: ['CODE002', 'maya.k'], expires: Date.now() + 5 * 60e3 }, visits = { invites: new Map([['inv1', inv]]), hosting: true, go: async () => null, invite: async () => null };
+      if (arg === 'visittray') {
+        phone.openTray(true);
+        notices.post(visitAskNote(visits, 'CODE001', 'Sophie L'));
+      }
+      notices.post(visitNote(visits, inv));
     } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();

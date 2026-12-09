@@ -40,6 +40,9 @@ export const groups = [
       ['decoredit', 'Arrange your room', 'carton', 'Decor box', 'Turn · Nudge · Resize',
         TOUCH ? 'With a piece in hand, the buttons under the tray turn it, nudge it and resize it.' : 'With a piece in hand, {decorTurn} and {decorTurnBack} turn it, {decorUp} {decorLeft} {decorDown} {decorRight} nudge it and {decorSmaller} {decorBigger} resize it.',
         'A piece stands on a shelf or the fridge under it. Aim at a chair that came with the room to put it away, and at its spot to put it back.'],
+      ['visithost', 'Have friends over', 'house', 'Friends', 'Invite > Go',
+        'In your room, Invite a friend from People › Friends. They get a notice with Go.',
+        'Guests can sit and look around. Ask one to leave from People › Nearby.'],
       ['shop', 'Buy and sell at a stall', 'stall', 'Shop counter', 'Parcel > Buy / Tray > Sell',
         'Face the parcel you want and use {interact} to buy it.',
         'Face the tray to sell, or pick a specific item in your backpack.'],
@@ -269,6 +272,7 @@ const readable = (row, shown) => unlocked(row[0], row[7]?.lock, shown);
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
   carton: '<path d="M70 40l50-20 50 20v50l-50 20-50-20zM70 40l50 20 50-20M120 60v50M95 30l50 20"/>',
+  house: '<path d="M75 60l45-38 45 38M85 52v56h70V52M108 108V80h24v28"/>',
   poster: '<rect x="92" y="14" width="56" height="78" rx="2"/><circle cx="100" cy="22" r="3"/><circle cx="140" cy="22" r="3"/><path d="M102 40h36M102 52h28M102 64h32"/>',
   ball: '<circle cx="120" cy="60" r="40"/><path d="m120 42 17 12-6 20h-22l-6-20zM120 20v22M137 54l25-8M131 74l14 20M109 74l-14 20M103 54l-25-8"/>',
   phone: '<rect x="95" y="9" width="50" height="100" rx="8"/><path d="M110 15h20M111 101h18"/><rect x="103" y="35" width="12" height="12" rx="3"/><rect x="125" y="35" width="12" height="12" rx="3"/><rect x="103" y="56" width="12" height="12" rx="3"/><rect x="125" y="56" width="12" height="12" rx="3"/>',
