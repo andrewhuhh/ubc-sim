@@ -41,7 +41,7 @@ export class Realm {
    * group and cg, run once the fade is black so its cost never shows), at { x, y, z,
    * heading } (where the player appears), back { x, z, heading } (the return point), out() (optional: the return point as it
    * stands when leaving, else back), live() (false shows the player
-   * out), lapsed (the toast then), close() (after leaving) }. `instant` skips the fade and waits for ctx.ready()
+   * out), lapsed (the toast then), leaving() (optional: just before the room is left), close() (after leaving) }. `instant` skips the fade and waits for ctx.ready()
    * (waking there on load, once play starts).
    */
   enter(spec, instant = false) {
@@ -86,6 +86,7 @@ export class Realm {
     for (const o of [...this.stash.children]) scene.add(o);
     scene.children.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
     this.order = null;
+    spec.leaving?.();
     net.join(this.room);
     const back = spec.out?.() ?? spec.back;
     this.ctx.teleport(back.x, back.z);

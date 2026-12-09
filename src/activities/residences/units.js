@@ -94,7 +94,7 @@ const shown = (items, n) => [...items].sort((a, b) => rank(b) - rank(a) || price
 const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
 /** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
-const hungKey = (h, b) => (h?.unit === b.unit.id ? shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join() : '');
+const hungKey = (h, b, guest = false) => (h?.unit !== b.unit.id ? '' : guest ? JSON.stringify(h.hung || []) : shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join());
 const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r, e.y, e.k].join()).join(';') + '|' + (h?.gone || []).join();
 
 /** Buildings that share an entrance (Arbutus and Maple's lobby) share one front: its key is the door point. */
@@ -115,24 +115,35 @@ export class Units {
     this.fronts = new Map();
     this.room = null;
     this.held = -1;
+    /** The visit the player is a guest on (visits.js), or null: { room (the pass), owner [code, name], home, note }. */
+    this.visit = null;
     this.wake = store.get(WAKE, null);
     let seen = economy().home;
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
-      const b = this.room;
-      if (!b) return;
-      if (b.look && b.paint !== this.paintOf(b.unit)) paintWalls({ from: (b.paint = this.paintOf(b.unit)) });
-      const hung = hungKey(s.home, b), decor = decorKey(s.home);
-      if (hung !== b.hungKey) this.dress(b);
-      else if (decor !== b.decorKey) this.furnish(b);
-      else this.light(b);
+      if (!this.visit) this.refresh();
     });
     this.update(0);
   }
 
   get home() {
     return economy().home;
+  }
+
+  /** The home whose room is shown: the host's (the server's copy) while visiting, else the account's own. */
+  get shown() {
+    return this.visit?.home ?? this.home;
+  }
+
+  /** Brings the room in step with the home it shows: its paint, its hung finds, its decor and its lamps. */
+  refresh() {
+    const b = this.room, h = this.shown;
+    if (!b) return;
+    if (b.look && b.paint !== this.paintOf(b.unit)) paintWalls({ from: (b.paint = this.paintOf(b.unit)) });
+    if (hungKey(h, b, !!this.visit) !== b.hungKey) this.dress(b);
+    else if (decorKey(h) !== b.decorKey) this.furnish(b);
+    else this.light(b);
   }
 
   /** Whether the player is in their own unit's realm: the whole room is home, so the locker opens anywhere in it. */
@@ -143,7 +154,7 @@ export class Units {
   /** Whether the player is inside their own room with its live key, so the decor box (and the furnish key) works. */
   get keyed() {
     const h = this.home;
-    return this.inside && keyLive(h, now()) && hasKey(h.unit);
+    return this.inside && !this.visit && keyLive(h, now()) && hasKey(h.unit);
   }
 
   /** The facade entrance: a frame, a canopy and a shut glass door on the building's wall. */
@@ -223,6 +234,48 @@ export class Units {
     return true;
   }
 
+  /**
+   * Goes into another account's room as their guest: v { room (the pass), owner, home (the server's copy, VISIT) }, left
+   * by the door (leaving() runs first) or once v.over is set, with v.note as the toast. Back out at the host's entrance.
+   */
+  visitIn(v, leaving) {
+    const unit = homeSite(v.home);
+    if (this.room || !unit || !UNIT_PLANS[unit.id]) return false;
+    this.unprep();
+    this.visit = v;
+    const b = this.make(unit), pl = b.pl, [ds] = pl.P.door;
+    this.room = b;
+    b.key = v.room;
+    this.ceiling(b);
+    this.dress(b);
+    const [ex, ez] = world(pl, ds, 0.45);
+    const ok = this.ctx.realm.enter({
+      room: v.room,
+      group: b.group,
+      cg: b.cg,
+      at: { x: ex, y: pl.y, z: ez, heading: pl.yaw + Math.PI },
+      back: kitOf(unit),
+      build: () => this.paintRoom(b),
+      live: () => this.visit === v && !v.over,
+      get lapsed() { return v.note || null; },
+      leaving: () => { if (!v.over) leaving?.(); },
+      close: () => this.close(),
+    });
+    if (!ok) {
+      this.close();
+      return false;
+    }
+    return true;
+  }
+
+  /** Takes in the host's home as the room sends it again (VISIT ['e', 'home', home]) while visiting. */
+  visitHome(home) {
+    const v = this.visit;
+    if (!v || !home || home.unit !== v.home.unit) return;
+    v.home = home;
+    this.refresh();
+  }
+
   /** A unit's room group, not yet shown: its hung finds and look come with dress() and paintRoom(), or prepare(). */
   make(unit) {
     const pl = roomOf(unit), group = new THREE.Group(), cg = 'realm:unit:' + unit.id;
@@ -249,7 +302,7 @@ export class Units {
   light(b) {
     for (const g of b.glows) g.remove();
     b.glows = [];
-    const h = this.home, pl = b.pl, P = pl.P;
+    const h = this.shown, pl = b.pl, P = pl.P;
     if (h?.unit !== b.unit.id) return;
     for (const [i, e] of (h.decor || []).entries()) {
       const piece = DECOR_PIECE[e.id];
@@ -262,7 +315,7 @@ export class Units {
   /** Faced-pick candidates for the lamp pieces out in the room within reach: E switches each, outlined by its own shape. */
   lamps(b, hint) {
     const h = this.home, pl = b.pl, P = pl.P, me = this.ctx.player.pos, out = [];
-    if (h?.unit !== b.unit.id) return out;
+    if (this.visit || h?.unit !== b.unit.id) return out;
     for (const [i, e] of (h.decor || []).entries()) {
       const piece = DECOR_PIECE[e.id];
       if (i === this.held || e.s == null || !piece?.glow) continue;
@@ -385,6 +438,7 @@ export class Units {
     store.set(INSIDE, null);
     if (!b) return;
     this.room = null;
+    this.visit = null;
     b.lamp?.remove();
     colliders.remove(b.cg);
     b.group.removeFromParent();
@@ -400,7 +454,7 @@ export class Units {
 
   /** The wall colour of a unit: the account's own paint in its own unit, else the plan's. */
   paintOf(unit) {
-    const h = this.home;
+    const h = this.shown;
     return h?.unit === unit.id && h.paint ? PAINTS[h.paint] : UNIT_PLANS[unit.id].wall;
   }
 
@@ -408,10 +462,10 @@ export class Units {
   dress(b) {
     this.clearHung(b);
     this.furnish(b);
-    const h = this.home;
+    const h = this.shown;
     if (h?.unit !== b.unit.id) return;
-    shown(h.items, b.pl.P.hooks.length).forEach((e, i) => this.hang(b, e, i));
-    b.hungKey = hungKey(h, b);
+    (this.visit ? (h.hung || []).slice(0, b.pl.P.hooks.length) : shown(h.items, b.pl.P.hooks.length)).forEach((e, i) => this.hang(b, e, i));
+    b.hungKey = hungKey(h, b, !!this.visit);
   }
 
   /** Hangs one locker find on hook i as its own model. */
@@ -431,7 +485,7 @@ export class Units {
   /** Builds the decor that is out (but the piece in hand, `held`) and the plan's stock chairs not put away: one merged mesh, a solid collider per floor piece, and a few lights. */
   furnish(b) {
     this.clearDecor(b);
-    const h = this.home, pl = b.pl, P = pl.P, W = P.size[0], cg = b.cg + ':decor', mine = h?.unit === b.unit.id;
+    const h = this.shown, pl = b.pl, P = pl.P, W = P.size[0], cg = b.cg + ':decor', mine = h?.unit === b.unit.id;
     const boxes = stockBoxes(P, mine ? h.gone : []);
     (mine ? h.decor || [] : []).forEach((e, i) => {
       const piece = DECOR_PIECE[e.id];
@@ -491,8 +545,8 @@ export class Units {
   chairs(b, hint) {
     const pl = b.pl, me = plan(pl, this.ctx.player.pos.x, this.ctx.player.pos.z), out = [];
     if (!this.ctx.seats || this.ctx.busy?.()) return out;
-    const mine = this.home?.unit === b.unit.id, decor = mine ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
-    for (const st of seatsOf(pl.P, decor, mine ? this.home.gone : [])) {
+    const h = this.shown, mine = h?.unit === b.unit.id, decor = mine ? (h.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
+    for (const st of seatsOf(pl.P, decor, mine ? h.gone : [])) {
       if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
       const [x, z] = world(pl, st.s, st.t);
       out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });
@@ -500,16 +554,26 @@ export class Units {
     return out;
   }
 
-  /** Sits on seat `st` (seating.js), standing back up where the player stood. */
+  /** Sits on seat `st` (seating.js), standing back up where the player stood; while visits are on, once the room gives the seat (ctx.claim). */
   sit(b, st) {
+    if (this.ctx.claim) return this.ctx.claim(st.key, () => this.room === b && this.seatNow(b, st));
+    this.seatNow(b, st);
+  }
+
+  seatNow(b, st) {
     const pl = b.pl, P = this.ctx.player.pos, [x, z] = world(pl, st.s, st.t);
     this.ctx.seats.sit({ x, z, h: headingOf(pl, st.f), y: pl.y + st.y * pl.k, ground: pl.y, rise: { x: P.x, z: P.z }, shape: null });
   }
 
   /** Lies down on the bed, head on the pillow (seating.js restOf), getting up where the player stood. */
   rest(b) {
+    if (!restOf(b.pl.P)) return;
+    if (this.ctx.claim) return this.ctx.claim('bed', () => this.room === b && this.restNow(b));
+    this.restNow(b);
+  }
+
+  restNow(b) {
     const pl = b.pl, r = restOf(pl.P), P = this.ctx.player.pos;
-    if (!r) return;
     const [hx, hz] = world(pl, r.s, r.t), h = headingOf(pl, r.f), fx = Math.sin(h), fz = Math.cos(h), y = pl.y + r.y * pl.k;
     this.ctx.seats.sit({ lie: true, x: hx + fx * SIT.body * 0.5, z: hz + fz * SIT.body * 0.5, h, y, feet: { x: hx + fx * SIT.body, z: hz + fz * SIT.body }, ground: pl.y, rise: { x: P.x, z: P.z }, shape: null });
   }
@@ -523,6 +587,7 @@ export class Units {
   /** What a zone's prompt says and does, or null when it has nothing to offer. */
   use(b, k, hint, actions) {
     if (k === 'leave') return { prompt: hint + ' Leave', act: () => this.ctx.realm.leave() };
+    if (this.visit && k !== 'rest') return null;
     if (k === 'switch') {
       const dark = !!this.home?.dark;
       return { prompt: hint + (dark ? ' Lights on' : ' Lights off'), act: () => setLights(dark) };
@@ -560,7 +625,7 @@ export class Units {
       const b = this.room;
       b.closet &&= !!this.ctx.closetOpen?.();
       b.look?.doors(b.closet);
-      const lights = !this.home?.dark;
+      const lights = !this.shown?.dark;
       if (b.lamp) b.lamp.on = lights ? 1 : 0;
       return b.look?.update(sunOf(this.ctx.scene), { lights, hour: this.ctx.hour?.() ?? 12 });
     }
