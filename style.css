@@ -1651,6 +1651,7 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .bk-form .ui-btn.on { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
 .bk-note { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
 .pf-more { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s4) 0 var(--ui-s2); }
+.pf-staff { margin: var(--ui-section) 0 var(--ui-s2); }
 .fr-list .ui-row.nm-open { cursor: pointer; }
 .nm-skel .face, .nm-skel i { background: var(--ph-line); animation: nm-skel calc(var(--ui-dur-5) * 2) var(--ui-ease-in-out) infinite alternate; }
 .nm-skel b i, .nm-skel small i { display: block; width: 60%; height: var(--ui-s2); margin: var(--ui-s1) 0; border-radius: var(--ui-r-pill); }
