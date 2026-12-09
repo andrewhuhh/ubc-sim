@@ -150,9 +150,9 @@ describe('hub zones', () => {
     far.send(['e', 'hub', [1, 'ikb', 0]]);
     await until(() => far.events('hubno').length === 3);
     expect(far.events('hubno').slice(1)).toEqual([['far'], ['off']]);
-    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"tag":"hub"'));
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"t":"hub"'));
     log.mockRestore();
-    expect(JSON.parse(lines[0])).toEqual({ tag: 'hub', ev: 'refused', room: 'invite', tid: far.tid, why: 'far', hub: 'nest', n: 0 });
+    expect(JSON.parse(lines[0])).toEqual({ t: 'hub', ev: 'refuse', room: 'invite', tid: far.tid, why: 'far', hub: 'nest', n: 0 });
     for (const l of lines) for (const secret of [far.id, far.code, far.name]) expect(l).not.toContain(secret);
     const rider = await player(r);
     rider.state(SOUTH.x, NEST.y, SOUTH.z, MODE('ride'));
@@ -375,9 +375,9 @@ describe('hub zones', () => {
     await until(() => b.events('hub').length === 2);
     expect(b.events('hub').at(-1)).toEqual([0, 1, 'stray']);
     expect(await b.conn((c) => [c.zone, Math.round(c.pos.x * 100) / 100, !!c.cross])).toEqual([null, EAST.x, true]);
-    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"ev":"evicted"')).map((l) => JSON.parse(l));
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"ev":"evict"')).map((l) => JSON.parse(l));
     log.mockRestore();
-    expect(lines.map((l) => [l.tag, l.why, l.hub, l.room, l.tid, l.n])).toEqual([['hub', 'slow', 'nest', 'invite', a.tid, 0], ['hub', 'stray', 'nest', 'invite', b.tid, 0]]);
+    expect(lines.map((l) => [l.t, l.why, l.hub, l.room, l.tid, l.n])).toEqual([['hub', 'slow', 'nest', 'invite', a.tid, 0], ['hub', 'stray', 'nest', 'invite', b.tid, 0]]);
     expect(lines.every((l) => l.ms >= 0)).toBe(true);
     for (const l of lines) for (const secret of [a.id, a.code, a.name, b.id, b.code, b.name]) expect(JSON.stringify(l)).not.toContain(secret);
   });
@@ -416,7 +416,7 @@ describe('hub zones', () => {
     expect(a.seats()).toEqual([['h3', 1]]);
     expect(c.seats()).toEqual([['h3', 0]]);
     expect(out.seats()).toEqual([]);
-    expect(refused.map((l) => JSON.parse(l))).toEqual([{ tag: 'hub', ev: 'seat_refused', room: 'invite', tid: c.tid, why: 'taken', hub: 'nest', seat: 'h3', n: 2 }]);
+    expect(refused.map((l) => JSON.parse(l))).toEqual([{ t: 'hub', ev: 'seat_refused', room: 'invite', tid: c.tid, why: 'taken', hub: 'nest', seat: 'h3', n: 2 }]);
     expect(await a.conn((o) => o.ws.deserializeAttachment().seat)).toBe('h3');
     a.send(['e', 'seat', null]);
     c.send(['e', 'seat', 'h3']);
