@@ -86,7 +86,19 @@ export const DECOR_PIECES = [
   { id: 'duvetubc', name: 'Thunderbird duvet', kind: 'bed', colors: ['#002145', '#f2a900'] },
 ];
 
-export const DECOR_PIECE = Object.fromEntries(DECOR_PIECES.map((p) => [p.id, p]));
+/**
+ * A print of one of your own poster designs (server/posters.js), hung like any wall piece: a frame from these boxes and the
+ * poster's image on its face (units.js). Never in the shop: only the server adds one (server/prints.js), naming its
+ * poster by id (`poster` on the home.decor entry). The marketplace's bought prints take the same shape.
+ */
+export const PRINT_PIECE = {
+  id: 'print', name: 'Poster print', kind: 'wall', y: 1.2, size: [0.64, 0.03, 0.84], print: 1,
+  boxes: [[0, 0.005, 0, 0.64, 0.84, 0.02, '#2b2d31']],
+};
+/** Prints: the most an account keeps (packed or out) and the most out in one room, so a room holds at most `out` poster textures. */
+export const PRINT = { own: 6, out: 4 };
+
+export const DECOR_PIECE = Object.fromEntries([...DECOR_PIECES, PRINT_PIECE].map((p) => [p.id, p]));
 
 /** The grid (m) the aim snaps a piece's centre to, and the finer step (m) it pans by and the rules accept. */
 export const GRID = 0.25, FINE = 0.05;
