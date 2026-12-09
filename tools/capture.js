@@ -18,6 +18,7 @@ const UI = {
     const { el, title, bar } = loadingScene(), name = HUBS[q.get('hub') || 'nest'].name;
     title.textContent = name[0].toUpperCase() + name.slice(1);
     bar.style.width = Math.round((arg == null ? 0.6 : Number(arg)) * 100) + '%';
+    el.style.animation = 'none';
     document.body.append(veil, el);
   },
   /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
