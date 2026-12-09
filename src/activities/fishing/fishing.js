@@ -22,7 +22,7 @@ import { FrenzyView } from './frenzyview.js';
 import { DEPTH, BANDS, markAt, depthOf, stopAt } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
+import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -84,8 +84,6 @@ const castKeys = () => '<kbd>LMB</kbd>' + (K.bound('cast')[0] ? ' or ' + K.hint(
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-/** A charter deck as fishing sees a boat: always slow enough to fish from. */
-const ANCHORED = { speed: 0 };
 
 function segDist(x, z, [ax, az], [bx, bz]) {
   const dx = bx - ax, dz = bz - az;
@@ -465,10 +463,9 @@ export class Fishing {
     }
   }
 
-  /** The boat the player is in, as its driver or a passenger, or on a charter's deck (an anchored hull that never drifts), or null. */
+  /** The boat the player is in, as its driver or a passenger, or the charter whose deck they stand on ({ speed }, under way or at anchor), or null. */
   boat() {
-    const D = this.ctx.player.driving;
-    return D?.it?.T.spec.boat ? D : this.ctx.deck?.() ? ANCHORED : null;
+    return boatOf(this.ctx.player.driving, this.ctx.deck?.());
   }
 
   /** The coast zone open water at (x, z) fishes as: the nearest named coast spot's (offshore.js offshoreZone). */
@@ -594,6 +591,7 @@ export class Fishing {
         this.bait = null;
         if (r.err === 'too_fast' && this.hold(r)) this.ctx.toast('Line still coming in', 1400);
         else if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        else if (r.err === 'bad_spot' && boat) this.ctx.toast('Slow down to fish', 2200);
         else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
         else if (r.err === 'deep_sea') this.ctx.toast(this.shallow() || 'No bottom out here', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
