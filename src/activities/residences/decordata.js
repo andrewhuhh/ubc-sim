@@ -4,12 +4,8 @@
 // footprint's centre with its front towards -z, the way unitplan.js builds a room. `kind` is 'floor' (stands on the floor and is walked
 // around), 'flat' (a rug, walked over), 'top' (sits on the desk, table or nightstand under it, else the floor), 'wall' (hangs `y` m up on
 // an outer wall, its back to it) or 'bed' (bedding: a duvet over the unit's own bed). `glow` lights the room around the piece;
-<<<<<<< HEAD
 // `sit` is the height of a seat you can sit on, facing the piece's front (seating.js); `shelf` a flat top other pieces stand on.
 // A placement may also carry `y` (the height it stands or hangs at) and `k` (its scale, SCALE); decorfit.js keeps both in bounds.
-=======
-// `sit` is the height of a seat you can sit on, facing the piece's front (seating.js).
->>>>>>> origin/main
 
 export const DECOR_PIECES = [
   {
@@ -74,13 +70,10 @@ export const DECOR_PIECES = [
     boxes: [[0, 0, 0.09, 1.8, 0.01, 0.01, '#3a3a3a'], ...[-0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8].map((x, i) => [x, -0.01, 0.02 + (i % 2) * 0.02, 0.04, 0.06, 0.04, '#ffd98a'])],
   },
   {
-<<<<<<< HEAD
     id: 'ledstrip', name: 'LED strip', kind: 'wall', y: 2.3, size: [1.6, 0.03, 0.04], glow: 0.9,
     boxes: [[0, 0, 0, 1.6, 0.04, 0.02, '#2b2d31'], [0, -0.012, 0.01, 1.56, 0.02, 0.01, '#ff6ad5']],
   },
   {
-=======
->>>>>>> origin/main
     id: 'gamechair', name: 'Gaming chair', kind: 'floor', size: [0.66, 0.66, 1.32], sit: 0.52,
     boxes: [
       [0, 0, 0, 0.62, 0.05, 0.62, '#2b2d31'], [0, 0, 0.05, 0.07, 0.38, 0.07, '#2b2d31'], [0, 0, 0.43, 0.54, 0.09, 0.52, '#c0392b'],

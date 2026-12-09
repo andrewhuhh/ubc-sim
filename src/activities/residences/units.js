@@ -491,13 +491,8 @@ export class Units {
   chairs(b, hint) {
     const pl = b.pl, me = plan(pl, this.ctx.player.pos.x, this.ctx.player.pos.z), out = [];
     if (!this.ctx.seats || this.ctx.busy?.()) return out;
-<<<<<<< HEAD
     const mine = this.home?.unit === b.unit.id, decor = mine ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
     for (const st of seatsOf(pl.P, decor, mine ? this.home.gone : [])) {
-=======
-    const decor = this.home?.unit === b.unit.id ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
-    for (const st of seatsOf(pl.P, decor)) {
->>>>>>> origin/main
       if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
       const [x, z] = world(pl, st.s, st.t);
       out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });
