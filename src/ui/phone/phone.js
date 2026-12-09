@@ -602,7 +602,7 @@ export class Phone {
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
     if (!buzz) return;
-    this.ctx.noted?.();
+    if (n.social) this.ctx.noted?.();
     if (this.trayOn) return;
     this.el.inbox.classList.add('unread');
     if (this.ctx.isOut()) return this.flash(n);

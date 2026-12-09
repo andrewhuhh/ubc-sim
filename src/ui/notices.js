@@ -4,7 +4,8 @@
 // E action (resolveTarget in main.js), and its first act shows that key while it holds it. Every answer re-checks its
 // note first (stale) and says why it can't run instead of acting on a withdrawn request, an expired invite or an
 // ended call. A question (ask) shows every answer plain and never takes E, so no answer is favoured or picked by
-// accident. The builders below turn each source's event into a note.
+// accident. The builders below turn each source's event into a note; one from another player (a message, a friend
+// request, a party or room invite, a call) is `social`, which lights the tab icon's dot (ui/tabicon.js).
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 
@@ -99,7 +100,7 @@ export class Notices {
 export const friendNote = (social, f) => {
   const name = f.name || 'Player', reply = (act) => () => social.act(act, f.code).then((e) => (e ? FRIEND_ERRORS[e] || "Couldn't do that. Try again." : null));
   return {
-    icon: 'user', from: name, text: 'Friend request', line: name + ' sent a friend request', open: ['friends'],
+    icon: 'user', social: true, from: name, text: 'Friend request', line: name + ' sent a friend request', open: ['friends'],
     stale: () => (social.relation(f.code) === 'incoming' ? null : social.isFriend(f.code) ? 'Already friends' : 'Request withdrawn'),
     acts: [{ label: 'Accept', run: reply('accept') }, { label: 'Decline', run: reply('decline') }],
   };
@@ -107,7 +108,7 @@ export const friendNote = (social, f) => {
 
 /** A party invite: Join or Decline, or Open (the Party app) while you're already in a party; stale once it expires. */
 export const partyNote = (party, code, name) => ({
-  icon: 'party-popper', from: name, text: 'Party invite', line: name + ' invited you to a party', open: ['party'],
+  icon: 'party-popper', social: true, from: name, text: 'Party invite', line: name + ' invited you to a party', open: ['party'],
   stale: () => (party.invites.has(code) ? null : 'That invite has expired'),
   acts: party.id ? [{ label: 'Open', open: ['party'] }]
     : [{ label: 'Join', run: () => (party.accept(code) ? null : "Can't reach the server") }, { label: 'Decline', run: () => { party.decline(code); } }],
@@ -117,7 +118,7 @@ export const partyNote = (party, code, name) => ({
 export const visitNote = (visits, inv) => {
   const name = String(inv.from[1] || 'Player');
   return {
-    icon: 'house', from: name, text: 'Room invite', line: name + ' invited you over',
+    icon: 'house', social: true, from: name, text: 'Room invite', line: name + ' invited you over',
     stale: () => (visits.invites.get(inv.id) === inv && inv.expires > Date.now() ? null : 'That invite has expired'),
     acts: [{ label: 'Go', run: () => visits.go(inv.id) }, { label: 'Decline', run: () => { visits.invites.delete(inv.id); } }],
   };
@@ -125,21 +126,21 @@ export const visitNote = (visits, inv) => {
 
 /** A friend asking to visit your room: Invite; stale once you've left it. */
 export const visitAskNote = (visits, code, name) => ({
-  icon: 'house', from: name || 'Player', text: 'Wants to visit', line: (name || 'Player') + ' wants to visit',
+  icon: 'house', social: true, from: name || 'Player', text: 'Wants to visit', line: (name || 'Player') + ' wants to visit',
   stale: () => (visits.hosting ? null : 'You left your room'),
   acts: [{ label: 'Invite', run: () => visits.invite(code) }],
 });
 
 /** A direct message from the player with code from: Reply opens the thread. */
 export const messageNote = (from, name, text) => ({
-  icon: 'message-square', from: name || 'Player', text, open: ['messages', from], acts: [{ label: 'Reply', open: ['messages', from] }],
+  icon: 'message-square', social: true, from: name || 'Player', text, open: ['messages', from], acts: [{ label: 'Reply', open: ['messages', from] }],
 });
 
 /** The ringing incoming call (calls.call): Answer (and the call screen) or Decline; stale once it stops ringing. */
 export const callNote = (calls, text) => {
   const c = calls.call;
   return {
-    icon: 'phone', label: text, open: ['call'], crit: true,
+    icon: 'phone', social: true, label: text, open: ['call'], crit: true,
     stale: () => (calls.call === c && c?.phase === 'ringing' ? null : 'Call ended'),
     acts: [{ label: 'Answer', run: () => { calls.accept(); }, open: ['call'] }, { label: 'Decline', run: () => { calls.decline(); } }],
   };

@@ -1,7 +1,7 @@
 // The browser tab's icon once the player is in play. The page's own icons (index.html: the UBC / SIM lettering) show on
 // landing and through the loader and are all a crawler sees; play() swaps the tab to the avatar head, and waiting()
-// shows the head with a gold dot when a phone notice lands while the tab is in the background, until the tab is shown
-// again. Both are static PNGs from tools/bake-site.mjs, fetched after Play; nothing here runs per frame.
+// shows the head with a gold dot when a social notice (ui/notices.js: a message, a friend request, a party or room
+// invite, a call) lands while the tab is in the background, until the tab is shown again. Both are static PNGs from tools/bake-site.mjs, fetched after Play; nothing here runs per frame.
 const PLAY = '/icons/tab-play.png', WAITING = '/icons/tab-waiting.png';
 let playing = false, dot = false;
 
