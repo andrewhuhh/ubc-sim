@@ -94,6 +94,19 @@ describe('the Deep-Sea drop', () => {
     }
   });
 
+  it('lets nothing nibble within settle of the stop, so a tap that worked or ended the drop can never strike a nibble', () => {
+    let nibs = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const a = angler(), w = seed % 2 ? [DEPTH.splash + 200] : [HITS[0]], stop = stopAt(depthOf(w), w);
+      cast(a, 'deep', seed);
+      const line = drop(a, w, T0 + stop + 30, seed + 100).line;
+      nibs += line.b.nib.length;
+      for (const t of line.b.nib) expect(t).toBeGreaterThan(stop + DEPTH.settle);
+      expect(line.b.at).toBeGreaterThanOrEqual(stop + DEPTH.settle);
+    }
+    expect(nibs).toBeGreaterThan(0);
+  });
+
   it('rolls rarer fish deeper', () => {
     const zone = ZONES[offshoreZone(...FROM)], tags = new Set(['day', 'deep']), rand = seeded(11), tier = (depth) => {
       const n = [0, 0, 0, 0, 0, 0];
