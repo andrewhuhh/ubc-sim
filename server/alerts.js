@@ -10,7 +10,7 @@
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
-import { REPORT, PRINTQ } from '../src/net/protocol.js';
+import { REPORT, PRINTQ, MARKET_REV } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
 
@@ -131,7 +131,7 @@ export function detailText(detail) {
 const account = (env, id) => (id && id !== 'key' ? env.DB.prepare('SELECT id, name, code FROM accounts WHERE id = ?').bind(id).first() : null);
 /** Staff actions that already have their own alert (staffAlert, capAlert). */
 const TOLD = new Set(['ban', 'timeout', 'cap']);
-const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
+const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', market_reverse: 'Market sale reversed', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
 const stamp = (ms) => '<t:' + Math.floor(ms / 1000) + ':t>';
 function auditDetail(action, d) {
   if (action === 'mute') return [span(d.ms ?? null), d.reason ? safe(d.reason) : ''];
@@ -140,12 +140,21 @@ function auditDetail(action, d) {
   if (action === 'sky') return [safe(d.id), d.off ? 'ended' : (d.windows || []).map((w) => Math.round((w.end - w.start) / 60e3) + ' min from ' + stamp(w.start)).join(', ')];
   if (action === 'reverse') return [d.step ? safe(d.step) : ''];
   if (action === 'confirm') return ['permanent'];
+  if (action === 'market_reverse') return reversed(d);
   if (action.startsWith('print_')) return [d.c ? usd(d.c) : '', d.why ? safe(PRINTQ.reasons[d.why] || d.why) : '', d.sold ? d.sold + ' sold' : ''];
   const text = detailText(d);
   return [text];
 }
 
 const usd = (c) => '$' + (c / 100).toFixed(2);
+
+const RULE = { refund: 'buyer refunded in full', recovered: 'buyer refunded what was recovered', burn: 'money burned (alt)' };
+const MOVED = { back: 'item back to seller', waiting: 'item waiting for seller', destroyed: 'item destroyed', removed: 'print taken down', kept: 'item kept' };
+/** A market reversal (server/marketreverse.js): the buyer, the item and price, the reason, the rule and what moved. */
+function reversed(d) {
+  return ['→ ' + who(d.buyer || {}), safe(d.item), usd(d.c || 0), safe(MARKET_REV.reasons[d.why] || d.why) + (d.mode === 'premium' ? ', premium only' : ''), safe(RULE[d.rule] || d.rule), safe(MOVED[d.moved] || d.moved),
+    'refund ' + usd(d.refund || 0) + ', clawed ' + usd(d.clawed || 0) + (d.short ? ', short ' + usd(d.short) : '')];
+}
 
 /** A print listing waiting for review (server/market.js): the seller, the price and the image's link. Never rejects. */
 export async function printAlert(env, r, origin) {
