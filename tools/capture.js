@@ -4442,6 +4442,7 @@ try {
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
+  else if (q.get('fish') === 'hull') stats = await (await import('./capture-hull.js')).hullShot(q.get('arg'), frames, stage);
   else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));

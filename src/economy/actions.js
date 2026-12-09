@@ -293,7 +293,7 @@ function remove(bag, us) {
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
- * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
+ * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `dr` marks a client that plays the Deep-Sea drop (one without it gets an ordinary line, so a client loaded before the drop never holds a line it can't play); `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom, else `far_coast`); one thrown
  * from the deep sea (offshore.js deepSea) rolls no junk, and the dredge rod is refused there; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
@@ -862,7 +862,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
       const far = a.perfect ? d : Math.min(d, (LINE.near + LINE.bar) * k), range = rangeOf(Math.min(far / Math.max(1, k), ZONES[a.zone].fresh || rod?.deep ? LINE.far : Infinity));
-      const dp = rod?.deep && deep && !fz && !br ? { r: range, t: [...tags], q: [...real] } : null;
+      const dp = rod?.deep && deep && !fz && !br && a.dr ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
       const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}) };
       fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: 0, at: dp ? DROP_END : 0 });

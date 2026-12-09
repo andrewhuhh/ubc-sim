@@ -21,9 +21,18 @@ describe('casting from a charter deck', () => {
     const a = ANCHORAGES[2], from = [a.x + 2, a.z + 1], cast = (fix) => {
       const s = fresh();
       s.wallet.owned = ['deep'];
-      return apply(s, { t: 'cast', zone: offshoreZone(...from), perfect: true, d: 30, rod: 'deep', boat: 1, p: from, at: [from[0] - 30, from[1]] }, { now: T0, meter: {}, rand: seeded(1), server: true, fix: { mode: 'walk', deck: 2, at: T0, ...fix } });
+      return apply(s, { t: 'cast', zone: offshoreZone(...from), perfect: true, d: 30, rod: 'deep', boat: 1, dr: 1, p: from, at: [from[0] - 30, from[1]] }, { now: T0, meter: {}, rand: seeded(1), server: true, fix: { mode: 'walk', deck: 2, at: T0, ...fix } });
     };
     expect(cast({ x: from[0], z: from[1] }).line.dp).toBeTruthy();
     expect(cast({ x: from[0] + 18, z: from[1] }).err).toBe('bad_spot');
+  });
+
+  it('gives a client that does not play the drop an ordinary Deep-Sea line it can bite on', () => {
+    const a = ANCHORAGES[2], from = [a.x + 2, a.z + 1], s = fresh();
+    s.wallet.owned = ['deep'];
+    const r = apply(s, { t: 'cast', zone: offshoreZone(...from), perfect: true, d: 30, rod: 'deep', boat: 1, p: from, at: [from[0] - 30, from[1]] }, { now: T0, meter: {}, rand: seeded(1), server: true, fix: { mode: 'walk', deck: 2, at: T0, x: from[0], z: from[1] } });
+    expect(r.ok).toBe(true);
+    expect(r.line.dp).toBeUndefined();
+    expect(r.line.b?.k).toBeTruthy();
   });
 });

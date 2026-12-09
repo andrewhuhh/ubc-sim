@@ -585,7 +585,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), dr: 1, ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -1446,12 +1446,12 @@ export class Fishing {
     const planted = this.stowed && !P.driving;
     selfAngler(this, avatar.angler, { fp, roll, held: this.reeling });
     if (!planted) this.plant = null;
-    else if (!this.plant) {
+    else if (!this.plant || this.ctx.deck?.()) {
       avatar.root.updateWorldMatrix(true, false);
       this.local.rotation.set(0.6, 0, 0.12);
       this.local.position.set(-0.45, -0.3, 0.6);
       this.local.updateMatrix();
-      this.plant = new THREE.Matrix4().multiplyMatrices(avatar.root.matrixWorld, this.local.matrix);
+      this.plant = (this.plant ?? new THREE.Matrix4()).multiplyMatrices(avatar.root.matrixWorld, this.local.matrix);
     }
     r.rod.visible = planted || (!fp && !this.stowed);
     this.fp.visible = fp && !this.stowed;
