@@ -3,7 +3,7 @@
 // a frame's GPU uploads stay under UPLOAD_MAX. Runs in Node (tools/browserish.mjs), no page and no full-map load: the
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
-// at driving speed (two teleports, a stop at the Ladner Clock Tower, a peer alongside) with each frame's world update, interiors update
+// at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
@@ -133,6 +133,7 @@ globalThis.caches = {
 
 const THREE = await import('three');
 const S = (p) => import('../src/' + p);
+await S('render/instancecolor.js');
 const { loadTerrain, heightAt } = await S('world/terrain.js');
 const { plantRealTrees } = await S('world/vegetation.js');
 const { prepareFarm } = await S('activities/farm/farm.js');
@@ -229,7 +230,7 @@ timed(world.buildings, 'update', 'near buildings');
 for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors.' + k);
 
 // Points to drive through; null teleports to the next point; 'stop' stands still for STOP_S.
-const ROUTE = [[0, 0], [700, -300], [300, -1200], null, [-900, -1500], [-668.8, -778.4], 'stop', [-200, 400], null, [1100, 1400], [600, 900]];
+const ROUTE = [[0, 0], [700, -300], [300, -1200], null, [-900, -1500], [-668.8, -778.4], 'stop', [-366.5, -688.8], 'stop', [-668.8, -778.4], [-200, 400], null, [1100, 1400], [600, 900]];
 const SPEED = 24, STOP_S = 4;
 const focus = new THREE.Vector3();
 let yaw = 0, n = 0;

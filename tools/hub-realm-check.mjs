@@ -11,6 +11,7 @@ import { ROOT } from './browserish.mjs';
 await import('./browserish.mjs');
 const { stubGL } = await import('./stubgl.mjs');
 const THREE = await import('three');
+await import('../src/render/instancecolor.js');
 const { loadTerrain } = await import('../src/world/terrain.js');
 const { addLandmarks } = await import('../src/landmarks/landmarks.js');
 const { prepareNorthShore } = await import('../src/landmarks/northshore.js');
