@@ -9,6 +9,7 @@ import { tickTops } from './tops.js';
 import { pruneChatLog } from './chatlog.js';
 import { pruneFishStats } from './fishstats.js';
 import { tickMarket } from './market.js';
+import { tickPrints } from './printqueue.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -51,5 +52,6 @@ export default {
     ctx.waitUntil(pruneChatLog(env).catch((err) => console.error('chat log prune', String(err))));
     ctx.waitUntil(pruneFishStats(env).catch((err) => console.error('fish lands prune', String(err))));
     ctx.waitUntil(tickMarket(env).catch((err) => console.error('market', String(err))));
+    ctx.waitUntil(tickPrints(env).catch((err) => console.error('prints', String(err))));
   },
 };

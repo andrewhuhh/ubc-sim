@@ -318,7 +318,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked) or the Log tab (log), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -332,9 +332,18 @@ const UI = {
       ], page: 0, more: false },
       locate: { code: 'TARA7Q2', name: 'Tara', room: 'world', x: 100, z: -40, away: false },
       queue: { players: [], page: 0, more: false },
+      pending: { prints: [
+        { id: 'a1b2c3d4e5f60718', poster: 'p1', c: 2500, created_at: now - 26 * 3600e3, code: 'JUNE4K2', name: 'June', role: null, reports: 0, others: {}, rejected: 0 },
+        { id: 'b1b2c3d4e5f60718', poster: 'p2', c: 12000, created_at: now - 3 * 3600e3, code: 'RIO7M3Q', name: 'Rio', role: null, reports: 2, others: { open: 1, pending: 1 }, rejected: 1 },
+        { id: 'c1b2c3d4e5f60718', poster: 'p3', c: 500, created_at: now - 600000, code: 'ASH2P8W', name: 'Ash', role: null, reports: 0, others: {}, rejected: 0 },
+      ], page: 0, more: false },
+      approved: { images: [
+        { hash: 'f'.repeat(64), poster_id: 'p4', at: now - 2 * 86400e3, code: 'RIO7M3Q', name: 'Rio', role: null, sold: 3, reports: 2 },
+        { hash: 'e'.repeat(64), poster_id: 'p5', at: now - 5 * 86400e3, code: 'JUNE4K2', name: 'June', role: null, sold: 1, reports: 0 },
+      ], page: 0, more: false },
     };
     window.fetch = async (url) => {
-      const key = /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
+      const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
       return new Response(JSON.stringify(answers[key] || {}), { status: answers[key] ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
     };
     Object.assign(account, { online: true, role: 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
@@ -347,10 +356,17 @@ const UI = {
     phone.showApp('mod', true);
     phone.openApp('mod');
     await frames(2);
-    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : 'find') + '"]');
+    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : 'find') + '"]');
     tab?.click();
     await frames(2);
-    if (arg !== 'log') {
+    if (arg.startsWith('prints')) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (arg === 'printsok' || arg === 'printsrevoke') root.querySelector('[data-shelf="approved"]').click();
+      await new Promise((r) => setTimeout(r, 100));
+      if (arg === 'printsreject') root.querySelector('[data-act="preject"]').click();
+      if (arg === 'printsrevoke') root.querySelector('[data-act="prevoke"]').click();
+      paintArt(root, '.mp-art');
+    } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
       const input = root.querySelector('.mp-find input');
       input.value = 'Tar';
@@ -1098,7 +1114,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold).
+   * one sold); printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
    */
   async market(arg = 'list') {
     localStorage.clear();
@@ -1114,7 +1130,7 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' })],
@@ -1123,7 +1139,13 @@ const UI = {
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
         { ...row('m3', { k: 'catch', id: 'coho', kg: 4.2 }, 1600, 1200, 0), mine: true, state: 'returning', why: 'expired' },
         { ...row('m4', { decor: 'beanbag' }, 4000, 1750, 0), mine: true, state: 'paid', fee: 400, buyer: 'Kelpie', sold: at - 2 * H },
+      ] : arg === 'printmine' ? [
+        { ...row('q1', { print: 'p1' }, 2500, 500, 167), mine: true, state: 'pending', fee: 250 },
+        { ...row('q2', { print: 'p2' }, 6000, 500, 120), mine: true, fee: 600 },
+        { ...row('q3', { print: 'p3' }, 1500, 500, 0), mine: true, state: 'rejected', why: 'text' },
+        { ...row('q4', { print: 'p4' }, 1500, 500, 0), mine: true, state: 'returned', why: 'stale' },
       ] : [],
+      bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints' }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
@@ -1137,10 +1159,21 @@ const UI = {
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
+    if (arg === 'printmine') click('[data-mode="mine"]');
+    if (arg === 'printsell') {
+      window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: '00000000-0000-4000-8000-000000000001', at }] }), { headers: { 'Content-Type': 'application/json' } });
+      click('[data-mode="sell"]');
+      await new Promise((done) => setTimeout(done, 100));
+      click('[data-sell^="p:"] .ph-decor-name');
+      const input = document.querySelector('.ph-mk-price');
+      input.value = '25';
+      input.dispatchEvent(new Event('input'));
+    }
     if (arg === 'cars') click('[data-filter="car"]');
     if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
     if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');
     await new Promise((done) => setTimeout(done, 600));
+    paintArt(document, '.ph-mk-art');
     await frames(4);
   },
 
@@ -3245,6 +3278,22 @@ async function furnishBar(view) {
   return { shown: view === 'touch' ? !document.querySelector('#touch [data-act="decor"]').hidden : !btn.hidden, on: decor.editing, title: btn.title, programs: 0 };
 }
 
+/** Stands in for poster images (GET /api/posters/:id) under `sel` in root: a different painted card each. */
+function paintArt(root, sel) {
+  const hues = [12, 200, 140, 280, 45, 330];
+  root.querySelectorAll(sel).forEach((img, i) => {
+    const cv = Object.assign(document.createElement('canvas'), { width: 96, height: 128 }), g = cv.getContext('2d'), h = hues[i % hues.length];
+    g.fillStyle = 'hsl(' + h + ' 55% 82%)';
+    g.fillRect(0, 0, 96, 128);
+    g.fillStyle = 'hsl(' + ((h + 160) % 360) + ' 60% 45%)';
+    g.beginPath();
+    g.arc(48, 52, 28, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'hsl(' + h + ' 40% 30%)';
+    g.fillRect(16, 96, 64, 10);
+    img.src = cv.toDataURL();
+  });
+}
 const frames = (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
 
 /**

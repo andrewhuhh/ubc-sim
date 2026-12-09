@@ -8,10 +8,10 @@ export async function listPosters(tiles) {
   return r.ok ? r.data : null;
 }
 
-/** A poster's image as an ImageBitmap, or null. */
-export async function posterImage(id) {
+/** A poster's image as an ImageBitmap, or null; a print bought on the Marketplace asks with its listing m (blank once revoked). */
+export async function posterImage(id, m) {
   try {
-    const res = await fetch(API + POSTERS.path + '/' + id, { credentials: 'same-origin' });
+    const res = await fetch(API + POSTERS.path + '/' + id + (m ? '?m=' + m : ''), { credentials: 'same-origin' });
     return res.ok ? await createImageBitmap(await res.blob()) : null;
   } catch {
     return null;

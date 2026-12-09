@@ -397,8 +397,10 @@ export function giveAward(s, it, at = 0) {
 
 /** Every decor piece packed away: owned, not out in the room. */
 const packed = (decor) => decor.map(keep);
-/** A decor entry with nothing out: its piece, and the poster a print shows. */
-const keep = (e) => ({ id: e.id, ...(e.poster ? { poster: e.poster } : {}) });
+/** A decor entry with nothing out: its piece, the poster a print shows and the Marketplace listing it was bought from (m). */
+const keep = (e) => ({ id: e.id, ...(e.poster ? { poster: e.poster } : {}), ...(e.poster && listingId(e.m) ? { m: e.m } : {}) });
+/** A Marketplace listing id (server/market.js). */
+const listingId = (v) => (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v) ? v : null);
 /** A poster row id a print may name (server/posters.js ids are UUIDs). */
 export const posterId = (v) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 /** The home's pieces out in the room as decorfit.js fits() reads them, but piece `skip`. */
@@ -1062,7 +1064,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   }
   const posters = new Set();
   const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id] && (!DECOR_PIECE[e.id].print || (posterId(e.poster) && !posters.has(e.poster) && posters.add(e.poster).size <= PRINT.own)))
-    .slice(0, DECOR_OWN).map((e) => ({ id: e.id, ...(e.poster ? { poster: e.poster } : {}), at: e }));
+    .slice(0, DECOR_OWN).map((e) => ({ ...keep(e), at: e }));
   const stock = stockOf(UNIT_PLANS[s.home.unit]).length, gone = [...new Set((Array.isArray(h?.gone) ? h.gone : []).filter((n) => Number.isInteger(n) && n >= 0 && n < stock))].sort((x, y) => x - y);
   if (gone.length) s.home.gone = gone;
   if (decor.length) {

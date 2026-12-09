@@ -10,7 +10,7 @@ import { capAlert, auditAlert } from './alerts.js';
 import { presence } from './social.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
-const COUNTED = new Set(['mute', 'timeout', 'ban', 'unban', 'unmute', 'reverse', 'confirm', 'kick']);
+const COUNTED = new Set(['mute', 'timeout', 'ban', 'unban', 'unmute', 'reverse', 'confirm', 'kick', 'print_approve', 'print_reject', 'print_revoke']);
 
 /**
  * Admin and staff calls need `Authorization: Bearer <ADMIN_KEY>` (scripts; acts as an admin, and alone may make or

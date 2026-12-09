@@ -1,8 +1,11 @@
 // The Mod app, on the home screen only for staff (account.role): the report queue (open chat reports grouped by player,
 // with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and Resolve or Dismiss, then the moderation section the role allows (phone/modacts.js)), a player search by name or code (online first, with Track and Kick), active bans, mutes and
 // timeouts with Lift, recent autoban actions with Reverse and Confirm (a confirm sheet first: it makes the ban permanent), and the audit log. Each tab shows only for a
-// role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js).
-import { STAFF, REPORT, staffCan } from '../../net/protocol.js';
+// role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js). Prints
+// is the print review queue (server/printqueue.js): pending print listings, oldest first, with Approve and Reject (a reason
+// first), and for a role that may printsRevoke the approved images, most reported first, with Revoke (a confirm sheet first).
+import { STAFF, REPORT, PRINTQ, API, POSTERS, staffCan } from '../../net/protocol.js';
+import { money } from '../../economy/format.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
@@ -15,8 +18,8 @@ styles.href = new URL('src/ui/phone/modpanel.css', document.baseURI).href;
 document.head.append(styles);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const TABS = [['reports', 'Reports', 'reports'], ['find', 'Players', 'kick'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['log', 'Log', 'audit']];
-const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.' };
+const TABS = [['reports', 'Reports', 'reports'], ['find', 'Players', 'kick'], ['active', 'Active', 'active'], ['auto', 'Auto', 'reverse'], ['prints', 'Prints', 'prints'], ['log', 'Log', 'audit']];
+const ERRORS = { forbidden: 'Not allowed.', staff: "Staff can't be moderated.", cap: 'Hourly action limit reached.', reversed: 'Already reversed.', not_open: 'Already decided.', self: 'That\'s your own listing.', linked: 'That player shares a device with you.', gone: 'That poster is gone.' };
 const KIND = { mute: 'Mute', ban: 'Ban', timeout: 'Timeout' };
 const AUTO = { warn: 'Warning', mute: 'Mute', ban: 'Ban', review: 'Review' };
 const VERDICT = { 'replaced:slur': 'slur, shown as', 'replaced:harass': 'harassment, shown as', 'dropped:muted': 'muted, not sent', 'dropped:flood': 'flood, not sent' };
@@ -34,7 +37,7 @@ const who = (name, code, role) => '<b>' + esc(name || 'Player') + badge(role) + 
 const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + (code ? ' data-code="' + esc(code) + '"' : '') + extra + '>' + text + '</button>';
 
 export function modPanelApp({ toast }) {
-  let el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', confirming = null;
+  let shelf = 'pending', rejecting = null, el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', confirming = null;
   const mod = modActs({ toast });
   staffTrack.listen((why, name) => { if (why) toast(why === 'offline' ? (name || 'Player') + ' went offline' : 'Tracking ended', 2000); });
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
@@ -43,14 +46,14 @@ export function modPanelApp({ toast }) {
     if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
   };
 
-  const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', log: 'audit' };
+  const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', prints: 'market/prints', log: 'audit' };
   const load = async () => {
     const n = ++gen;
-    confirming = null;
+    confirming = rejecting = null;
     data = tab === 'find' && !query ? { players: [] } : null;
     draw();
     if (data) return;
-    const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : '?page=' + page;
+    const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : tab === 'prints' ? '?state=' + shelf + '&page=' + page : '?page=' + page;
     const r = await call('GET', '/admin/' + PATHS[tab] + q).catch(() => null);
     if (n !== gen) return;
     data = r?.ok ? r.data : { error: true };
@@ -87,6 +90,24 @@ export function modPanelApp({ toast }) {
         (live && a.action === 'review' && !a.confirmed_at && staffCan(account.role, 'confirm') ? btn('confirm', null, 'Confirm', ' danger', ' data-id="' + a.id + '"') : '') + '</span>') + '</li>';
   };
 
+  const art = (id) => '<img class="mp-art" src="' + esc(API + POSTERS.path + '/' + id) + '" alt="" loading="lazy">';
+  const pbtn = (act, text, cls, attrs) => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + attrs + '>' + text + '</button>';
+  const pending = (p) => {
+    const facts = [p.reports ? p.reports + (p.reports === 1 ? ' poster report' : ' poster reports') : '', p.others?.open ? p.others.open + ' listed' : '', p.others?.pending ? p.others.pending + ' in review' : '', p.rejected ? p.rejected + ' rejected in 30 d' : ''].filter(Boolean);
+    const id = ' data-pid="' + esc(p.id) + '"';
+    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(p.poster) + '<span class="mp-text">' + who(p.name, p.code, p.role) + '<small>' + money(p.c) + ' · ' + ago(p.created_at) + '</small>' + (facts.length ? '<small class="mp-why">' + facts.join(' · ') + '</small>' : '') + '</span></div>' +
+      '<div class="mp-acts">' + (rejecting === p.id
+        ? Object.entries(PRINTQ.reasons).map(([why, label]) => pbtn('pwhy', esc(label), ' ghost', id + ' data-why="' + why + '"')).join('') + pbtn('pcancel', 'Cancel', ' ghost', '')
+        : pbtn('papprove', 'Approve', '', id) + pbtn('preject', 'Reject', ' ghost', id)) + '</div></li>';
+  };
+  const approved = (i) => {
+    const asking = confirming === i.hash, h = ' data-hash="' + esc(i.hash) + '"';
+    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(i.poster_id) + '<span class="mp-text">' + who(i.name, i.code, i.role) + '<small>' + i.sold + ' sold · ' + i.reports + (i.reports === 1 ? ' report' : ' reports') + ' · ' + ago(i.at) + '</small></span></div>' +
+      (asking ? confirmSheet({ title: 'Revoke approval', detail: 'Delists it and blanks sold prints', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: pbtn('prevoke', 'Revoke', ' danger', h + ' data-go="1"') })
+        : '<div class="mp-acts">' + pbtn('prevoke', 'Revoke', ' ghost', h) + '</div>') + '</li>';
+  };
+  const shelves = () => (staffCan(account.role, 'printsRevoke') ? '<div class="ui-tabs mp-shelf">' + [['pending', 'In review'], ['approved', 'Approved']].map(([id, label]) => '<button type="button" data-shelf="' + id + '"' + (id === shelf ? ' class="on"' : '') + '>' + label + '</button>').join('') + '</div>' : '');
+
   const log = (a) => '<li class="ui-row mp-item"><span class="mp-text"><b>' + esc(a.actor === 'key' ? 'Admin key' : a.actor_name || 'Staff') + badge(a.role) + '</b>' +
     '<small>' + esc(a.action) + (a.target_name || a.target_code ? ' · ' + esc(a.target_name || 'Player') + ' ' + esc(a.target_code || '') : '') + (a.detail?.ms ? ' · ' + span(a.detail.ms) : '') + ' · ' + ago(a.at) + '</small></span></li>';
 
@@ -98,12 +119,13 @@ export function modPanelApp({ toast }) {
     if (!data) body = '<p class="ui-empty">Loading…</p>';
     else if (data.error) body = '<p class="ui-empty">Couldn\'t load.</p>';
     else {
-      const rows = tab === 'reports' ? data.players.map(report) : tab === 'find' ? data.players.map(found) : tab === 'active' ? data.bans.map(active) : tab === 'auto' ? data.actions.map(auto) : data.actions.map(log);
-      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : tab === 'find' && !query ? '' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : tab === 'find' ? 'No players found.' : 'Nothing here.') + '</p>';
+      const rows = tab === 'reports' ? data.players.map(report) : tab === 'find' ? data.players.map(found) : tab === 'active' ? data.bans.map(active) : tab === 'auto' ? data.actions.map(auto)
+        : tab === 'prints' ? (shelf === 'approved' ? data.images.map(approved) : data.prints.map(pending)) : data.actions.map(log);
+      body = rows.length ? '<ul class="ui-group mp-list">' + rows.join('') + '</ul>' : tab === 'find' && !query ? '' : '<p class="ui-empty">' + (tab === 'reports' ? 'No open reports.' : tab === 'find' ? 'No players found.' : tab === 'prints' && shelf === 'pending' ? 'Nothing to review.' : 'Nothing here.') + '</p>';
       if (page > 0 || data.more) body += '<div class="mp-pager">' + btn('prev', null, icon('chevron-left', 'sm'), ' ghost icon', page > 0 ? ' aria-label="Newer"' : ' aria-label="Newer" disabled') + '<span>Page ' + (page + 1) + '</span>' + btn('next', null, icon('chevron-right', 'sm'), ' ghost icon', data.more ? ' aria-label="Older"' : ' aria-label="Older" disabled') + '</div>';
     }
     const find = tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
-    el.innerHTML = '<div class="mp">' + head + find + body + '</div>';
+    el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + '</div>';
   };
 
   const post = async (path, body) => {
@@ -112,6 +134,7 @@ export function modPanelApp({ toast }) {
     return r?.ok ? r.data : null;
   };
 
+  const act0 = (b) => b.dataset.act;
   const click = async (e) => {
     const t = e.target.closest('[data-tab]');
     if (t) {
@@ -120,8 +143,34 @@ export function modPanelApp({ toast }) {
       mod.reset();
       return load();
     }
+    const sh = e.target.closest('[data-shelf]');
+    if (sh) {
+      shelf = sh.dataset.shelf;
+      page = 0;
+      return load();
+    }
     const b = e.target.closest('button[data-act]');
     if (!b || b.disabled || busy) return;
+    const { pid, hash } = b.dataset;
+    if (act0(b) === 'preject' || act0(b) === 'pcancel') {
+      rejecting = act0(b) === 'preject' ? pid : null;
+      return draw();
+    }
+    if (act0(b) === 'prevoke' && !b.dataset.go) {
+      confirming = hash;
+      return draw();
+    }
+    if (act0(b) === 'papprove' || act0(b) === 'pwhy' || act0(b) === 'prevoke') {
+      busy = true;
+      try {
+        const body = act0(b) === 'prevoke' ? { action: 'revoke', hash } : act0(b) === 'papprove' ? { action: 'approve', id: pid } : { action: 'reject', id: pid, why: b.dataset.why };
+        if (await post('market/prints', body)) toast(body.action === 'approve' ? 'Approved' : body.action === 'reject' ? 'Rejected' : 'Revoked', 1500);
+        await load();
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     const { act, code } = b.dataset, id = Number(b.dataset.id);
     if (act === 'prev' || act === 'next') {
       page = Math.max(0, page + (act === 'next' ? 1 : -1));

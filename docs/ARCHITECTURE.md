@@ -534,6 +534,7 @@ Store-only furniture is an ordinary economy act (`mktbuy`, priced from `prices.j
 - **Returns:** delisting or expiry moves the row to `returning`, and the item goes back the same way. A full backpack, or decor with no live lease, leaves the row waiting for a claim.
 - **Pricing:** the price bands and the fee are `prices.js` `marketBand` and `marketFee`. What a sale pays above its floor counts against the e-transfer caps (`premiums`).
 - **Background:** the minute cron (`tickMarket`) drives expiry and unpaid sales. Big or paired sales post to the `market` Discord kind (logs).
+- **Poster prints (`server/printqueue.js`):** a seller lists a print of their own live poster (`{ print }`, `MARKET.print`). The row never touches the save: it holds one of the poster's `keep` and starts `pending`, unseen by buyers, until staff with `STAFF.can.prints` approve or reject it in the Mod app's Prints tab (`PRINTQ`). A decision is on the image hash (`print_images`), so an approved image relists without review and a rejected one can't relist. A sale puts `{ id: 'print', poster, m }` in the buyer's home; `printsRevoke` blanks every print of an image by making `GET /api/posters/:id?m=` refuse. The cron (`tickPrints`) closes listings whose poster left `live` and posts the queue-waiting alert.
 
 ### Calls (`net/call.js`, `ui/phone/call.js`)
 

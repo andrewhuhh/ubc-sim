@@ -137,13 +137,15 @@ export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : Object
 /**
  * Player listings (server/market.js): what may be listed and between which prices. A backpack item lists for its shop
  * base (`price`, before time, weather, glut and fit) up to `ceil` times that; a packed decor piece for `decor[0]` to
- * `decor[1]` times its store price. The seller pays `fee` of the sale price, the market's money sink.
+ * `decor[1]` times its store price, a print of your own poster ({ print }) for `print` cents. The seller pays `fee` of
+ * the sale price, the market's money sink.
  */
-export const MARKET = { fee: 0.1, ceil: 10, decor: [0.5, 3], kinds: ['catch', 'photo', 'trophy', 'fungi'] };
+export const MARKET = { fee: 0.1, ceil: 10, decor: [0.5, 3], print: [500, 20000], kinds: ['catch', 'photo', 'trophy', 'fungi'] };
 /** Whether a backpack item may be listed: a listable kind, priced, not bound, not locked, and not a Compass card (stored cash). */
 export const listable = (e) => MARKET.kinds.includes(e?.k) && !BOUND.has(e.k) && !e.lk && !isCompass(e) && price(e) > 0;
 /** A listing's floor and ceiling in cents, as [lo, hi], for a backpack item or ({ decor: id }) a decor piece; null for neither. */
 export function marketBand(e) {
+  if (e?.print) return [...MARKET.print];
   if (e?.decor) {
     const c = decorPrice(e.decor);
     return c == null ? null : [Math.round(c * MARKET.decor[0]), Math.round(c * MARKET.decor[1])];
