@@ -179,6 +179,15 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
+// With hub realms on (core/flags.js HUB_REALMS, main.js), a hub building stays shut in place and its doors show the stand-ins.
+const { HUB_REALMS } = await S('core/flags.js');
+const hubFronts = HUB_REALMS ? await (async () => {
+  const [{ hubOn }, { frontMaterials, hubFronts: fronts }] = await Promise.all([S('interiors/hubdata.js'), S('activities/hubs/hubfront.js')]);
+  interiors.shut = (id) => !!hubOn(id);
+  const mats = frontMaterials();
+  scene.add(fronts(mats));
+  return Object.values(mats);
+})() : [];
 await interiors.loadTextures(renderer);
 // After unlock a peer joins beside the player at night with its light on and a fight ball in hand, and fades out and back in at
 // the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
@@ -335,7 +344,7 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);

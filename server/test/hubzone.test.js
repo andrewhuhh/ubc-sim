@@ -17,7 +17,7 @@ const until = async (fn, ms = 3000) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
-/** The Worker's env with hub zones switched on; every other test runs with them off, as production does. */
+/** The Worker's env with hub zones switched on (vitest.config.js clears the HUBS var that wrangler.jsonc sets, so every other test runs with them off). */
 const ON = { ...env, HUBS: '1' };
 const NEST = HUBS.nest, [SOUTH, EAST] = NEST.doors, IN = HUB.realmY;
 const MODE = (name) => MODES.indexOf(name);

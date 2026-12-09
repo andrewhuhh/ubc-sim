@@ -22,5 +22,6 @@ export const MARKET_OPEN = true;
 
 // Hub realms (activities/hubs/, interiors/hubdata.js): big public interiors (the Nest first) entered through their doors
 // into a realm of their own, a zone of the room's Region. Off, and whenever the region's welcome lacks `hubs`, they
-// open in place as every other interior does. `?hubs` on localhost turns them on while off.
-export const HUB_REALMS = false;
+// open in place as every other interior does. `?hubs` on localhost turns them on while off. The server's switch is the
+// Worker's HUBS var (wrangler.jsonc); both are on together and roll back together.
+export const HUB_REALMS = true;
