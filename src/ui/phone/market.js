@@ -247,7 +247,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
           open = null;
           filter = 'all';
           if (mode === 'sell') {
-            tips?.show('market', el.closest('.ph-screen') || undefined);
+            tips?.show('market', el.closest('.ph-device'));
             listPrints().then((list) => { posters = list || []; render(); });
           }
           return arm(null);

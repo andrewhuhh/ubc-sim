@@ -1,7 +1,7 @@
 import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { autoclose, closeChip } from './ui.js';
+import { autoclose } from './ui.js';
 import { enter, exit } from './kit/motion.js';
 import { markTerms } from './kit/terms.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
@@ -82,16 +82,17 @@ export class Tips {
     this.active = null;
   }
 
-  show(id, host, line = false) {
-    const bare = !host;
-    host ??= document.getElementById('tip-stack');
+  /**
+   * Shows tip id once, on the one tip surface (#tip-stack). frame is the open device or panel the tip is about (the
+   * phone, the backpack, a dock), which place() keeps the tip clear of.
+   */
+  show(id, frame = null) {
+    const host = this.surface();
     this.seen ??= store.get('tips', {});
-    if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
-    const el = document.createElement(line ? 'p' : 'aside');
-    el.className = line ? 'ui-hudcap' : bare ? 'ui-nudge' : 'ui-guide';
-    if (line) el.setAttribute('role', 'status');
-    el.innerHTML = line ? nudges[id]() : '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
-      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
+    if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || !host.getClientRects().length || (frame && !frame.getClientRects().length)) return;
+    const el = document.createElement('aside');
+    el.className = 'ui-nudge';
+    el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>' + (K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>');
     markTerms(el.firstElementChild);
     el.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -101,7 +102,10 @@ export class Tips {
     autoclose(el, READ_MS, () => this.hide(id));
     host.append(el);
     this.el = el;
+    this.frame = frame;
     this.active = id;
+    this.place();
+    if (frame) Promise.all(frame.getAnimations().map((a) => a.finished)).then(() => { if (this.frame === frame) this.place(); }, () => {});
     this.seen[id] = 1;
     store.set('tips', this.seen);
     markShown(id);
@@ -111,7 +115,56 @@ export class Tips {
     if (!this.active || this.active !== id) return;
     this.el.remove();
     this.el = null;
+    this.frame = null;
     this.active = null;
+    this.place();
+  }
+
+  /**
+   * The tip surface, measured into --tip-h (its height in the touch lane, which the HUD toast stacks under) and
+   * --tip-under (the corner HUD it stands on, on desktop).
+   */
+  surface() {
+    const s = document.getElementById('tip-stack');
+    if (s && !this.sizer && typeof ResizeObserver === 'function') {
+      this.sizer = new ResizeObserver(() => this.measure());
+      for (const el of [s, document.getElementById('corner')]) if (el) this.sizer.observe(el);
+    }
+    return s;
+  }
+
+  measure() {
+    const s = document.getElementById('tip-stack'), corner = document.getElementById('corner');
+    if (!s) return;
+    const set = (name, el, h) => document.body.style.setProperty(name, h ? Math.ceil(h + (parseFloat(getComputedStyle(el).rowGap) || 0)) + 'px' : '0px');
+    set('--tip-h', s, s.dataset.at ? 0 : s.offsetHeight);
+    if (corner) set('--tip-under', corner, corner.offsetHeight);
+  }
+
+  /**
+   * The one placement rule. With no frame the surface sits over the HUD (bottom-right, or the touch lane). With a frame
+   * open it goes above or below a frame that leaves a band, else beside one that leaves a side, else into its foot,
+   * clear of its header and back.
+   */
+  place() {
+    const s = document.getElementById('tip-stack'), f = this.frame;
+    if (!s) return;
+    delete s.dataset.at;
+    if (f?.isConnected && s.children.length) {
+      s.dataset.at = 'foot';
+      const r = f.getBoundingClientRect(), W = innerWidth, H = innerHeight, gap = parseFloat(getComputedStyle(s).rowGap) || 16;
+      const w = s.offsetWidth + gap * 2, h = s.offsetHeight + gap * 2, up = r.top >= H - r.bottom;
+      const band = r.height < H * 2 / 3 && (up ? r.top : H - r.bottom) >= h && (up ? 'above' : 'below');
+      const side = !band && Math.max(r.left, W - r.right) >= w && (r.left >= W - r.right ? 'left' : 'right');
+      const at = band || side || 'foot';
+      const x = at === 'left' ? r.left - gap : at === 'right' ? r.right + gap : Math.min(Math.max(r.left + r.width / 2, w / 2), W - w / 2);
+      const y = at === 'below' ? r.bottom + gap : at === 'above' ? H - r.top + gap : H - r.bottom + (at === 'foot' ? gap * 3 : 0);
+      s.dataset.at = at;
+      s.style.setProperty('--tip-x', Math.round(x) + 'px');
+      s.style.setProperty('--tip-y', Math.round(y) + 'px');
+      this.placed = W + 'x' + H;
+    }
+    this.measure();
   }
 
   /** The dismiss key: puts away the tips showing, if any. */
@@ -135,6 +188,7 @@ export class Tips {
    */
   watch(ctx) {
     this.ctx = ctx;
+    this.surface();
     this.clock = { played: 0, walked: 0, ...store.get('tipclock', {}), since: 0 };
     this.lastAt = 0;
     this.used = new Set();
@@ -147,6 +201,8 @@ export class Tips {
   }
 
   tick(dt) {
+    if (this.frame && !this.frame.getClientRects().length) this.hide();
+    else if (this.frame && this.placed !== innerWidth + 'x' + innerHeight) this.place();
     const c = this.ctx;
     if (!c) return;
     this.seen ??= store.get('tips', {});

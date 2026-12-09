@@ -88,7 +88,7 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
         if (r.error) {
           if (!input.value) input.value = body;
           if (DM_ERRORS[r.error] !== '') toast(DM_ERRORS[r.error] || "Couldn't send. Try again.", 1800);
-          if (NEW_PLAYER.has(r.error)) tips?.show('newchat');
+          if (NEW_PLAYER.has(r.error)) tips?.show('newchat', input.closest('.ph-device'));
         }
       });
       social.listen('sent', (m) => {

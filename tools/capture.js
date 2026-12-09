@@ -1130,7 +1130,7 @@ const UI = {
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
    */
-  async market(arg = 'list') {
+  async market(arg = 'list', tips = null) {
     localStorage.clear();
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const until = Date.now() + 3 * HOME.week, at = Date.now(), H = 3600e3;
@@ -1164,7 +1164,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1195,7 +1195,6 @@ const UI = {
     await frames(4);
   },
 
-  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
@@ -1219,7 +1218,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div><div id="tip-stack" aria-live="polite"></div>');
     const el = document.getElementById('toast');
     const toast = (text, ms = 2600, intent) => {
       fillToast(el, text, intent);
@@ -1432,7 +1431,13 @@ const UI = {
     if (arg === 'noroad') garage.swap.select(1);
     await frames(4);
   },
+  /**
+   * A first-time tip on the one tip surface (ui/tips.js), placed clear of the frame it is about: the inventory (paper, the
+   * real locks tip, with the locked fish's page open on a narrow screen), the Marketplace's Sell tab on the phone (phone),
+   * the decorating dock (decor), or over a sky with a HUD toast up (the cast tip, bounds, cars; hwaccel the passive toast).
+   */
   async tips(arg) {
+    arg ||= 'paper';
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
     const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
@@ -1442,8 +1447,10 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const tips = new Tips(() => {});
-    if (!arg || arg === 'paper') {
+    const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
+    if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">Sold 3 fish for $12.40</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
       document.body.append(inv.root);
@@ -1451,24 +1458,18 @@ const UI = {
       inv.show(true);
       await frames(2);
       if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
-    } else if (arg === 'phone') {
-      const { Phone } = await import('../src/ui/phone/phone.js');
-      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
-      document.body.append(root);
-      const noop = () => {};
-      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-      phone.home();
-      tips.show('locks', root.querySelector('.ph-screen'));
-    } else {
-      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
-      if (arg === 'hwaccel') {
-        tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
-        tips.tick(0.1);
-      } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
-    }
-    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
+    } else if (arg === 'phone') await this.market('sell', tips);
+    else if (arg === 'decor') {
+      await this.decorbar();
+      tips.show('decorbox', document.querySelector('.dc-dock'));
+    } else if (arg === 'hwaccel') {
+      tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
+      tips.tick(0.1);
+    } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
+    for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
+    const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
+    return { at: at.dataset.at || 'hud', tip: [r.left, r.top, r.right, r.bottom].map(Math.round).join(' ') };
   },
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
@@ -1484,7 +1485,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };

@@ -27,7 +27,7 @@ export function chatDms({ chat, social, tips }) {
       }
       chat.forget(text);
       if (DM_ERRORS[r.error] !== '') chat.system(DM_ERRORS[r.error] || "Couldn't send. Try again.");
-      if (NEW_PLAYER.has(r.error)) tips?.show('newchat');
+      if (NEW_PLAYER.has(r.error)) tips?.show('newchat', chat.root);
     });
   };
   chat.dmSend = (d, text) => send(d, text);
