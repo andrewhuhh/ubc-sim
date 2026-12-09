@@ -4514,7 +4514,8 @@ try {
   if (q.has('ui')) {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     stats = await UI[q.get('ui')](q.get('arg'));
-  } else if (q.has('model')) await model(q.get('model'));
+  } else if (q.get('model')?.startsWith('koerner:')) stats = await (await import('./capture-koerner.js')).koernerShot(q.get('model').slice(8), SIZE, stage);
+  else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
   else if (q.has('hubfront')) stats = await hubFront(q.get('hubfront'));
