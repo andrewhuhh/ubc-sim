@@ -35,7 +35,7 @@ const call = async (path, body) => {
 };
 const query = (o) => '?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined)).toString();
 const when = (t) => (t == null ? '-' : new Date(t).toISOString().slice(0, 16).replace('T', ' '));
-const item = (i) => [String(i.id).padStart(5), when(i.at), i.kind.padEnd(5), i.status.padEnd(9), (i.issue || '-').padEnd(9), i.fixed_in || '-', (i.name || '?') + (i.code ? ' (' + i.code + ')' : ''),
+const item = (i) => [String(i.id).padStart(5), when(i.at), i.kind.padEnd(6), i.status.padEnd(9), (i.issue || '-').padEnd(9), i.fixed_in || '-', (i.name || '?') + (i.code ? ' (' + i.code + ')' : ''),
   JSON.stringify(i.text.length > 90 ? i.text.slice(0, 90) + '…' : i.text), i.note ? 'note: ' + i.note : ''].join('  ');
 const set = Object.fromEntries(['status', 'issue', 'fixed_in', 'note'].map((k) => [k, flags[k]]).filter(([, v]) => v !== undefined));
 
