@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { skyStarting, forceSky } from '../../src/core/gametime.js';
 import { SKY } from '../../src/core/skydata.js';
+import { SKY_SHINY } from '../../src/activities/fishing/eventfish.js';
 import { SKYCAST, liveFrom, skyDue, skyEmbed, effectOf, tickSkycast } from '../skycast.js';
 
 const MIN = 60e3, HOUR = 60 * MIN;
@@ -51,7 +52,7 @@ describe('sky forecasts', () => {
   it('says the event, its times and what it does from the fishing data', () => {
     const { w, at } = next('bioglow');
     const soon = skyEmbed(w, 'soon', at), live = skyEmbed(w, 'live', at);
-    expect(effectOf('bioglow')).toBe('Shinies ×2 · Pacific viperfish bites at sea spots');
+    expect(effectOf('bioglow')).toBe('Shinies ×' + SKY_SHINY.bioglow + ' · Pacific viperfish bites at sea spots');
     expect(soon.title).toBe(SKY.events.bioglow.label + ' soon');
     expect(soon.description).toContain('<t:' + at / 1000 + ':R>');
     expect(soon.description).toMatch(/\d:\d\d [AP]M – \d+:\d\d [AP]M PT, shows during in-game night\n/);
