@@ -9,6 +9,7 @@ import { levelsOf } from './standing.js';
 import { isVpn } from './vpn.js';
 import { firstEntry } from './funnel.js';
 import { sfuMode } from './sfu.js';
+import { garageOf } from './cars.js';
 
 function upgrade(request) {
   if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
@@ -44,9 +45,10 @@ export async function realtime(request, env) {
   const acct = await loadAccount(env, accountId, vpn);
   const first = !room.startsWith('realm:') && (await firstEntry(env, accountId, vpn || !!s.mute));
   const level = (await levelsOf(env, [accountId]).catch(() => null))?.get(accountId) ?? 0;
+  const garage = room.startsWith('realm:') ? '' : await garageOf(env, accountId);
   const stub = regionOf(env, room);
   if (!stub) throw new HttpError(400, 'bad_room');
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': pass ? '' : room, 'X-Visit': pass ? '1' : '0', 'X-Visits': visitsOn(env) ? '1' : '0', 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Garage': garage, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': pass ? '' : room, 'X-Visit': pass ? '1' : '0', 'X-Visits': visitsOn(env) ? '1' : '0', 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
