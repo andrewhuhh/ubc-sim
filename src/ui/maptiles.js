@@ -4,32 +4,35 @@
 // MAP_TILE px canvases rendered here from the features over the overview (land past the features' land is only there)
 // at 0.7 * 2^k px/m (k 0..4), a few features at a time within
 // PUMP_MS a frame, at most KEEP of them kept (the least recently drawn is repainted for the next). A tile shows the
-// overview until it is done. Activity icons are drawn on top at map scale through mapIcon, so they zoom with the map.
+// overview until it is done. A light boot (loadMap's overview false) decodes one LITE px/m raster instead of the
+// overview: vector tiles then go down to k = -2 over it. Activity icons are drawn on top at map scale through mapIcon,
+// so they zoom with the map.
 import { fetchRelease } from '../core/loading.js';
 import { MAP_RECT, prepFeatures, featureSteps } from './mapfeatures.js';
 
-export const MAP_SCALE = 0.7, MAP_TILE = 256, OVERVIEW = 0.35;
+export const MAP_SCALE = 0.7, MAP_TILE = 256, OVERVIEW = 0.35, LITE = OVERVIEW / 4;
 const SHARP_LEVELS = 5, KEEP = 56, PUMP_MS = 1;
 
 export const tileKey = (k, i, j) => k + '/' + i + '_' + j;
 const sharpScale = (k) => MAP_SCALE * 2 ** k;
 
 /**
- * The district's baked map, the overview decoded and the features parsed, or null when it isn't baked (then the game
- * draws the whole map at boot). Called at boot beside the world data, so it all lands before play unlocks.
+ * The district's baked map, the overview (or with overview false the LITE raster) decoded and the features prepared, or
+ * null when it isn't baked (then the game draws the whole map at boot). Called at boot beside the world data, so it all
+ * lands before play unlocks.
  */
-export async function loadMap(dir) {
+export async function loadMap(dir, { overview = true } = {}) {
   const get = (file) => fetchRelease(dir + file, true);
   const index = dir ? await get('index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
-  if (index?.v !== 3) {
+  if (index?.v !== 4) {
     console.warn('map: no tiles at ' + dir + ', drawing the whole map (node tools/bake-map.mjs bakes them)');
     return null;
   }
   const tiles = new Map();
   return Promise.all([
     get(index.vector).then((r) => r.json()),
-    ...Object.entries(index.tiles).map(([key, file]) => get(file).then((r) => r.blob()).then(createImageBitmap).then((bmp) => tiles.set(key, bmp))),
-  ]).then(([features]) => ({ index, tiles, features }), (e) => {
+    ...(overview ? Object.entries(index.tiles) : [['lite', index.lite]]).map(([key, file]) => get(file).then((r) => r.blob()).then(createImageBitmap).then((bmp) => tiles.set(key, bmp))),
+  ]).then(([features]) => ({ index, tiles, shapes: prepFeatures(features) }), (e) => {
     console.warn('map: tiles failed to load, drawing the whole map', e);
     for (const bmp of tiles.values()) bmp.close();
     return null;
@@ -42,7 +45,9 @@ export class MapTiles {
     this.index = baked?.index || { ox: MAP_RECT[0], oz: MAP_RECT[1] };
     this.tiles = baked?.tiles || new Map();
     this.whole = whole;
-    this.shapes = whole?.shapes || prepFeatures(baked.features);
+    this.shapes = whole?.shapes || baked.shapes;
+    this.lite = this.tiles.get('lite') || null;
+    this.low = this.lite ? -2 : 0;
     this.line = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.sharp = new Map();
     this.free = [];
@@ -54,13 +59,13 @@ export class MapTiles {
 
   /** Paints the map under a world-space transform (1 unit = 1 m) over the rect it shows, at px device pixels per metre; ahead (m) asks for the tiles that far around it too. */
   paint(g, x0, z0, x1, z1, px, ahead = 0) {
-    if (px <= 2 * OVERVIEW) this.overview(g, x0, z0, x1, z1);
+    if (px <= 2 * (this.lite ? LITE : OVERVIEW)) this.overview(g, x0, z0, x1, z1);
     else this.paintSharp(g, x0, z0, x1, z1, px, ahead);
     this.paintIcons(g, x0, z0, x1, z1);
   }
 
   paintSharp(g, x0, z0, x1, z1, px, ahead) {
-    const k = Math.max(0, Math.min(SHARP_LEVELS - 1, Math.ceil(Math.log2(px / (MAP_SCALE * Math.SQRT2))))), span = MAP_TILE / sharpScale(k);
+    const k = Math.max(this.low, Math.min(SHARP_LEVELS - 1, Math.ceil(Math.log2(px / (MAP_SCALE * Math.SQRT2))))), span = MAP_TILE / sharpScale(k);
     const { ox, oz } = this.index, now = performance.now(), pad = 0.75 / px;
     const range = (a, b, o, end) => [Math.max(0, Math.floor((a - o) / span)), Math.min(Math.ceil((end - o) / span), Math.ceil((b - o) / span)) - 1];
     const [i0, i1] = range(x0, x1, ox, MAP_RECT[2]), [j0, j1] = range(z0, z1, oz, MAP_RECT[3]);
@@ -137,12 +142,8 @@ export class MapTiles {
 
   /** The overview raster over a world rect. */
   overview(g, x0, z0, x1, z1) {
-    if (this.whole) {
-      const w = this.whole, s = w.scale;
-      const sx = Math.max(0, (x0 - w.minx) * s), sz = Math.max(0, (z0 - w.minz) * s), ex = Math.min(w.canvas.width, (x1 - w.minx) * s), ez = Math.min(w.canvas.height, (z1 - w.minz) * s);
-      if (ex > sx && ez > sz) g.drawImage(w.canvas, sx, sz, ex - sx, ez - sz, w.minx + sx / s, w.minz + sz / s, (ex - sx) / s, (ez - sz) / s);
-      return;
-    }
+    if (this.whole) return blit(g, this.whole.canvas, this.whole.scale, this.whole.minx, this.whole.minz, x0, z0, x1, z1);
+    if (this.lite) return blit(g, this.lite, LITE, this.index.ox, this.index.oz, x0, z0, x1, z1);
     const { ox, oz } = this.index, span = MAP_TILE / OVERVIEW;
     for (let j = Math.max(0, Math.floor((z0 - oz) / span)); j * span + oz < z1; j++) {
       for (let i = Math.max(0, Math.floor((x0 - ox) / span)); i * span + ox < x1; i++) {
@@ -174,6 +175,12 @@ export class MapTiles {
       g.restore();
     }
   }
+}
+
+/** Draws the world rect x0..x1, z0..z1 of an image at s px/m with its corner at (ox, oz). */
+function blit(g, img, s, ox, oz, x0, z0, x1, z1) {
+  const sx = Math.max(0, (x0 - ox) * s), sz = Math.max(0, (z0 - oz) * s), ex = Math.min(img.width, (x1 - ox) * s), ez = Math.min(img.height, (z1 - oz) * s);
+  if (ex > sx && ez > sz) g.drawImage(img, sx, sz, ex - sx, ez - sz, ox + sx / s, oz + sz / s, (ex - sx) / s, (ez - sz) / s);
 }
 
 /** Adds an icon to the map at a world spot. draw(g, x, y) paints it in map pixels around (x, y); by default it sits on a white badge. */

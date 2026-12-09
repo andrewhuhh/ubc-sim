@@ -100,7 +100,7 @@ import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
-import { TOUCH, QUALITY, IOS_BOOT, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView } from './core/quality.js';
+import { TOUCH, QUALITY, IOS_BOOT, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView, LEAN } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { playSampler } from './core/playsample.js';
 import { GraphicsPanel } from './ui/graphics.js';
@@ -371,7 +371,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
 
 bootMark('startup');
-const [[data, lots], , bakedMap] = await Promise.all([loadWorldData(district), loadTerrain(district.terrain), loadMap(district.map), loadChunkIndex(district)]);
+const [[data, lots], , bakedMap] = await Promise.all([loadWorldData(district), loadTerrain(district.terrain), loadMap(district.map, { overview: !LEAN && !IOS_BOOT }), loadChunkIndex(district)]);
 data.lots = lots;
 const trafficPlanned = primeTraffic(data);
 bootMark('fetch+parse');
