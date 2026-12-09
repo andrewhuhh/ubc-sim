@@ -2217,6 +2217,9 @@ async function fpRun(shot, avatar, scene) {
  * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level>[,<cut>] cuts the building
  * just under the next level (or <cut> m over that floor) and looks straight down, with the room labels; iso:<level>[,<cut>] the same cut seen at an angle;
  * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>[,<eye>]] stands a camera 1.6 m (or <eye> m) above that floor.
+ * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
+ * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
+ * storefronts, seated as useStorefronts seats them.
  */
 const PLACES = {
   ikb: {
@@ -2297,6 +2300,31 @@ const PLACES = {
     doors: [[-475.0, -325.7], [-454.6, -275.6]], base: 91.945, outside: 'beaty',
   },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+  sauder: {
+    // node tools/place-dump.mjs 9162 'Henry Angus Building'
+    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 90.282, roof: 101.254,
+    frame: { x: -686.4263, z: -506.3088, a: 1.1440621, L: 91.0264, W: 53.4448 },
+    p: [-674.4, -492, -671.5, -486.6, -700, -471.6, -692.5, -457.7, -664.1, -472.8, -660.5, -468.1, -643.7, -476.9, -677.9, -540.1, -675.8, -547.5, -681.6, -558.5, -720.6, -537.9, -714.7, -527, -711, -528.9, -707.1, -521.5, -699.4, -525.6, -697.7, -522.3, -692.2, -525.2, -690.1, -521.4, -708.9, -511.4, -693.2, -482.1],
+    doors: [[-660.8, -508.5], [-701, -496.8]],
+    base: 86.65,
+  },
+  iona: {
+    // node tools/place-dump.mjs 1344 'Vancouver School of Economics' (no layout: opened with the shell fallback)
+    file: 'types/shell', name: 'Vancouver School of Economics', id: 1344, H: 16, y: 88.003, roof: 100.662, fallback: 'shell',
+    frame: { x: -420.6616, z: -1157.5158, a: 5.761351, L: 92.4902, W: 25.8576 },
+    p: [-416.2, -1174.3, -438.8, -1162, -437.1, -1158.8, -465.5, -1143.6, -458.3, -1130.2, -450, -1134.5, -446.9, -1128.3, -439.1, -1132, -442.8, -1138.9, -424.1, -1149, -423.1, -1147, -412.3, -1153, -413, -1154.4, -409, -1156.2, -406.6, -1151.1, -399.1, -1155, -396.3, -1156.8, -398.7, -1161.6, -402.4, -1159.2, -403.9, -1161.9, -377.6, -1175.4, -384.9, -1187.3, -414.5, -1171.3],
+    doors: [[-426.8, -1168.5], [-417.2, -1150.3]],
+    base: 84.66,
+  },
+  macmillan: {
+    // node tools/place-dump.mjs 6251 'HR MacMillan Building'
+    file: 'types/shops', name: 'HR MacMillan Building', id: 6251, H: 17, y: 94.534, roof: 106.623,
+    frame: { x: -451.5476, z: -59.8233, a: 7.3704163, L: 82.1563, W: 82.1237 },
+    p: [-408.3, -46.9, -405.1, -48.6, -408.4, -54.7, -422.5, -47.3, -424.2, -50.6, -449, -37.5, -450.1, -39.5, -453.8, -37.6, -471.5, -70.7, -469.3, -71.8, -470.7, -74.4, -439.4, -90.9, -425.1, -64.2, -411.3, -71.5, -433.3, -112.6, -442.1, -108, -443.4, -110.5, -498.7, -81.4, -472.2, -31.9, -480.9, -27.4, -474.2, -14.9, -459.1, -22.9, -453.5, -12.4, -403.8, -38.5],
+    doors: [[-461.3, -51.7], [-477.9, -42.5]],
+    fronts: [{ shop: { n: 'Agora', t: 'cafe', k: 'cafe', x: -476.5, z: -50.1, c: 'coffee shop' }, bays: 3, door: 0, x: -480.7309, z: -47.835, ux: 0.472, uz: 0.8816, nx: -0.8816, nz: 0.472, w: 3.6, g: 90.56 }],
+    base: 89.62,
+  },
 };
 
 /**
@@ -2448,13 +2476,14 @@ async function interior(spec) {
   await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
   const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
   const rec = P.plan && (await import('../src/interiors/' + P.plan + '.js')).record();
-  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
-  if (P.shops) {
-    const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
-    const indoor = sortShops({ buildings: [entry.b, ...(P.blocks || []).map((k, i) => ({ id: -1 - i, p: k.p, skip: true, wingOf: entry.b }))], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
-    useStorefronts({ fronts: [], indoor });
+  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map((d) => (Array.isArray(d) ? { x: d[0], z: d[1], w: 2.2, h: 2.6 } : { w: 2.2, h: 2.6, ...d })), walled: () => false };
+  if (P.shops || P.fronts) {
+    const [{ sortShops, frontLook }, { useStorefronts }, { classify }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js'), import('../src/buildings/storetypes.js')]);
+    const indoor = P.shops ? sortShops({ buildings: [entry.b, ...(P.blocks || []).map((k, i) => ({ id: -1 - i, p: k.p, skip: true, wingOf: entry.b }))], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) })) : [];
+    const fronts = (P.fronts || []).map((f) => ({ ...f, b: entry.b, kind: classify(f.shop) })).map((f) => ({ ...f, look: frontLook(f) }));
+    useStorefronts({ fronts, indoor });
   }
-  const build = layoutFor(entry, () => false);
+  const build = layoutFor(entry, () => false, P.fallback);
   if (!build) throw new Error('no layout for ' + P.name);
   const vc = { vertexColors: true, side: THREE.DoubleSide };
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
