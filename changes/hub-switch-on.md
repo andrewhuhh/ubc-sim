@@ -1,4 +1,4 @@
 ---
 type: added
 ---
-The Nest opens as its own shared space: walk up to a door and press E to go in
+Staff (Mod and Dev) can enter the Nest as its own shared space by pressing E at a door; for everyone else the Nest stays as it is
