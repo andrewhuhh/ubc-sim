@@ -4,7 +4,9 @@
 .ph-mk-filter button:hover { color: var(--ph-ink); }
 .ph-mk-filter button.on { border-bottom-color: var(--ui-gold); color: var(--ph-ink); }
 .ph-decor-name small > span:not(.ph-decor-tag) { color: var(--ph-ink-2); }
-.ph-decor-row .ui-btn.armed, .ph-go.armed { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
+.ph-decor-row .ui-btn[data-arm].armed, .ph-go[data-arm].armed { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
+.ph-go[data-arm] { position: relative; overflow: hidden; white-space: nowrap; }
+.ph-decor-row .ui-btn[data-arm].armed::after, .ph-go[data-arm].armed::after { content: ''; position: absolute; inset: auto 0 0; height: var(--ui-bw-strong); background: var(--ui-on-gold); transform-origin: left; animation: ui-drain var(--arm-ms) linear calc(-1 * var(--arm-gone)) forwards; }
 .ph-mk-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s1); margin: 0; color: var(--ph-ink-2); font-size: var(--ui-t-md); }
 .ph-decor-tag.ph-mk-store { background: var(--ui-blue-fill); color: var(--ui-white); }
 .ph-mk-left { white-space: nowrap; color: var(--ph-ink-2); font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; }
