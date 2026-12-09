@@ -313,7 +313,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       if (this.fightsOpen) this.fights.message(c, msg[1], msg[2], Date.now());
     } else if (kind === 'e' && msg[1] === 'back') {
-      if (!to) this.back(c);
+      if (!to) this.edge(c, msg[1]);
     } else if (kind === 'e' && (msg[1] === 'helm' || msg[1] === 'hull')) {
       if (!to) this.hulls.message(c, msg[1], msg[2], this.clock());
     } else if (kind === 'a') {
@@ -607,6 +607,11 @@ export class Region extends DurableObject {
     if (!c.pos || now - (c.wallAt || 0) < WALL.every) return;
     c.wallAt = now;
     this.text(c, [0, ['e', 'wall', [c.pos.x, c.pos.y, c.pos.z]]]);
+  }
+
+  /** The map edge's messages from a client (world/bounds.js): 'back' asks for the fountain return. */
+  edge(c, type) {
+    if (type === 'back') this.back(c);
   }
 
   /** The client asks to be sent back to the fountain: granted only while the region has held it outside SAFE long enough. */
