@@ -11,6 +11,7 @@ import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
 import { uploadUsed } from '../render/instanceupload.js';
+import { decodePoints } from './treefill.js';
 import { claimUpload, until } from '../core/framebudget.js';
 
 // Bushes, hedges and forest-floor ferns as instanced card clusters: alpha-cut leaf cards around a solid core up close,
@@ -30,6 +31,8 @@ const FERN_COLORS = ['#3f6a33', '#46733a', '#3a5f30'].map((c) => new THREE.Color
 const SALAL_COLOR = new THREE.Color('#3d5e34');
 const BUSH = 0, HEDGE = 1, FERN = 2;
 const PIECE = 1.6;
+/** How far a filler shrub keeps from path edges and reserved ground (m). */
+const FILL_CLEAR = 2.5;
 
 /** The pusher plants and grass bend away from: x, z, radius, strength. */
 export const PUSH = { uPush: { value: new THREE.Vector4(0, 0, 1, 0) } };
@@ -53,18 +56,18 @@ function hash(x, z, k) {
 
 function put(kind, x, z, y, sx, sy, sz, rot, color, plant, collide) {
   cellOf(x, z).plants.push({ kind, x, y, z, sx, sy, sz, rot, color, plant });
-  tag([collide()], 'bush');
+  if (collide) tag([collide()], 'bush');
   dirty = true;
 }
 
 const dry = (x, z) => heightAt(x, z) > WATER_LEVEL + 0.3;
 
-/** One bush at x, z: radius r and height h in metres, with a soft (bush) collider. False on water. */
-export function addShrub(x, z, { r = 0.7, h = 1.2, color = null } = {}) {
+/** One bush at x, z: radius r and height h in metres, with a soft (bush) collider unless `solid` is false. False on water. */
+export function addShrub(x, z, { r = 0.7, h = 1.2, color = null, solid = true } = {}) {
   if (!dry(x, z)) return false;
   const y = heightAt(x, z) - 0.12, s = hash(x, z, 1);
   const col = (color ? new THREE.Color(color) : SHRUB_COLORS[Math.floor(s * SHRUB_COLORS.length)].clone()).multiplyScalar(0.9 + hash(x, z, 2) * 0.2);
-  put(BUSH, x, z, y, r * (0.9 + hash(x, z, 3) * 0.2), h, r, s * Math.PI * 2, col, [KIND.shrub, hash(x, z, 4)], () => colliders.cyl(x, z, r * 0.75, y, y + h, BRUSH));
+  put(BUSH, x, z, y, r * (0.9 + hash(x, z, 3) * 0.2), h, r, s * Math.PI * 2, col, [KIND.shrub, hash(x, z, 4)], solid ? () => colliders.cyl(x, z, r * 0.75, y, y + h, BRUSH) : null);
   return true;
 }
 
@@ -319,6 +322,11 @@ export function addVegetation(data, group) {
     if (hash(x, z, 11) <= QUALITY.decor + 0.1 && isClear(x, z, 0.6) && !bare(x, z)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
   });
   for (const hd of veg.hedges || []) addHedge(hd.p, { height: hd.h });
+  // The forest filler's understory (world/treefill.js): no colliders, and clear of paths and reserved ground.
+  for (const zone of veg.fill?.zones || []) decodePoints(zone.shrubs, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
+    const h = v / 10;
+    if (isClear(x, z, FILL_CLEAR)) addShrub(x, z, { r: Math.min(1.5, Math.max(0.8, h * 0.65)), h, solid: false });
+  });
 
   const mat = plantMaterial();
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
@@ -345,17 +353,25 @@ export function addVegetation(data, group) {
   const picks = [];
   let cx = Infinity, cz = Infinity, rev = -1;
 
+  const staged = (s) => {
+    const st = (s.stage ||= { m: new Float32Array(0), c: new Float32Array(0), a: new Float32Array(0) });
+    if (s.n === st.c.length / 3) {
+      const cap = Math.max(64, Math.ceil(s.n * 1.5)), grow = (a, w) => { const b = new Float32Array(cap * w); b.set(a); return b; };
+      st.m = grow(st.m, 16);
+      st.c = grow(st.c, 3);
+      st.a = grow(st.a, 3);
+    }
+    return st;
+  };
   function* refilling(fx, fz) {
     picks.length = 0;
     const NEAR = QUALITY.treeNear * 0.7, FAR = QUALITY.treeFar * 0.85;
     const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
-    const counts = slots.map((pair) => pair.map(() => 0));
     let end = until(FOREST_MS);
     const pick = (p) => {
       const d = Math.hypot(p.x - fx, p.z - fz);
       const lod = p.kind === FERN ? (d < QUALITY.fernFar ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
       if (lod < 0) return;
-      counts[p.kind][lod]++;
       picks.push(p, lod);
     };
     for (let i = -c; i <= c; i++) for (let j = -c; j <= c; j++) {
@@ -370,28 +386,36 @@ export function addVegetation(data, group) {
       for (const p of cell.plants) pick(p);
       if (close && cell.forest) for (const p of cell.forest) pick(p);
     }
-    const grow = slots.flatMap((pair, k) => pair.flatMap((s, l) => (counts[k][l] > s.cap ? [[s, Math.ceil(counts[k][l] * 1.4)]] : [])));
-    const geoBytes = (g) => [g.index, ...Object.values(g.attributes)].reduce((n, a) => n + (a ? a.array.byteLength : 0), 0);
-    if (grow.length && !claimUpload(grow.reduce((n, [s, cap]) => n + cap * 88 + geoBytes(s.geo), 0))) {
-      dirty = true;
-      return;
-    }
-    for (const [s, cap] of grow) make(s, cap);
+    // The pools' instances are staged a slice a frame, then copied in (and pools grown) at once, so nothing shows half-filled.
+    end = until(FOREST_MS);
     for (const pair of slots) for (const s of pair) s.n = 0;
     for (let i = 0; i < picks.length; i += 2) {
-      const p = picks[i], s = slots[p.kind][picks[i + 1]], m = s.mesh, a = m.geometry.attributes.aPlant.array;
-      m.setMatrixAt(s.n, m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.rot), scl.set(p.sx, p.sy, p.sz)));
-      m.setColorAt(s.n, p.color);
-      a[s.n * 3] = p.plant[0];
-      a[s.n * 3 + 1] = p.plant[1];
-      a[s.n * 3 + 2] = stiff[p.kind];
+      if ((i & 63) === 0 && performance.now() >= end) {
+        yield;
+        end = until(FOREST_MS);
+      }
+      const p = picks[i], s = slots[p.kind][picks[i + 1]], st = staged(s);
+      m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.rot), scl.set(p.sx, p.sy, p.sz)).toArray(st.m, s.n * 16);
+      p.color.toArray(st.c, s.n * 3);
+      st.a[s.n * 3] = p.plant[0];
+      st.a[s.n * 3 + 1] = p.plant[1];
+      st.a[s.n * 3 + 2] = stiff[p.kind];
       s.n++;
     }
+    const grow = slots.flatMap((pair) => pair.flatMap((s) => (s.n > s.cap ? [[s, Math.ceil(s.n * 1.4)]] : [])));
+    const geoBytes = (g) => [g.index, ...Object.values(g.attributes)].reduce((n, a) => n + (a ? a.array.byteLength : 0), 0);
+    while (grow.length && !claimUpload(grow.reduce((n, [s, cap]) => n + cap * 88 + geoBytes(s.geo), 0))) yield;
+    for (const [s, cap] of grow) make(s, cap);
     for (const pair of slots) for (const s of pair) {
-      const m = s.mesh;
+      const m = s.mesh, st = s.stage, aPlant = m.geometry.attributes.aPlant;
+      if (st) {
+        m.instanceMatrix.array.set(st.m.subarray(0, s.n * 16));
+        m.instanceColor.array.set(st.c.subarray(0, s.n * 3));
+        aPlant.array.set(st.a.subarray(0, s.n * 3));
+      }
       m.count = s.n;
       m.visible = s.n > 0;
-      uploadUsed(m, m.geometry.attributes.aPlant);
+      uploadUsed(m, aPlant);
     }
   }
 

@@ -8,6 +8,7 @@ import { addSites } from '../landmarks/sites.js';
 import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
+import { planFill } from './treefill.js';
 import { loadBakedTrees } from './chunks.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
@@ -414,7 +415,7 @@ export async function buildWorld(data, renderer) {
   addPlazas({ data, group, paint: paintMaterial });
   await loadBakedTrees();
   plantCampus(data);
-  const forest = addTrees(group, data.trees, renderer);
+  const forest = addTrees(group, data.trees, renderer, planFill(data));
   addTreeColliders(data.trees, forest);
   const backyards = addBackyards({ data, lots, group });
   await bootStep('trees', group);

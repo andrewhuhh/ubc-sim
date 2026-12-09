@@ -10,6 +10,7 @@ import { bakedTrees } from './chunks.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 import { uploadOnce } from '../render/canvasart.js';
 import { uploadUsed } from '../render/instanceupload.js';
+import { until } from '../core/framebudget.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -20,6 +21,10 @@ export const SPECIES = [
   { name: 'western redcedar', H: 21, R: 4.9, base: 1.2, bark: '#6e4a35', conifer: true },
 ];
 const CELL = 60;
+/** A refill's main-thread time a frame (ms, within core/framebudget.js): it stages the trees in range cell by cell and carries on next frame when out of time; the meshes change at once when it is done. */
+const TREES_MS = 1;
+/** A refill restarts when the focus jumps farther than this (m) from where it began (a teleport). */
+const JUMP = 60;
 
 function hash(x, z, k) {
   const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
@@ -606,6 +611,8 @@ function impostorAtlas(renderer, models) {
 }
 
 const SKY_LUM = 'dot( uSkyTint, vec3( 0.3, 0.5, 0.2 ) )';
+// A wider crown (aCrown, per instance, world/treefill.js): the leaf cards spread out from the trunk's axis, the bark stays.
+const CROWN = '#ifdef USE_INSTANCING\ntransformed.xz *= mix( 1.0, aCrown, 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) );\n#endif';
 const LEAF_MATS = {};
 
 // Translucent leaves without another light: where the camera looks toward the sun through the canopy, the leaves
@@ -669,7 +676,10 @@ export function leafMaterial(sway = true, tree = false) {
     const leaf = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, r) => {
       leaf(shader, r);
-      shader.vertexShader = shader.vertexShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;\nvarying vec3 vAnchor;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvDepth = aBranch.z;\nvAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;');
+      shader.vertexShader = shader.vertexShader
+        .replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;\nvarying vec3 vAnchor;\nattribute float aCrown;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + CROWN)
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvDepth = aBranch.z;\nvAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;');
       shader.fragmentShader = shader.fragmentShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;\nvarying vec3 vAnchor;\n' + BARK_FADE).replace('#include <aomap_fragment>', BACKLIGHT);
     };
   }
@@ -678,7 +688,12 @@ export function leafMaterial(sway = true, tree = false) {
   return mat;
 }
 
-export function addTrees(group, trees, renderer) {
+/**
+ * Draws `trees` (data.trees) and `fill` (world/treefill.js planFill: filler stands drawn after them, with no index the
+ * colliders, anchors or swings know, and a crown width per tree), near and mid detail around the focus and an impostor
+ * for every tree everywhere else.
+ */
+export function addTrees(group, trees, renderer, fill = null) {
   const near = FORMS.map((form) => treeModel(form));
   const mid = FORMS.map((form) => treeModel(form, true));
   const atlas = impostorAtlas(renderer, near);
@@ -690,7 +705,8 @@ export function addTrees(group, trees, renderer) {
     depthCompile(shader, r);
     Object.assign(shader.uniforms, FOLIAGE);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\n' + FOLIAGE_GLSL)
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute float aCrown;\n' + FOLIAGE_GLSL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + CROWN)
       .replace('#include <project_vertex>', [
         '#include <project_vertex>',
         '{',
@@ -751,8 +767,9 @@ export function addTrees(group, trees, renderer) {
   const col = new THREE.Color();
   const sea = (x, z) => heightAt(x, z) < WATER_LEVEL - 0.15;
   const coastal = (x, z) => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).some((a) => sea(x + Math.cos(a) * 70, z + Math.sin(a) * 70));
-  const items = trees.map((t) => {
-    const spec = treeSpec(t);
+  const all = fill?.trees.length ? trees.concat(fill.trees) : trees;
+  const items = all.map((t, i) => {
+    const spec = treeSpec(t), crown = i < trees.length ? fill?.crown[i] ?? 1 : 1;
     const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp === FIR && hash(t[0], t[1], 17) < 0.4 ? HEMLOCK : spec.sp;
     const stretch = 0.92 + hash(t[0], t[1], 15) * 0.16;
     p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
@@ -760,7 +777,7 @@ export function addTrees(group, trees, renderer) {
     const lean = (SPECIES[spec.sp].conifer ? 0.025 : 0.06) * hash(t[0], t[1], 16);
     axis.set(Math.cos(spec.rot * 3.1), 0, Math.sin(spec.rot * 3.1));
     q.setFromAxisAngle(up, spec.rot).premultiply(tilt.setFromAxisAngle(axis, lean));
-    return { x: t[0], z: t[1], s: spec.s, sp: form, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, col).clone() };
+    return { x: t[0], z: t[1], s: spec.s, sp: form, crown, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s * crown, spec.sy, spec.s * crown)).clone(), color: tintOf(t, form, col).clone() };
   });
 
   const leafy = items.filter((it) => DECIDUOUS.has(it.sp));
@@ -797,14 +814,25 @@ export function addTrees(group, trees, renderer) {
   far.receiveShadow = true;
   group.add(far);
 
+  // Each mesh draws a geometry of its own that shares the model's buffers and adds the per-instance crown width.
+  const instanced = (geo, cap) => {
+    const g = new THREE.BufferGeometry();
+    g.setIndex(geo.index);
+    for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+    g.setAttribute('aCrown', new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1));
+    g.boundingSphere = geo.boundingSphere;
+    return g;
+  };
   const lodMeshes = (geos, shadow) => geos.map((geo, sp) => {
     if (!geo) return null;
-    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.filter((it) => it.sp === sp).length));
+    const cap = Math.max(1, items.filter((it) => it.sp === sp).length), mesh = new THREE.InstancedMesh(instanced(geo, cap), mat, cap);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     mesh.count = 0;
     mesh.castShadow = shadow;
     mesh.customDepthMaterial = depth;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    mesh.userData.live = [];
     group.add(mesh);
     return mesh;
   });
@@ -815,13 +843,71 @@ export function addTrees(group, trees, renderer) {
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(it);
   }
-  let cx = Infinity, cz = Infinity, rev = -1;
+  // A refill stages each mesh's instances here and copies them in when the whole range is gathered.
+  const stages = new Map(meshes.map((m) => [m, { m: new Float32Array(0), c: new Float32Array(0), k: new Float32Array(0), items: [], n: 0 }]));
+  const stageOf = (m) => {
+    const st = stages.get(m);
+    if (st.n === st.k.length) {
+      const cap = Math.max(32, Math.ceil(st.k.length * 1.5)), grow = (a, w) => { const b = new Float32Array(cap * w); b.set(a); return b; };
+      st.m = grow(st.m, 16);
+      st.c = grow(st.c, 3);
+      st.k = grow(st.k, 1);
+    }
+    return st;
+  };
+  function* refilling(fx, fz) {
+    const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar, CONE = NEAR * 0.9;
+    for (const st of stages.values()) st.n = 0;
+    const c = Math.ceil(FAR / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
+    let end = until(TREES_MS);
+    for (let i = -c; i <= c; i++) {
+      for (let j = -c; j <= c; j++) {
+        if (performance.now() >= end) {
+          yield;
+          end = until(TREES_MS);
+        }
+        for (const it of cells.get(ix + i + ',' + (iz + j)) || []) {
+          const d = Math.hypot(it.x - fx, it.z - fz);
+          if (d >= (CONES.has(it.sp) ? CONE : FAR) || it.down) continue;
+          const st = stageOf((d < NEAR || CONES.has(it.sp) ? nearMeshes : midMeshes)[it.sp]);
+          it.matrix.toArray(st.m, st.n * 16);
+          it.color.toArray(st.c, st.n * 3);
+          st.k[st.n] = it.crown;
+          st.items[st.n++] = it;
+        }
+      }
+    }
+    for (const [m, st] of stages) {
+      const crown = m.geometry.attributes.aCrown;
+      m.instanceMatrix.array.set(st.m.subarray(0, st.n * 16));
+      m.instanceColor.array.set(st.c.subarray(0, st.n * 3));
+      crown.array.set(st.k.subarray(0, st.n));
+      [m.userData.live, st.items] = [st.items, m.userData.live];
+      st.items.length = 0;
+      m.count = st.n;
+      m.visible = st.n > 0;
+      uploadUsed(m, crown);
+    }
+    nearCut.value.set(fx, fz, FAR, CONE);
+  }
+  let cx = Infinity, cz = Infinity, rev = -1, job = null, jx = 0, jz = 0, dirty = true;
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const shown = (i, on) => {
-    items[i].down = !on;
-    far.setMatrixAt(i, on ? items[i].flat : zero);
+    const it = items[i];
+    it.down = !on;
+    far.setMatrixAt(i, on ? it.flat : zero);
     far.instanceMatrix.needsUpdate = true;
-    cx = Infinity;
+    if (!on) {
+      for (const m of meshes) {
+        const k = m.userData.live.indexOf(it);
+        if (k < 0 || k >= m.count) continue;
+        m.setMatrixAt(k, zero);
+        m.instanceMatrix.clearUpdateRanges();
+        m.instanceMatrix.addUpdateRange(k * 16, 16);
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
+    dirty = true;
   };
   return {
     matrix: (i) => items[i].matrix,
@@ -829,39 +915,27 @@ export function addTrees(group, trees, renderer) {
     show: (i) => shown(i, true),
     /** A lone near-detail copy of tree `i` drawn from its base, for a knocked-over sapling. */
     make(i) {
-      const it = items[i], m = new THREE.InstancedMesh(near[it.sp], mat, 1);
+      const it = items[i], m = new THREE.InstancedMesh(instanced(near[it.sp], 1), mat, 1);
+      m.geometry.attributes.aCrown.array[0] = it.crown;
       m.setMatrixAt(0, new THREE.Matrix4());
       m.setColorAt(0, it.color);
       m.customDepthMaterial = depth;
       m.frustumCulled = false;
       return m;
     },
+    /** Refills the near and mid meshes around the focus, a slice a frame (TREES_MS). */
     update(focus) {
-      if (!focus || (Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev)) return;
-      cx = focus.x;
-      cz = focus.z;
-      rev = QUALITY.rev;
-      const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar, CONE = NEAR * 0.9;
-      for (const m of meshes) m.count = 0;
-      const c = Math.ceil(FAR / CELL);
-      const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
-      for (let i = -c; i <= c; i++) {
-        for (let j = -c; j <= c; j++) {
-          for (const it of cells.get(ix + i + ',' + (iz + j)) || []) {
-            const d = Math.hypot(it.x - cx, it.z - cz);
-            if (d >= (CONES.has(it.sp) ? CONE : FAR) || it.down) continue;
-            const m = (d < NEAR || CONES.has(it.sp) ? nearMeshes : midMeshes)[it.sp];
-            m.setMatrixAt(m.count, it.matrix);
-            m.setColorAt(m.count, it.color);
-            m.count++;
-          }
-        }
+      if (!focus) return;
+      if (job && Math.hypot(focus.x - jx, focus.z - jz) > JUMP) job = null;
+      if (!job) {
+        if (!dirty && Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev) return;
+        cx = jx = focus.x;
+        cz = jz = focus.z;
+        rev = QUALITY.rev;
+        dirty = false;
+        job = refilling(cx, cz);
       }
-      for (const m of meshes) {
-        m.visible = m.count > 0;
-        uploadUsed(m);
-      }
-      nearCut.value.set(cx, cz, FAR, CONE);
+      if (job.next().done) job = null;
     },
   };
 }

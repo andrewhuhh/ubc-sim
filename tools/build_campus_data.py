@@ -16,6 +16,8 @@ and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 --overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
 --vegetation only refreshes the "veg" key (real tree crowns, shrubs, hedges) from tools/osm-vegetation.json and a window of
 Meta/WRI's 1 m canopy height map cut into tools/canopy-ubc.tif; run it with --with rasterio --with scipy as well.
+--fill only refreshes "veg.fill", the forest filler for the coast belt and around Nitobe (forest_fill), from the same
+canopy window; --vegetation refreshes it too.
 A full rebuild keeps the existing "veg" key.
 """
 
@@ -680,6 +682,112 @@ def vegetation(data, elements, chm_path):
     return {"trees": base64.b64encode(bytes(crowns)).decode(), "shrubs": base64.b64encode(bytes(packed)).decode(), "hedges": hedges}
 
 
+FILL_ZONES = (
+    # The forest belt between the foreshore and NW Marine Drive, Norman MacKenzie House down past Place Vanier.
+    ("coast", "conifer"),
+    # The ring of canopy around Nitobe Memorial Garden and the Asian Centre.
+    ("nitobe", "mixed"),
+)
+
+
+def fill_zones(data):
+    """The fill zones as shapely polygons: the coast belt and the 60 m ring around Nitobe (garden excluded)."""
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    shape = lambda a: Polygon(pairs(a["p"]), [pairs(r) for r in a.get("h", [])]).buffer(0)
+    land = shape(data["land"])
+    drive = sorted({q for r in data["roads"] if r.get("n") == "Northwest Marine Drive" for q in pairs(r["p"]) if -850 <= q[1] <= -230}, key=lambda q: q[1])
+    west = Polygon([(data["bounds"][0] - 100, drive[0][1])] + drive + [(data["bounds"][0] - 100, drive[-1][1])])
+    wet = unary_union([shape(a) for a in data["areas"] if a["t"] in ("sand", "water")])
+    garden = next(shape(a) for a in data["areas"] if a.get("n") == "Nitobe Memorial Garden")
+    asian = next(shape(b) for b in data["buildings"] if b.get("n") == "Asian Centre")
+    return {"coast": west.intersection(land).difference(wet), "nitobe": unary_union([garden, asian]).buffer(60).difference(garden).intersection(land)}
+
+
+def forest_fill(data, chm_path):
+    """Filler for the canopy the map lacks in FILL_ZONES, for the 'veg.fill' key (world/treefill.js, world/vegetation.js).
+
+    The canopy height map's cover (3 m and up) minus the crowns already in the data (OSM and wood trees, the canopy-map
+    crowns at full density) is the gap. Per zone: trees, candidate stands in the gap 4.5 m and taller, off buildings,
+    3 m clear of path and road edges and 2-3 m off existing crowns, spaced 6 m (coast) or 8 m (Nitobe), packed as veg.trees
+    (uint16 x, uint16 z in decimetres from the floored bounds min, uint8 height in 0.2 m steps); shrubs, an understory under
+    the whole canopy 4.5 m apart and 3 m off paths, packed as veg.shrubs (height in decimetres). The client drops any stand
+    a planted tree or reserved ground has since taken; neither has colliders.
+    """
+    import base64
+    import numpy as np
+    from rasterio import features
+    from rasterio.transform import Affine
+    from scipy import ndimage
+    minx, minz, maxx, maxz = data["bounds"]
+    minx, minz = math.floor(minx), math.floor(minz)
+    nx, nz = int(math.ceil(maxx - minx)), int(math.ceil(maxz - minz))
+    h = canopy_grid(chm_path, minx, minz, nx, nz).astype(np.float32)
+    grid = Affine(1, 0, minx, 0, 1, minz)
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    shape = lambda a: Polygon(pairs(a["p"]), [pairs(r) for r in a.get("h", [])]).buffer(0)
+    burn = lambda geoms: features.rasterize(((g, 1) for g in geoms if not g.is_empty), out_shape=(nz, nx), transform=grid, dtype="uint8").astype(bool) if geoms else np.zeros((nz, nx), bool)
+    crowns = []
+    for t in data["trees"]:
+        s = 0.72 + (t[2] - 0.7) * 0.55 if t[3] == 1 else t[2]
+        crowns.append((t[0], t[1], (4.8 if t[3] == 1 else 4.4) * s))
+    raw = base64.b64decode(data.get("veg", {}).get("trees", ""))
+    for i in range(0, len(raw) - 4, 5):
+        x, z, hm = minx + (raw[i] | raw[i + 1] << 8) / 10, minz + (raw[i + 2] | raw[i + 3] << 8) / 10, raw[i + 4] / 5
+        H, R = (30, 4.8) if hm >= 27 else (21, 4.9) if hm >= 22 else (17, 7.0) if hm >= 15 else (11.5, 4.4)
+        crowns.append((x, z, R * min(1.4, max(0.7, hm / H))))
+    taken = np.zeros((nz, nx), bool)
+    yy, xx = np.mgrid[-8:9, -8:9]
+    for x, z, r in crowns:
+        ix, iz = int(x - minx), int(z - minz)
+        if 8 <= ix < nx - 8 and 8 <= iz < nz - 8:
+            taken[iz - 8:iz + 9, ix - 8:ix + 9] |= xx * xx + yy * yy < r * r
+    off_crown = ndimage.distance_transform_edt(~taken)
+    blds = burn([shape(b).buffer(2) for b in data["buildings"] if b.get("m", 0) < 2])
+    walk = burn([LineString(pairs(r["p"])).buffer(r["w"] / 2 + 3) for r in data["roads"] if len(r["p"]) >= 4])
+    canopy = h >= 3
+
+    def sample(mask, step, spacing, rng):
+        js, iz = np.nonzero(mask.any(axis=1))[0], np.nonzero(mask.any(axis=0))[0]
+        if not len(js):
+            return []
+        cand = [(i + rng.random() * step, j + rng.random() * step) for j in range(js[0], js[-1] + 1, step) for i in range(iz[0], iz[-1] + 1, step) if mask[j, i]]
+        rng.shuffle(cand)
+        kept, cells = [], {}
+        for x, z in cand:
+            if not mask[int(z), int(x)]:
+                continue
+            gx, gz = int(x // spacing), int(z // spacing)
+            if any((qx - x) ** 2 + (qz - z) ** 2 < spacing * spacing for a in (-1, 0, 1) for c in (-1, 0, 1) for qx, qz in cells.get((gx + a, gz + c), ())):
+                continue
+            cells.setdefault((gx, gz), []).append((x, z))
+            kept.append((x, z))
+        return kept
+
+    pack = lambda pts: base64.b64encode(b"".join(int(round(x * 10)).to_bytes(2, "little") + int(round(z * 10)).to_bytes(2, "little") + bytes([v]) for x, z, v in pts)).decode()
+    zones, polys = [], fill_zones(data)
+    for name, kind in FILL_ZONES:
+        poly = polys[name]
+        zone = burn([poly])
+        rng = random.Random(458)
+        spacing, clear = (6.0, 2.0) if kind == "conifer" else (8.0, 3.0)
+        stands = [(x, z, int(min(255, round(float(h[int(z), int(x)]) * 5)))) for x, z in sample(zone & canopy & ~taken & ~blds & ~walk & (off_crown >= clear), 3, spacing, rng)]
+        stands = [p for p in stands if p[2] >= 23]
+        shrubs = [(x, z, int(round((0.9 + rng.random() * 1.4) * 10))) for x, z in sample(zone & canopy & ~blds & ~walk, 2, 4.5, rng)]
+        rings = [flat(list(g.simplify(1.5).exterior.coords)[:-1]) for g in getattr(poly, "geoms", [poly]) if g.area > 100]
+        zones.append({"n": name, "kind": kind, "p": rings, "trees": pack(stands), "shrubs": pack(shrubs)})
+        print(f"fill {name}: {len(stands)} stands, {len(shrubs)} shrubs over {poly.area / 1e4:.1f} ha ({int((zone & canopy).sum()) / 1e4:.1f} ha canopy)")
+    return {"zones": zones}
+
+
+def refresh_fill(args):
+    chm = ROOT / "tools" / "canopy-ubc.tif"
+    canopy_window(chm)
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    data.setdefault("veg", {})["fill"] = forest_fill(data, chm)
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def refresh_vegetation(args):
     src = ROOT / "tools" / "osm-vegetation.json"
     chm = ROOT / "tools" / "canopy-ubc.tif"
@@ -689,6 +797,7 @@ def refresh_vegetation(args):
     data_path = Path(args.output)
     data = json.loads(data_path.read_text(encoding="utf-8"))
     data["veg"] = vegetation(data, json.loads(src.read_text())["elements"], chm)
+    data["veg"]["fill"] = forest_fill(data, chm)
     data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
@@ -984,10 +1093,13 @@ def main():
     ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
     ap.add_argument("--stops", action="store_true", help="only refresh the bus stops in an existing campus.json")
     ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
+    ap.add_argument("--fill", action="store_true", help="only refresh the forest filler (veg.fill) in an existing campus.json (needs rasterio and scipy)")
     ap.add_argument("--vegetation", action="store_true", help="only refresh the canopy-map trees, shrubs and hedges in an existing campus.json (needs rasterio and scipy)")
     args = ap.parse_args()
     if args.vegetation:
         return refresh_vegetation(args)
+    if args.fill:
+        return refresh_fill(args)
     if args.overlaps:
         return refresh_overlaps(args)
     if args.furniture:
