@@ -12,7 +12,7 @@ export function roomList(net) {
   let listing = false, fresh = false, summary = null, polled = -Infinity, asked = 0, release = 0;
   const live = () => net.kind === 'relay' && net.status === 'online';
   const changed = () => { for (const f of subs) f(); };
-  const place = (o, x, z, f) => Object.assign(o, { x: num(x), z: num(z), busy: !!(f & 1), away: !!(f & 2) });
+  const place = (o, x, z, f, hub) => Object.assign(o, { x: num(x), z: num(z), busy: !!(f & 1), away: !!(f & 2), hub: typeof hub === 'string' ? hub : null });
   const listen = (on) => {
     if (on === listing) return;
     listing = on;
@@ -43,9 +43,9 @@ export function roomList(net) {
     }
     for (const r of Array.isArray(d.add) ? d.add : []) {
       if (!Array.isArray(r) || !Number.isInteger(r[0])) continue;
-      rows.set(r[0], place({ tid: r[0], name: cleanName(r[1]) || 'Player', code: typeof r[2] === 'string' && r[2] ? r[2] : null, look: cleanLook(r[3]) }, r[4], r[5], r[6]));
+      rows.set(r[0], place({ tid: r[0], name: cleanName(r[1]) || 'Player', code: typeof r[2] === 'string' && r[2] ? r[2] : null, look: cleanLook(r[3]) }, r[4], r[5], r[6], r[7]));
     }
-    for (const r of Array.isArray(d.move) ? d.move : []) if (Array.isArray(r) && rows.has(r[0])) place(rows.get(r[0]), r[1], r[2], r[3]);
+    for (const r of Array.isArray(d.move) ? d.move : []) if (Array.isArray(r) && rows.has(r[0])) place(rows.get(r[0]), r[1], r[2], r[3], r[4]);
     for (const tid of Array.isArray(d.gone) ? d.gone : []) rows.delete(tid);
     if (fresh) summary = { n: rows.size, names: [...rows.values()].slice(0, 3).map((r) => r.name) };
     changed();

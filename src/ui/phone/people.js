@@ -2,6 +2,7 @@
 // room's player list (net/everyone.js) and friends' presence (net/social.js). Nearby, Friends and the profile read it.
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
+import { hubOf } from '../../interiors/hubdata.js';
 import { undoBtn, confirmUndo } from '../kit/undo.js';
 import { face } from '../face.js';
 
@@ -30,24 +31,24 @@ export function people({ net, social, list, me }) {
   return {
     peer,
     dist,
-    /** { code, name, look, d, far, mode, away, busy, here, where } for a player this client knows about, or null when it knows nothing. */
+    /** { code, name, look, d, far, mode, away, busy, here, where, inn } for a player this client knows about, or null when it knows nothing. */
     find(code) {
       if (!code) return null;
       const p = peer(code);
       if (p) return { code, name: p.name, look: p.look, d: p.state ? dist(p.state.x, p.state.z) : Infinity, mode: p.state?.mode, away: !!p.away, busy: BUSY.has(p.state?.mode), here: true };
       const r = row(code);
-      if (r) return { code, name: r.name, look: r.look, d: dist(r.x, r.z), far: true, away: r.away, busy: r.busy, here: true };
+      if (r) return { code, name: r.name, look: r.look, d: dist(r.x, r.z), far: true, away: r.away, busy: r.busy, here: true, inn: hubOf(r.hub)?.name };
       const o = net.status === 'off' ? null : social.online.get(code);
       if (!o) return null;
       const here = !!o.room && o.room === net.room;
-      return { code, name: social.name(code), look: social.friends.get(code)?.look, d: here ? dist(o.x, o.z) : Infinity, far: true, away: !!o.away, here, where: here ? '' : o.room === HOME_ROOM ? atHome(o.x, o.z) : o.room?.startsWith('room-') ? 'In a private room' : 'Online elsewhere' };
+      return { code, name: social.name(code), look: social.friends.get(code)?.look, d: here ? dist(o.x, o.z) : Infinity, far: true, away: !!o.away, here, inn: here ? hubOf(o.hub)?.name : undefined, where: here ? '' : o.room === HOME_ROOM ? atHome(o.x, o.z) : o.room?.startsWith('room-') ? 'In a private room' : 'Online elsewhere' };
     },
   };
 }
 
-/** One status line: distance, what they're doing, away; or where they are when not in your room. */
+/** One status line: the hub they're inside, distance, what they're doing, away; or where they are when not in your room. */
 export function status(p, { doing = false } = {}) {
   if (!p) return '';
   if (p.where) return p.where;
-  return [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', doing && !p.far ? DOING[p.mode] || '' : p.busy ? 'Busy' : '', p.away ? 'Away' : ''].filter(Boolean).join(' · ');
+  return [p.inn ? 'In ' + p.inn : '', p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', doing && !p.far ? DOING[p.mode] || '' : p.busy ? 'Busy' : '', p.away ? 'Away' : ''].filter(Boolean).join(' · ');
 }
