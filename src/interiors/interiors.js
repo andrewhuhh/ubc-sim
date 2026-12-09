@@ -7,7 +7,7 @@ import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders, ARCH, MESH, SOLID } from '../world/colliders.js';
 import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
-import { typeOf, layoutFor } from './templates.js';
+import { typeOf, layoutFor, atGrade } from './templates.js';
 import { Room, SLAB, DOOR, COLORS } from './room.js';
 import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
@@ -27,7 +27,11 @@ const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
+// Ramps for accessible doors standing above the ground: 1:12, a level landing at the door, up to max of rise (more takes steps).
+const RAMP = { slope: 12, land: 1.5, max: 0.75, step: 0.08, rail: 0.9 };
 const HEADROOM = 2.0;
+// How far straight out of a door must be clear of other buildings for a walker to come back out through it.
+const CLEAR = 3.2;
 // Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
 const GIS_MAX = 6;
 const CUT_N = 16;
@@ -188,12 +192,54 @@ function inRect(r, s, t) {
   return s >= r[0] && s <= r[1] && t >= r[2] && t <= r[3];
 }
 
-/** How far a door's floor at y stands above the ground where its steps would end (0 at grade). */
-function stepRise(d, y) {
+/** How far a door's floor at y stands above the ground where its steps would end (0 at grade), or r m out. */
+function stepRise(d, y, r = null) {
   const drop = (r) => y - heightAt(d.x + d.nx * r, d.z + d.nz * r) - GROUND;
+  if (r != null) return Math.max(0, drop(r));
   let rise = drop(0.7);
   for (let k = 0; k < 2 && rise > 0.05; k++) rise = Math.max(rise, drop(1.3 + TREAD.run * Math.ceil(rise / TREAD.rise)));
   return Math.max(0, rise);
+}
+
+/**
+ * How far out a ramp from accessible door d at y runs (its landing and slope) to meet the ground, or 0: none needed
+ * (at grade), or more rise than a ramp takes. rise(d, y, r) is the drop to the ground r m out.
+ */
+function rampRun(d, y, rise) {
+  let drop = rise(d, y, 0.7);
+  if (drop <= 0.05) return 0;
+  for (let k = 0; k < 3; k++) drop = Math.max(drop, rise(d, y, RAMP.land + drop * RAMP.slope));
+  return drop > RAMP.max ? 0 : RAMP.land + drop * RAMP.slope;
+}
+
+/** A ramp out from door d (frame rot, outward ns, nt; floor y over the room): a landing, then run - land m falling drop to the ground, with its rails. */
+function ramp(room, d, rot, ns, nt, y, run, drop) {
+  const w = d.w + 0.6, at = (r) => [d.s - ns * r, d.t - nt * r];
+  room.box(...at(RAMP.land / 2), y - drop - 0.3, w, drop + 0.3, RAMP.land, COLORS.concrete, { rot, outside: true, solid: true });
+  const L = run - RAMP.land, n = Math.max(2, Math.ceil(drop / RAMP.step));
+  // The walkable surface: n flat strips under the slope (each within RAMP.step / 2 of it), the slope itself drawn.
+  for (let k = 0; k < n; k++) {
+    const [s, t] = at(RAMP.land + ((k + 0.5) * L) / n), top = y - (drop * (k + 0.5)) / n;
+    room.solid(s, t, y - drop - 0.3, top, w, L / n + 0.02, rot, ARCH, true);
+  }
+  const slope = () => {
+    const g = new THREE.BoxGeometry(w, 1, L), p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) p.setY(v, p.getY(v) > 0 ? -drop * (p.getZ(v) / L + 0.5) : -drop - 0.3);
+    g.computeVertexNormals();
+    return g;
+  };
+  const [ms, mt] = at(RAMP.land + L / 2);
+  const make = room.add(slope, COLORS.concrete, ms, y, mt, rot + Math.PI);
+  if (make) room.free.add(make);
+  for (const side of [-1, 1]) {
+    const u = side * (w / 2 - 0.05), rail = () => new THREE.BoxGeometry(0.05, 0.05, Math.hypot(L, drop)).rotateX(Math.atan2(drop, L));
+    const r = room.add(rail, COLORS.trim, ms + d.es * u, y - drop / 2 + RAMP.rail, mt + d.et * u, rot + Math.PI);
+    if (r) room.free.add(r);
+    for (let k = 0; k <= Math.ceil(L / 1.5); k++) {
+      const f = k / Math.ceil(L / 1.5), [s, t] = at(RAMP.land + f * L);
+      room.box(s + d.es * u, t + d.et * u, y - drop * f, 0.05, RAMP.rail, 0.05, COLORS.trim, { rot, outside: true, solid: false });
+    }
+  }
 }
 
 /**
@@ -342,8 +388,13 @@ export class Interiors {
     if (!doors.length) doors = this.deriveDoors(e);
     yield;
     let top = base;
-    for (const d of doors) top = Math.max(top, this.outsideGround(rec, d.x, d.z));
-    for (let s = -o.L / 2 + 1; s < o.L / 2; s += 3) {
+    // At grade (atGrade: templates, opted-in places) with UBC's entrances: the floor is level with the highest
+    // entrance's threshold and terrain above it inside the footprint is dug out (dug, floorUnder); lower accessible
+    // entrances get ramps, others steps. Otherwise the floor clears the highest ground under the footprint.
+    const grade = doors[0]?.type && atGrade(e.build);
+    if (grade) for (const d of doors) top = Math.max(top, heightAt(d.x + d.nx * 0.7, d.z + d.nz * 0.7));
+    else for (const d of doors) top = Math.max(top, this.outsideGround(rec, d.x, d.z));
+    for (let s = -o.L / 2 + 1; s < o.L / 2 && !grade; s += 3) {
       yield;
       for (let t = -o.W / 2 + 1; t < o.W / 2; t += 3) {
         const x = o.x + Math.cos(o.a) * s - Math.sin(o.a) * t, z = o.z + Math.sin(o.a) * s + Math.cos(o.a) * t;
@@ -354,7 +405,7 @@ export class Interiors {
     e.y = b.door ?? top + GROUND;
     e.H = Math.max(2.8, rec.H - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
-    e.doors = doors.map((d) => (d.type ? { x: d.x, z: d.z, w: d.w, h: d.h, leaves: d.leaves } : { x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
+    e.doors = doors.map((d) => (d.type ? { x: d.x, z: d.z, w: d.w, h: d.h, leaves: d.leaves, acc: d.acc } : { x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
     if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
     e.frame = o;
   }
@@ -370,7 +421,26 @@ export class Interiors {
   walled(rec, d) {
     const rise = stepRise(d, d.y);
     if (rise >= TREAD.max) return true;
-    const n = rise > 0.05 ? Math.ceil(rise / TREAD.rise) - 1 : 0, out = Math.max(1.6, 1.3 + TREAD.run * n), hw = (d.w ?? DOOR.w) / 2 + 0.4 + TREAD.run * n;
+    // An accessible door takes a ramp where its run is clear, else steps like any other.
+    if (d.acc && d.ramp == null) {
+      const run = rampRun(d, d.y, stepRise);
+      d.ramp = run > 0 && !this.blocks(rec, d, run + 0.4, d.w / 2 + 0.6, rise);
+    }
+    const n = rise > 0.05 && !d.ramp ? Math.ceil(rise / TREAD.rise) - 1 : 0, out = Math.max(1.6, 1.3 + TREAD.run * n), hw = (d.w ?? DOOR.w) / 2 + 0.4 + TREAD.run * n;
+    return this.blocks(rec, d, out, hw, rise) || this.faces(rec, d, rise);
+  }
+
+  /** Whether a building, its own included (a notch in its footprint), stands within CLEAR m straight out of door d. */
+  faces(rec, d, rise) {
+    for (let r = 0.3; r <= CLEAR; r += 0.25) {
+      const b = this.physics.buildingAt(d.x + d.nx * r, d.z + d.nz * r);
+      if (b && (b === rec || !b.open) && b.top > d.y - rise + 0.5 && b.m < d.y + 1.8) return true;
+    }
+    return false;
+  }
+
+  /** Whether something other than the building's own shell stands in the strip out m from door d, hw either side. */
+  blocks(rec, d, out, hw, rise) {
     const ex = -d.nz, ez = d.nx, y0 = d.y - rise, y1 = d.y + 1.8;
     let hit = false;
     for (let r = -0.3; r <= out && !hit; r += 0.3) {
@@ -617,6 +687,8 @@ export class Interiors {
 
   /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step (rise: the drop at a door, from the terrain). */
   frames(room, rise = stepRise) {
+    // A door a layout placed itself is accessible where UBC GIS lists an accessible entrance within 4 m of it.
+    const gis = room.entry?.b ? gisDoors(room.entry.b) : null;
     for (const d of room.doors) {
       const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es, y = d.y - room.y;
       if (d.frame) {
@@ -626,6 +698,13 @@ export class Interiors {
         }
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, y + d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, y - 0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
+      }
+      // An accessible door at grade: a ramp at 1:12 straight out where the ground falls away from it (rampRun).
+      if (d.acc == null) d.acc = !!gis?.some((g) => g.acc && Math.hypot(g.x - d.x, g.z - d.z) < 4);
+      const run = d.steps === false || !d.acc || d.ramp === false ? 0 : rampRun(d, d.y, rise);
+      if (run > 0) {
+        ramp(room, d, rot, ns, nt, y, run, (run - RAMP.land) / RAMP.slope);
+        continue;
       }
       // Steps down to the outside ground, as many treads as the drop at their foot needs, wrapping round the sides.
       const drop = d.steps === false ? 0 : rise(d, d.y);

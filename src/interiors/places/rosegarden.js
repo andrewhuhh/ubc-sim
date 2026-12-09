@@ -1,7 +1,7 @@
 import { override } from '../templates.js';
 import { POST } from '../../world/colliders.js';
 import { TYPES, vehicleGeometry, vehicleBuilding } from '../../world/vehicles.js';
-import { NAME, LEVELS, NAMES, L, SPLIT, PORTAL, PED, LOBBY, NE_STAIR, LIFT, W_CORE } from './rosegarden/plan.js';
+import { NAME, LEVELS, NAMES, L, SPLIT, PORTAL, PED, LOBBY, NE_STAIR, LIFT, W_CORE, L5_DOOR } from './rosegarden/plan.js';
 import { C, wallRun, words, disc, guard } from './rosegarden/kit.js';
 import { cores, ceil, payStation, sign, crossWalls } from './rosegarden/cores.js';
 
@@ -94,9 +94,11 @@ override({ name: NAME }, function* (room) {
   // The cores, and on Levels 4 and 5 a cross aisle along the garden end.
   const keep = (i) => [LOBBY, NE_STAIR, LIFT, ...(i === L.L3 ? [W_CORE] : []), ...(i >= L.L4 ? [[SPLIT - 1, 4.2, -40, 40]] : [])];
 
-  // Pedestrian doors and the portal lanes on Level 3; the cores add the Level 5 doors.
+  // Pedestrian doors and the portal lanes on Level 3, and the Level 5 lobby's doors to the Chan Centre forecourt: every
+  // door before the perimeter walls, which leave their gaps.
   const r3 = prints[L.L3], n3 = r3.length / 2;
   for (const d of PED) room.door(d.s, d.t, { w: d.w, h: 2.2, frame: false, steps: false });
+  room.door(L5_DOOR.s, L5_DOOR.t, { w: L5_DOOR.w, h: L5_DOOR.h, level: L.L5, frame: false, steps: false });
   for (let k = 0; k < n3; k++) {
     const a = k * 2, b = ((k + 1) % n3) * 2, ds = r3[b] - r3[a], dt = r3[b + 1] - r3[a + 1], len = Math.hypot(ds, dt);
     if (Math.min(r3[a], r3[b]) > -53 || Math.abs(dt) < len * 0.8) continue;

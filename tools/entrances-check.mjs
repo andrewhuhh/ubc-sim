@@ -63,8 +63,6 @@ const KNOWN = [
   { b: 'The Mews', at: [657.1, 661.1], why: SHOP },
   { b: 'Tapestry at Wesbrook Village - Building 1', at: [727.3, 662.0], why: SHOP },
   { b: 'Building', at: [595.6, -552.6], why: SHOP },
-  { b: 'Health Sciences Parkade', at: [-194.3, -294.4], why: 'sealed: it opens 2.6 m from the parkade\'s other ring, which stops the walk out' },
-  { b: 'Rose Garden Parkade', at: [-829.7, -961.2], why: 'sealed: the Level 5 door is placed after the perimeter walls, so its wall has no gap' },
 ];
 
 const verbose = process.argv.includes('-v');

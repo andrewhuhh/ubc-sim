@@ -91,7 +91,7 @@ describe('staff locate', () => {
     expect(audit.data.actions.some((a) => a.action === 'locate' && a.target_code === t.code && a.actor_code === mod.code)).toBe(true);
 
     const found = await mod.call('GET', '/api/admin/find?q=' + t.code);
-    expect(found.data.players[0]).toEqual({ code: t.code, name: 'Tara Target', role: null, online: true });
+    expect(found.data.players[0]).toEqual({ id: t.id, code: t.code, name: 'Tara Target', role: null, online: true });
     pt.pres.close(1000);
   });
 

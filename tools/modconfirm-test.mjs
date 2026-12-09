@@ -4,7 +4,8 @@
 // a short mute never calls the server and arms the button ("Kick Sam Lee?"); a second press within ARM_MS does, once.
 // The armed state runs out after ARM_MS, Esc and a press elsewhere disarm it, a mouse leaving it disarms it, only one
 // button is armed at a time, and with the keyboard Enter arms and a second Enter fires. Ban and long lengths open the
-// confirm with the duration and a reason that reaches the server; Cancel goes back without a call. Exits non-zero on a failure.
+// confirm with the duration and a reason that reaches the server; Cancel goes back without a call. The profile and Mod
+// app show the account id and friend code in the staff section. Exits non-zero on a failure.
 // node tools/modconfirm-test.mjs [--browser chromium|webkit]
 import fs from 'node:fs';
 import http from 'node:http';
@@ -47,6 +48,7 @@ async function run(type, launcher, touch) {
     const armed = () => page.evaluate(() => [...document.querySelectorAll('button.armed')].map((b) => b.textContent));
     const reset = () => page.evaluate(() => (window.staffCalls.length = 0));
 
+    if (where !== 'menu') check(/ID 3f9c2a7e-51b4-4d0e-9a6f-0c8e7b1d2f45/.test(await scope.locator('.ms-ids').first().textContent()) && /Code SAML4K2/.test(await scope.locator('.ms-ids').first().textContent()), tag + 'the staff section shows the account id and friend code');
     await reset();
     await press(kick());
     await page.waitForTimeout(100);
