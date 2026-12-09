@@ -279,7 +279,7 @@ export class Inventory {
     this.fill();
     requestAnimationFrame(() => {
       this.grid.layout(true);
-      if (this.open && this.groups.some((g) => g.locked)) this.ctx.tips?.show('locks', this.detail.parentElement);
+      if (this.open && this.groups.some((g) => g.locked)) this.ctx.tips?.show('locks', this.book);
     });
   }
 
@@ -604,7 +604,7 @@ export class Inventory {
     this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
-    if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement); });
+    if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.book); });
   }
 
   facts(g, label) {
