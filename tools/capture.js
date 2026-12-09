@@ -1036,8 +1036,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
-  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv> (tools/capture-campusidentity.js). */
-  profile: async (arg) => (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
+  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
+  profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
     localStorage.clear();
@@ -1095,7 +1095,7 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
-   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
@@ -1107,6 +1107,7 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
     store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -1126,7 +1127,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1136,6 +1137,9 @@ const UI = {
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
+    if (arg === 'cars') click('[data-filter="car"]');
+    if (arg === 'car') { click('[data-go="c:coupe"]'); click('[data-paint="1"]'); }
+    if (arg === 'carkeys') click('[data-go="c:coupe"]');
     await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },
@@ -2255,6 +2259,9 @@ async function fpRun(shot, avatar, scene) {
  * then drawn alone in local space (s right, t down the page) with flat lighting. Views: plan:<level>[,<cut>] cuts the building
  * just under the next level (or <cut> m over that floor) and looks straight down, with the room labels; iso:<level>[,<cut>] the same cut seen at an angle;
  * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>[,<eye>]] stands a camera 1.6 m (or <eye> m) above that floor.
+ * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
+ * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
+ * storefronts, seated as useStorefronts seats them.
  */
 const PLACES = {
   ikb: {
@@ -2317,13 +2324,13 @@ const PLACES = {
     shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
   },
   buchanan: {
-    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.0174, roof: 95.6524,
+    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.017, roof: 95.6524,
     frame: { x: -758.1257, z: -876.7122, a: 1.0761324, L: 56.6792, W: 31.4056 },
     p: [-766.9, -861.6, -758.5, -865.9, -749.5, -849.2, -737.2, -855.8, -746.4, -872.7, -739.9, -876, -757.7, -909, -785.4, -894.2],
     doors: [[-755.7, -860.3], [-741.9, -864.5]],
   },
   allard: {
-    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.953, roof: 95.996,
+    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.341, roof: 95.996,
     frame: { x: -642.4809, z: -1058.3026, a: 1.0681002, L: 67.7088, W: 60.871 },
     p: [-653, -1014.3, -599.5, -1043.3, -628.2, -1095.5, -650.2, -1082.6, -654.5, -1090.1, -663.1, -1085.6, -654.9, -1071.8, -652.3, -1072.8, -645.2, -1061.7, -654.4, -1056.7, -663.3, -1072.9, -669, -1069.8, -671.3, -1074.1, -682.6, -1068.1],
     doors: [[-637.8, -1022.6]],
@@ -2335,6 +2342,31 @@ const PLACES = {
     doors: [[-475.0, -325.7], [-454.6, -275.6]], base: 91.945, outside: 'beaty',
   },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+  sauder: {
+    // node tools/place-dump.mjs 9162 'Henry Angus Building'
+    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 89.573, roof: 101.254,
+    frame: { x: -686.4263, z: -506.3088, a: 1.1440621, L: 91.0264, W: 53.4448 },
+    p: [-674.4, -492, -671.5, -486.6, -700, -471.6, -692.5, -457.7, -664.1, -472.8, -660.5, -468.1, -643.7, -476.9, -677.9, -540.1, -675.8, -547.5, -681.6, -558.5, -720.6, -537.9, -714.7, -527, -711, -528.9, -707.1, -521.5, -699.4, -525.6, -697.7, -522.3, -692.2, -525.2, -690.1, -521.4, -708.9, -511.4, -693.2, -482.1],
+    doors: [{ x: -658.4, z: -504.1, h: 2.5, leaves: 2, acc: true }, { x: -665, z: -472.3, w: 1.2, h: 2.3, leaves: 1, acc: true }],
+    base: 86.65,
+  },
+  iona: {
+    // node tools/place-dump.mjs 1344 'Vancouver School of Economics' (no layout: opened with the shell fallback)
+    file: 'types/shell', name: 'Vancouver School of Economics', id: 1344, H: 16, y: 87.248, roof: 100.662, fallback: 'shell',
+    frame: { x: -420.6616, z: -1157.5158, a: 5.761351, L: 92.4902, W: 25.8576 },
+    p: [-416.2, -1174.3, -438.8, -1162, -437.1, -1158.8, -465.5, -1143.6, -458.3, -1130.2, -450, -1134.5, -446.9, -1128.3, -439.1, -1132, -442.8, -1138.9, -424.1, -1149, -423.1, -1147, -412.3, -1153, -413, -1154.4, -409, -1156.2, -406.6, -1151.1, -399.1, -1155, -396.3, -1156.8, -398.7, -1161.6, -402.4, -1159.2, -403.9, -1161.9, -377.6, -1175.4, -384.9, -1187.3, -414.5, -1171.3],
+    doors: [{ x: -417.5, z: -1150.1, w: 1.2, h: 2.3, leaves: 1, acc: true }, { x: -427, z: -1168.4, w: 1.2, h: 2.3, leaves: 1, acc: false }],
+    base: 84.66,
+  },
+  macmillan: {
+    // node tools/place-dump.mjs 6251 'HR MacMillan Building'
+    file: 'types/shops', name: 'HR MacMillan Building', id: 6251, H: 17, y: 90.949, roof: 106.623,
+    frame: { x: -451.5476, z: -59.8233, a: 7.3704163, L: 82.1563, W: 82.1237 },
+    p: [-408.3, -46.9, -405.1, -48.6, -408.4, -54.7, -422.5, -47.3, -424.2, -50.6, -449, -37.5, -450.1, -39.5, -453.8, -37.6, -471.5, -70.7, -469.3, -71.8, -470.7, -74.4, -439.4, -90.9, -425.1, -64.2, -411.3, -71.5, -433.3, -112.6, -442.1, -108, -443.4, -110.5, -498.7, -81.4, -472.2, -31.9, -480.9, -27.4, -474.2, -14.9, -459.1, -22.9, -453.5, -12.4, -403.8, -38.5],
+    doors: [{ x: -486.2, z: -58, w: 1.2, h: 2.3, leaves: 1, acc: true }],
+    fronts: [{ shop: { n: 'Agora', t: 'cafe', k: 'cafe', x: -476.5, z: -50.1, c: 'coffee shop' }, bays: 3, door: 0, x: -480.7309, z: -47.835, ux: 0.472, uz: 0.8816, nx: -0.8816, nz: 0.472, w: 3.6, g: 90.56 }],
+    base: 89.62,
+  },
 };
 
 /**
@@ -2486,13 +2518,14 @@ async function interior(spec) {
   await Promise.all([P.file, 'kits/study', 'kits/lounge', 'kits/lobby', 'kits/gym'].map((f) => import('../src/interiors/' + f + '.js')));
   const H = P.roof - P.y, levels = Array.from({ length: Math.max(1, Math.floor((P.H - 0.5) / 4)) }, (_, k) => k * 4).filter((y, i) => i === 0 || y < H - 2.2);
   const rec = P.plan && (await import('../src/interiors/' + P.plan + '.js')).record();
-  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map(([x, z]) => ({ x, z, w: 2.2, h: 2.6 })), walled: () => false };
-  if (P.shops) {
-    const [{ sortShops, frontLook }, { useStorefronts }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js')]);
-    const indoor = sortShops({ buildings: [entry.b, ...(P.blocks || []).map((k, i) => ({ id: -1 - i, p: k.p, skip: true, wingOf: entry.b }))], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) }));
-    useStorefronts({ fronts: [], indoor });
+  const entry = rec ? { id: rec.id, name: rec.n, type: 'parking', b: rec, rec: { H: rec.y + rec.H }, frame: rec.frame, under: true, y: rec.door, H: rec.y + rec.H - rec.door, levels: rec.levels.slice(), doors: [], blocks: rec.blocks, aprons: rec.aprons, seed: rec.id, walled: () => false } : { id: P.id, name: P.name, type: 'library', b: { id: P.id, n: P.name, p: P.p, H: P.H }, p: P.ip, blocks: P.blocks && [{ p: P.p, lo: -Infinity, hi: Infinity }, ...P.blocks.map((k) => ({ ...k, lo: k.lo ?? -Infinity }))], rec: { H: P.roof }, frame: P.frame, y: P.y, H, levels, seed: P.id, doors: P.doors.map((d) => (Array.isArray(d) ? { x: d[0], z: d[1], w: 2.2, h: 2.6 } : { w: 2.2, h: 2.6, ...d })), walled: () => false };
+  if (P.shops || P.fronts) {
+    const [{ sortShops, frontLook }, { useStorefronts }, { classify }] = await Promise.all([import('../src/buildings/storefronts.js'), import('../src/interiors/types/shops.js'), import('../src/buildings/storetypes.js')]);
+    const indoor = P.shops ? sortShops({ buildings: [entry.b, ...(P.blocks || []).map((k, i) => ({ id: -1 - i, p: k.p, skip: true, wingOf: entry.b }))], shops: P.shops }).indoor.map((it) => ({ ...it, look: frontLook(it) })) : [];
+    const fronts = (P.fronts || []).map((f) => ({ ...f, b: entry.b, kind: classify(f.shop) })).map((f) => ({ ...f, look: frontLook(f) }));
+    useStorefronts({ fronts, indoor });
   }
-  const build = layoutFor(entry, () => false);
+  const build = layoutFor(entry, () => false, P.fallback);
   if (!build) throw new Error('no layout for ' + P.name);
   const vc = { vertexColors: true, side: THREE.DoubleSide };
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };

@@ -12,6 +12,7 @@ import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
+import { CARS_OPEN } from '../src/core/flags.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
@@ -110,7 +111,7 @@ export async function econ(request, env, now = Date.now()) {
   const cid = typeof body?.cid === 'string' && new RegExp('^[\\w-]{1,' + ECON.cidMax + '}$').test(body.cid) ? body.cid : null;
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
-  const fix = acts.some((a) => a.t === 'cast') ? await whereIs(env, body.room, accountId) : null;
+  const fix = acts.some((a) => a.t === 'cast' || a.t === 'carkeys' || (a.t === 'mktbuy' && a.car !== undefined)) ? await whereIs(env, body.room, accountId) : null;
   await forcedSky(env, now);
   const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
@@ -120,7 +121,7 @@ export async function econ(request, env, now = Date.now()) {
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
     const garageWas = garageFact(data.sections?.garage?.keys?.garage);
-    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env) };
+    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1' };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;

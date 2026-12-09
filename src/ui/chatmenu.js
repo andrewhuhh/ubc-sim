@@ -1,6 +1,7 @@
 // The menu a player's name in room chat opens (net/chat.js onName): the same actions as Nearby and their profile,
 // through the same code (safetyButtons/safetyAct, social.act, the profile and message apps). Staff get
-// the moderation buttons their role allows instead, for players ranked below them (phone/modacts.js). Report turns the
+// the moderation section their role allows instead, under the everyday row, for players ranked below them
+// (phone/modacts.js; focus never lands on a button that arms, and with a keyboard lands in a confirm's reason field). Report turns the
 // menu into the report picker (phone/reportpick.js) until Send or Cancel. Chat stays open and focused while it is up; Esc closes the menu
 // first, then chat. A press inside it never moves focus (Safari and Firefox don't focus a clicked button, so chat would
 // close and the game relock the pointer under the click), and Profile and Message open the phone before chat closes, so
@@ -9,6 +10,7 @@ import { pushEsc, popEsc } from '../core/escape.js';
 import { safetyButtons, safetyAct } from './phone/safetyacts.js';
 import { reportForm, pickReason, readReport } from './phone/reportpick.js';
 import { modActs } from './phone/modacts.js';
+import { TOUCH } from '../core/quality.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -26,6 +28,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   document.body.append(el);
   let who = null, pressed = 0, anchor = null, reporting = false;
   const mod = modActs({ toast });
+  const focusFirst = () => ((!TOUCH && el.querySelector('.ui-confirm input')) || el.querySelector('button:not([disabled]):not([data-arm])'))?.focus({ preventScroll: true });
 
   const draw = () => {
     const code = who.code, rel = social.relation(code), ready = social.ready;
@@ -37,7 +40,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
     const friend = !ready || rel === 'friend' || rel === 'blocked' ? '' : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend');
     el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' +
       '<div class="cm-row">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
-      '<div class="cm-row">' + (mod.can(code) ? mod.buttons(code, btn) : safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls))) + '</div>';
+      (mod.can(code) ? mod.buttons(code, btn, { name: who.name }) : '<div class="cm-row">' + safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls)) + '</div>');
   };
 
   const place = () => {
@@ -72,7 +75,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
     el.hidden = false;
     place();
     pushEsc(close);
-    el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    focusFirst();
   };
 
   chat.onName = open;
@@ -89,7 +92,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   const redraw = () => {
     draw();
     place();
-    el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    focusFirst();
   };
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('.rp-note')) el.querySelector('[data-act="rsend"]')?.click();
@@ -119,12 +122,9 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
       else message(code);
       return chat.close();
     }
-    const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
+    const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name, null, b) : null;
     if (done === 'done') return close();
-    if (done) {
-      draw();
-      return el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
-    }
+    if (done) return redraw();
     b.disabled = true;
     if (!(await safetyAct(act, code, { safety, social, toast }))) {
       const err = await social.act(act === 'accept' ? 'accept' : 'add', code);

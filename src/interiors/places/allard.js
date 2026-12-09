@@ -55,4 +55,4 @@ override({ id: 2514 }, function* (room) {
   yield* lounges(P);
   yield* forum(P, { court });
   yield* moot(P);
-});
+}, { grade: true });
