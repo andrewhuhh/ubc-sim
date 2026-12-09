@@ -154,8 +154,8 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
   /** Your own profile: each header field is one entry of `self`; while editing, the bio becomes a field and the editor replaces the records. */
   const selfPage = () => {
     if (identity.active) return identity.html();
-    const L = me(), code = social.code;
-    const self = { look: L, name: L?.name || 'Player', code, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
+    const L = me(), code = social.code, ts = transcript?.();
+    const self = { look: L, name: L?.name || 'Player', code, level: ts?.level ?? mine?.level, bio: mine?.bio, tint: mine?.tint, show: mine?.showcase, subs: [code ? 'Code <b class="pf-code">' + esc(code) + '</b>' : ''] };
     if (edit) {
       Object.assign(self, { tint: edit.tint, show: edit.picks.find((s) => pickKey(s) === edit.pick) || null });
       self.bioField = '<input class="ui-input pf-bio-in" type="text" maxlength="' + CARD.bioMax + '" placeholder="Bio" aria-label="Bio" value="' + esc(edit.bio) + '">';
@@ -171,7 +171,6 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       c?.flip > 0 ? ['Best coin flip', '+' + money(c.flip)] : null,
       ...played(c),
     ].filter((r) => r && r[0]);
-    const ts = transcript?.();
     const tsRow = ts ? '<h3 class="ui-h">Progress</h3><button type="button" class="ui-group pf-progress" data-act="transcript" aria-label="Open Progress">' + progressMeter(ts) + '</button>' : '';
     return head(self) + tsRow + recList(recs) + statsSection(c?.stats);
   };
