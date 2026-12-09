@@ -451,13 +451,20 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const gainOf = (F, d, stamina, final) => F.gain * (1 - d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * stamina : 1) * (final ? 1.2 : 1);
 
+/** Where the catch bar starts on a line hooked with a full hot hand (tackle.js fullHand, the server's line.hh): the first round or stage only. */
+export const HOT_START = 0.5;
+
+/** Where a fight's catch bar starts for tier `tier`, `hot` with a full hot hand. */
+export const startOf = (tier, hot = false) => (hot ? HOT_START : tier >= 3 ? 0.4 : 0.33);
+
 /**
- * A fight for catch `c`. `rod` (roddata.js) shapes it: `fast` marks a hook quick enough for the rod's headstart and
- * `ambush` a Legendary that took the first catch.
+ * A fight for catch `c`. `rod` (roddata.js) shapes it: `fast` marks a hook quick enough for the rod's headstart,
+ * `ambush` a Legendary that took the first catch and `hot` a full hot hand at the bite (its first round starts at HOT_START).
+ * `hs` is what a full hand adds to the start, so a client can settle it with the server's word (fishing.js).
  */
-export function newFight(c, rand = Math.random, { rod = null, fast = false, ambush = false } = {}) {
+export function newFight(c, rand = Math.random, { rod = null, fast = false, ambush = false, hot = false } = {}) {
   const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier], R = rod?.fight || null, A = ambush ? rod?.ambush : null, runs = A?.runs ?? 1, head = fast && rod?.fast;
-  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: (tier >= 3 ? 0.4 : 0.33) + (head ? head.prog : 0), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
+  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: startOf(tier, hot) + (head ? head.prog : 0), hot: !!hot, hs: HOT_START - startOf(tier), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
 }
 
 /** Moves the catch bar: holding lifts it, letting go drops it, and it bounces off the bottom. */
@@ -555,10 +562,10 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   return ev;
 }
 
-/** The time an expert takes to land a catch, in s: the bar filled with the fish inside it the whole way, before runs. */
-export function parOf(c) {
+/** The time an expert takes to land a catch, in s: the bar filled with the fish inside it the whole way, before runs; `hot` with a full hot hand's head start on the first round. */
+export function parOf(c, hot = false) {
   const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier], d = tier >= 3 ? c.diff * 0.75 : c.diff, dt = 1 / 30;
-  let t = 0, prog = tier >= 3 ? 0.4 : 0.33, stamina = 1, phase = F.phases ? 1 : 0;
+  let t = 0, prog = startOf(tier, hot), stamina = 1, phase = F.phases ? 1 : 0;
   for (; t < 120; t += dt) {
     prog += gainOf(F, d, stamina, phase === 3) * dt;
     if (F.stamina) stamina = Math.max(0, stamina - 0.2 * dt);

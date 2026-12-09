@@ -17,7 +17,7 @@ import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
 import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
-import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
+import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
@@ -668,14 +668,31 @@ export class Fishing {
   }
 
   hook() {
-    const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod;
-    request({ t: 'hook', r, left: this.out(), ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { this.hold(res); if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
-    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
+    const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod, hot = fullHand(rod, ZONES[c.line.zone], this.work, this.biteAt - c.line.at);
+    let m = null;
+    request({ t: 'hook', r, left: this.out(), ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => {
+      this.hold(res);
+      if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400);
+      else if (res.ok) this.settleHot(m, c, !!res.hh);
+    });
+    if (hot) c.line.hh = 1;
+    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
+    m = this.mg;
+  }
+
+  /** Settles fight `m`'s hot-hand head start with the server's word on the hook (`hh`, economy/actions.js) while its first round lasts. */
+  settleHot(m, c, hh) {
+    if (!m || this.mg !== m || m.hot === hh) return;
+    if (hh) c.line.hh = 1;
+    else delete c.line.hh;
+    if ((m.phase || 1) > 1) return;
+    m.prog = Math.min(0.999, Math.max(0, m.prog + (hh ? m.hs : -m.hs)));
+    m.hot = hh;
   }
 
   /** Starts the fight for the hooked catch `c`, hooked `r` ms after its bite; `opts` as newFight's (fishloot.js). A Fabled gets its own fight (fabled.js). */
   fight(c, r, opts = {}) {
-    const fab = c.item.tier === 5, m = (this.mg = fab ? newFabledFight(c, this.rand) : newFight(c, this.rand, opts));
+    const fab = c.item.tier === 5, m = (this.mg = fab ? newFabledFight(c, this.rand, opts.hot) : newFight(c, this.rand, opts));
     this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
     this.el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
     this.el.fishEl.innerHTML = RAIL_FISH[c.item.kind === 'junk' ? 0 : m.tier];
@@ -899,7 +916,7 @@ export class Fishing {
     this.shadeK = 1;
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
-    this.fight(this.catch, 0, { rod: this.castRod, ambush: true });
+    this.fight(this.catch, 0, { rod: this.castRod, ambush: true, hot: !!line.hh });
   }
 
   /** The server turned down the hook: the fish is gone. */
