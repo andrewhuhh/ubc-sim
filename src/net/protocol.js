@@ -539,7 +539,8 @@ export const BAN = {
  * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
  * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
  * the audit log in the Mod app; kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
- * online player is, friend or not, away included; roles: promote and demote; admin: every other admin route.
+ * online player is, friend or not, away included; ids: a player's account id in their profile (GET /api/player) and the
+ * Mod app's queue and search, for bug reports (no other read ever carries it); roles: promote and demote; admin: every other admin route.
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
  * actions are refused and the alert channel told. `kick`: the close code a kick's sockets get (the client holds them
  * closed on one screen until the player presses Reconnect, never the ban screen) and how long one staff member waits to kick the same player again.
@@ -550,8 +551,8 @@ export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
     helper: { mute: 3600000, reports: true, kick: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },

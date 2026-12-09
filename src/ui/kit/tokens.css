@@ -8,7 +8,7 @@
                --ui-section, -lg 24, 32 (which role takes which step: docs/UI-SYSTEM.md)
   Icons        --ui-icon-sm, (md), -lg, -xl, -2xl   16, 20, 24, 32, 48 px
   Type         --ui-font (Barlow: body), --ui-font-display (Barlow Condensed: titles, labels, numbers),
-               --ui-font-print (system serif: printed matter, the fishing field guide)
+               --ui-font-print (system serif: printed matter, the fishing field guide), --ui-font-mono (system mono: ids and codes)
                --ui-t-2xs .. --ui-t-3xl  11, 12, 13, 14, 16, 18, 22, 28, 36 px
                --ui-t-step-down  0.89: one type step down (18 to 16 px) as a scale, for text that shrinks without reflowing
                --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
@@ -101,6 +101,7 @@
   --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
   --ui-font-print: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  --ui-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ui-t-2xs: 11px;
   --ui-t-xs: 12px;
   --ui-t-sm: 13px;

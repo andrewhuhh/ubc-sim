@@ -66,10 +66,10 @@ export function modPanelApp({ toast }) {
     (p.log?.length ? '<ul class="mp-lines">' + p.log.map(logged).join('') + '</ul>'
       : p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
     (staffCan(account.role, 'resolve') ? '<div class="mp-acts">' + btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') + '</div>' : '') +
-    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name }) : '') + '</li>';
+    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name, id: p.id }) : '') + '</li>';
 
   const found = (p) => '<li class="ui-row stack mp-item"><div class="mp-top"><span class="mp-who">' + who(p.name, p.code, p.role) + '</span><span class="mp-code">' + (p.online ? 'Online' : 'Offline') + '</span></div>' +
-    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name }) : '') + '</li>';
+    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name, id: p.id }) : '') + '</li>';
 
   const active = (b) => {
     const kind = b.kind === 'mute' ? 'mute' : b.expires_at == null ? 'ban' : 'timeout';

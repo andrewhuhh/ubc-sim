@@ -83,14 +83,14 @@ const parse = (s) => {
 
 /**
  * GET /api/admin/queue?page=: open chat reports grouped by the reported player, most recent first, STAFF.page players a
- * page: the player (name, code, role, active mute and ban), how many reports and distinct reporters, the reasons given
+ * page: the player (name, code, role, active mute and ban; the account `id` for a role that may see ids, STAFF.can ids), how many reports and distinct reporters, the reasons given
  * as [reason, count] (most first), the notes of the newest 5 and their reported lines (newest last, at most 10), and
  * `log`, their lines from the server's chat log those reports carry (server/chatlog.js: room, verdict, the original
  * text and what went out instead when replaced; newest last, at most CHATLOG.reportLines).
  * `more` when another page follows.
  */
 export async function adminQueue(request, env, now = Date.now()) {
-  await requireRole(request, env, 'reports');
+  const actor = await requireRole(request, env, 'reports'), ids = staffCan(actor.role, 'ids');
   const n = page(request);
   const { results } = await env.DB.prepare(
     "SELECT json_extract(detail, '$.about') AS about, COUNT(*) AS reports, COUNT(DISTINCT account_id) AS reporters, MAX(at) AS last, MIN(at) AS first FROM anomalies " +
@@ -112,7 +112,7 @@ export async function adminQueue(request, env, now = Date.now()) {
     const notes = reps.results.map((x) => parse(x.detail).note).filter(Boolean).reverse();
     const d = parse(reps.results[0]?.detail);
     return {
-      id: r.about, name: acct?.name ?? d.name ?? null, code: acct?.code ?? d.code ?? null, role: acct?.role ?? null,
+      ...(ids ? { id: r.about } : {}), name: acct?.name ?? d.name ?? null, code: acct?.code ?? d.code ?? null, role: acct?.role ?? null,
       reports: r.reports, reporters: r.reporters, first: r.first, last: r.last, lines, log, reasons: why.results.map((x) => [x.reason, x.n]), notes,
       muted: mute ? mute.expires_at ?? -1 : 0, banned: ban ? ban.expires_at ?? -1 : 0,
     };
@@ -145,10 +145,10 @@ export async function adminAudit(request, env) {
 
 /**
  * GET /api/admin/find?q=: staff (STAFF.can kick) look up players by friend code or a name containing q, at most 10,
- * online first: { players: [{ code, name, role, online }] }.
+ * online first: { players: [{ code, name, role, online }] }, with each account `id` for a role that may see ids (STAFF.can ids).
  */
 export async function adminFind(request, env) {
-  await requireRole(request, env, 'kick');
+  const actor = await requireRole(request, env, 'kick'), ids = staffCan(actor.role, 'ids');
   const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 40);
   if (!q) throw new HttpError(400, 'bad_query');
   const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
@@ -156,7 +156,7 @@ export async function adminFind(request, env) {
     "SELECT id, code, name, role FROM accounts WHERE code IS NOT NULL AND (code = ? OR name LIKE ? ESCAPE '\\') ORDER BY code = ? DESC, updated_at DESC LIMIT 25",
   ).bind(q.toUpperCase(), like, q.toUpperCase()).all();
   const live = results.length ? await presence(env).live(results.map((r) => r.id)) : [];
-  const players = results.map((r, i) => ({ code: r.code, name: r.name, role: r.role ?? null, online: !!live[i] }));
+  const players = results.map((r, i) => ({ ...(ids ? { id: r.id } : {}), code: r.code, name: r.name, role: r.role ?? null, online: !!live[i] }));
   return json({ players: players.filter((p) => p.online).concat(players.filter((p) => !p.online)).slice(0, 10) });
 }
 

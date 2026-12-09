@@ -1,19 +1,20 @@
 // Staff actions on another player, isolated (tools/capture.js ui=profile&arg=staffview...): an admin viewing a player
 // with no records. staffview: the profile's staff section; staffview.menu: the chat-name menu over a chat line;
 // staffview.mod: the Mod app's report queue. A suffix .armed presses Kick once, .ban presses Ban once (the confirm sheet).
-// Every admin call answers ok from a stand-in fetch; window.staffCalls lists them.
+// The stand-in reads carry the account id an admin gets (the id line). Every admin call answers ok from a stand-in fetch;
+// window.staffCalls lists them.
 import { Phone } from '../src/ui/phone/phone.js';
 import { profileApp } from '../src/ui/phone/profile.js';
 import { TOUCH } from '../src/core/quality.js';
 import { starterLook } from '../src/player/look.js';
 import { account } from '../src/net/account.js';
 
-const NAME = 'Sam Lee', CODE = 'SAML4K2';
+const NAME = 'Sam Lee', CODE = 'SAML4K2', ID = '3f9c2a7e-51b4-4d0e-9a6f-0c8e7b1d2f45';
 
 function stubFetch() {
   const calls = (window.staffCalls = []);
-  const queue = { players: [{ code: CODE, name: NAME, role: null, reports: 2, reporters: 2, last: Date.now() - 240000, reasons: [['spam', 2]], notes: [], lines: ['buy gold at ...', 'buy gold at ...'] },
-    { code: 'PRIYA23', name: 'Priya', role: null, reports: 1, reporters: 1, last: Date.now() - 3600000, reasons: [['harassment', 1]], notes: [], lines: ['go away'] }], page: 0, more: false };
+  const queue = { players: [{ id: ID, code: CODE, name: NAME, role: null, reports: 2, reporters: 2, last: Date.now() - 240000, reasons: [['spam', 2]], notes: [], lines: ['buy gold at ...', 'buy gold at ...'] },
+    { id: '8b1e4d90-2c6a-4f3b-b7d1-5e9a0c3f6b21', code: 'PRIYA23', name: 'Priya', role: null, reports: 1, reporters: 1, last: Date.now() - 3600000, reasons: [['harassment', 1]], notes: [], lines: ['go away'] }], page: 0, more: false };
   window.fetch = async (url, init) => {
     const path = new URL(url, location.href).pathname;
     calls.push([path, init?.body ? JSON.parse(init.body) : null]);
@@ -42,7 +43,7 @@ async function profile(step, frames) {
   const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, pov: () => false, buzz: noop, isOut: () => true });
   phone.setStatus('', true);
   const social = { ready: true, code: 'ANDREW2', listen: noop, friends: new Map(), online: new Map(), relation: () => null, act: async () => null,
-    player: async () => ({ code: CODE, level: 3, races: [], fish: [] }) };
+    player: async () => ({ id: ID, code: CODE, level: 3, races: [], fish: [] }) };
   const app = profileApp({ social, me: () => me, people: { find: () => null }, safety: { isMuted: () => false, reported: new Set() }, toast: noop, marks: { pinned: () => false } });
   phone.addApp(app);
   app.show({ code: CODE, name: NAME, look: them });
