@@ -2149,6 +2149,7 @@ const PLACES = {
     p: [-650.2, -825.7, -624.4, -780, -633.1, -775.1, -616.2, -745.2, -605.6, -751.1, -604.7, -749.4, -603.4, -750.1, -601.2, -746.2, -606.1, -743.5, -605, -741.5, -606, -740.9, -596.8, -724.4, -595.1, -725.3, -588.8, -714.1, -551.8, -734.7, -553.4, -737.5, -546.1, -741.6, -607.2, -849.9, -621.5, -842, -626.1, -850.3, -643, -840.9, -638.2, -832.4],
     doors: [[-588.8, -714.1], [-554.7, -733.1]],
     shops: [{ n: "Ike's Café", t: 'cafe', k: 'cafe', x: -595.4, z: -752.1 }],
+    base: 83.14, clock: [-666.5, -757.4], outside: 'ikb',
   },
   chan: {
     file: 'places/chan', name: 'Chan Centre for the Performing Arts', id: 7955, H: 7.8, y: 84.369, roof: 88.583,
@@ -2228,6 +2229,28 @@ const PLACES = {
  * The generic shell (buildings/buildings.js) needs the world, so the interior's own glass and walls stand in for it.
  */
 const OUTSIDE = {
+  /** IKB's heritage core (landmarks/ikb.js): its stonework and granite steps, and its granite blocks (generic shells in
+   *  the game) as plain prisms, down to flat ground rise m under the door level. */
+  async ikb(P, room, rise = 2.8) {
+    const [{ addIkb, prepareIkb }, { Merge }] = await Promise.all([import('../src/landmarks/ikb.js'), import('../src/landmarks/shapes.js')]);
+    const group = new THREE.Group(), merges = new Map(), base = P.base - P.y, blocks = [];
+    const M = (color, o = {}) => doorCut(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }), room);
+    const data = { buildings: [{ id: P.id, n: P.name, p: P.p.slice(), H: P.H, y: base }] };
+    // No terrain in a capture: the plan's floor comes out of flat ground at 0, so put its door level back at 0.
+    const plan = prepareIkb(data, (p, H, k) => blocks.push({ p, H, m: k.m ?? 0 }), P.clock), dy0 = plan.dy;
+    Object.assign(plan, { dy: -base, ground: -rise });
+    const mats = { darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }), metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }) };
+    const frameM = (o) => new THREE.Matrix4().makeRotationY(-o.a).setPosition(o.x, o.y, o.z);
+    addIkb(plan, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), box: (w, h, d) => new THREE.BoxGeometry(w, h, d), frameM });
+    for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+    const granite = M('#cfd0cd');
+    for (const b of blocks) {
+      const lo = b.m ? b.m - dy0 : -rise - 0.5, hi = b.H - dy0;
+      const shape = new THREE.Shape(b.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -b.p[i + 1])])));
+      group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: hi - lo, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, lo, 0), granite));
+    }
+    return group;
+  },
   async beaty(P) {
     const [{ addBeaty, prepareBeaty }, { Merge }] = await Promise.all([import('../src/landmarks/beaty.js'), import('../src/landmarks/shapes.js')]);
     const group = new THREE.Group(), merges = new Map(), base = P.base - P.y;
@@ -2260,6 +2283,51 @@ async function standVenues(room, scene, camera) {
 }
 
 /**
+ * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
+ * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
+ */
+function doorCut(m, room) {
+  const A = [], B = [];
+  for (const d of room.doors) {
+    A.push(new THREE.Vector4(d.s, d.y - room.y + d.h / 2, d.t, d.es));
+    B.push(new THREE.Vector4(d.w / 2, d.h / 2, 0.7, d.et));
+  }
+  for (const c of room.cuts) {
+    const [s, t] = room.local(c.x, c.z);
+    A.push(new THREE.Vector4(s, c.y - room.y, t, 1));
+    B.push(new THREE.Vector4(c.hs, c.hy, c.ht, 0));
+  }
+  const n = A.length;
+  if (!n) return m;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uCutA: { value: A }, uCutB: { value: B } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <project_vertex>', '#include <project_vertex>\nvCutP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\nuniform vec4 uCutA[ ' + n + ' ];\nuniform vec4 uCutB[ ' + n + ' ];')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfor ( int i = 0; i < ' + n + '; i++ ) {\n  vec3 d = vCutP - uCutA[ i ].xyz;\n  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );\n  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;\n}');
+  };
+  m.customProgramCacheKey = () => 'door-cut-' + n;
+  return m;
+}
+
+/**
+ * &colliders=1 on an interior target: the layout's colliders (walls, props, stoops) as see-through red boxes.
+ */
+async function colliderBoxes(room) {
+  const { colliders } = await import('../src/world/colliders.js');
+  const geo = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshBasicMaterial({ color: '#e0302a', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }), group = new THREE.Group();
+  for (const c of colliders.groups.get('capture') || []) {
+    if (c.k === 1) continue;
+    const [s, t] = room.local(c.x, c.z), me = new THREE.Mesh(geo, mat);
+    me.position.set(s, (c.y0 + c.y1) / 2 - room.y, t);
+    me.scale.set(c.hx * 2, c.y1 - c.y0, c.hz * 2);
+    me.rotation.y = -(Math.atan2(c.uz, c.ux) - room.o.a);
+    group.add(me);
+  }
+  return group;
+}
+
+/**
  * &shell=<rise> on an interior target: the approach from outside. A plain stand-in for the building's single-sided shell
  * (its outline up to the roof, open across the layout's doors and cuts as an open interior cuts it), flat ground <rise> m
  * under the door level, and the doors' frames and stoops as Interiors draws them for that drop.
@@ -2268,7 +2336,7 @@ function standInShell(room, roof, rise) {
   const r = room.ring, n = r.length / 2, pos = [], y0 = -rise;
   const cuts = room.cuts.map((c) => ({ ...c, at: room.local(c.x, c.z), y: c.y - room.y }));
   const open = (s, t, u, k) => {
-    for (const d of room.doors) if (d.edge === k && Math.abs(u - d.u) < d.w / 2 + 0.05) return [0, d.h];
+    for (const d of room.doors) if (d.edge === k && Math.abs(u - d.u) < d.w / 2 + 0.05) return [d.y - room.y, d.y - room.y + d.h];
     for (const c of cuts) if (Math.abs(s - c.at[0]) < c.hs && Math.abs(t - c.at[1]) < c.ht) return [c.y - c.hy, c.y + c.hy];
     return null;
   };
@@ -2280,8 +2348,8 @@ function standInShell(room, roof, rise) {
     const a = [r[k * 2], r[k * 2 + 1]], b = [r[((k + 1) % n) * 2], r[((k + 1) % n) * 2 + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const at = (u) => [a[0] + ((b[0] - a[0]) * u) / len, a[1] + ((b[1] - a[1]) * u) / len];
     let u0 = 0, g0 = open(...at(0.05), 0.05, k);
-    for (let u = 0.1; u <= len + 0.05; u += 0.1) {
-      const um = Math.min(len, u), g = um < len ? open(...at(um), um, k) : 'end';
+    for (let i = 1, m = Math.ceil(len / 0.1); i <= m; i++) {
+      const um = Math.min(len, i * 0.1), g = i < m ? open(...at(um), um, k) : 'end';
       if (g !== 'end' && String(g) === String(g0)) continue;
       const p = at(u0), q2 = at(um);
       if (g0) { quad(p, q2, y0, g0[0]); quad(p, q2, g0[1], roof); } else quad(p, q2, y0, roof);
@@ -2320,7 +2388,7 @@ async function interior(spec) {
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
-  if (rise != null) (await import('../src/interiors/interiors.js')).Interiors.prototype.frames.call(null, room, () => rise);
+  if (rise != null) (await import('../src/interiors/interiors.js')).Interiors.prototype.frames.call(null, room, (d) => d.y - room.y + rise);
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
@@ -2329,6 +2397,7 @@ async function interior(spec) {
   scene.background = new THREE.Color('#f4f2ee');
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
   if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
+  if (q.has('colliders')) scene.add(await colliderBoxes(room));
   const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
@@ -2340,7 +2409,7 @@ async function interior(spec) {
     const world = new THREE.Group(), turn = new THREE.Group();
     world.position.set(-P.frame.x, 0, -P.frame.z);
     turn.rotation.y = P.frame.a;
-    world.add(await OUTSIDE[P.outside](P));
+    world.add(await OUTSIDE[P.outside](P, room, rise ?? undefined));
     turn.add(world);
     scene.add(turn);
     scene.background = new THREE.Color('#c9dbe8');
@@ -2354,17 +2423,17 @@ async function interior(spec) {
     cam.position.set(s, y, t);
     cam.lookAt(s + Math.cos(a) * Math.cos(b), y - Math.sin(b), t + Math.sin(a) * Math.cos(b));
   } else {
-    const cut = nums.length > 1 ? room.ly(level) + nums[1] : level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
+    const zoom = kind === 'zoom', cut = nums.length > 1 && !zoom ? room.ly(level) + nums[1] : level + 1 < room.levels.length ? room.ly(level + 1) - 0.35 : room.H - 0.65;
     renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
     const ss = room.ring.filter((_, i) => i % 2 === 0), ts = room.ring.filter((_, i) => i % 2 === 1);
-    const cs = (Math.min(...ss) + Math.max(...ss)) / 2, ct = (Math.min(...ts) + Math.max(...ts)) / 2;
-    const span = Math.max(Math.max(...ss) - Math.min(...ss), ((Math.max(...ts) - Math.min(...ts)) * w) / h) / 2 + 2;
-    if (kind === 'plan') {
+    const cs = zoom ? nums[1] : (Math.min(...ss) + Math.max(...ss)) / 2, ct = zoom ? nums[2] : (Math.min(...ts) + Math.max(...ts)) / 2;
+    const span = zoom ? nums[3] || 8 : Math.max(Math.max(...ss) - Math.min(...ss), ((Math.max(...ts) - Math.min(...ts)) * w) / h) / 2 + 2;
+    if (kind === 'plan' || zoom) {
       cam = new THREE.OrthographicCamera(-span, span, (span * h) / w, (-span * h) / w, 0.1, 400);
       cam.up.set(0, 0, -1);
       cam.position.set(cs, 200, ct);
       cam.lookAt(cs, 0, ct);
-      for (const lb of room.labels.filter((l) => l.level === level)) {
+      for (const lb of zoom ? [] : room.labels.filter((l) => l.level === level)) {
         const c = document.createElement('canvas'), g = c.getContext('2d');
         c.width = 512;
         c.height = 64;
