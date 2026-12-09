@@ -652,9 +652,22 @@ export function vehicleGeometry(T, paint, extra = []) {
   }
 }
 
-/** vehicleGeometry() in steps (parked cars in an interior). */
+/** A kind's paint while its parts are made; every paint shares one set of parts, the paint swapped in where SLOT is. */
+const SLOT = new THREE.Color();
+const shapes = new Map();
+const partsOf = (T) => {
+  if (!shapes.has(T)) shapes.set(T, T.make(SLOT));
+  return shapes.get(T);
+};
+
+/** Makes every kind's parts now (addVehicles does, at boot), so a parkade that opens after unlock only bakes its cars. */
+export function vehicleShapes() {
+  for (const T of TYPES) partsOf(T);
+}
+
+/** vehicleGeometry() in steps (parked cars in an interior). Makes no shapes when addVehicles made its kind's at boot. */
 export function* vehicleBuilding(T, paint, extra = []) {
-  const parts = [...T.make(paint), ...extra], pane = parts.filter((p) => GLASS.has(p[2]));
+  const parts = [...partsOf(T).map(([g, m, c]) => [g, m, c === SLOT ? paint : c]), ...extra], pane = parts.filter((p) => GLASS.has(p[2]));
   yield;
   const geo = yield* baking(parts.filter((p) => !GLASS.has(p[2])));
   return { geo, glass: pane.length ? yield* baking(pane) : null };
@@ -662,6 +675,7 @@ export function* vehicleBuilding(T, paint, extra = []) {
 
 export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
+  vehicleShapes();
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
   const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), { snow: false });
   const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }), { snow: false });
