@@ -601,7 +601,9 @@ export class Phone {
     if (n.open && !this.ctx.isOut()) this.pending = { open: n.open, until: Date.now() + FOLLOW_MS };
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
-    if (!buzz || this.trayOn) return;
+    if (!buzz) return;
+    if (n.social) this.ctx.noted?.();
+    if (this.trayOn) return;
     this.el.inbox.classList.add('unread');
     if (this.ctx.isOut()) return this.flash(n);
     this.unread++;
@@ -675,7 +677,10 @@ export class Phone {
       this.ctx.setFun(this.fun);
       if (this.fp !== null) this.ctx.setPov(this.fp);
     }
-    if (at === STEPS - 1) return this.go('play');
+    if (at === STEPS - 1) {
+      this.ctx.onboardPath?.('custom');
+      return this.go('play');
+    }
     this.renderStep(at + 1);
   }
 
@@ -685,6 +690,7 @@ export class Phone {
     this.identityDraft = { standing: null, program: null };
     this.ctx.dressRandom();
     this.ctx.setFun(this.fun);
+    this.ctx.onboardPath?.('quick');
     this.go('play');
   }
 

@@ -141,6 +141,21 @@ describe('parties', () => {
     for (const p of ps) p.ws.close(1000);
   }, 30000);
 
+  it('marks a first party for the joiner and its host, and a first voice use for a seat in the call, from the server', async () => {
+    const room = 'party-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy');
+    const marks = async (p) => (await env.DB.prepare('SELECT m.key FROM milestones m JOIN accounts a ON a.id = m.account_id WHERE a.code = ? ORDER BY m.key').bind(p.code).all()).results.map((r) => r.key);
+    a.party('invite', b.code);
+    await until(() => b.last('invite'));
+    expect(await marks(a)).toEqual([]);
+    b.party('yes', a.code);
+    await until(async () => (await marks(a)).length && (await marks(b)).length);
+    b.party('call', 1);
+    await until(async () => (await marks(b)).length === 2);
+    expect([await marks(a), await marks(b), await marks(c)]).toEqual([['party'], ['party', 'voice'], []]);
+    for (const p of [a, b, c]) p.ws.close(1000);
+  });
+
   it('seats one tab per account in the party call and relays signalling only between seated tabs', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di');

@@ -14,8 +14,8 @@ export { escapeDiscord };
 
 const TIERS = new Set(['low', 'medium', 'high', 'ultra']);
 const DEVS = new Set(['desktop', 'touch']);
-const KIND_LABEL = { bug: 'Bug', idea: 'Idea', other: 'Other', kudos: 'Kudos' };
-const KIND_COLOR = { bug: 0xe5484d, idea: 0xf5c542, other: 0x5b8def };
+const KIND_LABEL = { bug: 'Bug', idea: 'Idea', other: 'Other', kudos: 'Kudos', campus: 'Campus fix' };
+const KIND_COLOR = { bug: 0xe5484d, idea: 0xf5c542, other: 0x5b8def, campus: 0x3fb27f };
 const RETRY = { tries: 5, maxAgeMs: 3600e3, batch: 5 };
 const SEND_MS = 5000;
 
@@ -29,7 +29,7 @@ export function cleanText(v) {
   return v.replace(/\r\n?/g, '\n').replace(CONTROL, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** The context the client attaches, reduced to known fields of bounded size. */
+/** The context the client attaches, reduced to known fields of bounded size. `spot` is the place a Campus fix names, typed by the player (place and pos are where they stood). */
 export function cleanCtx(c) {
   c = c && typeof c === 'object' ? c : {};
   const pos = Array.isArray(c.pos) && c.pos.length === 3 && c.pos.every((v) => num(v) !== null) ? c.pos.map(num) : null;
@@ -40,6 +40,7 @@ export function cleanCtx(c) {
     gpu: line(c.gpu, 120),
     state: line(c.state, 60),
     place: line(c.place, 80),
+    spot: line(c.spot, FEEDBACK.spot),
     room: cleanRoom(c.room) || '',
     pos,
     view: line(c.view, 20),
@@ -57,7 +58,7 @@ export function discordPayload(row, player) {
   }
   const ctx = typeof row.ctx === 'string' ? JSON.parse(row.ctx) : row.ctx;
   const field = (name, value, after = '') => ({ name, value: (escapeDiscord(value || '-') + after).slice(0, 1024), inline: true });
-  const where = [ctx.place, ctx.room, ctx.pos ? ctx.pos.join(', ') : ''].filter(Boolean).join(' / ');
+  const where = [ctx.spot, ctx.place, ctx.room, ctx.pos ? ctx.pos.join(', ') : ''].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
   return {
     username: 'UBC Sim feedback',
     allowed_mentions: { parse: [] },
@@ -95,6 +96,7 @@ async function forward(env, row) {
  * POST /api/feedback { text, kind?, ctx? }: stores one feedback item for the signed-in account and forwards it to
  * Discord. FEEDBACK.burst per account and per IP within FEEDBACK.ms (429 rate_limited with retryAt); text is 1 to
  * FEEDBACK.max characters (400 empty, 413 too_long), or 0 for kudos, the body at most FEEDBACK.bytes (413 too_large).
+ * kind is one of FEEDBACK.kinds, else 'other'; 'campus' (a place that differs from the real campus) may carry ctx.spot.
  */
 export async function postFeedback(request, env) {
   const { accountId } = await requireSession(env, request);
