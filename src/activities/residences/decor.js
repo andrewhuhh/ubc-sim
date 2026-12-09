@@ -142,6 +142,7 @@ export class Decor {
     if (!list.length) return this.ctx.toast?.('Pin a poster on campus first', 2000);
     this.posters = list;
     this.fill();
+    this.ctx.tips?.show('prints', this.bar.dock);
   }
 
   /** Hangs a print of poster `id` in hand, packed away first; one already up comes down for good instead. */

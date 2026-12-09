@@ -112,10 +112,7 @@ export class Units {
     /** What the loader's warm-up compiles (main.js warmMaterials): the entrance and decor materials (the ghost too) and the room's, textures drawn here. */
     this.beam = new Beam(ctx.scene);
     this.beam.u.uR.value = BEAM_R;
-    /** A print's face (decordata.js PRINT_PIECE): each print clones it with its poster's texture, so warming this one compiles theirs. */
-    this.printMat = new THREE.MeshStandardMaterial({ map: new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1), roughness: 0.85 });
-    this.printMat.map.needsUpdate = true;
-    this.materials = [...decorMaterials().list, ...roomMaterials().list, this.beam.mat, this.printMat];
+    this.materials = [...decorMaterials().list, ...roomMaterials().list, this.beam.mat];
     this.fronts = new Map();
     this.room = null;
     this.held = -1;
@@ -461,18 +458,20 @@ export class Units {
    * POSTERS.w x POSTERS.h RGBA texture with mipmaps, about 1 MB of GPU memory.
    */
   hangPrints(b, prints) {
-    const W = b.pl.P.size[0], [fw, fh] = PRINT_PIECE.size, [pw, ph] = POSTERS.size;
+    const W = b.pl.P.size[0], [fw, , fh] = PRINT_PIECE.size, [pw, ph] = POSTERS.size;
     for (const e of prints) {
       const k = e.k || 1, c = [1, 0, -1, 0][e.r], n = [0, 1, 0, -1][e.r], out = 0.006 * k, y0 = e.y ?? PRINT_PIECE.y;
       const face = { mesh: null, dead: false };
       b.prints.push(face);
       posterImage(e.poster).then((img) => {
         if (face.dead || !img) return img?.close?.();
-        const tex = new THREE.Texture(img);
+        const cv = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+        cv.getContext('2d').drawImage(img, 0, 0);
+        img.close?.();
+        const tex = new THREE.CanvasTexture(cv);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 4;
-        tex.needsUpdate = true;
-        const mat = this.printMat.clone();
+        const mat = decorMaterials().print.clone();
         mat.map = tex;
         face.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(pw, fw) * k, Math.min(ph, fh) * k), mat);
         face.mesh.position.set(e.s + out * n - W / 2, y0 + (fh / 2) * k, -(e.t - out * c));
@@ -489,7 +488,6 @@ export class Units {
       if (!f.mesh) continue;
       f.mesh.removeFromParent();
       f.mesh.geometry.dispose();
-      f.mesh.material.map.image?.close?.();
       f.mesh.material.map.dispose();
       f.mesh.material.dispose();
     }
