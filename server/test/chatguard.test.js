@@ -12,7 +12,7 @@ const NORD = { asn: 207137, asOrganization: 'Packethub S.A.' };
 async function vpnAccount(name, age = 0) {
   const jar = { token: null };
   const call = async (method, path, body) => {
-    const h = new Headers({ 'CF-Connecting-IP': '203.0.113.' + (1 + Math.floor(Math.random() * 250)) });
+    const h = new Headers({ 'CF-Connecting-IP': '203.0.113.' + (1 + Math.floor(Math.random() * 250)), 'X-UBCSim-Protocol': '2' });
     if (jar.token) h.set('Cookie', SESSION_COOKIE + '=' + jar.token);
     if (body !== undefined) h.set('Content-Type', 'application/json');
     const res = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cf: NORD }), env);

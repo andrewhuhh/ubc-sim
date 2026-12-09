@@ -28,7 +28,7 @@ const cpu = () => {
 const pct = (xs, p) => (xs.length ? xs.sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))] : 0);
 
 async function session() {
-  const res = await fetch(URL_ + '/api/session', { method: 'POST' });
+  const res = await fetch(URL_ + '/api/session', { method: 'POST', headers: { 'X-UBCSim-Protocol': '2' } });
   const set = res.headers.getSetCookie().find((c) => c.startsWith('ubcsim_session='));
   if (!set) throw new Error('session failed: ' + res.status);
   return set.split(';')[0];

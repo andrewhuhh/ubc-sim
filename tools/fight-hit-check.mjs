@@ -118,7 +118,7 @@ function local() {
 /** One client process for --url: the real net.js over the relay, RemotePlayers and BallFight, driven by the parent. */
 async function remote(url, room, name, x, z) {
   globalThis.location = new URL(url + '/?room=' + room);
-  const res = await fetch(url + '/api/session', { method: 'POST' });
+  const res = await fetch(url + '/api/session', { method: 'POST', headers: { 'X-UBCSim-Protocol': '2' } });
   const cookie = res.headers.getSetCookie().find((c) => c.startsWith('ubcsim_session=')).split(';')[0];
   const NodeWS = globalThis.WebSocket;
   globalThis.WebSocket = class extends NodeWS { constructor(u) { super(u, { headers: { Cookie: cookie } }); } };
