@@ -6,6 +6,14 @@ const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 
 export const TOUCH = param != null ? param !== '0' : coarse && navigator.maxTouchPoints > 0;
 
+/**
+ * The iPhone and iPad boot profile (`?ios=1` forces it on any device, `?ios=0` turns it off), settled before anything
+ * loads: WebKit ends a page on its peak memory, so the load there links its shaders a few at a time instead of all at
+ * once and uploads the warm-up draw a small slice a task (core/perf.js). Everything still loads before Play.
+ */
+const iosParam = query.get('ios');
+export const IOS_BOOT = iosParam != null ? iosParam !== '0' : /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 export const TIERS = ['low', 'medium', 'high', 'ultra'];
 
 /**
