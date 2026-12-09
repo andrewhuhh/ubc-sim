@@ -1,0 +1,75 @@
+name: Staging sync
+
+# Keeps staging a superset of main (docs/DEVELOPMENT.md, Branches). A push to main that staging does not contain (a
+# hotfix, or the promotion's merge commit) is fast-forwarded or merged into staging. A conflict fails the run.
+# Runs only code from this file, on pushes to main or by hand; never on a pull request.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: staging-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: main into staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+      - name: Bring staging up to date with main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin main staging
+            git checkout -q -B staging origin/staging
+            main=$(git rev-parse origin/main)
+            if git merge-base --is-ancestor "$main" HEAD; then
+              echo "staging ($(git rev-parse --short HEAD)) already contains main (${main:0:7})" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if git merge-base --is-ancestor HEAD "$main"; then
+              how=fast-forward
+              git merge -q --ff-only "$main"
+            else
+              how=merge
+              if ! git merge -q --no-ff --no-edit -m "Sync main (${main:0:7}) into staging" "$main"; then
+                files=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+                echo "::error title=Staging sync conflict::main (${main:0:7}) does not merge into staging: $files"
+                {
+                  echo "### Staging sync conflict"
+                  echo "main \`${main:0:7}\` does not merge into staging. Conflicts: \`$files\`"
+                  echo "Resolve by hand and push a merge commit (never a squash, staging must have main as an ancestor):"
+                  echo '```'
+                  echo "git fetch origin && git checkout -B staging origin/staging && git merge origin/main"
+                  echo "# resolve, git add, git commit, node tools/verify.mjs"
+                  echo "git push origin staging"
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            fi
+            if git push origin HEAD:refs/heads/staging; then
+              echo "staging: $how to $(git rev-parse --short HEAD), contains main ${main:0:7}" | tee -a "$GITHUB_STEP_SUMMARY"
+              # A push with this token starts no workflow, so a merged tip would have no verify run for an open promotion PR.
+              if [ "$how" = merge ]; then gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref staging; fi
+              exit 0
+            fi
+            echo "staging moved during the sync; retrying ($attempt)"
+            sleep 5
+          done
+          echo "::error title=Staging sync failed::could not push staging after 3 attempts"
+          exit 1
