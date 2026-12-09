@@ -1520,7 +1520,7 @@ phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
 profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }) => here && party.canInvite && !party.has(code), run: (code) => party.invite(code) });
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
-const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, visits, crew: visits ? new VisitCrew({ party, net, read: partyVisit }) : null, toast, tips });
+const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, visits, crew: visits ? new VisitCrew({ read: partyVisit }) : null, toast });
 phone.addApp(partyScreen);
 party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });

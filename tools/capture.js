@@ -487,22 +487,14 @@ const UI = {
     phone.addApp(friendsApp({ social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
     phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
     if (String(arg) === 'hostparty') {
-      const [{ partyApp }, { VisitCrew }, { unitRoom }] = await Promise.all([import('../src/ui/phone/party.js'), import('../src/activities/residences/visitcrew.js'), import('../src/net/protocol.js')]);
-      const fns = [], guests = [players[0], players[3]];
-      const net = { room: 'ubc', status: 'online', kind: 'relay', peers: new Map(guests.map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z } }])) };
-      const party = { id: 'p1', lead: social.code, me: social.code, members: [[social.code, me.name], players[1], players[5], players[6], players[9]].map((m, i) => (Array.isArray(m) ? { code: m[0], name: m[1], on: true } : { code: m.code, name: m.name, on: i !== 4 })),
-        invites: new Map(), call: new Map(), size: 5, ready: true, canInvite: true, has: (c) => party.members.some((m) => m.code === c), peerOf: () => null, listen: (t, fn) => fns.push(fn) };
-      let t = 0;
-      const crew = new VisitCrew({ party, net, now: () => t });
-      for (const fn of fns) fn();
-      Object.assign(party, { id: null, members: [], size: 0 });
-      net.status = 'connecting';
-      for (const fn of fns) fn();
-      net.room = unitRoom('me');
-      net.status = 'online';
-      t = 13000;
+      const [{ partyApp }, { VisitCrew }] = await Promise.all([import('../src/ui/phone/party.js'), import('../src/activities/residences/visitcrew.js')]);
+      const guests = [players[0], players[3]];
+      const net = { room: 'realm:unit:me', status: 'online', kind: 'relay', peers: new Map(guests.map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z } }])) };
+      const party = { id: null, lead: null, members: [], invites: new Map(), call: new Map(), size: 0, ready: true, canInvite: true, has: () => false, peerOf: () => null, listen() {} };
+      const crew = new VisitCrew({ read: async () => ({ ok: true, members: [players[1], players[5], players[6], players[9]].map((p, i) => [p.code, p.name, i === 3 ? 0 : 1]) }) });
+      await crew.refresh();
       const look = (c) => players.find((p) => p.code === c)?.look;
-      phone.addApp(partyApp({ party, call: { on: false }, net, social, player: { pos: { x: 0, z: 0 } }, me: () => social.code, look, visits: { ...visits, isGuest: () => false }, crew, toast() {}, tips: null }));
+      phone.addApp(partyApp({ party, call: { on: false }, net, social, player: { pos: { x: 0, z: 0 } }, me: () => social.code, look, visits: { ...visits, isGuest: () => false, invite: async () => null }, crew, toast() {} }));
     }
     for (const fn of listeners) fn();
     root.classList.add('held-in');
