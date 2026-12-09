@@ -455,7 +455,53 @@ function krakenShape(L) {
   return s.geometry();
 }
 
-const HEAD_UP = new Set(['fish', 'frog']);
+/** A squid one unit long, mantle tip at +x: the mantle and its two tail fins, the head and eyes, eight arms and two longer tentacles with clubs. `arms` is the arms' share of the length. */
+function squidShape(L) {
+  const s = new Shape(), back = col(L.back), belly = col(L.belly), sucker = mix(belly, WHITE, 0.45);
+  const R = 0.5 / (L.len || 4.5), body = 1 - (L.arms ?? 0.35), x0 = 0.5, xm = x0 - body * 0.8, xh = x0 - body, N = 8;
+  const shade = (v) => (v.y > 0 ? back : v.y < -R * 0.3 ? belly : mix(belly, back, 0.5));
+  const prof = [0.05, 0.45, 0.75, 0.92, 1, 1, 0.95, 0.9];
+  const ring = prof.map((r, i) => Array.from({ length: N }, (_, k) => {
+    const a = (k / N) * Math.PI * 2;
+    return V(x0 - ((x0 - xm) * i) / (prof.length - 1), Math.cos(a) * r * R, Math.sin(a) * r * R);
+  }));
+  for (let i = 0; i < ring.length - 1; i++) {
+    for (let k = 0; k < N; k++) {
+      const k2 = (k + 1) % N, a = ring[i][k], b = ring[i + 1][k], c = ring[i + 1][k2], d = ring[i][k2];
+      s.quad(a, b, c, d, shade(a), shade(b), shade(c), shade(d));
+    }
+  }
+  const fin = mix(back, INK, 0.15), fl = (x0 - xm) * 0.38;
+  for (const sg of [-1, 1]) {
+    const root = V(x0 - fl * 0.15, 0, sg * R * 0.2), mid = V(x0 - fl * 0.55, 0, sg * R * 0.75);
+    s.tri(root, V(x0 - fl * 0.45, 0, sg * R * 2.1), mid, fin);
+    s.tri(mid, V(x0 - fl * 0.45, 0, sg * R * 2.1), V(x0 - fl, 0, sg * R * 0.85), fin);
+  }
+  const hx = (xm + xh) / 2, hr = R * 0.82;
+  s.add(new THREE.SphereGeometry(1, 8, 6).scale((xm - xh) * 0.62, hr, hr * 1.05).translate(hx, 0, 0), shade);
+  for (const sg of [-1, 1]) {
+    const e = hr * 0.55;
+    s.box(e, e, e * 0.4, V(hx, hr * 0.1, sg * hr * 0.95), WHITE);
+    s.box(e * 0.6, e * 0.6, e * 0.4, V(hx, hr * 0.1, sg * hr * 1.02), INK);
+  }
+  const reach = xh + 0.5, armEnd = xh - reach * 0.42;
+  for (let a = 0; a < 10; a++) {
+    const tent = a >= 8, t = tent ? (a === 8 ? 0.4 : -0.4) : (a / 8) * Math.PI * 2 + 0.3, c = Math.cos(t), sn = Math.sin(t), n = tent ? 8 : 6;
+    const end = tent ? -0.5 : armEnd, r0 = tent ? R * 0.18 : R * 0.26, curl = a % 2 ? 1 : -1;
+    const pts = Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n, spread = R * (0.45 + (tent ? 0.15 : 0.9) * Math.sin(u * 2.6)), sw = Math.sin(u * 3) * R * 0.4 * curl * u;
+      return V(xh + R * 0.2 - (xh + R * 0.2 - end) * u, c * spread - sn * sw, sn * spread + c * sw);
+    });
+    for (let i = 0; i < n; i++) {
+      const f = tent ? 1 - (i / n) * 0.5 : 1 - i / n, f2 = tent ? 1 - ((i + 1) / n) * 0.5 : 1 - (i + 1) / n;
+      s.limb(pts[i], pts[i + 1], r0 * f + R * 0.03, (v, k) => (hash(i + a * 9, k) < 0.25 ? sucker : back), r0 * f2 + R * 0.03, 5);
+    }
+    if (tent) s.add(new THREE.SphereGeometry(1, 6, 4).scale(reach * 0.07, R * 0.22, R * 0.16).translate(pts[n].x + reach * 0.04, pts[n].y, pts[n].z), (v, k) => (hash(k, a) < 0.4 ? sucker : back));
+  }
+  return s.geometry();
+}
+
+const HEAD_UP = new Set(['fish', 'frog', 'squid']);
 
 function starTexture() {
   const cv = document.createElement('canvas');
@@ -529,7 +575,7 @@ export class LootModels {
     if (d) return d;
     const L = item.model, t = L.t || 'fish';
     const seed = [...item.id].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7) % 97;
-    const geo = t === 'fish' ? fishShape(L, seed) : t === 'serpent' ? serpentShape(L) : t === 'kraken' ? krakenShape(L) : t === 'crab' ? crabShape(L) : t === 'octopus' ? octopusShape(L) : t === 'frog' ? frogShape(L) : t === 'turtle' ? turtleShape(L) : junkShape(item.id, L);
+    const geo = t === 'fish' ? fishShape(L, seed) : t === 'squid' ? squidShape(L) : t === 'serpent' ? serpentShape(L) : t === 'kraken' ? krakenShape(L) : t === 'crab' ? crabShape(L) : t === 'octopus' ? octopusShape(L) : t === 'frog' ? frogShape(L) : t === 'turtle' ? turtleShape(L) : junkShape(item.id, L);
     const rot = new THREE.Euler(0, 0, HEAD_UP.has(t) ? Math.PI / 2 : 0);
     const box = geo.boundingBox.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(rot));
     d = { geo, t, rot, unit: !!item.cm, scale: L.t === 'ring' ? 2.5 : 1, top: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2), center: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2, metal: L.t === 'thunderbird' };
@@ -578,7 +624,7 @@ export class LootModels {
     const d = this.get(item), m = this.iconMesh, mat = this.material(item, shiny);
     m.geometry = d.geo;
     m.material = sil ? this.iconMats.sil : mat === this.gold ? this.iconMats.gold : mat === this.opal ? this.iconMats.opal : this.iconMats.mat;
-    const top = ['crab', 'turtle', 'kraken'].includes(d.t), side = d.t === 'fish' || d.t === 'serpent';
+    const top = ['crab', 'turtle', 'kraken'].includes(d.t), side = d.t === 'fish' || d.t === 'serpent' || d.t === 'squid';
     m.rotation.set(0, side ? 0 : top ? 0.5 : 0.6, 0);
     return { mesh: m, elev: side ? 0.14 : top ? 0.75 : 0.35 };
   }

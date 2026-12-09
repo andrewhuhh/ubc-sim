@@ -37,7 +37,7 @@ const sketch = (it) => '<div class="nb-drawing inked">' + fishSketch(it) + '</di
 const band = (title) => '<header class="fg-band"><span>UBC Angling</span><b>' + title + '</b></header>';
 
 /** Every species that can ever bite at the spot, whatever the hour or weather: no junk, treasure, trash or Fabled. */
-export const speciesAt = (zone) => LOOT.filter((it) => it.kind !== 'junk' && it.kind !== 'treasure' && !it.trash && (it.water === 'both' || it.water === (zone.fresh ? 'fresh' : 'sea')) && (!it.where || it.where.includes(zone.id)));
+export const speciesAt = (zone) => LOOT.filter((it) => it.kind !== 'junk' && it.kind !== 'treasure' && !it.trash && !it.band && (it.water === 'both' || it.water === (zone.fresh ? 'fresh' : 'sea')) && (!it.where || it.where.includes(zone.id)));
 
 export class SignBoard {
   /** ctx: { player, weather(): kind, book(): fishbook, resume(), sound } */
