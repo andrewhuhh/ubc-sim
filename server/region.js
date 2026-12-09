@@ -20,6 +20,7 @@ import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js'
 import { Parties } from './party.js';
 import { Fights } from './fight.js';
 import { Hulls } from './hulls.js';
+import { Cars } from './cars.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
@@ -135,12 +136,14 @@ export class Region extends DurableObject {
     this.parties = new Parties(this);
     this.fights = new Fights(this);
     this.hulls = new Hulls(this, MOVE);
+    this.cars = new Cars(this);
     this.fightsOpen = BALLFIGHT_OPEN;
     ctx.blockConcurrencyWhile(async () => {
       this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
       this.conc = (await ctx.storage.get('conc')) ?? null;
       this.fights.stats = (await ctx.storage.get('fightStats')) ?? null;
       this.hulls.load(await ctx.storage.get('hulls'));
+      this.cars.load(await ctx.storage.get('cars'));
     });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -157,6 +160,7 @@ export class Region extends DurableObject {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
+    this.cars.connect(this.conns.get(att.tid), request.headers.get('X-Garage'));
     server.send(JSON.stringify(['w', att.tid, ...(att.level > 0 ? [att.level] : [])]));
     await this.arm();
     return new Response(null, { status: 101, webSocket: client });
@@ -206,6 +210,7 @@ export class Region extends DurableObject {
       this.parties.seen(c);
       if (this.fightsOpen) this.fights.roster(c);
       this.hulls.greet(c, this.clock());
+      this.cars.greet(c, this.clock());
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
     if (claim !== c.name) this.rename(c);
   }
@@ -306,7 +311,7 @@ export class Region extends DurableObject {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code, ...levelTail(target)]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
       return;
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
@@ -316,6 +321,8 @@ export class Region extends DurableObject {
       if (!to) this.edge(c, msg[1]);
     } else if (kind === 'e' && (msg[1] === 'helm' || msg[1] === 'hull')) {
       if (!to) this.hulls.message(c, msg[1], msg[2], this.clock());
+    } else if (kind === 'e' && msg[1] === 'car') {
+      if (!to) this.cars.message(c, msg[2], this.clock());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -551,6 +558,7 @@ export class Region extends DurableObject {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     const now = this.clock();
     if (pastWall(x, z)) return this.wall(c, now);
+    if (!this.cars.state(c, dv)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
@@ -778,6 +786,7 @@ export class Region extends DurableObject {
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
     this.hulls.minute(now);
+    this.cars.minute(now);
     this.reap(now);
     if (this.conns.size) this.sample(now);
     else await this.flushConc();
@@ -833,6 +842,11 @@ export class Region extends DurableObject {
     let best = null;
     for (const o of this.conns.values()) if (account && o.account === account && o.pos && o.mv && (!best || o.mv.at > best.mv.at)) best = o;
     return best ? { x: best.pos.x, z: best.pos.z, mode: MODES[best.mv.mode] ?? null, at: best.mv.at, deck: this.hulls.deck(best.pos.x, best.pos.z, best.mv.at, BOAT_FISH.deck) } : null;
+  }
+
+  /** RPC from the Worker (server/cars.js refreshGarage): the cars an account owns with keys changed mid-session. */
+  garage(account, fact) {
+    this.cars.refresh(account, fact);
   }
 
   /** A connected player by account, or by name when no account is given. */
@@ -1105,6 +1119,7 @@ export class Region extends DurableObject {
     this.parties.drop(c);
     this.fights.drop(c);
     this.hulls.drop(c);
+    this.cars.drop(c);
     if (c.played && c.account) this.ctx.waitUntil?.(markPlay(this.env, [c.account], false));
     if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
     if (!this.conns.size) {

@@ -13,6 +13,7 @@ import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
 import { forcedSky } from './sky.js';
+import { garageFact, refreshGarage } from './cars.js';
 
 const TRIES = 4;
 /**
@@ -117,6 +118,7 @@ export async function econ(request, env, now = Date.now()) {
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
+    const garageWas = garageFact(data.sections?.garage?.keys?.garage);
     const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env) };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
@@ -187,6 +189,7 @@ export async function econ(request, env, now = Date.now()) {
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     if (news.length) await announce(env, body.room, news);
+    await refreshGarage(env, accountId, body.room, garageWas, data);
     if (landed.length) await recordFish(env, accountId, landed, now).catch((e) => console.error('fish_records', e));
     if (landed.length) await countCatches(env, accountId, landed);
     if (rides) await bump(env, accountId, { bus: rides });
