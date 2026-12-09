@@ -19,6 +19,7 @@ import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
+import { DEPTH, BANDS, markAt, depthOf, stopAt } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
@@ -608,9 +609,43 @@ export class Fishing {
     this.nibI = 0;
     this.nibAt = -Infinity;
     this.work = [];
+    this.drop = [];
     this.hop = 0;
     this.setState('wait');
     this.sendRod();
+  }
+
+  /**
+   * Plays a Deep-Sea drop (depth.js): a tap on a colour mark as it passes takes the bait a band deeper, a missed mark or
+   * an off tap stops it, and then the server rolls the catch at that depth from the taps.
+   */
+  dropStep(pressed) {
+    const line = this.bait.line, since = serverNow() - line.at;
+    if (line.sent) return;
+    if (!line.tipped && since >= DEPTH.splash) this.ctx.tips.show('drop'), (line.tipped = 1);
+    if (pressed && this.drop.length < BANDS && !(since - (this.drop.at(-1) ?? -Infinity) < SNAG.gap)) {
+      const before = depthOf(this.drop);
+      this.drop.push(Math.round(since));
+      if (depthOf(this.drop) > before) {
+        this.dropHit = performance.now() + 250;
+        this.tone('triangle', 880 - before * 110, 880 - before * 110, 0.06, 0.04);
+      } else this.tone('square', 220, 160, 0.12, 0.04);
+    }
+    if (since < stopAt(depthOf(this.drop), this.drop)) return;
+    line.sent = 1;
+    this.ctx.tips.hide('drop');
+    this.sendDrop(line, 0);
+  }
+
+  /** Sends the drop's taps for `line`; a drop the server reads as still running (clock skew) goes again shortly. */
+  sendDrop(line, tries) {
+    const w = this.drop.slice();
+    request({ t: 'drop', w }).then((r) => {
+      if (this.bait?.line !== line) return;
+      if (r.ok) this.bait.line = r.line;
+      else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
+      else this.lineOut();
+    });
   }
 
   /** Plays the bite the server rolled for the line: its nibbles, then the bite itself, unless the lure snags first (tackle.js). */
@@ -674,7 +709,7 @@ export class Fishing {
       else if (res.ok) this.settleHot(m, c, !!res.hh);
     });
     if (hot) c.line.hh = 1;
-    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
+    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth: c.line.dd || 0 });
     m = this.mg;
   }
 
@@ -914,7 +949,7 @@ export class Fishing {
     this.shadeK = 1;
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
-    this.fight(this.catch, 0, { rod: this.castRod, ambush: true, hot: !!line.hh });
+    this.fight(this.catch, 0, { rod: this.castRod, ambush: true, hot: !!line.hh, depth: line.dd || 0 });
   }
 
   /** The server turned down the hook: the fish is gone. */
@@ -1180,6 +1215,7 @@ export class Fishing {
   tackleHud() {
     if (this.state === 'snag' && this.snagged) return { k: this.castRod.tackle.rip ? 'snag rip' : 'snag', name: 'Snagged', v: this.snagged.prog, ten: this.snagged.ten };
     const line = this.bait?.line, rod = this.castRod, tk = rod?.tackle;
+    if (this.state === 'wait' && line?.dp && this.wet) return this.depthHud(line);
     if (this.state !== 'wait' || !line || !this.wet || !(tk?.sit || tk?.beat)) return null;
     if (tk.beat) {
       const hot = rhythmOf(rod, ZONES[line.zone], this.work).hot;
@@ -1191,6 +1227,14 @@ export class Fishing {
       return { k: 'jig' + (v < g ? ' drop' : v > 0.7 ? ' warn' : '') + (since - this.nibAt < NIB_TELL ? ' nib' : ''), name: 'Jig', v, g };
     }
     return { k: 'slack' + (v > 0.7 ? ' warn' : ''), name: 'Slack', v };
+  }
+
+  /** The line counter on a Deep-Sea drop: the sinker running down the braid's colour bands to the next mark, then the depth it reached. */
+  depthHud(line) {
+    if (line.dd != null) return { k: 'depth set', name: DEPTH.m[line.dd] + ' m', v: line.dd / BANDS };
+    const band = depthOf(this.drop), since = serverNow() - line.at, from = band ? markAt(band - 1) : DEPTH.splash, to = markAt(Math.min(band, BANDS - 1));
+    const u = band >= BANDS ? 0 : Math.min(1, Math.max(0, (since - from) / (to - from)));
+    return { k: 'depth' + (performance.now() < (this.dropHit || 0) ? ' hit' : ''), name: DEPTH.m[band] + ' m', v: (band + u) / BANDS };
   }
 
   /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
@@ -1338,6 +1382,10 @@ export class Fishing {
         }
         this.hop = Math.max(0, (this.hop || 0) - run * 2.5);
         if (!this.bait?.line || !this.wet || !playing) break;
+        if (!this.bait.line.b) {
+          this.dropStep(pressed);
+          break;
+        }
         this.waitBite(pressed);
         break;
       }

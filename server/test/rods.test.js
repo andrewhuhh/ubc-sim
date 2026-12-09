@@ -44,7 +44,7 @@ describe('the deep-sea rod', () => {
     const big = over[0], e = cleanItem({ k: 'catch', id: big.item.id, kg: big.kg });
     expect(e.kg).toBeCloseTo(big.kg, 1);
     expect(price(e)).toBeGreaterThan(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] }));
-    expect(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * 9 })).toBe(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * ROD.deep.deep.over }));
+    expect(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * 9 })).toBe(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * ROD.deep.deep.cap }));
   });
 
   it('fishes deep water for big game: no junk, Legendaries deep.tiers[4] times as heavy, the big-game species favoured', () => {
