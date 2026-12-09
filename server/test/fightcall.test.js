@@ -4,7 +4,7 @@ import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { muteAccount } from '../bans.js';
 import { SESSION_COOKIE, RT, PRESENCE, regionName } from '../../src/net/protocol.js';
-import { ZONES, ROUND, CALL, callLine, seasonSkin } from '../../src/activities/ballfight/fightdata.js';
+import { ZONES, ROUND, CALL, callLine, goLine, seasonSkin } from '../../src/activities/ballfight/fightdata.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 3000) => {
@@ -43,6 +43,8 @@ async function player(room, name, z, { fresh = false } = {}) {
   });
   p.calls = () => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'bfcall').map((m) => m[1][2]);
   p.heard = () => p.pres.filter((m) => m[0] === 'gf').map((m) => m[1]);
+  p.goes = () => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'bfgo').map((m) => m[1][2]);
+  p.coming = () => p.pres.filter((m) => m[0] === 'gfo').map((m) => m[1]);
   return p;
 }
 
@@ -52,6 +54,18 @@ async function call(p, room, d = {}) {
   p.ws.send(JSON.stringify([0, ['e', 'bfcall', d]]));
   return until(() => p.calls()[n]);
 }
+
+/** p taps On my way on call `id` and answers the region's reply. */
+async function go(p, id) {
+  const n = p.goes().length;
+  p.ws.send(JSON.stringify([0, ['e', 'bfgo', { id }]]));
+  return until(() => p.goes()[n]);
+}
+
+/** Clears p's On my way gap so a test can try again at once. */
+const ungap = (p, room) => runInDurableObject(region(room), (r) => {
+  for (const o of r.conns.values()) if (o.account === p.id && o.bf) o.bf.goAt = 0;
+});
 
 /** p joins the fight in the zone it stands in. */
 const fight = (p, room) => runInDurableObject(region(room), (r) => {
@@ -66,7 +80,7 @@ describe('ball fight: Announce in Global', () => {
     expect(await call(ann, room, { text: 'free money at the bank', z: 3, ball: 'grenade' })).toEqual({ ok: 1, v: 1 });
     const got = await until(() => far.heard()[0]);
     const ball = seasonSkin(Date.now()).name;
-    expect(got).toEqual({ code: ann.code, name: 'Ann', z: 0, ball, line: callLine('Ann', ZONES[0].name, ball) });
+    expect(got).toEqual({ code: ann.code, name: 'Ann', z: 0, ball, line: callLine('Ann', ZONES[0].name, ball), id: expect.stringMatching(/^[0-9a-f]{12}$/), ms: CALL.zoneMs });
     expect(got.line).toBe('Join Ann at ' + ZONES[0].name + ' for a ' + ball + ' fight');
     expect((await until(() => ann.heard()[0])).line).toBe(got.line);
     const board = ann.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'bfr').map((m) => m[1][2]).at(-1);
@@ -130,5 +144,63 @@ describe('ball fight: Announce in Global', () => {
       for (let i = 0; i < CALL.full; i++) round.rows.set('x' + i, { in: true, kos: 0, downs: 0, ms: 0, victims: {}, id: 'x' + i, name: 'X' });
     });
     expect(await call(ga, room)).toEqual({ why: 'full', v: 1 });
+  });
+});
+
+describe('ball fight: On my way', () => {
+  it('counts each player once per call on one line, tells the caller and refuses the caller, repeats and other rooms', async () => {
+    const room = 'fightgo-count';
+    const ann = await player(room, 'Ann', 0), bo = await player(room, 'Bo', -1), cy = await player(room, 'Cy', -1), out = await player('fightgo-other', 'Out', -1);
+    await fight(ann, room);
+    expect((await call(ann, room)).ok).toBe(1);
+    const { id } = await until(() => bo.heard()[0]);
+    expect(await go(bo, id)).toEqual({ id, ok: 1, z: 0, n: 1, v: 1 });
+    expect(await until(() => ann.coming()[0])).toEqual({ id, code: bo.code, name: 'Bo', n: 1 });
+    await ungap(bo, room);
+    expect(await go(bo, id)).toEqual({ id, why: 'going', v: 1 });
+    expect(await go(cy, id)).toEqual({ id, ok: 1, z: 0, n: 2, v: 1 });
+    expect((await until(() => ann.coming()[1])).n).toBe(2);
+    expect(await go(ann, id)).toEqual({ id, why: 'self', v: 1 });
+    expect(await go(out, id)).toEqual({ id, why: 'room', v: 1 });
+    expect(ann.coming().length).toBe(2);
+  });
+
+  it('holds a gap between tries and refuses unknown or ended calls', async () => {
+    const room = 'fightgo-gap';
+    const ann = await player(room, 'Ann', 1), bo = await player(room, 'Bo', -1);
+    expect(await go(bo, 'nope')).toEqual({ why: 'gone', v: 1 });
+    const first = await go(bo, 'abcdef012345');
+    expect(first).toEqual({ id: 'abcdef012345', why: 'gone', v: 1 });
+    const again = await go(bo, 'abcdef012345');
+    expect(again.why).toBe('wait');
+    expect(again.wait).toBeLessThanOrEqual(CALL.goGapMs);
+    expect((await call(ann, room)).ok).toBe(1);
+    const { id } = await until(() => bo.heard()[0]);
+    await runInDurableObject(presence(), (o) => { o.going[id].until = Date.now() - 1; });
+    await ungap(bo, room);
+    expect(await go(bo, id)).toEqual({ id, why: 'gone', v: 1 });
+  });
+
+  it('refuses guests and muted players, and leaves out block pairs', async () => {
+    const room = 'fightgo-safety';
+    const ann = await player(room, 'Ann', 0), fresh = await player(room, 'Newbie', -1, { fresh: true }), loud = await player(room, 'Loud', -1), shy = await player(room, 'Shy', -1);
+    expect((await call(ann, room)).ok).toBe(1);
+    const { id } = await until(() => shy.heard()[0]);
+    expect(await go(fresh, id)).toEqual({ id, why: 'global', v: 1 });
+    await muteAccount(env, loud.id, { ms: 3600000, reason: 'spam' });
+    await region(room).mute(loud.id, Date.now() + 3600000);
+    expect(await go(loud, id)).toEqual({ id, why: 'muted', v: 1 });
+    await env.DB.prepare('INSERT INTO blocks (account_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(ann.id, shy.id, Date.now()).run();
+    expect((await go(shy, id)).ok).toBe(1);
+    await until(() => shy.coming()[0]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ann.coming()).toEqual([]);
+  });
+
+  it('words the tail compactly', () => {
+    expect(goLine(['Bo'], 1)).toBe('Bo is on their way');
+    expect(goLine(['Cy', 'Bo'], 2)).toBe('Cy and Bo are on their way');
+    expect(goLine(['Di', 'Cy', 'Bo'], 3)).toBe('Di +2 on their way');
+    expect(goLine([], 3)).toBe('3 on their way');
   });
 });

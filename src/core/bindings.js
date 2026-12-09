@@ -60,7 +60,7 @@ export const ALL_ACTIONS = [
   { id: 'trick', label: 'Flip or roll', layer: 'world', keys: [] },
   { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: ['KeyX'] },
   { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
-  { id: 'bike', label: 'Call bike', layer: 'outdoors', keys: ['KeyB'] },
+  { id: 'bike', label: 'Call bike or vehicle (hold to choose)', layer: 'outdoors', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
   { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyR'], shares: ['rod', 'reload'] },

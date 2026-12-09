@@ -1036,7 +1036,7 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
-  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
+  /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
@@ -1138,8 +1138,8 @@ const UI = {
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
     if (arg === 'cars') click('[data-filter="car"]');
-    if (arg === 'car') { click('[data-go="c:coupe"]'); click('[data-paint="1"]'); }
-    if (arg === 'carkeys') click('[data-go="c:coupe"]');
+    if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
+    if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');
     await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },
@@ -1358,6 +1358,28 @@ const UI = {
     notices.arm(true);
     await frames(6);
   },
+  /**
+   * The B picker for personal vehicles (activities/garage/garage.js) held open over a sky, with a Sports coupe and a
+   * Pickup owned: on a road (no arg) or with no road in reach (noroad), each car's card saying so.
+   */
+  async carswap(arg) {
+    localStorage.clear();
+    const [{ fresh }, { store }, { TOUCH }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    store.set('ledger.base', { ...fresh(), garage: { cars: [{ id: 'coupe', paint: 1, got: 0, keys: 1 }, { id: 'pickup', paint: 0, got: 0, keys: 1 }] } });
+    store.set('vehicle.last', 'coupe');
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 55%, #6d7f5a 55%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+    const { Garage } = await import('../src/activities/garage/garage.js');
+    const noop = () => {};
+    const garage = new Garage({ net: { on: noop, send: (t, d) => (window.sent ||= []).push([t, d]) }, hud: document.getElementById('hud'), player: { pos: { x: 0, z: 0 } }, roads: () => (arg === 'noroad' ? [] : [{ t: 'road', w: 9, p: [-50, 0, 50, 0] }]), vehicles: { near: noop, own: new Map() }, indoors: () => false, callBike: noop, toast: noop });
+    garage.open();
+    if (arg === 'noroad') garage.swap.select(1);
+    await frames(4);
+  },
   async tips(arg) {
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
@@ -1391,7 +1413,7 @@ const UI = {
       if (arg === 'hwaccel') {
         tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
         tips.tick(0.1);
-      } else tips.show(arg === 'bounds' ? 'bounds' : 'cast');
+      } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
     }
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
@@ -1441,6 +1463,44 @@ const UI = {
       chat.setScope('dm:WESLEY2');
     }
     if (arg !== 'closed' && arg !== 'dmclosed') chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * On my way on ball fight calls in Global (net/chat.js fightCall, fightGo): a fresh call with its button, one with two
+   * on their way, one you answered among four; '&arg=caller' is the caller's own call as three answer, '&arg=closed' the log closed.
+   */
+  async fightgo(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    window.chat = chat;
+    const ms = 600000, ball = 'snowball';
+    chat.global(['JUNJUN2', 'Jun'], 'anyone up for a fight');
+    if (arg === 'caller') {
+      chat.fightCall({ code: 'SAM2345', name: 'Sam', z: 0, ball, id: 'a1', ms }, true);
+      chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+      chat.fightGo({ id: 'a1', code: 'MIKA234', name: 'Mika', n: 1 });
+      chat.fightGo({ id: 'a1', code: 'JUNJUN2', name: 'Jun', n: 2 });
+      chat.fightGo({ id: 'a1', code: 'ROWAN23', name: 'Rowan', n: 3 });
+    } else {
+      chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball, id: 'a1', ms });
+      chat.fightCall({ code: 'ROWAN23', name: 'Rowan', z: 1, ball, id: 'a2', ms });
+      chat.fightGo({ id: 'a2', code: 'MIKA234', name: 'Mika', n: 1 });
+      chat.fightGo({ id: 'a2', code: 'JUNJUN2', name: 'Jun', n: 2 });
+      chat.fightCall({ code: 'ELLIE23', name: 'Ellie', z: 0, ball, id: 'a3', ms });
+      for (const [i, [code, name]] of [['MIKA234', 'Mika'], ['JUNJUN2', 'Jun'], ['TESS234', 'Tess']].entries()) chat.fightGo({ id: 'a3', code, name, n: i + 1 });
+      chat.fightGo({ id: 'a3', code: 'SAM2345', name: 'Sam', n: 4 }, true);
+    }
+    if (arg !== 'closed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },

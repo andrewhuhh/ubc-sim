@@ -30,7 +30,16 @@
 // or showing results and has fewer than CALL.full fighters. The region refuses guests who can't post to Global, mutes
 // and bans (Region.callGlobal), Presence the account's and the zone's cooldowns (Presence.fightCall), and Presence
 // builds the line and posts it to Global. The caller hears [0, ['e', 'bfcall', { ok: 1 } | { why, wait? }]]; a zone
-// called stays 'called' on its round's board (Round.called) for the zone cooldown.
+// called stays 'called' on its round's board (Round.called) for the zone cooldown. The Global line, ['gf', { code,
+// name, z, ball, line, id, ms }], carries the call's id and how long it lives (CALL.zoneMs).
+//
+// On my way: ['e', 'bfgo', { id }] answers call `id` from anywhere in the caller's room, at most one try per
+// CALL.goGapMs per connection (one at a time). The region refuses guests who can't post to Global, mutes and bans as
+// for a call; Presence (Presence.fightGo) takes each account once per call, up to CALL.goMax, refusing the caller and
+// other rooms, and sends ['gfo', { id, code, name, n }] (n: everyone on their way) to every tab but those the player
+// blocks or is blocked by, the caller's too. The player hears [0, ['e', 'bfgo', { id, ok: 1, z, n } | { id?, why,
+// wait? }]] (why: 'gone' no such call or it ended, 'wait', 'global', 'muted', 'banned', 'room', 'self', 'going'
+// already answered, 'full', 'error').
 //
 // Stats (numbers only, no chat): the hour's counts per zone and per account and zone are held in memory as `stats`, kept
 // in Durable Object storage by the region's minute alarm (save()) and when the room empties (idle()), and go to D1's
@@ -38,6 +47,9 @@
 import { FIGHT, ROUND, CALL, ZONES, inZone, zoneAt, farthestSpawn, startSpot, onSpot } from '../src/activities/ballfight/fightdata.js';
 import { Round } from './fightround.js';
 import { settle } from './fightpay.js';
+import { presence } from './social.js';
+import { activeBan } from './session.js';
+import { generatedName } from '../src/net/autoname.js';
 
 /** Throws: FIGHT.charges at once, each back FIGHT.reload s after it went (honoured from SLACK of that), and FIGHT.cadence s apart (from JITTER of that, for network jitter); swings at most one per SWING ms. */
 const SLACK = 0.85, JITTER = 0.5;
@@ -48,8 +60,11 @@ const TTL = 2000, REACH = 12, SPEED = 1.25, KEEP = 32;
 const AWAY = new Set([4, 6, 7, 8]);
 
 const HOUR = 3600000;
+/** A call's id, as Presence.fightCall makes it. */
+const CALL_ID = /^[0-9a-f]{12}$/;
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+const muted = (c, now) => c.mute === -1 || c.mute > now;
 const vec = (p) => (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p.map((v) => Math.round(v * 1000) / 1000) : null);
 
 export class Fights {
@@ -234,6 +249,7 @@ export class Fights {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
     if (type === 'bf') return this.mode(c, d, now);
     if (type === 'bfcall') return this.call(c, now);
+    if (type === 'bfgo') return this.go(c, d, now);
     if (!this.in(c)) return;
     if (type === 'shot') return this.shot(c, d, now);
     if (type === 'hit') return this.hit(c, d, now);
@@ -258,6 +274,28 @@ export class Fights {
       if (res?.line || res?.why === 'called') this.sync(zone, now, true);
     } finally {
       f.calling = false;
+    }
+  }
+
+  /** On my way to call d.id (see the header); answers c and resolves when done. */
+  async go(c, d, now) {
+    const f = this.of(c), id = typeof d.id === 'string' && CALL_ID.test(d.id) ? d.id : null;
+    const tell = (x) => this.host.text(c, [0, ['e', 'bfgo', { ...(id ? { id } : {}), ...x, v: 1 }]]);
+    if (!id) return tell({ why: 'gone' });
+    if (f.going) return;
+    if (now < (f.goAt || 0)) return tell({ why: 'wait', wait: f.goAt - now });
+    f.goAt = now + CALL.goGapMs;
+    if (!c.account || now < c.open) return tell({ why: 'global' });
+    if (muted(c, now)) return tell({ why: 'muted' });
+    f.going = true;
+    try {
+      if (await activeBan(this.host.env, c.account, now).catch(() => null)) return tell({ why: 'banned' });
+      const name = c.name || generatedName(c.account || c.id);
+      const res = await presence(this.host.env).fightGo({ account: c.account, code: c.code, name, room: this.host.room || 'world', id }).catch((err) => (console.error('fight go', err), null));
+      if (res?.n) this.host.logChat?.(c, 'global', name + ' is on their way', 'ok', null, now);
+      tell(res?.n ? { ok: 1, z: res.z, n: res.n } : { why: res?.why || 'error' });
+    } finally {
+      f.going = false;
     }
   }
 

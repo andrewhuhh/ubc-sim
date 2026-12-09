@@ -61,5 +61,6 @@ export class Valet {
     this.cast.say(n, 'Drive safe.', 2400);
     this.ctx.sound?.chime?.([784, 988]);
     this.ctx.toast('Keys in hand', 1800);
+    this.ctx.tips?.show('cars');
   }
 }

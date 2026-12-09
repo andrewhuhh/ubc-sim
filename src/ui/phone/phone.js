@@ -691,7 +691,7 @@ export class Phone {
   async saveStarterIdentity() {
     const draft = this.identityDraft;
     this.identityDraft = null;
-    if (!draft?.standing && !draft?.program) return;
+    if (!draft?.standing && !draft?.program && !draft?.pronouns) return;
     const r = await campusIdentity({ ...draft, revision: 0 });
     if (!r?.ok) this.notify({ icon: 'pencil', label: 'Campus identity not saved', text: 'Choose your tags in My profile.', open: ['me'] });
   }

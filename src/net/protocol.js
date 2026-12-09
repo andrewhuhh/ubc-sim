@@ -369,7 +369,7 @@ export const RT = {
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
   /** Events the region checks and rewrites before relaying (server/fight.js); the retired paintball ones ('paid', 'reload', 'pb') are dropped. */
-  combat: ['bf', 'bfcall', 'shot', 'hit', 'out', 'spawn', 'paid', 'reload', 'pb'],
+  combat: ['bf', 'bfcall', 'bfgo', 'shot', 'hit', 'out', 'spawn', 'paid', 'reload', 'pb'],
   /**
    * The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`
    * (a client asks again after `retry` ms without one and drops the list `linger` ms after its last watcher); a summary every `sumEvery` ms between looks,

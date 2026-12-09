@@ -6,6 +6,7 @@ import { SESSION_COOKIE, RT, MODES, regionName, writeState, stateBytes } from '.
 import { VEHICLES } from '../../src/economy/prices.js';
 import { CAR_PICKUP } from '../../src/economy/actions.js';
 import { PARKADES } from '../../src/world/parkingdata.js';
+import { CARS_OPEN } from '../../src/core/flags.js';
 
 // Buying a personal vehicle and taking its keys through POST /api/econ, and the region hearing of it end to end: the
 // econ route refreshes the room's garage fact itself (server/cars.js refreshGarage), so a car is callable at once.
@@ -63,9 +64,9 @@ async function player(room, at, c, overrides = OPEN) {
 }
 
 describe('buying a personal vehicle', () => {
-  it('is closed while the flag is off', async () => {
+  it(CARS_OPEN ? 'is open without the Worker var once the flag is on' : 'is closed while the flag is off', async () => {
     const p = await player('garage-closed', T, VEHICLES.coupe, {});
-    expect(await p.act({ t: 'mktbuy', car: 'coupe', paint: 1 })).toMatchObject({ ok: false, err: 'closed' });
+    expect(await p.act({ t: 'mktbuy', car: 'coupe', paint: 1 })).toMatchObject(CARS_OPEN ? { ok: true } : { ok: false, err: 'closed' });
   });
 
   it('charges the price, waits at the parkade nearest where the region has the buyer, and refuses a second or one beyond the wallet', async () => {

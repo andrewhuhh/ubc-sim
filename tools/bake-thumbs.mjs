@@ -2,7 +2,7 @@
 // per user (tools/thumbsets.mjs SETS): Parcels (one WebP per box theme, every piece in every variant), the
 // inventory's clothing (per theme and wear band) and its other items (per category), both again at 288 px for the
 // detail page (clothesBig, itemsBig), a new player's first Look closet page (lookFirst), and the Decor app's furniture
-// (decor, decorBig at 288 px). Each cell is drawn in headless
+// (decor, decorBig at 288 px), and the personal vehicles (cars, carsBig). Each cell is drawn in headless
 // Chromium by the game's own thumbnailer (render/dressroom.js Thumbs) from the same model and view as the live
 // thumbnail, so baked and live match. The sheets are committed under data/thumbs/: Workers Builds has no browser to
 // draw them. A sheet is stale once the catalog or the drawing code moves on (tools/thumbsets.mjs). pin-release hashes them under h/
@@ -36,6 +36,7 @@ import { bagItemModel, ITEM_VIEW } from '/src/ui/inventory/itemmodel.js';
 import { LootModels } from '/src/activities/fishing/fishmodels.js';
 import { BY_ID } from '/src/activities/fishing/fishloot.js';
 import { decorShot } from '/src/activities/residences/decorshot.js';
+import { carShot } from '/src/activities/garage/carshot.js';
 let fish = null;
 const piece = (key) => { const [id, v] = key.split(':'); return [PIECE[id], v === '' ? undefined : +v]; };
 const SHOT = {
@@ -49,6 +50,8 @@ const SHOT = {
 };
 SHOT.decor = (key) => decorShot(key);
 SHOT.decorBig = SHOT.decor;
+SHOT.cars = (key) => carShot(key);
+SHOT.carsBig = SHOT.cars;
 SHOT.clothesBig = SHOT.clothes;
 SHOT.itemsBig = SHOT.items;
 SHOT.lookFirst = (key) => SHOT.clothes(key, 'first.0');

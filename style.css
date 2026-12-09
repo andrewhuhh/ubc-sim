@@ -241,7 +241,14 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #chat.open #chat-log li b.go, body.touch #chat-log li:not(.old) b.go { cursor: pointer; pointer-events: auto; }
 #chat-log li b.go { text-decoration: underline; text-underline-offset: var(--ui-s0); }
 #chat-log li b.go.at { color: var(--ui-gold-hi); }
-#chat-log li.system.call { border-color: var(--ui-line-soft); background: var(--ui-surface-hud); text-shadow: none; }
+#chat-log li.system.call { border-color: var(--ui-line-soft); background: var(--ui-surface-hud); text-shadow: none; -webkit-line-clamp: none; line-clamp: none; max-height: none; }
+#chat-log li.call .going { color: var(--ui-text-2); }
+#chat-log li.call button.omw { position: relative; box-sizing: border-box; min-height: 0; height: calc(var(--ui-chip-line) - var(--ui-s0) * 2); margin: var(--ui-s0) 0; padding: 0 var(--ui-s2); border: 0; border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); font: inherit; font-size: var(--ui-t-xs); font-style: normal; font-weight: var(--ui-w-bold); line-height: 1; vertical-align: top; }
+#chat-log li.call button.omw::before { content: ''; position: absolute; inset: calc(var(--ui-s2) * -1) calc(var(--ui-s1) * -1); }
+#chat-log li.call button.omw:disabled { background: var(--ui-gold-soft); }
+#chat.open #chat-log li.call button.omw, body.touch #chat-log li:not(.old) button.omw { cursor: pointer; pointer-events: auto; }
+@media (hover: hover) { #chat-log li.call button.omw:hover:not(:disabled) { background: var(--ui-gold-hi); } }
+#chat-log li.call button.omw:active { background: var(--ui-gold-hi); }
 #chat-input { display: none; pointer-events: auto; width: 100%; box-shadow: var(--ui-ring), var(--ui-shadow-sm); border-color: var(--ui-gold-ink); }
 #chat.open #chat-input { display: block; }
 #chat[data-scope='local'] #chat-log li:not([data-ch='local'], [data-ch='all']), #chat[data-scope='party'] #chat-log li:not([data-ch='party'], [data-ch='all']), #chat[data-scope='global'] #chat-log li:not([data-ch='global'], [data-ch='all']), #chat[data-scope='dm'] #chat-log li:not(.cur, [data-ch='all']) { display: none; }
@@ -1897,6 +1904,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .quickswap .qs-disc .ui-icon { color: var(--ui-ink); }
 .quickswap .qs-disc img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.2); }
 .quickswap .qs-slot.on .qs-disc { transform: scale(1.12); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-gold), var(--ui-ring); }
+body.touch .quickswap .ui-legend, body.touch .quickswap .qs-slot kbd { display: none; }
 .quickswap .qs-cur { position: absolute; top: 0; right: 0; display: flex; padding: var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); }
 .quickswap .qs-slot.on kbd { background: var(--ui-gold); color: var(--ui-on-gold); }
 .quickswap.ring { --qs-d: calc(var(--ui-s7) + var(--ui-s2)); --qs-r: calc(var(--qs-d) * 1.5); top: 50%; display: grid; justify-items: center; }

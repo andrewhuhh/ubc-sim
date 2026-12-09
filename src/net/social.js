@@ -273,6 +273,8 @@ export class Social {
       this.emit('visit', m[1], m[2]);
     } else if (m[0] === 'gf' && m[1] && typeof m[1] === 'object') {
       this.emit('fightcall', m[1]);
+    } else if (m[0] === 'gfo' && m[1] && typeof m[1] === 'object') {
+      this.emit('fightgo', m[1]);
     }
   }
 

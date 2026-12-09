@@ -19,6 +19,8 @@ const parcels = await import(at('src/ui/parcels/sheetdata.js'));
 const tiles = await import(at('src/ui/inventory/tiledata.js'));
 const { itemOf } = await import(at('src/economy/prices.js'));
 const decor = await import(at('src/activities/residences/decordata.js'));
+const garage = await import(at('src/activities/garage/garagedata.js'));
+const { PAINTS } = await import(at('src/world/vehicledata.js'));
 const GARMENT = ['src/player/garments.js', 'src/render/dressroom.js', 'src/ui/parcels/pieceshot.js'];
 const pieces = (keys) => JSON.stringify([...new Set(keys.map((k) => k.split(':')[0]))].map((id) => PIECE[id]));
 
@@ -33,6 +35,8 @@ export const SETS = {
 };
 SETS.decor = { spec: decor.DECOR_THUMBS, sheets: decor.decorSheets, entries: ['src/activities/residences/decorshot.js', 'src/render/dressroom.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => decor.DECOR_PIECE[k])) };
 SETS.decorBig = { ...SETS.decor, spec: decor.DECOR_THUMBS_BIG };
+SETS.cars = { spec: garage.CAR_THUMBS, sheets: garage.carSheets, entries: ['src/activities/garage/carshot.js', 'src/render/dressroom.js'], extra: [], data: (id, keys) => JSON.stringify(keys.map((k) => PAINTS[k.split(':')[0]][+k.split(':')[1]])) };
+SETS.carsBig = { ...SETS.cars, spec: garage.CAR_THUMBS_BIG };
 SETS.clothesBig = { ...SETS.clothes, spec: tiles.CLOTHES_BIG };
 SETS.itemsBig = { ...SETS.items, spec: tiles.ITEMS_BIG };
 SETS.lookFirst = { ...SETS.clothes, spec: tiles.LOOK_FIRST, sheets: () => ({ first: tiles.lookFirstKeys() }), data: (id, keys) => pieces(keys) + tiles.BAND_WEAR[0] };
