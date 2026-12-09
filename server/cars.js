@@ -205,7 +205,7 @@ export class Cars {
   call(c, d, now) {
     const [, id, x, z, a] = d;
     if (typeof id !== 'string' || ![x, z, a].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
-    if (this.region.room.startsWith(REALM)) return this.no(c, 'realm');
+    if (!this.region.room || this.region.room.startsWith(REALM)) return this.no(c, 'realm');
     const paint = this.garages.get(c.account)?.get(id);
     if (paint === undefined) return this.no(c, 'own');
     const cur = this.of(c.account);
