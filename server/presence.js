@@ -348,12 +348,51 @@ export class Presence extends DurableObject {
     const ball = seasonSkin(now).name, line = callLine(name, place.name, ball);
     const r = await this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all();
     const blocked = new Set(r.results.map((x) => x.id));
-    const out = JSON.stringify(['gf', { code, name, z: zone, ball, line }]);
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12), going = await this.fightGoing(now);
+    going[id] = { until: now + CALL.zoneMs, room, z: zone, by: account, list: [] };
+    await this.ctx.storage.put('fightGoing', going);
+    const out = JSON.stringify(['gf', { code, name, z: zone, ball, line, id, ms: CALL.zoneMs }]);
     for (const a of this.accts.values()) {
       if (blocked.has(a.id)) continue;
       for (const ws of a.conns) try { ws.send(out); } catch {}
     }
-    return { line };
+    return { line, id };
+  }
+
+  /**
+   * RPC from a Region (server/fight.js go): `account` is on its way to call `id`, once per account per call and up to
+   * CALL.goMax, from the call's room only and never the caller. Sends ['gfo', { id, code, name, n }] to every tab, the
+   * caller's too, but those the player blocks or is blocked by. Answers { z, n } or { why: 'gone' | 'room' | 'self' |
+   * 'going' | 'full' }.
+   */
+  async fightGo({ account, code, name, room, id }) {
+    const now = Date.now(), going = await this.fightGoing(now), call = going[id];
+    if (!call || !account) return { why: 'gone' };
+    if (call.room !== room) return { why: 'room' };
+    if (call.by === account) return { why: 'self' };
+    if (call.list.some((g) => g[0] === account)) return { why: 'going' };
+    if (call.list.length >= CALL.goMax) return { why: 'full' };
+    call.list.push([account, code, name]);
+    const n = call.list.length;
+    await this.ctx.storage.put('fightGoing', going);
+    const r = await this.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?1 UNION SELECT account_id AS id FROM blocks WHERE blocked_id = ?1').bind(account).all();
+    const blocked = new Set(r.results.map((x) => x.id));
+    const out = JSON.stringify(['gfo', { id, code, name, n }]);
+    for (const a of this.accts.values()) {
+      if (blocked.has(a.id)) continue;
+      for (const ws of a.conns) try { ws.send(out); } catch {}
+    }
+    return { z: call.z, n };
+  }
+
+  /** The live calls On my way can answer (id: { until, room, z, by, list: [[account, code, name], ...] }), kept in storage; ended ones are dropped. */
+  async fightGoing(now) {
+    if (!this.going) {
+      const kept = await this.ctx.storage.get('fightGoing');
+      this.going ??= kept || {};
+    }
+    for (const [k, c] of Object.entries(this.going)) if (c.until <= now) delete this.going[k];
+    return this.going;
   }
 
   /** RPC from the Worker: a new message for this account. */

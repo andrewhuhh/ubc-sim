@@ -55,7 +55,7 @@ export function resolve(text, people) {
 
 /**
  * ctx: { chat, social, safety, net, dms (ui/chatdms.js), people (phone/people.js), party, flip (CoinFlip), bank (the Bank app), emotes,
- * call(code), ping(), profile({ code, name, wager? }), phone(app), toast, tips }
+ * call(code), ping(), profile({ code, name, wager? }), phone(app), omw() (On my way to the newest fight call: why not, or ''), toast, tips }
  */
 export function chatCommands(ctx) {
   const { chat, social, safety, net, dms, party, flip, bank, emotes, toast, tips } = ctx;
@@ -262,6 +262,7 @@ export function chatCommands(ctx) {
     } },
     { name: 'who', args: '', label: "Who's around", run: () => who() },
     { name: 'ping', args: '', label: 'Ping where you look', run: () => void queueMicrotask(ctx.ping) },
+    { name: 'omw', args: '', label: 'On my way to the fight call', run: () => ctx.omw() || undefined },
     ...EMOTES.map((e) => ({ name: e.id, args: '', label: e.name, emote: true, run: () => {
       if (!emotes.ready()) return "Can't emote right now";
       emotes.play(e.id);

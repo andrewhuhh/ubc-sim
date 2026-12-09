@@ -557,6 +557,7 @@ const fight = new BallFight({
   busy: () => engaged.realm() || engaged.club() || engaged.table() || engaged.study(),
   inside: () => !!interiors.inside,
   teleport: (x, z) => teleport(x, z, true),
+  track: (place) => marks.track(place),
 });
 world.crowd.attach({ gear: clubGear, physics, sound });
 
@@ -1525,13 +1526,14 @@ social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('notice', (n) => mp.chat.moderation(n));
 watchKicks();
 social.listen('global', (from, text, named) => mp.chat.global(from, text, named));
-social.listen('fightcall', (d) => mp.chat.fightCall(d));
-mp.chat.onGo = (go, v) => (go === 'who' ? openProfile({ code: v }) : v && marks.track(v));
+social.listen('fightcall', (d) => mp.chat.fightCall(d, d.code === social.code));
+social.listen('fightgo', (d) => mp.chat.fightGo(d, d.code === social.code));
+mp.chat.onGo = (go, v) => (go === 'who' ? openProfile({ code: v }) : go === 'rsvp' ? fight.rsvp(v) : v && marks.track(v));
 const transfers = new Transfers({ social });
 const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
 phone.addApp(bank);
 profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
-chatCommands({ chat: mp.chat, social, safety: mp.safety, net, dms: chatDms({ chat: mp.chat, social, tips }), people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), toast, tips });
+chatCommands({ chat: mp.chat, social, safety: mp.safety, net, dms: chatDms({ chat: mp.chat, social, tips }), people: whois, party, flip: coinFlip, bank, emotes, call: callFriend, ping: () => pingWheel.ready() && marks.ping('go'), profile: (p) => openProfile(p), phone: (app) => openPhone(app), omw: () => fight.rsvp(mp.chat.openCall()), toast, tips });
 transfers.listen('change', () => {
   phone.badge('bank', transfers.waiting.length > 0);
   phone.balanceNote(bankLine(transfers));
