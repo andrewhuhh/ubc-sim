@@ -122,9 +122,9 @@ body.touch #corner { top: var(--t-b); right: var(--t-side); bottom: auto; flex-d
 body.touch #banners { top: var(--t-lane); left: var(--t-side); right: var(--t-side); }
 body.touch #update:not([hidden]) ~ #gfx-nudge { display: none; }
 body.touch :is(#update, #gfx-nudge) { max-width: 100%; }
-body.touch #tip-stack { align-items: center; max-width: 100%; }
+body.touch #tip-stack:not([data-at]) { top: calc(var(--t-lane) + var(--t-ban-h, 0px)); left: var(--t-side); right: var(--t-side); bottom: auto; align-items: center; }
 body.touch #tip-stack .ui-nudge { max-width: 100%; text-align: center; pointer-events: none; }
-body.touch #toast { top: calc(var(--t-lane) + var(--t-ban-h, 0px)); max-width: calc(100vw - var(--t-side) * 2); font-size: var(--ui-t-sm); }
+body.touch #toast { top: calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)); max-width: calc(100vw - var(--t-side) * 2); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
 body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-b); bottom: auto; transform: none; }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
@@ -170,7 +170,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #chat { width: 28vw; }
   body.touch #t-chips { max-width: calc(33vw - var(--t-side) - var(--ui-s2)); }
   body.touch :is(#race-card, #club-hud) { width: min(calc(var(--ui-s7) * 5), 30vw); }
-  body.touch #banners { left: 33vw; right: 33vw; }
+  body.touch :is(#banners, #tip-stack:not([data-at])) { left: 33vw; right: 33vw; }
   body.touch #toast { left: 33vw; right: 33vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }

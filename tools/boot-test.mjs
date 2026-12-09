@@ -23,7 +23,7 @@
 // (core/perf.js precompile and material.userData.instanced).
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--quality low] [--hour 12] [--timeout 300]
-// --quality and --hour replace the boot's ?quality=low and noon (?time=12). --angle picks Chrome's ANGLE backend
+// --quality and --hour replace the boot's ?quality=low and noon (?time=12). --ios boots with the iPhone boot profile (?ios=1, core/quality.js IOS_BOOT). --angle picks Chrome's ANGLE backend
 // (swiftshader; d3d11 on Windows, where a runner without a GPU uses WARP). Frames in play over 250 ms outside script are
 // reported; --max-out MS fails the boot when one is longer (only meaningful on a real GPU). --flags '...' adds Chrome
 // switches (such as --disable-features=SkiaGraphite).
@@ -45,6 +45,7 @@ const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 
 const BASE = opt('url', 'http://127.0.0.1:8787').replace(/\/$/, '');
 const OUT = opt('out', 'boot-test');
 const PHONE = args.includes('--phone');
+const IOS = args.includes('--ios');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
@@ -345,7 +346,7 @@ const contrast = (b) => b.page.evaluate(() => {
 /** Loads the game in a fresh context and runs the boot checks, which record any failure. */
 async function boot(name, spot) {
   const b = await open(name, spot);
-  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear';
+  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear' + (IOS ? '&ios=1' : '');
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
