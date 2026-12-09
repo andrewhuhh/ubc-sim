@@ -48,6 +48,8 @@ Every key is rebindable in Settings → Controls. The full list and touch contro
 
 ## Contributing
 
+Spotted a place that differs from today's campus? Open a [Campus fix issue](https://github.com/andrewhuhh/ubc-sim/issues/new?template=campus-fix.yml), or pick Campus fix in the in-game feedback panel (F8). [CONTRIBUTING.md](CONTRIBUTING.md) says how a note becomes a change.
+
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and run `node tools/verify.mjs` before opening a PR. Open pull requests against `staging`; only hotfixes target `main`. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the local API, URL parameters, checks, multiplayer, rebuilding the map data and deploying.
 
 ## Credits

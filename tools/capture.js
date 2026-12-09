@@ -267,7 +267,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const fb = new Feedback({ can: () => true, context: () => ({}), opened() {}, closed() {}, toast() {} });
+    const fb = new Feedback({ can: () => true, context: () => ({ place: 'Gordon Shrum Building, University Boulevard' }), opened() {}, closed() {}, toast() {} });
     fb.show();
     if (kind) fb.pick(kind);
     await new Promise((done) => setTimeout(done, 400));
