@@ -314,7 +314,8 @@ function remove(bag, us) {
  * piece into home.decor, packed away, at most DECOR_OWN; { t: 'decorplace', i, at: [s, t, r] } puts piece i out (or moves it)
  * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
  * (`full`), and new bedding packs the old away; { t: 'decorbuyplace', id, at } buys a piece and puts it out at once by the
- * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. `at` may
+ * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. Marketplace-only
+ * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. `at` may
  * add k (scale, decorfit.js scaleOf) and y (a wall piece's height): [s, t, r, k, y]; a piece stands on the highest
  * surface under it, at most STACK high (`stack`), and one holding another up can't move or pack away (`under`).
  * Prints (decordata.js PRINT_PIECE): only the server's print route adds or drops one, trusted: { t: 'printadd', poster }
@@ -600,11 +601,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       home.recall = now;
       return { ok: true };
     }
-    case 'decorbuy': {
+    case 'decorbuy':
+    case 'mktbuy': {
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       if (DECOR_PIECE[a.id]?.print) return { ok: false, err: 'bad_item' };
-      if (!DECOR_PIECE[a.id] || c == null) return { ok: false, err: 'bad_item' };
+      if (!DECOR_PIECE[a.id] || c == null || (a.t === 'mktbuy') !== !!DECOR_PIECE[a.id].store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'full' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
@@ -624,7 +626,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const home = s.home, piece = DECOR_PIECE[a.id], c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       if (DECOR_PIECE[a.id]?.print) return { ok: false, err: 'bad_item' };
-      if (!piece || c == null) return { ok: false, err: 'bad_item' };
+      if (!piece || c == null || piece.store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'own' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       home.decor ||= [];

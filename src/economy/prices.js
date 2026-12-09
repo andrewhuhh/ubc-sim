@@ -114,8 +114,18 @@ export const DECOR = {
   /** A print of your own poster (decordata.js PRINT_PIECE): never sold, it is worth the blank poster it was made from. */
   print: POSTER.cents,
 };
-/** What a decor piece costs, in cents (null for no such piece). */
-export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : null);
+/**
+ * Marketplace-only furniture (decordata.js pieces with `store: 'market'`), in cents: bought only in the Marketplace app
+ * (the `mktbuy` act), above the Decor app's range so they read as something to save up for.
+ */
+export const MARKET_DECOR = {
+  pennant: 2500, cactus: 3500, lavalamp: 4500, lantern: 4000, terrarium: 5500, fig: 6000, barstools: 6000, trunk: 6500,
+  ladder: 7000, skaterack: 7000, canopy: 7500, sunsetprint: 8000, clockprint: 8000, papasan: 8500, opensign: 9000, shagrug: 9000,
+  recordwall: 9500, hammock: 11000, arclamp: 12000, espresso: 12000, drafting: 13000, futon: 15000, retrofridge: 15000, surfboard: 14000,
+  console: 18000, neonbird: 22000, chesterfield: 24000, aquarium: 26000, piano: 30000, eggchair: 32000, pcdesk: 38000, arcade: 48000,
+};
+/** What a decor piece costs, in cents, in the Decor app or the Marketplace (null for no such piece). */
+export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : Object.hasOwn(MARKET_DECOR, id) ? MARKET_DECOR[id] : null);
 
 export const OVERRIDES = {
   'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': COMPASS.load / 100, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,

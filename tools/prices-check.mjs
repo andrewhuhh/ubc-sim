@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
@@ -71,10 +71,13 @@ for (const s of SHOPS) {
 if (!(Number.isInteger(POSTER.cents) && POSTER.cents > 0 && Number.isInteger(POSTER.start) && POSTER.start >= 0 && POSTER.max >= POSTER.start)) bad.push('POSTER has a bad price or stock');
 if (![...SHOPS, ...CARTS].some((s) => s.id === POSTER.shop)) bad.push('POSTER is sold at unknown shop ' + POSTER.shop);
 for (const p of [...DECOR_PIECES, PRINT_PIECE]) {
-  const c = decorPrice(p.id);
-  if (!(Number.isInteger(c) && c >= 100 && c <= 12000)) bad.push('decor ' + p.id + ' has no price between $1 and $120 (' + c + ')');
+  const c = decorPrice(p.id), [lo, hi] = p.store ? [2500, 50000] : [100, 12000];
+  if (!(Number.isInteger(c) && c >= lo && c <= hi)) bad.push('decor ' + p.id + ' has no price between $' + lo / 100 + ' and $' + hi / 100 + ' (' + c + ')');
+  if (p.store && p.store !== 'market') bad.push('decor ' + p.id + ' is sold by unknown store ' + p.store);
+  if (Object.hasOwn(DECOR, p.id) === !!p.store) bad.push('decor ' + p.id + (p.store ? ' is Marketplace-only but priced in DECOR' : ' has no price in DECOR'));
+  if (Object.hasOwn(MARKET_DECOR, p.id) !== !!p.store) bad.push('decor ' + p.id + (p.store ? ' has no price in MARKET_DECOR' : ' is priced in MARKET_DECOR but sold in the Decor app'));
 }
-for (const id of Object.keys(DECOR)) if (!DECOR_PIECE[id]) bad.push('decor price ' + id + ' matches no piece');
+for (const id of [...Object.keys(DECOR), ...Object.keys(MARKET_DECOR)]) if (!DECOR_PIECE[id]) bad.push('decor price ' + id + ' matches no piece');
 if (new Set(DECOR_PIECES.map((p) => p.id)).size !== DECOR_PIECES.length) bad.push('duplicate decor ids');
 for (const k of BOUND) for (const it of REGISTRY[k]?.list || []) {
   const e = { k, id: it.id };

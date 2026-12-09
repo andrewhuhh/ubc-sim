@@ -114,7 +114,7 @@ export class Decor {
   }
 
   /**
-   * The tray: your pieces packed away by kind with how many (each print on its own), then the whole shop with prices, the
+   * The tray: your pieces packed away by kind with how many (each print on its own), then the whole shop with prices (not the Marketplace-only pieces), the
    * one in hand marked; and while the print shelf is open, your posters a print can show, the ones up ticked.
    */
   fill() {
@@ -126,7 +126,7 @@ export class Decor {
     });
     const up = new Set(this.list.map((e) => e.poster).filter(Boolean));
     const shelf = this.posters?.map((p) => ['poster:' + p.id, up.has(p.id) ? '✓' : '+', p.id]) || null;
-    const shop = [...(postersOpen() ? [['print', '', 'add']] : []), ...DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100])];
+    const shop = [...(postersOpen() ? [['print', '', 'add']] : []), ...DECOR_PIECES.filter((p) => !p.store).map((p) => [p.id, '$' + decorPrice(p.id) / 100])];
     this.bar.fill([...[...packed].map(([id, n]) => [id, String(n)]), ...prints], shop, this.posters ? 'print' : this.i >= 0 && DECOR_PIECE[this.hand()?.id]?.print ? 'print:' + this.i : this.hand()?.id || null, shelf);
   }
 
