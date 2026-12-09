@@ -208,3 +208,34 @@ describe('router', () => {
     expect((await c.call('GET', '/api/health', { headers: { 'X-UBCSim-Protocol': '99' } })).status).toBe(426);
   });
 });
+
+describe('a new guest needs the game client', () => {
+  const count = async () => (await env.DB.prepare('SELECT count(*) n FROM accounts').first()).n;
+  it('makes no account for a session request without the protocol header, and logs the refusal at most once per window', async () => {
+    const lines = [], log = console.log;
+    console.log = (...a) => lines.push(a.join(' '));
+    let before, bare, again;
+    try {
+      before = await count();
+      bare = await client().call('POST', '/api/session', { headers: { 'X-UBCSim-Protocol': '', 'User-Agent': 'curl/8.5.0' } });
+      again = await client().call('POST', '/api/session', { body: { dev: 'desktop' }, headers: { 'X-UBCSim-Protocol': '' } });
+    } finally {
+      console.log = log;
+    }
+    expect(bare.status).toBe(400);
+    expect(bare.data).toEqual({ error: 'no_protocol' });
+    expect(bare.setCookie).toBeNull();
+    expect(again.status).toBe(400);
+    expect(await count()).toBe(before);
+    expect(lines.filter((l) => l === JSON.stringify({ t: 'session', ev: 'refuse', why: 'no_protocol' })).length).toBe(1);
+  });
+
+  it('still signs an existing session in without the header, and makes a guest with it', async () => {
+    const c = client();
+    const made = await c.call('POST', '/api/session');
+    expect(made.status).toBe(201);
+    const back = await c.call('POST', '/api/session', { headers: { 'X-UBCSim-Protocol': '' } });
+    expect(back.status).toBe(200);
+    expect(back.data.account.id).toBe(made.data.account.id);
+  });
+});
