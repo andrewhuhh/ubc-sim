@@ -1644,7 +1644,7 @@ function resolveTarget() {
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (engaged.helm()) return { prompt: helm.prompt, act: () => helm.act() };
-  if (fishing.equipped) return { prompt: fishing.prompt };
+  if (fishing.equipped) return helm.rodTarget(fishing.prompt, () => fishing.toggle(false)) || { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
   if (sports.held) return sports.target(hint);
   if (posters.placing) return posters.placeTarget(hint);
@@ -2328,6 +2328,7 @@ if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
 newsNotes((n) => notices.post(n));
 if (devQuery.has('autostart')) start(true);
+if (devQuery.has('probe')) window.__probe = { P, helm, aboard, charters, fishing, teleport, engaged, net, cam, trav, settings, serverClock, target: () => target, prompt: () => document.getElementById('prompt')?.textContent };
 if (benchFirst) benchOnce();
 remoteLook.then(() => {
   if (!account.online) return;

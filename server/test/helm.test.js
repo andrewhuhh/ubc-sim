@@ -200,3 +200,19 @@ describe('taking the helm again', () => {
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 });
+
+describe('the helm with the rod out (AGA-493)', () => {
+  it('offers the helm over the rod\'s prompt at the ladder foot and the console, and E puts the rod away and claims', () => {
+    for (const on of [{ i: 1, lx: 0, ly: deckAt(LADDER.lz), lz: LADDER.lz }, { i: 1, lx: 0.3, ly: STATION.ly, lz: STATION.lz }]) {
+      const { helm, sent } = helmOn(on), order = [];
+      const t = helm.rodTarget('Hold LMB to cast', () => order.push('stow'));
+      expect(t.prompt).toBe('E Take the helm · Hold LMB to cast');
+      t.act();
+      order.push(...sent.map((m) => m[0]));
+      expect(order).toEqual(['stow', 'helm']);
+      expect(sent).toEqual([['helm', [1, 1]]]);
+    }
+    expect(helmOn({ i: 1, lx: 0.5, ly: deckAt(-4), lz: -4 }).helm.rodTarget('Hold LMB to cast', () => {})).toBe(null);
+  });
+});
+
