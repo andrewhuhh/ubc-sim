@@ -241,7 +241,6 @@ body.podium #tip-stack { visibility: hidden; }
 #chat-log li.lv.mention { padding-left: calc(var(--ui-s1) * 2); }
 #chat-log li.lv > .ui-badge.inline:first-child, #chat-log li.lv > .ui-badge.inline.contrib { margin-right: var(--ui-s1); }
 #chat-log .lvchip { background: var(--ui-line); color: var(--ui-text-strong); }
-@media (max-width: 600px) { #chat-log .ui-badge.contrib .ct-label { display: none; } }
 #chat-log li.self b { color: var(--ui-gold); }
 #chat-log li.mention { box-shadow: inset var(--ui-s1) 0 0 var(--ui-gold-hi); }
 #chat-log li mark.at { padding: 0 var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold-soft); color: var(--ui-text-strong); font-weight: var(--ui-w-bold); text-decoration: underline; text-underline-offset: var(--ui-s0); }

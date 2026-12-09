@@ -4,7 +4,7 @@
 // height per line, and each chip sits inside its line box with equal space above and below. Each name line carries one
 // chip at most, leading the line: a staff author's badge in place of their Lv chip, your own lines too when you are staff
 // (ui=chatmix&arg=staff). With the Contributor badge (ui=chatmix&arg=contrib) a line may carry one more chip, Contributor,
-// right after the lead chip (staff first), under the same line-box rules; a staff contributor's name label (ui=labellevel&arg=contrib)
+// right after the lead chip (staff first), as its icon alone (aria-label Contributor), under the same line-box rules; a staff contributor's name label (ui=labellevel&arg=contrib)
 // shows Dev, then the Contributor mark, then the name. Then ui=profile: the level is an Lv chip
 // centred on the avatar circle's lower edge and never in the tag row, which holds only identity and role chips at one
 // height and is absent when there are none; pronouns follow year and faculty before Dev, and Other pronouns never show.
@@ -63,7 +63,7 @@ const lines = () => [...document.querySelectorAll('#chat-log li')].filter((li) =
   const chips = [...li.querySelectorAll('.ui-badge')].map((c) => {
     const q = c.getBoundingClientRect(), line = Math.floor((q.top - top - parseFloat(cs.paddingTop)) / lh);
     const lineTop = top + parseFloat(cs.paddingTop) + line * lh;
-    return { text: c.textContent, inline: c.classList.contains('inline'), above: q.top - lineTop, below: lineTop + lh - q.bottom };
+    return { text: c.textContent || c.getAttribute('aria-label') || '', inline: c.classList.contains('inline'), above: q.top - lineTop, below: lineTop + lh - q.bottom };
   });
   return { text: li.textContent, kind: li.className, lead: !!li.firstElementChild?.classList.contains('ui-badge'), name: !!li.querySelector('b.who, b:first-of-type'), h: r.height, n, lh, padT: t0 - top, padB: bot - b0, chips };
 });
