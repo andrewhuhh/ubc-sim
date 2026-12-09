@@ -1078,10 +1078,9 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
-   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), armed (the
-   * Paper lantern's price button after one tap), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
-   * Kraken mount's page), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
+   * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
    */
   async market(arg = 'list') {
@@ -1097,7 +1096,7 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' })],
@@ -1114,7 +1113,7 @@ const UI = {
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
-    if (arg === 'armed') click('[data-arm="buy:s:lantern"]');
+    if (arg === 'armed') click('[data-arm="buy:l:a2"]');
     if (arg === 'item') click('[data-open="s:chesterfield"] .ph-decor-name');
     if (arg === 'listing') click('[data-open="l:a1"] .ph-decor-name');
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
