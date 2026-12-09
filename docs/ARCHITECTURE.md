@@ -28,6 +28,7 @@ How the game is put together, where each piece lives, and where features meet: t
   - `emitter-check`: rebuilt building cells replace their door lights instead of piling them up.
   - `owner-check`: builders run inside `own(key)` (`world/owner.js`) leave the collider and emitter registries as they found them after `release(key)`.
   - `world-check`: the baked world tiles put the campus data back together exactly.
+  - `edge-check`: every activity registry point, coast fishing spot, frenzy and breach point, bus stop and spawn point sits `EDGE_MARGIN` inside the safe rect (`world/playarea.js`), and fungi refuse ground inside that margin.
   - `data-check`: a rebuilt `data/campus.json` keeps every top-level key and furniture kind `origin/main` has.
   - `pin-check`: release pinning (above).
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
