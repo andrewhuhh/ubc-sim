@@ -113,7 +113,7 @@ export async function writeSave(env, accountId, expected, data, now, also = []) 
 
 /**
  * The account's net worth and the highest it has been, in cents, as { worth, peak }, from the columns writeSave keeps
- * (0 for both without a save). A save last written before they existed is valued once here and stored. null until
+ * (0 for both without a save), with open market listings added at their floor. A save last written before they existed is valued once here and stored. null until
  * migration 0014 adds the columns.
  */
 export async function worthOf(env, accountId) {
@@ -125,12 +125,23 @@ export async function worthOf(env, accountId) {
     throw e;
   }
   if (!row) return { worth: 0, peak: 0 };
-  if (row.worth != null) return { worth: row.worth, peak: Math.max(row.worth, row.worth_peak ?? 0) };
+  const listed = await listedWorth(env, accountId);
+  if (row.worth != null) return { worth: row.worth + listed, peak: Math.max(row.worth + listed, row.worth_peak ?? 0) };
   const full = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
   if (!full) return { worth: 0, peak: 0 };
   const worth = netWorth(economyOf(stored(full)));
   await env.DB.prepare('UPDATE saves SET worth = ?, worth_peak = MAX(COALESCE(worth_peak, 0), ?) WHERE account_id = ? AND version = ? AND worth IS NULL').bind(worth, worth, accountId, full.version).run();
-  return { worth, peak: Math.max(worth, row.worth_peak ?? 0) };
+  return { worth: worth + listed, peak: Math.max(worth + listed, row.worth_peak ?? 0) };
+}
+
+/** What an account's open and returning market listings are worth at their floor, in cents (server/market.js): worthOf adds it, as the items left the save. 0 until migration 0052. */
+async function listedWorth(env, accountId) {
+  try {
+    return await env.DB.prepare("SELECT COALESCE(SUM(ref), 0) AS n FROM market_listings WHERE seller_id = ? AND state IN ('open', 'returning')").bind(accountId).first('n');
+  } catch (e) {
+    if (/no such table/i.test(String(e?.message))) return 0;
+    throw e;
+  }
 }
 
 /** GET /api/worth: the signed-in account's { worth, peak } in cents, or {} until migration 0014. */

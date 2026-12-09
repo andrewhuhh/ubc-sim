@@ -516,6 +516,16 @@ Friends send each other money or ask for it, Interac style. Limits are `XFER` in
 - Audit: `transfers` (migration 0015) keeps every row with both parties, the memo, each step's time and a hash of the sender's and answerer's IP; nothing deletes it.
 - Client: `Transfers` holds the listing, refetches on `['t']`, syncs the ledger when a row moved money and emits a notice per change, which `main.js` puts on the phone (tap opens Bank) with a badge while something waits on you. The Bank app shows the balance, For you (Accept or Pay, Decline), Waiting (Cancel) and History; Send and Request open the form, and a send takes a second tap to confirm. A friend's profile adds Send money (`profile.addAction`), which opens the form on them.
 
+### Marketplace (`server/market.js`, `ui/phone/market.js`, `economy/prices.js` MARKET)
+
+Store-only furniture is an ordinary economy act (`mktbuy`, priced from `prices.js` MARKET_DECOR). Player listings run in `server/market.js` behind `MARKET_OPEN` (`core/flags.js`).
+
+- **Escrow:** listing takes the item out of the seller's save and inserts its `market_listings` row in one D1 batch.
+- **Purchase:** one batch holds the buyer's save write and the row's `open → sold`. Each is followed by a `market_moves` guard insert whose NOT NULL `c` is `CASE WHEN changes() = 1`, so a lost race rolls the whole batch back. The seller is paid after it by a keyed `tableMove` (`mkt:<id>:pay`).
+- **Returns:** delisting or expiry moves the row to `returning`, and the item goes back the same way. A full backpack, or decor with no live lease, leaves the row waiting for a claim.
+- **Pricing:** the price bands and the fee are `prices.js` `marketBand` and `marketFee`. What a sale pays above its floor counts against the e-transfer caps (`premiums`).
+- **Background:** the minute cron (`tickMarket`) drives expiry and unpaid sales. Big or paired sales post to the `market` Discord kind (logs).
+
 ### Calls (`net/call.js`, `ui/phone/call.js`)
 
 A friend can be called from the Friends app while they're online. `Calls` sends `ring`, `ok`, `no`, `busy` and `end` signals and the WebRTC offer, answer and ICE candidates (`sdp`, `ice`) through `social.signal`, so the Presence object relays them in any region and only between friends. Incoming signals are handled one at a time in order. Unanswered rings stop after 30 s, and the callee's other tabs stop ringing when one of them answers (`taken`). A live call that loses its connection shows Reconnecting…; the caller restarts ICE (`net/rtcwatch.js`) and the call ends as Call dropped if it isn't back within 20 s. A call that never connects ends as Call failed. With the calls' SFU on, the ring and the ok carry `sfu: 1` from a side that wants it (`wantSfu()`); when both do, each side runs one `SfuLine` (`net/sfu.js`) instead of a pc, sending `['s', id, …]` on the presence socket, and Presence pulls each side's line into the other's session between exactly the ringing tab and the answering tab (`sfuSignal` in `server/presence.js`), ending it on `end`, `no`, `busy` or either tab closing. The call is live while this side is connected and hears the friend; otherwise it shows Reconnecting… and drops after 20 s, as on the mesh.

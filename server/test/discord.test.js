@@ -53,7 +53,7 @@ async function account(name, role = null, overrides = ALL) {
 
 describe('webhook routing', () => {
   it('sends each kind to its channel secret', () => {
-    const want = { digest: 'automations', newsletter: 'automations', event: 'automations', sky: 'automations', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', chat: 'chat', chatplayer: 'players' };
+    const want = { digest: 'automations', newsletter: 'automations', event: 'automations', sky: 'automations', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', chat: 'chat', chatplayer: 'players' };
     expect(KINDS).toEqual(want);
     for (const [kind, channel] of Object.entries(want)) expect(hookFor(ALL, kind)).toBe(URLS[channel]);
     expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
