@@ -14,6 +14,14 @@
 // unflagged for HUB.cross ms, and the first state within HUB.land m of the door lands them with a full movement budget.
 // Until they land nobody sees them and they see nobody.
 //
+// A teleport out (bus stop, party summon, race, wall return, unstuck): a leave the client asked for, followed within
+// HOP ms by an announced travel the region accepts (finite, within its TRAVEL budget, not past the wall), lands at the
+// travel point instead of the door. The travel is spent on it, the region holds the player at the travel point, and
+// the landing is the one the region asks of any announced travel: the first state within TRAVEL.near m of the point,
+// within TRAVEL.within ms of the announcement, with a new teleport counter; it is kept as a hop from the door
+// (Region.fixes). No landing in that time puts the player back at the door, as a leave with no travel holds them. A
+// travel before the leave, after HOP ms, a second one, or one after an eviction changes nothing here.
+//
 // Inside: players see and are seen only by the zone, Nearby lines stay in the zone and within HUB.hear m of height, a
 // state outside the hub's footprint and floors or in a mode that isn't on foot is not relayed and is flagged (rt_hub),
 // and a seat ([0, ['e', 'seat', key | null]], answered [0, ['e', 'seat', key, 1 | 0]]) has one holder per key, freed on
@@ -22,6 +30,7 @@
 // each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code; 'refuse' and 'seat_refused' together at most one line per connection per 2 s.
 import { HUB, HUBS, hubOf, hubDoor, inHub } from '../src/interiors/hubdata.js';
 import { MODES } from '../src/net/protocol.js';
+import { pastWall } from '../src/world/bounddata.js';
 import { roomKind } from './sharedroom.js';
 
 /** Whether hub zones are switched on: the one server flag (the HUBS var). */
@@ -31,6 +40,8 @@ const ASKS = { burst: 4, ms: 2000 };
 /** 'refuse' and 'seat_refused' log lines: one per connection per REFUSALS.ms; the rest are dropped (the answer to the client is not). */
 const REFUSALS = { burst: 1, ms: 2000 };
 const STRAY = 3000;
+/** How long after a leave an announced travel still becomes its landing (ms). */
+const HOP = 2000;
 /** Modes a player may hold inside, and the ones they may walk in with. */
 const INSIDE = new Set(['idle', 'walk', 'air', 'climb', 'sit']);
 const AFOOT = new Set(['idle', 'walk', 'air', 'climb']);
@@ -44,7 +55,7 @@ function draw(b, burst, ms, now) {
 }
 
 export class HubZones {
-  /** host: the Region ({ env, conns, room, parties, clock(), text(c, m), keep(c), flag(c, kind, detail) }); travel: its TRAVEL; move: its MOVE. */
+  /** host: the Region ({ env, conns, room, parties, clock(), text(c, m), keep(c), flag(c, kind, detail), hop(c, fx, fz, x, z, now) }); travel: its TRAVEL; move: its MOVE. */
   constructor(host, travel, move) {
     this.host = host;
     this.travel = travel;
@@ -133,6 +144,7 @@ export class HubZones {
     c.seat = null;
     c.stray = 0;
     this.place(c, hub.doors[door], hub.y, now);
+    if (!why) c.cross.out = now;
     this.host.text(c, [0, ['e', 'hub', why ? [0, door, why] : [0, door]]]);
     if (why) this.log('evict', c, { why, hub: z.k, n: this.count(z.k).size, ms: Math.max(0, now - z.at) });
     this.told(c);
@@ -145,6 +157,15 @@ export class HubZones {
     c.mv ||= { at: now, bank: this.move.span, mode: 0, tp: 0, bad: 0 };
     c.pending = [];
     this.host.keep(c);
+  }
+
+  /** An announced travel the region just accepted (c.travel): within HOP ms of a leave c asked for, it becomes that leave's landing. */
+  travelled(c, now) {
+    const k = c.cross, t = c.travel;
+    if (!t || k?.out == null || now - k.out > HOP || pastWall(t.x, t.z)) return;
+    c.travel = null;
+    c.cross = { x: t.x, z: t.z, until: t.at + this.travel.within, from: c.pos };
+    c.pos = { x: t.x, y: c.pos.y, z: t.z };
   }
 
   /** After a crossing: the party's roster names who is inside, and views are worked out again. */
@@ -175,13 +196,15 @@ export class HubZones {
   /**
    * One movement state before the region's own checks. False when it must be dropped here: a state from the space a
    * crossing player left, or one outside the hub or off foot from a player inside (flagged; STRAY ms of them puts the
-   * player out at their door).
+   * player out at their door). `tp` is the state's teleport counter.
    */
-  gate(c, x, y, z, mode, now) {
+  gate(c, x, y, z, mode, now, tp) {
     const k = c.cross, hub = c.zone && hubOf(c.zone.k);
     const fits = !hub || (inHub(hub, x, y, z) && INSIDE.has(MODES[mode]));
     if (k) {
-      if (Math.hypot(x - k.x, z - k.z) <= HUB.land && fits) {
+      const h = Math.hypot(x - k.x, z - k.z);
+      if (k.from ? now < k.until && h < this.travel.near && tp !== c.mv.tp : h <= HUB.land && fits) {
+        if (k.from) this.host.hop(c, k.from.x, k.from.z, x, z, now);
         c.cross = null;
         c.mv = null;
         this.host.reviewSoon = true;
@@ -189,6 +212,7 @@ export class HubZones {
       }
       if (now < k.until) return false;
       c.cross = null;
+      if (k.from) c.pos = k.from;
       if (hub) {
         this.leave(c, 'slow', now);
         return false;

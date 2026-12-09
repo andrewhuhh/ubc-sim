@@ -323,7 +323,10 @@ export class Region extends DurableObject {
     if (kind === 'q') {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code, ...levelTail(target)]);
     } else if (kind === 't') {
-      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
+      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) {
+        c.travel = { x: msg[1], z: msg[2], at: this.clock() };
+        this.hubs.travelled(c, c.travel.at);
+      }
     } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
       return;
     } else if (kind === 'e' && (msg[1] === 'hub' || msg[1] === 'hubno')) {
@@ -583,7 +586,7 @@ export class Region extends DurableObject {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     const now = this.clock();
     if (pastWall(x, z)) return this.wall(c, now);
-    if (!this.hubs.gate(c, x, y, z, dv.getUint8(19), now)) return;
+    if (!this.hubs.gate(c, x, y, z, dv.getUint8(19), now, dv.getUint16(22, true))) return;
     if (!this.cars.state(c, dv)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
@@ -622,8 +625,7 @@ export class Region extends DurableObject {
     const t = c.travel;
     if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
       c.travel = null;
-      if (c.pos) (c.hops ||= []).push({ fx: c.pos.x, fz: c.pos.z, x, z, at: now });
-      if (c.hops?.length > HOPS) c.hops.shift();
+      this.hop(c, c.pos.x, c.pos.z, x, z, now);
       return take(MOVE.span);
     }
     if (tp !== m.tp && draw(c.jumps, JUMPS.burst, JUMPS.ms, now)) return take(MOVE.span);
@@ -634,6 +636,12 @@ export class Region extends DurableObject {
     m.bad ||= now;
     this.flag(c, tp === m.tp ? (h > top * MOVE.slack * MOVE.span ? 'teleport' : 'speed') : 'jumps', { h: Math.round(h), v: Math.round(v), mode: MODES[mode], top });
     return false;
+  }
+
+  /** Keeps an accepted announced travel, from where to where (fixes). */
+  hop(c, fx, fz, x, z, now) {
+    (c.hops ||= []).push({ fx, fz, x, z, at: now });
+    if (c.hops.length > HOPS) c.hops.shift();
   }
 
   /** A state past the hard wall (world/bounddata.js): dropped, and the client is sent the position the region holds. */
