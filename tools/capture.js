@@ -1375,7 +1375,7 @@ const UI = {
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
     const { Garage } = await import('../src/activities/garage/garage.js');
     const noop = () => {};
-    const garage = new Garage({ net: { on: noop, send: noop }, hud: document.getElementById('hud'), player: { pos: { x: 0, z: 0 } }, roads: () => (arg === 'noroad' ? [] : [{ t: 'road', w: 9, p: [-50, 0, 50, 0] }]), vehicles: { near: noop, own: new Map() }, indoors: () => false, callBike: noop, toast: noop });
+    const garage = new Garage({ net: { on: noop, send: (t, d) => (window.sent ||= []).push([t, d]) }, hud: document.getElementById('hud'), player: { pos: { x: 0, z: 0 } }, roads: () => (arg === 'noroad' ? [] : [{ t: 'road', w: 9, p: [-50, 0, 50, 0] }]), vehicles: { near: noop, own: new Map() }, indoors: () => false, callBike: noop, toast: noop });
     garage.open();
     if (arg === 'noroad') garage.swap.select(1);
     await frames(4);
