@@ -5,9 +5,22 @@ import { fileURLToPath } from 'node:url';
 
 const tier = process.argv[2];
 if (!tier) {
+  const profiles = [];
   for (const preset of ['low', 'medium', 'high', 'ultra']) {
-    execFileSync(process.execPath, [fileURLToPath(import.meta.url), preset], { stdio: 'inherit' });
+    const result = execFileSync(process.execPath, [fileURLToPath(import.meta.url), preset, '--compare'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const { summary, elevations } = JSON.parse(result);
+    console.log(summary);
+    profiles.push(elevations);
   }
+  const ranges = profiles[0].map((_, i) => {
+    const tops = profiles.map(heights => heights[i]);
+    return Math.max(...tops) - Math.min(...tops);
+  }).sort((a, b) => a - b);
+  const median = ranges[Math.floor(ranges.length / 2)], max = ranges.at(-1);
+  assert(median < 0.12 && max < 0.40, 'Excessive cross-preset height difference');
+  console.log('Cross-preset stone height range: median ' + median.toFixed(3) + ' m, maximum ' + max.toFixed(3) + ' m');
   process.exit(0);
 }
 
@@ -80,6 +93,7 @@ assert(maxSurfaceError < 0.035, 'Visible top to collision error: ' + maxSurfaceE
 // loop. Carry the previous foot height to the next sample: a levitating probe
 // could land on a ledge whose riser a player could never mount.
 let maxStep = 0, transects = 0;
+const elevations = [];
 function cross(arc, angle, reverse) {
   let previousY;
   for (let j = 0; j <= 60; j++) {
@@ -100,12 +114,16 @@ for (const arc of TERRACES) {
   for (let i = 1; i < arc.cuts.length; i++) {
     const left = arc.cuts[i - 1], right = arc.cuts[i];
     for (const t of [0.1, 0.5, 0.9]) {
-      cross(arc, left + (right - left) * t, false);
-      cross(arc, left + (right - left) * t, true);
+      const angle = left + (right - left) * t;
+      const [x, z] = polar(arc, angle, arc.r), base = heightAt(x, z);
+      elevations.push(physics.groundAt(x, z, base, base));
+      cross(arc, angle, false);
+      cross(arc, angle, true);
     }
     if (i < arc.cuts.length - 1) cross(arc, right, false);
   }
 }
 assert(maxStep < STEP_UP, 'Walking profile exceeds the step limit: ' + maxStep);
-console.log(tier + ': ' + triangles + ' triangles, ' + colliders.count + ' supports, ' + transects +
-  ' walking profiles; worst step ' + maxStep.toFixed(3) + ' m, surface error ' + maxSurfaceError.toFixed(3) + ' m');
+const summary = tier + ': ' + triangles + ' triangles, ' + colliders.count + ' supports, ' + transects +
+  ' walking profiles; worst step ' + maxStep.toFixed(3) + ' m, surface error ' + maxSurfaceError.toFixed(3) + ' m';
+console.log(process.argv[3] === '--compare' ? JSON.stringify({ summary, elevations }) : summary);

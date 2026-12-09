@@ -19,13 +19,15 @@ export function addMallTerraces({ merge, mats, groundAt = heightAt }) {
       const [x, z] = at(a, r);
       return [x, y, z];
     };
-    // Account for the grade already present in the coarse terrain. Keep some
-    // headroom below the 60 cm step limit for a player approaching uphill.
+    // A single reference grade in game metres aligns stone tops across terrain
+    // presets. Clip only where a simplified lawn would hide the cap or the
+    // front would exceed the walking step. See docs/main-mall-terraces.md.
     const sections = arc.cuts.map(a => {
+      const [x, z] = at(a, arc.r);
       const lo = base(a, inner), hi = base(a, outer);
-      const existing = Math.max(0, base(a, arc.r + 0.825) - hi);
-      const rise = Math.min(STEP_UP - 0.09, Math.max(0.34, arc.rise - existing));
-      return { a, top: lo + rise, floor: Math.min(lo, hi) - 0.24, back: base(a, bank) - 0.04 };
+      const target = 83.334 + 0.09284 * (x + 688) - 0.15815 * (z + 751) + arc.rise;
+      const top = Math.min(lo + STEP_UP - 0.055, Math.max(target, lo + 0.29, groundAt(x, z) + 0.27));
+      return { a, top, floor: Math.min(lo, hi) - 0.24, back: base(a, bank) - 0.04 };
     });
     for (let i = 1; i < sections.length; i++) {
       const l = sections[i - 1], r = sections[i];

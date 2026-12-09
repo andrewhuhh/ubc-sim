@@ -2061,8 +2061,8 @@ const PROPS = {
       darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
       soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true }),
     };
-    // Centred gradients across 16 m east-west and 12 m north-south in the upstream terrain.
-    const groundAt = (x, z) => 0.105 * (x + 688) - 0.2 * (z + 751);
+    // Local game elevation and centred gradients over 16 m east-west and 12 m north-south.
+    const groundAt = (x, z) => 83.6 + 0.105 * (x + 688) - 0.2 * (z + 751);
     addMallTerraces({ groundAt, mats, merge: mat => batches.get(mat) || batches.set(mat, new Merge()).get(mat) });
     for (const [mat, batch] of batches) group.add(new THREE.Mesh(batch.geometry(), mat));
     const bounds = new THREE.Box3().setFromObject(group), size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
