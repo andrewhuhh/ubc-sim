@@ -42,7 +42,7 @@ from osm_utilities import power
 from osm_sites import entrances, extra_pois, meta, sites, surface
 
 ROOT = Path(__file__).resolve().parent.parent
-SOUTH, WEST, NORTH, EAST = 49.2405, -123.273, 49.2825, -123.218
+SOUTH, WEST, NORTH, EAST = 49.2396090, -123.273, 49.2825, -123.2159356
 LAT0, LON0 = 49.2605, -123.2445
 KX = 111320 * math.cos(math.radians(LAT0))
 KZ = 110574
