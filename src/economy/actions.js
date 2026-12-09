@@ -8,7 +8,7 @@ import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCa
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
-import { seat, fits, decorCap } from '../activities/residences/decorfit.js';
+import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities/residences/decorfit.js';
 import { POSTERS_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -315,8 +315,12 @@ function remove(bag, us) {
  * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
  * (`full`), and new bedding packs the old away; { t: 'decorbuyplace', id, at } buys a piece and puts it out at once by the
  * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. Marketplace-only
- * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. Moving to another unit or selling
- * packs every piece away and keeps it.
+ * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. `at` may
+ * add k (scale, decorfit.js scaleOf) and y (a wall piece's height): [s, t, r, k, y]; a piece stands on the highest
+ * surface under it, at most STACK high (`stack`), and one holding another up can't move or pack away (`under`).
+ * { t: 'stockaway', n } puts the plan's stock chair n (decorfit.js stockOf) away into home.gone and { t: 'stockback', n }
+ * brings it back where it stood, refused while a piece is there (`blocked`). Moving to another unit or selling
+ * packs every piece away and keeps it, and brings the stock back.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -341,6 +345,7 @@ function move(home, unit, b) {
   delete home.until;
   delete home.own;
   delete home.paint;
+  delete home.gone;
   if (home.decor) home.decor = packed(home.decor);
   return null;
 }
@@ -382,14 +387,25 @@ export function giveAward(s, it, at = 0) {
 /** Every decor piece packed away: owned, not out in the room. */
 const packed = (decor) => decor.map((e) => ({ id: e.id }));
 /** The home's pieces out in the room as decorfit.js fits() reads them, but piece `skip`. */
-/** Where piece (going in as home.decor[i]) sits for a requested `at` ([s, t, r]): { at } where seat() and fits() allow it and the room holds another, else { err }. */
+/**
+ * Where piece (going in as home.decor[i]) sits for a requested `at` ([s, t, r, k, y]: k its scale, y a wall piece's
+ * height): { at } where seat() and fits() allow it and the room holds another, else { err }; `under` while a piece
+ * that is out holds up another (decorfit.js bearing).
+ */
 function decorSpot(home, piece, i, req) {
-  const P = UNIT_PLANS[home.unit], at = Array.isArray(req) ? seat(piece, P, Number(req[0]), Number(req[1]), req[2]) : null;
+  const P = UNIT_PLANS[home.unit], others = placed(home, i), gone = home.gone || [];
+  const at = Array.isArray(req) && req.length <= 5 ? seat(piece, P, Number(req[0]), Number(req[1]), req[2], { k: req[3], y: req[4], placed: others, gone }) : null;
   if (!at) return { err: 'bad_spot' };
+  if (holding(home, i)) return { err: 'under' };
   const out = (home.decor || []).filter((x, j) => j !== i && x.s != null && !(piece.kind === 'bed' && DECOR_PIECE[x.id].kind === 'bed'));
   if (out.length >= decorCap(home.unit)) return { err: 'full' };
-  const why = fits(P, placed(home, i), piece, at);
+  const why = fits(P, others, piece, at, gone);
   return why ? { err: why } : { at };
+}
+/** Whether home.decor[i] is out with another piece standing on it. */
+function holding(home, i) {
+  const e = home.decor?.[i], piece = DECOR_PIECE[e?.id];
+  return !!piece && e.s != null && bearing(UNIT_PLANS[home.unit], placed(home, i), piece, e);
 }
 /** Puts home.decor[i] out at `at`; new bedding packs the old away. */
 function putDecor(home, piece, i, at) {
@@ -397,7 +413,7 @@ function putDecor(home, piece, i, at) {
   const e = home.decor[i];
   home.decor[i] = { id: e.id, ...(e.o === 0 ? { o: 0 } : {}), ...at };
 }
-const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
+const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: e }] : []));
 
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
@@ -630,7 +646,25 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const home = s.home, i = int(a.i), e = home.decor?.[i];
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       if (!e || e.s == null) return { ok: false, err: 'bad_item' };
+      if (holding(home, i)) return { ok: false, err: 'under' };
       home.decor[i] = { id: e.id };
+      return { ok: true };
+    }
+    case 'stockaway': {
+      const home = s.home, n = int(a.n), P = UNIT_PLANS[home.unit];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!P || !stockOf(P)[n] || home.gone?.includes(n)) return { ok: false, err: 'bad_item' };
+      home.gone = [...(home.gone || []), n].sort((x, y) => x - y);
+      return { ok: true };
+    }
+    case 'stockback': {
+      const home = s.home, n = int(a.n), P = UNIT_PLANS[home.unit];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!P || !home.gone?.includes(n)) return { ok: false, err: 'bad_item' };
+      const why = stockFits(P, placed(home), n);
+      if (why) return { ok: false, err: why };
+      home.gone = home.gone.filter((x) => x !== n);
+      if (!home.gone.length) delete home.gone;
       return { ok: true };
     }
     case 'stow': {
@@ -961,13 +995,15 @@ export function cleanState(src, cap = WALLET_MAX) {
     syncKey(s, Number.isFinite(key?.at) ? key.at : 0, Number.isInteger(key?.u) ? key.u : undefined);
   }
   const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id]).slice(0, DECOR_OWN).map((e) => ({ id: e.id, at: e }));
+  const stock = stockOf(UNIT_PLANS[s.home.unit]).length, gone = [...new Set((Array.isArray(h?.gone) ? h.gone : []).filter((n) => Number.isInteger(n) && n >= 0 && n < stock))].sort((x, y) => x - y);
+  if (gone.length) s.home.gone = gone;
   if (decor.length) {
     s.home.decor = packed(decor);
-    const P = UNIT_PLANS[s.home.unit], cap = decorCap(s.home.unit);
-    decor.forEach(({ id, at }, i) => {
-      const piece = DECOR_PIECE[id], spot = P && at.s != null ? seat(piece, P, Number(at.s), Number(at.t), at.r) : null;
-      if (!spot || placed(s.home).length >= cap || (piece.kind === 'bed' && placed(s.home).some((o) => o.piece.kind === 'bed'))) return;
-      if (!fits(P, placed(s.home), piece, spot)) s.home.decor[i] = { id, ...(piece.glow && at.o === 0 ? { o: 0 } : {}), ...spot };
+    const P = UNIT_PLANS[s.home.unit], cap = decorCap(s.home.unit), low = (e) => (Number.isFinite(e.at.y) ? e.at.y : 0);
+    decor.map((e, i) => [e, i]).sort(([a], [b]) => low(a) - low(b)).forEach(([{ id, at }, i]) => {
+      const piece = DECOR_PIECE[id], out = placed(s.home), spot = P && at.s != null ? seat(piece, P, Number(at.s), Number(at.t), at.r, { k: at.k, y: at.y, placed: out, gone }) : null;
+      if (!spot || out.length >= cap || (piece.kind === 'bed' && out.some((o) => o.piece.kind === 'bed'))) return;
+      if (!fits(P, out, piece, spot, gone)) s.home.decor[i] = { id, ...(piece.glow && at.o === 0 ? { o: 0 } : {}), ...spot };
     });
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DECOR_PIECE, DECOR_PIECES } from './decordata.js';
-import { seat, fits, extent, pieceBoxes, wallAt, bedOf, decorCap, WALK } from './decorfit.js';
+import { DECOR_PIECE, DECOR_PIECES, GRID, FINE, SCALE } from './decordata.js';
+import { seat, fits, extent, pieceBoxes, wallAt, bedOf, decorCap, bearing, stockOf, stockExtent, stockFits, scaleOf, WALK } from './decorfit.js';
 import { merge } from '../kit/clubkit.js';
-import { placeDecor, clearDecor, buyPlaceDecor } from '../../economy/home.js';
+import { placeDecor, clearDecor, buyPlaceDecor, stockAway } from '../../economy/home.js';
 import { decorPrice } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { decorMaterials } from './roomlook.js';
@@ -14,15 +14,18 @@ import { TOUCH } from '../../core/quality.js';
 
 // Decorating your own room (units.js) from the decor box or the phone's Decor app, with your pieces or the shop's (decordata.js,
 // both in the box's tray, ui/decorbar.js): an edit mode, only
-// inside your own unit's realm, where a ghost of the piece in hand follows the view on the 0.25 m grid, turns in quarter
-// turns and goes down where decorfit.js says it fits (the economy rules check the same, economy/actions.js decorplace).
-// With nothing in hand, the view picks a piece that is out to pick up or pack away. A piece you don't own yet can be
-// tried (tryOn): its ghost goes in hand the same way, and putting it down buys it in one step (economy/actions.js
-// decorbuyplace), so nothing is charged until it is placed.
+// inside your own unit's realm, where a ghost of the piece in hand follows the view on the 0.25 m grid, nudges off it by
+// 0.05 m (up and down on a wall), turns either way in quarter turns, scales (decordata.js SCALE), stands on the surface
+// under it and goes down where decorfit.js says it fits (the economy rules check the same, economy/actions.js decorplace).
+// With nothing in hand, the view picks a piece that is out to pick up or pack away, a stock chair to put away, or the
+// spot of one put away to bring it back. A piece you don't own yet can be tried (tryOn): its ghost goes in hand the same
+// way, and putting it down buys it in one step (economy/actions.js decorbuyplace), so nothing is charged until it is placed.
 
 /** How far (m) from the camera the view reaches into the room. */
 const REACH = 6;
-const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your meal plan', blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended' };
+const WHY = { own: 'You own all the decor you can', funds: 'Not enough on your meal plan', blocked: 'Something is in the way', path: 'That blocks the way through', out: 'Too close to the wall', you: 'Step out of the way', full: 'The room holds no more', bed: 'No bed for it', locked: 'Your lease has ended', stack: 'That stack is full', under: 'Take what\'s on it off first' };
+/** The nudge keys and buttons: which way each moves the piece in hand, as [across the view, into it]. */
+const NUDGE = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Vector3();
 
 export class Decor {
@@ -33,6 +36,10 @@ export class Decor {
     this.i = -1;
     this.trial = null;
     this.r = 0;
+    this.k = 1;
+    this.off = [0, 0];
+    this.wy = null;
+    this.stock = -1;
     this.spot = null;
     this.why = null;
     this.hover = -1;
@@ -43,14 +50,15 @@ export class Decor {
     this.ghost.visible = false;
     this.ghost.renderOrder = 2;
     this.esc = () => this.stop();
-    const keys = [['decorPlace', () => this.use()], ['decorTurn', () => this.turn()], ['decorNext', () => this.next()], ['decorStore', () => this.store()]];
+    const keys = [['decorPlace', () => this.use()], ['decorTurn', () => this.turn()], ['decorTurnBack', () => this.turn(-1)], ['decorNext', () => this.next()], ['decorStore', () => this.store()],
+      ['decorSmaller', () => this.scale(-1), true], ['decorBigger', () => this.scale(1), true], ['decorUp', () => this.nudge('up'), true], ['decorDown', () => this.nudge('down'), true], ['decorLeft', () => this.nudge('left'), true], ['decorRight', () => this.nudge('right'), true]];
     addEventListener('keydown', (e) => {
       if (!this.editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       const hit = keys.find(([id]) => K.is(e, id));
       if (!hit) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) hit[1]();
+      if (!e.repeat || hit[2]) hit[1]();
     }, true);
     const locked = () => !!document.pointerLockElement;
     addEventListener('mousedown', (e) => {
@@ -75,7 +83,7 @@ export class Decor {
     if (!this.editing) {
       this.editing = true;
       pushEsc(this.esc);
-      this.bar.show({ done: () => this.stop(), turn: () => this.turn(), store: () => this.store(), next: () => this.next(), place: () => this.use(), pick: (id) => this.choose(id) });
+      this.bar.show({ done: () => this.stop(), turn: () => this.turn(), turnback: () => this.turn(-1), smaller: () => this.scale(-1), bigger: () => this.scale(1), nudge: (dir) => this.nudge(dir), store: () => this.store(), next: () => this.next(), place: () => this.use(), pick: (id) => this.choose(id) });
       this.fill();
       this.ctx.tips?.show('decorbox', this.bar.dock);
     }
@@ -124,10 +132,15 @@ export class Decor {
 
   /** Puts piece i in hand (-1: empty hands); one that is out leaves the room until it goes down again or is dropped. */
   take(i) {
+    const e = this.list[i];
     this.i = i;
     this.trial = null;
-    this.r = this.list[i]?.r ?? 0;
+    this.r = e?.r ?? 0;
+    this.k = e?.k ?? 1;
+    this.off = [0, 0];
+    this.wy = DECOR_PIECE[e?.id]?.kind === 'wall' && e.y != null ? e.y : null;
     this.key = '';
+    if (i >= 0) this.ctx.tips?.show('decoredit', this.bar.dock);
     this.spot = null;
     this.ghost.visible = false;
     this.ctx.units.hold(i);
@@ -143,15 +156,59 @@ export class Decor {
     if (from < 0 && n) this.ctx.toast?.('Everything is out', 2000);
   }
 
-  turn() {
+  /** Turns the piece in hand a quarter turn, clockwise or (dir -1) back. */
+  turn(dir = 1) {
     if (DECOR_PIECE[this.hand()?.id]?.kind === 'wall' || !this.hand()) return;
-    this.r = (this.r + 1) % 4;
+    this.r = (this.r + dir + 4) % 4;
     this.key = '';
   }
 
-  /** Packs the piece in hand, or the one in view, away. */
+  /** Scales the piece in hand a SCALE step up (1) or down (-1). */
+  scale(dir) {
+    const piece = DECOR_PIECE[this.hand()?.id];
+    if (!piece || piece.kind === 'bed') return;
+    this.k = scaleOf(this.k + dir * SCALE.step);
+    this.key = '';
+  }
+
+  /** Nudges the piece in hand FINE off the grid, the way `dir` points as seen from the view (a wall piece: along the wall, or up and down it). */
+  nudge(dir) {
+    const piece = DECOR_PIECE[this.hand()?.id], d = NUDGE[dir], b = this.ctx.units.room;
+    if (!piece || !d || piece.kind === 'bed' || !b) return;
+    if (piece.kind === 'wall' && d[1]) {
+      this.wy = Math.round(((this.wy ?? piece.y) + d[1] * FINE) * 100) / 100;
+    } else {
+      const f = this.facing(b), r = [f[1], -f[0]], u = piece.kind === 'wall' ? 0 : d[1];
+      this.off = [this.off[0] + (r[0] * d[0] + f[0] * u) * FINE, this.off[1] + (r[1] * d[0] + f[1] * u) * FINE].map((v) => Math.max(-GRID * 4, Math.min(GRID * 4, Math.round(v * 100) / 100)));
+    }
+    this.key = '';
+  }
+
+  /** The way the view looks across the room, as a plan axis [±1, 0] or [0, ±1]. */
+  facing(b) {
+    b.group.updateWorldMatrix(true, false);
+    this.ctx.camera.getWorldDirection(_d).applyQuaternion(b.group.getWorldQuaternion(_q).invert());
+    const fs = _d.x, ft = -_d.z;
+    return Math.abs(fs) > Math.abs(ft) ? [Math.sign(fs), 0] : [0, Math.sign(ft) || 1];
+  }
+
+  /** The pieces out but the one in hand, as decorfit.js reads them. */
+  others() {
+    return this.list.flatMap((e, j) => (j !== this.i && e.s != null && DECOR_PIECE[e.id] ? [{ piece: DECOR_PIECE[e.id], at: e }] : []));
+  }
+
+  get gone() {
+    return this.ctx.units.home?.gone || [];
+  }
+
+  /** Packs the piece in hand, or the one in view, away; or puts away the stock chair in view. */
   store() {
     if (this.trial) return this.take(-1);
+    if (this.i < 0 && this.hover < 0 && this.stock >= 0 && !this.gone.includes(this.stock)) {
+      const r = stockAway(this.stock);
+      if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it away now', 1800);
+      return this.ctx.sound?.chime?.([660, 494]);
+    }
     const i = this.i >= 0 ? this.i : this.hover;
     if (i < 0) return;
     if (this.list[i]?.s != null) {
@@ -166,12 +223,20 @@ export class Decor {
   use() {
     if (this.trial) return this.buy();
     if (this.i < 0) {
-      if (this.hover >= 0) this.take(this.hover);
+      if (this.hover >= 0) {
+        const e = this.list[this.hover], P = this.ctx.units.room?.pl.P;
+        if (P && bearing(P, this.others(), DECOR_PIECE[e.id], e)) return this.ctx.toast?.(WHY.under, 1600);
+        this.take(this.hover);
+      } else if (this.stock >= 0 && this.gone.includes(this.stock)) {
+        const r = stockAway(this.stock, true);
+        if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it back now', 1800);
+        this.ctx.sound?.chime?.([660, 880]);
+      }
       return;
     }
     if (!this.spot) return;
     if (this.why) return this.ctx.toast?.(WHY[this.why], 1600);
-    const r = placeDecor(this.i, this.spot.s, this.spot.t, this.spot.r);
+    const r = placeDecor(this.i, this.spot.s, this.spot.t, this.spot.r, this.spot.k, this.wall ? this.spot.y : null);
     if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it there', 1800);
     stat('home.decor');
     this.ctx.sound?.chime?.([660, 880]);
@@ -182,7 +247,7 @@ export class Decor {
   buy() {
     if (!this.spot) return;
     if (this.why) return this.ctx.toast?.(WHY[this.why], 1600);
-    const id = this.trial, r = buyPlaceDecor(id, this.spot.s, this.spot.t, this.spot.r);
+    const id = this.trial, r = buyPlaceDecor(id, this.spot.s, this.spot.t, this.spot.r, this.spot.k, this.wall ? this.spot.y : null);
     if (!r.ok) return this.ctx.toast?.(WHY[r.err] || 'Can\'t put it there', 1800);
     stat('home.decor');
     this.ctx.sound?.chime?.([784, 988]);
@@ -206,6 +271,14 @@ export class Decor {
     const x = o[0] + d[0] * k, z = o[2] + d[2] * k;
     const wall = axis === 0 ? (d[0] > 0 ? 3 : 1) : axis === 2 ? (d[2] > 0 ? 2 : 0) : null;
     return { s: x + W / 2, t: -z, wall };
+  }
+
+  /** The stock chair under the aim (one put away included), or -1. */
+  pickStock(P, hit) {
+    return stockOf(P).find((st) => {
+      const x = stockExtent(P, st);
+      return hit.s >= x[0] - 0.1 && hit.s <= x[1] + 0.1 && hit.t >= x[2] - 0.1 && hit.t <= x[3] + 0.1;
+    })?.n ?? -1;
   }
 
   /** The piece that is out under the aim: the smallest standing one, else a rug or the bedding. */
@@ -232,47 +305,70 @@ export class Decor {
     const P = b.pl.P, [W, D] = P.size, hit = this.aim(b), packed = this.list.some((e, j) => e.s == null && j !== this.i);
     if (!e) {
       this.hover = this.pick(P, hit);
-      this.bar.set({ turn: false, store: this.hover >= 0, next: packed, place: this.hover >= 0 });
-      return;
+      this.stock = this.hover < 0 ? this.pickStock(P, hit) : -1;
+      const back = this.stock >= 0 && this.gone.includes(this.stock);
+      this.bar.set({ store: this.hover >= 0 || (this.stock >= 0 && !back), next: packed, place: this.hover >= 0 || back });
+      return this.backGhost(b, back ? this.stock : -1);
     }
-    this.hover = -1;
-    const piece = DECOR_PIECE[e.id], r = piece.kind === 'wall' ? hit.wall ?? wallAt(P, hit.s, hit.t) : this.r;
-    let { s, t } = hit;
-    if (piece.kind !== 'wall' && piece.kind !== 'bed') {
-      const [w, d] = r % 2 ? [piece.size[1], piece.size[0]] : piece.size;
+    this.hover = this.stock = -1;
+    const piece = DECOR_PIECE[e.id], wall = piece.kind === 'wall', r = wall ? hit.wall ?? wallAt(P, hit.s, hit.t) : this.r, k = piece.kind === 'bed' ? 1 : this.k;
+    let s = Math.round(hit.s / GRID) * GRID + this.off[0], t = Math.round(hit.t / GRID) * GRID + this.off[1];
+    if (!wall && piece.kind !== 'bed') {
+      const [w, d] = (r % 2 ? [piece.size[1], piece.size[0]] : piece.size).map((v) => v * k);
       s = Math.min(W - w / 2, Math.max(w / 2, s));
       t = Math.min(D - d / 2, Math.max(d / 2, t));
     }
-    const spot = seat(piece, P, s, t, r);
-    this.bar.set({ turn: piece.kind !== 'wall' && piece.kind !== 'bed', store: true, next: packed, place: !!spot, buy: this.trial ? 'Buy · ' + money(decorPrice(this.trial)) : null });
+    this.wall = wall;
+    const out = this.others(), spot = seat(piece, P, s, t, r, { k, y: wall ? this.wy : null, placed: out, gone: this.gone });
+    const sized = piece.kind !== 'bed';
+    this.bar.set({ turn: !wall && sized, turnback: !wall && sized, smaller: sized && k > SCALE.min, bigger: sized && k < SCALE.max, nudge: sized, store: true, next: packed, place: !!spot, buy: this.trial ? 'Buy · ' + money(decorPrice(this.trial)) : null });
     if (!spot) {
       this.spot = null;
       this.ghost.visible = false;
       return;
     }
-    const key = (this.trial || this.i) + ':' + spot.s + ':' + spot.t + ':' + spot.r + ':' + this.list.length;
+    const key = (this.trial || this.i) + ':' + [spot.s, spot.t, spot.r, spot.y, spot.k].join(':') + ':' + this.list.length + ':' + this.gone.join();
     if (key !== this.key) {
       this.key = key;
       this.spot = spot;
-      this.why = this.check(b, piece, spot);
+      this.why = this.check(b, piece, spot, out);
       const boxes = pieceBoxes(piece, P, spot);
       this.ghost.geometry.dispose();
       this.ghost.geometry = merge(boxes.map(([bs, bt, y, w, h, d, c]) => [new THREE.BoxGeometry(w + 0.01, h + 0.01, d + 0.01).translate(bs - W / 2, y + h / 2, -bt), c]));
     } else if (!this.why || this.why === 'you') {
-      this.why = this.check(b, piece, spot);
+      this.why = this.check(b, piece, spot, out);
     }
     this.mat.color.set(this.why ? '#ff7a70' : '#ffffff');
     this.mat.opacity = this.why ? 0.45 : 0.75;
     this.ghost.visible = true;
   }
 
-  /** Why the piece in hand can't go down at spot, or null: the economy rules' reasons, the room's cap, or the player standing there. */
-  check(b, piece, spot) {
-    const P = b.pl.P, list = this.list, bed = piece.kind === 'bed';
-    const out = list.flatMap((e, j) => (j !== this.i && e.s != null && DECOR_PIECE[e.id] ? [{ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }] : []));
+  /** Shows stock chair n's ghost where it stood (red when a piece is in its place), or hides the ghost with -1. */
+  backGhost(b, n) {
+    const P = b.pl.P, [W] = P.size, st = stockOf(P)[n];
+    if (!st) {
+      this.ghost.visible = false;
+      this.key = '';
+      return;
+    }
+    const key = 'stock:' + n + ':' + this.list.length;
+    if (key !== this.key) {
+      this.key = key;
+      this.why = stockFits(P, this.others(), n);
+      this.ghost.geometry.dispose();
+      this.ghost.geometry = merge(st.boxes.map((j) => P.boxes[j]).map(([bs, bt, y, w, h, d, c]) => [new THREE.BoxGeometry(w + 0.01, h + 0.01, d + 0.01).translate(bs - W / 2, y + h / 2, -bt), c]));
+    }
+    this.mat.color.set(this.why ? '#ff7a70' : '#ffffff');
+    this.mat.opacity = this.why ? 0.45 : 0.75;
+    this.ghost.visible = true;
+  }
+
+  /** Why the piece in hand can't go down at spot among the pieces `out`, or null: the economy rules' reasons, the room's cap, or the player standing there. */
+  check(b, piece, spot, out) {
+    const P = b.pl.P, bed = piece.kind === 'bed';
     if (out.filter((o) => !(bed && o.piece.kind === 'bed')).length >= decorCap(b.unit.id)) return 'full';
-    const why = fits(P, out, piece, spot);
-    if (why || piece.kind !== 'floor') return why;
+    const why = fits(P, out, piece, spot, this.gone);
+    if (why || piece.kind !== 'floor' || spot.y) return why;
     b.group.worldToLocal(_p.copy(this.ctx.player.pos));
     const [s0, s1, t0, t1] = extent(piece, P, spot), ps = _p.x + P.size[0] / 2, pt = -_p.z, R = (WALK.R * 0.8) / b.pl.k;
     return ps > s0 - R && ps < s1 + R && pt > t0 - R && pt < t1 + R ? 'you' : null;
@@ -283,6 +379,7 @@ export class Decor {
     const k = (id) => K.hint(id), e = this.hand(), name = (i) => DECOR_PIECE[this.list[i]?.id]?.name || '', held = DECOR_PIECE[e?.id]?.name || '';
     if (!e) {
       if (this.hover >= 0) return { prompt: k('decorPlace') + ' Pick up ' + name(this.hover) + ' · ' + k('decorStore') + ' Pack away' };
+      if (this.stock >= 0) return { prompt: this.gone.includes(this.stock) ? (this.why ? WHY[this.why] : k('decorPlace') + ' Put the chair back') : k('decorStore') + ' Put the chair away' };
       return { prompt: this.list.some((x) => x.s == null) ? k('decorNext') + ' Take out a piece' : 'Pick a piece' };
     }
     if (TOUCH) return { prompt: this.why ? WHY[this.why] : held };
