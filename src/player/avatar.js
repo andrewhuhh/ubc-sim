@@ -30,7 +30,7 @@ const _ballA = new THREE.Vector3();
 const CHEER = { t: 0.9, low: 1.68, high: 2.02, bounce: 0.06 };
 const _pump = new THREE.Vector3();
 const _emL = new THREE.Vector3(), _emR = new THREE.Vector3();
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready', 'floorSit'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready', 'floorSit', 'lie'];
 /** Emote timing: seconds to blend in and out, and the dance's beats per second. */
 const EMOTE_FADE = 0.25, DANCE_BPS = 2;
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
@@ -721,6 +721,27 @@ export class Avatar {
     for (let i = 0; i < 2; i++) {
       reachArm(s, i, _v.set((i ? 1 : -1) * 0.24 - this.body.position.x, 0.88, 0.37), this.dims.sh);
       s['haX' + i] = 0.25;
+    }
+  }
+
+  /** Lying on the back (the root laid flat by world/furniture.js Seats): legs out, one knee up a little, arms loose at the sides, breathing. */
+  lie(s) {
+    const br = Math.sin(this.t * 1.3);
+    s.hipY = 0;
+    s.spX = 0.02 * br;
+    s.chX = 0.015 * br;
+    s.hdX = 0.18;
+    s.hdY = Math.sin(this.t * 0.21) * Math.sin(this.t * 0.09) * 0.2;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = i ? -0.35 : -0.04;
+      s['thZ' + i] = sx * 0.06;
+      s['kn' + i] = i ? 0.7 : 0.06;
+      s['ft' + i] = i ? -0.25 : 0.35;
+      s['shX' + i] = 0.05;
+      s['shZ' + i] = sx * 0.16;
+      s['elX' + i] = -0.25;
+      s['haX' + i] = 0;
     }
   }
 
