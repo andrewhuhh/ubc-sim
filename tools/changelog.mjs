@@ -3,6 +3,8 @@
 //   type: added        (added, changed or fixed)
 //   ---
 //   One concise player- or developer-facing line.
+// Feature pull requests target staging and hotfixes target main (docs/DEVELOPMENT.md, Branches); the promotion pull
+// request (staging into main) carries the fragments its pull requests already added and needs none of its own.
 // node tools/changelog.mjs --new <type> "<line>"   write changes/<branch>.md for the current branch
 // node tools/changelog.mjs --check                 validate every fragment; on a pull request (or a local branch off main) also
 //                                                   require one, unless the PR is labelled skip-changelog, and refuse direct
@@ -22,6 +24,7 @@ const TYPES = ['added', 'changed', 'fixed'];
 const HEADINGS = { added: 'Added', changed: 'Changed', fixed: 'Fixed' };
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/;
 const SKIP_LABEL = 'skip-changelog';
+const TRUNKS = ['main', 'staging'];
 
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -78,7 +81,7 @@ const branchSlug = () => (git('rev-parse', '--abbrev-ref', 'HEAD') || '').toLowe
 if (args.includes('--new')) {
   const [type, ...words] = args.slice(args.indexOf('--new') + 1);
   const slug = arg('--slug') || branchSlug();
-  if (!TYPES.includes(type) || !words.length || !slug || slug === 'main') die('usage: node tools/changelog.mjs --new added|changed|fixed "<line>" [--slug name] (from a branch other than main)');
+  if (!TYPES.includes(type) || !words.length || !slug || TRUNKS.includes(slug)) die('usage: node tools/changelog.mjs --new added|changed|fixed "<line>" [--slug name] (from a branch other than main or staging)');
   const file = path.join(DIR, slug + '.md');
   if (fs.existsSync(file)) die('changes/' + slug + '.md already exists; edit it');
   fs.mkdirSync(DIR, { recursive: true });
@@ -100,17 +103,23 @@ if (args.includes('--check')) {
   let changed = null;
   let base = null;
   let labels = [];
+  let promotion = false;
   if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
     const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    labels = (event.pull_request?.labels || []).map((l) => l.name);
+    const pr = event.pull_request || {};
+    labels = (pr.labels || []).map((l) => l.name);
+    promotion = pr.head?.ref === 'staging' && pr.base?.ref === 'main' && pr.head?.repo?.full_name === pr.base?.repo?.full_name;
     base = 'HEAD^1';
     const out = git('diff', '--name-status', '--no-renames', base, 'HEAD');
     if (out === null) errors.push('cannot diff the pull request against its base (HEAD^1); check out with fetch-depth: 2');
     else changed = out;
   } else if (!process.env.GITHUB_ACTIONS) {
     const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
-    base = git('merge-base', 'origin/main', 'HEAD');
-    if (branch && branch !== 'main' && branch !== 'HEAD' && base) {
+    // The branch's base is whichever trunk it left last: staging for a feature, main for a hotfix.
+    const bases = TRUNKS.map((t) => git('merge-base', 'origin/' + t, 'HEAD')).filter(Boolean);
+    const ahead = (b) => Number(git('rev-list', '--count', b + '..HEAD')) || 0;
+    base = bases.sort((a, b) => ahead(a) - ahead(b))[0] || null;
+    if (branch && !TRUNKS.includes(branch) && branch !== 'HEAD' && base) {
       const untracked = (git('ls-files', '--others', '--exclude-standard') || '').split('\n').filter(Boolean).map((f) => 'A\t' + f);
       changed = [git('diff', '--name-status', '--no-renames', base) || '', ...untracked].join('\n');
     }
@@ -122,7 +131,7 @@ if (args.includes('--check')) {
     const migrated = /^## Unreleased\b/im.test(git('show', base + ':CHANGELOG.md') || '');
     const folded = migrated || rows.some(([s, f]) => s === 'D' && isFragment(f));
     const editsLog = rows.some(([, f]) => f === 'CHANGELOG.md');
-    const skip = labels.includes(SKIP_LABEL);
+    const skip = labels.includes(SKIP_LABEL) || promotion;
     if (!added && !folded && !skip && rows.length) errors.push('no changelog fragment: add one with node tools/changelog.mjs --new added|changed|fixed "<line>", or label the PR ' + SKIP_LABEL);
     if (editsLog && !folded && !skip) errors.push('CHANGELOG.md is edited directly; add a changes/<slug>.md fragment instead (only a fold, node tools/changelog.mjs, writes CHANGELOG.md)');
   }
