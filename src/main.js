@@ -223,6 +223,7 @@ import { bagItemModel } from './ui/inventory/itemmodel.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
+import { shareInvite, warm as warmInvite, InviteLanding } from './net/invite.js';
 import { people as knownPeople } from './ui/phone/people.js';
 import { roomList } from './net/everyone.js';
 import { messagesApp } from './ui/phone/messages.js';
@@ -627,6 +628,7 @@ const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, c
 interiors.shut = (id) => !!hubs.hubOn(id);
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
+const inviteLanding = new InviteLanding({ room: () => net.room, at: () => [P.pos.x, P.pos.z], toast, land: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; } });
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden, hub: hubs.zone }) });
 const roster = roomList(net);
@@ -1493,7 +1495,8 @@ function callChanged() {
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
 const callFriend = (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); };
-const friends = friendsApp({ social, wave: social, visits, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile(code ? { code } : { self: true }, from) });
+const inviteFriend = Object.assign(() => shareInvite({ toast, room: mp.code }), { warm: warmInvite });
+const friends = friendsApp({ invite: inviteFriend, social, wave: social, visits, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile(code ? { code } : { self: true }, from) });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1520,12 +1523,12 @@ function openProfile(p, from = null) {
   else openPhone('profile');
 }
 chatMenu({ chat: mp.chat, social, safety: mp.safety, toast, profile: (code) => openProfile({ code }), message: openThread });
-phone.addApp(nearApp({ mp, social, visits, list: roster, people: whois, profile: (code, from) => openProfile(code ? { code } : { self: true }, from), message: openThread, toast, me: () => avatar.look }));
+phone.addApp(nearApp({ invite: inviteFriend, mp, social, visits, list: roster, people: whois, profile: (code, from) => openProfile(code ? { code } : { self: true }, from), message: openThread, toast, me: () => avatar.look }));
 phone.addApp(friends);
 const party = new Party({ net, me: () => social.code });
 profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }) => here && party.canInvite && !party.has(code), run: (code) => party.invite(code) });
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
-const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, visits, crew: visits ? new VisitCrew({ read: partyVisit }) : null, toast });
+const partyScreen = partyApp({ invite: inviteFriend, party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, visits, crew: visits ? new VisitCrew({ read: partyVisit }) : null, toast });
 phone.addApp(partyScreen);
 party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
@@ -1538,7 +1541,7 @@ const fightNudge = new FightNudge({ playing: () => state === 'play', free: () =>
 const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, host: () => $('tip-stack'), track: trackOffer }) : null;
 const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
-new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
@@ -2275,6 +2278,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    inviteLanding.update(state === 'play' && !interiors.inside && !realm.inside);
     tips.tick(dt);
     saveNudge.tick(dt);
     fightNudge.tick(dt);

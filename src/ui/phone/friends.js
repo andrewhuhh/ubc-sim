@@ -1,5 +1,5 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
-// wave, track (an arrow on screen) and find on the map. A name opens the player's profile; your own row, pinned on top, opens yours.
+// wave, track (an arrow on screen) and find on the map. Share invite link sits on your own row. A name opens the player's profile; your own row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { FRIEND_ERRORS, WAVE_ERRORS } from './socialerrors.js';
@@ -13,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 
-export function friendsApp({ social, wave = null, where, me, marks, message, ping, call, profile, toast, visits = null }) {
+export function friendsApp({ social, wave = null, where, me, marks, message, ping, call, profile, toast, visits = null, invite = null }) {
   let el = null, timer = 0, html = '', note = '';
   const status = (code) => {
     const o = social.online.get(code);
@@ -35,7 +35,7 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
   };
   const draw = () => {
     if (!social.ready) {
-      const next = selfRow(me()) + '<p class="ui-empty">Friends need a connection.</p>';
+      const next = selfRow(me(), !!invite) + '<p class="ui-empty">Friends need a connection.</p>';
       if (next === html) return;
       el.innerHTML = html = next;
       paintFaces(el);
@@ -49,7 +49,7 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
       const acts = (visit ? btn('visit', f.code, visit === 'invite' ? 'Invite' : 'Visit') : '') + (on ? btn('call', f.code, 'Call') : '') + (on && wave ? waveBtn(f.code) : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
       return '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
-    const next = selfRow(me()) +
+    const next = selfRow(me(), !!invite) +
       (social.incoming.length ? '<h3 class="ui-h">Requests</h3><ul class="ui-group fr-list">' + social.incoming.map((f) => person(f, btn('accept', f.code, 'Accept') + btn('decline', f.code, 'Decline', ' ghost'), 'wants to be friends')).join('') + '</ul>' : '') +
       '<h3 class="ui-h">Friends · ' + friends.filter((f) => social.online.has(f.code)).length + ' online</h3>' +
       (friends.length ? '<ul class="ui-group fr-list">' + friends.map(friendRow).join('') + '</ul>' : '<p class="ui-empty">Add players from Nearby, or by their code.</p>') +
@@ -82,6 +82,7 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
           navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
           return;
         }
+        if (act === 'invite-link') return invite();
         if (act === 'profile') return profile(code, { id: 'friends', name: 'Friends' });
         if (act === 'message') return message(code);
         if (act === 'call') return call(code);
@@ -120,6 +121,7 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
       social.listen('friends', redraw);
     },
     onOpen() {
+      invite?.warm?.();
       note = '';
       redraw();
       clearInterval(timer);

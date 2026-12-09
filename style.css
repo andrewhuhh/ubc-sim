@@ -146,6 +146,9 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 .pt-row .pt-mic.pt-wait { color: var(--ui-red); animation: pt-wait var(--ui-dur-5) ease-in-out infinite alternate; }
 @keyframes pt-wait { from { opacity: 0.35; } }
 .pt-row.off { color: var(--ui-text-3); }
+.pt-row.pt-inv { margin-top: var(--ui-s0); color: var(--ui-text-2); }
+.pt-row.pt-inv .ui-icon { color: var(--ui-party); }
+.pt-row.pt-inv:hover { color: var(--ui-text); }
 .pt-row.off .pt-dot { background: var(--ui-text-3); }
 .pt-row.talk .pt-dot { background: var(--ui-friend); animation: voice-pulse var(--ui-dur-4) ease-in-out infinite alternate; }
 #chat-log li.party { border-color: var(--ui-party); }

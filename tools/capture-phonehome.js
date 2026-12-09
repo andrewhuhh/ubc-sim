@@ -2,7 +2,7 @@
 // players, friends, a party, transfers, Progress and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
 // fresh account), resident (a residence, a poster bought, Progress revealed, friends, a friend request, a party
 // invite, unread messages and a transfer waiting) or staff (a moderator with a residence and Progress). view: home
-// (default), people, friends, near, party, settings, about, mod, me, transcript, camera, photos or bank. window.__phone
+// (default), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos or bank. window.__phone
 // is the Phone and window.__cam the camera, for tools/phonehome-test.mjs.
 export async function phonehome(arg = 'new', frames) {
   const [persona, view = 'home'] = String(arg).split('.');
@@ -94,9 +94,10 @@ export async function phonehome(arg = 'new', frames) {
   phone.addApp(profile);
   phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
   phone.addApp(modPanelApp({ toast: noop }));
-  phone.addApp(nearApp({ mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));
-  phone.addApp(friendsApp({ social, me: () => me, marks: { pinned: () => false }, message: noop, toast: noop, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping: noop, call: noop, profile: profileOf }));
-  phone.addApp(partyApp({ party, call: { on: false, muted: false }, net: mp.net, social, player: { pos: { x: 0, z: 0 } }, me: () => myCode, look: (c) => players.find((p) => p.code === c)?.look }));
+  const invite = Object.assign(() => {}, { warm: noop });
+  phone.addApp(nearApp({ invite, mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));
+  phone.addApp(friendsApp({ invite, social, me: () => me, marks: { pinned: () => false }, message: noop, toast: noop, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping: noop, call: noop, profile: profileOf }));
+  phone.addApp(partyApp({ invite, party, call: { on: false, muted: false }, net: mp.net, social, player: { pos: { x: 0, z: 0 } }, me: () => myCode, look: (c) => players.find((p) => p.code === c)?.look }));
   party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
   phone.addApp(stub('messages', 'Messages'));
   phone.addApp(bank);
@@ -133,6 +134,9 @@ export async function phonehome(arg = 'new', frames) {
   else if (view === 'me' || view === 'transcript') {
     phone.openApp('me');
     if (view === 'transcript') phone.openApp('transcript');
+  } else if (view === 'online') {
+    phone.openApp('settings');
+    root.querySelector('[data-tab="online"]')?.click();
   } else phone.openApp(view);
   for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb]), canvas[data-cell]:not([data-thumb])'); i++) await frames(4);
   await new Promise((r) => setTimeout(r, 400));

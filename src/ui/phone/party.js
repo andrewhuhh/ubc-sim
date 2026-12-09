@@ -1,5 +1,5 @@
 // The Party app: your party (leader, who's offline or in the call, kick for the leader), the party call (join, mute,
-// leave), Leave, invites waiting for you, and the players in view you can invite. Parties live on the server (net/party.js); party chat is /p in the chat box.
+// leave), Leave, invites waiting for you, the players in view you can invite, and Share invite link (net/invite.js). Parties live on the server (net/party.js); party chat is /p in the chat box.
 // While you host in your own room (residences/visits.js), the party you came from can be invited over: the region's
 // roster of it (residences/visitcrew.js), read again every READ_MS while the app is open.
 import { ICONS } from './icons.js';
@@ -17,7 +17,7 @@ const SENT_MS = 10000;
 /** How often (ms) the open app reads the party's live roster while you host (the region allows one every 6 s). */
 const READ_MS = 6000;
 
-export function partyApp({ party, call, net, social, player, me, look, visits = null, crew = null, toast = () => {} }) {
+export function partyApp({ party, call, net, social, player, me, look, visits = null, crew = null, toast = () => {}, invite = null }) {
   let el = null, timer = 0, html = '';
   const sent = new Map(), asked = new Map(), refused = new Set();
   const over = () => (visits?.hosting && crew ? crew.list((code) => social.isFriend(code), (code) => refused.has(code) || social.relation(code) === 'blocked' || visits.isGuest(code) || (social.isFriend(code) && !social.online.has(code))) : []);
@@ -37,6 +37,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
       rows.push('<h3 class="ui-h">Party · ' + party.size + '/' + PARTY.max + '</h3><ul class="ui-group fr-list">' + party.members.map((m) =>
         '<li class="ui-row' + (m.on ? '' : ' off') + '">' + face(look(m.code), m.name) + '<span class="fr-name"><b>' + esc(m.name) + '</b><small>' + info(m) + '</small></span><span class="fr-acts">' + acts(m) + '</span></li>').join('') + '</ul>');
     }
+    if (invite && party.ready && party.size < PARTY.max) rows.push('<div class="pt-foot">' + btn('invite-link', '', icon('plus', 'sm') + 'Share invite link', '', 'sm primary') + '</div>');
     const home = over();
     if (home.length) {
       const now = performance.now();
@@ -81,6 +82,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const code = b.dataset.code, act = b.dataset.act;
+        if (act === 'invite-link') return invite();
         if (act === 'over') {
           asked.set(code, performance.now());
           visits.invite(code).then((err) => {
@@ -106,6 +108,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
       party.listen('change', () => { html = ''; draw(); });
     },
     onOpen() {
+      invite?.warm?.();
       html = '';
       read = -Infinity;
       draw();
