@@ -6,7 +6,6 @@
  */
 import { pointInRing } from '../world/physics.js';
 import { TEMPLATES } from '../buildings/storetypes.js';
-import { heightAt } from '../world/terrain.js';
 
 const MIN_D = 3.5, STEP = 0.5;
 const MAX_D = { aisles: 14, pharmacy: 13, dining: 11, pub: 11, hotpot: 12 };
@@ -93,8 +92,8 @@ export function shopUnits(fronts) {
     const u = { f, W, D: Math.min(max, D - 0.3), room };
     while (u.D >= MIN_D && out.some((o) => overlaps(corners(o), corners(u)))) u.D -= STEP;
     if (u.D < MIN_D) continue;
+    // At grade with its front: ground rising behind it inside the footprint is dug out while open (Interiors.dug).
     u.y = f.g;
-    for (let d = 0.5; d < u.D; d += 1.5) for (const a of [-W / 2 + 0.3, 0, W / 2 - 0.3]) u.y = Math.max(u.y, heightAt(f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d));
     const bay = f.w / f.bays;
     u.doorA = -f.w / 2 + bay * (f.door + 0.5);
     u.doorW = Math.min(1.6, bay - 0.1);
