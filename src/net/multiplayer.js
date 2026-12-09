@@ -44,7 +44,7 @@ function phrase(shown, n, verb) {
 const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).join('');
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, joined = toast, tips, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, joined = (t) => toast(t), tips, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world', look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
@@ -190,13 +190,13 @@ export class Multiplayer {
   /** The players on one roster side ({ n, names: [[name, code], ...] }), marked when they are friends. */
   people(side) {
     if (!side || !Array.isArray(side.names)) return [];
-    return side.names.filter(Array.isArray).map(([name, code]) => ({ name: cleanText(name).slice(0, 18) || generatedName(code), friend: this.players.isFriend(code) }));
+    return side.names.filter(Array.isArray).map(([name, code]) => ({ code, name: cleanText(name).slice(0, 18) || generatedName(code), friend: this.players.isFriend(code) }));
   }
 
-  /** A region roster event: the friends-joined toast, then (with join alerts on) the first-time and join lines. A leave side (older servers) shows nothing. */
+  /** A region roster event: the friends-joined toast (joined(line, [{ code, name }]), which carries Wave), then (with join alerts on) the first-time and join lines. A leave side (older servers) shows nothing. */
   rosterNews(news) {
     const friends = this.people(news.join).filter((p) => p.friend);
-    if (friends.length) this.joined(names(friends.map((p) => p.name), friends.length, 'joined'));
+    if (friends.length) this.joined(names(friends.map((p) => p.name), friends.length, 'joined'), friends);
     if (!this.announce) return;
     const first = new Set(this.firsts(news.first).map((p) => p.code));
     const rest = first.size && news.join ? { n: (news.join.n | 0) - first.size, names: news.join.names?.filter?.((w) => !first.has(w?.[1])) } : news.join;

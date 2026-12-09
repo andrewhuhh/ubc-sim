@@ -1,7 +1,8 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
-// track (an arrow on screen) and find on the map. A name opens the player's profile; your own row, pinned on top, opens yours.
+// wave, track (an arrow on screen) and find on the map. A name opens the player's profile; your own row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
-import { FRIEND_ERRORS } from './socialerrors.js';
+import { icon } from '../kit/icons.js';
+import { FRIEND_ERRORS, WAVE_ERRORS } from './socialerrors.js';
 import { face, paintFaces } from '../face.js';
 import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
@@ -12,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 
-export function friendsApp({ social, where, me, marks, message, ping, call, profile, toast, visits = null }) {
+export function friendsApp({ social, wave = null, where, me, marks, message, ping, call, profile, toast, visits = null }) {
   let el = null, timer = 0, html = '', note = '';
   const status = (code) => {
     const o = social.online.get(code);
@@ -28,6 +29,10 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
     const o = social.online.get(code), w = where();
     return !!o?.room && (w?.room === o.room || (o.room === HOME_ROOM && !!w?.room && !w.room.startsWith(HOME_ROOM)));
   };
+  const waveBtn = (code) => {
+    const ready = wave.canWave(code);
+    return '<button type="button" class="ui-btn sm icon" data-act="wave" data-code="' + esc(code) + '" aria-label="' + (ready ? 'Wave' : 'Waved') + '" title="' + (ready ? 'Wave' : 'Waved') + '"' + (ready ? '' : ' disabled') + '>' + icon('hand', 'sm') + '</button>';
+  };
   const draw = () => {
     if (!social.ready) {
       const next = selfRow(me()) + '<p class="ui-empty">Friends need a connection.</p>';
@@ -41,7 +46,7 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
     const friendRow = (f) => {
       const on = social.online.has(f.code), here = near(f.code), pinned = marks.pinned(f.code);
       const visit = visits?.offer(f.code);
-      const acts = (visit ? btn('visit', f.code, visit === 'invite' ? 'Invite' : 'Visit') : '') + (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
+      const acts = (visit ? btn('visit', f.code, visit === 'invite' ? 'Invite' : 'Visit') : '') + (on ? btn('call', f.code, 'Call') : '') + (on && wave ? waveBtn(f.code) : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
       return '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const next = selfRow(me()) +
@@ -80,6 +85,12 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
         if (act === 'profile') return profile(code, { id: 'friends', name: 'Friends' });
         if (act === 'message') return message(code);
         if (act === 'call') return call(code);
+        if (act === 'wave') {
+          b.disabled = true;
+          const why = await wave.wave(code);
+          if (why !== 'ok') toast(WAVE_ERRORS[why] || "Couldn't wave. Try again.", 1600);
+          return redraw();
+        }
         if (act === 'pin') {
           marks.toggle(code);
           return redraw();
