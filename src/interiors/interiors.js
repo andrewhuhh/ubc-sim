@@ -12,6 +12,7 @@ import { Room, SLAB, DOOR, COLORS } from './room.js';
 import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
 import './index.js';
+import { skinDetail } from './indoorskin.js';
 
 const INTERIORS = true;
 
@@ -316,6 +317,7 @@ export class Interiors {
     this.open = new Map();
     this.pending = null;
     this.hub = null;
+    this.hubPaint = null;
     this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
@@ -574,7 +576,7 @@ export class Interiors {
     const { e } = st;
     yield* this.preparing(e);
     yield;
-    const room = new Room(e, { materials: this.mats, group: st.key, draws: !st.kept });
+    const room = new Room(e, { materials: st.mats || this.mats, group: st.key, draws: !st.kept });
     yield;
     yield* room.laying(e.build, e);
     e.levels = room.levels;
@@ -936,10 +938,16 @@ export class Interiors {
     yield* this.preparing(e);
     const rec = Object.assign(Object.create(e.rec), { H: e.rec.H + y - e.y, top: e.rec.top + y - e.y, m: e.rec.m + y - e.y });
     const he = { ...e, rec, y, doors: e.doors.map((d) => ({ ...d, y })), hub: true };
-    const st = { e: he, key: 'hub:' + e.id, kept };
+    const st = { e: he, key: 'hub:' + e.id, kept, mats: this.hubMats() };
     st.group = yield* this.opening(st);
     st.e = e;
     return st;
+  }
+
+  /** A hub realm's materials: the interiors' own, with surface detail on the plain paint (indoorskin.js). */
+  hubMats() {
+    if (!this.hubPaint) this.hubPaint = skinDetail(indoorMaterial());
+    return { ...this.mats, paint: this.hubPaint, prop: this.hubPaint };
   }
 
   /** Runs a hubBuild (it, for the building id) for up to ms, a step starting only when one as long as the last still fits; returns its state once built, else null. */
