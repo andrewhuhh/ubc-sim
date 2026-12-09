@@ -1,12 +1,16 @@
-// Entrances check: the main entrances of the buildings in ENTRANCES can be reached on foot from open ground and lead in
-// to the floor they open on. The world is built as interiors-walk-check builds it (buildings, landmarks, storefronts and
-// their colliders, no renderer) and each listed building's interior is opened. For every door it opens (a wing's portal
+// Entrances check: every door of every interior can be reached on foot from open ground and leads in to the floor it
+// opens on; the named entrances in ENTRANCES stand where they should. The world is built as interiors-walk-check builds
+// it (buildings, landmarks, storefronts and their colliders, no renderer) and each building's interior is opened (those
+// in ENTRANCES first, matched by id and name). For every door it opens (a wing's portal
 // aside): a walker flood-fills a 0.5 m grid from open ground 16 m out to the door's foot (1 m outside it), stepped like
 // interiors-walk-check, then walks in straight on at 3 m/s and must arrive `reach` metres inside (1.2 m for a door that
 // isn't named), standing on the door's own floor, and walk back out. A named entrance must also stand within 1.5 m of
 // its spot on its level, so moving, dropping or re-levelling one fails. interiors-walk-check fails a door only when a
 // walker stalls more than 0.2 m out, which a wall across the doorway (0.25 m in) never makes it do; this check fails it.
-// node tools/entrances-check.mjs [-v]
+// A door in KNOWN fails for a documented reason and is listed, not failed; one that passes again must come off it.
+// The doors each interior opens with a frame of its own are the doors the shell paints (src/buildings/opendoors.js):
+// the table must be what this run opened, and --write rewrites it.
+// node tools/entrances-check.mjs [-v] [--write]
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
@@ -45,6 +49,23 @@ const ENTRANCES = {
   2114: { name: 'Walter C. Koerner Library', doors: [] },
   426: { name: 'AMS Student Nest', doors: [] },
 };
+
+/** Doors that fail for a documented reason, by building name and the door's world [x, z] (within 2 m). */
+const DECK = 'a deck parkade: the walker stands on the ground deck 0.17 m under the door level the interior records';
+const SHOP = 'a shop fitting stands 1.3 m inside the door; the walker goes round it';
+const KNOWN = [
+  { b: 'West Parkade', at: [-804.3, -266.4], why: DECK },
+  { b: 'West Parkade', at: [-809.8, -254.2], why: DECK },
+  { b: 'West Parkade', at: [-771.6, -182.6], why: DECK },
+  { b: 'West Parkade', at: [-756.1, -281.9], why: DECK },
+  { b: 'West Parkade', at: [-717.7, -210.7], why: DECK },
+  { b: 'The Mews', at: [648.4, 645.2], why: SHOP },
+  { b: 'The Mews', at: [657.1, 661.1], why: SHOP },
+  { b: 'Tapestry at Wesbrook Village - Building 1', at: [727.3, 662.0], why: SHOP },
+  { b: 'Building', at: [595.6, -552.6], why: SHOP },
+  { b: 'Health Sciences Parkade', at: [-194.3, -294.4], why: 'sealed: it opens 2.6 m from the parkade\'s other ring, which stops the walk out' },
+  { b: 'Rose Garden Parkade', at: [-829.7, -961.2], why: 'sealed: the Level 5 door is placed after the perimeter walls, so its wall has no gap' },
+];
 
 const verbose = process.argv.includes('-v');
 await loadTerrain('data/terrain.bin');
@@ -142,15 +163,27 @@ function reachable(fx, fz) {
   return { seeds, nodes: q.length, none: true };
 }
 
-const fails = [];
+const fails = [], excused = [], painted = [], used = new Set();
+const r1 = (v) => Math.round(v * 10) / 10 || 0;
+const centre = (p) => {
+  let x = 0, z = 0;
+  for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; }
+  return [x / (p.length / 2), z / (p.length / 2)];
+};
 let checked = 0;
+const list = [];
 for (const [id, spec] of Object.entries(ENTRANCES)) {
-  const rec = physics.list.find((r) => String(r.src?.id) === id);
-  const e = rec && interiors.entry(rec);
-  if (!e) {
-    fails.push(spec.name + ': no building ' + id + ' with an interior');
-    continue;
-  }
+  const rec = physics.list.find((r) => String(r.src?.id) === id && (r.src.n || '') === spec.name);
+  if (!rec || !interiors.entry(rec)) fails.push(spec.name + ': no building ' + id + ' with an interior');
+  else list.push([rec, spec]);
+}
+// Every other building with an interior, every door: reached, walked 1.2 m in on its floor and back out.
+for (const rec of physics.list) {
+  const e = !list.some(([r]) => r === rec) && interiors.entry(rec);
+  if (e) list.push([rec, { name: e.name + (e.b.id != null ? ' #' + e.b.id : ''), doors: [] }]);
+}
+for (const [rec, spec] of list) {
+  const e = interiors.entry(rec);
   interiors.openEntry(e, true);
   const st = interiors.open.get(rec), Rm = st.room, doors = (rec.doors || []).filter((d) => !d.portal), named = new Map();
   for (const n of spec.doors) {
@@ -160,31 +193,51 @@ for (const [id, spec] of Object.entries(ENTRANCES)) {
   }
   for (const d of doors) {
     checked++;
-    const n = named.get(d), what = spec.name + ', ' + (n ? n.name : 'door at ' + d.s.toFixed(1) + ', ' + d.t.toFixed(1)), reach = n?.reach ?? 1.2;
+    const n = named.get(d), what = spec.name + ', ' + (n ? n.name : 'door at ' + d.s.toFixed(1) + ', ' + d.t.toFixed(1) + ' (' + d.x.toFixed(1) + ', ' + d.z.toFixed(1) + ')'), reach = n?.reach ?? 1.2;
+    const known = KNOWN.find((k) => k.b === (e.b.n || e.name) && Math.hypot(d.x - k.at[0], d.z - k.at[1]) < 2);
+    const fail = (why) => (known ? (used.add(known), excused) : fails).push(what + ': ' + why + (known ? ' (known: ' + known.why + ')' : ''));
     const fx = d.x + d.nx, fz = d.z + d.nz, r = reachable(fx, fz);
     if (r.none) {
-      fails.push(what + ': not reachable on foot from open ground ' + OUT + ' m out (' + r.seeds + ' starts, ' + r.nodes + ' places reached)');
+      fail('not reachable on foot from open ground ' + OUT + ' m out (' + r.seeds + ' starts, ' + r.nodes + ' places reached)');
       continue;
     }
     const fy = physics.groundAt(fx, fz, d.y + 0.3, terrain(fx, fz)), into = (p) => -((p.x - d.x) * d.nx + (p.z - d.z) * d.nz);
     let end = null;
     const stop = stride(fx, fy, fz, -d.nx * 3, -d.nz * 3, (reach + 1) / 3 + 1.5, (p) => into(p) >= reach && Boolean((end = p.clone())));
     if (stop) {
-      fails.push(what + ': walking in stops ' + into(stop).toFixed(2) + ' m inside, short of ' + reach + ' m');
+      fail('walking in stops ' + into(stop).toFixed(2) + ' m inside, short of ' + reach + ' m');
       continue;
     }
     if (Math.abs(end.y - d.y) > 0.1) {
-      fails.push(what + ': arrives ' + (end.y - d.y).toFixed(2) + ' m off its floor');
+      fail('arrives ' + (end.y - d.y).toFixed(2) + ' m off its floor');
       continue;
     }
     const back = stride(end.x, end.y, end.z, d.nx * 3, d.nz * 3, (reach + 4) / 3 + 1.5, (p) => into(p) <= -3);
-    if (back) fails.push(what + ': walking back out stops ' + into(back).toFixed(2) + ' m inside');
+    if (back) fail('walking back out stops ' + into(back).toFixed(2) + ' m inside');
     else if (verbose) console.log('  ' + what + ': reached from ' + r.seeds + ' starts (' + r.nodes + ' places), in ' + reach + ' m and back out');
+  }
+  if (!rec.under && e.b.id != null) {
+    const r2 = (v) => Math.round(v * 100) / 100 || 0, [cx, cz] = centre(e.b.p);
+    painted.push([e.b.id, e.b.n || '', r1(cx), r1(cz), ...doors.filter((d) => d.frame !== false).map((d) => [r2(d.x), r2(d.z), Math.round(Math.atan2(d.nx, d.nz) * 1000) / 1000, d.w, d.h, d.leaves || 0])]);
   }
   interiors.close(st);
 }
 
-console.log('entrances check: ' + checked + ' doors of ' + Object.keys(ENTRANCES).length + ' buildings');
+// The shell paints the doors each interior opens (src/buildings/opendoors.js, read by paintedDoors in doors.js), so
+// what a building shows is what it opens: the table must be what this run opened.
+painted.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[3] - b[3]);
+const table = '// Generated by node tools/entrances-check.mjs --write: the doors each interior opens (with a frame of its own), which\n'
+  + '// the building shell paints. [campus id, name, centroid x, z, ...doors]; a door is [x, z, yaw facing out, w, h, leaves].\n'
+  + 'export const OPEN = [\n' + painted.map((r) => '  ' + JSON.stringify(r) + ',').join('\n') + '\n];\n';
+const OPEN_FILE = path.join(ROOT, 'src/buildings/opendoors.js');
+if (process.argv.includes('--write')) {
+  fs.writeFileSync(OPEN_FILE, table);
+  console.log('wrote src/buildings/opendoors.js (' + painted.length + ' buildings)');
+} else if (fs.readFileSync(OPEN_FILE, 'utf8') !== table) fails.push('src/buildings/opendoors.js is not the doors the interiors open: run node tools/entrances-check.mjs --write');
+
+console.log('entrances check: ' + checked + ' doors of ' + list.length + ' buildings');
+for (const k of KNOWN) if (!used.has(k)) fails.push(k.b + ' at ' + k.at.join(', ') + ' passes now: take it off KNOWN');
+for (const f of excused) console.log('known ' + f);
 for (const f of fails) console.log('FAIL ' + f);
 if (fails.length) process.exit(1);
 console.log('ok');

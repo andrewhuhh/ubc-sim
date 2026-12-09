@@ -35,3 +35,15 @@ export const takeDown = (id) => call('DELETE', POSTERS.path + '/' + id).catch(()
 
 /** Reports someone else's poster. */
 export const reportPoster = (id) => call('POST', POSTERS.path + '/' + id + '/report').catch(() => ({ ok: false }));
+
+/** Your posters a print for your room can show (server/prints.js), [{ id, at }] newest first, or null. */
+export async function listPrints() {
+  const r = await call('GET', '/home/prints').catch(() => null);
+  return r?.ok ? r.data.posters : null;
+}
+
+/** Adds a print of your poster to your home, packed away. Resolves with the server's answer ({ ok, data }); data.i is the print's decor index. */
+export const addPrint = (poster) => call('POST', '/home/prints', { poster }).catch(() => ({ ok: false, data: null }));
+
+/** Throws print i (a home.decor index) out of your home. */
+export const dropPrint = (i) => call('POST', '/home/prints/drop', { i }).catch(() => ({ ok: false, data: null }));

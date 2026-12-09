@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson, randomToken } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable } from './session.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable, emailOnDevice } from './session.js';
 import { setName } from './names.js';
 import { identity } from './identity.js';
 import { setCard, cardOf } from './card.js';
@@ -17,6 +17,7 @@ import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
+import { listPrints, addPrint, dropPrint } from './prints.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postBoot, adminBoot } from './boot.js';
 import { adminFishStats } from './fishstats.js';
@@ -42,6 +43,8 @@ import { getCourier, postCourier } from './courier.js';
  * issued without an IP hash (the account's sessions had none) takes this request's. The body may carry the page's
  * arrival (net/arrival.js), which a new account keeps (server/funnel.js); every call marks the account's day as seen.
  * The answer carries `sky`, the forced rare sky events (server/sky.js), which the client lays over the schedule.
+ * A browser without a session that had an email's account (its X-Session: known header, or an email's account among its
+ * device's sessions) gets 409 session_lost and no guest, until it asks for one with X-Session: fresh.
  */
 async function session(request, env) {
   let s = await findSession(env, request);
@@ -55,7 +58,8 @@ async function session(request, env) {
   if (!acct) s = accountId = null;
   const onDevice = acct?.role === 'admin' ? null : await deviceBan(env, devices);
   if (onDevice) throw new HttpError(403, 'banned', { ban: banInfo(onDevice) });
-  const created = !accountId, device = devices[0] || randomToken();
+  const created = !accountId, device = devices[0] || randomToken(), wants = request.headers.get('X-Session');
+  if (created && wants !== 'fresh' && (wants === 'known' || await emailOnDevice(env, devices))) throw new HttpError(409, 'session_lost');
   if (created) {
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
     const banned = ipBlockable(asn) ? await ipBan(env, hash) : null;
@@ -65,7 +69,7 @@ async function session(request, env) {
     acct = await loadAccount(env, accountId);
   }
   const vpn = isVpn(request);
-  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn });
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
   const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
@@ -151,6 +155,9 @@ const ROUTES = {
   'GET /api/posters': listPosters,
   'POST /api/posters': placePoster,
   'GET /api/admin/posters': adminList,
+  'GET /api/home/prints': listPrints,
+  'POST /api/home/prints': addPrint,
+  'POST /api/home/prints/drop': dropPrint,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
   'POST /api/play': postPlay,

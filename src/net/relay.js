@@ -1,7 +1,7 @@
 // Server-relayed realtime transport for net.js: one WebSocket to the region's Durable Object (server/region.js).
 // The server decides who is in view and sends their hellos and movement; proximity voice stays peer-to-peer
 // over WebRTC, signalled through the server only between players it says are within range.
-import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
+import { RT, VISIT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
 import { account, onAccount, kicked } from './account.js';
 import { staffKicked, holdOpen } from './kick.js';
 import { watchPeer } from './rtcwatch.js';
@@ -92,6 +92,7 @@ export function relayTransport(room, h) {
     if (tag === 'w') {
       self = m[1];
       h.level?.(m[2] | 0);
+      h.caps?.(m[3] && typeof m[3] === 'object' ? m[3] : {});
       up = true;
       backoff = 1000;
       clearInterval(ping);
@@ -125,6 +126,10 @@ export function relayTransport(room, h) {
       const was = up;
       lost();
       if (stopped || kicked(e.code) || staffKicked(e.code, open)) return;
+      if (e.code === VISIT.close) {
+        stopped = true;
+        return h.closed?.(e.code);
+      }
       if (!was) h.error('relay-failed');
       retry = setTimeout(open, backoff);
       backoff = Math.min(BACKOFF_MAX, backoff * 2);

@@ -440,11 +440,14 @@ export function roomMaterials() {
 /** Indoors gets no sky light from above, so decor carries a little of its own: the ceiling lights, without a real light. */
 const ROOM_GLOW = '#3a3832';
 let DECOR_MATERIALS = null;
+/** The decor's materials: placed pieces, the ghost, and a print's face (units.js clones it with each poster's texture, so warming it compiles theirs). */
 export function decorMaterials() {
   if (DECOR_MATERIALS) return DECOR_MATERIALS;
   const placed = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
   const ghost = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
-  return (DECOR_MATERIALS = { placed, ghost, list: [placed, ghost] });
+  const print = new THREE.MeshStandardMaterial({ map: new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1), roughness: 0.85 });
+  print.map.needsUpdate = true;
+  return (DECOR_MATERIALS = { placed, ghost, print, list: [placed, ghost, print] });
 }
 
 /** The light a prop carries in the room: a fixed share of the ceiling light and the daylight, since it moves through the bake. */

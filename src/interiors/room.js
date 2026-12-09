@@ -833,7 +833,7 @@ export class Room {
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
     const level = d.level ?? null, y = this.y + (level == null ? 0 : this.ly(level));
-    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    return { x, z, ex, ez, nx, nz, y, level, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, steps: d.steps ?? true, leaves: d.leaves ?? 0, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Places the doors, then lays the room out with build(room, entry): a layout function, or a generator function that yields where it may pause. In steps. */

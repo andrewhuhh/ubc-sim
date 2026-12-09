@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="../">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Realm bench</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+    canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+    #veil { position: fixed; inset: 0; display: grid; place-items: center; background: #0d1626; color: #e8edf5; font: 600 18px system-ui; }
+    #veil[hidden] { display: none; }
+    #veil .bar { width: 50vw; height: 4px; margin-top: 12px; background: #24324a; }
+    #veil .bar i { display: block; height: 100%; width: 0; background: #f2b000; }
+    #veil .spin { width: 18px; height: 18px; margin: 12px auto 0; border: 3px solid #24324a; border-top-color: #f2b000; border-radius: 50%; animation: s 0.8s linear infinite; }
+    @keyframes s { to { transform: rotate(360deg); } }
+  </style>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="veil" hidden><div><div class="name">AMS Student Nest</div><div class="bar"><i></i></div><div class="spin"></div></div></div>
+  <script type="module" src="tools/realm-bench.js"></script>
+</body>
+</html>

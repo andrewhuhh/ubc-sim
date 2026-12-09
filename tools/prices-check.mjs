@@ -3,7 +3,7 @@ import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
 import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
-import { DECOR_PIECES, DECOR_PIECE } from '../src/activities/residences/decordata.js';
+import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 import { VENUES } from '../src/activities/venues/venuedata.js';
@@ -70,7 +70,7 @@ for (const s of SHOPS) {
 }
 if (!(Number.isInteger(POSTER.cents) && POSTER.cents > 0 && Number.isInteger(POSTER.start) && POSTER.start >= 0 && POSTER.max >= POSTER.start)) bad.push('POSTER has a bad price or stock');
 if (![...SHOPS, ...CARTS].some((s) => s.id === POSTER.shop)) bad.push('POSTER is sold at unknown shop ' + POSTER.shop);
-for (const p of DECOR_PIECES) {
+for (const p of [...DECOR_PIECES, PRINT_PIECE]) {
   const c = decorPrice(p.id), [lo, hi] = p.store ? [2500, 50000] : [100, 12000];
   if (!(Number.isInteger(c) && c >= lo && c <= hi)) bad.push('decor ' + p.id + ' has no price between $' + lo / 100 + ' and $' + hi / 100 + ' (' + c + ')');
   if (p.store && p.store !== 'market') bad.push('decor ' + p.id + ' is sold by unknown store ' + p.store);
