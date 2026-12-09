@@ -114,9 +114,9 @@ addEventListener('focusout', (e) => {
  * detail ("Permanent"), an optional reason field of at most reasonMax characters (0: none) and the owner's own Cancel
  * and Confirm buttons as markup, so its click handler runs them.
  */
-export function confirmSheet({ title, detail, reasonMax = 0, cancel, confirm }) {
+export function confirmSheet({ title, detail, reasonMax = 0, placeholder = 'Reason (optional)', cancel, confirm }) {
   return '<div class="ui-confirm" role="group" aria-label="' + esc(title) + '"><b>' + esc(title) + '</b>' + (detail ? '<small>' + esc(detail) + '</small>' : '') +
-    (reasonMax ? '<input class="ui-input" type="text" name="reason" maxlength="' + reasonMax + '" placeholder="Reason (optional)" aria-label="Reason (optional)" autocomplete="off">' : '') +
+    (reasonMax ? '<input class="ui-input" type="text" name="reason" maxlength="' + reasonMax + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(placeholder) + '" autocomplete="off">' : '') +
     '<div class="ui-confirm-foot">' + cancel + confirm + '</div></div>';
 }
 

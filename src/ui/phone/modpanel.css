@@ -35,3 +35,5 @@
 .mp-view-acts > .mp-acts { justify-content: flex-end; }
 .mp-view-acts .ui-btn { min-height: var(--ui-hit); }
 .mp-view [hidden] { display: none; }
+.mp-sides { white-space: nowrap; }
+.mp-item [data-act="mrev"] { min-height: var(--ui-hit); }

@@ -329,7 +329,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketdone (scrolled to a reversed sale), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -352,6 +352,13 @@ const UI = {
         { hash: 'f'.repeat(64), poster_id: 'p4', at: now - 2 * 86400e3, code: 'RIO7M3Q', name: 'Rio', role: null, sold: 3, reports: 2 },
         { hash: 'e'.repeat(64), poster_id: 'p5', at: now - 5 * 86400e3, code: 'JUNE4K2', name: 'June', role: null, sold: 1, reports: 0 },
       ], page: 0, more: false },
+      market: { trades: [
+        { id: 'd1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 20 }, name: 'Tyee salmon', c: 11200, ref: 5600, fee: 1120, sold: now - 40 * 60000, state: 'paid', seller: { name: 'June', code: 'JUNE4K2', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'held' },
+        { id: 'e1b2c3d4e5f60718', item: { decor: 'arcade' }, name: 'Arcade cabinet', c: 48000, ref: 24000, fee: 4800, sold: now - 5 * 3600e3, state: 'paid', seller: { name: 'Ash', code: 'ASH2P8W', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'gone' },
+        { id: 'f1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 22, shiny: true }, name: 'Shiny Tyee salmon', c: 180000, ref: 61600, fee: 18000, sold: now - 26 * 3600e3, state: 'paid', seller: { name: 'Tara', code: 'TARA7Q2', role: null }, buyer: { name: 'Taro', code: 'TARO5K9', role: null }, reversal: null, holds: 'held' },
+        { id: 'a9b2c3d4e5f60718', item: { k: 'fungi', id: 'matsutake', kg: 0.3 }, name: 'Matsutake', c: 9000, ref: 1800, fee: 900, sold: now - 2 * 86400e3, state: 'reversed', seller: { name: 'Tarquin', code: 'TAR3M8B', role: null }, buyer: { name: 'June', code: 'JUNE4K2', role: null },
+          reversal: { why: 'scam', note: '', mode: 'full', rule: 'refund', item: 'back', refund: 9000, clawed: 8100, short: 0, at: now - 86400e3, by: 'Moe' }, holds: null },
+      ], page: 0, more: false },
     };
     window.fetch = async (url) => {
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
@@ -367,7 +374,7 @@ const UI = {
     phone.showApp('mod', true);
     phone.openApp('mod');
     await frames(2);
-    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : 'find') + '"]');
+    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : arg.startsWith('market') ? 'market' : 'find') + '"]');
     tab?.click();
     await frames(2);
     if (arg.startsWith('prints')) {
@@ -380,6 +387,11 @@ const UI = {
       await new Promise((r) => setTimeout(r, 300));
       if (arg === 'printsviewreject') document.querySelector('[data-act="vreject"]').click();
       paintArt(document, '.mp-art, .mp-big');
+    } else if (arg.startsWith('market')) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (arg === 'marketdone') root.querySelector('.mp-item:last-child').scrollIntoView({ block: 'end' });
+      else if (arg !== 'market') root.querySelector('[data-act="mrev"]').click();
+      if (arg === 'marketsheet') root.querySelector('[data-act="mwhy"][data-why="scam"]').click();
     } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
       const input = root.querySelector('.mp-find input');
@@ -1200,7 +1212,8 @@ const UI = {
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
    * identity question on the HUD toast and whotray that question in the tray under a friend request; fixed is the
-   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray.
+   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray; market a
+   * Marketplace reversal note (net/marketnotes.js) on the phone's banner, markettray the same in the tray under a friend request.
    */
   /**
    * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
@@ -1400,6 +1413,12 @@ const UI = {
         notices.post(visitAskNote(visits, 'CODE001', 'Sophie L'));
       }
       notices.post(visitNote(visits, inv));
+    } else if (arg === 'market' || arg === 'markettray') {
+      if (arg === 'markettray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(openNote({ icon: 'store', from: 'Marketplace', text: 'A moderator reversed your purchase of Tyee salmon (Scam). $112.00 refunded. The item was taken back.', open: ['market'] }));
     } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
@@ -2675,6 +2694,7 @@ async function interior(spec) {
   const map = await new THREE.TextureLoader().loadAsync('assets/gen/spines-' + (q.get('quality') === 'low' ? 512 : 1024) + '.webp');
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 });
   materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map });
+  if (q.has('skin')) materials.prop = materials.paint = (await import('../src/interiors/indoorskin.js')).skinDetail(materials.paint);
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -2699,6 +2719,7 @@ async function interior(spec) {
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  if (q.has('skin')) (await import('../src/render/skins.js')).bakeSkins(renderer);
   let cam;
   if (kind === 'ext') {
     if (!P.outside) throw new Error('no outside for ' + id);
@@ -4383,6 +4404,7 @@ try {
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
+  else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));

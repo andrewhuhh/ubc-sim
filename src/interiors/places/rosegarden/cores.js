@@ -98,7 +98,7 @@ export function* cores(room) {
 
   yield;
   // The Level 5 doors to the Chan Centre forecourt (placed with the others in rosegarden.js, before the walls).
-  sign(room, L.L5, L5_DOOR.s, L5_DOOR.t + 0.6, 0, 1, 'EXIT', { both: false });
+  sign(room, L.L5, L5_DOOR.s, L5_DOOR.t + 0.6, 0, 1, 'EXIT', { both: false, under: 0.05 });
 
   // The west exit stair: from Level 3 up to the head house on the garden (W_FLOOR), in a concrete shaft through the lid.
   const [w0, w1, wt0, wt1] = W_CORE, inner = [w0 + 0.2, w1 - 0.2, wt0 + 0.2, 20.15];
