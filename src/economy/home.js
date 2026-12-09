@@ -32,11 +32,17 @@ export const unstow = (us) => act({ t: 'unstow', us });
 /** Buys a decor piece (activities/residences/decordata.js) into the home, packed away. Returns { ok, c, i } or { ok: false, err }. */
 export const buyDecor = (id) => act({ t: 'decorbuy', id });
 
-/** Puts decor piece i out at unit-local (s, t), r quarter turns, or moves it there. Returns { ok, at } or { ok: false, err }. */
-export const placeDecor = (i, s, t, r) => act({ t: 'decorplace', i, at: [s, t, r] });
+/** A placement request: unit-local (s, t), r quarter turns, scale k and a wall piece's height y (decorfit.js seat). */
+const spotOf = (s, t, r, k = 1, y = null) => (y != null ? [s, t, r, k, y] : k !== 1 ? [s, t, r, k] : [s, t, r]);
 
-/** Buys a decor piece and puts it out at (s, t), r quarter turns, in one step: charged only if it goes down. Returns { ok, c, i, at } or { ok: false, err }. */
-export const buyPlaceDecor = (id, s, t, r) => act({ t: 'decorbuyplace', id, at: [s, t, r] });
+/** Puts decor piece i out at unit-local (s, t), r quarter turns, scale k and (a wall piece) height y, or moves it there. Returns { ok, at } or { ok: false, err }. */
+export const placeDecor = (i, s, t, r, k, y) => act({ t: 'decorplace', i, at: spotOf(s, t, r, k, y) });
+
+/** Buys a decor piece and puts it out at (s, t), r quarter turns, scale k and height y, in one step: charged only if it goes down. Returns { ok, c, i, at } or { ok: false, err }. */
+export const buyPlaceDecor = (id, s, t, r, k, y) => act({ t: 'decorbuyplace', id, at: spotOf(s, t, r, k, y) });
+
+/** Puts the plan's stock chair n away (decorfit.js stockOf), or (back) brings it out again. Returns { ok } or { ok: false, err }. */
+export const stockAway = (n, back = false) => act({ t: back ? 'stockback' : 'stockaway', n });
 
 /** Packs decor piece i away. Returns { ok } or { ok: false, err }. */
 export const clearDecor = (i) => act({ t: 'decorclear', i });

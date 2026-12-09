@@ -25,7 +25,7 @@
 .dc-bar .ui-btn { border-radius: var(--ui-r-pill); white-space: nowrap; }
 .dc-bar .ui-btn[disabled] { opacity: 0.5; }
 .dc-bar .ui-btn[hidden] { display: none; }
-.dc-bar.dc-icons .ui-btn span { display: none; }
+.dc-bar.dc-icons .ui-btn span, .dc-bar .ui-btn.dc-sq span { display: none; }
 .dc-bar.dc-icons .ui-btn.dc-buy span { display: inline; }
 .dc-tray { max-width: 100%; align-items: center; overflow-x: auto; border-radius: var(--ui-r-xl); scrollbar-width: none; }
 .dc-pieces { display: flex; flex: none; gap: var(--ui-s1); }

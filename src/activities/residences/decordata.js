@@ -4,7 +4,8 @@
 // footprint's centre with its front towards -z, the way unitplan.js builds a room. `kind` is 'floor' (stands on the floor and is walked
 // around), 'flat' (a rug, walked over), 'top' (sits on the desk, table or nightstand under it, else the floor), 'wall' (hangs `y` m up on
 // an outer wall, its back to it) or 'bed' (bedding: a duvet over the unit's own bed). `glow` lights the room around the piece;
-// `sit` is the height of a seat you can sit on, facing the piece's front (seating.js).
+// `sit` is the height of a seat you can sit on, facing the piece's front (seating.js); `shelf` a flat top other pieces stand on.
+// A placement may also carry `y` (the height it stands or hangs at) and `k` (its scale, SCALE); decorfit.js keeps both in bounds.
 
 export const DECOR_PIECES = [
   {
@@ -28,7 +29,7 @@ export const DECOR_PIECES = [
     boxes: [[0, 0, 0, 0.32, 0.04, 0.32, '#2b2d31'], [0, 0, 0.04, 0.04, 1.28, 0.04, '#2b2d31'], [0, 0, 1.3, 0.36, 0.32, 0.36, '#f1e6c8']],
   },
   {
-    id: 'bookshelf', name: 'Bookshelf', kind: 'floor', size: [0.8, 0.3, 1.5],
+    id: 'bookshelf', name: 'Bookshelf', kind: 'floor', size: [0.8, 0.3, 1.5], shelf: 1,
     boxes: [
       [0, 0, 0, 0.8, 1.5, 0.02, '#b88a5a'], [-0.39, 0, 0, 0.02, 1.5, 0.3, '#b88a5a'], [0.39, 0, 0, 0.02, 1.5, 0.3, '#b88a5a'],
       ...[0, 0.5, 1.0, 1.48].map((y) => [0, 0, y, 0.78, 0.02, 0.3, '#c29d6b']),
@@ -53,7 +54,7 @@ export const DECOR_PIECES = [
     boxes: [[0, 0, 0, 0.7, 0.5, 0.03, '#2b2d31'], [0, -0.012, 0.05, 0.6, 0.4, 0.02, '#e9e4d8'], [0, -0.02, 0.1, 0.46, 0.3, 0.02, '#5c8fa8'], [0.08, -0.024, 0.1, 0.24, 0.14, 0.02, '#3f6b4a']],
   },
   {
-    id: 'fridge', name: 'Mini fridge', kind: 'floor', size: [0.5, 0.52, 0.85],
+    id: 'fridge', name: 'Mini fridge', kind: 'floor', size: [0.5, 0.52, 0.85], shelf: 1,
     boxes: [[0, 0, 0, 0.5, 0.85, 0.52, '#e9e9e6'], [0.18, -0.27, 0.45, 0.03, 0.3, 0.03, '#9aa0a6'], [0, -0.262, 0.62, 0.5, 0.01, 0.01, '#c9c9c4']],
   },
   {
@@ -67,6 +68,10 @@ export const DECOR_PIECES = [
   {
     id: 'lights', name: 'String lights', kind: 'wall', y: 2.0, size: [1.8, 0.04, 0.12], glow: 1.2,
     boxes: [[0, 0, 0.09, 1.8, 0.01, 0.01, '#3a3a3a'], ...[-0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8].map((x, i) => [x, -0.01, 0.02 + (i % 2) * 0.02, 0.04, 0.06, 0.04, '#ffd98a'])],
+  },
+  {
+    id: 'ledstrip', name: 'LED strip', kind: 'wall', y: 2.3, size: [1.6, 0.03, 0.04], glow: 0.9,
+    boxes: [[0, 0, 0, 1.6, 0.04, 0.02, '#2b2d31'], [0, -0.012, 0.01, 1.56, 0.02, 0.01, '#ff6ad5']],
   },
   {
     id: 'gamechair', name: 'Gaming chair', kind: 'floor', size: [0.66, 0.66, 1.32], sit: 0.52,
@@ -83,8 +88,12 @@ export const DECOR_PIECES = [
 
 export const DECOR_PIECE = Object.fromEntries(DECOR_PIECES.map((p) => [p.id, p]));
 
-/** The grid (m) a piece's centre snaps to. */
-export const GRID = 0.25;
+/** The grid (m) the aim snaps a piece's centre to, and the finer step (m) it pans by and the rules accept. */
+export const GRID = 0.25, FINE = 0.05;
+/** How far a piece scales from its size: smallest, largest and step. */
+export const SCALE = { min: 0.5, max: 1.5, step: 0.05 };
+/** The most pieces in one stack (the one on the floor counts), and the lowest a wall piece hangs (m, its bottom). */
+export const STACK = 3, WALL_LOW = 0.2;
 /** Floor area (m², shared by `share` residents, homedata.js) per piece a unit holds out, and the fewest and most any unit holds. */
 export const DECOR_AREA = 2.3, DECOR_MIN = 6, DECOR_MAX = 24;
 /** The most pieces an account owns, placed or packed away. */

@@ -1,7 +1,8 @@
 // The dock under the view while decorating (activities/residences/decor.js): the decor box's tray of pieces, yours packed
 // away first (with how many) and then the shop (with prices), each a baked thumbnail (decorshot.js, decoded behind the
-// loader by the phone's Decor app); and the bar: Done, Turn, Pack away and Next, and Place on touch or, with a piece you
-// don't own in hand, Buy and its price. Each button calls the act of the same name; a tray piece calls pick(id).
+// loader by the phone's Decor app); and the bar: Done, Turn and Turn back, Smaller and Bigger, Pack away and Next, the
+// nudge arrows on touch (the keys nudge on a keyboard), and Place on touch or, with a piece you don't own in hand, Buy and
+// its price. Each button calls the act of the same name; a tray piece calls pick(id).
 import { icon } from './kit/icons.js';
 import { TOUCH } from '../core/quality.js';
 import { sheets, paintCell } from '../render/thumbsheets.js';
@@ -12,7 +13,9 @@ styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/decorbar.css', document.baseURI).href;
 document.head.append(styles);
 
-const BUTTONS = [['done', 'check', 'Done'], ['turn', 'rotate-cw', 'Turn'], ['store', 'box', 'Pack away'], ['next', 'chevron-right', 'Next']];
+const BUTTONS = [['done', 'check', 'Done'], ['turnback', 'rotate-ccw', 'Turn back', 1], ['turn', 'rotate-cw', 'Turn'], ['smaller', 'minus', 'Smaller', 1], ['bigger', 'plus', 'Bigger', 1], ['store', 'box', 'Pack away'], ['next', 'chevron-right', 'Next']];
+/** The nudge arrows (touch only): act, icon, label. */
+const NUDGE = [['left', 'arrow-left', 'Nudge left'], ['up', 'arrow-up', 'Nudge up'], ['down', 'arrow-down', 'Nudge down'], ['right', 'arrow-right', 'Nudge right']];
 
 export class DecorBar {
   constructor() {
@@ -20,7 +23,7 @@ export class DecorBar {
     this.dock.className = 'dc-dock';
     this.dock.hidden = true;
     this.dock.innerHTML = '<div class="dc-tray"></div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
-      + [...BUTTONS, ['place', 'map-pin', 'Place']].map(([act, name, label]) => '<button type="button" class="ui-btn' + (act === 'place' ? ' primary' : '') + '" data-act="' + act + '" aria-label="' + label + '">' + icon(name, 'sm') + '<span>' + label + '</span></button>').join('') + '</div>';
+      + [...BUTTONS, ...(TOUCH ? NUDGE.map((b) => [...b, 1, 1]) : []), ['place', 'map-pin', 'Place']].map(([act, name, label, sq, nudge]) => '<button type="button" class="ui-btn' + (act === 'place' ? ' primary' : '') + (sq ? ' dc-sq' : '') + '" data-act="' + (nudge ? 'nudge' : act) + '"' + (nudge ? ' data-dir="' + act + '"' : '') + ' aria-label="' + label + '">' + icon(name, 'sm') + '<span>' + label + '</span></button>').join('') + '</div>';
     document.body.append(this.dock);
     this.tray = this.dock.querySelector('.dc-tray');
     this.el = this.dock.querySelector('.dc-bar');
@@ -31,19 +34,19 @@ export class DecorBar {
       if (!b || b.disabled) return;
       e.stopPropagation();
       if (b.dataset.id) this.acts?.pick?.(b.dataset.id);
-      else this.acts?.[b.dataset.act]?.();
+      else this.acts?.[b.dataset.act]?.(b.dataset.dir);
     });
     this.place = this.el.querySelector('[data-act="place"]');
     this.place.hidden = !TOUCH;
   }
 
-  /** acts: { done, turn, store, next, place, pick(id) } */
+  /** acts: { done, turn, turnback, smaller, bigger, nudge(dir: up, down, left, right), store, next, place, pick(id) } */
   show(acts) {
     this.acts = acts;
     this.dock.hidden = false;
   }
 
-  /** Enables the buttons that can act now: { turn, store, next, place } booleans, and `buy`, the place button's label while a piece you don't own is in hand. */
+  /** Enables the buttons that can act now: { turn, turnback, smaller, bigger, nudge, store, next, place } booleans, and `buy`, the place button's label while a piece you don't own is in hand. */
   set(can) {
     for (const b of this.el.querySelectorAll('[data-act]')) if (b.dataset.act !== 'done') b.disabled = !can[b.dataset.act];
     const label = can.buy || 'Place';

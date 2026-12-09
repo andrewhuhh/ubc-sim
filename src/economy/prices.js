@@ -110,7 +110,7 @@ export const homeResale = (unit) => Math.round((homePrice(unit) || 0) * HOME.res
  */
 export const DECOR = {
   rug: 2400, runner: 1200, plant: 1400, floorlamp: 2800, bookshelf: 5500, beanbag: 3500, desklamp: 900, poster: 500, art: 1500,
-  fridge: 9000, tv: 12000, lights: 800, gamechair: 7500, duvetforest: 1600, duvetsunset: 1600, duvetubc: 2000,
+  fridge: 9000, tv: 12000, lights: 800, ledstrip: 1100, gamechair: 7500, duvetforest: 1600, duvetsunset: 1600, duvetubc: 2000,
 };
 /** What a decor piece costs, in cents (null for no such piece). */
 export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : null);

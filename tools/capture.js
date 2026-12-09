@@ -492,7 +492,7 @@ const UI = {
     const [{ DecorBar }, { decorPrice }, { money }, { DECOR_PIECES }] = await Promise.all([import('../src/ui/decorbar.js'), import('../src/economy/prices.js'), import('../src/economy/format.js'), import('../src/activities/residences/decordata.js')]);
     const bar = new DecorBar(), buy = arg === 'buy';
     bar.show({});
-    bar.set({ turn: true, store: true, next: false, place: true, buy: buy ? 'Buy · ' + money(decorPrice('beanbag')) : null });
+    bar.set({ turn: true, turnback: true, smaller: true, bigger: true, nudge: true, store: true, next: false, place: true, buy: buy ? 'Buy · ' + money(decorPrice('beanbag')) : null });
     bar.fill(buy ? [['bookshelf', '1']] : [], DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), buy ? 'beanbag' : 'bookshelf');
     await bar.thumbs.load('all');
     await new Promise((r) => setTimeout(r, 400));
@@ -2388,7 +2388,7 @@ async function interior(spec) {
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
  * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
  * object as the pick does (render/highlight.js, its materials warmed with the room's); &decor=<id>[,bad][&hold=1] arranges decor (decorRun); &paint=<i>[&at=<s>] rolls paint
- * colour i on (paintRun); &sit=<seat key|bed> sits the player on a seat or rests them on the bed (sitRun). The room's materials are drawn once first, as the game's warm-up does, and the
+ * colour i on (paintRun); &acts=<JSON> runs economy acts on the home and draws it (actsRun); &sit=<seat key|bed> sits the player on a seat or rests them on the bed (sitRun). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -2437,7 +2437,8 @@ async function unit(spec) {
   renderer.render(scene, cam);
   scene.remove(...warm);
   for (const m of fills) Object.assign(m, { visible: false, count: 0 });
-  const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(P, P.wall), built = performance.now() - b0;
+  const { bare } = await import('../src/activities/residences/decorfit.js');
+  const warmed = renderer.info.programs.length, b0 = performance.now(), look = fineRoom(q.has('acts') ? bare(P) : P, P.wall), built = performance.now() - b0;
   group.scale.setScalar(K);
   group.add(look.group);
   look.update(sun.intensity, lit?.state);
@@ -2455,6 +2456,7 @@ async function unit(spec) {
       renderer.render(scene, cam);
     }
   }
+  const arranged = q.has('acts') ? await actsRun(q, { id, P, W, group, renderer, scene, cam }) : undefined;
   const decor = q.has('decor') ? await decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) : undefined;
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
@@ -2469,7 +2471,7 @@ async function unit(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { scale: K, compiled, ...(lights === undefined ? {} : { lights }), ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), ...(sat === undefined ? {} : { sat }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { scale: K, compiled, ...(lights === undefined ? {} : { lights }), ...(decor === undefined ? {} : { decor }), ...(painted === undefined ? {} : { painted }), ...(sat === undefined ? {} : { sat }), ...(arranged === undefined ? {} : { arranged }), buildMs: Math.round(built), ms: +ms.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 
 /**
@@ -2588,6 +2590,32 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
     ghost.visible = false;
   }
   return { why, out: placed.length + (why || q.has('hold') ? 0 : 1) };
+}
+
+/**
+ * &acts=<JSON list of economy acts, or an ARRANGE preset> on a unit target: runs them (economy/actions.js apply, as the server does) on a bought
+ * home in that unit and draws the result as units.js furnish does: the room without its stock chairs, the chairs not put
+ * away and the decor out, through decorfit.js. Returns each act's answer (ok or its err).
+ */
+const ARRANGE = {
+  /** Brock Commons: the desk chair put away for a gaming chair, a mini fridge stacked under a smaller one and a desk lamp, an LED strip panned up the wall and scaled, and a big and a small plant. */
+  brock: [{ t: 'stockaway', n: 2 }, { t: 'decorbuyplace', id: 'gamechair', at: [0.95, 5.7, 1] }, { t: 'decorbuyplace', id: 'fridge', at: [2.0, 6.1, 0] }, { t: 'decorbuyplace', id: 'fridge', at: [2.0, 6.1, 0, 0.7] },
+    { t: 'decorbuyplace', id: 'desklamp', at: [2.0, 6.1, 1] }, { t: 'decorbuyplace', id: 'ledstrip', at: [0, 6.2, 1, 1.2, 2.35] }, { t: 'decorbuyplace', id: 'plant', at: [3.0, 5.2, 0, 1.4] }, { t: 'decorbuyplace', id: 'plant', at: [2.6, 5.2, 0, 0.6] }],
+};
+
+async function actsRun(q, { id, P, W, group, renderer, scene, cam }) {
+  const [{ apply, fresh }, { DECOR_PIECE }, { pieceBoxes, stockBoxes }, { decorMaterials }, { merge }] = await Promise.all([import('../src/economy/actions.js'),
+    import('../src/activities/residences/decordata.js'), import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/roomlook.js'), import('../src/activities/kit/clubkit.js')]);
+  const st = fresh();
+  st.wallet.cents = 1e8;
+  st.home = { v: 1, unit: id, items: [], own: true };
+  const v = q.get('acts'), acts = v.startsWith('[') ? JSON.parse(v) : ARRANGE[v];
+  if (!acts) throw new Error('acts: a JSON list or one of ' + Object.keys(ARRANGE).join(', '));
+  const out = acts.map((a) => apply(st, a, { now: Date.now(), server: true })).map((r) => r.ok || r.err);
+  const h = st.home, boxes = [...stockBoxes(P, h.gone), ...(h.decor || []).flatMap((e) => (e.s != null ? pieceBoxes(DECOR_PIECE[e.id], P, e) : []))];
+  group.add(new THREE.Mesh(merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c])), decorMaterials().placed));
+  renderer.render(scene, cam);
+  return out;
 }
 
 /**
