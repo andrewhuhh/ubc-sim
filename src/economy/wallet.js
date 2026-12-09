@@ -1,4 +1,4 @@
-import { economy, confirmed, act, sync, onEconomy } from '../net/ledger.js';
+import { economy, confirmed, act, sync, onEconomy, onConfirmed } from '../net/ledger.js';
 
 const listeners = new Set();
 const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1, lease: -1, homebuy: -1, homesell: 1, homepaint: -1, decorbuy: -1, decorbuyplace: -1, mktbuy: -1 };
@@ -75,6 +75,29 @@ export const heldBalance = () => (holds.size ? Math.min(heldCents, confirmed().w
 export function onHold(fn) {
   holdFns.add(fn);
   return () => holdFns.delete(fn);
+}
+
+/**
+ * The balance every wallet display shows (the HUD wallet, the phone's Bank widget and the Bank app): the server's last
+ * confirmed balance, or the held one while a casino round plays out. Purchase checks use balance(), the shown economy.
+ */
+export const shownBalance = () => heldBalance() ?? confirmed().wallet.cents;
+
+const shownFns = new Set();
+let showing = shownBalance();
+const reshow = () => {
+  const cents = shownBalance(), was = showing;
+  if (cents === was) return;
+  showing = cents;
+  for (const fn of shownFns) fn(cents, was);
+};
+onConfirmed(reshow);
+onHold(reshow);
+
+/** Calls fn(cents, was) whenever shownBalance() changes. */
+export function onBalance(fn) {
+  shownFns.add(fn);
+  return () => shownFns.delete(fn);
 }
 
 export function onWallet(fn) {

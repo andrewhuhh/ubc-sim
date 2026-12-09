@@ -1,10 +1,12 @@
 // Player listings for the client: GET and POST /api/market (server/market.js). Holds the open listings and this
-// player's own, and syncs the ledger after anything that moved money or items. `on` is null until the first answer,
+// player's own, and syncs the ledger after anything that moved money or items, including a sale or return the server
+// settled on its own (one of your rows newly sold, paid or returned). `on` is null until the first answer,
 // then whether the market is open (the server answers 404 while MARKET_OPEN is off).
 import { LISTINGS } from './protocol.js';
 import { call } from './account.js';
 import { sync } from './ledger.js';
 
+const MOVED = new Set(['sold', 'paid', 'returned']);
 const nonce = () => (crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 36);
 
 export class Market {
@@ -15,6 +17,7 @@ export class Market {
     this.bought = [];
     this.max = LISTINGS.open;
     this.fns = new Set();
+    this.states = new Map();
   }
 
   listen(fn) {
@@ -24,7 +27,10 @@ export class Market {
 
   apply(d) {
     if (!d || !Array.isArray(d.open)) return;
-    Object.assign(this, { on: true, open: d.open, mine: d.mine || [], bought: d.bought || [], max: d.max || LISTINGS.open });
+    const mine = d.mine || [], moved = mine.some((r) => MOVED.has(r.state) && this.states.get(r.id) !== r.state);
+    this.states = new Map(mine.map((r) => [r.id, r.state]));
+    Object.assign(this, { on: true, open: d.open, mine, bought: d.bought || [], max: d.max || LISTINGS.open });
+    if (moved) sync();
     for (const fn of this.fns) {
       try { fn(); } catch (e) { console.error(e); }
     }

@@ -4,7 +4,7 @@
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { XFER } from '../../net/protocol.js';
-import { balance, money } from '../../economy/wallet.js';
+import { shownBalance, onBalance, money } from '../../economy/wallet.js';
 import { formatDuration } from '../../core/realtime.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -50,7 +50,7 @@ export function bankApp({ transfers, social, mask, open }) {
   const home = () => {
     if (!social.ready || !transfers.loaded) return '<p class="ui-empty">The bank needs a connection.</p>';
     const now = Date.now(), out = [];
-    out.push('<div class="bk-top"><span><small>Balance</small><b>' + money(balance()) + '</b></span><span class="bk-go">' +
+    out.push('<div class="bk-top"><span><small>Balance</small><b>' + money(shownBalance()) + '</b></span><span class="bk-go">' +
       btn('new', 'send', 'Send', 'sm primary') + btn('new', 'request', 'Request') + '</span></div>');
     if (flash) out.push('<p class="bk-note">' + esc(flash) + '</p>');
     const wait = transfers.waiting, mine = transfers.open.filter((t) => !wait.includes(t));
@@ -200,6 +200,7 @@ export function bankApp({ transfers, social, mask, open }) {
         if (fail) setTimeout(() => { flash = ''; redraw(); }, 2400);
       });
       transfers.listen('change', draw);
+      onBalance(draw);
       social.listen('friends', draw);
     },
     onOpen() {
