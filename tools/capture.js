@@ -547,7 +547,7 @@ const UI = {
     const c = cell();
     c.style.width = '720px';
     c.style.height = '200px';
-    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
+    c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext ui-count" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
@@ -615,7 +615,7 @@ const UI = {
     }
     await frames(4);
   },
-  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`) or on foot (`foot`). Shoot with a phone viewport, e.g. --viewport 844x390. */
+  /** The touch layout (ui/touch.js) over the real HUD markup from index.html: in a ball fight (default), holding club gear (`gear`), on foot (`foot`), or on foot with the out-of-bounds count at 3 s (`bounds`). Shoot with a phone viewport, e.g. --viewport 844x390. */
   async touch(arg = 'fight') {
     const [{ TouchControls }, html] = await Promise.all([import('../src/ui/touch.js'), fetch('index.html').then((r) => r.text())]);
     const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
@@ -628,6 +628,10 @@ const UI = {
       clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
     });
     t.update();
+    if (arg === 'bounds') {
+      const { BoundsHud } = await import('../src/ui/boundshud.js');
+      new BoundsHud(hud).show(3, 0.375);
+    }
     await frames(4);
   },
   /**
@@ -1307,7 +1311,7 @@ const UI = {
       if (arg === 'hwaccel') {
         tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
         tips.tick(0.1);
-      } else tips.show('cast');
+      } else tips.show(arg === 'bounds' ? 'bounds' : 'cast');
     }
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
@@ -1586,6 +1590,15 @@ const UI = {
   },
   /** The fight-zone nudge (activities/ballfight/fightnudge.js) in the corner tip stack with its Track chip, from a spot west of the Nest, in a season's skin (arg: 0 spring .. 3 winter, default fall). */
   /** The Leave activity nudge (ui/leave.js) under the prompt, the key held half way: arg archery (default), studying, or fight (held inside the exit lock). */
+  /** The out-of-bounds count (ui/boundshud.js) over a sky with its edge vignette: arg the seconds left (4 to 1, default 3); the vignette follows. */
+  async bounds(arg) {
+    const left = Math.min(4, Math.max(1, Number(arg) || 3));
+    const { BoundsHud } = await import('../src/ui/boundshud.js');
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+    new BoundsHud(document.getElementById('hud')).show(left, (4 - left + 0.5) / 4);
+    await frames(30);
+  },
   async leave(arg) {
     arg ||= 'archery';
     localStorage.clear();

@@ -12,6 +12,9 @@ import { Physics } from './world/physics.js';
 import { drawnColliders, pumpDrawn } from './world/drawn.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
+import { Bounds } from './world/bounds.js';
+import { HARD, SAFE, RETURN, within, clampInto } from './world/bounddata.js';
+import { BoundsHud } from './ui/boundshud.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook, starterLook } from './player/look.js';
 import { placeholderName } from './net/protocol.js';
@@ -400,7 +403,6 @@ await bootStep('map image');
 const minimap = new Minimap($('minimap'), mapTiles);
 minimap.northUp = store.get('northUp', false);
 new Cash($('cash'));
-const [minX, minZ, maxX, maxZ] = data.bounds;
 
 const places = placeIndex();
 for (const p of farmPlan?.places || []) places.add(p);
@@ -655,7 +657,7 @@ dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
-  player: P, avatar, physics, clubGear, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z), surface: (x, z) => surface.at(x, z).kind,
+  player: P, avatar, physics, clubGear, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z), surface: (x, z) => surface.at(x, z).kind,
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport', 'realm'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
@@ -1158,8 +1160,7 @@ function step(dt) {
     P.pos.x += (P.vel.x * dt) / sub;
     P.pos.z += (P.vel.z * dt) / sub;
     P.pos.y += (P.vel.y * dt) / sub;
-    P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
-    P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
+    clampInto(HARD, P.pos, 5);
     trav.headroom(fromY);
     if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
   }
@@ -1427,7 +1428,7 @@ saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
 const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
-const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm')() || (!bag && engaged.held()) ? 'Not now' : null);
+const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm')() || (!bag && engaged.held()) ? 'Not now' : null);
 const recall = residencesOn ? new Recall({ units, player: P, rapture, request, blocked: recallBlocked, playing: () => state === 'play', atEase, toast, tips, sound, hud: $('hud'), bar: $('hud-btns') }) : null;
 const furnish = residencesOn ? new Furnish({ units, decor, busy: () => painter.busy || busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport')(), playing: () => state === 'play', toast, bar: $('hud-btns'), after: recall?.btn }) : null;
 const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
@@ -1583,6 +1584,14 @@ const leave = new LeaveNudge([
   () => fishing.equipped && { name: 'fishing', go: () => fishing.toggle(false) },
   () => sports.held && { name: 'the ball', go: () => sports.putDown(), quiet: true },
 ]);
+const bounds = new Bounds({
+  player: P, hud: new BoundsHud($('hud')), tips, net, toast,
+  live: () => !booting && state !== 'intro', held: () => fight.active || !!interiors.inside || engaged.realm() || knockcam.active,
+  alone: () => drive.alone, relay: () => net.kind === 'relay',
+  stop: () => { leave.leaveAll(); raceHud.quit?.(); helm.home(); },
+  park: () => drive.abandon(),
+  land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
+});
 const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -2158,6 +2167,8 @@ function frame(now) {
   raceHud.update(leaveHeld);
   leave.update(state === 'play' && !raceHud.live, leaveHeld);
   prof.lap('races');
+  bounds.update(dt);
+  prof.lap('bounds');
   if (!realm.inside) wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   if (!realm.inside) seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });
