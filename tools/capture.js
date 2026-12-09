@@ -318,7 +318,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -365,7 +365,10 @@ const UI = {
       await new Promise((r) => setTimeout(r, 100));
       if (arg === 'printsreject') root.querySelector('[data-act="preject"]').click();
       if (arg === 'printsrevoke') root.querySelector('[data-act="prevoke"]').click();
-      paintArt(root, '.mp-art');
+      if (arg.startsWith('printsview')) root.querySelector('[data-zoom]').click();
+      await new Promise((r) => setTimeout(r, 300));
+      if (arg === 'printsviewreject') document.querySelector('[data-act="vreject"]').click();
+      paintArt(document, '.mp-art, .mp-big');
     } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
       const input = root.querySelector('.mp-find input');
@@ -1114,7 +1117,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
    */
   async market(arg = 'list') {
     localStorage.clear();
@@ -1130,10 +1133,11 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy'].includes(arg);
     const market = on ? {
       on: true, max: 10,
-      open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' })],
+      open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
+        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
@@ -1162,6 +1166,7 @@ const UI = {
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
     if (arg === 'printmine') click('[data-mode="mine"]');
+    if (arg === 'printbuy') click('[data-filter="print"]');
     if (arg === 'printsell') {
       window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: '00000000-0000-4000-8000-000000000001', at }] }), { headers: { 'Content-Type': 'application/json' } });
       click('[data-mode="sell"]');

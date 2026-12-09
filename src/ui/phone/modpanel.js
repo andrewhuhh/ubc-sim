@@ -10,6 +10,7 @@ import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
 import { confirmSheet } from '../kit/arm.js';
+import { dialog } from '../kit/overlay.js';
 import { staffTrack } from '../../net/locate.js';
 
 const styles = document.createElement('link');
@@ -90,19 +91,21 @@ export function modPanelApp({ toast }) {
         (live && a.action === 'review' && !a.confirmed_at && staffCan(account.role, 'confirm') ? btn('confirm', null, 'Confirm', ' danger', ' data-id="' + a.id + '"') : '') + '</span>') + '</li>';
   };
 
-  const art = (id) => '<img class="mp-art" src="' + esc(API + POSTERS.path + '/' + id) + '" alt="" loading="lazy">';
+  const src = (id) => esc(API + POSTERS.path + '/' + id);
+  const art = (id, key) => '<button type="button" class="mp-zoom" data-zoom="' + esc(key) + '" aria-label="View larger"><img class="mp-art" src="' + src(id) + '" alt="" loading="lazy"></button>';
+  const reasons = (attrs, cancel) => '<div class="mp-reasons">' + Object.entries(PRINTQ.reasons).map(([why, label]) => '<button type="button" class="ui-btn sm ghost"' + attrs(why) + '>' + esc(label) + '</button>').join('') + '</div>' +
+    '<div class="mp-cancel">' + cancel + '</div>';
   const pbtn = (act, text, cls, attrs) => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + attrs + '>' + text + '</button>';
   const pending = (p) => {
-    const facts = [p.reports ? p.reports + (p.reports === 1 ? ' poster report' : ' poster reports') : '', p.others?.open ? p.others.open + ' listed' : '', p.others?.pending ? p.others.pending + ' in review' : '', p.rejected ? p.rejected + ' rejected in 30 d' : ''].filter(Boolean);
+    const facts = [p.reports ? p.reports + (p.reports === 1 ? ' poster report' : ' poster reports') : '', p.rejected ? p.rejected + ' rejected in 30 d' : '', p.others?.open ? p.others.open + ' listed' : '', p.others?.pending ? p.others.pending + ' in review' : ''].filter(Boolean);
     const id = ' data-pid="' + esc(p.id) + '"';
-    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(p.poster) + '<span class="mp-text">' + who(p.name, p.code, p.role) + '<small>' + money(p.c) + ' · ' + ago(p.created_at) + '</small>' + (facts.length ? '<small class="mp-why">' + facts.join(' · ') + '</small>' : '') + '</span></div>' +
-      '<div class="mp-acts">' + (rejecting === p.id
-        ? Object.entries(PRINTQ.reasons).map(([why, label]) => pbtn('pwhy', esc(label), ' ghost', id + ' data-why="' + why + '"')).join('') + pbtn('pcancel', 'Cancel', ' ghost', '')
-        : pbtn('papprove', 'Approve', '', id) + pbtn('preject', 'Reject', ' ghost', id)) + '</div></li>';
+    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(p.poster, 'p:' + p.id) + '<span class="mp-text">' + who(p.name, p.code, p.role) + '<small>' + money(p.c) + ' · ' + ago(p.created_at) + '</small>' + (facts.length ? '<small class="mp-why">' + facts.join(' · ') + '</small>' : '') + '</span></div>' +
+      (rejecting === p.id ? reasons((why) => ' data-act="pwhy"' + id + ' data-why="' + why + '"', pbtn('pcancel', 'Cancel', ' ghost', ''))
+        : '<div class="mp-acts">' + pbtn('papprove', 'Approve', '', id) + pbtn('preject', 'Reject', ' ghost', id) + '</div>') + '</li>';
   };
   const approved = (i) => {
     const asking = confirming === i.hash, h = ' data-hash="' + esc(i.hash) + '"';
-    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(i.poster_id) + '<span class="mp-text">' + who(i.name, i.code, i.role) + '<small>' + i.sold + ' sold · ' + i.reports + (i.reports === 1 ? ' report' : ' reports') + ' · ' + ago(i.at) + '</small></span></div>' +
+    return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(i.poster_id, 'i:' + i.hash) + '<span class="mp-text">' + who(i.name, i.code, i.role) + '<small>' + i.sold + ' sold · ' + i.reports + (i.reports === 1 ? ' report' : ' reports') + ' · ' + ago(i.at) + '</small></span></div>' +
       (asking ? confirmSheet({ title: 'Revoke approval', detail: 'Delists it and blanks sold prints', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: pbtn('prevoke', 'Revoke', ' danger', h + ' data-go="1"') })
         : '<div class="mp-acts">' + pbtn('prevoke', 'Revoke', ' ghost', h) + '</div>') + '</li>';
   };
@@ -126,6 +129,47 @@ export function modPanelApp({ toast }) {
     }
     const find = tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
     el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + '</div>';
+    const row = el.querySelector('.mp-tabs');
+    if (row) {
+      const fade = () => { row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); };
+      row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      row.addEventListener('scroll', fade, { passive: true });
+      fade();
+    }
+  };
+
+  /** The print at full size over the phone; a pending one with Approve and Reject (a reason first). Resolves with the request body, or null. */
+  const view = async (key) => {
+    const p = key.startsWith('p:') ? data?.prints?.find((x) => x.id === key.slice(2)) : null, i = p ? null : data?.images?.find((x) => x.hash === key.slice(2));
+    const x = p || i;
+    if (!x) return null;
+    const scrim = document.createElement('div');
+    scrim.className = 'ui-scrim mp-view';
+    scrim.innerHTML = '<div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="mp-view-h"><div class="ui-dialog-head"><h2 id="mp-view-h">' + who(x.name, x.code, x.role) + '</h2>' +
+      '<button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div><div class="ui-dialog-body"><img class="mp-big" src="' + src(p ? p.poster : i.poster_id) + '" alt="">' +
+      (p ? '<small>' + money(p.c) + ' · ' + ago(p.created_at) + '</small>' : '') + '</div>' +
+      (p ? '<div class="ui-dialog-foot mp-view-acts"><div class="mp-acts">' + pbtn('vreject', 'Reject', ' ghost', '') + '<button type="button" class="ui-btn primary" data-close="approve">Approve</button></div>' +
+        '<div class="mp-view-why" hidden>' + reasons((why) => ' data-close="why:' + why + '"', pbtn('vcancel', 'Cancel', ' ghost', '')) + '</div></div>' : '') + '</div>';
+    scrim.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act="vreject"], [data-act="vcancel"]');
+      if (!b) return;
+      const on = b.dataset.act === 'vreject';
+      scrim.querySelector('.mp-view-acts > .mp-acts').hidden = on;
+      scrim.querySelector('.mp-view-why').hidden = !on;
+    });
+    document.body.append(scrim);
+    const got = await dialog(scrim);
+    scrim.remove();
+    return got === 'approve' ? { action: 'approve', id: p.id } : got?.startsWith('why:') ? { action: 'reject', id: p.id, why: got.slice(4) } : null;
+  };
+  const decide = async (body) => {
+    busy = true;
+    try {
+      if (await post('market/prints', body)) toast(body.action === 'approve' ? 'Approved' : body.action === 'reject' ? 'Rejected' : 'Revoked', 1500);
+      await load();
+    } finally {
+      busy = false;
+    }
   };
 
   const post = async (path, body) => {
@@ -149,6 +193,11 @@ export function modPanelApp({ toast }) {
       page = 0;
       return load();
     }
+    const z = e.target.closest('[data-zoom]');
+    if (z && !busy) {
+      const body = await view(z.dataset.zoom);
+      return body && decide(body);
+    }
     const b = e.target.closest('button[data-act]');
     if (!b || b.disabled || busy) return;
     const { pid, hash } = b.dataset;
@@ -160,17 +209,7 @@ export function modPanelApp({ toast }) {
       confirming = hash;
       return draw();
     }
-    if (act0(b) === 'papprove' || act0(b) === 'pwhy' || act0(b) === 'prevoke') {
-      busy = true;
-      try {
-        const body = act0(b) === 'prevoke' ? { action: 'revoke', hash } : act0(b) === 'papprove' ? { action: 'approve', id: pid } : { action: 'reject', id: pid, why: b.dataset.why };
-        if (await post('market/prints', body)) toast(body.action === 'approve' ? 'Approved' : body.action === 'reject' ? 'Rejected' : 'Revoked', 1500);
-        await load();
-      } finally {
-        busy = false;
-      }
-      return;
-    }
+    if (act0(b) === 'papprove' || act0(b) === 'pwhy' || act0(b) === 'prevoke') return decide(act0(b) === 'prevoke' ? { action: 'revoke', hash } : act0(b) === 'papprove' ? { action: 'approve', id: pid } : { action: 'reject', id: pid, why: b.dataset.why });
     const { act, code } = b.dataset, id = Number(b.dataset.id);
     if (act === 'prev' || act === 'next') {
       page = Math.max(0, page + (act === 'next' ? 1 : -1));
