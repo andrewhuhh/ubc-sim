@@ -46,15 +46,17 @@ function* bowl(room, y0) {
     }
     yield;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  room.add(g, C.bowl, POD.s, y0, POD.t);
+  room.add(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  }, C.bowl, POD.s, y0, POD.t);
   yield;
   const shape = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a * 0.9, b * 0.9)));
-  room.add(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), C.perf, POD.s, y0 - 0.01, POD.t);
+  room.add(() => new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), C.perf, POD.s, y0 - 0.01, POD.t);
   yield;
-  room.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), C.perf, POD.s, y0, POD.t);
+  room.add(() => new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), C.perf, POD.s, y0, POD.t);
 }
 
 function* pod(room) {
@@ -204,8 +206,8 @@ function* trusses(room) {
     room.box(s, (t0 + t1) / 2, top, 0.3, 0.32, t1 - t0, C.glulam);
     room.box(s, (t0 + t1) / 2, bot, 0.3, 0.32, t1 - t0, C.glulam);
     for (let t = t0 + 1.6; t < t1 - 0.8; t += 1.6) {
-      const g = new THREE.BoxGeometry(0.18, 1.6, 0.18).rotateX(Math.round((t - t0) / 1.6) % 2 ? 0.55 : -0.55);
-      room.add(g, C.glulam, s, (top + bot) / 2 + 0.16, t);
+      const a = Math.round((t - t0) / 1.6) % 2 ? 0.55 : -0.55;
+      room.add(() => new THREE.BoxGeometry(0.18, 1.6, 0.18).rotateX(a), C.glulam, s, (top + bot) / 2 + 0.16, t);
     }
     yield;
   }

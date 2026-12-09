@@ -47,7 +47,7 @@ function* cowl(room, level, s0, s1, t0, t1) {
   for (const s of ribs) {
     for (const [a, b, ta, tb] of [[0, k, out + 0.2, out + 0.2 + lean], [k, h, out + 0.2 + lean, out + 0.25]]) {
       const len = Math.hypot(b - a, tb - ta), tilt = Math.atan2(tb - ta, b - a);
-      room.add(new THREE.BoxGeometry(0.32, len + 0.1, 0.36).rotateX(tilt), C.glulam, s, y + (a + b) / 2, (ta + tb) / 2);
+      room.add(() => new THREE.BoxGeometry(0.32, len + 0.1, 0.36).rotateX(tilt), C.glulam, s, y + (a + b) / 2, (ta + tb) / 2);
     }
     for (let b = 0; b < 6; b++) {
       const ya = (b * h) / 6, yb = ((b + 1) * h) / 6, at = (yy) => (yy < k ? out + 0.2 + (lean * yy) / k : out + 0.2 + lean - ((lean - 0.05) * (yy - k)) / (h - k));
