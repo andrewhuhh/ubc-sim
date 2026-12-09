@@ -22,6 +22,7 @@ import { SharedRoom } from './sharedroom.js';
 import { Fights } from './fight.js';
 import { Hulls } from './hulls.js';
 import { Cars } from './cars.js';
+import { HubZones } from './hubzone.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
 import { ChatLog, verdictOf } from './chatlog.js';
@@ -139,6 +140,7 @@ export class Region extends DurableObject {
     this.fights = new Fights(this);
     this.hulls = new Hulls(this, MOVE);
     this.cars = new Cars(this);
+    this.hubs = new HubZones(this, TRAVEL, MOVE);
     this.fightsOpen = BALLFIGHT_OPEN;
     ctx.blockConcurrencyWhile(async () => {
       this.chatCount = (await ctx.storage.get('chatCount')) ?? null;
@@ -159,6 +161,7 @@ export class Region extends DurableObject {
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const account = request.headers.get('X-Account') || '', visit = request.headers.get('X-Visit') === '1';
     this.shared.on = request.headers.get('X-Visits') === '1';
+    this.hubs.on = request.headers.get('X-Hubs') === '1';
     const refused = this.shared.admit(account, visit);
     if (refused) return new Response(refused, { status: 403 });
     const [client, server] = Object.values(new WebSocketPair());
@@ -168,7 +171,7 @@ export class Region extends DurableObject {
     this.add(server, att);
     this.cars.connect(this.conns.get(att.tid), request.headers.get('X-Garage'));
     this.shared.joined(this.conns.get(att.tid));
-    const caps = this.shared.caps;
+    const caps = this.hubs.caps(this.shared.caps);
     server.send(JSON.stringify(['w', att.tid, ...(caps ? [att.level, caps] : att.level > 0 ? [att.level] : [])]));
     await this.arm();
     return new Response(null, { status: 101, webSocket: client });
@@ -192,6 +195,7 @@ export class Region extends DurableObject {
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
     if (a.hello) this.setHello(c, a.hello);
+    if (a.zone) this.hubs.restore(c, a.zone);
     this.nextTid = Math.max(this.nextTid, (a.tid % 65535) + 1);
   }
 
@@ -225,7 +229,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}) }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}), ...(c.zone ? { zone: c.zone } : {}) }); } catch {}
   }
 
   /**
@@ -322,18 +326,22 @@ export class Region extends DurableObject {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, this.clock())) c.travel = { x: msg[1], z: msg[2], at: this.clock() };
     } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
       return;
+    } else if (kind === 'e' && (msg[1] === 'hub' || msg[1] === 'hubno')) {
+      if (!to && msg[1] === 'hub') this.hubs.message(c, msg[2], this.clock());
+    } else if (kind === 'e' && msg[1] === 'seat' && c.zone) {
+      if (!to) this.hubs.seat(c, msg[2]);
     } else if (kind === 'e' && (msg[1] === 'seat' || msg[1] === 'visit')) {
       if (!to) this.shared.message(c, msg);
     } else if (kind === 'e' && msg[1] === 'chat') {
       if (!to) this.chat(c, msg, Date.now());
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
-      if (this.fightsOpen) this.fights.message(c, msg[1], msg[2], Date.now());
+      if (this.fightsOpen && !c.zone) this.fights.message(c, msg[1], msg[2], Date.now());
     } else if (kind === 'e' && msg[1] === 'back') {
       if (!to) this.edge(c, msg[1]);
     } else if (kind === 'e' && (msg[1] === 'helm' || msg[1] === 'hull')) {
-      if (!to) this.hulls.message(c, msg[1], msg[2], this.clock());
+      if (!to && !c.zone) this.hulls.message(c, msg[1], msg[2], this.clock());
     } else if (kind === 'e' && msg[1] === 'car') {
-      if (!to) this.cars.message(c, msg[2], this.clock());
+      if (!to && !c.zone) this.cars.message(c, msg[2], this.clock());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -345,7 +353,7 @@ export class Region extends DurableObject {
       } else this.fanout(c, JSON.stringify([c.tid, msg]));
     } else if (kind === 'v') {
       const now = Date.now();
-      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
+      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && !this.hubs.apart(c, target) && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
     }
   }
 
@@ -399,7 +407,7 @@ export class Region extends DurableObject {
     if (caught) this.text(c, [0, ['e', 'said', line]]);
     const verdict = verdictOf(text, caught), sent = caught ? line : null;
     if (scope !== 'global') this.logChat(c, scope, text, verdict, sent, now);
-    const out = this.deliver(c, scope, line, c.pos && { x: c.pos.x, z: c.pos.z }, caught ? [] : cleanMentions(msg[4], c.code, line));
+    const out = this.deliver(c, scope, line, this.hubs.ear(c, c.pos && { x: c.pos.x, z: c.pos.z }), caught ? [] : cleanMentions(msg[4], c.code, line));
     if (scope === 'global') out.then((wait) => this.logChat(c, scope, text, wait ? 'dropped:flood' : verdict, sent, now));
   }
 
@@ -420,8 +428,9 @@ export class Region extends DurableObject {
   /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party; one that went out also goes to the chat mirror (server/chatmirror.js) as it was read. Never throws. */
   logChat(c, scope, text, verdict, sent, now) {
     const party = scope === 'party' && this.parties.of.get(c.account);
-    this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : this.shared.channel, text, verdict, sent, now);
-    if (c?.account && !verdict.startsWith('dropped') && (scope !== 'party' || party) && (scope !== 'local' || this.mirrored)) this.chatMirror.chat(c, scope, this.shared.channel, sent ?? text);
+    const room = scope === 'local' ? this.hubs.channel(c, this.shared.channel) : this.shared.channel;
+    this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : room, text, verdict, sent, now);
+    if (c?.account && !verdict.startsWith('dropped') && (scope !== 'party' || party) && (scope !== 'local' || this.mirrored)) this.chatMirror.chat(c, scope, room, sent ?? text);
   }
 
   /** Whether this room's Nearby lines, joins and catches go to the chat mirror: every plain room, and a shared room whose kind says so (server/sharedroom.js; a residence unit doesn't, like DMs). */
@@ -436,7 +445,7 @@ export class Region extends DurableObject {
   async reportRooms(account) {
     await this.chatLog.flush();
     const party = this.parties.of.get(account);
-    return [this.shared.channel, ...(party ? ['party:' + party.id] : [])];
+    return [this.shared.channel, ...this.hubs.channels(this.shared.channel), ...(party ? ['party:' + party.id] : [])];
   }
 
   /**
@@ -462,7 +471,7 @@ export class Region extends DurableObject {
     }
     if (!at) return;
     const out = JSON.stringify([c.tid, ['e', 'chat', line], [c.id, c.name, c.code, ...levelTail(c)]]), named = JSON.stringify([c.tid, ['e', 'chat', line, 1], [c.id, c.name, c.code, ...levelTail(c)]]);
-    for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && !blocked.has(o.account)) this.send(o, mentions.includes(o.code) ? named : out);
+    for (const o of this.conns.values()) if (o !== c && o.hello && o.pos && (o.pos.x - at.x) ** 2 + (o.pos.z - at.z) ** 2 <= LOCAL2 && this.hubs.hears(at, o) && !blocked.has(o.account)) this.send(o, mentions.includes(o.code) ? named : out);
   }
 
   /** The accounts that block this one or that it blocks, held BLOCKS_MS and dropped early by blocksChanged. */
@@ -574,6 +583,7 @@ export class Region extends DurableObject {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
     const now = this.clock();
     if (pastWall(x, z)) return this.wall(c, now);
+    if (!this.hubs.gate(c, x, y, z, dv.getUint8(19), now)) return;
     if (!this.cars.state(c, dv)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
@@ -912,7 +922,7 @@ export class Region extends DurableObject {
   /** Where a player is for the room's player list: position on the RT.census grid (null before any) and flags (1 busy, 2 away). */
   spot(c) {
     const g = RT.census.grid, at = (v) => (c.pos ? Math.round(v / g) * g : null);
-    return { x: at(c.pos?.x), z: at(c.pos?.z), f: (BUSY.has(MODES[c.mv?.mode]) ? 1 : 0) | (c.away ? 2 : 0), hello: c.hello };
+    return this.hubs.spot(c, { x: at(c.pos?.x), z: at(c.pos?.z), f: (BUSY.has(MODES[c.mv?.mode]) ? 1 : 0) | (c.away ? 2 : 0), hello: c.hello }, g);
   }
 
   /** Subscribes (or unsubscribes) a connection to the room's player list: a full list now, then deltas from census(). */
@@ -944,7 +954,7 @@ export class Region extends DurableObject {
   }
 
   row(c, s) {
-    return [c.tid, cleanName(c.name) || '', c.code, faceLook(cleanLook(c.hello[3])), s.x, s.z, s.f];
+    return [c.tid, cleanName(c.name) || '', c.code, faceLook(cleanLook(c.hello[3])), s.x, s.z, s.f, ...(s.h ? [s.h] : [])];
   }
 
   /** Sends the subscribers what changed in the room's player list since the last count, then counts again later while anyone listens. */
@@ -960,7 +970,7 @@ export class Region extends DurableObject {
       const s = this.spot(o), was = this.census.get(o.tid);
       next.set(o.tid, s);
       if (!was || was.hello !== s.hello) add.push(this.row(o, s));
-      else if (was.x !== s.x || was.z !== s.z || was.f !== s.f) move.push([o.tid, s.x, s.z, s.f]);
+      else if (was.x !== s.x || was.z !== s.z || was.f !== s.f || was.h !== s.h) move.push([o.tid, s.x, s.z, s.f, ...(s.h ? [s.h] : [])]);
     }
     for (const tid of this.census.keys()) if (!next.has(tid)) gone.push(tid);
     this.census = next;
@@ -994,7 +1004,7 @@ export class Region extends DurableObject {
       let near = [];
       if (a.pos) {
         for (const b of placed) {
-          if (this.same(a, b)) continue;
+          if (this.same(a, b) || this.hubs.apart(a, b)) continue;
           const d = dist2(a.pos, b.pos);
           if (d < (a.view.has(b.tid) ? leave : enter)) near.push([d, b]);
         }

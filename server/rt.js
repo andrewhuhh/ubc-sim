@@ -1,5 +1,6 @@
 import { RT, PRESENCE, CASINO, RACE, cleanRoom, mayJoin, isPass, regionName, raceName } from '../src/net/protocol.js';
 import { visitsOn } from './sharedroom.js';
+import { hubsOn } from './hubzone.js';
 import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
@@ -48,7 +49,7 @@ export async function realtime(request, env) {
   const garage = room.startsWith('realm:') ? '' : await garageOf(env, accountId);
   const stub = regionOf(env, room);
   if (!stub) throw new HttpError(400, 'bad_room');
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Garage': garage, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': pass ? '' : room, 'X-Visit': pass ? '1' : '0', 'X-Visits': visitsOn(env) ? '1' : '0', 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Garage': garage, 'X-Code': code, 'X-Level': String(level), 'X-Name': encodeURIComponent(await ensureName(env, accountId, acct?.name)), 'X-Room': pass ? '' : room, 'X-Visit': pass ? '1' : '0', 'X-Visits': visitsOn(env) ? '1' : '0', 'X-Hubs': hubsOn(env) ? '1' : '0', 'X-Chat-Open': String(acct?.chatOpenAt ?? 0), 'X-Mute': String(s.mute), 'X-First': first ? '1' : '0' } }));
 }
 
 /** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
@@ -82,7 +83,7 @@ export async function presenceSocket(request, env) {
   const url = upgrade(request);
   const { accountId, mute } = await requireSession(env, request);
   const code = await ensureCode(env, accountId);
-  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Mute': String(mute) } }));
+  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Mute': String(mute), 'X-Hubs': hubsOn(env) ? '1' : '0' } }));
 }
 
 /**
