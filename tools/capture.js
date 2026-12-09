@@ -1129,8 +1129,8 @@ const UI = {
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
     if (arg === 'cars') click('[data-filter="car"]');
-    if (arg === 'car') { click('[data-go="c:coupe"]'); click('[data-paint="1"]'); }
-    if (arg === 'carkeys') click('[data-go="c:coupe"]');
+    if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
+    if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');
     await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },

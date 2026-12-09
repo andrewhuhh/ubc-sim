@@ -22,5 +22,5 @@
 .ph-mk-cash .ph-mk-price { width: 100%; padding-left: calc(var(--ui-s4) + 1ch); }
 .ph-mk-paints { display: flex; justify-content: center; gap: var(--ui-s3); }
 .ph-mk-paint { width: var(--ui-hit-touch); height: var(--ui-hit-touch); padding: 0; border: var(--ui-bw-strong) solid var(--ui-line-soft); border-radius: 50%; background: var(--paint); box-shadow: none; }
-.ph-mk-paint.on { outline: var(--ui-bw-strong) solid var(--ui-gold); outline-offset: var(--ui-s1); }
-.ph-mk-paint:disabled { opacity: 1; }
+.ph-mk-paint.on { outline: var(--ui-bw-strong) solid var(--ph-ink); outline-offset: var(--ui-s1); }
+.ph-mk-dot { width: var(--ui-s3); height: var(--ui-s3); border-radius: 50%; background: var(--paint); }

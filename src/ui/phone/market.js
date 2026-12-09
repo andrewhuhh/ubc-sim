@@ -62,7 +62,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
  * prices one inside its band (economy/prices.js marketBand). Mine holds your listings, waiting returns and recent
  * sales. Buying, delisting and claiming take two taps: the first arms the button.
  */
-export function marketApp({ market, toast, sound, tips, at = () => null, mark = () => {}, carsOn = CARS_OPEN }) {
+export function marketApp({ market, toast, sound, tips, at = () => null, mark = () => {}, showMap = () => {}, carsOn = CARS_OPEN }) {
   let el = null, phone = null, mode = 'buy', filter = 'all', open = null, armed = null, disarm = 0, selling = null, draft = '', busy = false, paint = 0;
   const thumbs = { decor: sheets(DECOR_THUMBS.index, 1), decorBig: sheets(DECOR_THUMBS_BIG.index, 1), items: sheets(ITEMS.index, 4), itemsBig: sheets(ITEMS_BIG.index) };
   const live = () => !!market?.on;
@@ -90,7 +90,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const n = it.decor ? owned(it.decor) : it.car && carOf(it.car) ? 1 : 0;
     return n ? '<span class="ph-decor-tag">Owned' + (n > 1 ? ' ×' + n : '') + '</span>' : '';
   };
-  const lineOf = (x) => '<span>' + WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '') + '</span>';
+  const lineOf = (x) => '<span>' + (x.item.car ? (filter === 'car' ? '' : WORD.car + ' · ') + factsOf(x.item) : WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '')) + '</span>';
   const noLease = () => (keyOpens() ? '' : '<p class="ph-decor-line">' + (home().unit ? 'Renew your lease to buy furniture' : 'Rent a room to buy furniture') + '</p>');
   const canBuy = (x) => (x.item.decor ? keyOpens() : x.car ? !carOf(x.car) : true);
 
@@ -107,17 +107,20 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     return '<div class="ph-decor">' + modes() + noLease() + filters(all)
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-open="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>'
         + (x.store && store ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + lineOf(x) + (x.row ? '<span class="ph-mk-left">· ' + left(x.row.until) + '</span>' : '') + '</small></span>'
-        + (x.car ? '<button type="button" class="ui-btn sm" data-go="' + esc(x.key) + '">' + money(x.c) + '</button>' : armBtn('buy:' + x.key, money(x.c), 'Confirm · ' + money(x.c), 'ui-btn sm', canBuy(x))) + '</li>').join('') + '</ul>' : empty('Nothing here yet'))
+        + (x.car ? '<span class="ph-mk-ref">' + money(x.c) + '</span>' : armBtn('buy:' + x.key, money(x.c), 'Confirm · ' + money(x.c), 'ui-btn sm', canBuy(x))) + '</li>').join('') + '</ul>' : empty('Nothing here yet'))
       + '</div>';
   };
 
   const carPage = (x) => {
     const mine = carOf(x.car), spot = mine && !mine.keys && PARKADE[mine.spot];
-    const swatches = (mine ? [mine.paint] : [...Array(CAR_PAINTS).keys()]).map((i) => '<button type="button" class="ph-mk-paint' + (i === (mine ? mine.paint : paint) ? ' on' : '') + '" data-paint="' + i + '" style="--paint: ' + PAINT[PAINTS[x.car][i]] + '" aria-label="' + esc(PAINTS[x.car][i]) + '"' + (mine ? ' disabled' : '') + '></button>').join('');
+    const name = (i) => PAINTS[x.car][i][0].toUpperCase() + PAINTS[x.car][i].slice(1);
+    const swatches = mine
+      ? '<p class="ph-mk-facts"><span class="ph-mk-dot" style="--paint: ' + PAINT[PAINTS[x.car][mine.paint]] + '"></span><span>' + name(mine.paint) + '</span></p>'
+      : '<div class="ph-mk-paints" role="radiogroup">' + [...Array(CAR_PAINTS).keys()].map((i) => '<button type="button" role="radio" class="ph-mk-paint' + (i === paint ? ' on' : '') + '" data-paint="' + i + '" style="--paint: ' + PAINT[PAINTS[x.car][i]] + '" aria-label="' + name(i) + '" aria-checked="' + (i === paint) + '"></button>').join('') + '</div>';
     return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero">' + thumb(x.item, '', 576) + '</div>'
       + '<p class="ph-mk-facts">' + ownedTag(x.item) + '<span>' + WORD.car + ' · ' + factsOf(x.item) + '</span></p>'
-      + '<div class="ph-mk-paints" role="radiogroup">' + swatches + '</div>'
-      + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span></p>' : '')
+      + swatches
+      + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span><button type="button" class="ui-btn sm" data-map="' + esc(spot.id) + '">Show on map</button></p>' : '')
       + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy:' + x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go')) + '</div></div>';
   };
   const buyPage = (x) => x.car ? carPage(x) : '<div class="ph-decor ph-decor-page">' + (x.item.decor ? noLease() : '') + '<div class="ph-decor-hero">' + thumb(x.item, '', 576).replace('<canvas class=""', '<canvas').replace('data-set="decor"', 'data-set="decorBig"').replace('data-set="items"', 'data-set="itemsBig"') + '</div>'
@@ -234,11 +237,9 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
           if (mode === 'sell') tips?.show('market', el.closest('.ph-screen') || undefined);
           return arm(null);
         }
-        if (b?.dataset.go) {
-          open = b.dataset.go;
-          paint = 0;
-          el.scrollTop = 0;
-          return arm(null);
+        if (b?.dataset.map) {
+          const p = PARKADE[b.dataset.map];
+          return p && showMap(p.x, p.z);
         }
         if (b?.dataset.paint) {
           paint = Number(b.dataset.paint);
