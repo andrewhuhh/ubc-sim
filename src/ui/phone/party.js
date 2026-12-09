@@ -1,7 +1,8 @@
 // The Party app: your party (leader, who's offline or in the call, kick for the leader), the party call (join, mute,
 // leave), Leave, invites waiting for you, and the players in view you can invite. Parties live on the server (net/party.js); party chat is /p in the chat box.
 // While you host in your own room (residences/visits.js), the party you left (residences/visitcrew.js) can be invited over:
-// friends among it any time, the rest only inside the region's party grace, with the seconds left on the row.
+// friends among it any time, the rest only inside the region's party grace, with the seconds left on the row, or the
+// party's live roster where the region has the read.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
@@ -14,14 +15,21 @@ const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" 
 const NEARBY = 8;
 /** How long (ms) a room invite's button stays Sent. */
 const SENT_MS = 10000;
+/** How often (ms) the open app reads the party's live roster while you host (the region allows one every 6 s). */
+const READ_MS = 6000;
 
 export function partyApp({ party, call, net, social, player, me, look, visits = null, crew = null, toast = () => {}, tips = null }) {
   let el = null, timer = 0, html = '';
   const sent = new Map(), asked = new Map(), refused = new Set();
   const over = () => (visits?.hosting && crew ? crew.list((code) => social.isFriend(code), (code) => refused.has(code) || social.relation(code) === 'blocked' || visits.isGuest(code) || (social.isFriend(code) && !social.online.has(code))) : []);
   const dist = (p) => (p?.state ? Math.hypot(p.state.x - player.pos.x, p.state.z - player.pos.z) : Infinity);
+  let read = -Infinity;
   const draw = () => {
     if (!el || el.hidden) return;
+    if (visits?.hosting && crew && performance.now() - read >= READ_MS) {
+      read = performance.now();
+      crew.refresh().then(() => { html = ''; draw(); });
+    }
     const mine = me();
     const rows = [];
     if (party.id) {
@@ -35,7 +43,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
       const now = performance.now();
       rows.push('<h3 class="ui-h">Invite to your room</h3><ul class="ui-group fr-list" data-over>' + home.map((m) => {
         const wait = now - (asked.get(m.code) ?? -Infinity) < SENT_MS;
-        return '<li class="ui-row">' + face(look(m.code), m.name) + '<span class="fr-name"><b>' + esc(m.name) + '</b><small>' + (m.friend ? 'Friend' : 'Party · ' + Math.ceil(m.left / 1000) + ' s') + '</small></span><span class="fr-acts">' + btn('over', m.code, wait ? 'Sent' : 'Invite', wait ? ' disabled' : '') + '</span></li>';
+        return '<li class="ui-row">' + face(look(m.code), m.name) + '<span class="fr-name"><b>' + esc(m.name) + '</b><small>' + (m.friend ? 'Friend' : m.left ? 'Party · ' + Math.ceil(m.left / 1000) + ' s' : 'Party') + '</small></span><span class="fr-acts">' + btn('over', m.code, wait ? 'Sent' : 'Invite', wait ? ' disabled' : '') + '</span></li>';
       }).join('') + '</ul>');
     }
     if (party.invites.size) {
@@ -62,7 +70,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
     if (next === html) return;
     el.innerHTML = html = next;
     paintFaces(el);
-    if (home.some((m) => !m.friend)) tips?.show('visitparty');
+    if (home.some((m) => m.left > 0)) tips?.show('visitparty');
   };
   return {
     id: 'party',
@@ -78,7 +86,7 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
         if (act === 'over') {
           asked.set(code, performance.now());
           visits.invite(code).then((err) => {
-            if (err === VISIT_ERRORS.blocked || err === VISIT_ERRORS.not_friend) refused.add(code);
+            if (err === VISIT_ERRORS.blocked || err === VISIT_ERRORS.not_friend || err === VISIT_ERRORS.not_party) refused.add(code);
             if (err) asked.delete(code);
             toast(err || 'Invite sent', 1600);
             html = '';

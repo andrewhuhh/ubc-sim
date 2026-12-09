@@ -13,7 +13,7 @@ import { seatTaken, TAKEN } from './seatheld.js';
 
 /** What a refused visit call says (VISIT's errors; busy is the client's own: you're in a room or doing something). */
 export const VISIT_ERRORS = {
-  off: 'Visits are off right now', not_found: 'They\'re not around', not_home: 'Go into your room first', not_friend: 'Only friends and party members',
+  off: 'Visits are off right now', not_found: 'They\'re not around', not_home: 'Go into your room first', not_friend: 'Only friends and party members', not_party: 'They\'re not in your party',
   blocked: 'You can\'t visit them', rate: 'Slow down a little', outstanding: 'Too many invites out', full: 'The room is full', away: 'They\'re not home',
   expired: 'That invite has expired', gone: 'They\'ve left their room', not_here: 'They\'re not in your room', busy: 'Finish what you\'re doing first', net: 'Can\'t reach the server',
 };
