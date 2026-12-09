@@ -1,7 +1,7 @@
 // Seeded fishing balance sim: drives the server's own fishing rules (economy/actions.js apply: cast, hook, reelin, land)
 // with a bot angler of a set skill on a fake clock, for every specialty rod on the same spots and clock windows, and
 // reports Legendary encounters and landings, shinies and income an hour, and Fabled survival once one is on the line.
-// Every roll is the server's (seeded); the bot only plays the client's part: the power bar, the lure's work taps, the
+// Every roll is the server's (seeded); the bot only plays the client's part: the power bar, a Deep-Sea drop's thumb taps, the lure's work taps, the
 // strike and the fight (fishloot.js stepFight, fabled.js stepFabled), and reports what the client would.
 //
 // node tools/fishsim.mjs                     the hourly and Fabled tables, every rod and skill (method: docs/FISHING-BALANCE.md)
@@ -18,8 +18,8 @@ import { FABLED } from '../src/activities/fishing/fableddata.js';
 import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
-import { deepFrenzies } from '../src/activities/fishing/deepfrenzy.js';
-import { biteAt, snagAt, freeMs } from '../src/activities/fishing/tackle.js';
+import { biteAt, snagAt, freeMs, workOf } from '../src/activities/fishing/tackle.js';
+import { BANDS, DEPTH, markAt, depthOf, stopAt, stretchAt } from '../src/activities/fishing/depth.js';
 import { price } from '../src/economy/prices.js';
 import { DAY_MS } from '../src/core/gametime.js';
 
@@ -120,7 +120,7 @@ const DEEP_FROM = [-1900, -900];
 export const OPEN = { tower: [-1900, -900], wreck: [-1500, 0], spanish: [1200, -2300] };
 /** A deep-sea mark (offshore.js deepSea, about 320 m out) off each spot, for --deep. */
 export const DEEP = { tower: [-1620, -1180], wreck: [-1520, 360], spanish: [1560, -2280] };
-const blank = () => ({ hours: 0, casts: 0, birds: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0) });
+const blank = () => ({ hours: 0, casts: 0, birds: 0, legOn: 0, legLand: 0, legAmbOn: 0, legAmbLand: 0, legTwin: 0, landed: 0, epic: 0, trophy: 0, shiny: 0, shinyLeg: 0, shinyBag: 0, fabOn: 0, fabLand: 0, cents: 0, legSk: Array(9).fill(0), shinyLegSk: Array(9).fill(0), castSk: Array(9).fill(0), depth: Array(BANDS + 1).fill(0) });
 
 /**
  * One session: `hours` of casting at `spot` from `start` on `rodId` (null: the starter rod) with skill `S`; `pin` holds the streak there every cast; `open` casts from the spot's OPEN mark.
@@ -149,7 +149,19 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
     if (cast.line.dz) out.birds++;
     const sk = Math.min(8, cast.line.sk || 0);
     out.castSk[sk]++;
-    const line = cast.line, flight = 0.45 + d * 0.018, T = rod?.tackle;
+    let line = cast.line;
+    if (line.dp) {
+      const dw = [];
+      for (let i = 0; i < BANDS; i++) {
+        dw.push(Math.max((dw.at(-1) ?? 0) + 60, Math.round(markAt(i) + gauss(brand) * S.tap * DEPTH.gap[i])));
+        if (depthOf(dw) <= i) break;
+      }
+      const cw = workOf(dw, Infinity), band = depthOf(cw);
+      now = line.at + Math.max(0, stopAt(band, cw));
+      line = apply(s, { t: 'drop', w: dw.filter((t) => t <= now - line.at) }, ctx()).line;
+      out.depth[band]++;
+    }
+    const flight = 0.45 + d * 0.018, T = rod?.tackle;
     const reelMs = (d / (LINE.reel * (!perfect && rod?.cast ? rod.cast.miss : 1))) * 1000;
     const beat = T?.beat ? (T.beat[0] + T.beat[1]) / 2 : T?.drop ? T.drop * 0.85 : T?.sit ? Math.min(1500, T.sit * 0.4) : 0, w = [];
     if (beat) for (let t = flight * 1000 + beat; t < 120e3; t += beat * (1 + gauss(brand) * S.tap)) w.push(Math.round(t));
@@ -185,8 +197,8 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       const it = c.item, legend = it.tier === 4 && it.kind !== 'junk' && it.kind !== 'treasure', fab = it.tier === 5;
       if (legend) { out.legOn++; if (ambusher) out.legAmbOn++; }
       if (fab) out.fabOn++;
-      const hot = !!meter.line?.hh, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
-      const won = f.result === 'won', par = fab ? fabledPar(hot) : parOf(c, hot) / (rod?.fight?.pace ?? 1), ml = meter.line;
+      const hot = !!meter.line?.hh, depth = meter.line?.dd || 0, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot, depth } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth });
+      const won = f.result === 'won', par = fab ? fabledPar(hot) : (parOf(c, hot) / (rod?.fight?.pace ?? 1)) * stretchAt(depth), ml = meter.line;
       now = Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
       const land = apply(s, { t: 'land', won, q: { ...f.q, r, t: Math.round(f.t * 1000) } }, ctx());
       if (!won || !land.ok) { now += 2500 + reelMs; break; }

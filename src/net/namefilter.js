@@ -1,7 +1,7 @@
 // The name filter, shared by the server (server/names.js, the authority for every name other players see) and the
 // client, which checks names on the device too for instant feedback and so offline and peer-to-peer play hold the
 // same rule. Names are read through net/textfold.js (look-alikes, leetspeak, separators, repeats).
-import { foldWord, plainWords, loose, NAMES } from './textfold.js';
+import { foldWord, plainWords, loose, swapSlur, swapPlain, NAMES } from './textfold.js';
 
 export { LEET } from './textfold.js';
 
@@ -99,6 +99,7 @@ function judge({ words, joined, spaced }, staff, plain = false) {
     if (words.some((w) => re.whole.test(w) || re.any.test(w.replace(ALLOWED_RE, ' ')))) return rule;
     if (!plain && re.joined?.test(joined.replace(ALLOWED_RE, ' '))) return rule;
     if (rule !== 'slur') continue;
+    if (words.some(plain ? swapPlain : swapSlur)) return rule;
     if (!plain && re.any.test(joined.replace(ALLOWED_RE, ' '))) return rule;
     if (HATE_PHRASE.test(spaced) || (!plain && HATE_PHRASE.test(joined))) return 'hate';
   }

@@ -115,6 +115,37 @@ describe('display-name rules', () => {
     for (const n of ['I Hate Hindus', 'fuck', 'Admin', 'Nazi']) expect(nameVerdict(n).evasion, n).toBe(false);
     for (const n of ['i h4te h1ndus', 'f.u.c.k', 'f u c k', 'n\u0456gger', 'ADMlN', 'm0d', 'Fück', '$hit']) expect(nameVerdict(n).evasion, n).toBe(true);
   });
+
+  it('reads the n-word with a swapped or slipped-in letter as a slur evasion, in names and chat', () => {
+    for (const t of ['gigger', 'gilgger', 'kigger', 'migger', 'diggah', 'bigguh', 'g1gger', 'nilgger', 'Giggers', 'j1gga']) {
+      expect(nameVerdict(t), t).toEqual({ rule: 'slur', evasion: true });
+      expect(slurEvasion(t), t).toBe(true);
+    }
+    for (const t of ['u gigger', 'big gigger', 'lol ur a kigga', 'g i g g e r']) expect(slurEvasion(t), t).toBe(true);
+    expect(maskProfanity('big gigger')).toBe('big g*****');
+  });
+
+  it('reads jigga and bigga as a plain slur, not an evasion', () => {
+    for (const t of ['jigga', 'Bigga', 'jiggas', 'my jigga']) {
+      expect(hasSlur(t), t).toBe(true);
+      expect(slurEvasion(t), t).toBe(false);
+    }
+    for (const t of ['jigga', 'Bigga']) expect(nameVerdict(t), t).toEqual({ rule: 'slur', evasion: false });
+  });
+
+  it('passes real words and names shaped like a swapped n-word', () => {
+    for (const t of ['jigger', 'bigger', 'trigger', 'digger', 'rigger', 'ligger', 'snigger', 'Tigger', 'Giger', 'Gigi', 'gig', 'Higgins', 'Wiggins', 'figure', 'giggle', 'niggle',
+      'bigger fish', 'the trigger', 'gold digger', 'jiggers', 'Diggers', 'digga', 'Digga', 'was geht digga']) {
+      expect(hasSlur(t), t).toBe(false);
+      expect(maskProfanity(t), t).toBe(t);
+      expect(nameVerdict(t), t).toBe(null);
+    }
+  });
+
+  it('never joins two words of a name into a banned one', () => {
+    for (const n of ['Henry angus', 'Henry Angus', 'Ryan us', 'Shitake', 'Tran Ny', 'Fu Wei', 'Chan Fuk Wing']) expect(nameVerdict(n), n).toBe(null);
+    expect(nameVerdict('Henry anus')).toEqual({ rule: 'sexual', evasion: false });
+  });
 });
 
 describe('chat filter folding', () => {

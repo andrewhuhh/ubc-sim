@@ -1,5 +1,5 @@
 // The fishing HUD's elements over the bobber: the bite mark, the tackle meter (a jig's water column, a surf line's
-// slack, a spoon's hot hand, a snag), the dead-line chip and the fight's reel; and in the corner stack (#corner) the
+// slack, a spoon's hot hand, a snag, a Deep-Sea drop's line counter), the dead-line chip and the fight's reel; and in the corner stack (#corner) the
 // catch streak. fishing.js runs them (the catch card is ui/kit/findcard.js); tools/capture.js mounts the same markup.
 
 import { STREAK } from '../../economy/actions.js';
@@ -34,19 +34,22 @@ export function fishHud(hud, corner = hud) {
   const r = out.reel, t = out.tackle, k = out.streak;
   k.className = 'ui-hudtext';
   k.setAttribute('role', 'status');
-  return Object.assign(out, { skN: k.querySelector('b'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), dirs: [...r.querySelectorAll('.fr-dir')] });
+  return Object.assign(out, { skN: k.querySelector('b'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), tkName: t.querySelector('.ft-name'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), dirs: [...r.querySelectorAll('.fr-dir')] });
 }
 
 /**
  * Paints the tackle meter from `tk` (fishing.js tackleHud): its kind `k` as classes, the meter `v` (0 to 1 toward a
- * snag, or a hot hand), a snag's tension `ten`, and on a jig `g`, the share of its sink spent falling, where fish take it.
+ * snag, or a hot hand), a snag's tension `ten`, on a jig `g`, the share of its sink spent falling, where fish take it, and
+ * on a Deep-Sea drop the sinker down the braid's colour bands; `name` labels it (the depth on a drop).
  */
 export function paintTackle(el, tk) {
   el.tackle.className = tk.k;
+  if (el.tkName.textContent !== tk.name) el.tkName.textContent = tk.name;
   el.tkBar.style.setProperty('--v', tk.v.toFixed(3));
   el.tkTen.style.setProperty('--v', (tk.ten ?? 0).toFixed(3));
-  if (tk.g == null) return;
+  if (tk.g == null && !tk.k.startsWith('depth')) return;
   el.tkCol.style.setProperty('--v', tk.v.toFixed(3));
+  if (tk.g == null) return;
   el.tkCol.style.setProperty('--g', tk.g.toFixed(3));
 }
 
