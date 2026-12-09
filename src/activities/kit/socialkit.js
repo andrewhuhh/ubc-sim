@@ -48,6 +48,7 @@ export class Site {
     this.group.rotation.y = -this.o.a;
     this.group.visible = false;
     ctx.scene.add(this.group);
+    ctx.interiors?.riders.push(this.group);
     if (!this.it) return;
     ctx.interiors.on(OPEN, (e, st) => {
       if (e !== this.it) return;

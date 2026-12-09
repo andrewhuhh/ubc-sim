@@ -1,0 +1,170 @@
+// Hub realm check: enters the Nest's hub realm the way the game does (activities/hubs/hubs.js and the residence Realm,
+// with a region that grants at once) on a stub GL, twice: first built behind the loading scene, then from the meshes the
+// first visit kept. Fails if a frame of the load stalls the loading scene (over 80 ms), the player lands with no
+// floor under them, a program links once the loading scene is gone, a frame inside takes over 4 ms of work (this thread's CPU clock), the open
+// listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, or leaving doesn't land outside the door used.
+// node tools/hub-realm-check.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT } from './browserish.mjs';
+
+await import('./browserish.mjs');
+const { stubGL } = await import('./stubgl.mjs');
+const THREE = await import('three');
+const { loadTerrain } = await import('../src/world/terrain.js');
+const { addLandmarks } = await import('../src/landmarks/landmarks.js');
+const { prepareNorthShore } = await import('../src/landmarks/northshore.js');
+const { prepareMacInnes } = await import('../src/landmarks/macinnes.js');
+const { addStorefronts } = await import('../src/buildings/storefronts.js');
+const { initClearance } = await import('../src/world/clear.js');
+const { planSupports } = await import('../src/buildings/supports.js');
+const { indexLots } = await import('../src/world/lotdata.js');
+const { addBuildings } = await import('../src/buildings/buildings.js');
+const { Physics } = await import('../src/world/physics.js');
+const { Interiors } = await import('../src/interiors/interiors.js');
+const { drawnColliders } = await import('../src/world/drawn.js');
+const { useStorefronts } = await import('../src/interiors/types/shops.js');
+
+await loadTerrain('data/terrain.bin');
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
+data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/lots.json'), 'utf8'));
+const special = addLandmarks.prepare(data);
+prepareNorthShore(data);
+prepareMacInnes(data);
+initClearance(data);
+planSupports(data);
+addBuildings({ data, group: new THREE.Group(), renderer: { capabilities: { getMaxAnisotropy: () => 1 } }, special, lots: indexLots(data.lots, data.buildings) });
+const marks = new THREE.Group(), fronts = new THREE.Group();
+addLandmarks({ data, group: marks, paint: (m) => m });
+const world = { group: new THREE.Group() };
+world.storefronts = addStorefronts({ data, group: fronts });
+useStorefronts(world.storefronts);
+const physics = new Physics(data);
+for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
+const scene = new THREE.Scene();
+const interiors = new Interiors(data, world, physics, scene);
+location.search = '?hubs';
+const { Realm } = await import('../src/activities/residences/realm.js');
+const { Hubs } = await import('../src/activities/hubs/hubs.js');
+const { HUB, HUBS } = await import('../src/interiors/hubdata.js');
+
+const { gl, canvas } = stubGL();
+const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 7000);
+const sun = new THREE.DirectionalLight();
+scene.add(sun, sun.target, new THREE.HemisphereLight());
+const lamp = new THREE.PointLight();
+scene.add(lamp);
+scene.add(world.group, marks, fronts);
+
+const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0 };
+const listeners = new Map();
+const sent = [];
+const net = {
+  room: 'world', caps: { hubs: 1 },
+  on(type, fn) { listeners.set(type, fn); },
+  send(type, data) {
+    sent.push([type, data]);
+    if (type === 'hub' && data[0] === 1) queueMicrotask(() => listeners.get('hub')?.(data));
+    if (type === 'hub' && data[0] === 0) queueMicrotask(() => listeners.get('hub')?.([0, 0]));
+  },
+  join() { throw new Error('a hub realm must not change rooms'); },
+};
+const { heightAt } = await import('../src/world/terrain.js');
+const hub = HUBS.nest;
+const { ShopStaff } = await import('../src/interiors/shopstaff.js');
+const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
+let hubs = null;
+const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport: (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z), spot: () => {} });
+hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast: (t) => console.log('toast: ' + t), busy: () => false });
+const opened = [];
+interiors.on('open', (e, st) => opened.push(e.id));
+let failed = 0;
+const fail = (why) => {
+  failed++;
+  console.log('failed: ' + why);
+};
+const DT = 1 / 60, tick = () => new Promise((r) => setImmediate(r));
+
+if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
+
+for (const visit of ['first', 'kept']) {
+  const door = hub.doors[0];
+  P.pos.set(door.x + door.nx * 1.2, hub.y, door.z + door.nz * 1.2);
+  const t = hubs.target();
+  if (!t) { fail(visit + ': no Enter prompt at the south door'); break; }
+  t.act();
+  await tick();
+  if (!realm.fading) { fail(visit + ': the grant did not start the fade'); break; }
+  let frames = 0, loadMs = 0, worst = 0, black = 0, lift = -1;
+  const t0 = performance.now();
+  while (realm.fading && frames < 5000) {
+    const s0 = performance.now();
+    realm.update(DT);
+    const ms = performance.now() - s0;
+    if (realm.fading?.load || (realm.fading && !realm.inside)) {
+      black++;
+      loadMs += ms;
+      worst = Math.max(worst, ms);
+    }
+    if (lift < 0 && realm.fading?.done && !realm.fading.settle) lift = renderer.info.programs.length;
+    hubs.update(DT, 0);
+    camera.position.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+    camera.rotation.set(0, P.heading + Math.PI, 0);
+    renderer.render(scene, camera);
+    frames++;
+    await tick();
+  }
+  const wall = performance.now() - t0;
+  if (!realm.inside || !hubs.inside) { fail(visit + ': not inside after ' + frames + ' frames'); break; }
+  if (worst > 80) fail(visit + ': a frame of the load took ' + worst.toFixed(1) + ' ms (the loading scene stalls)');
+  const floor = physics.groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5, -1e4);
+  if (Math.abs(floor - HUB.realmY) > 0.3) fail(visit + ': the floor where the player lands is at ' + floor.toFixed(2) + ', not ' + HUB.realmY);
+  if (!opened.includes(hub.id)) fail(visit + ': the open listeners did not see the hub');
+  if (interiors.inside?.id !== hub.id) fail(visit + ': Interiors does not have the player inside the hub');
+  const staff = [...shopStaff.held.values()].flat();
+  if (!staff.length || staff.some((n) => n.y < HUB.realmY - 5) || shopStaff.cast.bodies.people.parent !== scene) fail(visit + ': no shop staff at the realm\'s counters');
+  const spots = interiors.hub?.spots ?? [];
+  if (!spots.length || spots.some((s) => s.y < HUB.realmY + hub.levels[0] - 1 || s.y > HUB.realmY + hub.top)) fail(visit + ': spots are not at the realm\'s height');
+  // Three laps of the Agora, looking about; no program may link, and no frame's work may pass 4 ms in every lap (a
+  // frame slow in one lap only lost the CPU to something else: verify runs checks side by side).
+  const lap = [], start = P.pos.clone();
+  for (let pass = 0; pass < 3; pass++) {
+    P.pos.copy(start);
+    for (let i = 0; i < 240; i++) {
+      const a = (i / 240) * Math.PI * 2;
+      P.pos.x += Math.sin(a) * 0.05;
+      P.pos.z += Math.cos(a) * 0.05;
+      P.pos.y = physics.groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5, -1e4);
+      camera.position.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+      camera.rotation.set(0, a * 3, 0);
+      const s0 = performance.now();
+      realm.update(DT);
+      hubs.update(DT, 0);
+      hubs.target();
+      const ms = performance.now() - s0;
+      lap[i] = pass ? Math.min(lap[i], ms) : ms;
+      renderer.render(scene, camera);
+    }
+  }
+  const slow = Math.max(...lap);
+  const fresh = renderer.info.programs.length - lift;
+  if (lift < 0 || fresh) fail(visit + ': ' + fresh + ' program(s) linked once the loading scene lifted');
+  if (slow > 4) fail(visit + ': a frame inside took ' + slow.toFixed(2) + ' ms');
+  // Out by the door used.
+  P.pos.set(door.x - door.nx, HUB.realmY + 0.02, door.z - door.nz);
+  const out = hubs.target();
+  if (!out) { fail(visit + ': no Leave prompt at the door inside'); break; }
+  out.act();
+  for (let i = 0; i < 60 && realm.fading; i++) {
+    realm.update(DT);
+    hubs.update(DT, 0);
+    await tick();
+  }
+  if (realm.inside || hubs.inside || interiors.hub) fail(visit + ': still inside after leaving');
+  if (Math.hypot(P.pos.x - door.x, P.pos.z - door.z) > 3 || Math.abs(P.pos.y - hub.y) > 1.5) fail(visit + ': landed at ' + [P.pos.x, P.pos.y, P.pos.z].map((v) => v.toFixed(1)) + ', not outside the door');
+  if (scene.children.length < 3) fail(visit + ': the campus did not come back');
+  console.log(`hub realm ${visit}: ${black} frames behind the black, ${loadMs.toFixed(0)} ms of work in them (worst ${worst.toFixed(1)} ms), ${(wall / 1000).toFixed(1)} s wall; ${fresh} programs after, worst frame inside ${slow.toFixed(2)} ms`);
+}
+if (sent.some(([t]) => t !== 'hub')) fail('sent something other than hub messages: ' + JSON.stringify(sent));
+process.exit(failed ? 1 : 0);

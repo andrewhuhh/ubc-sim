@@ -30,6 +30,7 @@ export class Physics {
     this.stamp = 0;
     this.extra = [];
     this.scoped = false;
+    this.layers = this.extra;
     this.colliders = colliders;
     for (const d of data.buildings) {
       const b = this.record(d), { minx, minz, maxx, maxz } = b;
@@ -59,11 +60,12 @@ export class Physics {
   }
 
   /**
-   * Limits every query to one collider group (a residence realm's room) or, with null, back to the whole world: while
-   * scoped, the buildings, the extra layers (interiors, pools, landmarks) and the terrain are out of reach.
+   * Limits every query to one collider group (a realm's room) or, with null, back to the whole world: while scoped, the
+   * buildings, the terrain and every extra layer but the ones passed (a hub realm's interiors) are out of reach.
    */
-  scope(group) {
+  scope(group, layers = NONE) {
     this.scoped = group != null;
+    this.layers = this.scoped ? layers : this.extra;
     colliders.scope = group ?? null;
   }
 
@@ -116,7 +118,7 @@ export class Physics {
     this.query(x, z, x, z, (b) => {
       if ((!b.open || y >= b.top - STEP) && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
     });
-    if (!this.scoped) for (const e of this.extra) h = e.groundAt(x, z, y, h);
+    for (const e of this.layers) h = e.groundAt(x, z, y, h);
     return colliders.top(x, z, y, h);
   }
 
@@ -127,7 +129,7 @@ export class Physics {
       const under = b.open ? b.top - ROOF : b.m;
       if (under >= y && under < c && this.contains(b, x, z)) c = under;
     });
-    for (const e of this.extra) if (e.ceilingAt) c = e.ceilingAt(x, z, y, c);
+    for (const e of this.layers) if (e.ceilingAt) c = e.ceilingAt(x, z, y, c);
     return colliders.under(x, z, y, c);
   }
 
@@ -206,7 +208,7 @@ export class Physics {
     for (let it = 0; it < 3; it++) {
       let moved = false;
       this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => { if (wall(b)) moved = true; });
-      for (const e of this.scoped ? NONE : this.extra) {
+      for (const e of this.layers) {
         const h = e.resolve(pos, r, height);
         if (h) { hit = h; moved = true; }
       }
@@ -263,7 +265,7 @@ export class Physics {
         if (this.contains(bd, x, z)) return true;
       }
     }
-    if (!this.scoped) for (const e of this.extra) if (e.blocked(x, y, z)) return true;
+    for (const e of this.layers) if (e.blocked(x, y, z)) return true;
     return false;
   }
 }

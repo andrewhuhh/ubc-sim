@@ -253,12 +253,15 @@ export class Interiors {
     this.scene = scene;
     this.open = new Map();
     this.pending = null;
+    this.hub = null;
     this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
     this.prompt = '';
     this.action = null;
     this.listeners = { open: [], close: [] };
+    /** Top-level groups that draw only in interiors (venue casts, shop staff): a hub realm keeps them in its scene. */
+    this.riders = [];
     this.tick = 0;
     this.materials = [];
     this.extraCuts = new Map();
@@ -820,7 +823,7 @@ export class Interiors {
   }
 
   stateAt(x, y, z) {
-    for (const st of this.open.values()) {
+    for (const st of this.rooms()) {
       const [s, t] = st.room.local(x, z);
       if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.within(s, t, y - st.y)) return [st, s, t];
     }
@@ -843,6 +846,82 @@ export class Interiors {
     }
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     for (const st of this.open.values()) this.posePanels(st, dt);
+    this.updatePrompt(pos);
+  }
+
+  /** The interiors the physics hooks and the player's whereabouts look at: a hub realm's alone while one is shown. */
+  rooms() {
+    return this.hub ? [this.hub] : this.open.values();
+  }
+
+  /**
+   * A hub realm's interior (activities/hubs/): e's layout built on its own with its Level 1 floor at height y, off the
+   * map, so nothing of the campus is touched (no shell cuts, no digs, no stoops: the ground outside its doors is far
+   * below). A generator: each step is one of the build's own, so the caller runs it a time budget a frame behind its
+   * loading scene; it returns the interior's state for showHub. kept is the group a previous visit built (its meshes
+   * are reused, the layout runs again for the colliders and spots). Once built, the state carries e itself, so the open
+   * listeners and Interiors.inside see the building they know (a venue's Site, shop staff), at the realm's height.
+   */
+  *hubBuild(e, y, kept = null) {
+    yield* this.preparing(e);
+    const rec = Object.assign(Object.create(e.rec), { H: e.rec.H + y - e.y, top: e.rec.top + y - e.y, m: e.rec.m + y - e.y });
+    const he = { ...e, rec, y, doors: e.doors.map((d) => ({ ...d, y })), hub: true };
+    const st = { e: he, key: 'hub:' + e.id, kept };
+    st.group = yield* this.opening(st);
+    st.e = e;
+    return st;
+  }
+
+  /** Runs a hubBuild (it, for the building id) for up to ms, a step starting only when one as long as the last still fits; returns its state once built, else null. */
+  hubPump(it, id, ms) {
+    const t0 = performance.now(), key = 'hub:' + id;
+    for (;;) {
+      const s0 = performance.now(), r = own(key, () => it.next());
+      if (r.done) return r.value;
+      const t = performance.now();
+      if (t - t0 + (t - s0) > ms) return null;
+    }
+  }
+
+  /** Shows a hub realm's interior built by hubBuild: its doors, its spots, the open listeners (venues, shop staff). */
+  showHub(st) {
+    const n = st.doors.length * 2;
+    st.panels = (n <= PANELS && this.panelPool.pop()) || this.panelMesh(Math.max(n, PANELS));
+    st.panels.count = n;
+    st.group.add(st.panels);
+    st.knocked = new Set();
+    st.e.spots = st.spots;
+    this.hub = st;
+    this.inside = st.e;
+    this.posePanels(st, 0);
+    for (const fn of this.listeners.open) fn(st.e, st);
+  }
+
+  /** Takes a hub realm's interior down again; returns its group to keep for the next visit. */
+  hideHub() {
+    const st = this.hub;
+    if (!st) return null;
+    for (const fn of this.listeners.close) fn(st.e, st);
+    release(st.key);
+    colliders.remove(st.key);
+    st.group.removeFromParent();
+    st.group.remove(st.panels);
+    if (st.panels.instanceMatrix.count === PANELS) this.panelPool.push(st.panels);
+    else st.panels.dispose();
+    st.e.spots = null;
+    this.hub = null;
+    this.inside = null;
+    return st.group;
+  }
+
+  /** A hub realm's frame, in place of update while one is shown: its door panels, where the player is, the lift prompt. */
+  hubUpdate(dt, pos, glow) {
+    const st = this.hub;
+    if (!st) return;
+    this.player = pos;
+    INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
+    this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
+    this.posePanels(st, dt);
     this.updatePrompt(pos);
   }
 
@@ -927,7 +1006,7 @@ export class Interiors {
    * underground interior's roof the ground is dug only for a body below that roof (y; without one, as if below it).
    */
   dug(x, z, y) {
-    for (const st of this.open.values()) {
+    for (const st of this.rooms()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (!R.digs) {
         if (inRing(R.dig, s, t)) return this.floorUnder(st);
@@ -940,6 +1019,10 @@ export class Interiors {
 
   /** Whether (x, y, z) is in the space an open interior encloses (the camera keeps out of it from outside). */
   holds(x, y, z) {
+    if (this.hub) {
+      const [s, t] = this.hub.room.local(x, z);
+      return this.hub.room.within(s, t, y - this.hub.y);
+    }
     for (const [rec, st] of this.open) {
       if (!rec.under) {
         if (y < rec.H + 0.3 && y > rec.m - 0.3 && this.physics.contains(rec, x, z)) return true;
@@ -961,7 +1044,7 @@ export class Interiors {
   }
 
   groundAt(x, z, y, h) {
-    for (const st of this.open.values()) {
+    for (const st of this.rooms()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.digs) {
         for (const d of R.digs) if (y < st.y + d.hi && inRing(d.ring, s, t)) { h = Math.min(h, st.y + d.lo); break; }
@@ -990,7 +1073,7 @@ export class Interiors {
 
   /** The lowest underside of a slab, or of a ramp with open space under it, at or above y (stairs are solid to the floor). */
   ceilingAt(x, z, y, c) {
-    for (const st of this.open.values()) {
+    for (const st of this.rooms()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
         const soffit = R.soffitAt(s, t);
@@ -1020,7 +1103,7 @@ export class Interiors {
   }
 
   blocked(x, y, z) {
-    for (const st of this.open.values()) {
+    for (const st of this.rooms()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (!R.inside(s, t)) continue;
       for (const sl of R.slabs) {
