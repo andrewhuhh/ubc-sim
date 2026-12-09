@@ -151,10 +151,16 @@ try {
         n = await newest();
         check(n.shown, t + ': open at the bottom, a new line keeps the newest in view');
         await drag(page, cdp, '#chat-log', 160);
-        const up = await newest();
+        const up = await newest(), was = await page.evaluate(() => {
+          document.querySelectorAll('#chat-log li[data-anchor]').forEach((x) => delete x.dataset.anchor);
+          const li = [...document.querySelectorAll('#chat-log li')].filter((x) => x.getClientRects().length).pop();
+          li.dataset.anchor = 1;
+          return li.getBoundingClientRect().top;
+        });
         await feed(scope, 2, 'held');
         n = await newest();
-        check(!up.shown && !n.shown && Math.abs(n.top - up.top) <= 1, t + ': scrolled up, new lines leave the log where it is (' + up.top + ' → ' + n.top + ')');
+        const now = await page.evaluate(() => document.querySelector('#chat-log li[data-anchor]').getBoundingClientRect().top);
+        check(!up.shown && !n.shown && Math.abs(now - was) <= 1, t + ': scrolled up, new lines leave the log where it is (' + was + ' → ' + now + ')');
         await bottom();
         await feed(scope, 1, 'resumed');
         n = await newest();
