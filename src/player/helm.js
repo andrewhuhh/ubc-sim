@@ -9,6 +9,11 @@ import { seaAt } from '../activities/fishing/offshore.js';
 
 /** The console on the flybridge, hull-local: where the holder stands (lz) and how near a claim must be. */
 export const STATION = { lz: C.cabin[1] - 1.35, ly: C.deck + C.cabin[3], reach: 1.4 };
+/**
+ * The foot of the flybridge ladder, hull-local, where the helm is also taken (the climb up is part of taking it): a
+ * normal-gait jump doesn't reach the cabin roof, and away from her anchorage a deck walker has the normal gait.
+ */
+export const LADDER = { lz: C.cabin[0] - 0.6, reach: 1.1 };
 /** The hull under the helm: m/s per s to speed up, to brake, and to slow with the throttle closed, astern top speed, and rad/s per s for the rudder. */
 export const ENGINE = { accel: 1.4, brake: 2.2, drag: 0.25, astern: 2.5, rudder: 0.9, steer: 4 };
 const SEND = { moving: 100, rest: 1000 };
@@ -59,18 +64,20 @@ export class Helm {
     return this.s ? this.s.i : null;
   }
 
-  /** The charter whose console the player stands at, free to claim, or -1. */
+  /** The charter whose console or ladder foot the player stands at, free to claim, or -1. */
   near() {
     const on = this.ctx.aboard.on;
-    if (this.s || !on || on.ly < STATION.ly - 0.6 || Math.hypot(on.lx, on.lz - STATION.lz) > STATION.reach) return -1;
-    return on.i;
+    if (this.s || !on) return -1;
+    const up = on.ly >= STATION.ly - 0.6;
+    return Math.hypot(on.lx, on.lz - (up ? STATION.lz : LADDER.lz)) <= (up ? STATION.reach : LADDER.reach) ? on.i : -1;
   }
 
-  /** The console as a faced-pick target for E, or null. */
+  /** The console, or the ladder up to it, as a faced-pick target for E, or null. */
   target() {
     const i = this.near();
     if (i < 0) return null;
-    const [x, , z] = this.ctx.charters.world(i, 0, STATION.ly, STATION.lz + 0.5, this._w);
+    const up = this.ctx.aboard.on.ly >= STATION.ly - 0.6;
+    const [x, , z] = up ? this.ctx.charters.world(i, 0, STATION.ly, STATION.lz + 0.5, this._w) : this.ctx.charters.world(i, 0, C.deck, C.cabin[0] - 0.15, this._w);
     return { key: 'helm', x, z, r: 0.5, prompt: this.ctx.hint() + ' Take the helm', act: () => this.claim(i) };
   }
 

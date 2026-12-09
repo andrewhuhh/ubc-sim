@@ -4,8 +4,9 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { seaAt } from '../../src/activities/fishing/offshore.js';
-import { DECK, YAW, HELM, HELMED, COASTING, charterPose, hullPose, toWorld, deckAt } from '../../src/world/charterdata.js';
-import { steerHull, STATION, ENGINE } from '../../src/player/helm.js';
+import { CHARTER, DECK, YAW, HELM, HELMED, COASTING, ANCHORED, charterPose, hullPose, homeHull, toWorld, deckAt } from '../../src/world/charterdata.js';
+import { Helm, steerHull, STATION, LADDER, ENGINE } from '../../src/player/helm.js';
+import { GAIT, GRAVITY } from '../../src/player/movedata.js';
 
 // The helm from the client's side (player/helm.js): the hull it steers stays within what the region allows, and two
 // sockets through the real Region carry a helmed charter under way at the helm's top speed with a walker on her deck:
@@ -127,5 +128,75 @@ describe('helm under way', () => {
       expect(r.results).toEqual([]);
     }
     for (const p of [helm, walker]) p.ws.close(1000);
+  }, 20000);
+});
+
+/** A Helm on stand-ins for the charters, the deck it stands on and the net: sent holds what it sends. */
+function helmOn(on, tid = 5) {
+  const poses = [0, 1, 2].map((i) => charterPose(i, 1000)), sent = [];
+  const charters = { poses, recs: [null, null, null], local: null, apply(r) { this.recs[r[0]] = r[8] ? r : null; }, reset() {}, world: (i, lx, ly, lz) => { const [x, z] = toWorld(poses[i], lx, lz); return [x, ly, z]; } };
+  const helm = new Helm({ charters, aboard: { on }, player: null, avatar: null, net: { tid, kind: 'relay', send: (t, d) => sent.push([t, d]) }, clock: () => 1e6, hint: () => 'E' });
+  return { helm, sent };
+}
+
+describe('taking the helm again', () => {
+  it('offers the helm from the foot of the flybridge ladder, which a normal-gait jump cannot climb', () => {
+    expect(GAIT.normal.jump ** 2 / (2 * GRAVITY)).toBeLessThan(CHARTER.cabin[3]);
+    const foot = helmOn({ i: 2, lx: 0.2, ly: deckAt(LADDER.lz), lz: LADDER.lz });
+    expect(foot.helm.near()).toBe(2);
+    foot.helm.target().act();
+    expect(foot.sent).toEqual([['helm', [2, 1]]]);
+    expect(helmOn({ i: 2, lx: 0, ly: STATION.ly, lz: STATION.lz }).helm.near()).toBe(2);
+    expect(helmOn({ i: 2, lx: 0.5, ly: deckAt(-5), lz: -5 }).helm.near()).toBe(-1);
+  });
+
+  it('hands the helm back and forth from the ladder foot through the region, at her berth, coasting and anchored away', async () => {
+    const room = 'retake-' + crypto.randomUUID().slice(0, 8), i = 1, home = charterPose(i, Date.now() / 1000);
+    const foot = (p, lx = 0) => onDeck(i, p, lx, deckAt(LADDER.lz), LADDER.lz);
+    const a = await player(room, foot(home).x, foot(home).z, 'Skipper'), b = await player(room, foot(home, 0.6).x, foot(home, 0.6).z, 'Mate');
+    let seq = 1;
+    const stand = (rec) => {
+      const p = hullPose(rec, Date.now());
+      a.state(seq, foot(p).a);
+      b.state(seq++, foot(p, 0.6).a);
+    };
+    const take = async (p, rec) => {
+      stand(rec);
+      await wait(150);
+      const n = p.hulls(i).length;
+      p.send(['e', 'helm', [i, 1]]);
+      return until(() => p.hulls(i)[n]);
+    };
+    const leave = async (p) => {
+      const n = p.hulls(i).length;
+      p.send(['e', 'helm', [i, 0]]);
+      return until(() => p.hulls(i).slice(n).find((r) => r[9] === 0));
+    };
+    const first = await take(a, homeHull(i));
+    expect([first[1], first[9]]).toEqual([HELMED, a.tid]);
+    const s = { x: first[2], z: first[3], a: first[4], v: HELM.top, w: 0 };
+    for (let k = 0; k < 20; k++) {
+      steerHull(s, 0.1, 1, 0);
+      stand([i, HELMED, s.x, s.z, s.a, 0, 0, 0, Date.now(), a.tid]);
+      a.send(['e', 'hull', [i, s.x, s.z, s.a, Math.sin(s.a) * s.v, Math.cos(s.a) * s.v, 0]]);
+      await wait(100);
+    }
+    const coast = await leave(a);
+    expect(coast[1]).toBe(COASTING);
+    const mate = await take(b, coast);
+    expect([mate[1], mate[9]]).toEqual([HELMED, b.tid]);
+    b.send(['e', 'hull', [i, mate[2], mate[3], mate[4], 0, 0, 0]]);
+    await wait(100);
+    const rest = await leave(b);
+    expect(rest[1]).toBe(ANCHORED);
+    expect(Math.hypot(rest[2] - first[2], rest[3] - first[3])).toBeGreaterThan(15);
+    await wait(2100);
+    const again = await take(a, rest);
+    expect([again[1], again[9]]).toEqual([HELMED, a.tid]);
+    for (const p of [a, b]) {
+      const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(p.account).all();
+      expect(r.results).toEqual([]);
+    }
+    for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 });
