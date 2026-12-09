@@ -71,7 +71,8 @@ export class DecorBar {
 
   /**
    * Fills the tray: packed, [[id, count, art?]] of your pieces packed away; shop, [[id, price label, art?]]; on, the id in
-   * hand; shelf, the print shelf's [[id, badge, art]] or null. `art` is a poster id whose image the cell shows, or 'add' for
+   * hand; shelf, the print shelf's [[id, badge, art]] or null, shown right after the shop's print button (its first cell), a
+   * poster already up ('✓') dimmed. `art` is a poster id whose image the cell shows, or 'add' for
    * the print shelf's button. Redraws only when one of them changes.
    */
   fill(packed, shop, on, shelf = null) {
@@ -79,9 +80,13 @@ export class DecorBar {
     if (key === this.key) return;
     this.key = key;
     const face = (id, art) => (art === 'add' ? icon('image', 'lg') : '<canvas width="96" height="96" data-cell="' + id + '"' + (art ? ' data-art="' + art + '"' : '') + '></canvas>');
-    const cell = ([id, badge, art], own) => '<button type="button" class="dc-piece' + (art ? ' dc-art' : '') + (id === on ? ' on' : '') + '" data-id="' + id + '" aria-label="' + (art ? 'Poster print' : id) + '">' + face(id, art) + (badge ? '<b' + (own ? ' class="own"' : '') + '>' + badge + '</b>' : '') + '</button>';
-    const row = (list, own) => '<div class="dc-pieces">' + list.map((p) => cell(p, own)).join('') + '</div>';
-    this.tray.innerHTML = (packed.length ? row(packed, true) + '<span class="dc-sep"></span>' : '') + (shelf ? row(shelf, true) + '<span class="dc-sep"></span>' : '') + row(shop, false);
+    const cell = ([id, badge, art], own) => {
+      const up = badge === '✓';
+      return '<button type="button" class="dc-piece' + (art ? ' dc-art' : '') + (up ? ' dc-up' : '') + (id === on ? ' on' : '') + '" data-id="' + id + '" aria-label="' + (art ? 'Poster print' : id) + '">' + face(id, art) + (badge ? '<b' + (own && !up ? ' class="own"' : '') + '>' + badge + '</b>' : '') + '</button>';
+    };
+    const row = (list, own) => '<div class="dc-pieces">' + list.map((p) => cell(p, own)).join('') + '</div>', sep = '<span class="dc-sep"></span>';
+    const n = shelf ? shop.findIndex(([id]) => id === 'print') + 1 : 0;
+    this.tray.innerHTML = (packed.length ? row(packed, true) + sep : '') + (n ? '<div class="dc-pieces">' + cell(shop[0], false) + shelf.map((p) => cell(p, true)).join('') + '</div>' + sep + row(shop.slice(n), false) : row(shop, false));
     for (const cv of this.tray.querySelectorAll('canvas')) {
       if (cv.dataset.art) this.art(cv, cv.dataset.art);
       else paintCell(cv, this.thumbs, 'all', cv.dataset.cell);
