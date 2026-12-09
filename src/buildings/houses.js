@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { obb, at } from '../landmarks/landmarks.js';
-import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing, rng, roofParts, byEdges } from './buildkit.js';
+import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing, rng, roofParts, byEdges, SOLIDS } from './buildkit.js';
 import { FLAG } from './facade.js';
 import { PLINTH as FOOTING } from '../world/terrain.js';
 
@@ -188,6 +188,8 @@ function porch(out, P, ds, tf, pw, eave, rec, trim, deckCol) {
   const [sx, , sz] = P(ds, tf + pd + 0.3, 0);
   box(T, sx, sz, ux, uz, -FOOTING, 0.21, 0.7, 0.3, STEP);
   slab(out.shingle, T, [P(ds - pw / 2 - 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf + pd + 0.35, top), P(ds - pw / 2 - 0.25, tf + pd + 0.35, top)], 0.14, rec.shingle, trim, true);
+  const [rx, , rz] = P(ds, tf + (pd + 0.35) / 2, 0);
+  SOLIDS.list?.push([rx, rz, ux, uz, pw / 2 + 0.25, (pd + 0.35) / 2, top - 0.14, top + 0.175]);
 }
 
 function garageDoor(T, P, s, t, w, col, trim) {
