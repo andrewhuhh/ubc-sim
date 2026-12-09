@@ -6,6 +6,7 @@ import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
 import { FEST, BLUECHIP, DABAO, DANCE, SPIN, CHOIR, VENUE_PLACES } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
 import { COURSES } from '../../activities/races/coursedata.js';
+import { DEPTH } from '../../activities/fishing/depth.js';
 import { money } from '../../economy/format.js';
 import { clock as realClock, lapClock } from '../../core/realtime.js';
 
@@ -27,6 +28,7 @@ const WHEN = { night: 'after dark', day: 'by day', twilight: 'at dawn or dusk', 
 
 export function dexHint(it) {
   if (it.sky) return 'Only ' + WHEN[it.sky];
+  if (it.band) return 'Only on a deep-sea drop to ' + DEPTH.m[it.band] + ' m';
   if (it.where) return 'Only at ' + it.where.map((z) => SPOTS[z]).join(' or ');
   return it.water === 'fresh' ? 'Somewhere in a garden pond' : it.water === 'sea' ? 'Somewhere off the beaches' : 'Washes up in any water';
 }

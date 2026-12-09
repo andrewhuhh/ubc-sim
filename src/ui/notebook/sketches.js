@@ -28,6 +28,7 @@ export const SKETCH = {
 
 export function fishSketch(it) {
   if (it.kind !== 'fish') return '<svg viewBox="0 0 120 60" aria-hidden="true"><ellipse class="ink" cx="60" cy="34" rx="30" ry="14"/><path class="line" d="M34 40l-12 10M86 40l12 10M40 28l-10-12M80 28l10-12"/></svg>';
+  if (it.model?.t === 'squid') return '<svg viewBox="0 0 120 60" aria-hidden="true"><path class="ink" d="M96 30l14-10-4 10 4 10zM100 30q-8-9-36-7l-6 7 6 7q28 2 36-7zM58 30q-4-6-10-5v10q6 1 10-5z"/><circle class="eye" cx="54" cy="28" r="1.6"/><path class="line" d="M48 27q-14-4-30-2M48 30h-34M48 33q-14 4-30 2M48 28q-18-8-38-6M48 32q-18 8-38 6"/></svg>';
   const m = it.model || {}, h = 10 + Math.min(0.7, m.W || 0.36) * 34, len = 60 + Math.min(4.5, m.len || 3) * 10, x0 = 54 - len / 2, x1 = x0 + len, t = h * 0.5;
   const tail = m.tail === 'round' ? 'q14 ' + -t + ' 16 0q-2 ' + t + ' -16 0z' : 'l14 ' + -t + 'l-5 ' + t + 'l5 ' + t + 'z';
   return '<svg viewBox="0 0 120 60" aria-hidden="true"><path class="ink" d="M' + x0 + ' 30q' + len * 0.45 + ' ' + -h + ' ' + len + ' 0q' + -len * 0.55 + ' ' + h + ' ' + -len + ' 0zM' + x1 + ' 30' + tail + '"/><circle class="eye" cx="' + (x0 + 9) + '" cy="27" r="1.6"/><path class="line" d="M' + (x0 + 18) + ' 23q4 7 0 14"/></svg>';

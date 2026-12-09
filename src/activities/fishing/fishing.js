@@ -186,7 +186,7 @@ export class Fishing {
     for (const z of PONDS) z.pond = this.findPond(ctx.areas || [], z);
     this.coast = ctx.coast ? new Coast(ctx.coast, ctx.areas || []) : null;
     this.models = new LootModels(ctx.renderer, BY_ID);
-    this.models.prime([...LOOT.filter((it) => it.tier === 4 || PREDATORS.has(it.id)), ...Object.values(FAB)]);
+    this.models.prime([...LOOT.filter((it) => it.tier === 4 || it.band || PREDATORS.has(it.id)), ...Object.values(FAB)]);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
     this.frenzies = this.coast ? new FrenzyView({ scene: ctx.scene, models: this.models, player: ctx.player, now: serverNow }) : null;

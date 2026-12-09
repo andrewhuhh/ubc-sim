@@ -178,6 +178,13 @@ export const LOOT = [
   fish('mako', 'Shortfin mako', 4, [60, 260], [180, 320], 2, 0.97, { len: 5.4, W: 0.62, back: '#2c4a78', belly: '#f2f2f4', tail: 'moon', dorsal: 'shark', fins: 'shark', teeth: true, prof: [0.42, 0.95, 1, 0.74, 0.36, 0.14] }, { mod: { summer: 1.6, twilight: 1.6 }, shiny: 'opal', release: true, note: 'The fastest shark in the sea, and it jumps. Keep your hands clear.' }),
   fish('barndoor', 'Barn-door halibut', 4, [90, 210], [180, 250], 2, 0.95, { ...FLAT, len: 2.5, back: '#3e3a30', belly: '#f4f1e8', spots: '#2a2620', tail: 'moon' }, { mod: { sand: 1.6, winter: 1.5, lowTide: 1.3 }, shiny: 'opal', note: 'A halibut as big as the door it is named for. It takes the bait and the afternoon.' }),
 
+  fish('thornyhead', 'Shortspine thornyhead', 2, [0.4, 3], [20, 75], 3, 0.6, { len: 2.6, W: 0.6, head: 1, back: '#d0341e', belly: '#f2a28a', fin: '#a8281a', dorsal: 'spiny', tail: 'round', eye: 1.5, prof: [0.55, 1, 0.9, 0.62, 0.38, 0.24] }, { band: 2, shiny: 'gold', note: 'Red, spiny and goggle-eyed. It sits on the slope and can live to 100.' }),
+  fish('grenadier', 'Pacific grenadier', 2, [0.5, 4], [40, 100], 3, 0.62, { len: 4.8, W: 0.6, head: 1, back: '#5a4e48', belly: '#7a6e66', fin: '#3a302c', tail: 'eel', dorsal: 'eel', eye: 1.8, prof: [0.75, 1, 0.7, 0.4, 0.18, 0.04] }, { band: 2, shiny: 'opal', note: 'A rattail: a big head, huge eyes and a body that tapers to a point.' }),
+  fish('prowfish', 'Prowfish', 3, [1, 8], [40, 88], 2, 0.72, { len: 5, W: 0.5, back: '#4e5a62', belly: '#9aa4a8', spots: '#2e363c', fin: '#3e4a52', tail: 'round', dorsal: 'eel', prof: [0.7, 1, 0.95, 0.75, 0.45, 0.25] }, { band: 3, shiny: 'opal', note: 'No spines and no pelvic fins, just one soft fin from head to tail. It eats jellyfish.' }),
+  fish('humboldt', 'Humboldt squid', 3, [5, 50], [60, 200], 2.5, 0.8, { t: 'squid', len: 4.5, back: '#b8323a', belly: '#f0b4a8' }, { band: 3, mod: { summer: 1.5 }, shiny: 'opal', note: 'The red devil. It hunts in packs and flashes red and white on the line.' }),
+  fish('frilled', 'Frilled shark', 4, [3, 15], [100, 200], 1.5, 0.95, { len: 7.5, W: 0.75, head: 0.3, back: '#5a4a42', belly: '#7a6a60', fin: '#4a3c36', throat: '#c06a6a', tail: 'eel', dorsal: 'eel', fins: 'shark', teeth: true, prof: [0.75, 1, 1, 0.9, 0.6, 0.2] }, { band: 4, shiny: 'opal', note: 'A living fossil: eel-like, with frilled gills and 300 three-pointed teeth.' }),
+  fish('giantsquid', 'Giant squid', 4, [80, 275], [600, 1300], 0.8, 0.98, { t: 'squid', len: 7, arms: 0.62, back: '#a8463a', belly: '#f2c4b2' }, { band: 4, shiny: 'gold', note: 'Eyes as big as dinner plates. Seen alive only a handful of times.' }),
+
   junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.', { t: 'card', color: '#002145' }),
   junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.', { t: 'book' }),
   junk('cookie', 'Blue Chip cookie', [0.08, 0.1], 1.1, 'Still good? Debatable.', { t: 'cookie' }),
@@ -225,9 +232,9 @@ export const TEMPERS = {
   cautious: { wait: [8.5, 0.65], clamp: [2.5, 32], nib: [1, 3], win: 0.95, tell: [0.14, 0.5] },
 };
 const TEMPER = Object.fromEntries(Object.entries({
-  striker: 'mako blueshark sculpin tidepoolsculpin cabezon redirishlord rockfish blackrockfish brownrockfish pugetrockfish quillback bocaccio yellowtail canary tiger vermilion lingcod bluelingcod ironjaw wolfeel dogfish pacificcod hake midshipman bass snapper salmonshark',
+  striker: 'thornyhead humboldt mako blueshark sculpin tidepoolsculpin cabezon redirishlord rockfish blackrockfish brownrockfish pugetrockfish quillback bocaccio yellowtail canary tiger vermilion lingcod bluelingcod ironjaw wolfeel dogfish pacificcod hake midshipman bass snapper salmonshark',
   runner: 'albacore bluefin thresher swordfish pink coho chum sockeye chinook blackmouth tyee steelhead cutthroat rainbow blueback kingofsalmon sturgeon greensturgeon sevengill soupfin grasscarp carp',
-  nibbler: 'ratfish hagfish lamprey catfish petrale dover arrowtooth showa ogon tancho kumonryu butterfly midnightkoi snowkoi',
+  nibbler: 'grenadier ratfish hagfish lamprey catfish petrale dover arrowtooth showa ogon tancho kumonryu butterfly midnightkoi snowkoi',
 }).flatMap(([k, ids]) => ids.split(' ').map((id) => [id, k])));
 /** A species' temperament: its own, or Nibbler below Rare and Cautious from Rare up. */
 export const temperOf = (it) => TEMPER[it.id] || (it.tier >= 2 ? 'cautious' : 'nibbler');
@@ -254,9 +261,10 @@ export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = nul
   return { k, at: ms(wait), nib: nib.map(ms), win };
 }
 
-export function pool(zone, tags) {
+/** Every catch that can bite at `zone` in `tags`, with its weight. A species with a `band` bites only at that depth band (depth.js) or deeper. */
+export function pool(zone, tags, depth = 0) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect') || tags.has('deep')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect') || tags.has('deep')) && (!it.req || it.req.every((t) => tags.has(t))) && (!it.band || depth >= it.band)).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
@@ -304,11 +312,11 @@ const pick = (list, rand) => {
  * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes, hidden windows and Legendary bites,
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
  * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk; `depth`, the band a
- * Deep-Sea drop reached (depth.js), weights the tiers and grows the fish (growAt).
+ * Deep-Sea drop reached (depth.js), weights the tiers, grows the fish (growAt) and opens the species of its band (pool).
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, depth = 0 } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
-  const all = pool(zone, tags).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
+  const all = pool(zone, tags, depth).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
   if (rod?.scrap) list = rand() < rod.scrap.treasure && treasure.length ? treasure : all.filter(([it]) => it.kind === 'junk');
