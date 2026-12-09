@@ -93,7 +93,8 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * `maxAge` caps how far back the server dates a milestone; `batch` caps one request;
  * returns are kept for days 1 to `days` after sign-up. `devs`, `tiers`, `links` (the ?near invite link, a ?room
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
- * question (ui/phone/whoask.js), posted once to `whoPath`.
+ * question (ui/phone/whoask.js), posted once to `whoPath`. An in-app page's "Open in browser" link carries a random
+ * token as `?ho=`, which the arrival it opens sends back within `handoffMs` so the two count as one (net/arrival.js).
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -115,6 +116,7 @@ export const FUNNEL = {
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
   maxAge: 15 * 60e3,
   firstMs: 3600e3,
+  handoffMs: 30 * 60e3,
   batch: 40,
   days: 30,
   devs: ['desktop', 'phone', 'tablet'],
@@ -427,7 +429,11 @@ export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM :
  * Capability: the relay welcome is ['w', tid, level, { visits: 1 }] while the server has visits on (level 0 when none);
  * otherwise ['w', tid, level?] and the client keeps Invite, Ask to visit and Go hidden.
  * HTTP, each answering { ok: true, ... } or { ok: false, err } ('off' while visits are off):
- *   POST /api/visit/invite { code } -> { ok, id, expires }   err: not_found | not_home | not_friend | blocked | rate | outstanding | full
+ *   POST /api/visit/invite { code } -> { ok, id, expires }   err: not_found | not_home | not_friend | not_party | blocked | rate | outstanding | full
+ *     (not_party: no friend, and the caller has a party they are not in; not_friend: no friend and the caller has no party)
+ *   POST /api/visit/party           -> { ok, members: [[code, name, on]] }   err: rate
+ *     (the caller's party without the caller, for a host inside their unit, who keeps their place in it while they stay
+ *     there: on is 1 for a member in the party's room now; nobody blocked either way or banned; empty with no party)
  *   POST /api/visit/ask { code }    -> { ok }                err: not_found | not_friend | blocked | rate | away
  *   POST /api/visit/go { id }       -> { ok, room, owner: [code, name], home }   err: expired | full | gone | blocked
  *   POST /api/visit/remove { code } -> { ok }                err: not_found | not_here
@@ -577,7 +583,8 @@ export const BAN = {
  * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
  * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
  * the audit log in the Mod app; prints: approve or reject print listings (server/printqueue.js); printsRevoke: take back
- * an approval (delist it and blank every print of it sold); kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
+ * an approval (delist it and blank every print of it sold); market: find player trades in the Mod app's Market tab;
+ * marketReverse: reverse one (server/marketreverse.js, MARKET_REV); kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
  * online player is, friend or not, away included; ids: a player's account id in their profile (GET /api/player) and the
  * Mod app's queue and search, for bug reports (no other read ever carries it); roles: promote and demote; admin: every other admin route.
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
@@ -589,9 +596,9 @@ export const BAN = {
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true, kick: true, prints: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },
@@ -755,6 +762,17 @@ export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, 
  * `window` ms stop new listings for `cooldown` ms after the last. Staff hear of a queue whose oldest listing has waited
  * `waiting` ms, at most once per `alertMs`. `reasons`: why a listing was rejected.
  */
+/**
+ * Staff reversal of a player-listing sale (server/marketreverse.js, the Mod app's Market tab). `reasons`: why, required.
+ * `hour[role]`: reversals per hour on top of STAFF.caps (absent: none). A sale over `adminOver` cents needs an admin.
+ * `refund`: the reasons whose buyer is refunded in full when the seller is short (with no device link between the two);
+ * otherwise the buyer gets back only what was recovered. `burn`: the reason whose money goes to nobody.
+ */
+export const MARKET_REV = {
+  reasons: { dupe: 'Dupe or exploit', scam: 'Scam', alt: 'Alt transfer', mistake: 'Mistake', other: 'Other' },
+  noteMax: 140, hour: { mod: 10 }, adminOver: 100000, refund: ['scam', 'mistake'], burn: 'alt',
+};
+
 export const PRINTQ = {
   pending: 3, stale: 7 * 24 * 3600 * 1000, rejects: 3, window: 7 * 24 * 3600 * 1000, cooldown: 24 * 3600 * 1000, history: 30 * 24 * 3600 * 1000,
   waiting: 24 * 3600 * 1000, alertMs: 12 * 3600 * 1000,

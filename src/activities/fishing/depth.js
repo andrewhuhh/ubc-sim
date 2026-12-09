@@ -7,9 +7,9 @@
  *
  * `splash` ms after the cast the first mark's gap starts; `m` the depth (m) each band shows. From band 0 to the deepest,
  * each step goes an equal share of the way to `deep`: `tiers` multiplies the tier weights (Common up to Legendary),
- * `grow` the size's log-tailed growth (growAt), `pace` the catch bar's fill (par stretches by 1 / pace) and `wait`
- * the bite wait. `bite` lengthens every bite the rod waits for in the deep sea; the wait runs from the cast, but nothing
- * nibbles before the drop stops and nothing bites within `settle` ms of it.
+ * `grow` the size's log-tailed growth (growAt), `pace` the catch bar's fill (par stretches by 1 / pace) and `wait` the
+ * bite wait. The wait runs from the cast, but
+ * nothing nibbles before the drop stops and nothing bites within `settle` ms of it.
  */
 export const DEPTH = {
   splash: 700,
@@ -17,8 +17,7 @@ export const DEPTH = {
   tol: 170,
   settle: 1200,
   m: [60, 120, 180, 240, 300],
-  bite: 1.25,
-  deep: { tiers: [0.8, 0.9, 1.25, 1.4, 1.3], grow: 0.5, pace: 0.5 / 0.7, wait: 1.2 },
+  deep: { tiers: [0.9, 1, 1.05, 1.1, 1], grow: 0.5, pace: 0.8, wait: 1.15 },
 };
 
 /** The deepest band. */
@@ -55,12 +54,13 @@ export function growAt(band, size, v, over, cap) {
   const x = size * (1 + DEPTH.deep.grow * (Math.min(BANDS, Math.max(0, band | 0)) / BANDS) * -Math.log(1 - v));
   return x <= over ? x : over + (cap - over) * (1 - Math.exp(-(x - over) / (cap - over)));
 }
+
 /** Band `band`'s catch bar fill multiplier. */
 export const paceAt = (band) => step('pace', band);
 /** How much longer than par a fight at band `band` runs. */
 export const stretchAt = (band) => 1 / paceAt(band);
-/** Band `band`'s bite wait multiplier, on top of DEPTH.bite. */
-export const waitAt = (band) => DEPTH.bite * step('wait', band);
+/** Band `band`'s bite wait multiplier. */
+export const waitAt = (band) => step('wait', band);
 
 /** Bite plan \`b\` (ms after the cast) for a drop that stops \`stop\` ms after the cast: no nibble before it, no bite within DEPTH.settle of it. */
 export function afterDrop(b, stop) {

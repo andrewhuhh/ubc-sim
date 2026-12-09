@@ -16,6 +16,7 @@ import { sillyLine } from '../src/net/silly.js';
 import { chatOffence } from './offences.js';
 import { verdictOf } from './chatlog.js';
 import { SfuLinks, sfuMode } from './sfu.js';
+import { presence } from './social.js';
 
 const KEY = 'parties';
 const SFU_KEY = 'sfu:';
@@ -42,6 +43,7 @@ export class Parties {
     this.of = new Map();
     this.invites = new Map();
     this.grace = Number(host.env.PARTY_GRACE_MS) || PARTY.grace;
+    this.asking = new Set();
     this.sfu = sfuMode(host.env) ? new SfuLinks(host.env, { send: (ep, m) => this.post(ep.owner, m), group: (ep) => this.seated(ep.owner), tag: (ep) => ep.owner.code, keep: (ep) => this.keep(ep) }) : null;
     host.ctx.blockConcurrencyWhile(async () => {
       const now = Date.now();
@@ -167,6 +169,7 @@ export class Parties {
     if (m) {
       const back = !!m.off || m.name !== c.name;
       m.off = 0;
+      delete m.home;
       m.name = c.name;
       m.code = c.code || m.code;
       if (back) {
@@ -196,8 +199,9 @@ export class Parties {
     const m = p.members.find((x) => x.account === c.account);
     if (m && !this.tabs(c.account).some((o) => o !== c)) {
       m.off = Date.now();
+      delete m.home;
       changed = true;
-      setTimeout(() => this.sweep(), this.grace + 50);
+      this.watch();
     }
     if (changed) {
       this.save();
@@ -205,15 +209,63 @@ export class Parties {
     }
   }
 
-  /** Drops members offline past PARTY.grace and invites past PARTY.invite. */
+  /** Looks again when the next grace runs out: a timer while the object is awake, and the Region's alarm (due) when nobody is connected. */
+  watch() {
+    setTimeout(() => this.sweep(), this.grace + 50);
+    this.host.ctx.waitUntil?.(this.host.arm?.());
+  }
+
+  /** When the Region's alarm must next run for a member with no tab here (ms), or null. */
+  due() {
+    let at = Infinity;
+    for (const p of this.list.values()) for (const m of p.members) if (m.off) at = Math.min(at, (m.home || m.off) + this.grace);
+    return at === Infinity ? null : at;
+  }
+
+  /** Settles members offline past PARTY.grace (or a grace past their last look at home) and drops invites past PARTY.invite. */
   sweep(now = Date.now()) {
     for (const [to, map] of this.invites) {
       for (const [from, inv] of map) if (now - inv.at >= PARTY.invite) map.delete(from);
       if (!map.size) this.invites.delete(to);
     }
     for (const p of [...this.list.values()]) {
-      for (const m of p.members.filter((x) => x.off && now - x.off >= this.grace)) this.remove(p, m.account, null);
+      for (const m of p.members.filter((x) => x.off && now - (x.home || x.off) >= this.grace)) this.settle(p, m);
     }
+  }
+
+  /**
+   * A member has had no tab here for the grace: they keep their row only while Presence has them online inside their
+   * own unit (hosting, server/visit.js), looked at again every grace as `home`. One found anywhere else or offline after
+   * that starts the grace from now, and goes at its end unless they are home again.
+   */
+  async settle(p, m) {
+    if (this.asking.has(m.account)) return;
+    this.asking.add(m.account);
+    let home = false;
+    try {
+      home = await presence(this.host.env).atHome(m.account);
+    } catch (err) {
+      console.error('party host', String(err));
+    }
+    this.asking.delete(m.account);
+    if (this.of.get(m.account) !== p || !p.members.includes(m) || !m.off) return;
+    const now = Date.now();
+    if (now - (m.home || m.off) < this.grace) return;
+    if (!home && !m.home) return this.remove(p, m.account, null);
+    if (home) m.home = now;
+    else {
+      m.off = now;
+      delete m.home;
+    }
+    this.save();
+    this.watch();
+  }
+
+  /** What a member hosting in their unit may invite from (server/visit.js): the other members as [account, code, name, on]; null when account has no party here. */
+  roster(account) {
+    this.sweep();
+    const p = this.of.get(account);
+    return p ? p.members.filter((m) => m.account !== account).map((m) => [m.account, m.code, m.name, m.off ? 0 : 1]) : null;
   }
 
   /** Takes account out of p, passing the lead to the next member to have joined; a party of one is closed. */

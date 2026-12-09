@@ -12,3 +12,5 @@ export const askVisit = (code) => post('ask', { code });
 export const goVisit = (id) => post('go', { id });
 /** Sends guest `code` out of your room. */
 export const removeVisit = (code) => post('remove', { code });
+/** Your party's roster while you host (the region's read, AGA-478): { ok, members: [[code, name, on]] }. */
+export const partyVisit = () => post('party', {});

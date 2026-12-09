@@ -19,6 +19,7 @@ import { Coast, isSea } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
+import { DEPTH, BANDS, markAt, depthOf, stopAt } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
@@ -36,6 +37,7 @@ import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
 import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
+import { selfAngler, peerAngler, peerLine } from './anglerpose.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
 const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
@@ -390,10 +392,6 @@ export class Fishing {
     addEventListener('blur', () => { this.mouseHeld = this.keyHeld = this.sweepKeys.left = this.sweepKeys.right = false; });
   }
 
-  get hold() {
-    return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
-  }
-
   touchRod(on, cancel = false) {
     if (on) {
       if (this.equipped && !this.stowed && this.ctx.state() === 'play') this.pressed = this.touchHeld = true;
@@ -525,6 +523,7 @@ export class Fishing {
     if (this.state === 'snag') this.unsnag('cut');
     else if ((this.state === 'wait' && this.bait) || this.state === 'bite' || this.state === 'reel') this.reelIn(this.out());
     this.equipped = false;
+    this.ctx.avatar.angler.on = false;
     this.touchRod(false, true);
     popEsc(this.esc);
     this.setState('off');
@@ -610,9 +609,43 @@ export class Fishing {
     this.nibI = 0;
     this.nibAt = -Infinity;
     this.work = [];
+    this.drop = [];
     this.hop = 0;
     this.setState('wait');
     this.sendRod();
+  }
+
+  /**
+   * Plays a Deep-Sea drop (depth.js): a tap on a colour mark as it passes takes the bait a band deeper, a missed mark or
+   * an off tap stops it, and then the server rolls the catch at that depth from the taps.
+   */
+  dropStep(pressed) {
+    const line = this.bait.line, since = serverNow() - line.at;
+    if (line.sent) return;
+    if (!line.tipped && since >= DEPTH.splash) this.ctx.tips.show('drop'), (line.tipped = 1);
+    if (pressed && this.drop.length < BANDS && !(since - (this.drop.at(-1) ?? -Infinity) < SNAG.gap)) {
+      const before = depthOf(this.drop);
+      this.drop.push(Math.round(since));
+      if (depthOf(this.drop) > before) {
+        this.dropHit = performance.now() + 250;
+        this.tone('triangle', 880 - before * 110, 880 - before * 110, 0.06, 0.04);
+      } else this.tone('square', 220, 160, 0.12, 0.04);
+    }
+    if (since < stopAt(depthOf(this.drop), this.drop)) return;
+    line.sent = 1;
+    this.ctx.tips.hide('drop');
+    this.sendDrop(line, 0);
+  }
+
+  /** Sends the drop's taps for `line`; a drop the server reads as still running (clock skew) goes again shortly. */
+  sendDrop(line, tries) {
+    const w = this.drop.slice();
+    request({ t: 'drop', w }).then((r) => {
+      if (this.bait?.line !== line) return;
+      if (r.ok) this.bait.line = r.line;
+      else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
+      else this.lineOut();
+    });
   }
 
   /** Plays the bite the server rolled for the line: its nibbles, then the bite itself, unless the lure snags first (tackle.js). */
@@ -676,7 +709,7 @@ export class Fishing {
       else if (res.ok) this.settleHot(m, c, !!res.hh);
     });
     if (hot) c.line.hh = 1;
-    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
+    this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth: c.line.dd || 0 });
     m = this.mg;
   }
 
@@ -916,7 +949,7 @@ export class Fishing {
     this.shadeK = 1;
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
-    this.fight(this.catch, 0, { rod: this.castRod, ambush: true, hot: !!line.hh });
+    this.fight(this.catch, 0, { rod: this.castRod, ambush: true, hot: !!line.hh, depth: line.dd || 0 });
   }
 
   /** The server turned down the hook: the fish is gone. */
@@ -1182,6 +1215,7 @@ export class Fishing {
   tackleHud() {
     if (this.state === 'snag' && this.snagged) return { k: this.castRod.tackle.rip ? 'snag rip' : 'snag', name: 'Snagged', v: this.snagged.prog, ten: this.snagged.ten };
     const line = this.bait?.line, rod = this.castRod, tk = rod?.tackle;
+    if (this.state === 'wait' && line?.dp && this.wet) return this.depthHud(line);
     if (this.state !== 'wait' || !line || !this.wet || !(tk?.sit || tk?.beat)) return null;
     if (tk.beat) {
       const hot = rhythmOf(rod, ZONES[line.zone], this.work).hot;
@@ -1193,6 +1227,14 @@ export class Fishing {
       return { k: 'jig' + (v < g ? ' drop' : v > 0.7 ? ' warn' : '') + (since - this.nibAt < NIB_TELL ? ' nib' : ''), name: 'Jig', v, g };
     }
     return { k: 'slack' + (v > 0.7 ? ' warn' : ''), name: 'Slack', v };
+  }
+
+  /** The line counter on a Deep-Sea drop: the sinker running down the braid's colour bands to the next mark, then the depth it reached. */
+  depthHud(line) {
+    if (line.dd != null) return { k: 'depth set', name: DEPTH.m[line.dd] + ' m', v: line.dd / BANDS };
+    const band = depthOf(this.drop), since = serverNow() - line.at, from = band ? markAt(band - 1) : DEPTH.splash, to = markAt(Math.min(band, BANDS - 1));
+    const u = band >= BANDS ? 0 : Math.min(1, Math.max(0, (since - from) / (to - from)));
+    return { k: 'depth' + (performance.now() < (this.dropHit || 0) ? ' hit' : ''), name: DEPTH.m[band] + ' m', v: (band + u) / BANDS };
   }
 
   /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
@@ -1270,6 +1312,7 @@ export class Fishing {
       return;
     }
     const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld || this.touchHeld);
+    this.reeling = hold;
     const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.card.until - 4400) this.el.card.hidden = true;
@@ -1339,6 +1382,10 @@ export class Fishing {
         }
         this.hop = Math.max(0, (this.hop || 0) - run * 2.5);
         if (!this.bait?.line || !this.wet || !playing) break;
+        if (!this.bait.line.b) {
+          this.dropStep(pressed);
+          break;
+        }
         this.waitBite(pressed);
         break;
       }
@@ -1399,6 +1446,7 @@ export class Fishing {
     const m = this.state === 'reel' ? this.mg : null;
     const roll = m?.fab ? -m.rod * 0.45 - Math.max(0, Math.sin(this.time * 17)) * 0.1 * m.pull : m ? Math.sin(this.time * 9) * 0.06 * (0.4 + m.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
     const planted = this.stowed && !P.driving;
+    selfAngler(this, avatar.angler, { fp, roll, held: this.reeling });
     if (!planted) this.plant = null;
     else if (!this.plant) {
       avatar.root.updateWorldMatrix(true, false);
@@ -1490,6 +1538,13 @@ export class Fishing {
 
   poseRod(rod, avatar, tilt, roll) {
     const root = avatar.root, hand = avatar.hand?.isObject3D ? avatar.hand : null;
+    if (avatar.rodW > 0.01) {
+      avatar.body.updateWorldMatrix(true, false);
+      rod.matrix.multiplyMatrices(avatar.body.matrixWorld, avatar.rodM);
+      rod.matrixWorld.copy(rod.matrix);
+      rod.matrixWorldNeedsUpdate = false;
+      return new THREE.Vector3(0, ROD_LEN, 0).applyMatrix4(rod.matrixWorld);
+    }
     root.updateWorldMatrix(true, false);
     this.local.rotation.set(tilt, roll, 0.3);
     this.local.position.copy(GRIP);
@@ -1680,13 +1735,16 @@ export class Fishing {
       if (!d.on) return this.dropRemote(id);
       const b = Array.isArray(d.b) && d.b.length === 3 && d.b.every(Number.isFinite) ? new THREE.Vector3(d.b[0], d.b[1], d.b[2]) : null;
       let e = this.remote.get(id);
-      if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0 }));
+      const fresh = !e;
+      if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0, seed: Math.random() * 6 }));
+      const fb = b && this.remoteFight(d.fb);
+      peerLine(e, b, fb, fresh);
       e.b = b;
       e.snag = d.s === 1;
       e.bite = d.k === 1;
       e.fight = Number.isFinite(d.g) ? clamp(d.g, 0, 1) : null;
       e.tackle = Object.hasOwn(ROD, d.r) ? ROD[d.r].tackle ?? null : null;
-      e.fb = b && this.remoteFight(d.fb);
+      e.fb = fb;
       if (e.fb?.breach && !e.leap) {
         e.leap = { t: 0, side: Math.sign(e.fb.pull) || 1 };
         e.release = null;
@@ -1725,6 +1783,8 @@ export class Fishing {
     const e = this.remote.get(id);
     if (!e) return;
     for (const o of [e.rig.rod, e.rig.bobber, e.rig.line, e.view?.root, e.shade]) o?.removeFromParent();
+    const avatar = this.ctx.players?.entries?.get(id)?.avatar;
+    if (avatar) avatar.angler.on = false;
     e.shade?.material.dispose();
     e.rig.line.geometry.dispose();
     this.remote.delete(id);
@@ -1739,6 +1799,7 @@ export class Fishing {
       const show = !!root && root.visible && root.parent === this.ctx.scene;
       const r = e.rig, fb = e.fb;
       r.rod.visible = r.line.visible = show;
+      if (p?.avatar) peerAngler(e, dt, this.time, p.avatar.angler, { show, tilt: fb || e.fight !== null ? 0.45 : e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.bite ? 1.2 + Math.sin(this.time * 30) * 0.04 : e.b ? 1.1 : 0.9, roll: fb ? -Math.max(0, Math.sin(this.time * 17)) * 0.1 * fb.pull : e.fight !== null ? -Math.max(0, Math.sin(this.time * 13)) * 0.1 * (0.4 + e.fight) : 0 });
       r.bobber.visible = show && e.gear !== 'gone';
       if (e.view?.item && !e.view.full && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
       if (!show) {
@@ -1747,7 +1808,7 @@ export class Fishing {
         if (e.shade) e.shade.visible = false;
         continue;
       }
-      const fg = e.fight, tip = this.poseRod(r.rod, p.avatar, fb || fg !== null ? 0.45 : e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.bite ? 1.2 + Math.sin(this.time * 30) * 0.04 : e.b ? 1.1 : 0.9, fb ? -Math.max(0, Math.sin(this.time * 17)) * 0.1 * fb.pull : fg !== null ? -Math.max(0, Math.sin(this.time * 13)) * 0.1 * (0.4 + fg) : 0), tk = e.tackle;
+      const fg = e.fight, A = p.avatar.angler, tip = this.poseRod(r.rod, p.avatar, A.tilt, A.roll), tk = e.tackle;
       if (e.b) {
         e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
         e.side = (e.side || 0) + ((fb ? fb.pull * 7 : fg !== null ? Math.sin(this.time * 2.3 + id.length) * 2.5 : 0) - (e.side || 0)) * (1 - Math.exp(-dt * 4));

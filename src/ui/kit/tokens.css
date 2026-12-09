@@ -307,7 +307,7 @@
   --ui-toast-w: min(420px, 80vw);
 }
 /* The dark-surface roles .ui-print swaps for paper. HUD surfaces (tips, toasts, tooltips) declare them too, so their text never takes its colour from a printed host. */
-:root, .ui-ink, .ui-toast, .ui-tip, .ui-guide {
+:root, .ui-ink, .ui-toast, .ui-tip {
   --ui-gold-ink: #ffc23a;
   --ui-red: #ff8585;
   --ui-green-ink: #5fd38d;
@@ -341,7 +341,7 @@
   --ui-scroll: rgba(255, 255, 255, 0.24);
   --ui-scroll-hover: rgba(255, 255, 255, 0.45);
 }
-:root.ui-night, .ui-night :is(.ui-ink, .ui-toast, .ui-tip, .ui-guide) {
+:root.ui-night, .ui-night :is(.ui-ink, .ui-toast, .ui-tip) {
   --ui-surface-hud: rgba(20, 48, 92, 0.86);
   --ui-line: rgba(196, 216, 245, 0.3);
   --ui-halo: 0 0 0 1px rgba(140, 180, 235, 0.16), 0 0 18px rgba(110, 150, 220, 0.2);

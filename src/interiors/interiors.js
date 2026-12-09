@@ -12,6 +12,7 @@ import { Room, SLAB, DOOR, COLORS } from './room.js';
 import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
 import './index.js';
+import { skinDetail } from './indoorskin.js';
 
 const INTERIORS = true;
 
@@ -28,13 +29,18 @@ const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
 // Ramps for accessible doors standing above the ground: 1:12, a level landing at the door, up to max of rise (more takes steps).
-const RAMP = { slope: 12, land: 1.5, max: 0.75, step: 0.08, rail: 0.9 };
+const RAMP = { slope: 12, land: 1.5, max: 0.75, step: 0.08, rail: 0.9, width: 1.5 };
+// A forecourt's stairs (room.forecourt): risers and treads of an outdoor stair, flights of at most flight risers over a mid landing.
+const STAIR = { rise: 0.16, run: 0.35, flight: 3, mid: 1.2 };
 const HEADROOM = 2.0;
 // How far straight out of a door must be clear of other buildings for a walker to come back out through it.
 const CLEAR = 3.2;
 // Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
 const GIS_MAX = 6;
 const CUT_N = 16;
+// How far either side of a door's plane its hole in the shell and landmarks reaches: past a landmark's fins and piers
+// standing off the wall (the Earth Sciences glulam fins stand 0.74 m out), so none is left across an open doorway.
+export const HOLE = 0.8;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
 const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
@@ -243,6 +249,63 @@ function ramp(room, d, rot, ns, nt, y, run, drop) {
 }
 
 /**
+ * A forecourt shared by a bank of doors on one wall (room.forecourt): a level landing land m deep in front of them, then
+ * stairs the width of the doors down to the ground (risers of at most STAIR.rise, in two flights over a mid landing past
+ * STAIR.flight of them) and a 1:12 ramp beside the stairs on one side (ramp: -1 toward the first door's start, 1 toward
+ * its end), all with rails. ds are the court's doors; rot, ns, nt the first door's frame; y its floor over the room.
+ */
+function forecourt(room, ds, c, rot, ns, nt, y, rise) {
+  const d0 = ds[0], along = (d) => (d.s - d0.s) * d0.es + (d.t - d0.t) * d0.et;
+  let u0 = Math.min(...ds.map((d) => along(d) - d.w / 2)) - c.margin, u1 = Math.max(...ds.map((d) => along(d) + d.w / 2)) + c.margin;
+  const rw = c.width, [r0, r1] = c.ramp < 0 ? [u0 - rw, u0] : [u1, u1 + rw];
+  const at = (u, r) => [d0.s + d0.es * u - ns * r, d0.t + d0.et * u - nt * r], xz = (u) => ({ x: d0.x + d0.ex * u, z: d0.z + d0.ez * u, y: d0.y, nx: d0.nx, nz: d0.nz });
+  // The drop: the deepest ground under the stairs' foot and the ramp's, out from the landing (as stepRise settles it).
+  let drop = 0;
+  for (let k = 0; k < 3; k++) {
+    const n = Math.ceil(drop / STAIR.rise), out = c.land + STAIR.run * (n + (n > STAIR.flight ? STAIR.mid / STAIR.run : 0)) + 0.3;
+    for (let u = Math.min(u0, r0); u <= Math.max(u1, r1) + 0.01; u += 0.75) drop = Math.max(drop, rise(xz(u), d0.y, u >= r0 && u <= r1 ? c.land + drop * RAMP.slope : out));
+  }
+  if (c.ramp) [u0, u1] = [Math.min(u0, r0), Math.max(u1, r1)];
+  const sm = (u0 + u1) / 2, base = y - drop - 0.3;
+  room.box(...at(sm, c.land / 2), base, u1 - u0, drop + 0.3, c.land, COLORS.concrete, { rot, outside: true, solid: true });
+  if (drop <= 0.05) return;
+  // Stairs across the doors' span (less the ramp lane).
+  const [a, b] = c.ramp < 0 ? [r1, u1] : c.ramp > 0 ? [u0, r0] : [u0, u1], n = Math.ceil(drop / STAIR.rise), h = drop / n, split = n > STAIR.flight ? Math.ceil(n / 2) : n;
+  let out = c.land;
+  for (let k = 1; k <= n; k++) {
+    const top = y - h * k, dep = k === split && k < n ? STAIR.mid : k === n ? 0.3 : STAIR.run;
+    if (k < n) {
+      room.box(...at((a + b) / 2, out + dep / 2), base, b - a, top - base, dep, COLORS.concrete, { rot, outside: true });
+      room.solid(...at((a + b) / 2, out + dep / 2), base, top, b - a, dep, rot, ARCH, true);
+    }
+    out += dep;
+  }
+  const run = out - c.land, rail = (u, r0, r1, y0, y1) => {
+    const [ms, mt] = at(u, (r0 + r1) / 2), L = r1 - r0, g = () => new THREE.BoxGeometry(0.05, 0.05, Math.hypot(L, y0 - y1)).rotateX(Math.atan2(y0 - y1, L));
+    const r = room.add(g, COLORS.steel, ms, (y0 + y1) / 2 + RAMP.rail, mt, rot + Math.PI);
+    if (r) room.free.add(r);
+    for (let k = 0; k <= Math.ceil(L / 1.5); k++) {
+      const f = k / Math.ceil(L / 1.5);
+      room.box(...at(u, r0 + f * L), y0 + (y1 - y0) * f, 0.05, RAMP.rail, 0.05, COLORS.steel, { rot, outside: true, solid: false });
+    }
+  };
+  for (const u of [a + 0.1, (a + b) / 2, b - 0.1]) rail(u, c.land - 0.2, c.land + run - 0.2, y, y - drop);
+  if (!c.ramp) return;
+  // The ramp: a lane rw wide off the landing's edge, falling drop at 1:12 (walkable strips under the drawn slope).
+  const L = drop * RAMP.slope, rm = (r0 + r1) / 2, m = Math.max(2, Math.ceil(drop / RAMP.step));
+  for (let k = 0; k < m; k++) room.solid(...at(rm, c.land + ((k + 0.5) * L) / m), base, y - (drop * (k + 0.5)) / m, rw, L / m + 0.02, rot, ARCH, true);
+  const slope = () => {
+    const g = new THREE.BoxGeometry(rw, 1, L), p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) p.setY(v, p.getY(v) > 0 ? -drop * (p.getZ(v) / L + 0.5) : -drop - 0.3);
+    g.computeVertexNormals();
+    return g;
+  };
+  const [ms, mt] = at(rm, c.land + L / 2), make = room.add(slope, COLORS.concrete, ms, y, mt, rot + Math.PI);
+  if (make) room.free.add(make);
+  for (const u of [r0 + 0.05, r1 - 0.05]) rail(u, c.land, c.land + L, y, y - drop);
+}
+
+/**
  * Walkable interiors, built in place inside a building's footprint while the player is near (docs: interiors-api.md in
  * the fidelity handoffs, and the Interiors section of docs/ARCHITECTURE.md). Layouts come from the template registry
  * (src/interiors/templates.js); a building with no layout stays a solid shell.
@@ -254,6 +317,7 @@ export class Interiors {
     this.open = new Map();
     this.pending = null;
     this.hub = null;
+    this.hubPaint = null;
     this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
@@ -512,7 +576,7 @@ export class Interiors {
     const { e } = st;
     yield* this.preparing(e);
     yield;
-    const room = new Room(e, { materials: this.mats, group: st.key, draws: !st.kept });
+    const room = new Room(e, { materials: st.mats || this.mats, group: st.key, draws: !st.kept });
     yield;
     yield* room.laying(e.build, e);
     e.levels = room.levels;
@@ -694,6 +758,10 @@ export class Interiors {
   frames(room, rise = stepRise) {
     // A door a layout placed itself is accessible where UBC GIS lists an accessible entrance within 4 m of it.
     const gis = room.entry?.b ? gisDoors(room.entry.b) : null;
+    for (const c of room.courts) {
+      const ds = room.doors.filter((d) => d.court === c);
+      if (ds.length) forecourt(room, ds, c, Math.atan2(-ds[0].et, ds[0].es), -ds[0].et, ds[0].es, ds[0].y - room.y, rise);
+    }
     for (const d of room.doors) {
       const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es, y = d.y - room.y;
       if (d.frame) {
@@ -704,8 +772,10 @@ export class Interiors {
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, y + d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, y - 0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
       }
+      if (d.canopy) room.box(d.s - ns * (d.canopy / 2 - 0.1), d.t - nt * (d.canopy / 2 - 0.1), y + d.h + 0.3, d.w + 1.6, 0.3, d.canopy, COLORS.trim, { rot, outside: true, solid: false });
       // An accessible door at grade: a ramp at 1:12 straight out where the ground falls away from it (rampRun).
       if (d.acc == null) d.acc = !!gis?.some((g) => g.acc && Math.hypot(g.x - d.x, g.z - d.z) < 4);
+      if (d.court) continue;
       const run = d.steps === false || !d.acc || d.ramp === false ? 0 : rampRun(d, d.y, rise);
       if (run > 0) {
         ramp(room, d, rot, ns, nt, y, run, (run - RAMP.land) / RAMP.slope);
@@ -868,10 +938,16 @@ export class Interiors {
     yield* this.preparing(e);
     const rec = Object.assign(Object.create(e.rec), { H: e.rec.H + y - e.y, top: e.rec.top + y - e.y, m: e.rec.m + y - e.y });
     const he = { ...e, rec, y, doors: e.doors.map((d) => ({ ...d, y })), hub: true };
-    const st = { e: he, key: 'hub:' + e.id, kept };
+    const st = { e: he, key: 'hub:' + e.id, kept, mats: this.hubMats() };
     st.group = yield* this.opening(st);
     st.e = e;
     return st;
+  }
+
+  /** A hub realm's materials: the interiors' own, with surface detail on the plain paint (indoorskin.js). */
+  hubMats() {
+    if (!this.hubPaint) this.hubPaint = skinDetail(indoorMaterial());
+    return { ...this.mats, paint: this.hubPaint, prop: this.hubPaint };
   }
 
   /** Runs a hubBuild (it, for the building id) for up to ms, a step starting only when one as long as the last still fits; returns its state once built, else null. */
@@ -941,7 +1017,7 @@ export class Interiors {
       for (const d of st.doors) {
         if (n >= CUT_N) break;
         A[n].set(d.x, d.y + d.h / 2, d.z, d.ex);
-        B[n].set(d.w / 2, d.h / 2, 0.7, d.ez);
+        B[n].set(d.w / 2, d.h / 2, HOLE, d.ez);
         n++;
       }
       for (const c of st.cuts) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { QUALITY, pixelRatio } from './quality.js';
+import { QUALITY, IOS_BOOT, pixelRatio } from './quality.js';
 import { bootMark } from './bootperf.js';
+import { setPart } from './bootclock.js';
 
 /** Render scales; the last is Auto's floor, only on the low tier. */
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
@@ -299,8 +300,21 @@ const standIns = (m, stand) => {
  * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on the stand-ins
  * `standIns` gives them. Each
  * [object, material] of `pairs` is compiled on that object, for a variant only play swaps in (a peer's fade).
+ * `serial` (the iOS boot profile) hands the driver SERIAL_OBJECTS objects at a time and stops while LINK_WINDOW
+ * programs are still linking, across every precompile running, so the driver never holds the whole scene's compiles at
+ * once but still links several side by side. `count` reports how far it is to the loader (core/bootclock.js setPart).
  */
-export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS }) {
+const SERIAL_OBJECTS = 8, LINK_WINDOW = 12, LINK_POLL_MS = 4;
+const linking = new Set();
+const windowOpen = () => new Promise((done) => {
+  const poll = () => {
+    for (const p of linking) if (p.isReady()) linking.delete(p);
+    if (linking.size < LINK_WINDOW) done();
+    else setTimeout(poll, LINK_POLL_MS);
+  };
+  poll();
+});
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS, serial = IOS_BOOT, count = false }) {
   const stand = STAND(), objects = [...pairs], lights = [];
   for (const m of materials) objects.push(...standIns(m, stand));
   scene.traverse((o) => {
@@ -315,7 +329,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
     renderer.shadowMap.enabled = shadows;
     for (const l of lights) l.castShadow = shadows;
     do {
-      const slice = objects.slice(i, (i += 64)), swapped = [];
+      const slice = objects.slice(i, (i += serial ? SERIAL_OBJECTS : 64)), swapped = [];
       for (const o of slice) {
         if (o.isMesh && !o.geometry.attributes.position) {
           swapped.push([o, o.geometry]);
@@ -329,12 +343,18 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
         fn(object);
         object.material = was;
       };
-      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) all.add(m);
+      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) {
+        all.add(m);
+        const p = serial && renderer.properties.get(m).currentProgram;
+        if (p && !p.isReady()) linking.add(p);
+      }
       for (const [o, g] of swapped) o.geometry = g;
-    } while (i < objects.length && performance.now() < end);
+    } while (i < objects.length && performance.now() < end && !(serial && linking.size >= LINK_WINDOW));
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
     renderer.shadowMap.enabled = enabled;
     renderer.setRenderTarget(was);
+    if (count) setPart(0.95 * i / objects.length);
+    if (serial) await windowOpen();
     if (i < objects.length) await nextTask();
   }
   await linked(renderer, all);
@@ -352,9 +372,43 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
  * task setting and restoring the whole warm-up state itself.
  */
-const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
+const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 200 : 400, WARM_LAYER = 31;
+/** The iOS boot profile's warm-up draws per task: a short burst, then gl.finish(), so uploads never queue far ahead of the GPU. */
+const IOS_SLICE_MS = 12;
 let DREW = new WeakSet();
-async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
+
+/**
+ * The iOS boot profile holds a big static mesh only on the GPU: once the warm-up draw uploads an attribute its array is
+ * swapped for an empty one, so the geometry isn't kept twice (about 100 MB on Low). Only plain meshes of GPU_ONLY_BYTES
+ * or more whose attributes are static and were never marked for an update: the builders' merged meshes, not the small
+ * shared parts later code clones or merges. The mesh stops answering raycasts (posters on
+ * it go by the colliders); drawAll settles every mesh's bounds before the first drop, since two geometries can share an
+ * attribute. `geometry.userData.cpu` keeps a geometry's arrays. A lost context can't be redrawn from
+ * them, so on this profile it reloads (core/loading.js guardContext).
+ */
+const GPU_ONLY_BYTES = 256 << 10, STATIC_DRAW = 35044, EMPTY = new Map(), GPU_ONLY = new WeakSet();
+function dropArray() {
+  const C = this.array.constructor;
+  if (!EMPTY.has(C)) EMPTY.set(C, new C(0));
+  this.array = EMPTY.get(C);
+}
+function noRaycast() {}
+function gpuOnly(o) {
+  const g = o.geometry;
+  if (!o.isMesh || o.isSkinnedMesh || !g?.isBufferGeometry || GPU_ONLY.has(g)) return;
+  GPU_ONLY.add(g);
+  const list = [...Object.values(g.attributes), g.index].filter(Boolean);
+  if (g.userData.cpu || !g.attributes.position || Object.keys(g.morphAttributes).length) return;
+  let bytes = 0;
+  for (const a of list) {
+    if (!a.isBufferAttribute || a.isInstancedBufferAttribute || a.usage !== STATIC_DRAW || a.version > 0 || a.updateRanges.length || !a.array) return;
+    bytes += a.array.byteLength;
+  }
+  if (bytes < GPU_ONLY_BYTES) return;
+  for (const a of list) a.onUpload(dropArray);
+  o.raycast = noRaycast;
+}
+async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [], count = false }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const drawable = (m) => {
     const u = renderer.properties.get(m).uniforms;
@@ -385,6 +439,12 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     if (o.parent !== extra) DREW.add(o);
     plain.push(o);
   });
+  if (IOS_BOOT) for (const o of plain) {
+    const g = o.geometry;
+    if (!o.isMesh || !g?.attributes?.position?.array?.length) continue;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (!g.boundingBox) g.computeBoundingBox();
+  }
   fill(plain, 'plain');
   for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
@@ -399,6 +459,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   const draw = (slice) => {
     const kept = slice.objects.map((o) => [o, o.material, o.count, o.geometry?.drawRange.count]);
     for (const o of slice.objects) {
+      if (IOS_BOOT && slice.kind === 'plain' && o.parent !== extra) gpuOnly(o);
       o.layers.mask = bit;
       if (o.isInstancedMesh) o.count = Math.max(o.count, 1);
       if (o.geometry?.drawRange.count === 0) o.geometry.drawRange.count = Infinity;
@@ -417,7 +478,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     }
   };
   for (let k = 0; k < slices.length;) {
-    const end = performance.now() + BOOT_SLICE_MS, state = [], lights = [], empty = [];
+    const end = performance.now() + (IOS_BOOT ? IOS_SLICE_MS : BOOT_SLICE_MS), state = [], lights = [], empty = [];
     scene.traverse((o) => {
       state.push([o, o.visible, o.frustumCulled, o.layers.mask]);
       if (o.isDirectionalLight) lights.push([o, o.castShadow]);
@@ -449,6 +510,8 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
       o.layers.mask = layers;
     }
     for (const [o, g] of empty) o.geometry = g;
+    if (IOS_BOOT) renderer.getContext().finish();
+    if (count) setPart(k / slices.length);
     if (k < slices.length) await nextTask();
   }
   scene.remove(extra);
@@ -481,7 +544,7 @@ function pin(renderer) {
 export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
   const pairList = typeof pairs === 'function' ? pairs() : pairs;
   const jobs = [
-    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList }),
+    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList, count: true }),
   ];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
@@ -495,7 +558,7 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
   }
   return Promise.all(jobs).then(() => {
     bootMark('link');
-    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList });
+    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList, count: true });
   });
 }
 

@@ -10,6 +10,17 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** A hub realm's loading scene (activities/hubs/hubs.js loadingScene) over the realm's black fade, arg the meter's fill (0 to 1, default 0.6). */
+  async hubload(arg) {
+    const [{ loadingScene }, { HUBS }] = await Promise.all([import('../src/activities/hubs/hubs.js'), import('../src/interiors/hubdata.js')]);
+    const veil = Object.assign(document.createElement('div'), { className: 'realm-fade' });
+    veil.style.opacity = '1';
+    const { el, title, bar } = loadingScene(), name = HUBS[q.get('hub') || 'nest'].name;
+    title.textContent = name[0].toUpperCase() + name.slice(1);
+    bar.style.width = Math.round((arg == null ? 0.6 : Number(arg)) * 100) + '%';
+    el.style.animation = 'none';
+    document.body.append(veil, el);
+  },
   /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
   async devpanel() {
     const fps = document.createElement('div');
@@ -123,7 +134,7 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'drop' (a Deep-Sea drop running to its next mark), 'hit' (a mark hit), 'depth' (the depth a drop reached) or 'dead' (a line out with no bait). */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
@@ -135,7 +146,7 @@ const UI = {
       el.dead.style.transform = at;
       el.deadName.textContent = 'No bait';
     } else {
-      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 } }[arg];
+      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 }, drop: { k: 'depth', name: '120 m', v: 0.4 }, hit: { k: 'depth hit', name: '180 m', v: 0.5 }, depth: { k: 'depth set', name: '300 m', v: 1 } }[arg];
       el.tackle.hidden = false;
       el.tackle.style.transform = at;
       paintTackle(el, { name: 'Jig', ...tk });
@@ -318,7 +329,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketdone (scrolled to a reversed sale), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -341,6 +352,13 @@ const UI = {
         { hash: 'f'.repeat(64), poster_id: 'p4', at: now - 2 * 86400e3, code: 'RIO7M3Q', name: 'Rio', role: null, sold: 3, reports: 2 },
         { hash: 'e'.repeat(64), poster_id: 'p5', at: now - 5 * 86400e3, code: 'JUNE4K2', name: 'June', role: null, sold: 1, reports: 0 },
       ], page: 0, more: false },
+      market: { trades: [
+        { id: 'd1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 20 }, name: 'Tyee salmon', c: 11200, ref: 5600, fee: 1120, sold: now - 40 * 60000, state: 'paid', seller: { name: 'June', code: 'JUNE4K2', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'held' },
+        { id: 'e1b2c3d4e5f60718', item: { decor: 'arcade' }, name: 'Arcade cabinet', c: 48000, ref: 24000, fee: 4800, sold: now - 5 * 3600e3, state: 'paid', seller: { name: 'Ash', code: 'ASH2P8W', role: null }, buyer: { name: 'Rio', code: 'RIO7M3Q', role: null }, reversal: null, holds: 'gone' },
+        { id: 'f1b2c3d4e5f60718', item: { k: 'catch', id: 'tyee', kg: 22, shiny: true }, name: 'Shiny Tyee salmon', c: 180000, ref: 61600, fee: 18000, sold: now - 26 * 3600e3, state: 'paid', seller: { name: 'Tara', code: 'TARA7Q2', role: null }, buyer: { name: 'Taro', code: 'TARO5K9', role: null }, reversal: null, holds: 'held' },
+        { id: 'a9b2c3d4e5f60718', item: { k: 'fungi', id: 'matsutake', kg: 0.3 }, name: 'Matsutake', c: 9000, ref: 1800, fee: 900, sold: now - 2 * 86400e3, state: 'reversed', seller: { name: 'Tarquin', code: 'TAR3M8B', role: null }, buyer: { name: 'June', code: 'JUNE4K2', role: null },
+          reversal: { why: 'scam', note: '', mode: 'full', rule: 'refund', item: 'back', refund: 9000, clawed: 8100, short: 0, at: now - 86400e3, by: 'Moe' }, holds: null },
+      ], page: 0, more: false },
     };
     window.fetch = async (url) => {
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
@@ -356,7 +374,7 @@ const UI = {
     phone.showApp('mod', true);
     phone.openApp('mod');
     await frames(2);
-    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : 'find') + '"]');
+    const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : arg.startsWith('market') ? 'market' : 'find') + '"]');
     tab?.click();
     await frames(2);
     if (arg.startsWith('prints')) {
@@ -369,6 +387,11 @@ const UI = {
       await new Promise((r) => setTimeout(r, 300));
       if (arg === 'printsviewreject') document.querySelector('[data-act="vreject"]').click();
       paintArt(document, '.mp-art, .mp-big');
+    } else if (arg.startsWith('market')) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (arg === 'marketdone') root.querySelector('.mp-item:last-child').scrollIntoView({ block: 'end' });
+      else if (arg !== 'market') root.querySelector('[data-act="mrev"]').click();
+      if (arg === 'marketsheet') root.querySelector('[data-act="mwhy"][data-why="scam"]').click();
     } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
       const input = root.querySelector('.mp-find input');
@@ -475,6 +498,16 @@ const UI = {
     phone.addApp(nearApp({ mp, social, visits, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
     phone.addApp(friendsApp({ social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
     phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+    if (String(arg) === 'hostparty') {
+      const [{ partyApp }, { VisitCrew }] = await Promise.all([import('../src/ui/phone/party.js'), import('../src/activities/residences/visitcrew.js')]);
+      const guests = [players[0], players[3]];
+      const net = { room: 'realm:unit:me', status: 'online', kind: 'relay', peers: new Map(guests.map((p, i) => [i, { code: p.code, name: p.name, look: p.look, state: { x: p.x, z: p.z } }])) };
+      const party = { id: null, lead: null, members: [], invites: new Map(), call: new Map(), size: 0, ready: true, canInvite: true, has: () => false, peerOf: () => null, listen() {} };
+      const crew = new VisitCrew({ read: async () => ({ ok: true, members: [players[1], players[5], players[6], players[9]].map((p, i) => [p.code, p.name, i === 3 ? 0 : 1]) }) });
+      await crew.refresh();
+      const look = (c) => players.find((p) => p.code === c)?.look;
+      phone.addApp(partyApp({ party, call: { on: false }, net, social, player: { pos: { x: 0, z: 0 } }, me: () => social.code, look, visits: { ...visits, isGuest: () => false, invite: async () => null }, crew, toast() {} }));
+    }
     for (const fn of listeners) fn();
     root.classList.add('held-in');
     const [view, at] = String(arg).split('.');
@@ -490,7 +523,7 @@ const UI = {
       phone.addApp(dm);
       phone.openApp('messages');
       await dm.open(players[0].code);
-    } else phone.openApp(view === 'friends' || view === 'host' ? 'friends' : 'near');
+    } else phone.openApp(view === 'friends' || view === 'host' ? 'friends' : view === 'hostparty' ? 'party' : 'near');
     if (view === 'hostnear' && at === 'arm') {
       await frames(2);
       root.querySelector('[data-act="remove"]')?.click();
@@ -1119,7 +1152,7 @@ const UI = {
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
    */
-  async market(arg = 'list') {
+  async market(arg = 'list', tips = null) {
     localStorage.clear();
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const until = Date.now() + 3 * HOME.week, at = Date.now(), H = 3600e3;
@@ -1153,7 +1186,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1184,13 +1217,13 @@ const UI = {
     await frames(4);
   },
 
-  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
    * identity question on the HUD toast and whotray that question in the tray under a friend request; fixed is the
-   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray.
+   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray; market a
+   * Marketplace reversal note (net/marketnotes.js) on the phone's banner, markettray the same in the tray under a friend request.
    */
   /**
    * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
@@ -1208,7 +1241,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div><div id="tip-stack" aria-live="polite"></div>');
     const el = document.getElementById('toast');
     const toast = (text, ms = 2600, intent) => {
       fillToast(el, text, intent);
@@ -1390,6 +1423,12 @@ const UI = {
         notices.post(visitAskNote(visits, 'CODE001', 'Sophie L'));
       }
       notices.post(visitNote(visits, inv));
+    } else if (arg === 'market' || arg === 'markettray') {
+      if (arg === 'markettray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(openNote({ icon: 'store', from: 'Marketplace', text: 'A moderator reversed your purchase of Tyee salmon (Scam). $112.00 refunded. The item was taken back.', open: ['market'] }));
     } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
@@ -1421,7 +1460,13 @@ const UI = {
     if (arg === 'noroad') garage.swap.select(1);
     await frames(4);
   },
+  /**
+   * A first-time tip on the one tip surface (ui/tips.js), placed clear of the frame it is about: the inventory (paper, the
+   * real locks tip, with the locked fish's page open on a narrow screen), the Marketplace's Sell tab on the phone (phone),
+   * the decorating dock (decor), or over a sky with a HUD toast up (the cast tip, bounds, cars; hwaccel the passive toast).
+   */
   async tips(arg) {
+    arg ||= 'paper';
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
     const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
@@ -1431,8 +1476,10 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const tips = new Tips(() => {});
-    if (!arg || arg === 'paper') {
+    const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
+    if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">Sold 3 fish for $12.40</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
       document.body.append(inv.root);
@@ -1440,24 +1487,18 @@ const UI = {
       inv.show(true);
       await frames(2);
       if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
-    } else if (arg === 'phone') {
-      const { Phone } = await import('../src/ui/phone/phone.js');
-      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
-      document.body.append(root);
-      const noop = () => {};
-      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-      phone.home();
-      tips.show('locks', root.querySelector('.ph-screen'));
-    } else {
-      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
-      if (arg === 'hwaccel') {
-        tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
-        tips.tick(0.1);
-      } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
-    }
-    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
+    } else if (arg === 'phone') await this.market('sell', tips);
+    else if (arg === 'decor') {
+      await this.decorbar();
+      tips.show('decorbox', document.querySelector('.dc-dock'));
+    } else if (arg === 'hwaccel') {
+      tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
+      tips.tick(0.1);
+    } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
+    for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
+    const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
+    return { at: at.dataset.at || 'hud', tip: [r.left, r.top, r.right, r.bottom].map(Math.round).join(' ') };
   },
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
@@ -1473,7 +1514,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
@@ -1805,6 +1846,34 @@ const UI = {
     new FightNudge({ playing: () => true, free: () => true, quiet: () => false, pos: () => pos, skin: () => SKINS[Number(arg ?? 2) & 3].name, host: () => host, track }).show(host, nearestZone(pos.x, pos.z));
     await frames(6);
   },
+  /**
+   * The phone's Map app (ui/map.js FullMap) on the baked map (data/map/, node tools/bake-map.mjs) at the phone screen's
+   * size (capped to the viewport, as a landscape phone shows it), at a view: arg 'open' (the fountain as M opens it), 'near' (Maple and Arbutus House at the closest zoom),
+   * 'mid' (the same at 1.6 px/m), 'se' / 'nw' (panned as far as it goes into a corner) or 'out' (zoomed all the way out),
+   * or '<x>,<z>,<k>'; with '-light' after it, as a light boot (Lean) draws it, without the overview. window.mapapp
+   * reports the view after the Map app clamped it and the frames its tiles took to paint.
+   */
+  async mapapp(arg = 'open') {
+    const [{ FullMap }, { MapTiles, loadMap }] = await Promise.all([import('../src/ui/map.js'), import('../src/ui/maptiles.js')]);
+    const light = arg.endsWith('-light');
+    arg = arg.replace(/-light$/, '');
+    const baked = await loadMap('data/map/ubc/', { overview: !light });
+    if (!baked) throw new Error('no baked map: run node tools/bake-map.mjs');
+    const views = { open: [-603, -475, 1.1], near: [-815, -322, 6], mid: [-815, -322, 1.6], se: [1e5, 1e5, 0.4], nw: [-1e5, -1e5, 0.4], out: [-603, -475, 0.01] };
+    const [x, z, k] = views[arg] || arg.split(',').map(Number);
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button><button type="button" class="map-locate">&#x27A4;</button></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    const tiles = new MapTiles({ baked });
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player: { x: -603, z: -475, heading: 0 }, players: [] }), locate: () => ({ x: -603, z: -475 }) });
+    map.view = { x, z, k };
+    map.draw();
+    let n = 0;
+    for (; tiles.wanted.length && n < 600; n++) {
+      await frames(1);
+      map.draw();
+    }
+    window.mapapp = { ...map.view, frames: n };
+    await frames(2);
+  },
   /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
   async fightmap(arg) {
     const [{ Minimap, FullMap }, { ZONES, SKINS }] = await Promise.all([import('../src/ui/map.js'), import('../src/activities/ballfight/fightdata.js')]);
@@ -2059,7 +2128,7 @@ const PROPS = {
       stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
       concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
       darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
-      soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true }),
+      soil: material('#5b4636'), turf: paintMaterial(material('#86ab62'), { far: true, ground: true }),
     };
     // Local game elevation and centred gradients over 16 m east-west and 12 m north-south.
     const groundAt = (x, z) => 83.6 + 0.105 * (x + 688) - 0.2 * (z + 751);
@@ -2506,6 +2575,44 @@ const OUTSIDE = {
 };
 
 /**
+ * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
+ * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from 7 m out.
+ */
+async function hubFront(spec) {
+  const [key, door = '0'] = spec.split('@');
+  const [{ HUBS }, { frontMaterials, frontTint, hubFronts }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const hub = HUBS[key], d = hub?.doors[+door];
+  if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
+  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
+  const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
+  sun.position.set(d.x + d.nx * 30 - d.nz * 20, hub.y + 40, d.z + d.nz * 30 + d.nx * 20);
+  sun.target.position.set(d.x, hub.y, d.z);
+  scene.add(sun, sun.target, new THREE.HemisphereLight(night ? '#2a3550' : '#dfe9f2', night ? '#14161a' : '#8a8478', night ? 0.5 : 1.4));
+  const ry = Math.atan2(d.nx, d.nz);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
+  wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
+  wall.rotation.y = ry;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
+  ground.position.set(d.x, hub.y - 0.01, d.z);
+  const mats = frontMaterials();
+  frontTint(mats, night ? 1 : 0);
+  scene.add(wall, ground, hubFronts(mats));
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w + 'px', height: h + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 400), side = Number(q.get('side')) || 0;
+  cam.position.set(d.x + d.nx * 7 - d.nz * side, hub.y + 1.7, d.z + d.nz * 7 + d.nx * side);
+  cam.lookAt(d.x, hub.y + 1.5, d.z);
+  renderer.setSize(w, h, false);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+}
+
+/**
  * &venues=1 on an interior target: the venues (activities/venues) bound to the layout's spots as an open interior binds
  * them, their cast stood on its marks and run for ten seconds (a counter's first customers walk in).
  */
@@ -2625,6 +2732,7 @@ async function interior(spec) {
   const map = await new THREE.TextureLoader().loadAsync('assets/gen/spines-' + (q.get('quality') === 'low' ? 512 : 1024) + '.webp');
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 });
   materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map });
+  if (q.has('skin')) materials.prop = materials.paint = (await import('../src/interiors/indoorskin.js')).skinDetail(materials.paint);
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -2649,6 +2757,7 @@ async function interior(spec) {
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  if (q.has('skin')) (await import('../src/render/skins.js')).bakeSkins(renderer);
   let cam;
   if (kind === 'ext') {
     if (!P.outside) throw new Error('no outside for ' + id);
@@ -4221,11 +4330,11 @@ async function fishLine(arg) {
  * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
  */
 async function charterShot(view) {
-  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { Helm, STATION, LADDER }, { GAIT, GRAVITY }] = await Promise.all([
     import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'), import('../src/player/movedata.js'),
   ]);
-  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
+  if (!['deck', 'stern', 'helm', 'ladder'].includes(view)) throw new Error('charter views: deck, stern, helm, ladder');
   const w = SIZE, h = Math.round((SIZE * 10) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -4268,7 +4377,15 @@ async function charterShot(view) {
   const stats = {};
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
   const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
-  if (view === 'helm') {
+  if (view === 'ladder') {
+    const me = put({ name: 'Me', topColor: '#c8102e' }, 0, D.deckAt(LADDER.lz), LADDER.lz, 0, 'idle');
+    const aboard = new Aboard({ charters, player: { pos: me.root.position.clone(), vel: new THREE.Vector3() } });
+    aboard.update();
+    const helm = new Helm({ charters, aboard, net: { tid: 1, send() {} }, hint: () => 'E' });
+    Object.assign(stats, { meFeet: feet(me), helmFromLadder: helm.near() === 0, jumpApex: +(GAIT.normal.jump ** 2 / (2 * GRAVITY)).toFixed(2), roofAboveDeck: D.CHARTER.cabin[3] });
+    cam.position.copy(at(3.5, 4.5, -8));
+    cam.lookAt(at(0, 2.2, -0.5));
+  } else if (view === 'helm') {
     put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
     const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
     Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
@@ -4318,12 +4435,14 @@ try {
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
+  else if (q.has('hubfront')) stats = await hubFront(q.get('hubfront'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
   else if (q.get('fight') === 'puff') stats = await fightPuff();
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
+  else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));

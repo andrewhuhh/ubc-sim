@@ -86,7 +86,7 @@ export function derbyApp({ tips }) {
       load();
       clearInterval(tick);
       tick = setInterval(clockTick, 1000);
-      tips?.show('derby', el.closest('.ph-screen') || undefined);
+      tips?.show('derby', el.closest('.ph-device'));
     },
     onLeave() {
       open = false;

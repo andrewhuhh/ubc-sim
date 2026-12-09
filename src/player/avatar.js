@@ -45,6 +45,19 @@ const FOOT = { delay: 0.4, x: 0.33, shift: 0.05 };
 const DOZE = { ease: 2.5, breath: 1.6, head: 0.75, tilt: 0.14, spine: 0.16, chest: 0.14 };
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+/**
+ * A rod in hand, as `Avatar.angler` asks (activities/fishing/anglerpose.js): the right hand on the grip at `hand` by the
+ * rod's tilt ([tilt, body point]), the rod turned as `rodQ` builds it, the left hand on the reel's handle (`reel` centre,
+ * `arm` long, turning `spin` rad/s at full crank) or, winding up and throwing, on the `butt`. Inputs ease in at `ease`
+ * per second; the pose itself blends in and out at `blend`.
+ */
+const ROD = {
+  ease: 12, blend: 7, spin: 13, lean: 0.3, arm: 0.045,
+  hand: [[-0.45, V3(-0.18, 1.6, 0.08)], [0.4, V3(-0.07, 1.24, 0.24)], [0.9, V3(-0.08, 1.14, 0.27)], [1.2, V3(-0.08, 1.12, 0.3)], [1.5, V3(-0.07, 1.24, 0.38)]],
+  reel: V3(0.05, 0.06, 0.075), butt: V3(0, -0.3, 0),
+};
+const _rodQ = new THREE.Quaternion(), _rodM = new THREE.Matrix4(), _rodL = new THREE.Vector3(), _rodE = new THREE.Euler();
+const rodQ = (tilt, roll, out) => out.setFromEuler(_rodE.set(tilt, roll, ROD.lean));
 const CARRY = {
   read: { hands: [V3(-0.25, 1.2, 0.42), V3(0.01, 1.2, 0.42)], q: Q(-0.85, 0, 0), head: 0.35 },
   phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3, tap: V3(-0.08, 1.283, 0.297), press: V3(0, -0.024, 0.038) },
@@ -187,6 +200,11 @@ export class Avatar {
     this.ropeW = 0;
     this.act = 0;
     this.fx = { act: 0, t: 9, flip: 0, tuck: 0, mk: 0, trick: null };
+    this.angler = { on: false, fp: false, tilt: 0.9, roll: 0, wind: 0, fling: 0, crank: 0, strain: 0, side: 0 };
+    this.rodW = 0;
+    this.rodIn = { wind: 0, fling: 0, crank: 0, strain: 0, side: 0 };
+    this.reelA = 0;
+    this.rodM = new THREE.Matrix4();
     this.setLook(look);
   }
 
@@ -1088,6 +1106,7 @@ export class Avatar {
       p.spX = lerp(p.spX, -0.12, kw);
     }
 
+    this.rodPose(dt, p, s);
     this.aerial(dt, p, o, speed);
     const tuck = o.tuck || 0, roll = this.trick === 'roll', style = roll ? 0 : this.style;
     if (tuck > 0.001) {
@@ -1186,6 +1205,7 @@ export class Avatar {
     if (this.rag) this.ragdoll(dt, p);
     this.guard(dt);
     this.pose();
+    if (this.rodW > 0.001) this.rodFrame();
     if (item) {
       item.position.copy(this.body.worldToLocal(this.hand.getWorldPosition(_v)));
       if (kind === 'book') item.position.lerp(this.body.worldToLocal(this.hands[1].localToWorld(_v.set(0, -GRIP, 0.01))), 0.5);
@@ -1195,6 +1215,59 @@ export class Avatar {
     if (cw > 0.001 && this.prop) this.place(cw);
     const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
     this.act = code + (code === 1 || code === 2 ? this.style * 8 : 0);
+  }
+
+  /**
+   * The rod pose (ROD) at its blend weight: the arms reach the grip and the reel, the back twists through the cast and
+   * leans back against a fight's strain (`side` turns it toward a pull) and, standing, the knees take it. First person
+   * (`fp`) keeps the arms only, so the eye riding the head doesn't sway with it.
+   */
+  rodPose(dt, p, s) {
+    const A = this.angler, I = this.rodIn, e = 1 - Math.exp(-ROD.ease * dt);
+    this.rodW += ((A.on ? 1 : 0) - this.rodW) * (1 - Math.exp(-ROD.blend * dt));
+    for (const k in I) I[k] += ((A[k] || 0) - I[k]) * e;
+    this.reelA += ROD.spin * I.crank * dt;
+    const w = smooth(0, 1, this.rodW);
+    if (w < 0.002) return;
+    const body = A.fp ? 0 : w, gw = body * this.w.ground, st = I.strain, cast = Math.max(I.wind, I.fling);
+    const twist = -0.18 - 0.55 * I.wind + 0.4 * I.fling + 0.3 * I.side;
+    p.spY = lerp(p.spY, twist, body);
+    p.hdY = lerp(p.hdY, -0.7 * twist, body);
+    p.spX += (0.24 * I.fling - 0.1 * I.wind - 0.34 * st + 0.03 * st * Math.sin(this.t * 29)) * body;
+    p.spZ -= 0.1 * I.side * body;
+    p.chX -= 0.06 * st * body;
+    p.hdX += (0.12 + 0.1 * st - 0.12 * I.wind) * body;
+    p.hipY -= 0.1 * st * gw;
+    p.hipZ += 0.06 * st * gw;
+    for (let i = 0; i < 2; i++) {
+      p['thX' + i] -= 0.35 * st * gw;
+      p['kn' + i] += 0.6 * st * gw;
+      p['ft' + i] -= 0.25 * st * gw;
+    }
+    p.thX1 -= 0.3 * I.fling * gw;
+    p.kn1 += 0.18 * I.fling * gw;
+    p.kn0 += 0.16 * I.wind * gw;
+    chestFrame(p);
+    const H = ROD.hand, tilt = THREE.MathUtils.clamp(A.tilt, H[0][0], H[H.length - 1][0]);
+    let j = 1;
+    while (j < H.length - 1 && H[j][0] < tilt) j++;
+    const grip = _v.lerpVectors(H[j - 1][1], H[j][1], (tilt - H[j - 1][0]) / (H[j][0] - H[j - 1][0])).add(_d.set(0, p.hipY, p.hipZ));
+    _rodM.compose(grip, rodQ(A.tilt, A.roll, _rodQ), ONE);
+    _rodL.set(ROD.reel.x, ROD.reel.y + ROD.arm * Math.cos(this.reelA), ROD.reel.z + ROD.arm * Math.sin(this.reelA)).lerp(ROD.butt, cast).applyMatrix4(_rodM);
+    reachArm(s, 0, grip, this.dims.sh);
+    reachArm(s, 1, _rodL, this.dims.sh);
+    for (let i = 0; i < 2; i++) {
+      for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], w);
+      p['haX' + i] = lerp(p['haX' + i], 0, w);
+      p['haZ' + i] = lerp(p['haZ' + i], 0, w);
+    }
+  }
+
+  /** The rod's frame in the body's space for the pose just drawn (`rodM`): at the right hand's grip, turned as the pose asked. */
+  rodFrame() {
+    this.hand.updateWorldMatrix(true, false);
+    this.body.worldToLocal(this.hand.getWorldPosition(_rodL));
+    this.rodM.compose(_rodL, rodQ(this.angler.tilt, this.angler.roll, _rodQ), ONE);
   }
 
   /** Knocked out: the body goes limp and falls along `dir` (a world direction; null falls backwards) until unflop. */

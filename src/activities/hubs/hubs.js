@@ -5,6 +5,7 @@ import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
 import { QUALITY } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
 import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
+import { frontMaterials, frontTint, hubFronts } from './hubfront.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
 // in place. At one of the building's doors E asks the room's Region to let the player into the hub's zone (the same
@@ -38,8 +39,19 @@ const WHY = {
   stray: () => null,
 };
 
+/** The loading scene over the realm's black: the hub's name and a thin meter (el, title, bar), not yet in the page. */
+export function loadingScene() {
+  const el = document.createElement('div'), title = document.createElement('div'), meter = document.createElement('div'), bar = document.createElement('i');
+  el.className = 'hub-load';
+  title.className = 'hub-load-name';
+  meter.className = 'ui-meter thin';
+  meter.append(bar);
+  el.append(title, meter);
+  return { el, title, bar };
+}
+
 /** Hubs when residences (and so realms) are off: never on, never busy. */
-export const NO_HUBS = { on: false, busy: false, zone: null, hubOn: () => null, target: () => null, update() {} };
+export const NO_HUBS = { on: false, busy: false, zone: null, materials: [], hubOn: () => null, target: () => null, drop() {}, update() {} };
 
 export class Hubs {
   /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, teleport(x, z), busy(), hour() } */
@@ -55,16 +67,12 @@ export class Hubs {
     this.note = null;
     this.exit = -1;
     this.left = null;
-    this.load = document.createElement('div');
-    this.load.className = 'hub-load';
+    this.mats = frontMaterials();
+    this.fronts = hubFronts(this.mats);
+    this.fronts.visible = false;
+    ctx.scene.add(this.fronts);
+    ({ el: this.load, title: this.title, bar: this.bar } = loadingScene());
     this.load.hidden = true;
-    this.title = document.createElement('div');
-    this.title.className = 'hub-load-name';
-    const meter = document.createElement('div');
-    meter.className = 'ui-meter thin';
-    this.bar = document.createElement('i');
-    meter.append(this.bar);
-    this.load.append(this.title, meter);
     document.body.append(this.load);
     ctx.net.on('hub', (m) => this.answer(m));
     ctx.net.on('hubno', (m) => this.refused(m));
@@ -75,6 +83,11 @@ export class Hubs {
   /** Whether hubs open as realms now: the switch (or ?hubs on localhost) and the region's welcome both say so. */
   get on() {
     return (HUB_REALMS || dev) && this.ctx.net.caps?.hubs === 1;
+  }
+
+  /** The door stand-ins' materials, compiled with the rest before play (main.js warmUp). */
+  get materials() {
+    return Object.values(this.mats);
   }
 
   /** Whether the realm shown is a hub's (or one is on its way). */
@@ -270,6 +283,15 @@ export class Hubs {
     }
   }
 
+  /**
+   * Out of the hub at once, before a teleport elsewhere (main.js teleport): no fade and no door. The region is told the
+   * player left, and its answer moves no one.
+   */
+  drop() {
+    if (!this.inside || !this.ctx.realm.drop()) return;
+    this.left = null;
+  }
+
   /** Out of the hub by door i (the region picks the same door from where it holds the player). */
   leave(i) {
     if (!this.inside || this.ctx.realm.fading) return;
@@ -287,6 +309,8 @@ export class Hubs {
 
   /** A frame: drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
   update(dt, glow) {
+    this.fronts.visible = this.on;
+    if (this.on) frontTint(this.mats, glow);
     if (this.asking && performance.now() - this.asking.t > ASK_MS) this.asking = null;
     if (this.inside && this.ctx.interiors.hub) this.ctx.interiors.hubUpdate(dt, this.ctx.player.pos, glow);
   }

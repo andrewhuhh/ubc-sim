@@ -13,6 +13,7 @@ import { econ } from './econ.js';
 import { getEvents, getBoard, adminEvents, adminSchedule, markVisit } from './events.js';
 import { getTransfers, postTransfers } from './etransfer.js';
 import { getMarket, postMarket } from './market.js';
+import { adminReverse, adminTrades, marketNotes } from './marketreverse.js';
 import { adminPrints, adminPrintsAct, reportPrint } from './printqueue.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
@@ -38,6 +39,9 @@ import { forcedSky, adminSky, adminSkyPost } from './sky.js';
 import { getProgress, getTranscript } from './transcript.js';
 import { getCourier, postCourier } from './courier.js';
 
+const REFUSALS = { ms: 2000 };
+let refusedAt = 0;
+
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
  * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
@@ -46,6 +50,9 @@ import { getCourier, postCourier } from './courier.js';
  * The answer carries `sky`, the forced rare sky events (server/sky.js), which the client lays over the schedule.
  * A browser without a session that had an email's account (its X-Session: known header, or an email's account among its
  * device's sessions) gets 409 session_lost and no guest, until it asks for one with X-Session: fresh.
+ * A request without the X-UBCSim-Protocol header every game client sends (net/account.js) gets no new guest: 400
+ * no_protocol and one { t: 'session', ev: 'refuse', why: 'no_protocol' } log line at most every REFUSALS.ms per isolate.
+ * An existing session signs in without it.
  */
 async function session(request, env) {
   let s = await findSession(env, request);
@@ -62,6 +69,11 @@ async function session(request, env) {
   const created = !accountId, device = devices[0] || randomToken(), wants = request.headers.get('X-Session');
   if (created && wants !== 'fresh' && (wants === 'known' || await emailOnDevice(env, devices))) throw new HttpError(409, 'session_lost');
   if (created) {
+    if (!request.headers.get('X-UBCSim-Protocol')) {
+      const now = Date.now();
+      if (now - refusedAt >= REFUSALS.ms) console.log(JSON.stringify({ t: 'session', ev: 'refuse', why: 'no_protocol' })), refusedAt = now;
+      throw new HttpError(400, 'no_protocol');
+    }
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
     const banned = ipBlockable(asn) ? await ipBan(env, hash) : null;
     if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
@@ -71,7 +83,7 @@ async function session(request, env) {
   }
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
-  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: created ? await arrivalOf(request) : null, devices, device, bot: isBot(request) }), markVisit(env, accountId)]);
+  const visit = Promise.all([recordVisit(env, { accountId, created, arrival: await arrivalOf(request), devices, device, bot: isBot(request), http: request.cf?.httpProtocol }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
   const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };
@@ -129,6 +141,7 @@ const ROUTES = {
   'POST /api/visit/ask': visit('ask'),
   'POST /api/visit/go': visit('go'),
   'POST /api/visit/remove': visit('remove'),
+  'POST /api/visit/party': visit('party'),
   'GET /api/presence': presenceSocket,
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,
@@ -154,6 +167,9 @@ const ROUTES = {
   'GET /api/market': getMarket,
   'POST /api/market': postMarket,
   'POST /api/market/report': reportPrint,
+  'GET /api/market/notes': marketNotes,
+  'GET /api/admin/market/trades': adminTrades,
+  'POST /api/admin/market/reverse': adminReverse,
   'GET /api/admin/market/prints': adminPrints,
   'POST /api/admin/market/prints': adminPrintsAct,
   'GET /api/posters': listPosters,

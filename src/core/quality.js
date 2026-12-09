@@ -6,6 +6,14 @@ const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 
 export const TOUCH = param != null ? param !== '0' : coarse && navigator.maxTouchPoints > 0;
 
+/**
+ * The iPhone and iPad boot profile (`?ios=1` forces it on any device, `?ios=0` turns it off), settled before anything
+ * loads: WebKit ends a page on its peak memory, so the load there links its shaders a few at a time instead of all at
+ * once and uploads the warm-up draw a small slice a task (core/perf.js). Everything still loads before Play.
+ */
+const iosParam = query.get('ios');
+export const IOS_BOOT = iosParam != null ? iosParam !== '0' : /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 export const TIERS = ['low', 'medium', 'high', 'ultra'];
 
 /**
@@ -45,12 +53,17 @@ export const PRESETS = {
 };
 
 /**
- * The memory floor for a phone that crashed loading (the shell sets the `lean` key) or `?lean=1`: Low with sparser
+ * The memory floor for a phone that crashed loading (the shell sets the `lean` key), for an iPhone or iPad on Auto (the
+ * iOS boot profile: picking a preset in Display leaves it from the next load) or `?lean=1` (`?lean=0` turns it off): Low with sparser
  * crowds and grass, shorter draw distances, a smaller render target and lower-resolution canvas art. Settled at boot,
  * before the renderer and world exist (again in setProbedTier, after the shell's crash check), never mid-session; it
  * keeps Low's baked fields (`terrainError`, `decor`) so the baked world chunks still apply.
  */
-const leanKey = () => query.get('lean') === '1' || store.get('lean', false) === true;
+const leanKey = () => {
+  const p = query.get('lean');
+  if (p != null) return p === '1';
+  return store.get('lean', false) === true || (IOS_BOOT && !TIERS.includes(query.get('quality')) && (store.get('graphics', null)?.preset ?? 'auto') === 'auto');
+};
 export let LEAN = leanKey();
 const LEAN_FIELDS = {
   pixelBudget: 0.45e6, treeNear: 25, treeFar: 70, lampNear: 30, lampFar: 120, markRange: 90, fernFar: 12, farDraw: 450,

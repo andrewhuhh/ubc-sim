@@ -22,9 +22,12 @@ override({ id: ID }, function* (room) {
   const ceiling = (r, h, under = C.ceiling) => room.slab(1, r, { color: C.plenum, under, y: h + SLAB });
 
   // The Main Mall doors: two banks of four glass leaves in the link's glazed wall (Commons photos, 2011-2017), at the
-  // OSM outline, which follows the canopy's edge rather than the glass line 2.3 m behind it.
+  // OSM outline, which follows the canopy's edge rather than the glass line 2.3 m behind it. Outside, one forecourt:
+  // the entrance platform, the full-width stairs (two flights of three risers in the photos) and the ramp beside them
+  // along Block A's flank (P3, P4).
   room.doors = [];
-  for (const u of [40.6, 46.9]) room.door(...P(u, 9.5), { w: 3.6 });
+  const [north, south] = [40.6, 46.9].map((u) => room.door(...P(u, 9.5), { w: 3.6 }));
+  if (north && south) room.forecourt([north, south], { ramp: (south.s - north.s) * north.es + (south.t - north.t) * north.et > 0 ? -1 : 1, margin: 0.1, width: 1.4 });
   const link = rect(U.a201, U.b, 9.5, 9.5);
   const onFront = (s, t) => Math.abs(t - link[2]) < 0.6 && s > link[0] + 0.3 && s < link[1] - 0.3;
 

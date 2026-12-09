@@ -78,7 +78,7 @@ const STASH = new Set(['produce', 'seed']);
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. A hook may come `lag` ms before the bite the server rolled
  * (clock and network error) and up to `slow` ms after its window; a catch can't be landed in under `par` of its par
- * (fishloot.js parOf). */
+ * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace). */
 export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
 
 /** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
@@ -98,7 +98,7 @@ function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, 
   Object.assign(line, { id: it.id, kg: c.kg, shiny: c.shiny });
   if (it.msgs) line.m = Math.floor(rand() * it.msgs.length);
   else delete line.m;
-  const b = tuneBite(bitePlan(it, tags, rand, !!fz, rod, line.dp ? waitAt(depth) : 1), gear);
+  const b = tuneBite(bitePlan(it, tags, rand, !!fz, rod, deep, line.dp ? waitAt(depth) : 1), gear);
   line.b = line.dp ? afterDrop(b, at) : b;
   const am = ambushOf(zone, tags, it, s.fishbook.total, rand, amb, rod?.ambush?.p, rod?.ambush?.epic, shinyOdds(rod, sk), shinyOdds(rod, sk, true)) || ((s.fishbook.total >= AMBUSH.after || dev) && fabledOf(zone, real, it, rod, rand, dev)) || null;
   if (am) line.am = am;
@@ -946,7 +946,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : parOf(c, !!line.hh) * stretchAt(line.dd);
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / (rod?.fight?.pace ?? 1)) * stretchAt(line.dd);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       const x = line.am && FISH[line.am.id];
       if (x && x.tier > c.item.tier && x.tier >= 3) {
