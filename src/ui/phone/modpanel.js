@@ -134,7 +134,7 @@ export function modPanelApp({ toast }) {
     if (can && reversing?.id === t.id) {
       acts = reversing.why
         ? confirmSheet({ title: (premium ? 'Reverse premium' : 'Reverse sale') + ' · ' + MARKET_REV.reasons[reversing.why], detail: moves(t, reversing.why, premium), reasonMax: MARKET_REV.noteMax, placeholder: reversing.why === 'other' ? 'Note (required)' : 'Note (optional)',
-          cancel: btn('mcancel', null, 'Cancel', ' ghost'), confirm: pbtn('mgo', 'Reverse', ' danger', id) })
+          cancel: btn('mcancel', null, 'Cancel', ' ghost'), confirm: pbtn('mgo', 'Reverse', ' danger', id + (reversing.why === 'other' ? ' disabled' : '')) })
         : whyPick((why) => ' data-act="mwhy"' + id + ' data-why="' + why + '"', btn('mcancel', null, 'Cancel', ' ghost'));
     } else if (can) acts = '<div class="mp-acts">' + pbtn('mrev', premium ? 'Reverse premium' : 'Reverse', ' ghost', id) + '</div>';
     else if (may) acts = '<small>Admin only</small>';
@@ -165,7 +165,8 @@ export function modPanelApp({ toast }) {
     const row = el.querySelector('.mp-tabs');
     if (row) {
       const fade = () => { row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); };
-      row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const on = row.querySelector('.on');
+      if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
       row.addEventListener('scroll', fade, { passive: true });
       fade();
     }
@@ -295,6 +296,10 @@ export function modPanelApp({ toast }) {
       el = root;
       phone = host;
       el.addEventListener('click', click);
+      el.addEventListener('input', (e) => {
+        const go = reversing?.why === 'other' && e.target.closest('.ui-confirm')?.querySelector('[data-act="mgo"]');
+        if (go) go.disabled = !e.target.value.trim();
+      });
       el.addEventListener('submit', (e) => {
         e.preventDefault();
         const q = String(new FormData(e.target).get('q') || '').trim();

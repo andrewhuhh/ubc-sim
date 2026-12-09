@@ -318,7 +318,7 @@ const UI = {
     phone.openApp('bank');
     await frames(4);
   },
-  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
+  /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketdone (scrolled to a reversed sale), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
@@ -378,7 +378,8 @@ const UI = {
       paintArt(document, '.mp-art, .mp-big');
     } else if (arg.startsWith('market')) {
       await new Promise((r) => setTimeout(r, 100));
-      if (arg !== 'market') root.querySelector('[data-act="mrev"]').click();
+      if (arg === 'marketdone') root.querySelector('.mp-item:last-child').scrollIntoView({ block: 'end' });
+      else if (arg !== 'market') root.querySelector('[data-act="mrev"]').click();
       if (arg === 'marketsheet') root.querySelector('[data-act="mwhy"][data-why="scam"]').click();
     } else if (arg !== 'log') {
       await staffTrack.start('TARA7Q2', 'Tara');
@@ -1201,7 +1202,8 @@ const UI = {
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
    * identity question on the HUD toast and whotray that question in the tray under a friend request; fixed is the
-   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray.
+   * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray; market a
+   * Marketplace reversal note (net/marketnotes.js) on the phone's banner, markettray the same in the tray under a friend request.
    */
   /**
    * The Fish Derby app (ui/phone/derby.js) against stand-in events routes: soon (2 d out), live (a busy board, your
@@ -1401,6 +1403,12 @@ const UI = {
         notices.post(visitAskNote(visits, 'CODE001', 'Sophie L'));
       }
       notices.post(visitNote(visits, inv));
+    } else if (arg === 'market' || arg === 'markettray') {
+      if (arg === 'markettray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(openNote({ icon: 'store', from: 'Marketplace', text: 'A moderator reversed your purchase of Tyee salmon (Scam). $112.00 refunded. The item was taken back.', open: ['market'] }));
     } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
