@@ -1,8 +1,11 @@
 /* The feedback dialog (src/ui/feedback.js). */
 .fb .ui-dialog-body { display: flex; flex-direction: column; gap: var(--ui-gap-lg); padding-top: calc(var(--ui-s2) + var(--ui-ring-w)); }
 .fb .ui-dialog-head { padding-right: calc(var(--ui-pad) + var(--ui-x-size)); }
-.fb-kind { display: flex; }
-.fb-kind button { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-width: 0; padding: 0 var(--ui-inset-xs); }
+.fb .ui-dialog { width: var(--ui-sheet-w); }
+.fb-kind { display: flex; flex-wrap: wrap; }
+.fb-kind button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-width: 0; padding: 0 var(--ui-inset-xs); }
 .fb-kind button span { padding-top: var(--ui-s0); }
 .fb-text { min-height: calc(var(--ui-s7) * 3); padding: var(--ui-inset-sm); resize: none; line-height: var(--ui-lh-loose); }
 .fb-hint:empty { display: none; }
+.fb-spot[hidden] { display: none; }
+@media (max-width: 600px) { .fb-kind .ui-icon { display: none; } }
