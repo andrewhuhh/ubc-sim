@@ -219,6 +219,25 @@ describe('dorm visits', () => {
     expect(so.closed).toBe(0);
   });
 
+  it('invites a party member who is no friend only while the owner\'s party row stands after leaving its room (PARTY.grace)', async () => {
+    const { o } = await atHome(), s = await person(), t = await person();
+    const wo = await join(o, 'vis-crew'), ws = await join(s, 'vis-crew');
+    wo.send(['e', 'party', ['invite', s.code]]);
+    await until(() => ws.events('party').some((e) => e[0]?.t === 'invite'));
+    ws.send(['e', 'party', ['yes', o.code]]);
+    await until(() => ws.events('party').some((e) => e[0]?.t === 'state' && e[0].members?.length === 2));
+    s.presence.send(JSON.stringify(['p', 'vis-crew', 1, 1, 0]));
+    await until(() => runInDurableObject(presence(env), (p) => p.accts.get(s.id)?.room === 'vis-crew'));
+    wo.ws.close(1000);
+    await until(() => ws.events('party').some((e) => e[0]?.t === 'state' && e[0].members?.some((m) => m[0] === o.code && !m[2])));
+    expect(await post(o, 'invite', { code: s.code })).toMatchObject({ ok: true });
+    await until(() => runInDurableObject(region('vis-crew'), (r) => !r.partied(o.id, s.id)));
+    expect(await post(o, 'invite', { code: s.code })).toEqual({ ok: false, err: 'not_friend' });
+    await befriend(o, s);
+    expect(await post(o, 'invite', { code: s.code })).toMatchObject({ ok: true });
+    expect(await post(o, 'invite', { code: t.code })).toEqual({ ok: false, err: 'not_friend' });
+  });
+
   it('asks a friend at home, once a minute', async () => {
     const { o } = await atHome(), g = await person(), away = await person();
     await befriend(o, g);

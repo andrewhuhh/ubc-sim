@@ -9,6 +9,7 @@
 import { VISIT, HOME_ROOM } from '../../net/protocol.js';
 import { inviteVisit, askVisit, goVisit, removeVisit } from '../../net/visit.js';
 import { onConfirmed } from '../../net/ledger.js';
+import { seatTaken, TAKEN } from './seatheld.js';
 
 /** What a refused visit call says (VISIT's errors; busy is the client's own: you're in a room or doing something). */
 export const VISIT_ERRORS = {
@@ -28,6 +29,7 @@ export class Visits {
     this.invites = new Map();
     this.pend = null;
     this.claimed = null;
+    this.refused = new Map();
     this.dirty = false;
     this.sent = 0;
     this.ending = 0;
@@ -145,11 +147,19 @@ export class Visits {
     this.ctx.net.send('seat', key);
   }
 
+  /** Whether seat `key` at world (x, z) reads as taken, so it offers no Sit (seatheld.js); never while visits are off. */
+  taken(key, x, z) {
+    return this.on && seatTaken(key, x, z, this.ctx.net.peers.values(), this.refused.get(key), performance.now());
+  }
+
   seated(key, ok) {
     const p = this.pend;
     if (!p || p.key !== key) return;
     this.pend = null;
-    if (!ok) return this.ctx.toast?.('Someone is sitting there', 1600);
+    if (!ok) {
+      this.refused.set(key, performance.now() + TAKEN.ms);
+      return this.ctx.toast?.('Someone is sitting there', 1600);
+    }
     this.claimed = key;
     p.go();
   }

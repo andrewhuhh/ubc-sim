@@ -105,7 +105,7 @@ const doorKey = (b) => b.door[0] + ',' + b.door[1];
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
 export class Units {
-  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), seats (world/furniture.js Seats, which sits and lays the player down), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip } */
+  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), seats (world/furniture.js Seats, which sits and lays the player down), decorate() starting decor.js's edit mode, paint() opening painting.js's swatch strip, claim(key, go) and taken(key, x, z) from visits.js } */
   constructor(ctx) {
     this.ctx = ctx;
     this.material = decorMaterials().placed;
@@ -590,6 +590,7 @@ export class Units {
     for (const st of seatsOf(pl.P, decor, mine ? h.gone : [])) {
       if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
       const [x, z] = world(pl, st.s, st.t);
+      if (this.ctx.taken?.(st.key, x, z)) continue;
       out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });
     }
     return out;

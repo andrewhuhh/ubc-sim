@@ -56,6 +56,7 @@ export const nudges = {
   decoredit: () => (TOUCH ? 'Turn, nudge and resize it with the buttons under the tray.' : 'Turn with ' + K.hint('decorTurn') + ' ' + K.hint('decorTurnBack') + ', nudge with ' + ['decorUp', 'decorLeft', 'decorDown', 'decorRight'].map((id) => K.hint(id)).join(' ') + ', resize with ' + K.hint('decorSmaller') + ' ' + K.hint('decorBigger') + '.') + ' Pieces stand on shelves and the fridge.',
   prints: () => (TOUCH ? 'Tap' : 'Click') + ' a poster of yours to hang a print of it, or a ticked one to take it down.',
   visithost: () => 'Guests can sit and look around. Ask one to leave from People › Nearby.',
+  visitparty: () => 'Party members who aren\'t friends can be invited over only in the first minute after you leave them.',
   decorbox: () => (TOUCH ? 'Tap a piece to hold it.' : 'Hold ' + K.hint('quickCursor') + ' and click a piece to hold it.') + ' A new one is paid for when you place it.',
   market: () => 'A listing stays up for ' + Math.round(LISTINGS.ttl / 864e5) + ' days, and you can have ' + LISTINGS.open + ' at once. A sale pays its price less a ' + Math.round(MARKET.fee * 100) + '% fee.',
   courier: () => 'Go to the pin to pick up, then deliver before the clock runs out.',
