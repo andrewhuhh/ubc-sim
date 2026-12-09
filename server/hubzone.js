@@ -35,7 +35,12 @@ import { roomKind } from './sharedroom.js';
 
 /** Whether hub zones are switched on: the one server flag (the HUBS var). */
 export const hubsOn = (env) => env.HUBS === '1';
-/** Whether a socket gets hub zones (X-Hub-Cap): the switch is on and the account's stored role is Mod or Dev (admin), never anything the client sends. Staff first. */
+/**
+ * Whether a socket gets hub zones (X-Hub-Grant): the switch is on and the account's stored role is Mod or Dev (admin), never
+ * anything the client sends. Staff first. Region and Presence code from before the staff gate turned zones on for every
+ * socket on X-Hubs '1', and an object can keep running that code for minutes after a deploy (AGA-445, 9 Dec): the Worker
+ * sends X-Hubs '0' always and only the new code reads X-Hub-Grant, so no mix of versions grants a socket the role didn't.
+ */
 export const hubsFor = (env, role) => hubsOn(env) && staffRank(role) >= staffRank('mod');
 
 const ASKS = { burst: 4, ms: 2000 };
@@ -62,7 +67,7 @@ export class HubZones {
     this.host = host;
     this.travel = travel;
     this.move = move;
-    /** Whether zones are switched on: the Worker says so on every socket it hands over (X-Hubs). */
+    /** Whether this room has had zones switched on: the Worker's HUBS var, or a socket it granted them (X-Hub-Grant). */
     this.on = hubsOn(host.env);
   }
 

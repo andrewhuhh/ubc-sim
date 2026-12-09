@@ -627,7 +627,7 @@ describe('hub zones', () => {
   });
 
   it('takes the grant from the account alone: a player claiming it in headers, hello or chat gains nothing, and a new role counts from the next socket', async () => {
-    const r = room(), liar = await player(r, SOUTH.x, SOUTH.z, ON, null, { 'X-Hub-Cap': '1', 'X-Hubs': '1', 'X-Role': 'admin' });
+    const r = room(), liar = await player(r, SOUTH.x, SOUTH.z, ON, null, { 'X-Hub-Grant': '1', 'X-Hub-Cap': '1', 'X-Hubs': '1', 'X-Role': 'admin' });
     expect(liar.welcome).toEqual(['w', liar.tid]);
     liar.send(['h', 'id-liar', liar.name, { top: 'tee' }, [0, SOUTH.x, NEST.y, SOUTH.z, 0, 0, 0, 0], 0, null, 1, { role: 'admin', hubs: 1 }]);
     liar.say('i am a mod');
@@ -680,5 +680,54 @@ describe('hub zones', () => {
       return [fresh.zone.k, fresh.zone.d, fresh.pos];
     });
     expect(res).toEqual(['nest', 1, { x: EAST.x, y: IN, z: EAST.z }]);
+  });
+});
+
+describe('hub zones across a deploy', () => {
+  // A Region or Presence object can run the code from before the staff gate for minutes after a deploy, with the new
+  // Worker in front of it (AGA-445, 9 Dec: the world Region ran feeed3d while the Worker ran #945). That code turned
+  // zones on for every socket when X-Hubs was '1' (region.js and presence.js before the gate), so the Worker never sends
+  // it; the grant is X-Hub-Grant, which only the new code reads.
+  const OLD_ON = (h) => h.get('X-Hubs') === '1';
+  const wrap = (ns, seen) => ({
+    idFromName: (n) => ns.idFromName(n),
+    idFromString: (s) => ns.idFromString(s),
+    get: (id) => {
+      const stub = ns.get(id);
+      return { fetch: (req) => (seen.push(req.headers), stub.fetch(req)) };
+    },
+  });
+
+  it('never sends a Region or Presence socket what the code from before the gate reads as on, for any role', async () => {
+    const seen = [], e = { ...ON, REGION: wrap(env.REGION, seen), PRESENCE: wrap(env.PRESENCE, seen) }, r = room();
+    const welcomes = [];
+    for (const role of ['admin', 'mod', 'helper', null]) welcomes.push((await player(r, SOUTH.x, SOUTH.z, e, role)).welcome[3]);
+    expect(welcomes).toEqual([{ hubs: 1 }, { hubs: 1 }, undefined, undefined]);
+    expect(seen).toHaveLength(8);
+    expect(seen.filter(OLD_ON)).toEqual([]);
+    expect(seen.map((h) => h.get('X-Hub-Grant'))).toEqual(['1', '1', '1', '1', '0', '0', '0', '0']);
+  });
+
+  it('grants nothing on the headers a Worker from before the gate or from the first switch-on sent', async () => {
+    const r = room(), staff = await player(r);
+    await enter(staff);
+    const c = client(ORIGIN), id = (await c.call('POST', '/api/session')).data.account.id;
+    const old = { Upgrade: 'websocket', 'X-Account': id, 'X-Code': 'OLDHDR', 'X-Name': 'Old', 'X-Room': r, 'X-Level': '0', 'X-Hubs': '1', 'X-Hub-Cap': '1' };
+    const ws = (await region(r).fetch(new Request(ORIGIN + RT.path, { headers: old }))).webSocket, text = [];
+    ws.accept();
+    ws.addEventListener('message', (m) => typeof m.data === 'string' && m.data !== 'pong' && text.push(JSON.parse(m.data)));
+    const welcome = await until(() => text.find((m) => m[0] === 'w'));
+    expect(welcome).toEqual(['w', welcome[1]]);
+    ws.send(JSON.stringify([0, ['h', 'id-old', 'Old', { top: 'tee' }, [0, SOUTH.x, NEST.y, SOUTH.z, 0, 0, 0, 0], 0, null, 1]]));
+    await until(() => runInDurableObject(region(r), (reg) => !!reg.conns.get(welcome[1])?.hello));
+    ws.send(JSON.stringify([0, ['e', 'hub', [1, 'nest', 0]]]));
+    expect((await until(() => text.find((m) => m[0] === 0 && m[1]?.[1] === 'hubno')))[1][2]).toEqual(['off']);
+    const pws = (await env.PRESENCE.get(env.PRESENCE.idFromName('global')).fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': id, 'X-Code': 'OLDHDR', 'X-Mute': '0', 'X-Hubs': '1', 'X-Hub-Cap': '1' } }))).webSocket;
+    pws.accept();
+    pws.send(JSON.stringify(['p', r, 5, 6, 0, 'nest']));
+    await sleep(50);
+    expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(id)?.hub)).toBeFalsy();
+    ws.close();
+    pws.close();
   });
 });

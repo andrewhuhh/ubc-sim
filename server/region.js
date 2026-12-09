@@ -161,16 +161,16 @@ export class Region extends DurableObject {
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const account = request.headers.get('X-Account') || '', visit = request.headers.get('X-Visit') === '1';
     this.shared.on = request.headers.get('X-Visits') === '1';
-    this.hubs.on = request.headers.get('X-Hubs') === '1';
     const refused = this.shared.admit(account, visit);
     if (refused) return new Response(refused, { status: 403 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')), ...(request.headers.get('X-Hub-Cap') === '1' ? { hubs: 1 } : {}) };
+    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')), ...(request.headers.get('X-Hub-Grant') === '1' ? { hubs: 1 } : {}) };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
     this.cars.connect(this.conns.get(att.tid), request.headers.get('X-Garage'));
     this.shared.joined(this.conns.get(att.tid));
+    this.hubs.on ||= !!att.hubs;
     const caps = this.hubs.caps(this.shared.caps, att);
     server.send(JSON.stringify(['w', att.tid, ...(caps ? [att.level, caps] : att.level > 0 ? [att.level] : [])]));
     await this.arm();
