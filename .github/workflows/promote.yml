@@ -1,0 +1,35 @@
+name: Promote staging
+
+# Opens or updates the one "Promote staging" pull request (staging into main) with the list of pull requests it
+# carries (docs/DEVELOPMENT.md, Branches). It never merges. Opening the pull request needs the repository setting
+# "Allow GitHub Actions to create and approve pull requests"; without it, run node tools/promote-pr.mjs with your own gh.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: open or update the promotion PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: tools/promote-pr.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/promote-pr.mjs --verify
