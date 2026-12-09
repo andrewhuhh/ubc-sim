@@ -48,7 +48,7 @@ Every key is rebindable in Settings → Controls. The full list and touch contro
 
 ## Contributing
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and run `node tools/verify.mjs` before opening a PR. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the local API, URL parameters, checks, multiplayer, rebuilding the map data and deploying.
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and run `node tools/verify.mjs` before opening a PR. Open pull requests against `staging`; only hotfixes target `main`. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the local API, URL parameters, checks, multiplayer, rebuilding the map data and deploying.
 
 ## Credits
 
