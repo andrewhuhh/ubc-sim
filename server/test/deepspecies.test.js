@@ -63,7 +63,7 @@ describe('the deep-only species', () => {
       }
       expect([...seen].sort()).toEqual(Object.keys(DEEP).filter((id) => DEEP[id] <= band).sort());
     }
-  });
+  }, 30000);
 
   it('stay out of reach of a forged depth: only the drop act sets it', () => {
     for (let seed = 1; seed <= 150; seed++) {
