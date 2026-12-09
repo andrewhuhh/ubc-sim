@@ -20,6 +20,7 @@ import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 import { uploadOnce } from '../render/canvasart.js';
+import { BOOT } from '../core/quality.js';
 import { until, takeTurn } from '../core/framebudget.js';
 
 const TILE_U = 3.4 * 8;
@@ -253,11 +254,17 @@ const FAR_FACADE_FRAG = 'uniform sampler2DArray uFacade;\nuniform sampler2DArray
  * `aStyle` (its index in STYLES; the last layer is plain white for roofs), so a tile of the shell is a single draw.
  */
 function farFacadeMaterial(maps, lits, aniso) {
-  const S = maps[0].width, n = maps.length + 1, row = S * 4, glass = STYLES.indexOf('glass') + '.0', roof = maps.length + '.0';
+  const S = BOOT.lite ? maps[0].width / 2 : maps[0].width, n = maps.length + 1, row = S * 4, glass = STYLES.indexOf('glass') + '.0', roof = maps.length + '.0';
   const pack = (canvases, blank) => {
     const data = new Uint8Array(S * S * 4 * n).fill(blank);
     canvases.forEach((cv, i) => {
-      const px = cv.getContext('2d').getImageData(0, 0, S, S).data;
+      let from = cv;
+      if (cv.width !== S) {
+        from = Object.assign(document.createElement('canvas'), { width: S, height: S });
+        from.getContext('2d').drawImage(cv, 0, 0, S, S);
+      }
+      const px = from.getContext('2d').getImageData(0, 0, S, S).data;
+      if (from !== cv) from.width = from.height = 0;
       for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
     });
     const t = uploadOnce(new THREE.DataArrayTexture(data, S, S, n));
