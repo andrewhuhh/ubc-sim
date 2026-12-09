@@ -369,23 +369,23 @@ Beam.dark(1);
 peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];
 let nestOpen = false;
+const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST)), f);
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
     for (let i = 0; i < STOP_S * 60; i++) {
       players.veil = i < STOP_S * 30;
-      frames.push(frame());
+      frames.push(seenNest(frame()));
     }
-    nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST);
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);
-    frames.push({ ...frame(), jump: true });
+    frames.push({ ...seenNest(frame()), jump: true });
   } else {
     const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (SPEED / 60));
     for (let i = 1; i <= steps; i++) {
       place(from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps);
-      frames.push(frame());
+      frames.push(seenNest(frame()));
     }
     from = to;
   }
@@ -484,7 +484,7 @@ frames.forEach((f, i) => {
 });
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
-if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest was not opening or open in place at its south door for a player');
+if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest never opened in place for a player on the walk past its south door');
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
