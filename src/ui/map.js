@@ -1,15 +1,13 @@
-import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
+import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
 import { PING, SNAP, TONE } from './marks/markdata.js';
-import { SAFE } from '../world/bounddata.js';
+import { MAP_WATER, MAP_AREA, MAP_WILD, MAP_SAFE, MAP_RECT, mapFeatures, prepFeatures, drawFeatures } from './mapfeatures.js';
 
-export const MAP_WATER = '#9cc5dc';
-const WATER = MAP_WATER, LAND = '#e3e8d6', WILD = '#b5cba4';
-const MAP_AREA = {
-  farm: '#d8deb2', grass: '#c3daa4', park: '#b9d59a', garden: '#b0d292', scrub: '#a9c38e', wood: '#97b882',
-  dirt: '#dccfb7', sand: '#f1e6c4', pitch: '#a9d78f', track: '#dc9e8a', parking: '#d6d6d4', plaza: '#eee9df',
-  pool: '#94d5eb', water: '#90c3e0',
-};
+const WATER = MAP_WATER;
+/** The Map app's closest zoom, CSS px per metre. */
+const MAX_K = 6;
+/** CSS px around MAP_SAFE at the Map app's widest zoom. */
+const FIT_PAD = 12;
 
 function tracePath(g, flat, tx, tz) {
   g.moveTo(tx(flat[0]), tz(flat[1]));
@@ -23,17 +21,23 @@ export function polyPath(g, poly, tx, tz) {
   for (const h of poly.h || []) tracePath(g, h, tx, tz);
 }
 
+/** A view centre on one axis, half-span h: inside [lo, hi], also showing all of [s0, s1] with pad to spare when 2h covers that, centred when nothing fits. */
+function clampAxis(c, h, lo, hi, s0, s1, pad) {
+  let a = lo + h, b = hi - h;
+  if (2 * (h - pad) >= s1 - s0) a = Math.max(a, s1 + pad - h), b = Math.min(b, s0 - pad + h);
+  return a > b ? (lo + hi) / 2 : Math.max(a, Math.min(b, c));
+}
+
+/** The terrain over MAP_RECT at step m/px, sea to sand to wild by height: the land past the campus data's land polygon. */
 function drawTerrain(step) {
-  const ext = terrainExtent();
-  if (!ext) return null;
-  const [x0, z0, x1, z1] = ext;
+  const [x0, z0, x1, z1] = MAP_RECT;
   const w = Math.ceil((x1 - x0) / step), h = Math.ceil((z1 - z0) / step);
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
   const g = cv.getContext('2d'), im = g.createImageData(w, h), px = im.data;
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const water = rgb(WATER), wild = rgb(WILD), sand = rgb(MAP_AREA.sand);
+  const water = rgb(WATER), wild = rgb(MAP_WILD), sand = rgb(MAP_AREA.sand);
   for (let j = 0, o = 0; j < h; j++) {
     const z = z0 + (j + 0.5) * step;
     for (let i = 0; i < w; i++, o += 4) {
@@ -44,81 +48,27 @@ function drawTerrain(step) {
     }
   }
   g.putImageData(im, 0, 0);
-  return { canvas: cv, minx: x0, minz: z0, w: w * step, h: h * step };
+  return { canvas: cv, w: w * step, h: h * step };
 }
 
-const SITE_OUTLINE = new Set(['college', 'residence', 'construction', 'research', 'school', 'campus']);
-
+/** The whole map over MAP_RECT at scale px/m: what the bake cuts into tiles, and the game's fallback without a bake. */
 export function drawMap(data, scale) {
-  const ext = [...data.bounds];
-  const grow = (p) => {
-    for (let i = 0; i < p.length; i += 2) {
-      ext[0] = Math.min(ext[0], p[i]); ext[2] = Math.max(ext[2], p[i]);
-      ext[1] = Math.min(ext[1], p[i + 1]); ext[3] = Math.max(ext[3], p[i + 1]);
-    }
-  };
-  grow(data.land.p);
-  for (const list of [data.areas, data.roads, data.buildings]) for (const f of list) grow(f.p);
-  const [minx, minz, maxx, maxz] = ext;
-  const [bx0, bz0, bx1, bz1] = data.bounds;
+  const features = mapFeatures(data), shapes = prepFeatures(features);
+  const [minx, minz, maxx, maxz] = MAP_RECT;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil((maxx - minx) * scale);
   cv.height = Math.ceil((maxz - minz) * scale);
-  const g = cv.getContext('2d');
-  const tx = (x) => (x - minx) * scale;
-  const tz = (z) => (z - minz) * scale;
-  g.fillStyle = WATER;
-  g.fillRect(0, 0, cv.width, cv.height);
-  g.fillStyle = LAND;
-  polyPath(g, data.land, tx, tz);
-  g.fill('evenodd');
-  g.save();
-  g.clip('evenodd');
-  g.beginPath();
-  g.rect(0, 0, cv.width, cv.height);
-  g.rect(tx(bx0), tz(bz0), (bx1 - bx0) * scale, (bz1 - bz0) * scale);
-  g.fillStyle = WILD;
-  g.fill('evenodd');
-  g.restore();
-  for (const a of data.areas) {
-    g.fillStyle = MAP_AREA[a.t];
-    polyPath(g, a, tx, tz);
-    g.fill('evenodd');
-  }
-  g.setLineDash([4, 3]);
-  g.strokeStyle = 'rgba(96, 84, 72, 0.6)';
-  g.lineWidth = 1.2;
-  for (const s of data.sites || []) {
-    if (!SITE_OUTLINE.has(s.t) || s.r >= 600) continue;
-    polyPath(g, s, tx, tz);
-    g.stroke();
-  }
-  g.setLineDash([]);
-  g.lineCap = g.lineJoin = 'round';
-  const stroke = (road, color, extra) => {
-    g.strokeStyle = color;
-    g.lineWidth = Math.max(1, road.w * scale + extra);
-    g.beginPath();
-    g.moveTo(tx(road.p[0]), tz(road.p[1]));
-    for (let i = 2; i < road.p.length; i += 2) g.lineTo(tx(road.p[i]), tz(road.p[i + 1]));
-    g.stroke();
-  };
-  for (const r of data.roads) if (r.t !== 'road') stroke(r, '#ffffff', 0);
-  for (const r of data.roads) if (r.t === 'road') stroke(r, '#b8b2a6', 2);
-  for (const r of data.roads) if (r.t === 'road') stroke(r, '#fdfbf6', 0);
-  for (const b of data.buildings) {
-    g.fillStyle = b.n ? '#a79d90' : '#bdb6ab';
-    g.strokeStyle = '#8b8277';
-    g.lineWidth = 0.8;
-    polyPath(g, b, tx, tz);
-    g.fill('evenodd');
-    g.stroke();
-  }
-  return { canvas: cv, scale, minx, minz, maxx, maxz, bounds: data.bounds, far: drawTerrain(6) };
+  const g = cv.getContext('2d'), far = drawTerrain(6);
+  g.imageSmoothingQuality = 'high';
+  g.scale(scale, scale);
+  g.translate(-minx, -minz);
+  g.drawImage(far.canvas, minx, minz, far.w, far.h);
+  drawFeatures(g, shapes, scale);
+  return { canvas: cv, scale, minx, minz, maxx, maxz, features, shapes };
 }
 
-function playArea(g, img, toScreen, W, H) {
-  const [x0, z0, x1, z1] = SAFE;
+function playArea(g, toScreen, W, H) {
+  const [x0, z0, x1, z1] = MAP_SAFE;
   const outline = () => {
     for (const [i, [x, z]] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].entries()) g[i ? 'lineTo' : 'moveTo'](...toScreen(x, z));
     g.closePath();
@@ -390,9 +340,9 @@ export class Minimap {
     g.scale(this.k, this.k);
     g.translate(-m.player.x, -m.player.z);
     const r = c / this.k;
-    img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr);
+    img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr, r / 2);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    playArea(g, img, toScreen, size, size);
+    playArea(g, toScreen, size, size);
     for (const z of m.fightZones || []) fightZone(g, toScreen(z.x, z.z), z.r * this.k, z.tint);
     if (m.fight) fightMask(g, toScreen(m.fight.x, m.fight.z), m.fight.r * this.k, size, size);
     g.restore();
@@ -453,6 +403,12 @@ export class FullMap {
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
     this.view = { x: 0, z: 0, k: 1 };
+    this.base = Object.assign(document.createElement('canvas'), { className: 'map-layer' });
+    this.base.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    for (const el of [root, this.cv]) if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    this.cv.before(this.base);
+    this.baseKey = '';
+    this.queued = 0;
     this.pin = null;
     this.pinged = null;
     let drag = null, pinch = null;
@@ -481,11 +437,11 @@ export class FullMap {
       if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
       if (pinch && touches.size >= 2) {
         const p = pair();
-        const k = Math.max(0.06, Math.min(6, pinch.k * p.d / Math.max(1, pinch.d)));
+        const k = this.limit(pinch.k * p.d / Math.max(1, pinch.d));
         this.view.k = k;
         this.view.x = pinch.wx - (p.x - this.cv.clientWidth / 2) / k;
         this.view.z = pinch.wz - (p.y - this.cv.clientHeight / 2) / k;
-        this.draw();
+        this.request();
         return;
       }
       if (drag) {
@@ -494,7 +450,7 @@ export class FullMap {
         if (drag.moved) {
           this.view.x = drag.vx - dx / this.view.k;
           this.view.z = drag.vz - dy / this.view.k;
-          this.draw();
+          this.request();
         }
         return;
       }
@@ -526,11 +482,11 @@ export class FullMap {
       e.preventDefault();
       const [sx, sy] = local(e);
       const [wx, wz] = this.toWorld(sx, sy);
-      const k = Math.max(0.06, Math.min(6, this.view.k * Math.exp(-e.deltaY * 0.0015)));
+      const k = this.limit(this.view.k * Math.exp(-e.deltaY * 0.0015));
       this.view.k = k;
       this.view.x = wx - (sx - this.cv.clientWidth / 2) / k;
       this.view.z = wz - (sy - this.cv.clientHeight / 2) / k;
-      this.draw();
+      this.request();
     }, { passive: false });
     root.querySelector('.map-ctl').addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -547,7 +503,7 @@ export class FullMap {
   }
 
   zoom(f) {
-    this.view.k = Math.max(0.06, Math.min(6, this.view.k * f));
+    this.view.k = this.limit(this.view.k * f);
     this.draw();
   }
 
@@ -570,6 +526,28 @@ export class FullMap {
     this.view.z = place.z;
     this.view.k = Math.max(this.view.k, 1.8);
     this.draw();
+  }
+
+  /** The view's zoom range: out until all of MAP_SAFE shows with FIT_PAD px to spare, in to MAX_K. */
+  limit(k) {
+    const [x0, z0, x1, z1] = MAP_SAFE, W = this.cv.clientWidth, H = this.cv.clientHeight;
+    return Math.max(Math.min((W - 2 * FIT_PAD) / (x1 - x0), (H - 2 * FIT_PAD) / (z1 - z0)) || 0, Math.min(MAX_K, k));
+  }
+
+  /** Keeps the view inside MAP_RECT, and all of MAP_SAFE in view along an axis the view is wide enough for: the canvas, not the baked map, is what crops the map. */
+  fit() {
+    const v = this.view;
+    v.k = this.limit(v.k);
+    v.x = clampAxis(v.x, this.cv.clientWidth / 2 / v.k, MAP_RECT[0], MAP_RECT[2], MAP_SAFE[0], MAP_SAFE[2], FIT_PAD / v.k);
+    v.z = clampAxis(v.z, this.cv.clientHeight / 2 / v.k, MAP_RECT[1], MAP_RECT[3], MAP_SAFE[1], MAP_SAFE[3], FIT_PAD / v.k);
+  }
+
+  /** Draws on the next animation frame, once however many pointer events arrive before it. */
+  request() {
+    this.queued ||= requestAnimationFrame(() => {
+      this.queued = 0;
+      this.draw();
+    });
   }
 
   toWorld(sx, sy) {
@@ -604,25 +582,34 @@ export class FullMap {
   draw() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
-    if (this.cv.width !== Math.round(W * dpr) || this.cv.height !== Math.round(H * dpr)) {
-      this.cv.width = Math.round(W * dpr);
-      this.cv.height = Math.round(H * dpr);
+    for (const c of [this.cv, this.base]) {
+      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) [c.width, c.height] = [Math.round(W * dpr), Math.round(H * dpr)];
     }
-    const g = this.g, img = this.img, v = this.view;
+    if (!W || !H) return;
+    const g = this.g, img = this.img, v = this.view, m = this.markers(), fz = m.fight;
+    this.fit();
+    const zones = m.fightZones || [];
+    const key = [v.x, v.z, v.k, W, H, dpr, img.icons?.length, img.version, fz && [fz.x, fz.z, fz.r], zones.map((z) => [z.x, z.z, z.r, z.tint, z.name])].join();
+    if (key !== this.baseKey) {
+      this.baseKey = key;
+      const b = this.base.getContext('2d');
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.fillStyle = WATER;
+      b.fillRect(0, 0, W, H);
+      b.save();
+      b.translate(W / 2, H / 2);
+      b.scale(v.k, v.k);
+      b.translate(-v.x, -v.z);
+      b.imageSmoothingQuality = 'high';
+      img.paint(b, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr);
+      b.restore();
+      playArea(b, (x, z) => this.toScreen(x, z), W, H);
+      for (const z of zones) fightZone(b, this.toScreen(z.x, z.z), z.r * v.k, z.tint, z.name);
+      if (fz) fightMask(b, this.toScreen(fz.x, fz.z), fz.r * v.k, W, H, true);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.cv.width, this.cv.height);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = WATER;
-    g.fillRect(0, 0, W, H);
-    g.save();
-    g.translate(W / 2, H / 2);
-    g.scale(v.k, v.k);
-    g.translate(-v.x, -v.z);
-    g.imageSmoothingQuality = 'high';
-    img.paint(g, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr);
-    g.restore();
-    playArea(g, img, (x, z) => this.toScreen(x, z), W, H);
-    const m = this.markers(), fz = m.fight;
-    for (const z of m.fightZones || []) fightZone(g, this.toScreen(z.x, z.z), z.r * v.k, z.tint, z.name);
-    if (fz) fightMask(g, this.toScreen(fz.x, fz.z), fz.r * v.k, W, H, true);
     if (v.k >= 1.4) {
       g.font = '600 11px system-ui, sans-serif';
       g.textAlign = 'center';
