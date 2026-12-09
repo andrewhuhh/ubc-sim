@@ -21,6 +21,7 @@ import { stored, economyOf, putEconomy, writeSave, logAnomaly } from './save.js'
 import { tableMove } from './econ.js';
 import { postDiscord, escapeDiscord } from './discord.js';
 import { printAlert } from './alerts.js';
+import { presence } from './social.js';
 
 const GAME = 'market';
 const TRIES = 4;
@@ -148,6 +149,7 @@ async function giveBack(env, r, now) {
       guard(env, r.seller_id, 'mkt:' + r.id + ':back', 0, now),
     ]);
     if (ok) {
+      await tellLedger(env, [r.seller_id]);
       Object.assign(r, { state: 'returned', settled_at: now, at: now });
       return null;
     }
@@ -157,10 +159,21 @@ async function giveBack(env, r, now) {
   return 'busy';
 }
 
-/** Pays a sold row's seller what it sold for less the fee, once. Answers null when paid. */
+/** Tells these accounts' open tabs the server changed their save, so each syncs its ledger (['!', { k: 'ledger' }]). Never rejects. */
+export async function tellLedger(env, ids) {
+  try {
+    const p = presence(env);
+    await Promise.all([...new Set(ids)].map((id) => p.tell(id, { k: 'ledger' })));
+  } catch (err) {
+    console.error('market ledger tell', String(err));
+  }
+}
+
+/** Pays a sold row's seller what it sold for less the fee, once, and tells the seller's tabs. Answers null when paid. */
 export async function payOut(env, r, now) {
   const m = await tableMove(env, r.seller_id, 'mkt:' + r.id + ':pay', r.c - r.fee, GAME, now);
   if (!m.ok) return m.err;
+  await tellLedger(env, [r.seller_id]);
   await step(env, r, 'sold', { state: 'paid', settled_at: now }, now);
   return null;
 }
@@ -352,6 +365,7 @@ async function buy(env, me, body, request, now) {
     if (ok) {
       Object.assign(r, { state: 'sold', buyer_id: me, buy_nonce: nonce, got_u: u, buyer_ip: ip, sold_at: now, at: now });
       await payOut(env, r, now);
+      await tellLedger(env, [me]);
       await watch(env, r, now).catch((err) => console.error('market watch', String(err)));
       return r;
     }
