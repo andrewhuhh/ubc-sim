@@ -61,6 +61,40 @@ describe('magic link', () => {
     expect(left.email).toBe(null);
   });
 
+  it('mails a browser without a session the link of an email that has an account, and nobody else', async () => {
+    const owner = await guest();
+    await owner.c.call('POST', '/api/auth/consume', { body: { token: await linkFor(owner.c, 'back@example.com') } });
+    sent.length = 0;
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts').first('n');
+    const lost = client();
+    expect((await lost.call('POST', '/api/auth/email', { body: { email: 'nobody@example.com' } })).status).toBe(202);
+    expect(sent).toHaveLength(0);
+    const token = await linkFor(lost, 'back@example.com');
+    const r = await lost.call('POST', '/api/auth/consume', { body: { token } });
+    expect(r.data.account.id).toBe(owner.id);
+    expect((await lost.call('POST', '/api/session')).data.account.id).toBe(owner.id);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts').first('n')).toBe(n);
+    await linkFor(client(), 'back@example.com');
+    expect((await client().call('POST', '/api/auth/email', { body: { email: 'back@example.com' } })).status).toBe(429);
+  });
+
+  it('takes the session and a shared name from the guest left behind', async () => {
+    const owner = await guest();
+    await owner.c.call('PUT', '/api/profile', { body: { name: 'Okanagan' } });
+    await owner.c.call('POST', '/api/auth/consume', { body: { token: await linkFor(owner.c, 'named@example.com') } });
+    const other = await guest();
+    await other.c.call('PUT', '/api/profile', { body: { name: 'okanagan' } });
+    const token = await linkFor(other.c, 'named@example.com');
+    const old = other.c.jar.token;
+    const r = await other.c.call('POST', '/api/auth/consume', { body: { token } });
+    expect(r.data.account).toMatchObject({ id: owner.id, name: 'Okanagan' });
+    expect((await env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(other.id).first()).name).toBe(null);
+    const stale = client();
+    stale.jar.token = old;
+    expect((await stale.call('GET', '/api/save')).status).toBe(401);
+    expect((await owner.c.call('POST', '/api/session')).data.account.name).toBe('Okanagan');
+  });
+
   it('refuses an expired link', async () => {
     const { c } = await guest();
     const token = await linkFor(c, 'late@example.com');
@@ -83,7 +117,7 @@ describe('magic link', () => {
     const { c } = await guest();
     expect((await c.call('POST', '/api/auth/consume', { body: { token: 'nope' } })).status).toBe(400);
     expect((await c.call('POST', '/api/auth/email', { body: { email: 'not-an-email' } })).status).toBe(400);
-    expect((await client().call('POST', '/api/auth/email', { body: { email: 'a@b.co' } })).status).toBe(401);
+    expect((await client().call('POST', '/api/auth/email', { body: { email: 'not-an-email' } })).status).toBe(400);
     for (let i = 0; i < 3; i++) await linkFor(c, 'spam@example.com');
     expect((await c.call('POST', '/api/auth/email', { body: { email: 'spam@example.com' } })).status).toBe(429);
     expect(sent).toHaveLength(3);
