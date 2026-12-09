@@ -202,7 +202,8 @@ export class Presence extends DurableObject {
   /**
    * A wave from account a to its friend with code: delivered to every tab of theirs as ['wave', a.code] and answered
    * with a WAVE_WHY. Friends only, not while either side is muted or blocked, once per pair each WAVE.pair and WAVE.max
-   * a sender each WAVE.window (kept in memory, so a hibernation forgets them).
+   * a sender each WAVE.window (kept in memory, so a hibernation forgets them). The limits are checked and taken before
+   * the D1 block read, so a refused repeat costs no read; a block gives them back.
    */
   async wave(a, code, now) {
     if (muted(a, now)) return 'muted';
@@ -212,14 +213,20 @@ export class Presence extends DurableObject {
     if (!id || (f?.friends && !f.friends.has(a.id))) return 'friends';
     if (!f?.conns.size) return 'offline';
     if (muted(f, now)) return 'unavailable';
-    if (await blockedEither(this.env, a.id, id)) return 'friends';
     const key = a.id + '>' + id;
     if (now - (this.pairs.get(key) ?? -Infinity) < WAVE.pair) return 'pair';
     const sent = (this.waves.get(a.id) || []).filter((t) => now - t < WAVE.window);
     if (sent.length >= WAVE.max) return 'rate';
+    const was = this.pairs.get(key);
     sent.push(now);
     this.waves.set(a.id, sent);
     this.pairs.set(key, now);
+    if (await blockedEither(this.env, a.id, id)) {
+      sent.splice(sent.indexOf(now), 1);
+      if (was === undefined) this.pairs.delete(key);
+      else this.pairs.set(key, was);
+      return 'friends';
+    }
     if (this.pairs.size > WAVES_MAX) for (const [k, t] of this.pairs) if (now - t >= WAVE.pair) this.pairs.delete(k);
     if (this.waves.size > WAVES_MAX) for (const [k, l] of this.waves) if (now - l[l.length - 1] >= WAVE.window) this.waves.delete(k);
     this.all(f, ['wave', a.code]);

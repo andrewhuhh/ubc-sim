@@ -100,6 +100,41 @@ describe('waves', () => {
     for (const p of [pa, pb, pc]) p.ws.close(1000);
   });
 
+  it('does no D1 read for a wave the pair or sender limit refuses, and gives the limits back on a block', async () => {
+    const a = await player('Ann'), b = await player('Bo'), c = await player('Cy');
+    await befriend(a, b);
+    await befriend(a, c);
+    const pa = await connect(a), pb = await connect(b), pc = await connect(c);
+    await sleep(50);
+    const reads = () => runInDurableObject(presence(env), (p) => p.reads);
+    await runInDurableObject(presence(env), (p) => {
+      p.reads = 0;
+      p.realEnv = p.env;
+      const db = p.env.DB, prepare = db.prepare.bind(db);
+      p.env = { ...p.env, DB: { ...db, prepare: (q) => { p.reads++; return prepare(q); } } };
+    });
+    expect(await pa.wave(b.code)).toBe('ok');
+    expect(await reads()).toBe(1);
+    expect(await pa.wave(b.code)).toBe('pair');
+    expect(await pa.wave(b.code)).toBe('pair');
+    expect(await reads()).toBe(1);
+    const ida = await idOf(a.code);
+    await runInDurableObject(presence(env), (p) => { p.waves.set(ida, Array(WAVE.max).fill(Date.now())); });
+    expect(await pa.wave(c.code)).toBe('rate');
+    expect(await reads()).toBe(1);
+    await runInDurableObject(presence(env), (p) => { p.waves.set(ida, []); });
+    expect((await a.call('POST', '/api/friends', { body: { action: 'block', code: c.code } })).status).toBe(200);
+    const idc = await idOf(c.code);
+    await runInDurableObject(presence(env), (p) => {
+      p.accts.get(ida).friends.set(idc, c.code);
+      p.accts.get(idc).friends.set(ida, a.code);
+    });
+    expect(await pa.wave(c.code)).toBe('friends');
+    expect(await runInDurableObject(presence(env), (p) => [p.waves.get(ida).length, p.pairs.has(ida + '>' + idc)])).toEqual([0, false]);
+    await runInDurableObject(presence(env), (p) => { p.env = p.realEnv; });
+    for (const p of [pa, pb, pc]) p.ws.close(1000);
+  });
+
   it('refuses while either side is muted', async () => {
     const a = await player('Ann'), b = await player('Bo');
     await befriend(a, b);
