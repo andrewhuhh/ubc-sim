@@ -1,11 +1,12 @@
 // The Mod app, on the home screen only for staff (account.role): the report queue (open chat reports grouped by player,
-// with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and the moderation buttons the role allows, then Resolve or Dismiss), a player search by name or code (online first, with Track and Kick), active bans, mutes and
-// timeouts with Lift, recent autoban actions with Reverse and Confirm, and the audit log. Each tab shows only for a
+// with the reasons given, the reporters' notes, their lines (from the server's chat log, with the original text of replaced lines) and Resolve or Dismiss, then the moderation section the role allows (phone/modacts.js)), a player search by name or code (online first, with Track and Kick), active bans, mutes and
+// timeouts with Lift, recent autoban actions with Reverse and Confirm (a confirm sheet first: it makes the ban permanent), and the audit log. Each tab shows only for a
 // role that may use it (STAFF.can) and pages STAFF.page rows at a time; the server checks every call (server/staff.js).
 import { STAFF, REPORT, staffCan } from '../../net/protocol.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
+import { confirmSheet } from '../kit/arm.js';
 import { staffTrack } from '../../net/locate.js';
 
 const styles = document.createElement('link');
@@ -33,7 +34,7 @@ const who = (name, code, role) => '<b>' + esc(name || 'Player') + badge(role) + 
 const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + (code ? ' data-code="' + esc(code) + '"' : '') + extra + '>' + text + '</button>';
 
 export function modPanelApp({ toast }) {
-  let el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '';
+  let el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', confirming = null;
   const mod = modActs({ toast });
   staffTrack.listen((why, name) => { if (why) toast(why === 'offline' ? (name || 'Player') + ' went offline' : 'Tracking ended', 2000); });
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
@@ -45,6 +46,7 @@ export function modPanelApp({ toast }) {
   const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', log: 'audit' };
   const load = async () => {
     const n = ++gen;
+    confirming = null;
     data = tab === 'find' && !query ? { players: [] } : null;
     draw();
     if (data) return;
@@ -63,11 +65,11 @@ export function modPanelApp({ toast }) {
     (p.notes?.length ? '<ul class="mp-lines mp-notes">' + p.notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
     (p.log?.length ? '<ul class="mp-lines">' + p.log.map(logged).join('') + '</ul>'
       : p.lines.length ? '<ul class="mp-lines">' + p.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
-    '<div class="mp-acts">' + (mod.can(p.code) ? mod.buttons(p.code, btn) : '') +
-    (staffCan(account.role, 'resolve') ? btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') : '') + '</div></li>';
+    (staffCan(account.role, 'resolve') ? '<div class="mp-acts">' + btn('resolve', p.code, 'Resolve') + btn('dismiss', p.code, 'Dismiss', ' ghost') + '</div>' : '') +
+    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name }) : '') + '</li>';
 
   const found = (p) => '<li class="ui-row stack mp-item"><div class="mp-top"><span class="mp-who">' + who(p.name, p.code, p.role) + '</span><span class="mp-code">' + (p.online ? 'Online' : 'Offline') + '</span></div>' +
-    (mod.can(p.code) ? '<div class="mp-acts">' + mod.buttons(p.code, btn) + '</div>' : '') + '</li>';
+    (mod.can(p.code) ? mod.buttons(p.code, btn, { name: p.name }) : '') + '</li>';
 
   const active = (b) => {
     const kind = b.kind === 'mute' ? 'mute' : b.expires_at == null ? 'ban' : 'timeout';
@@ -78,10 +80,11 @@ export function modPanelApp({ toast }) {
 
   const auto = (a) => {
     const state = a.reversed_at ? 'reversed' : a.confirmed_at ? 'confirmed' : a.action === 'review' ? 'awaiting review' : '';
-    const live = !a.reversed_at;
-    return '<li class="ui-row mp-item"><span class="mp-text">' + who(a.name, a.code) + '<small>' + AUTO[a.action] + (a.ms ? ' ' + span(a.ms) : '') + ' · ' + ago(a.at) + (state ? ' · ' + state : '') + '</small></span>' +
-      '<span class="mp-acts">' + (live && a.action !== 'warn' ? btn('reverse', null, 'Reverse', ' ghost', ' data-id="' + a.id + '"') : '') +
-      (live && a.action === 'review' && !a.confirmed_at && staffCan(account.role, 'confirm') ? btn('confirm', null, 'Confirm', ' danger', ' data-id="' + a.id + '"') : '') + '</span></li>';
+    const live = !a.reversed_at, asking = confirming === a.id;
+    return '<li class="ui-row mp-item' + (asking ? ' stack' : '') + '"><span class="mp-text">' + who(a.name, a.code) + '<small>' + AUTO[a.action] + (a.ms ? ' ' + span(a.ms) : '') + ' · ' + ago(a.at) + (state ? ' · ' + state : '') + '</small></span>' +
+      (asking ? confirmSheet({ title: 'Ban ' + (a.name || 'player'), detail: 'Permanent', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: btn('confirm', null, 'Ban', ' danger', ' data-id="' + a.id + '" data-go="1"') }) :
+        '<span class="mp-acts">' + (live && a.action !== 'warn' ? btn('reverse', null, 'Reverse', ' ghost', ' data-id="' + a.id + '"') : '') +
+        (live && a.action === 'review' && !a.confirmed_at && staffCan(account.role, 'confirm') ? btn('confirm', null, 'Confirm', ' danger', ' data-id="' + a.id + '"') : '') + '</span>') + '</li>';
   };
 
   const log = (a) => '<li class="ui-row mp-item"><span class="mp-text"><b>' + esc(a.actor === 'key' ? 'Admin key' : a.actor_name || 'Staff') + badge(a.role) + '</b>' +
@@ -124,10 +127,14 @@ export function modPanelApp({ toast }) {
       page = Math.max(0, page + (act === 'next' ? 1 : -1));
       return load();
     }
+    if (act === 'noconfirm' || (act === 'confirm' && !b.dataset.go)) {
+      confirming = act === 'confirm' ? id : null;
+      return draw();
+    }
     busy = true;
     try {
       const name = data?.players?.find((p) => p.code === code)?.name;
-      const done = code && mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, name) : null;
+      const done = code && mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, name, null, b) : null;
       if (done === 'redraw') return draw();
       if (done === 'done') return load();
       if (act === 'resolve' || act === 'dismiss') {

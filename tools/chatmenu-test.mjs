@@ -2,8 +2,8 @@
 // a button on click, the way Safari and iOS don't, so the chat input loses focus to nothing. The page runs the real
 // Chat (net/chat.js) and chatMenu with stand-ins for the network, social and the phone, and checks that Profile and
 // Message open the phone on that player, Add friend sends the request, Report asks for a reason (and a note for Other)
-// before it sends, Mute and Block act, and staff's Mute,
-// Timeout and Ban open their lengths and confirm without the menu closing. With chat open and closed, by mouse and by
+// before it sends, Mute and Block act, and staff's Mute and
+// Timeout open their lengths, and a length or Ban asks to confirm (arm or the confirm sheet) without the menu closing. With chat open and closed, by mouse and by
 // tap. Closing chat relocks the game's pointer unless the phone is up (lockIfFree in main.js), and a relock under the
 // click shuts the phone or swallows the click, so the page counts every relock with the phone down and fails on any.
 // Exits non-zero on a failure.
@@ -121,6 +121,9 @@ async function run(type, launcher, touch) {
     check((await menuOpen()) && (await button('smute', '1h').count()) === 1, where + 'staff Mute opens its lengths and stays open');
     await press(button('smute', '1h'));
     await page.waitForTimeout(50);
+    check(!(await calls()).some((c) => c[0] === 'fetch') && (await menuOpen()) && (await page.locator('.chat-menu button.armed').textContent()) === 'Mute Lucas Chan 1h?', where + 'staff Mute 1h asks to confirm');
+    await press(page.locator('.chat-menu button[data-act="smute"][data-ms="3600000"]'));
+    await page.waitForTimeout(50);
     check((await calls()).some((c) => c[0] === 'fetch' && c[2]?.action === 'mute' && c[2].ms === 3600000), where + 'staff Mute 1h mutes');
     await open('admin', chatOpen);
     await press(button('timeout', 'Timeout'));
@@ -129,12 +132,14 @@ async function run(type, launcher, touch) {
     check((await menuOpen()) && (await button('timeout', 'Timeout').count()) === 1, where + 'Cancel goes back');
     await press(button('timeout', 'Timeout'));
     await press(button('timeout', '24h'));
+    check(!(await calls()).some((c) => c[0] === 'fetch') && (await menuOpen()) && (await page.locator('.chat-menu .ui-confirm').count()) === 1, where + 'staff Timeout 24h asks to confirm');
+    await press(button('modgo'));
     await page.waitForTimeout(50);
     check((await calls()).some((c) => c[0] === 'fetch' && c[2]?.action === 'timeout' && c[2].ms === 86400000), where + 'staff Timeout 24h times out');
     await open('admin', chatOpen);
     await press(button('ban', 'Ban'));
-    check((await menuOpen()) && (await button('ban', 'Confirm').count()) === 1, where + 'staff Ban asks to confirm and stays open');
-    await press(button('ban', 'Confirm'));
+    check((await menuOpen()) && (await button('modgo', 'Ban').count()) === 1, where + 'staff Ban asks to confirm and stays open');
+    await press(button('modgo', 'Ban'));
     await page.waitForTimeout(50);
     check((await calls()).some((c) => c[0] === 'fetch' && c[2]?.action === 'ban'), where + 'staff Ban confirmed bans');
     check(!chatOpen || (await page.evaluate(() => window.chat.isOpen)), where + 'chat is still open after the staff buttons');
