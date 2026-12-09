@@ -92,7 +92,14 @@ export class Realm {
     this.check = CHECK;
   }
 
-  swapOut(note) {
+  /** Leaves at once, with no fade and no return point: the player is being moved somewhere else (a teleport out of a hub). */
+  drop() {
+    if (!this.inside || this.fading) return false;
+    this.swapOut(null, false);
+    return true;
+  }
+
+  swapOut(note, back = true) {
     const { scene, physics, net } = this.ctx, spec = this.inside, order = this.order;
     this.inside = null;
     physics.scope(null);
@@ -102,9 +109,11 @@ export class Realm {
     this.order = null;
     spec.leaving?.();
     if (spec.room) net.join(this.room);
-    const back = spec.out?.() ?? spec.back;
-    this.ctx.teleport(back.x, back.z);
-    this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, back.heading);
+    if (back) {
+      const at = spec.out?.() ?? spec.back;
+      this.ctx.teleport(at.x, at.z);
+      this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, at.heading);
+    }
     spec.close();
     if (note) this.ctx.toast?.(note, 2400);
   }
