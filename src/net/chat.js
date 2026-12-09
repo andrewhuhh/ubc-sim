@@ -9,7 +9,7 @@ import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
 import { shownTips, markShown } from '../ui/tipshown.js';
-import { ZONES as FIGHT_ZONES, callParts } from '../activities/ballfight/fightdata.js';
+import { ZONES as FIGHT_ZONES, CALL, callParts, goLine } from '../activities/ballfight/fightdata.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 120;
@@ -123,6 +123,7 @@ export class Chat {
     this.heard = new Map();
     this.seen = new Map();
     this.tagged = [];
+    this.calls = new Map();
     const hist = store.get('chathist', []);
     this.history = Array.isArray(hist) ? hist.filter((s) => typeof s === 'string').slice(-HISTORY) : [];
     this.hpos = this.history.length;
@@ -180,7 +181,8 @@ export class Chat {
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
       const go = e.target.closest('[data-go]');
       const zone = go && FIGHT_ZONES[go.dataset.v];
-      if (go) this.onGo?.(go.dataset.go, go.dataset.go === 'at' ? zone && { name: zone.name, x: zone.x, z: zone.z } : go.dataset.v);
+      if (go?.dataset.go === 'rsvp') this.rsvpTap(go);
+      else if (go) this.onGo?.(go.dataset.go, go.dataset.go === 'at' ? zone && { name: zone.name, x: zone.x, z: zone.z } : go.dataset.v);
     });
     net.on('chat', (data, id, peer, more) => this.receive(data, id, peer, more));
     net.on('said', (data, id) => { if (id == null) this.said(data); });
@@ -188,6 +190,7 @@ export class Chat {
     net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
+      for (const call of this.calls.values()) if (call.names.has(code)) this.drawGoing(call);
     });
     net.on('leave', (peer) => this.peers.delete(peer.id));
     if (!TOUCH && !store.get('chatcue', 0)) {
@@ -699,9 +702,10 @@ export class Chat {
   /**
    * A ball fight call from Presence (['gf', { code, name, z, ball, line }], server/presence.js fightCall), the server's
    * line in Global: its name opens the caller's profile and its place tracks the zone, both through onGo(kind, value)
-   * with kind 'who' (value the friend code) or 'at' (value the zone's { name, x, z }).
+   * with kind 'who' (value the friend code) or 'at' (value the zone's { name, x, z }). A live call (id, ms) that isn't
+   * yours (mine) ends with an On my way button, onGo('rsvp', id), and a tail of who is on their way (fightGo).
    */
-  fightCall(d) {
+  fightCall(d, mine = false) {
     const place = FIGHT_ZONES[d?.z];
     if (!this.enabled || !place || typeof d.code !== 'string' || this.safety.isMuted(d.code)) return;
     const name = cleanText(d.name).slice(0, 18) || 'Player', ball = cleanText(d.ball).slice(0, 24);
@@ -720,7 +724,64 @@ export class Chat {
       return b;
     };
     li.append(pre, link(name, 'who', d.code), mid, link(place.name, 'at', String(d.z)), post);
+    const ms = Number.isFinite(d.ms) ? Math.min(d.ms, CALL.zoneMs) : 0;
+    if (typeof d.id === 'string' && ms > 0) {
+      const call = { li, mine, names: new Map(), n: 0, going: false, tail: document.createElement('span'), btn: null };
+      call.tail.className = 'going';
+      li.append(call.tail);
+      if (!mine) {
+        call.btn = Object.assign(document.createElement('button'), { type: 'button', className: 'omw', textContent: 'On my way' });
+        call.btn.dataset.go = 'rsvp';
+        call.btn.dataset.v = d.id;
+        li.append(' ', call.btn);
+      }
+      for (const [k, c] of this.calls) if (!c.li.isConnected) this.calls.delete(k);
+      this.calls.set(d.id, call);
+      setTimeout(() => this.callEnded(d.id), ms);
+    }
     this.push(li);
+  }
+
+  /** Someone on their way to a call (['gfo', { id, code, name, n }], server/presence.js fightGo); mine: it's you. The caller's line comes back to the bottom. */
+  fightGo(d, mine = false) {
+    const call = this.calls.get(d?.id);
+    if (!this.enabled || !call || typeof d.code !== 'string' || !Number.isSafeInteger(d.n)) return;
+    call.names.delete(d.code);
+    call.names.set(d.code, cleanText(d.name).slice(0, 18) || 'Player');
+    call.n = Math.max(call.n, d.n);
+    if (mine) {
+      call.going = true;
+      call.btn?.remove();
+    }
+    this.drawGoing(call);
+    if (call.mine && call.li.isConnected) this.push(call.li);
+  }
+
+  /** The call's tail: who is on their way, newest first, muted players counted but not named. */
+  drawGoing(call) {
+    const names = [...call.names].reverse().filter(([code]) => !this.safety.isMuted(code)).map(([, name]) => name);
+    call.tail.textContent = call.n ? ' · ' + goLine(names, call.n) : '';
+  }
+
+  /** The newest call you can still answer, for /omw, or null. */
+  openCall() {
+    let open = null;
+    for (const [id, call] of this.calls) if (!call.mine && !call.going) open = id;
+    return open;
+  }
+
+  /** A tap on a call's On my way: held for a moment so a double tap sends once. */
+  rsvpTap(btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    setTimeout(() => { btn.disabled = false; }, CALL.goGapMs);
+    this.onGo?.('rsvp', btn.dataset.v);
+  }
+
+  /** The call ended: its button goes, its tail stays. */
+  callEnded(id) {
+    this.calls.get(id)?.btn?.remove();
+    this.calls.delete(id);
   }
 
   /** A party line, yours (self) or a member's (named when the server flagged it as @mentioning you), in the Party channel. */
@@ -851,7 +912,9 @@ export class Chat {
     if (isDm(ch)) li.classList.toggle('cur', ch === this.scope);
     this.log.append(li);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
-    setTimeout(() => li.classList.add('old'), FADE);
+    clearTimeout(li.fade);
+    li.classList.remove('old');
+    li.fade = setTimeout(() => li.classList.add('old'), FADE);
     if (this.newest) this.sized?.unobserve(this.newest);
     this.sized?.observe((this.newest = li));
     this.follow(li.classList.contains('self'));

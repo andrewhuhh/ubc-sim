@@ -1467,6 +1467,44 @@ const UI = {
     await frames(4);
   },
   /**
+   * On my way on ball fight calls in Global (net/chat.js fightCall, fightGo): a fresh call with its button, one with two
+   * on their way, one you answered among four; '&arg=caller' is the caller's own call as three answer, '&arg=closed' the log closed.
+   */
+  async fightgo(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    window.chat = chat;
+    const ms = 600000, ball = 'snowball';
+    chat.global(['JUNJUN2', 'Jun'], 'anyone up for a fight');
+    if (arg === 'caller') {
+      chat.fightCall({ code: 'SAM2345', name: 'Sam', z: 0, ball, id: 'a1', ms }, true);
+      chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
+      chat.fightGo({ id: 'a1', code: 'MIKA234', name: 'Mika', n: 1 });
+      chat.fightGo({ id: 'a1', code: 'JUNJUN2', name: 'Jun', n: 2 });
+      chat.fightGo({ id: 'a1', code: 'ROWAN23', name: 'Rowan', n: 3 });
+    } else {
+      chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball, id: 'a1', ms });
+      chat.fightCall({ code: 'ROWAN23', name: 'Rowan', z: 1, ball, id: 'a2', ms });
+      chat.fightGo({ id: 'a2', code: 'MIKA234', name: 'Mika', n: 1 });
+      chat.fightGo({ id: 'a2', code: 'JUNJUN2', name: 'Jun', n: 2 });
+      chat.fightCall({ code: 'ELLIE23', name: 'Ellie', z: 0, ball, id: 'a3', ms });
+      for (const [i, [code, name]] of [['MIKA234', 'Mika'], ['JUNJUN2', 'Jun'], ['TESS234', 'Tess']].entries()) chat.fightGo({ id: 'a3', code, name, n: i + 1 });
+      chat.fightGo({ id: 'a3', code: 'SAM2345', name: 'Sam', n: 4 }, true);
+    }
+    if (arg !== 'closed') chat.open();
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
    * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
    * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
    * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev.

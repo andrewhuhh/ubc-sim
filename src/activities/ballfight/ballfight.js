@@ -25,6 +25,7 @@ import { Podium } from './podium.js';
 // yours, and when one ends with a winner the podium (podium.js) takes the camera for the results.
 
 /** What a refused Announce in Global says (server/fight.js call). */
+const GO_LINES = { gone: 'That call has ended', global: 'Can’t post to Global yet', muted: 'You’re muted', room: 'That fight is in another room', going: 'Already on your way', full: 'Fight is full' };
 const CALL_LINES = { cooldown: 'Announce again in {min} min', called: 'Already announced', global: 'Can’t post to Global yet', muted: 'You’re muted', live: 'Round in progress', full: 'Fight is full' };
 
 /** The neutral instance colour (the skin shader colours the ball). */
@@ -42,7 +43,7 @@ const STACK = { side: 0.5, up: 1.2 };
 export class BallFight {
   /**
    * ctx: { scene, camera, canvas, cam, player, avatar, physics, buildings, sound, toast, tips, state(), busy(), inside(),
-   * look(), teleport(x, z), players (avatarOf, hidden), resume() }.
+   * look(), teleport(x, z), track({ name, x, z }) (a waypoint), players (avatarOf, hidden), resume() }.
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -107,6 +108,14 @@ export class BallFight {
   get call() {
     if (!BALLFIGHT_OPEN || !this.relay || this.zone < 0 || this.down || !this.round.canCall) return null;
     return { prompt: K.hint('interact') + ' Announce in Global', act: () => this.net.send('bfcall', {}) };
+  }
+
+  /** On my way to Global call `id` (net/chat.js openCall): answers why not, or '' once sent. */
+  rsvp(id) {
+    if (!BALLFIGHT_OPEN || !this.net || this.net.kind !== 'relay') return 'Offline';
+    if (!id) return 'No fight call to answer';
+    this.net.send('bfgo', { id });
+    return '';
   }
 
   /** Throws held: before the go, through the results, or just back from a knockout. */
@@ -336,6 +345,13 @@ export class BallFight {
       if (d.ok || d.why === 'called') this.round.announced(d.ok ? CALL.zoneMs : d.wait || 0);
       const min = Math.max(1, Math.ceil((d.wait || 0) / 60000));
       const line = d.ok ? '' : CALL_LINES[d.why]?.replace('{min}', min) ?? 'Can’t announce now';
+      if (line) this.ctx.toast(line, 1800);
+    });
+    net.on('bfgo', (d, from) => {
+      if (!d || from || !vouched(d)) return;
+      const place = ZONES[d.z];
+      if (d.ok && place && this.zone !== d.z && this.near !== d.z) this.ctx.track?.({ name: place.name, x: place.x, z: place.z });
+      const line = d.ok || d.why === 'wait' || d.why === 'self' ? '' : GO_LINES[d.why] ?? 'Can’t answer now';
       if (line) this.ctx.toast(line, 1800);
     });
     net.on('shot', (d) => {
