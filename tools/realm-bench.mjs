@@ -3,7 +3,7 @@
 // node tools/realm-bench.mjs [--profile phone|desktop] [--cpu 4] [--n 6] [--query "up=detail,lights,tex"] [--warm] [--shot agora --out file.png]
 //   phone: Playwright's iPhone 15 Pro (393x659 at DPR 3, touch, iPhone UA), quality=low. desktop: 1280x720, quality=low.
 //   --cpu slows the page's CPU that many times (CDP). --warm runs each sample twice in one browser context and reports the
-//   second (HTTP cache warm). Prints one JSON line per run.
+//   second (HTTP cache warm), entry and re-entry only (no play frames). Prints one JSON line per run.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -34,7 +34,7 @@ try {
       page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
       if (CPU > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
       const t0 = Date.now();
-      await page.goto(base);
+      await page.goto(base + (WARM ? '&noplay' : ''));
       const r = await page.waitForFunction(() => window.bench, null, { timeout: 600000, polling: 200 }).then((h) => h.jsonValue());
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));

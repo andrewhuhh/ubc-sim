@@ -11,6 +11,7 @@
 // interior's meshes drawn n times over, for the triangle budget), tex=<MB of extra textures>, shot=<vantage> (hold
 // a vantage for a capture).
 import * as THREE from 'three';
+import '../src/render/instancecolor.js';
 
 const q = new URLSearchParams(location.search);
 const UP = new Set((q.get('up') || '').split(',').filter(Boolean));
@@ -179,7 +180,7 @@ async function main() {
         Object.assign(shader.uniforms, skins.SKIN);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\n' + skins.SKIN_GLSL)
-          .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec3 fn = normalize( cross( dFdx( vPaintPos ), dFdy( vPaintPos ) ) ); bool flo = abs( fn.y ) > 0.7; vec2 sp = flo ? vPaintPos.xz : ( abs( fn.x ) > abs( fn.z ) ? vPaintPos.zy : vPaintPos.xy ); vec3 det = skinSample( flo ? ' + skins.IDS['concrete-precast'].toFixed(1) + ' : ' + skins.IDS.stucco.toFixed(1) + ', sp ).rgb; diffuseColor.rgb *= mix( vec3( 1.0 ), det, ' + (flo ? 0.8 : 0.55) + ' ); }');
+          .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec3 fn = normalize( cross( dFdx( vPaintPos ), dFdy( vPaintPos ) ) ); bool flo = abs( fn.y ) > 0.7; vec2 sp = flo ? vPaintPos.xz : ( abs( fn.x ) > abs( fn.z ) ? vPaintPos.zy : vPaintPos.xy ); vec3 det = skinSample( flo ? ' + skins.IDS['concrete-precast'].toFixed(1) + ' : ' + skins.IDS.stucco.toFixed(1) + ', sp ).rgb; diffuseColor.rgb *= mix( vec3( 1.0 ), det, flo ? 0.8 : 0.55 ); }');
       };
       m.customProgramCacheKey = () => key + '-skin';
       m.needsUpdate = true;
@@ -268,7 +269,7 @@ async function main() {
   // Play: each vantage held for its frames; rAF gaps, render CPU and draws.
   const lAfter = links.n, info = renderer.info;
   report.play = [];
-  for (const v of VANTAGES) {
+  for (const v of q.has('noplay') ? [] : VANTAGES) {
     place(v);
     const gaps = [], rend = [], gpu = [];
     let prev = 0, query = null;
