@@ -191,6 +191,19 @@ describe('dorm visits', () => {
     expect(await roomOf(o, (s) => [s.count(), s.st.invites.length])).toEqual([2, 0]);
   });
 
+  it('marks a first dorm visit for the guest and for the host from the server, once the guest is in the room', async () => {
+    const { o } = await atHome(), g = await person();
+    const marks = async (p) => (await env.DB.prepare("SELECT key FROM milestones WHERE account_id = ? AND key IN ('host', 'guest')").bind(p.id).all()).results.map((r) => r.key);
+    await befriend(o, g);
+    const inv = await post(o, 'invite', { code: g.code });
+    const go = await post(g, 'go', { id: inv.id });
+    expect(go).toMatchObject({ ok: true });
+    expect([await marks(o), await marks(g)]).toEqual([[], []]);
+    await join(g, go.room);
+    await until(async () => (await marks(g)).length && (await marks(o)).length);
+    expect([await marks(o), await marks(g)]).toEqual([['host'], ['guest']]);
+  });
+
   it('expires an invite after its TTL and a place nobody took up', async () => {
     const { o } = await atHome(), g = await person();
     await befriend(o, g);

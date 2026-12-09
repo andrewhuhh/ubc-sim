@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { PRESENCE, WAVE, BAN, SFU, CHAT, VISIT, HOME_ROOM, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
 import { blockedEither } from './social.js';
+import { serverMilestone } from './funnel.js';
 import { hubOf } from '../src/interiors/hubdata.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 import { CALL, ZONES as FIGHT_ZONES, callLine, seasonSkin } from '../src/activities/ballfight/fightdata.js';
@@ -181,6 +182,10 @@ export class Presence extends DurableObject {
         if (!f?.conns.size || !f.friends?.has(a.id) || muted(f, now)) return;
         this.all(f, ['c', a.code, signal]);
         if (TOLD.has(signal.t)) this.all(a, ['c', code, { t: 'taken', id: signal.id }], ws);
+        if (signal.t === 'ok' && !a.voiced) {
+          a.voiced = 1;
+          this.ctx.waitUntil?.(serverMilestone(this.env, [a.id, id], 'voice', now));
+        }
         if (this.sfu) this.sfuSignal(ws, a, f, signal);
         return;
       }

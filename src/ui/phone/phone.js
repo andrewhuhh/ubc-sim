@@ -675,7 +675,10 @@ export class Phone {
       this.ctx.setFun(this.fun);
       if (this.fp !== null) this.ctx.setPov(this.fp);
     }
-    if (at === STEPS - 1) return this.go('play');
+    if (at === STEPS - 1) {
+      this.ctx.onboardPath?.('custom');
+      return this.go('play');
+    }
     this.renderStep(at + 1);
   }
 
@@ -685,6 +688,7 @@ export class Phone {
     this.identityDraft = { standing: null, program: null };
     this.ctx.dressRandom();
     this.ctx.setFun(this.fun);
+    this.ctx.onboardPath?.('quick');
     this.go('play');
   }
 

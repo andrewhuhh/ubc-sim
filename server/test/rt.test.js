@@ -140,6 +140,22 @@ describe('realtime regions', () => {
     }
   });
 
+  it('marks a first voice use for whoever offers a voice link to a player in earshot, and not for the listener', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann'), b = await player(room, 20, 0, 'Bo'), far = await player(room, 2000, 0, 'Cy');
+    await greeted(room, a, b, far);
+    const voiced = async (p) => (await env.DB.prepare("SELECT count(*) n FROM milestones WHERE account_id = ? AND key = 'voice'").bind(p.account).first('n')) === 1;
+    far.send(a.tid, ['v', { d: { type: 'offer', sdp: 'v=0' } }]);
+    b.send(a.tid, ['v', { d: { type: 'offer', sdp: 'v=0' } }]);
+    await until(() => a.text.find((m) => m[1]?.[0] === 'v'));
+    a.send(b.tid, ['v', { d: { type: 'answer', sdp: 'v=0' } }]);
+    a.send(b.tid, ['v', { c: { candidate: 'x' } }]);
+    await until(() => b.text.filter((m) => m[1]?.[0] === 'v').length === 2);
+    await until(() => voiced(b));
+    expect([await voiced(a), await voiced(far)]).toEqual([false, false]);
+    for (const p of [a, b, far]) p.ws.close(1000);
+  });
+
   it('shows nearby players, relays their movement and scopes events', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');

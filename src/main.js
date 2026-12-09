@@ -172,7 +172,7 @@ import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, needsOnboarding, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
-import { trackFunnel, funnelLoaded, mark as funnelMark } from './net/funnel.js';
+import { trackFunnel, funnelLoaded, mark as funnelMark, onboardPath } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
@@ -319,6 +319,7 @@ const phone = new Phone({
   pov: () => !!VIEWS[cam.view].fp,
   setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? nextView(VIEWS, cam.view, TOUCH) : cam.view),
   dressRandom: () => updateLook(starterLook(myLook().name)),
+  onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
   putAway: () => held.close(),
@@ -2318,7 +2319,7 @@ loaded();
 booting = false;
 funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
-  probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, party: !!party.id, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
+  probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
 });
 intro.ready(QUALITY.level > 0);
 if (state === 'intro' && !phone.risen) phone.rise();
