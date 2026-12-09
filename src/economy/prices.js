@@ -172,7 +172,7 @@ export const SKY_PREMIUM = 1.6;
 export const SPECIES = {
   ...Object.fromEntries(EVENT_FISH.map((it) => ['catch:' + it.id, SKY_PREMIUM])),
   'catch:dungeness': 1.6, 'catch:chinook': 1.3, 'catch:halibut': 1.25, 'catch:sockeye': 1.2, 'catch:dogfish': 0.6, 'catch:ratfish': 0.5, 'catch:goldfish': 0.4, 'catch:carp': 0.6, 'catch:sculpin': 0.6,
-  'catch:blackmouth': 1.25, 'catch:pacificcod': 1.1, 'catch:dover': 1.1, 'catch:bluelingcod': 1.15, 'catch:hake': 0.7, 'catch:pollock': 0.8, 'catch:tidepoolsculpin': 0.6, 'catch:gunnel': 0.5, 'catch:tubesnout': 0.5, 'catch:pipefish': 0.6, 'catch:lamprey': 0.6, 'catch:hagfish': 0.4, 'catch:buffalo': 0.7, 'catch:redirishlord': 0.8,
+  'catch:blackmouth': 1.25, 'catch:pacificcod': 1.1, 'catch:dover': 1.1, 'catch:bluelingcod': 1.15, 'catch:hake': 0.7, 'catch:pollock': 0.8, 'catch:tidepoolsculpin': 0.6, 'catch:gunnel': 0.5, 'catch:tubesnout': 0.5, 'catch:pipefish': 0.6, 'catch:lamprey': 0.6, 'catch:hagfish': 0.4, 'catch:buffalo': 0.7, 'catch:redirishlord': 0.8, 'catch:thornyhead': 1.5,
   'produce:garlic': 1.3, 'produce:strawberries': 1.2, 'produce:pumpkin': 1.2,
   'garden:pumpkin': 1.2, 'garden:dogwood': 0.9,
   'fungi:matsutake': 1.8, 'fungi:chanterelle': 1.4, 'fungi:lion': 1.3, 'fungi:amanita': 0.5, 'fungi:turkey': 0.6, 'fungi:conk': 0.7,

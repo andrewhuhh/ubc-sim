@@ -62,8 +62,27 @@ export const stretchAt = (band) => 1 / paceAt(band);
 /** Band `band`'s bite wait multiplier. */
 export const waitAt = (band) => step('wait', band);
 
-/** Bite plan \`b\` (ms after the cast) for a drop that stops \`stop\` ms after the cast: no nibble before it, no bite within DEPTH.settle of it. */
+/** Bite plan `b` (ms after the cast) for a drop that stops `stop` ms after the cast: no nibble before it, no bite within DEPTH.settle of it. */
 export function afterDrop(b, stop) {
   const o = Math.max(0, stop + DEPTH.settle - b.at);
   return { ...b, at: b.at + o, nib: b.nib.map((t) => t + o).filter((t) => t > stop) };
+}
+
+/**
+ * Other rods in the deep sea (roddata.js `sea`; the starter rod plays STARTER_SEA, and a rod without one fishes there as
+ * before, PLAIN_SEA). They can't drop, so they fish at their `band`, which weights and grows their catch as a drop to it
+ * would, toward REACH_CAP times the record at most (the Deep-Sea Rod alone reaches past it). A rod's `snap` scales
+ * SNAP, a hooked fish's chance a second, by tier, of parting the line; `sea: false` can't be cast out there at all.
+ */
+export const STARTER_SEA = { band: 0, snap: 1 }, PLAIN_SEA = { band: 0, snap: 0 };
+export const REACH_CAP = 1.3;
+export const SNAP = [0, 0.001, 0.003, 0.006, 0.012];
+
+/** What `rod` (roddata.js, null for the starter) does in the deep sea: { band, snap }, or null where it can't be cast. */
+export const seaOf = (rod) => (rod?.deep ? { band: BANDS, snap: 0 } : rod?.sea === false || rod?.scrap ? null : rod?.sea ?? (rod ? PLAIN_SEA : STARTER_SEA));
+
+/** When (ms after the hook) a deep-sea fight of tier `tier` on `rod` parts the line, rolled with `rand`; null if it never does. */
+export function snapMs(rod, tier, rand) {
+  const h = (SNAP[tier] ?? 0) * (seaOf(rod)?.snap ?? 0);
+  return h > 0 ? Math.round((-Math.log(1 - rand()) / h) * 1000) : null;
 }
