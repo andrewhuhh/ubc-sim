@@ -85,6 +85,9 @@ export function biteAt(line, rod, w) {
   return last + T.drop > at ? at : Infinity;
 }
 
+/** Whether a spoon's hot hand was full at the bite `bite` (ms after the cast): only the work taps up to the bite count. */
+export const fullHand = (rod, zone, w, bite) => !!rod?.tackle?.beat && rhythmOf(rod, zone, w.filter((x) => x <= bite)).hot >= rod.tackle.full;
+
 /** Rolls when (ms after the cast) a lure that can catch the bottom on its own snags, before its bite at `bite` ms, or null. */
 export function rollSnag(rod, zone, bite, rand) {
   const p = rod?.tackle?.snag;

@@ -1,7 +1,7 @@
 // The Fabled fight (fableddata.js): who can take a won Legendary, and the five-stage fight with heading. Pure: the
 // client plays it (fishing.js), the server rolls the ambush and checks the par (economy/actions.js) and
 // tools/fabled-check.mjs drives it.
-import { TIER_INK, moveZone, moveFish, gainOf } from './fishloot.js';
+import { TIER_INK, moveZone, moveFish, gainOf, HOT_START } from './fishloot.js';
 import { FABLED, FABLED_ODDS, STRAIN } from './fableddata.js';
 import { ROD } from './roddata.js';
 import { skyFabled } from './eventfish.js';
@@ -122,11 +122,11 @@ export function snapAt(line, wear) {
  * A fight for the Fabled catch `c` (fishloot.js catchOf): five stages, the line already tight. With the line's tests
  * (`c.line.sr`, strainOf) it tracks the stage's wear and the wear of each stage it finished (`strain`, reported on landing).
  */
-export function newFabledFight(c, rand = Math.random) {
+export function newFabledFight(c, rand = Math.random, hot = false) {
   const f = FAB[c.item.id], sr = Array.isArray(c.line?.sr) ? c.line.sr : null;
   return {
     fab: f.id, sign: f.sign, tier: 5, kind: 'fish', d: 0.75, F: P.F, R: null, runs: 1, phase: 1, phases: STAGES,
-    zoneH: 0.24, zone: 0, zv: 0, fish: 0.3, fv: 0, target: 0.5, next: 0.4, prog: 0.3, tension: 0.3, stamina: 1,
+    zoneH: 0.24, zone: 0, zv: 0, fish: 0.3, fv: 0, target: 0.5, next: 0.4, prog: hot ? HOT_START : 0.3, hot: !!hot, hs: HOT_START - 0.3, tension: 0.3, stamina: 1,
     run: 0, runIn: span(P.F.runs, rand), warn: false, inside: false, red: false, t: 0,
     pull: 0, pullTo: 0, pullIn: 1.2, rod: 0, show: 0, wrong: false, against: false, misses: 0,
     evIn: 1.5, coil: null, ink: 0, fake: false, thrash: 0, band: false,
@@ -322,10 +322,10 @@ function signature(m, dt, hold, rand, ev) {
   }
 }
 
-/** The time an expert takes to land a Fabled, in s: every stage filled with the fish in the bar and the rod against the pull, before its runs, breaches and signature moves. */
-export function fabledPar() {
+/** The time an expert takes to land a Fabled, in s: every stage filled with the fish in the bar and the rod against the pull, before its runs, breaches and signature moves; `hot` with a full hot hand's head start on the first stage. */
+export function fabledPar(hot = false) {
   const F = P.F, d = 0.75, dt = 1 / 30;
-  let t = 0, prog = 0.3, stamina = 1, phase = 1;
+  let t = 0, prog = hot ? HOT_START : 0.3, stamina = 1, phase = 1;
   for (; t < 600; t += dt) {
     if (phase === 2) prog += P.sound.gain * dt;
     else {

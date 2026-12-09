@@ -156,7 +156,7 @@ export const groups = [
         'The grapnel catches no fish: only junk, fast, and treasure far more often.',
         'Bites come four times as fast, and the hook window is longer.'],
       ['glass', 'Chase a streak with the Glass Rod', 'fishing', 'Glass Rod', 'Hot hand',
-        'Tap {cast} in a steady beat to work the spoon. An even beat fills the hot hand, and a full hand adds one more to your streak.',
+        'Tap {cast} in a steady beat to work the spoon. Fill the hot hand before a bite: the fight starts half won and adds one more to your streak.',
         'A streak raises your shiny odds, a Legendary\'s most, and steeply from 6 in a row. A jerky beat empties the hand and can snag. Any catch under Great, a lost fish or a missed hook resets your streak.'],
       ['streak', 'Keep a catch streak', 'fishing', 'Streak', 'In a row',
         'Each catch of Great or better adds one. A longer streak draws rarer fish on every rod but the Dredge Rod, up to 5 in a row.',

@@ -25,7 +25,7 @@ import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
 import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
-import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
+import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
@@ -858,7 +858,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         line.w = w;
         return { ok: false, err: 'snagged' };
       }
-      if (rod?.tackle?.beat && rhythmOf(rod, zone, w.filter((x) => x <= bite)).hot >= rod.tackle.full) line.hh = 1;
+      if (fullHand(rod, zone, w, bite)) line.hh = 1;
       const t = now - line.at - bite, early = t < -LINE.lag;
       if ((early && !(t >= -LINE.lag - (rod?.tackle?.drop ?? 0))) || t > line.b.win + LINE.slow) {
         delete meter.line;
@@ -868,7 +868,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       }
       line.hk = now;
       line.hr = Math.max(num(a.r, 0, LINE.slow) ?? 0, t - LINE.lag, early ? -t - LINE.lag : 0);
-      return { ok: true };
+      return { ok: true, ...(line.hh ? { hh: 1 } : {}) };
     }
     case 'miss': {
       if (!meter) return { ok: true };
@@ -914,12 +914,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar() : parOf(c);
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : parOf(c, !!line.hh);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       const x = line.am && FISH[line.am.id];
       if (x && x.tier > c.item.tier && x.tier >= 3) {
         const k = temperOf(x), zone = ZONES[line.zone];
-        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.fx ? { fx: 1 } : {}) };
+        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.fx ? { fx: 1 } : {}) };
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
         if (fb) next.am = fb;
         const sr = x.tier === 5 && strainOf(rod, rand);

@@ -78,9 +78,9 @@ export function playFight(c, S, rand, opts = {}) {
   return { result: m.result || 'lost', t: m.t, q: report(q, m) };
 }
 
-/** Plays a Fabled fight (`c.line` the server's line): heading against the pull, the sounding band, the signature moves and the breaches. */
-export function playFabled(c, S, rand) {
-  const m = newFabledFight(c, rand), st = { hist: [], noise: 0, noiseIn: 0, runT: 0, panic: null, cue: 0, miss: null, seen: 0, seenIn: 0, aim: 0.52, aimIn: 0 };
+/** Plays a Fabled fight (`c.line` the server's line, `hot` a full hot hand's head start): heading against the pull, the sounding band, the signature moves and the breaches. */
+export function playFabled(c, S, rand, hot = false) {
+  const m = newFabledFight(c, rand, hot), st = { hist: [], noise: 0, noiseIn: 0, runT: 0, panic: null, cue: 0, miss: null, seen: 0, seenIn: 0, aim: 0.52, aimIn: 0 };
   const q = { in: 0, run: 0, s: 0, l: 0, out: 0, hi: false }, peaks = [0, 0, 0, 0, 0, 0];
   let hold = false;
   while (!m.result && m.t < 600) {
@@ -175,8 +175,8 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       const it = c.item, legend = it.tier === 4 && it.kind !== 'junk' && it.kind !== 'treasure', fab = it.tier === 5;
       if (legend) { out.legOn++; if (ambusher) out.legAmbOn++; }
       if (fab) out.fabOn++;
-      const f = fab ? playFabled({ ...c, line: on }, S, rand) : playFight(c, S, rand, ambusher ? { rod, ambush: true } : { rod, fast: !!rod?.fast && r <= rod.fast.ms });
-      const won = f.result === 'won', par = fab ? fabledPar() : parOf(c), ml = meter.line;
+      const hot = !!meter.line?.hh, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot });
+      const won = f.result === 'won', par = fab ? fabledPar(hot) : parOf(c, hot), ml = meter.line;
       now = Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
       const land = apply(s, { t: 'land', won, q: { ...f.q, r, t: Math.round(f.t * 1000) } }, ctx());
       if (!won || !land.ok) { now += 2500 + reelMs; break; }

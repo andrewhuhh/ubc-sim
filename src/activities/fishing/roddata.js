@@ -27,8 +27,8 @@
 //   the tide runs). A tap on the reel works it `hop` m back. `drop`: a jig falls for this many ms after each tap and
 //   fish take it only on the drop. `snag`: the chance a cast over rock snags before the bite on its own. `rip`: the
 //   braid can be ripped out of a snag by holding the tension in the rod's red band. `beat`: taps this many ms apart,
-//   each within `even` of the last, fill a hot hand of `full`, and a full hand adds one more to the streak of the catch
-//   it hooks; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
+//   each within `even` of the last, fill a hot hand of `full`, and a full hand at the bite adds one more to the streak of the catch
+//   it hooks and starts its fight (a Legendary's or Fabled's first round) at fishloot.js HOT_START; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
 //   `wander`: the free-lined live bait swims about this many m around where it landed. `line`: the line's colour.
 // par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster or slower.
 // fight.pace: the catch bar fills this many times as fast.
