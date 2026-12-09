@@ -196,5 +196,24 @@ for (let i = 0; i < 600 && (realm.inside || realm.fading); i++) {
 }
 if (realm.inside || hubs.inside) fail('evict: still inside after the region put the player out');
 else if (Math.hypot(P.pos.x - door2.x, P.pos.z - door2.z) > 3) fail('evict: not put out at the door the region named');
+// A teleport from inside (main.js teleport drops the hub first): out at once, the region told, and its answer moves no one.
+await settle();
+P.pos.set(door0.x + door0.nx * 1.2, hub.y, door0.z + door0.nz * 1.2);
+hubs.target()?.act();
+await tick();
+for (let i = 0; i < 600 && (realm.fading || !realm.inside); i++) {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  await tick();
+}
+if (!realm.inside) fail('drop: did not get inside');
+const asked = sent.length;
+hubs.drop();
+P.pos.set(0, heightAt(0, 0), 0);
+await tick();
+if (realm.inside || hubs.inside || interiors.hub || realm.fading) fail('drop: still in the hub after a teleport out');
+if (!sent.slice(asked).some(([t, m]) => t === 'hub' && m[0] === 0)) fail('drop: the region was not told');
+if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('drop: the leave answer moved the player off the teleport');
+if (scene.children.length < 3) fail('drop: the campus did not come back');
 if (sent.some(([t]) => t !== 'hub')) fail('sent something other than hub messages: ' + JSON.stringify(sent));
 process.exit(failed ? 1 : 0);
