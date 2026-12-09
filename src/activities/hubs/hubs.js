@@ -20,6 +20,8 @@ const STEP_IN = 2.5, STEP_OUT = 1.8;
 const ASK_MS = 5000;
 /** The loading bar's guess at a first build's steps, until one has been counted. */
 const STEPS = 600;
+/** How long (ms) after landing outside before a door asks again (the region refuses 'mode' while the last crossing lands). */
+const LAND_MS = 500;
 
 const dev = typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('hubs');
 const upper = (s) => s[0].toUpperCase() + s.slice(1);
@@ -33,10 +35,10 @@ const WHY = {
 };
 
 /** Hubs when residences (and so realms) are off: never on, never busy. */
-export const NO_HUBS = { on: false, busy: false, hubOn: () => null, target: () => null, update() {} };
+export const NO_HUBS = { on: false, busy: false, zone: null, hubOn: () => null, target: () => null, update() {} };
 
 export class Hubs {
-  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, busy() } */
+  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, teleport(x, z), busy() } */
   constructor(ctx) {
     this.ctx = ctx;
     this.root = new THREE.Group();
@@ -48,6 +50,7 @@ export class Hubs {
     this.inside = null;
     this.note = null;
     this.exit = -1;
+    this.left = null;
     this.load = document.createElement('div');
     this.load.className = 'hub-load';
     this.load.hidden = true;
@@ -89,6 +92,7 @@ export class Hubs {
       return i < 0 ? null : { key: 'hub-out:' + i, x: d.x - d.nx, z: d.z - d.nz, r: d.w / 2, prompt: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
     }
     if (!this.on || this.asking || this.ctx.realm.inside || this.ctx.realm.fading || this.ctx.busy?.()) return null;
+    if (this.left && performance.now() - this.left.t < LAND_MS) return null;
     for (const [key, hub] of Object.entries(HUBS)) {
       if (Math.abs(P.y - hub.y) > 2) continue;
       const i = hubDoor(hub, P.x, P.z, DOOR_R), d = hub.doors[i];
@@ -113,7 +117,11 @@ export class Hubs {
     this.ctx.net.send('hub', [1, key, door]);
   }
 
-  /** The region's answer: [1, key, door] lets the player in, [0, door, why?] puts them out (or confirms a leave). */
+  /**
+   * The region's answer: [1, key, door] lets the player in, [0, door, why?] puts them out (or confirms a leave). A leave
+   * the player asked for is answered after the fade has put them outside their door; if the region holds them by another
+   * door they move there, so the landing state is by the door the region expects.
+   */
   answer(m) {
     if (!Array.isArray(m)) return;
     if (m[0] === 1) {
@@ -123,12 +131,21 @@ export class Hubs {
       this.go(a.key, hub, m[2] | 0);
       return;
     }
-    if (m[0] === 0 && this.zone) {
+    if (m[0] !== 0) return;
+    if (this.zone) {
       const hub = this.inside?.hub;
       this.zone = null;
       if (hub?.doors[m[1]]) this.exit = m[1] | 0;
       this.note = (m[2] && hub && WHY[m[2]]?.(hub)) || null;
+      return;
     }
+    const l = this.left, hub = l && hubOf(l.key);
+    if (!hub || this.inside || !Number.isInteger(m[1]) || m[1] === l.door || !hub.doors[m[1]]) return;
+    const at = this.outside(hub, m[1]);
+    l.door = m[1];
+    l.t = performance.now();
+    this.ctx.teleport(at.x, at.z);
+    this.ctx.player.heading = at.heading;
   }
 
   refused(m) {
@@ -141,6 +158,7 @@ export class Hubs {
   /** The socket went away or came back: the region no longer has the player in a zone, so out by the door used. */
   lost() {
     this.asking = null;
+    this.left = null;
     if (this.zone) this.zone = null;
   }
 
@@ -206,6 +224,7 @@ export class Hubs {
         if (group) this.kept.set(key, group);
         this.root.clear();
         this.inside = null;
+        this.left = { key, door: this.exit, t: performance.now() };
         if (this.note) this.ctx.toast?.(this.note, 2400);
         this.note = null;
       },

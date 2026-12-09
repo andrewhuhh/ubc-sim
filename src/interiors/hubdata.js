@@ -42,6 +42,12 @@ export const HUBS = {
 /** The hub with this key, or null. */
 export const hubOf = (key) => (typeof key === 'string' && Object.hasOwn(HUBS, key) ? HUBS[key] : null);
 
+/** Where a player inside hub `key` shows to anyone outside it: its first door at the doors' floor, or null for no hub. */
+export function hubPin(key) {
+  const hub = hubOf(key), d = hub?.doors[0];
+  return d ? { x: d.x, y: hub.y, z: d.z, name: hub.name } : null;
+}
+
 /** The hub on this campus building, or null. */
 export const hubOn = (id) => Object.values(HUBS).find((h) => h.id === id) ?? null;
 
