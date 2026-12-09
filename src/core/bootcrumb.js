@@ -20,13 +20,13 @@ export function crumbStart(lean) {
   crumb = { p: page, step: 'shell', t: Date.now(), hidden: document.hidden, lean: !!lean, name: null };
   keep();
   const vis = () => {
-    if (!crumb) return;
+    if (!crumb || crumb.lost) return;
     crumb.hidden = document.hidden;
     keep();
   };
   document.addEventListener('visibilitychange', vis);
   addEventListener('pagehide', () => {
-    if (!crumb) return;
+    if (!crumb || crumb.lost) return;
     crumb.hidden = true;
     keep();
   });
@@ -41,6 +41,14 @@ export function crumbStep(step, extra) {
   crumb.step = step;
   crumb.t = Date.now();
   if (extra) Object.assign(crumb, extra);
+  keep();
+}
+
+/** The load lost its WebGL context: the crumb stays as a killed load's would, so the reload retries the way a crash does. */
+export function crumbLost() {
+  if (!crumb) return;
+  crumb.lost = true;
+  crumb.hidden = false;
   keep();
 }
 

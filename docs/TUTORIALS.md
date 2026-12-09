@@ -4,7 +4,7 @@ A new player learns a mechanic in one of three places. Use the lightest one that
 
 | Kind | Where | Shows | Lifetime |
 | --- | --- | --- | --- |
-| Nudge | `nudges` in `ui/tips.js`, raised with `tips.show(id, host?)` by the activity | One line the first time the player meets a mechanic that the control alone doesn't explain (first cast, reel tension, planting, wall-run, inventory locks, Liar's Dice bidding) | Once per browser |
+| Nudge | `nudges` in `ui/tips.js`, raised with `tips.show(id, frame?)` by the activity (frame: the open device or panel it is about, which the tip keeps clear of) | One line the first time the player meets a mechanic that the control alone doesn't explain (first cast, reel tension, planting, wall-run, inventory locks, Liar's Dice bidding) | Once per browser |
 | Passive tip | `PASSIVE` in `ui/tipdata.js`, run by `tips.watch` | A short toast when its `when` conditions hold (seconds played, an unused key, an item held, a live fact such as `carNear`); `skip` retires it once the player already did the thing | Once per browser, at most one at a time, `paced` ones at least 120 s apart |
 | Tips guidebook | `ui/phone/tipsguide.js` (the phone's Tips app, `F2` by default) | Illustrated articles for everything else | Always available |
 

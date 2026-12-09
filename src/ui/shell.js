@@ -14,7 +14,7 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier } from '../core/quality.js';
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
-import { crumbStart, crumbStep, crumbDone, crumbAt, lastCrash } from '../core/bootcrumb.js';
+import { crumbStart, crumbStep, crumbDone, crumbAt, crumbLost, lastCrash } from '../core/bootcrumb.js';
 import { appOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory, signInGate } from './loadgate.js';
@@ -79,7 +79,25 @@ const leaving = () => {
 };
 addEventListener('pagehide', leaving);
 document.addEventListener('visibilitychange', () => document.hidden && leaving());
-document.getElementById('scene').addEventListener('webglcontextlost', () => locked && reportFail('gl-lost', crumbAt()));
+/** The screen as a failure's detail carries it (CSS pixels and pixel ratio), which is all an iPhone says about its model. */
+const screenTag = () => ' ' + screen.width + 'x' + screen.height + '@' + (Math.round(devicePixelRatio * 10) / 10 || 1);
+/**
+ * A context lost while loading leaves a page that can't finish: its bakes and uploads so far are gone. Reload it as a
+ * killed load (crashStep: the memory floor on touch, Keep trying after that), at most GL_RETRIES times a tab.
+ */
+const GL_RETRIES = 2;
+document.getElementById('scene').addEventListener('webglcontextlost', () => {
+  if (!locked) return;
+  reportFail('gl-lost', crumbAt() + screenTag());
+  let n = 0;
+  try {
+    n = Number(sessionStorage.getItem('ubcsim.glLost')) || 0;
+    sessionStorage.setItem('ubcsim.glLost', String(n + 1));
+  } catch {}
+  if (n >= GL_RETRIES) return;
+  crumbLost();
+  setTimeout(() => location.reload(), 600);
+});
 
 /** In an in-app browser, the way out first; Play here holds for the rest of this tab. */
 function appStep() {
@@ -96,7 +114,7 @@ function appStep() {
 async function crashStep() {
   const crash = await lastCrash();
   if (!crash) return null;
-  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.step));
+  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.step + screenTag()));
   if (TOUCH) {
     const hold = crash.lean || !LEAN;
     if (LEAN) {

@@ -10,6 +10,17 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** A hub realm's loading scene (activities/hubs/hubs.js loadingScene) over the realm's black fade, arg the meter's fill (0 to 1, default 0.6). */
+  async hubload(arg) {
+    const [{ loadingScene }, { HUBS }] = await Promise.all([import('../src/activities/hubs/hubs.js'), import('../src/interiors/hubdata.js')]);
+    const veil = Object.assign(document.createElement('div'), { className: 'realm-fade' });
+    veil.style.opacity = '1';
+    const { el, title, bar } = loadingScene(), name = HUBS[q.get('hub') || 'nest'].name;
+    title.textContent = name[0].toUpperCase() + name.slice(1);
+    bar.style.width = Math.round((arg == null ? 0.6 : Number(arg)) * 100) + '%';
+    el.style.animation = 'none';
+    document.body.append(veil, el);
+  },
   /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
   async devpanel() {
     const fps = document.createElement('div');
@@ -1119,7 +1130,7 @@ const UI = {
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
    */
-  async market(arg = 'list') {
+  async market(arg = 'list', tips = null) {
     localStorage.clear();
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const until = Date.now() + 3 * HOME.week, at = Date.now(), H = 3600e3;
@@ -1153,7 +1164,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1184,7 +1195,6 @@ const UI = {
     await frames(4);
   },
 
-  /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
@@ -1208,7 +1218,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div><div id="tip-stack" aria-live="polite"></div>');
     const el = document.getElementById('toast');
     const toast = (text, ms = 2600, intent) => {
       fillToast(el, text, intent);
@@ -1421,7 +1431,13 @@ const UI = {
     if (arg === 'noroad') garage.swap.select(1);
     await frames(4);
   },
+  /**
+   * A first-time tip on the one tip surface (ui/tips.js), placed clear of the frame it is about: the inventory (paper, the
+   * real locks tip, with the locked fish's page open on a narrow screen), the Marketplace's Sell tab on the phone (phone),
+   * the decorating dock (decor), or over a sky with a HUD toast up (the cast tip, bounds, cars; hwaccel the passive toast).
+   */
   async tips(arg) {
+    arg ||= 'paper';
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
     const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
@@ -1431,8 +1447,10 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const tips = new Tips(() => {});
-    if (!arg || arg === 'paper') {
+    const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
+    if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">Sold 3 fish for $12.40</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
       document.body.append(inv.root);
@@ -1440,24 +1458,18 @@ const UI = {
       inv.show(true);
       await frames(2);
       if (inv.narrow) inv.pick(inv.groups.find((g) => g.locked));
-    } else if (arg === 'phone') {
-      const { Phone } = await import('../src/ui/phone/phone.js');
-      const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
-      document.body.append(root);
-      const noop = () => {};
-      const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-      phone.home();
-      tips.show('locks', root.querySelector('.ph-screen'));
-    } else {
-      stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-      document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast">Sold 3 fish for $12.40</div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
-      if (arg === 'hwaccel') {
-        tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
-        tips.tick(0.1);
-      } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
-    }
-    for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
+    } else if (arg === 'phone') await this.market('sell', tips);
+    else if (arg === 'decor') {
+      await this.decorbar();
+      tips.show('decorbox', document.querySelector('.dc-dock'));
+    } else if (arg === 'hwaccel') {
+      tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
+      tips.tick(0.1);
+    } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
+    for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
+    const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
+    return { at: at.dataset.at || 'hud', tip: [r.left, r.top, r.right, r.bottom].map(Math.round).join(' ') };
   },
   /**
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
@@ -1473,7 +1485,7 @@ const UI = {
       document.body.classList.add('touch');
     }
     stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 45%, #6d7f5a 45%, #3e5a35)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     const noop = () => {};
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
@@ -2504,6 +2516,44 @@ const OUTSIDE = {
     return group;
   },
 };
+
+/**
+ * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
+ * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from 7 m out.
+ */
+async function hubFront(spec) {
+  const [key, door = '0'] = spec.split('@');
+  const [{ HUBS }, { frontMaterials, frontTint, hubFronts }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const hub = HUBS[key], d = hub?.doors[+door];
+  if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
+  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
+  const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
+  sun.position.set(d.x + d.nx * 30 - d.nz * 20, hub.y + 40, d.z + d.nz * 30 + d.nx * 20);
+  sun.target.position.set(d.x, hub.y, d.z);
+  scene.add(sun, sun.target, new THREE.HemisphereLight(night ? '#2a3550' : '#dfe9f2', night ? '#14161a' : '#8a8478', night ? 0.5 : 1.4));
+  const ry = Math.atan2(d.nx, d.nz);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
+  wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
+  wall.rotation.y = ry;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
+  ground.position.set(d.x, hub.y - 0.01, d.z);
+  const mats = frontMaterials();
+  frontTint(mats, night ? 1 : 0);
+  scene.add(wall, ground, hubFronts(mats));
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
+  Object.assign(out.style, { width: w + 'px', height: h + 'px' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 400), side = Number(q.get('side')) || 0;
+  cam.position.set(d.x + d.nx * 7 - d.nz * side, hub.y + 1.7, d.z + d.nz * 7 + d.nx * side);
+  cam.lookAt(d.x, hub.y + 1.5, d.z);
+  renderer.setSize(w, h, false);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+}
 
 /**
  * &venues=1 on an interior target: the venues (activities/venues) bound to the layout's spots as an open interior binds
@@ -4326,6 +4376,7 @@ try {
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
+  else if (q.has('hubfront')) stats = await hubFront(q.get('hubfront'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));

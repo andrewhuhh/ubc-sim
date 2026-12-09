@@ -15,7 +15,7 @@
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label; .inline sits in a line of text inside its line box
                (--ui-chip-line, the sm body line; a container with other text overrides it), so the line keeps its padding and baseline
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
-  Tip          .ui-nudge in #tip-stack (bottom-right; top-right on touch): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; .ui-guide is the panel form for tips inside a panel; see ui/tips.js
+  Tip          .ui-nudge in #tip-stack, the one tip surface above every panel (bottom-right; the centre lane on touch; clear of the frame a tip is about, Tips.place): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; see ui/tips.js
   Term         .ui-term[data-term=tier|grade|mech]: a game term in copy, bold (never colour alone); a tier takes --ui-tier-N (data-tier), a grade --ui-term-grade, a mechanic the surrounding ink, with the dense HUD shadow over the world; ui/kit/terms.js marks them from kit/termdata.js
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
@@ -35,7 +35,7 @@
                src/ui/kit/motion.js runs the same presets from JS, with exits
 */
 
-.ui-card, .ui-panel, .ui-dialog, .ui-sheet, .ui-pop, .ui-guide { --ui-r-outer: var(--ui-r-lg); --ui-pad: var(--ui-s3); }
+.ui-card, .ui-panel, .ui-dialog, .ui-sheet, .ui-pop { --ui-r-outer: var(--ui-r-lg); --ui-pad: var(--ui-s3); }
 
 .ui-btn.link, button.link { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ui-gold-ink); font: inherit; font-weight: var(--ui-w-medium); letter-spacing: 0; text-transform: none; text-decoration: underline; text-underline-offset: 2px; }
 .ui-btn.link:hover, button.link:hover { background: none; color: var(--ui-gold-hi); }

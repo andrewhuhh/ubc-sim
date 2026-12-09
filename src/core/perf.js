@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { QUALITY, pixelRatio } from './quality.js';
+import { QUALITY, IOS_BOOT, pixelRatio } from './quality.js';
 import { bootMark } from './bootperf.js';
 
 /** Render scales; the last is Auto's floor, only on the low tier. */
@@ -299,8 +299,11 @@ const standIns = (m, stand) => {
  * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on the stand-ins
  * `standIns` gives them. Each
  * [object, material] of `pairs` is compiled on that object, for a variant only play swaps in (a peer's fade).
+ * `serial` (the iOS boot profile) compiles SERIAL_OBJECTS objects a task and waits for their programs to link before
+ * the next, so the driver never holds the whole scene's compiles at once.
  */
-export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS }) {
+const SERIAL_OBJECTS = 16;
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS, serial = IOS_BOOT }) {
   const stand = STAND(), objects = [...pairs], lights = [];
   for (const m of materials) objects.push(...standIns(m, stand));
   scene.traverse((o) => {
@@ -309,13 +312,13 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
   });
   const all = new Set();
   for (let i = 0; i < objects.length;) {
-    const end = performance.now() + sliceMs, enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
-    const cast = lights.map((l) => l.castShadow);
+    const end = serial ? 0 : performance.now() + sliceMs, enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
+    const cast = lights.map((l) => l.castShadow), batch = new Set();
     renderer.setRenderTarget(target);
     renderer.shadowMap.enabled = shadows;
     for (const l of lights) l.castShadow = shadows;
     do {
-      const slice = objects.slice(i, (i += 64)), swapped = [];
+      const slice = objects.slice(i, (i += serial ? SERIAL_OBJECTS : 64)), swapped = [];
       for (const o of slice) {
         if (o.isMesh && !o.geometry.attributes.position) {
           swapped.push([o, o.geometry]);
@@ -329,12 +332,13 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
         fn(object);
         object.material = was;
       };
-      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) all.add(m);
+      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) (serial ? batch : all).add(m);
       for (const [o, g] of swapped) o.geometry = g;
     } while (i < objects.length && performance.now() < end);
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
     renderer.shadowMap.enabled = enabled;
     renderer.setRenderTarget(was);
+    if (batch.size) await linked(renderer, batch);
     if (i < objects.length) await nextTask();
   }
   await linked(renderer, all);
@@ -352,7 +356,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
  * task setting and restoring the whole warm-up state itself.
  */
-const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
+const SLICE_BYTES = IOS_BOOT ? 2 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 100 : 400, WARM_LAYER = 31;
 let DREW = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
@@ -417,7 +421,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     }
   };
   for (let k = 0; k < slices.length;) {
-    const end = performance.now() + BOOT_SLICE_MS, state = [], lights = [], empty = [];
+    const end = IOS_BOOT ? 0 : performance.now() + BOOT_SLICE_MS, state = [], lights = [], empty = [];
     scene.traverse((o) => {
       state.push([o, o.visible, o.frustumCulled, o.layers.mask]);
       if (o.isDirectionalLight) lights.push([o, o.castShadow]);
@@ -449,6 +453,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
       o.layers.mask = layers;
     }
     for (const [o, g] of empty) o.geometry = g;
+    if (IOS_BOOT) renderer.getContext().finish();
     if (k < slices.length) await nextTask();
   }
   scene.remove(extra);

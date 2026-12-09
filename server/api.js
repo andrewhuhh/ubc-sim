@@ -129,6 +129,7 @@ const ROUTES = {
   'POST /api/visit/ask': visit('ask'),
   'POST /api/visit/go': visit('go'),
   'POST /api/visit/remove': visit('remove'),
+  'POST /api/visit/party': visit('party'),
   'GET /api/presence': presenceSocket,
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,

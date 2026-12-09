@@ -9,6 +9,8 @@ class El {
   querySelector() { return new El(); }
   querySelectorAll() { return []; }
   closest() { return null; }
+  getClientRects() { return [{}]; }
+  get children() { return []; }
   focus() {}
   scrollIntoView() {}
   addEventListener() {}
@@ -19,19 +21,19 @@ class El {
   remove() {}
   dispatchEvent(e) { this.events.push(e.detail); }
 }
+const surface = Object.assign(new El(), { isConnected: true });
 const storage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 Object.assign(globalThis, {
   window: globalThis, localStorage: storage(), sessionStorage: storage(), location: new URL('http://localhost/'),
   addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o?.detail; } },
-  document: { baseURI: 'http://localhost/', head: new El(), body: new El(), createElement: () => new El(), getElementById: () => null, addEventListener() {}, removeEventListener() {}, pointerLockElement: null, hidden: false, visibilityState: 'visible' },
+  document: { baseURI: 'http://localhost/', head: new El(), body: new El(), createElement: () => new El(), getElementById: (id) => (id === 'tip-stack' ? surface : null), addEventListener() {}, removeEventListener() {}, pointerLockElement: null, hidden: false, visibilityState: 'visible' },
   fetch: async () => ({ ok: false, status: 503, json: async () => null, text: async () => '' }),
 });
 
 const [{ mountGuide }, { Tips }] = await Promise.all([import('../src/ui/phone/tipsguide.js'), import('../src/ui/tips.js')]);
 const open = (topic) => { const el = new El(); mountGuide(el, topic); return el; };
 const fresh = (seen) => { localStorage.clear(); if (seen) localStorage.setItem('ubcsim.tips', JSON.stringify(seen)); };
-const host = () => Object.assign(new El(), { isConnected: true });
 const LOCKED = { fabled: 'Fight a Fabled', ambush: 'Survive an ambush' };
 let failed = 0;
 const check = (what, fn) => { try { fn(); console.log('ok   ' + what); } catch (e) { failed++; console.log('FAIL ' + what + ': ' + e.message); } };
@@ -67,10 +69,10 @@ check('a tip shown in play unlocks its topic', () => {
   fresh();
   const tips = new Tips(() => {});
   tips.active = 'other';
-  tips.show('fabled', host());
+  tips.show('fabled');
   assert.ok(!open('fabled').innerHTML.includes('Fight a Fabled'), 'a tip that never showed unlocks nothing');
   tips.active = null;
-  tips.show('fabled', host());
+  tips.show('fabled');
   assert.ok(open('fabled').innerHTML.includes('Fight a Fabled'));
   assert.ok(!open().innerHTML.includes('tg-locked'), 'the Fabled tip also unlocks the ambush topic');
   tips.hide();
@@ -93,7 +95,7 @@ check('tips seen before the shown list existed stay unlocked', () => {
 check('Reset tips does not relock', () => {
   fresh();
   const tips = new Tips(() => {});
-  tips.show('fabled', host());
+  tips.show('fabled');
   tips.reset();
   assert.deepEqual(JSON.parse(localStorage.getItem('ubcsim.tips')), {});
   assert.ok(open('fabled').innerHTML.includes('Fight a Fabled'));
