@@ -17,6 +17,7 @@ import { chatOffence } from './offences.js';
 import { verdictOf } from './chatlog.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 import { presence } from './social.js';
+import { serverMilestone } from './funnel.js';
 
 const KEY = 'parties';
 const SFU_KEY = 'sfu:';
@@ -355,6 +356,7 @@ export class Parties {
     this.of.set(c.account, p);
     this.save();
     this.share(p);
+    this.host.ctx.waitUntil?.(serverMilestone(this.host.env, [c.account, from], 'party', now));
   }
 
   kick(c, p, code) {
@@ -394,6 +396,10 @@ export class Parties {
     if (!on && had !== c.tid) return;
     if (on) p.call.set(c.account, c.tid);
     else p.call.delete(c.account);
+    if (on && !c.voiced) {
+      c.voiced = 1;
+      this.host.ctx.waitUntil?.(serverMilestone(this.host.env, [c.account], 'voice'));
+    }
     this.save();
     this.share(p);
   }

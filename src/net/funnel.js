@@ -11,7 +11,7 @@ import { API, FUNNEL } from './protocol.js';
 
 const TICK = 5000, SEND = 60000, MOVED = 3, PEERS_MS = 5 * 60e3;
 const MINUTES = [[5, 'm5'], [15, 'm15'], [30, 'm30']];
-const KNOWN = new Set([...FUNNEL.steps, ...FUNNEL.acts.map((a) => 'act:' + a)]);
+const KNOWN = new Set([...FUNNEL.steps.filter((k) => !FUNNEL.server.includes(k)), ...FUNNEL.acts.map((a) => 'act:' + a)]);
 
 /** Activity kinds (FUNNEL.acts) by stat key prefix (core/stats.js); a full key wins over its prefix. */
 const STAT_KIND = {
@@ -50,6 +50,13 @@ export function mark(key) {
 }
 
 const markAct = (kind) => kind && mark('act:' + kind);
+
+/** How the player left the onboarding (FUNNEL.paths: 'quick' or 'custom'): a client claim, sent once with the next post. */
+export function onboardPath(path) {
+  if (info.path || !FUNNEL.paths.includes(path)) return;
+  info.path = path;
+  infoDirty = true;
+}
 
 function body(final) {
   const now = performance.now();
@@ -104,7 +111,6 @@ function tick() {
       rec.ms += TICK;
       for (const [min, key] of MINUTES) if (rec.ms >= min * 60e3) mark(key);
       if (p.chat) mark('chat');
-      if (p.party) mark('party');
       for (const id of Object.keys(BUSY_KIND)) if (p.busy?.(id)) markAct(BUSY_KIND[id]);
       if (performance.now() - loadedAt < PEERS_MS) {
         if (p.peers > peerMax) peerMax = p.peers, infoDirty = true;
@@ -166,7 +172,7 @@ export function trackFunnel(connecting) {
 
 /**
  * The loader has unlocked play: marks 'loaded' and starts the TICK timer. where() names the page's state (one of
- * FUNNEL.quits); probe() reads { x, z, chat, party, peers, near, tier, busy(id) } from the game.
+ * FUNNEL.quits); probe() reads { x, z, chat, peers, near, tier, busy(id) } from the game.
  */
 export function funnelLoaded(opts) {
   where = opts.where;

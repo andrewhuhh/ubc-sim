@@ -81,7 +81,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
  * `fixed` is where the game claims the fixed notices for its player's items, each item's text cut to `snip` characters.
  */
-export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40, max: 1000, kinds: ['bug', 'idea', 'other', 'kudos'], burst: 3, ms: 10 * 60e3, bytes: 4096 };
+export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40, max: 1000, kinds: ['bug', 'idea', 'other', 'kudos', 'campus'], spot: 80, burst: 3, ms: 10 * 60e3, bytes: 4096 };
 
 /**
  * Inbound and first-day funnel (server/funnel.js, net/funnel.js, net/arrival.js). POST /api/session carries where the
@@ -95,6 +95,10 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * link) and `apps` (in-app browsers) are the values an arrival may carry. `who` are the answers to the one identity
  * question (ui/phone/whoask.js), posted once to `whoPath`. An in-app page's "Open in browser" link carries a random
  * token as `?ho=`, which the arrival it opens sends back within `handoffMs` so the two count as one (net/arrival.js).
+ * `server` are the steps only the server raises, from what it sees itself, for `days` after sign-up and never from a
+ * client post: a first friendship, a first party joined or hosted, a first use of voice (talking to someone in
+ * earshot, a seat in a party call, a friend call answered), a first dorm visit as its 'host' and as its 'guest'.
+ * `paths` are the two ways through the onboarding, which the client reports once (client-claimed, like `who`).
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -110,7 +114,9 @@ export const BOOT = {
 export const FUNNEL = {
   path: '/funnel',
   window: 24 * 3600e3,
-  steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend'],
+  steps: ['loaded', 'onboard', 'play', 'move', 'm5', 'chat', 'm15', 'party', 'm30', 'friend', 'voice', 'host', 'guest'],
+  server: ['friend', 'party', 'voice', 'host', 'guest'],
+  paths: ['quick', 'custom'],
   acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
@@ -447,6 +453,20 @@ export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM :
  * To the region: [0, ['e', 'seat', key | null]] claims or frees a seat; [0, ['e', 'visit', 'leave']] from a guest going
  * out by the door (the region closes their sockets with `close`); [0, ['e', 'visit', 'home']] from the owner after an act that changed the home.
  */
+/**
+ * Invite links (server/invite.js, net/invite.js). POST /api/invite gives the player their link token, a fresh one once
+ * theirs has less than `fresh` ms left, so a link lives `ttl` (guests included). The link is /?i=<token>, with
+ * &room=<code> while the inviter is in a private room; { fresh: true } replaces it and the old link stops working. An
+ * arrival on it sends the token as `inv` (net/arrival.js); the server keeps whose invite it was (inbound.inviter) and
+ * that this new account is the link's invitee. GET /api/invite?t=<token> answers the landing: { name, code, room, at }.
+ * room and at ([x, z]) come only to the link's invitee, once, while the inviter is online in a room others can join;
+ * anyone else gets null for both. 404 not_found (unknown or replaced), 410 expired, 429 rate_limited past `asks`
+ * (per account: lookups, and new tokens). The newcomer lands `near` m from the inviter.
+ *   POST /api/invite [{ fresh: true }] -> { token, expires }   err: rate_limited
+ *   GET /api/invite?t= -> { name, code, room, at, self? }   err: bad_token | not_found | expired | rate_limited
+ */
+export const INVITE = { path: '/invite', param: 'i', ttl: 7 * 864e5, fresh: 864e5, token: /^[a-z0-9]{16}$/, near: 4, asks: { look: { n: 20, ms: 3600e3 }, new: { n: 6, ms: 3600e3 } } };
+
 export const VISIT = { cap: 4, ttl: 5 * 60e3, invites: 5, rate: { burst: 10, ms: 6000 }, ask: 60e3, admit: 30e3, grace: 60e3, notice: 10e3, close: 4010, seats: { bed: 2 }, seatKey: /^[a-z0-9:_-]{1,24}$/, home: 1000 };
 
 /**

@@ -30,7 +30,8 @@ import { ChatMirror } from './chatmirror.js';
 import { presence } from './social.js';
 import { activeBan } from './session.js';
 import { generatedName } from '../src/net/autoname.js';
-import { STANDING, markPlay, levelsOf } from './standing.js';
+import { STANDING, markPlay, playSpent, levelsOf } from './standing.js';
+import { serverMilestone } from './funnel.js';
 import { shouted } from './news.js';
 
 const GLOBAL = new Set(RT.global);
@@ -42,6 +43,8 @@ const FABLED_ST = new Set(['on', 'won', 'lost']);
 const HELLO_MAX = 1500;
 /** A party SFU message (an offer or answer) may pass RT.textMax, up to SFU.sdpMax. */
 const SFU_OP = '[0,["e","party",["sfu",';
+/** The WebRTC description a talker opens a proximity voice link with (net/relay.js); a listener only answers. */
+const VOICE_OFFER = 'offer';
 const PENDING_MAX = 4;
 const REVIEW_EVERY = 4;
 const FRESH_MS = 5000;
@@ -213,7 +216,7 @@ export class Region extends DurableObject {
     this.setHello(c, msg);
     if (!c.announced) this.queueRoster(c, true, msg[7] === 1);
     const playing = msg[7] === 1 && !c.played && !!c.account;
-    if (playing) c.played = 1;
+    if (playing) c.played = Date.now();
     this.keep(c);
     if (playing) this.ctx.waitUntil?.(markPlay(this.env, [c.account], true).then(() => this.refreshLevels([c.account])));
     if (first) {
@@ -356,7 +359,13 @@ export class Region extends DurableObject {
       } else this.fanout(c, JSON.stringify([c.tid, msg]));
     } else if (kind === 'v') {
       const now = Date.now();
-      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && !this.hubs.apart(c, target) && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
+      if (target && c.pos && target.pos && !muted(c, now) && !muted(target, now) && !this.hubs.apart(c, target) && dist2(c.pos, target.pos) < RT.voice * RT.voice) {
+        this.text(target, [c.tid, msg]);
+        if (!c.voiced && c.account && msg[1]?.d?.type === VOICE_OFFER) {
+          c.voiced = 1;
+          this.ctx.waitUntil?.(serverMilestone(this.env, [c.account], 'voice', now));
+        }
+      }
     }
   }
 
@@ -829,8 +838,14 @@ export class Region extends DurableObject {
     else await this.flushConc();
     if (now - (this.beatAt || 0) >= STANDING.beatMs) {
       this.beatAt = now;
-      const ids = [...new Set([...this.conns.values()].filter((o) => o.played && o.account).map((o) => o.account))];
-      if (ids.length) await markPlay(this.env, ids, false, now);
+      const spent = new Map();
+      for (const o of this.conns.values()) {
+        if (!o.played || !o.account) continue;
+        spent.set(o.account, Math.max(spent.get(o.account) ?? 0, playSpent(o.played, now)));
+        o.played = now;
+        this.keep(o);
+      }
+      if (spent.size) await markPlay(this.env, [...spent.keys()], false, now, spent);
       await this.refreshLevels([...new Set([...this.conns.values()].map((o) => o.account).filter(Boolean))]);
     }
     await this.arm();
@@ -1187,7 +1202,10 @@ export class Region extends DurableObject {
     this.hulls.drop(c);
     this.cars.drop(c);
     this.shared.drop(c);
-    if (c.played && c.account) this.ctx.waitUntil?.(markPlay(this.env, [c.account], false));
+    if (c.played && c.account) {
+      const now = Date.now();
+      this.ctx.waitUntil?.(markPlay(this.env, [c.account], false, now, new Map([[c.account, playSpent(c.played, now)]])));
+    }
     if (c.hello && !this.room.startsWith(HOME_ROOM)) this.tally(...(c.saw ? ['sessions', 'social'] : ['sessions']));
     if (!this.conns.size) {
       this.flushChat();

@@ -32,6 +32,7 @@ import { keyLive } from '../src/economy/actions.js';
 import { hungOf } from '../src/activities/residences/hung.js';
 import { stored, economyOf } from './save.js';
 import { presence } from './social.js';
+import { serverMilestone } from './funnel.js';
 
 const KEY = 'room';
 const MINUTE = 60000;
@@ -211,6 +212,7 @@ export class SharedRoom {
     } else if (st.members[c.account]) {
       st.members[c.account] = { off: 0 };
       this.trace('join', { tid: c.tid, ...this.who(c.account) });
+      this.host.ctx.waitUntil?.(Promise.all([serverMilestone(this.host.env, [c.account], 'guest'), serverMilestone(this.host.env, [this.owner], 'host')]));
     } else return;
     this.save();
   }
