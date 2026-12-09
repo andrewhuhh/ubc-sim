@@ -613,6 +613,7 @@ export class Fishing {
     this.nibAt = -Infinity;
     this.work = [];
     this.drop = [];
+    this.dropStop = 0;
     this.hop = 0;
     this.setState('wait');
     this.sendRod();
@@ -634,8 +635,10 @@ export class Fishing {
         this.tone('triangle', 880 - before * 110, 880 - before * 110, 0.06, 0.04);
       } else this.tone('square', 220, 160, 0.12, 0.04);
     }
-    if (since < stopAt(depthOf(this.drop), this.drop)) return;
+    const stop = stopAt(depthOf(this.drop), this.drop);
+    if (since < stop) return;
     line.sent = 1;
+    this.dropStop = stop;
     this.ctx.tips.hide('drop');
     this.sendDrop(line, 0);
   }
@@ -655,7 +658,7 @@ export class Fishing {
   waitBite(pressed) {
     const line = this.bait.line, b = line.b, since = serverNow() - line.at, rod = this.castRod, tk = rod?.tackle;
     const T = TEMPERS[b.k] || TEMPERS.nibbler;
-    if (pressed && !tk?.beat && !tk?.drop && since - this.nibAt < NIB_TELL) {
+    if (pressed && !tk?.beat && !tk?.drop && since - this.nibAt < NIB_TELL && !(line.dp && since < this.dropStop + DEPTH.settle)) {
       this.missed(true);
       this.lineOut();
       return;
@@ -663,9 +666,9 @@ export class Fishing {
     if (pressed && (tk?.sit || tk?.beat)) this.tap(tk, since);
     const at = biteAt(line, rod, this.work), sn = snagAt(line, rod, ZONES[line.zone], this.work);
     if (sn < at && since >= sn) return this.snag();
+    while (this.nibI < b.nib.length && since - b.nib[this.nibI] > NIB_TELL) this.nibI++;
     if (this.nibI < b.nib.length && since >= b.nib[this.nibI]) {
-      this.nibI++;
-      this.nibAt = since;
+      this.nibAt = b.nib[this.nibI++];
       this.dip = T.tell[0];
       this.plop(0.15 + T.tell[0] * 0.4);
       this.tone('triangle', 1760, 1480, 0.04, 0.025 + T.tell[0] * 0.02);

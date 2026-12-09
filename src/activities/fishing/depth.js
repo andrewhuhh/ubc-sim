@@ -9,7 +9,7 @@
  * each step goes an equal share of the way to `deep`: `tiers` multiplies the tier weights (Common up to Legendary),
  * `grow` the size's log-tailed growth (growAt), `pace` the catch bar's fill (par stretches by 1 / pace) and `wait` the
  * bite wait. The wait runs from the cast, but
- * nothing nibbles before the drop stops and nothing bites within `settle` ms of it.
+ * nothing nibbles or bites before the drop stops or within `settle` ms of it, so the taps that worked the drop can't strike.
  */
 export const DEPTH = {
   splash: 700,
@@ -62,10 +62,10 @@ export const stretchAt = (band) => 1 / paceAt(band);
 /** Band `band`'s bite wait multiplier. */
 export const waitAt = (band) => step('wait', band);
 
-/** Bite plan `b` (ms after the cast) for a drop that stops `stop` ms after the cast: no nibble before it, no bite within DEPTH.settle of it. */
+/** Bite plan `b` (ms after the cast) for a drop that stops `stop` ms after the cast: no nibble or bite before it or within DEPTH.settle of it. */
 export function afterDrop(b, stop) {
   const o = Math.max(0, stop + DEPTH.settle - b.at);
-  return { ...b, at: b.at + o, nib: b.nib.map((t) => t + o).filter((t) => t > stop) };
+  return { ...b, at: b.at + o, nib: b.nib.map((t) => t + o).filter((t) => t > stop + DEPTH.settle) };
 }
 
 /**
