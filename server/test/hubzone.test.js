@@ -404,6 +404,136 @@ describe('hub zones', () => {
     expect(a.events('hub')).toHaveLength(6);
   });
 
+  it('lands a leave at the travel announced right after it: out at once, no hold, no eviction line', async () => {
+    const X = SOUTH.x + 400, Z = SOUTH.z + 300;
+    const r = room(), a = await player(r), b = await player(r, X, Z);
+    await enter(a);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    a.send(['e', 'hub', [0]]);
+    a.send(['t', X, Z]);
+    await until(() => a.conn((c) => !!c.cross?.from));
+    expect(a.events('hub').at(-1)).toEqual([0, 0]);
+    expect(await a.conn((c) => [c.zone, c.pos.x, c.pos.z, c.travel, c.cross.from.x, c.cross.from.z])).toEqual([null, X, Z, null, SOUTH.x, SOUTH.z]);
+    await sleep(150);
+    expect(b.came(a)).toBe(false);
+    a.state(X + 10, NEST.y + 3, Z - 5, MODE('ride'), ++a.tp);
+    await until(() => a.conn((c) => !c.cross));
+    await until(() => b.came(a));
+    const got = await a.conn((c) => ({ pos: [c.pos.x, c.pos.z], flags: Object.keys(c.flags), hops: c.hops.map((h) => [h.fx, h.fz, h.x, h.z]), mode: MODES[c.mv.mode] }));
+    expect(got).toEqual({ pos: [Math.fround(X + 10), Math.fround(Z - 5)], flags: [], hops: [[SOUTH.x, SOUTH.z, Math.fround(X + 10), Math.fround(Z - 5)]], mode: 'ride' });
+    a.state(X + 12, NEST.y + 3, Z - 5, MODE('ride'));
+    await until(() => a.conn((c) => c.pos.x === Math.fround(X + 12)));
+    expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"t":"hub"'))).toEqual([]);
+    log.mockRestore();
+    expect(a.events('hub').some((m) => m[2])).toBe(false);
+    expect(await flagsOf(a)).toEqual([]);
+  });
+
+  it('holds a leave at the door as before when the travel is early, late, past the wall or follows an eviction', async () => {
+    const X = SOUTH.x + 400, Z = SOUTH.z + 300, r = room();
+    const held = (p) => p.conn((c) => [c.zone, !!c.cross, !!c.cross?.from, c.pos.x, c.pos.z, !!c.travel]);
+    const early = await player(r);
+    await enter(early);
+    early.send(['t', X, Z]);
+    await until(() => early.conn((c) => !!c.travel));
+    early.send(['e', 'hub', [0]]);
+    await until(() => early.events('hub').length === 2);
+    expect(await held(early)).toEqual([null, true, false, SOUTH.x, SOUTH.z, true]);
+
+    const late = await player(r);
+    await enter(late);
+    late.send(['e', 'hub', [0]]);
+    await until(() => late.events('hub').length === 2);
+    await late.conn((c, reg) => { reg.clock = () => c.cross.out + 2001; });
+    late.send(['t', X, Z]);
+    await until(() => late.conn((c) => !!c.travel));
+    expect(await held(late)).toEqual([null, true, false, SOUTH.x, SOUTH.z, true]);
+    const res = await late.conn((c, reg) => {
+      reg.state(c, stateMsg(X, NEST.y, Z, c.mv.tp + 1, 1));
+      const dropped = [c.pos.x, !!c.cross, Object.keys(c.flags)];
+      reg.state(c, stateMsg(SOUTH.x + 1, NEST.y, SOUTH.z, c.mv.tp + 1, 1));
+      const out = [c.pos.x, !!c.cross, c.hops || []];
+      reg.clock = () => Date.now();
+      return { dropped, out };
+    });
+    expect(res).toEqual({ dropped: [SOUTH.x, true, []], out: [Math.fround(SOUTH.x + 1), false, []] });
+
+    const wall = await player(r);
+    await enter(wall);
+    wall.send(['e', 'hub', [0]]);
+    wall.send(['t', 9000, Z]);
+    await until(() => wall.conn((c) => !!c.travel));
+    expect(await held(wall)).toEqual([null, true, false, SOUTH.x, SOUTH.z, true]);
+    wall.send(['t', null, Z]);
+    wall.send(['t', X, Z]);
+    await until(() => wall.conn((c) => !!c.cross.from));
+    wall.send(['t', X + 500, Z]);
+    await until(() => wall.conn((c) => !!c.travel));
+    expect(await wall.conn((c) => [c.cross.x, c.pos.x, c.travel.x])).toEqual([X, X, X + 500]);
+
+    const put = await player(r);
+    await enter(put);
+    await put.conn((c, reg) => reg.hubs.leave(c, 'stray', reg.clock()));
+    put.send(['t', X, Z]);
+    await until(() => put.conn((c) => !!c.travel));
+    expect(await held(put)).toEqual([null, true, false, SOUTH.x, SOUTH.z, true]);
+    expect(put.events('hub').at(-1)).toEqual([0, 0, 'stray']);
+  });
+
+  it('asks of a travel landing what the region asks of any travel, and puts a leaver who misses it back at the door', async () => {
+    const X = SOUTH.x + 400, Z = SOUTH.z + 300, r = room(), a = await player(r);
+    await enter(a);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    a.send(['e', 'hub', [0]]);
+    a.send(['t', X, Z]);
+    await until(() => a.conn((c) => !!c.cross?.from));
+    const res = await a.conn((c, reg) => {
+      const t = reg.clock(), tp = c.mv.tp, see = () => [c.pos.x, c.pos.z, !!c.cross, Object.keys(c.flags)];
+      reg.clock = () => t + 1000;
+      reg.state(c, stateMsg(X, NEST.y, Z, tp, 1));
+      const sameTp = see();
+      reg.state(c, stateMsg(X + 31, NEST.y, Z, tp + 1, 1));
+      const far = see();
+      reg.state(c, stateMsg(SOUTH.x, NEST.y, SOUTH.z, tp + 1, 1));
+      const door = see();
+      reg.clock = () => t + 15001;
+      reg.state(c, stateMsg(X, NEST.y, Z, tp, 1));
+      const missed = see();
+      reg.clock = () => Date.now();
+      return { sameTp, far, door, missed, hops: c.hops || [], zone: c.zone };
+    });
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"t":"hub"'));
+    log.mockRestore();
+    expect(res).toEqual({ sameTp: [X, Z, true, []], far: [X, Z, true, []], door: [X, Z, true, []], missed: [SOUTH.x, SOUTH.z, false, ['teleport']], hops: [], zone: null });
+    expect(lines).toEqual([]);
+    expect(a.events('hub').at(-1)).toEqual([0, 0]);
+  });
+
+  it('refuses a travel from inside with no leave as before: dropped, flagged, then put out for straying, in the hub log shape', async () => {
+    const X = SOUTH.x + 400, Z = SOUTH.z + 300, r = room(), a = await player(r);
+    await enter(a);
+    const ix = Math.fround(inside(SOUTH)[0]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    a.send(['t', X, Z]);
+    await until(() => a.conn((c) => !!c.travel));
+    const res = await a.conn((c, reg) => {
+      const t = reg.clock(), tp = c.mv.tp + 1, see = () => [c.zone?.k, c.pos.x === ix, !!c.cross, Object.keys(c.flags)];
+      reg.clock = () => t;
+      reg.state(c, stateMsg(X, NEST.y, Z, tp, 1));
+      const first = see();
+      reg.clock = () => t + 3000;
+      reg.state(c, stateMsg(X, NEST.y, Z, tp, 1));
+      const out = [c.zone, c.pos.x, c.pos.z, !!c.cross, !!c.cross?.from, !!c.travel];
+      reg.clock = () => Date.now();
+      return { first, out };
+    });
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"t":"hub"')).map((l) => JSON.parse(l));
+    log.mockRestore();
+    expect(res).toEqual({ first: ['nest', true, false, ['hub']], out: [null, SOUTH.x, SOUTH.z, true, false, true] });
+    expect(a.events('hub').at(-1)).toEqual([0, 0, 'stray']);
+    expect(lines).toEqual([{ t: 'hub', ev: 'evict', room: 'invite', tid: a.tid, why: 'stray', hub: 'nest', n: 0, ms: expect.any(Number) }]);
+  });
+
   it('gives a seat to one player in the zone and frees it on stand, leave and a dropped socket', async () => {
     const r = room(), a = await player(r), c = await player(r), out = await player(r);
     await enter(a);
