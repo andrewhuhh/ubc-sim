@@ -475,7 +475,7 @@ const UI = {
     const social = {
       code: 'ME7Q4KX', ready: true, friends: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { ...p, since: Date.UTC(2026, 10, 3) }])),
       online: new Map(players.filter((p) => friendSet.has(p.code)).map((p) => [p.code, { room: 'ubc', x: p.x, z: p.z }])), incoming: [], outgoing: [], blocked: [],
-      isFriend: (c) => friendSet.has(c),
+      isFriend: (c) => friendSet.has(c), canWave: (c) => c !== players[1].code, wave: async () => 'ok',
       relation: (c) => (c === 'ME7Q4KX' ? 'self' : friendSet.has(c) ? 'friend' : c === 'CODE005' ? 'outgoing' : null),
       name: (c) => players.find((p) => p.code === c)?.name || null,
       listen: (t, fn) => listeners.push(fn),
@@ -492,11 +492,11 @@ const UI = {
     const root = Object.assign(document.createElement('div'), { id: 'phone' });
     document.body.append(root);
     const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, isOut: () => true, putAway() {}, buzz() {}, play() {} });
-    const profile = profileApp({ social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
+    const profile = profileApp({ social, wave: social, safety: { isMuted: () => false, reported: new Set() }, flip: { busy: false }, people, message() {}, call() {}, marks: { pinned: () => false }, ping() {}, toast() {}, done() {}, open: (id) => phone.openApp(id), me: () => me });
     phone.addApp(profile);
     const hosting = String(arg).startsWith('host'), visits = hosting ? { hosting, isGuest: (code) => code === players[0].code || code === players[3]?.code, offer: (code) => (social.online.has(code) ? 'invite' : null), invite: async () => null, remove: async () => null } : null;
     phone.addApp(nearApp({ mp, social, visits, list, people, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); }, message() {}, toast() {}, me: () => me }));
-    phone.addApp(friendsApp({ social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
+    phone.addApp(friendsApp({ social, wave: social, visits, me: () => me, marks: { pinned: () => false }, message() {}, toast() {}, where: () => ({ room: 'ubc', x: 0, z: 0 }), ping() {}, call() {}, profile: (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); } }));
     phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
     if (String(arg) === 'hostparty') {
       const [{ partyApp }, { VisitCrew }] = await Promise.all([import('../src/ui/phone/party.js'), import('../src/activities/residences/visitcrew.js')]);
@@ -1221,7 +1221,8 @@ const UI = {
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
    * HUD toast holding the interact key, phone a friend request on the phone's banner, tray the tray with every kind
    * (the call already ended, so it has no answers), stale the toast after answering a withdrawn friend request, who the
-   * identity question on the HUD toast and whotray that question in the tray under a friend request; fixed is the
+   * identity question on the HUD toast and whotray that question in the tray under a friend request; joined the
+   * friend-joined toast with Wave, wave a friend's wave on the HUD toast with Wave back and wavetray the same in the tray; fixed is the
    * fixed-feedback notice on the HUD toast (ui/feedback.js greetFixed) and fixedtray two of them in the tray; market a
    * Marketplace reversal note (net/marketnotes.js) on the phone's banner, markettray the same in the tray under a friend request.
    */
@@ -1366,13 +1367,13 @@ const UI = {
   },
   async notes(arg = 'hud') {
     localStorage.clear();
-    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
+    const [{ TOUCH }, { Phone }, { Notices, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote, joinNote, waveNote }, { fillToast }, { autoclose }] = await Promise.all([import('../src/core/quality.js'),
       import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit';
+    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -1389,7 +1390,7 @@ const UI = {
     phone.home();
     const notices = new Notices({ phone, el, toast, out: () => !hud, open: noop });
     const incoming = new Set(['CODE001']);
-    const social = { relation: (c) => (incoming.has(c) ? 'incoming' : null), isFriend: () => false, act: async () => null };
+    const social = { relation: (c) => (incoming.has(c) ? 'incoming' : null), isFriend: (c) => c === 'CODE005', act: async () => null, name: (c) => (c === 'CODE005' ? 'Sophie L' : null), canWave: () => true, wave: async () => 'ok' };
     const party = { id: null, invites: new Map([['CODE002', {}]]), accept: () => true, decline: noop };
     const calls = { call: { code: 'CODE003', dir: 'in', phase: 'ringing' }, accept: noop, decline: noop };
     const flip = { cur: { dir: 'in', phase: 'ask' } };
@@ -1429,6 +1430,13 @@ const UI = {
         notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       }
       notices.post(openNote({ icon: 'store', from: 'Marketplace', text: 'A moderator reversed your purchase of Tyee salmon (Scam). $112.00 refunded. The item was taken back.', open: ['market'] }));
+    } else if (arg === 'joined') notices.show(joinNote(social, 'Sophie L joined', [{ code: 'CODE005', name: 'Sophie L' }]));
+    else if (arg === 'wave' || arg === 'wavetray') {
+      if (arg === 'wavetray') {
+        phone.openTray(true);
+        notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+      }
+      notices.post(waveNote(social, 'CODE005'));
     } else if (arg === 'stale') {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       incoming.clear();
@@ -4443,13 +4451,14 @@ try {
   else if (q.get('fish') === 'events') stats = await fishEvents();
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
+  else if (q.get('fish') === 'birds') stats = await (await import('./capture-birdpile.js')).birdShot(q.get('arg') || 'near', frames, stage, SIZE);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
-  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line or ?boat=<driver|passenger|remote>[@shake][!tp]');
+  else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<pre id="err"></pre>');

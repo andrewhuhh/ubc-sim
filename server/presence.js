@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PRESENCE, BAN, SFU, CHAT, VISIT, HOME_ROOM, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
+import { PRESENCE, WAVE, BAN, SFU, CHAT, VISIT, HOME_ROOM, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
+import { blockedEither } from './social.js';
 import { hubOf } from '../src/interiors/hubdata.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 import { CALL, ZONES as FIGHT_ZONES, callLine, seasonSkin } from '../src/activities/ballfight/fightdata.js';
@@ -14,6 +15,7 @@ const TOLD = new Set(['ok', 'no']);
 const ENDS = new Set(['no', 'busy', 'end']);
 const RING_KEEP = 60000;
 const LASTS_MAX = 10000;
+const WAVES_MAX = 10000;
 const SFU_OP = '["s",';
 const tabId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -21,7 +23,7 @@ const tabId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
 // in, reports where it is about once a second, and hears where its friends are at most once a second. The Worker
 // calls changed() when a friendship changes and deliver() when a message arrives; call signals pass only between
 // friends. There is one instance (named 'global'); positions are a few bytes a second per player. Coin flip duels
-// between friends run here too (server/duel.js).
+// between friends run here too (server/duel.js), and so do waves (wave below).
 //
 // A friend call on the calls' SFU (server/sfu.js): a ring with sfu: 1 is noted for the ringing tab, and an ok with
 // sfu: 1 from a callee tab makes the call between those two tabs. Each then sends ['s', id, ...] (the SFU messages)
@@ -41,6 +43,8 @@ export class Presence extends DurableObject {
     this.tabs = new Map();
     this.globalTalk = new Map();
     this.lasts = new Map();
+    this.pairs = new Map();
+    this.waves = new Map();
     this.sfu = sfuMode(env) ? new SfuLinks(env, { send: (ep, m) => this.text(ep.owner.ws, ['s', ep.owner.k.id, m]), group: (ep) => [ep.owner.k.a.ep, ep.owner.k.b.ep], tag: (ep) => ep.owner.code, keep: (ep) => this.keepCall(ep.owner.k) }) : null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -187,7 +191,39 @@ export class Presence extends DurableObject {
     } else if (m[0] === 'd') {
       if (!a.friends) await this.load(a);
       await this.duels.message(a, m);
+    } else if (m[0] === 'wave') {
+      const code = cleanCode(m[1]);
+      if (!code) return;
+      if (!a.friends) await this.load(a);
+      this.text(ws, ['waved', code, await this.wave(a, code, now)]);
     }
+  }
+
+  /**
+   * A wave from account a to its friend with code: delivered to every tab of theirs as ['wave', a.code] and answered
+   * with a WAVE_WHY. Friends only, not while either side is muted or blocked, once per pair each WAVE.pair and WAVE.max
+   * a sender each WAVE.window (kept in memory, so a hibernation forgets them).
+   */
+  async wave(a, code, now) {
+    if (muted(a, now)) return 'muted';
+    let id = null;
+    for (const [fid, fc] of a.friends || []) if (fc === code) id = fid;
+    const f = id && this.accts.get(id);
+    if (!id || (f?.friends && !f.friends.has(a.id))) return 'friends';
+    if (!f?.conns.size) return 'offline';
+    if (muted(f, now)) return 'unavailable';
+    if (await blockedEither(this.env, a.id, id)) return 'friends';
+    const key = a.id + '>' + id;
+    if (now - (this.pairs.get(key) ?? -Infinity) < WAVE.pair) return 'pair';
+    const sent = (this.waves.get(a.id) || []).filter((t) => now - t < WAVE.window);
+    if (sent.length >= WAVE.max) return 'rate';
+    sent.push(now);
+    this.waves.set(a.id, sent);
+    this.pairs.set(key, now);
+    if (this.pairs.size > WAVES_MAX) for (const [k, t] of this.pairs) if (now - t >= WAVE.pair) this.pairs.delete(k);
+    if (this.waves.size > WAVES_MAX) for (const [k, l] of this.waves) if (now - l[l.length - 1] >= WAVE.window) this.waves.delete(k);
+    this.all(f, ['wave', a.code]);
+    return 'ok';
   }
 
   /**

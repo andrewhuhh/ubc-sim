@@ -732,6 +732,14 @@ export const PRESENCE = {
   signalMax: 8192,
 };
 
+/**
+ * Waves between friends over the presence socket: a tab sends ['wave', code], the friend's tabs get ['wave', fromCode]
+ * and the sender's tab ['waved', code, why] (why: WAVE_WHY). One wave per sender and friend each `pair` ms, `max` a
+ * sender in any `window` ms; a tab gives up on an answer after `wait` ms.
+ */
+export const WAVE = { pair: 300000, max: 10, window: 600000, wait: 5000 };
+export const WAVE_WHY = ['ok', 'muted', 'friends', 'offline', 'unavailable', 'pair', 'rate'];
+
 /** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends, and how long the toss animates (the room news waits for it). */
 export const DUEL = { min: 100, answer: 20000, cool: 10000, reveal: 2500 };
 /** Why a duel ended without a flip. */
