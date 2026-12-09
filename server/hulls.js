@@ -149,6 +149,15 @@ export class Hulls {
     this.sweep(now);
   }
 
+  /** Connection c was sent back to the fountain (Region.back): a charter whose helm it holds goes home at once. */
+  home(c) {
+    this.recs.forEach((r, i) => {
+      if (!r || r[1] !== HELMED || r[9] !== c.tid) return;
+      this.recs[i] = null;
+      this.all(i);
+    });
+  }
+
   /** A connection closed: a helm it held is lost at once. */
   drop(c) {
     const now = this.region.clock();

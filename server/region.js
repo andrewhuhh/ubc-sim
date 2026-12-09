@@ -613,6 +613,7 @@ export class Region extends DurableObject {
   back(c) {
     const now = this.clock(), ok = mayReturn(c.pos, c.out, now);
     c.back = ok ? now : 0;
+    if (ok) this.hulls.home(c);
     this.text(c, [0, ['e', 'back', ok ? 1 : 0]]);
   }
 
