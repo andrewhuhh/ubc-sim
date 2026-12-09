@@ -2,7 +2,7 @@
 // players, friends, a party, transfers, Progress and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
 // fresh account), resident (a residence, a poster bought, Progress revealed, friends, a friend request, a party
 // invite, unread messages and a transfer waiting) or staff (a moderator with a residence and Progress). view: home
-// (default), people, friends, near, party, settings, about, mod, me, transcript, camera, photos or bank. window.__phone
+// (default), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos or bank. window.__phone
 // is the Phone and window.__cam the camera, for tools/phonehome-test.mjs.
 export async function phonehome(arg = 'new', frames) {
   const [persona, view = 'home'] = String(arg).split('.');
@@ -134,6 +134,9 @@ export async function phonehome(arg = 'new', frames) {
   else if (view === 'me' || view === 'transcript') {
     phone.openApp('me');
     if (view === 'transcript') phone.openApp('transcript');
+  } else if (view === 'online') {
+    phone.openApp('settings');
+    root.querySelector('[data-tab="online"]')?.click();
   } else phone.openApp(view);
   for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb]), canvas[data-cell]:not([data-thumb])'); i++) await frames(4);
   await new Promise((r) => setTimeout(r, 400));

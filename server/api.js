@@ -32,7 +32,7 @@ import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, staffRoles } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot } from './funnel.js';
-import { postInvite, getInvite, inviterOf } from './invite.js';
+import { postInvite, getInvite, invitedBy } from './invite.js';
 import { adminDigest } from './digest.js';
 import { getNewsletter, getLive, newsletterMe, adminNewsletter, adminPublish } from './tops.js';
 import { adminChat } from './chatlog.js';
@@ -85,7 +85,7 @@ async function session(request, env) {
   const vpn = isVpn(request);
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash, { device, asn, vpn, current: !!s && !s.replaced });
   const arrival = await arrivalOf(request);
-  const inviter = created && arrival.inv ? await inviterOf(env, arrival.inv, accountId) : null;
+  const inviter = created && arrival.inv ? await invitedBy(env, accountId, arrival.inv) : null;
   const visit = Promise.all([recordVisit(env, { accountId, created, arrival, inviter, devices, device, bot: isBot(request), http: request.cf?.httpProtocol }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;

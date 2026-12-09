@@ -450,14 +450,16 @@ export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM :
 /**
  * Invite links (server/invite.js, net/invite.js). POST /api/invite gives the player their link token, a fresh one once
  * theirs has less than `fresh` ms left, so a link lives `ttl` (guests included). The link is /?i=<token>, with
- * &room=<code> while the inviter is in a private room. An arrival on it sends the token as `inv` (net/arrival.js) and
- * the server keeps whose invite it was (inbound.inviter). GET /api/invite?t=<token> answers the landing: { name, code,
- * room, at: [x, z] | null } (at only while the inviter is online in a room others can join), or 404 not_found, 410
- * expired. The newcomer lands `near` m from the inviter.
- *   POST /api/invite -> { token, expires }
- *   GET /api/invite?t= -> { name, code, room, at, self? }   err: bad_token | not_found | expired
+ * &room=<code> while the inviter is in a private room; { fresh: true } replaces it and the old link stops working. An
+ * arrival on it sends the token as `inv` (net/arrival.js); the server keeps whose invite it was (inbound.inviter) and
+ * that this new account is the link's invitee. GET /api/invite?t=<token> answers the landing: { name, code, room, at }.
+ * room and at ([x, z]) come only to the link's invitee, once, while the inviter is online in a room others can join;
+ * anyone else gets null for both. 404 not_found (unknown or replaced), 410 expired, 429 rate_limited past `asks`
+ * (per account: lookups, and new tokens). The newcomer lands `near` m from the inviter.
+ *   POST /api/invite [{ fresh: true }] -> { token, expires }   err: rate_limited
+ *   GET /api/invite?t= -> { name, code, room, at, self? }   err: bad_token | not_found | expired | rate_limited
  */
-export const INVITE = { path: '/invite', param: 'i', ttl: 7 * 864e5, fresh: 864e5, token: /^[a-z0-9]{16}$/, near: 4 };
+export const INVITE = { path: '/invite', param: 'i', ttl: 7 * 864e5, fresh: 864e5, token: /^[a-z0-9]{16}$/, near: 4, asks: { look: { n: 20, ms: 3600e3 }, new: { n: 6, ms: 3600e3 } } };
 
 export const VISIT = { cap: 4, ttl: 5 * 60e3, invites: 5, rate: { burst: 10, ms: 6000 }, ask: 60e3, admit: 30e3, grace: 60e3, notice: 10e3, close: 4010, seats: { bed: 2 }, seatKey: /^[a-z0-9:_-]{1,24}$/, home: 1000 };
 

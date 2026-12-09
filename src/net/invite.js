@@ -1,5 +1,5 @@
 // Share invite link (INVITE in net/protocol.js, server/invite.js). shareInvite copies the player's link, or opens the
-// share sheet on a touch device that has one; warm() fetches the token ahead, so the tap shares at once and keeps the
+// share sheet on a touch device that has one, and renewInvite replaces the link (Settings > Online); warm() fetches the token ahead, so the tap shares at once and keeps the
 // browser's user gesture. InviteLanding lands a newcomer who came on a link beside the inviter, once they first play.
 import { account, call, onAccount } from './account.js';
 import { inviteToken, inviteUrl, landing, withoutInvite } from './invitelink.js';
@@ -17,6 +17,14 @@ export function warm() {
     else failed = Date.now();
     return mine?.token ?? null;
   }, () => { failed = Date.now(); return null; }).finally(() => { asking = null; }));
+}
+
+/** Replaces the player's link (the old one stops working) and shares the new one. */
+export async function renewInvite({ toast, room = null }) {
+  const r = account.online ? await call('POST', '/invite', { fresh: true }).catch(() => null) : null;
+  if (!r?.ok || !r.data?.token) return toast(r?.status === 429 ? 'Too many new links. Try later.' : "Couldn't make a new link", 1800);
+  mine = r.data;
+  return shareInvite({ toast, room });
 }
 
 const sheet = () => typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
