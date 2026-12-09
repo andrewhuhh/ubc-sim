@@ -13,6 +13,7 @@ import { STANDING } from '../standing.js';
 import { TOP, MOVE } from '../region.js';
 import { BUS_STOPS } from '../../src/world/stopdata.js';
 import { SAFE, HARD, OUT, RETURN, WALL } from '../../src/world/bounddata.js';
+import { HELMED, charterPose, homeHull } from '../../src/world/charterdata.js';
 import { announce, broadcast, recordEvent, casinoEvent, catchEvent, fabledEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
@@ -804,6 +805,26 @@ describe('realtime regions', () => {
       for (let i = 0; i < 3; i++) expect(await stepped(room, p, [{ t: (t += 100), x: walk.at(-1).x, z: i % 2 ? 0 : 200, tp: ++tp }])).toEqual([true]);
       expect(await ask(room, p, t)).toBe(1);
       expect(await stepped(room, p, [{ t: t + 100, x: RETURN.x + RETURN.r + 40, z: RETURN.z, tp: ++tp }])).toEqual([false]);
+      p.ws.close(1000);
+    });
+
+    it('sends a charter home at once when the region sends its holder back to the fountain', async () => {
+      const b = charterPose(0, Date.now() / 1000), { room, p } = await solo(b.x - 0.5, b.z);
+      p.send(0, ['e', 'helm', [0, 1]]);
+      await until(() => said(p, 'hull').some((h) => h[1] === HELMED && h[9] === p.tid));
+      const n = said(p, 'hull').length;
+      const held = await runInDurableObject(region(room), (r) => {
+        const c = [...r.conns.values()].find((o) => o.tid === p.tid), t = r.clock() + 10;
+        r.clock = () => t;
+        c.pos = { x: SAFE[0] - 50, y: 1, z: c.pos.z };
+        c.out = t - OUT.count * 1000;
+        r.back(c);
+        return r.hulls.recs[0];
+      });
+      expect(held).toBe(null);
+      expect(await until(() => said(p, 'hull')[n])).toEqual(homeHull(0));
+      expect(await until(() => said(p, 'back').length && said(p, 'back'))).toEqual([1]);
+      expect(await anomalies(p)).toEqual([]);
       p.ws.close(1000);
     });
   });
