@@ -3,6 +3,6 @@
 .ph-mk-filter button { flex: none; min-height: var(--ui-hit-touch); padding: 0; border: 0; border-bottom: var(--ui-s0) solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--ph-ink-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
 .ph-mk-filter button:hover { color: var(--ph-ink); }
 .ph-mk-filter button.on { border-bottom-color: var(--ui-gold); color: var(--ph-ink); }
-.ph-decor-tag.ph-mk-store { background: var(--ui-blue-fill); color: var(--ui-white); }
 .ph-decor-name small > span:not(.ph-decor-tag) { color: var(--ph-ink-2); }
 .ph-decor-row .ui-btn.armed, .ph-go.armed { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
+.ph-mk-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s1); margin: 0; color: var(--ph-ink-2); font-size: var(--ui-t-md); }

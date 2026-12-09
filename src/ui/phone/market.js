@@ -12,17 +12,19 @@ for (const f of ['decor.css', 'market.css']) {
 }
 
 const ERR = { funds: 'Not enough on your meal plan', full: 'You can own ' + DECOR_OWN + ' pieces at most', locked: 'Rent a room first' };
-const FILTERS = [['all', 'All'], ['floor', 'Floor'], ['wall', 'Wall'], ['lights', 'Lights']];
-const groupOf = (p) => (p.glow ? 'lights' : p.kind === 'wall' ? 'wall' : 'floor');
-const KIND = { floor: 'Floor', flat: 'Rug', top: 'Desk', wall: 'Wall', bed: 'Bed' };
-const sizeOf = (p) => KIND[p.kind] + ' · ' + p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m';
+/** The filters, and the word each row and page names its piece's group with: one vocabulary for both. */
+const GROUPS = [['floor', 'Floor', 'Floor'], ['desk', 'Desk', 'Desk'], ['wall', 'Wall', 'Wall'], ['lamp', 'Lamps', 'Lamp']];
+const FILTERS = [['all', 'All'], ...GROUPS.map(([id, name]) => [id, name])];
+const WORD = Object.fromEntries(GROUPS.map(([id, , word]) => [id, word]));
+const groupOf = (p) => (p.glow ? 'lamp' : p.kind === 'wall' ? 'wall' : p.kind === 'top' ? 'desk' : 'floor');
+const sizeOf = (p) => p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m';
 /** How long an armed buy button waits for its second tap, in ms. */
 const ARM_MS = 3000;
 const STOCK = DECOR_PIECES.filter((p) => p.store === 'market');
 
 /**
  * The Marketplace app: the Marketplace-only furniture (decordata.js `store: 'market'`, prices.js MARKET_DECOR) in one
- * list with baked thumbnails, filtered by kind. A buy takes two taps (the first arms the button) and delivers the piece
+ * list with baked thumbnails, filtered by group. While every row is store stock, no row carries a Store tag. A buy takes two taps (the first arms the button) and delivers the piece
  * to the decor box, packed, like a Decor app buy away from home; it needs a live residence key.
  */
 export function marketApp({ toast, sound }) {
@@ -36,7 +38,7 @@ export function marketApp({ toast, sound }) {
   };
   const tags = (p) => {
     const n = owned(p.id);
-    return '<span class="ph-decor-tag ph-mk-store">Store</span>' + (n ? '<span class="ph-decor-tag">Owned' + (n > 1 ? ' ×' + n : '') + '</span>' : '');
+    return n ? '<span class="ph-decor-tag">Owned' + (n > 1 ? ' ×' + n : '') + '</span>' : '';
   };
   const line = (live) => (live ? '' : '<p class="ph-decor-line">' + (home().unit ? 'Renew your lease to buy furniture' : 'Rent a room to buy furniture') + '</p>');
 
@@ -46,13 +48,13 @@ export function marketApp({ toast, sound }) {
       + '<div class="ph-mk-filter" role="tablist">' + FILTERS.map(([id, name]) => '<button type="button" role="tab" data-filter="' + id + '" aria-selected="' + (id === filter) + '"' + (id === filter ? ' class="on"' : '') + '>' + name + '</button>').join('') + '</div>'
       + (rows.length
         ? '<ul class="ph-decor-list">' + rows.map((p) => '<li class="ph-decor-row" data-open="' + p.id + '"><canvas class="ph-decor-thumb" width="112" height="112" data-cell="' + p.id + '"></canvas><span class="ph-decor-name"><b>' + p.name + '</b><small>'
-          + tags(p) + '<span>' + KIND[p.kind] + '</span></small></span>' + buyBtn(p, live, 'ui-btn sm') + '</li>').join('') + '</ul>'
+          + tags(p) + '<span>' + WORD[groupOf(p)] + '</span></small></span>' + buyBtn(p, live, 'ui-btn sm') + '</li>').join('') + '</ul>'
         : '<div class="ui-empty">' + icon('store') + '<b>Nothing here yet</b></div>')
       + '</div>';
   };
 
   const page = (live, p) => '<div class="ph-decor ph-decor-page">' + line(live) + '<div class="ph-decor-hero"><canvas width="576" height="576" data-big="' + p.id + '"></canvas></div>'
-    + '<div class="ph-decor-facts">' + tags(p) + '<span class="ph-decor-tag">' + sizeOf(p) + '</span>' + (p.glow ? '<span class="ph-decor-tag">Lamp</span>' : '') + '</div>'
+    + '<p class="ph-mk-facts">' + tags(p) + '<span>' + WORD[groupOf(p)] + ' · ' + sizeOf(p) + '</span></p>'
     + '<div class="ph-decor-acts">' + buyBtn(p, live, 'ph-go') + '</div></div>';
 
   const render = () => {

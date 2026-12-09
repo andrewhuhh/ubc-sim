@@ -1069,7 +1069,7 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet: list (every
-   * piece), lights (the Lights filter), armed (the Paper lantern's price button after one tap), item (the Chesterfield
+   * piece), lamps (the Lamps filter), armed (the Paper lantern's price button after one tap), item (the Chesterfield
    * sofa's page) or norent (no residence: buttons off).
    */
   async market(arg = 'list') {
@@ -1084,7 +1084,7 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(marketApp({ toast: noop, sound: null }));
     phone.openApp('market');
-    if (arg === 'lights') document.querySelector('[data-filter="lights"]').click();
+    if (arg === 'lamps') document.querySelector('[data-filter="lamp"]').click();
     if (arg === 'armed') document.querySelector('[data-act="buy"][data-id="lantern"]').click();
     if (arg === 'item') document.querySelector('[data-open="chesterfield"]').click();
     await new Promise((done) => setTimeout(done, 400));
