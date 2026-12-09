@@ -1846,6 +1846,34 @@ const UI = {
     new FightNudge({ playing: () => true, free: () => true, quiet: () => false, pos: () => pos, skin: () => SKINS[Number(arg ?? 2) & 3].name, host: () => host, track }).show(host, nearestZone(pos.x, pos.z));
     await frames(6);
   },
+  /**
+   * The phone's Map app (ui/map.js FullMap) on the baked map (data/map/, node tools/bake-map.mjs) at the phone screen's
+   * size (capped to the viewport, as a landscape phone shows it), at a view: arg 'open' (the fountain as M opens it), 'near' (Maple and Arbutus House at the closest zoom),
+   * 'mid' (the same at 1.6 px/m), 'se' / 'nw' (panned as far as it goes into a corner) or 'out' (zoomed all the way out),
+   * or '<x>,<z>,<k>'; with '-light' after it, as a light boot (Lean) draws it, without the overview. window.mapapp
+   * reports the view after the Map app clamped it and the frames its tiles took to paint.
+   */
+  async mapapp(arg = 'open') {
+    const [{ FullMap }, { MapTiles, loadMap }] = await Promise.all([import('../src/ui/map.js'), import('../src/ui/maptiles.js')]);
+    const light = arg.endsWith('-light');
+    arg = arg.replace(/-light$/, '');
+    const baked = await loadMap('data/map/ubc/', { overview: !light });
+    if (!baked) throw new Error('no baked map: run node tools/bake-map.mjs');
+    const views = { open: [-603, -475, 1.1], near: [-815, -322, 6], mid: [-815, -322, 1.6], se: [1e5, 1e5, 0.4], nw: [-1e5, -1e5, 0.4], out: [-603, -475, 0.01] };
+    const [x, z, k] = views[arg] || arg.split(',').map(Number);
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button><button type="button" class="map-locate">&#x27A4;</button></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    const tiles = new MapTiles({ baked });
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player: { x: -603, z: -475, heading: 0 }, players: [] }), locate: () => ({ x: -603, z: -475 }) });
+    map.view = { x, z, k };
+    map.draw();
+    let n = 0;
+    for (; tiles.wanted.length && n < 600; n++) {
+      await frames(1);
+      map.draw();
+    }
+    window.mapapp = { ...map.view, frames: n };
+    await frames(2);
+  },
   /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
   async fightmap(arg) {
     const [{ Minimap, FullMap }, { ZONES, SKINS }] = await Promise.all([import('../src/ui/map.js'), import('../src/activities/ballfight/fightdata.js')]);
