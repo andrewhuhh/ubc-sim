@@ -86,8 +86,14 @@ async function main() {
   await interiors.loadTextures(renderer);
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 600);
   const warm = new THREE.Scene();
-  warm.add(sun.clone(), hemi.clone(), ...pool.map((l) => l.clone()));
-  for (const m of interiors.materials) warm.add(new THREE.Mesh(new THREE.BoxGeometry(), m), new THREE.InstancedMesh(new THREE.BoxGeometry(), m, 2));
+  warm.background = scene.background;
+  warm.add(sun, sun.target, hemi, ...pool);
+  for (const m of interiors.materials) warm.add(new THREE.Mesh(new THREE.BoxGeometry(), m), Object.assign(new THREE.InstancedMesh(new THREE.BoxGeometry(), m, 2), { instanceColor: new THREE.InstancedBufferAttribute(new Float32Array(6), 3) }));
+  for (const k of [3, 4]) for (const m of interiors.materials) {
+    const g = new THREE.BoxGeometry();
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * k), k));
+    warm.add(new THREE.Mesh(g, m), Object.assign(new THREE.InstancedMesh(g, m, 2), { instanceColor: new THREE.InstancedBufferAttribute(new Float32Array(6), 3) }));
+  }
   let l0 = links.n;
   await renderer.compileAsync(warm, camera);
   renderer.render(warm, camera);
@@ -236,8 +242,19 @@ async function main() {
   };
   place(VANTAGES[0]);
   l0 = links.n;
+  const known = new Set(renderer.info.programs);
   await renderer.compileAsync(realm, camera);
   report.entryPrograms = links.n - l0;
+  report.entryProgramNames = renderer.info.programs.filter((p) => !known.has(p)).map((p) => p.cacheKey);
+  
+  const fresh = new Set(renderer.info.programs.filter((p) => !known.has(p)));
+  report.entryProgramOwners = [];
+  realm.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const pr of renderer.properties.get(m).programs?.values() || []) if (fresh.has(pr)) report.entryProgramOwners.push([o.type, o.name, o.parent?.name, m.customProgramCacheKey?.(), o.isInstancedMesh, !!o.geometry.attributes.color, o.geometry.attributes.color?.itemSize, !!o.geometry.attributes.uv, !!o.geometry.attributes.normal, m.side, o.matrixWorld.determinant() < 0].join('|'));
+  });
+  report.entryMaterials = [];
+  realm.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!interiors.materials.includes(m) && !report.entryMaterials.includes(m.type + ':' + (o.name || o.parent?.name || '?'))) report.entryMaterials.push(m.type + ':' + (o.name || o.parent?.name || '?')); });
   lap('compile');
   renderer.render(realm, camera);
   gl.finish();
