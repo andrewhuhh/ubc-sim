@@ -26,13 +26,16 @@ const sizeRoll = (rod) => (rod?.deep ? [rod.deep.size, rod.deep.over] : [rod?.ca
 const sizeOf = (rod) => { const [e, over] = sizeRoll(rod); return over / (e + 1); };
 const payOf = (rod) => { const [e, over] = sizeRoll(rod); return mean((u) => sizePay(over * u ** e)); };
 
-/** The share of bites on `rod` that bring a Legendary, bitten (`legend`) or ambushing a Common or Uncommon, over the spots `where` can fish. */
+/**
+ * The share of bites on `rod` that bring a Legendary, bitten (`legend`, offshore `deep.tiers`) or ambushing a Common or
+ * Uncommon, over the spots `where` can fish.
+ */
 function legendsOf(rod, where = rod) {
   const zones = Object.values(ZONES).filter((z) => !(z.fresh && (where?.salt || where?.deep)));
-  const p = rod?.ambush?.p ?? AMBUSH.p, share = 1 - (rod?.ambush?.epic ?? AMBUSH.epic), k = rod?.legend ?? 1;
-  return zones.reduce((s, { tiers: t }) => {
-    const all = t.reduce((a, b) => a + b, 0) + t[4] * (k - 1);
-    return s + (t[4] * k + (t[0] + t[1]) * p * share) / all;
+  const p = rod?.ambush?.p ?? AMBUSH.p, share = 1 - (rod?.ambush?.epic ?? AMBUSH.epic), k = rod?.legend ?? 1, m = rod?.deep?.tiers;
+  return zones.reduce((s, { tiers }) => {
+    const t = tiers.map((w, i) => w * (m?.[i] ?? 1) * (i === 4 ? k : 1)), all = t.reduce((a, b) => a + b, 0);
+    return s + (t[4] + (t[0] + t[1]) * p * share) / all;
   }, 0) / zones.length;
 }
 const gain = (m, v = times(m)) => ({ r: m, v });
@@ -48,7 +51,6 @@ const STATS = [
   { k: 'pairs', label: 'Pairs', of: (rod) => rod?.twin && { r: true, v: Math.round(rod.twin.p * 100) + '%' } },
   { k: 'size', label: 'Fish size', of: (rod) => gain(sizeOf(rod) / sizeOf(null)) },
   { k: 'value', label: 'Value per fish', of: (rod) => { const m = payOf(rod) / payOf(null); return gain(m, '+' + pct(m)); } },
-  { k: 'deep', label: 'Deep-water fish', of: (rod) => rod?.deep && { r: true, v: 'Any cast' } },
   { k: 'legend', label: 'Legendaries', of: (rod) => gain(legendsOf(rod) / legendsOf(null, rod)) },
   { k: 'ambush', label: 'Ambushes', of: (rod) => rod?.ambush && gain(rod.ambush.p / AMBUSH.p) },
   { k: 'line', label: 'Line strength', of: (rod) => gain(lineOf(rod)) },
@@ -99,6 +101,7 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (F?.rise < 1) add('line', 'Line takes ' + times(1 / F.rise) + ' the strain');
   if (A) pro.push(Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% of ambushers are Legendary');
   if (rod.legend > 1) add('legend', 'Legendaries bite ' + times(rod.legend) + ' as often');
+  if (rod.deep?.tiers?.[4] > 1) add('legend', 'Legendaries bite ' + times(rod.deep.tiers[4]) + ' as often offshore');
   if (rod.id === FABLED_ODDS.rod) pro.push('Line never snaps on a strike');
   else if (lineOf(rod) > 1) pro.push('Line frays ' + pct(1 / lineOf(rod)) + ' slower');
   if (has.has('range')) pro.push(rangeOf(rangeFar(rod)) > rangeOf(LINE.far) ? 'Casts further out catch rarer, bigger fish with less junk' : 'Reaches far frenzies and breaches');

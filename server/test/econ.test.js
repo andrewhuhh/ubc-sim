@@ -4,7 +4,7 @@ import { client } from './helpers.js';
 import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, TEMPERS, catchOf, parOf, gradeOf, temperOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
-import { CONDITION, MERCH, price } from '../../src/economy/prices.js';
+import { GRADE_PAY, MERCH, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { SLOTS, windowOf, orderAt, payOf, pickFor, satisfies, keyOf } from '../../src/activities/farm/orders.js';
@@ -136,6 +136,18 @@ describe('POST /api/econ', () => {
     expect(moved.data.results.map((x) => x.dup || x.ok)).toEqual([true, true]);
     expect((await wallet(c)).cents).toBe(350);
     expect(await env.DB.prepare("SELECT n FROM econ_cids WHERE cid = 'pre'").first('n')).toBe(2);
+  });
+
+  it('logs where a refused cast was thrown from, with the new coast-reach refusal apart from the rest', async () => {
+    const c = await signedIn();
+    const r = await send(c, [{ t: 'cast', zone: 'tower', d: 20, p: [0.04, 0], at: [20, 0] }, { t: 'cast', zone: 'tower', boat: 1, d: 20, p: [0, 0], at: [20, 0] }]);
+    expect(r.data.results.map((x) => x.err)).toEqual(['far_coast', 'bad_spot']);
+    const { accountId } = await env.DB.prepare('SELECT account_id AS accountId FROM saves ORDER BY updated_at DESC').first();
+    const detail = JSON.parse(await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'econ' AND account_id = ? ORDER BY id DESC").bind(accountId).first('detail'));
+    expect(detail).toEqual([
+      { t: 'cast', err: 'far_coast', p: [0, 0], zone: 'tower', boat: 0, fix: null },
+      { t: 'cast', err: 'bad_spot', p: [0, 0], zone: 'tower', boat: 1, fix: null },
+    ]);
   });
 
   it('caps payouts per claim and per minute, and logs it', async () => {
@@ -447,7 +459,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect((await send(c, [{ t: 'land', won: true, q: clean(third) }])).data.results[0].err).toBe('too_fast');
   });
 
-  it('grades a clean catch, stamps its condition and records Excellent catches toward mastery', async () => {
+  it('grades a clean catch, stamps its grade and records Excellent catches toward mastery', async () => {
     const c = await signedIn();
     for (let i = 0, t = T0; i < 12; i++, t += 120000) {
       const [line, hook, land] = await catchAt(c, t);
@@ -539,14 +551,14 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(meter.sk).toBe(0);
   });
 
-  it('prices a catch by its condition: Fine, Prime and Pristine are worth 5, 15 and 30% more', () => {
+  it('prices a catch by its grade: Nice, Great and Excellent are worth 5, 15 and 30% more', () => {
     const items = [0, 1, 2, 3].map((q, i) => ({ k: 'catch', id: 'lingcod', kg: 12, u: i + 1, at: 0, ...(q ? { q } : {}) }));
     const s = cleanState({ backpack: { items } });
     expect(s.backpack.items.map((e) => e.q ?? 0)).toEqual([0, 1, 2, 3]);
     const base = price(items[0]);
-    for (const q of [1, 2, 3]) expect(Math.abs(price(items[q]) - base * CONDITION[q])).toBeLessThanOrEqual(1);
+    for (const q of [1, 2, 3]) expect(Math.abs(price(items[q]) - base * GRADE_PAY[q])).toBeLessThanOrEqual(1);
     const sold = [1, 2, 3, 4].map((u) => apply(s, { t: 'sell', shop: 'fish', us: [u] }, { now: T0 + u * 86400000 * 7 }).c);
-    for (const q of [1, 2, 3]) expect(sold[q] / sold[0]).toBeCloseTo(CONDITION[q], 2);
+    for (const q of [1, 2, 3]) expect(sold[q] / sold[0]).toBeCloseTo(GRADE_PAY[q], 2);
     expect(cleanState({ backpack: { items: [{ k: 'catch', id: 'lingcod', kg: 12, q: 7, u: 1 }] } }).backpack.items[0].q).toBeUndefined();
   });
 

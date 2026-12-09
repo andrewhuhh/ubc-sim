@@ -10,6 +10,23 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /** The resource view (ui/devpanel.js) in its full mode over an empty scene; Esc closes it through the Esc stack. */
+  async devpanel() {
+    const fps = document.createElement('div');
+    fps.id = 'fps';
+    fps.className = 'ui-hudtext';
+    document.body.append(fps);
+    if (q.get('touch') === '1') document.body.classList.add('touch');
+    const [{ DevPanel }, { prof }] = await Promise.all([import('../src/ui/devpanel.js'), import('../src/core/diag.js')]);
+    const info = { render: { calls: 0, triangles: 0, lines: 0, points: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
+    const world = { crowd: 0, visitors: 0, dogs: 0, wildlife: 0, vehiclesShown: 0, vehicles: 0, driven: 0, remote: 0, version: 'capture' };
+    const panel = new DevPanel({ renderer: { info, domElement: document.createElement('canvas') }, scene: { traverse() {} }, net: { stats: {}, status: 'offline', peers: new Map() }, quality: { scale: 1, mode: 'auto', hz: 60, info: () => ({}) }, world: () => world, system: () => ({}), toast() {}, close: () => panel.setMode(0) });
+    window.__devpanel = panel;
+    for (let i = 0; i < 60; i++) { prof.frame(performance.now()); prof.end(); }
+    panel.setMode(2);
+    panel.update(performance.now() + 2000);
+    await frames(4);
+  },
   /** arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page. */
   async inventory(arg) {
     localStorage.clear();
@@ -121,6 +138,59 @@ const UI = {
     await frames(4);
   },
   /**
+   * A Fabled fight's reel over the bobber (activities/fishing/fishhud.js paintReel), no creature in frame: arg a stage
+   * or state, 'hooked' (stage 1), 'sounding', 'fray' (the line fraying in the sounding band's red), the signature stages
+   * 'coils' (Caddy), 'ink' (Kraken), 'bite' (Old Jaws) and 'pinch' (Hoarder), 'veiled' (a signature stage before the
+   * creature is named), 'breach', 'final' or 'run' (a final-stage run), each with its cue and the hint under it, and
+   * 'hooked' with the first-fight tip ('&tip=0' leaves it out). Reports each part's box (`parts`).
+   */
+  async fabledhud(arg = 'hooked') {
+    localStorage.clear();
+    const [{ fishHud, paintReel, RAIL_FISH }, { newFabledFight, phaseOf, sweepTo, fabledHint, VEILED }, { catchOf, TIER_COLORS }, { Tips }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fabled.js'), import('../src/activities/fishing/fishloot.js'), import('../src/ui/tips.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = '#3f6f86';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const hud = document.getElementById('hud'), el = fishHud(hud, document.getElementById('corner'));
+    const fab = { coils: 'caddy', ink: 'kraken', bite: 'oldjaws', pinch: 'hoarder', veiled: 'caddy' }[arg] || 'caddy';
+    const c = catchOf(fab, 1500), m = newFabledFight({ ...c, line: { id: fab, kg: 1500, rod: 'surf', sr: [0.5, 0.5, 0.5, 0.5] } }, () => 0.5);
+    const S = {
+      hooked: { phase: 1, prog: 0.42, inside: true, cue: ['phase', 'Hooked!', 'phase'] },
+      sounding: { phase: 2, prog: 0.55, tension: 0.52, fish: 0.06, zone: 0.02, band: true, inside: true, cue: ['phase', 'Sounding!', 'phase'] },
+      fray: { phase: 2, prog: 0.5, tension: 0.84, fish: 0.06, zone: 0.02, red: true, cue: ['fray', 'Line fraying!', 'warn'] },
+      coils: { phase: 3, prog: 0.5, coil: { dir: 1, t: 1, held: 0 }, pull: 1, rod: -0.2, inside: true, cue: ['coil', 'Coiling!', 'warn'] },
+      ink: { phase: 3, prog: 0.48, ink: 2, fake: true, pull: 0.8, rod: 0, inside: true, cue: ['ink', 'Ink!', 'warn'] },
+      bite: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      pinch: { phase: 3, prog: 0.5, thrash: 0.5, tension: 0.55, inside: true, cue: ['thrash', 'Slack!', 'run'] },
+      veiled: { phase: 3, prog: 0.5, coil: { dir: -1, t: 1, held: 0.2 }, pull: -1, rod: 0.9, inside: true, cue: ['coil', VEILED.coil, 'warn'] },
+      breach: { phase: 4, prog: 0.62, run: 0.4, tension: 0.4, fish: 0.7, cue: ['breach', 'Let go!', 'breach'] },
+      final: { phase: 5, prog: 0.66, stamina: 0.25, zoneH: 0.24 * 0.85, inside: true, cue: ['phase', 'Final pull!', 'phase'] },
+      run: { phase: 5, prog: 0.6, run: 1, tension: 0.78, fish: 0.86, zone: 0.45, zoneH: 0.24 * 0.85, cue: ['run', 'Ease off!', 'run'] },
+    }[arg];
+    if (!S) throw new Error('unknown Fabled HUD state ' + arg);
+    const { cue, ...st } = S;
+    Object.assign(m, { fish: 0.5, zone: 0.38, tension: 0.2, run: 0, warn: false, pull: 0, rod: 0 }, st);
+    m.show = m.ink > 0 && m.fake ? -m.pull : m.pull;
+    el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    el.fishEl.innerHTML = RAIL_FISH[5];
+    el.reel.className = 'tier5 fight legend fabled';
+    el.reel.hidden = false;
+    el.reel.style.transform = 'translate(' + Math.round(innerWidth / 2) + 'px,' + Math.round(innerHeight * 0.58) + 'px)';
+    paintReel(el, m, phaseOf(m, arg !== 'veiled'), sweepTo(m));
+    el.alert.textContent = cue[1];
+    el.alert.className = 'fr-alert ' + cue[2];
+    const hint = fabledHint(cue[0], m, TOUCH);
+    if (hint) el.alert.append(Object.assign(document.createElement('small'), { textContent: hint }));
+    if (arg === 'hooked' && q.get('tip') !== '0') new Tips(() => {}).show('fabled');
+    await frames(4);
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x, r.y, r.width, r.height].map(Math.round) : null; };
+    const parts = { prog: box(el.prog.parentElement), pips: box(el.pips[0].parentElement), track: box(el.reel.querySelector('.fr-track')), zone: box(el.zoneEl), fish: box(el.fishEl), dir: box(el.dirs.find((d) => d.classList.contains('on'))), alert: box(el.alert), tip: box(document.querySelector('#tip-stack aside')) };
+    return { parts: Object.fromEntries(Object.entries(parts).filter(([, v]) => v)), hint };
+  },
+  /**
    * The catch streak chip in the corner stack (activities/fishing/fishhud.js streakChip): arg '<rod>:<sk>' steps joined
    * by '>', each repainting the same chip as fishing.js does (rod 'starter' is the starter rod), e.g. 'glass:8>glass:0'
    * (a reset) or 'glass:8>surf:8' (a swap). '&hand=<n>' shows a spoon's hot hand of n over the bobber, '&tip=1' the first-use tip
@@ -152,6 +222,27 @@ const UI = {
     if (q.get('tip') && !el.streak.hidden) new Tips(() => {}).show('streak');
     await frames(4);
     return { tip: !!document.querySelector('#tip-stack .ui-nudge'), shown: shown.join(' > '), text: el.streak.hidden ? '' : el.streak.textContent };
+  },
+  /**
+   * Game terms (ui/kit/terms.js, ui/kit/termdata.js) styled in copy: the real tips that name grades, tiers and mechanics in the
+   * corner stack, a toast and a paper card, over a bright sky or a lake ('&bg=sky|water'; '&touch=1' for the touch HUD).
+   */
+  async terms() {
+    localStorage.clear();
+    const [{ Tips }, { fillToast }, { markTerms }, { TOUCH }] = await Promise.all([import('../src/ui/tips.js'), import('../src/ui/toast.js'), import('../src/ui/kit/terms.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = { sky: 'linear-gradient(#cfe6f7, #f4f8fb)', water: 'linear-gradient(#5c8fa8, #1f4a5e)' }[q.get('bg')] ?? 'linear-gradient(#cfe6f7, #f4f8fb)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" style="top:auto;bottom:calc(var(--ui-edge) + 112px)"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>'
+      + '<div class="ui-print ui-panel" style="position:fixed;left:16px;bottom:16px;max-width:300px;padding:12px"><p style="margin:0">Common, Uncommon, Rare, Epic, Legendary and Fabled fish. A Nice, Great or Excellent catch builds your streak.</p></div>');
+    fillToast(document.getElementById('toast'), 'Your last line was snagged · cut it');
+    document.getElementById('toast').hidden = false;
+    for (const id of ['streak', 'heavy', 'gear', 'research', 'snag']) new Tips(() => {}).show(id);
+    markTerms(document.querySelector('.ui-print'));
+    await frames(4);
+    return { terms: document.querySelectorAll('.ui-term').length };
   },
   async feedback(kind) {
     const [{ Feedback }, { TOUCH }] = await Promise.all([import('../src/ui/feedback.js'), import('../src/core/quality.js')]);
@@ -540,6 +631,30 @@ const UI = {
     await frames(4);
   },
   /**
+   * The deep-sea heads-up over the real HUD markup from index.html, with the touch layout under &touch=1: the location
+   * line from ui/location.js at a deep-sea mark off Tower Beach (offshore.js deepSea) and the toast fishing.js gives on the way in.
+   */
+  async deepsea() {
+    localStorage.clear();
+    const [{ Locator }, { DEEP_SEA }, { TOUCH }, { fillToast }, html] = await Promise.all([import('../src/ui/location.js'), import('../src/activities/fishing/offshore.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud');
+    hudEl.hidden = false;
+    document.body.append(hudEl);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #2f5a78 52%, #1f415a)';
+    document.getElementById('cash').innerHTML = '<b>$42.50</b>';
+    const none = () => null, $ = (id) => document.getElementById(id);
+    const loc = new Locator({ player: { pos: { x: -1620, y: 0, z: -1180 }, swimming: false }, physics: { buildingAt: none, nearestNamed: none }, interiors: { inside: null, locate: none }, surface: { at: () => ({ kind: 'water', t: 0 }) }, world: { storefronts: { near: none }, namedAreas: [], namedRoads: [] }, district: none, nameEl: $('location-name'), subEl: $('location-sub') });
+    loc.update(1e9);
+    const el = $('toast');
+    fillToast(el, DEEP_SEA.note);
+    el.hidden = false;
+    await frames(6);
+  },
+  /**
    * Cinematic mode (ui/cinematic.js) over the real HUD markup from index.html, with the touch layout under &touch=1, after
    * 10 s driving: `nudge` (default) the one-time nudge, `on` the mode with its corner chip (touch), `faded` the chip
    * 2.4 s later, `call` an incoming call still showing in the mode, `restored` the UI back after a tap on the chip.
@@ -615,7 +730,7 @@ const UI = {
     if (arg === 'announce' || arg === 'positions') {
       const { bindings: K } = await import('../src/core/bindings.js');
       const { startSpot } = await import('../src/activities/ballfight/fightdata.js');
-      const bz = ZONES.findIndex((z) => z.id === 'buchanan'), Z = ZONES[bz];
+      const bz = ZONES.findIndex((z) => z.id === 'spanish'), Z = ZONES[bz];
       stage.style.cssText = 'display:flex;gap:8px;background:#1b2230';
       const c = Object.assign(document.createElement('div'), { id: 'hud' });
       c.style.cssText = 'position:relative;width:960px;height:540px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4 52%,#6d7f5a 52%,#56663f)';
@@ -895,6 +1010,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
+  /** A stranger's profile card head with its tag row: ui=profile&arg=<staff|staffbare|player> (tools/capture-campusidentity.js). */
+  profile: async (arg) => (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
   async apps(arg) {
     arg ||= 'home';
     localStorage.clear();
@@ -1243,10 +1360,16 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once. '&sky=1' sets the sky behind to its brightest. */
-  async chatmix() {
+  /**
+   * Every chat channel in one log (net/chat.js): Nearby, Global, Party, a mention, a ball fight call, a catch shout and a system line, all shown at once,
+   * then staff lines (Dev, Mod, Helper) beside plain ones: on Global, Nearby, Party and DM, a mention + Lv + staff line and a wrapped staff line.
+   * '&sky=1' sets the sky behind to its brightest; '&arg=staff' makes you a Dev, so your own lines lead with Dev.
+   */
+  async chatmix(arg) {
     localStorage.clear();
-    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { account }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/account.js')]);
+    account.role = arg === 'staff' ? 'admin' : null;
+    for (const [code, role] of [['ANDREW2', 'admin'], ['PRIYA23', 'mod'], ['OWEN234', 'helper']]) account.roles.set(code, role);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1273,13 +1396,89 @@ const UI = {
     chat.dmLine('WESLEY2', null, 'at the nest', true);
     chat.dmLine('WESLEY2', 'Wes', '@Sam bring the rod', false);
     chat.log.querySelectorAll('li.dm.peer').forEach((li) => { if (li.textContent.includes('@Sam')) li.classList.add('mention'); });
+    chat.global(['JUNJUN2', 'Jun', 99], 'test');
+    chat.global(['ANDREW2', 'Andrew', 8], 'test');
+    chat.receive('bus is late again', 'p5', { name: 'Lena', code: 'LENA234' });
+    chat.receive('bus is late again', 'p3', { name: 'Kai', code: 'KAI2345', level: 3 });
+    chat.receive('bus is late again', 'p4', { name: 'Priya', code: 'PRIYA23', level: 31 });
+    chat.partyLine('Tess', 'grab snacks', 'TESS234', false, false, 23);
+    chat.partyLine('Owen', 'grab snacks', 'OWEN234', false, false, 14);
+    chat.partyLine('Owen', 'no level yet', 'OWEN234', false, false, 0);
+    chat.dmLine('ANDREW2', 'Andrew', 'ping me when you are back', false);
+    chat.global(['ANDREW2', 'Andrew', 8], '@Sam test the new rod at the pier', true);
+    chat.global(['PRIYA23', 'Priya', 31], 'server restarts in ten minutes, finish your race and save before then', false);
     chat.open();
     chat.root.dataset.scope = 'mixed';
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
   /**
-   * Player levels beside chat names (net/chat.js levelChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
+   * System lines with no backing over the world (net/chat.js notice and system, net/multiplayer.js feedLine), between
+   * player, self, mention, Party and DM lines, with the log closed: '&bg=sky|water|night' a bright sky (the default),
+   * the lake or a night sky behind it. The default set is a busy room feed (casino, joins, an ambush, a frenzy, a shiny
+   * catch); '&arg=more' has every other coloured run (each fish tier, Fabled, a ban, the sky events, Party joins, chat
+   * commands) and the lines that keep a backing (the /r hint, a ball fight call). tools/contrast-audit.mjs measures both.
+   */
+  async sysmix(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { LOOT }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/activities/fishing/fishloot.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = { water: 'linear-gradient(#10304c, #164a6b 45%, #082a40 45%, #041622)', night: 'linear-gradient(#050b18, #0a1424)' }[q.get('bg')] ?? 'linear-gradient(#9fd0ff, #d6ebfb 50%, #eef6fc)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat-log, body.touch #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.setScope('global');
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: (c) => c === 'JUNJUN2' }, who: Multiplayer.prototype.who };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    const say = (code, name, text, level, named) => chat.global([code, name, level], text, named);
+    const fish = (tier) => LOOT.find((f) => f.tier === tier && f.kind === 'fish').id;
+    if (arg === 'more') {
+      feed({ k: 'frenzy', id: fish(0), zone: 'spanish' });
+      feed({ k: 'frenzy', id: fish(1), zone: 'spanish' });
+      feed({ k: 'fish', id: fish(3), kg: 18.2, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'derby is close tonight', 7);
+      feed({ k: 'derby', id: fish(4), kg: 96.4, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'forage', id: 'chanterelle', kg: 0.4, name: 'Dana', code: 'DANA234' });
+      feed({ k: 'fabled', st: 'on', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'fabled', st: 'won', name: 'Ellie', code: 'ELLIE23', id: 'kraken', zone: 'spanish' });
+      feed({ k: 'ban', n: 0, name: 'Spammer' });
+      for (const id of ['meteors', 'aurora', 'bioglow', 'snowfall']) feed({ k: 'sky', id, end: Date.now() + 600000 });
+      feed({ k: 'fightwin', z: 0, kos: 7, n: 9, name: 'Tess', code: 'TESS234' });
+      chat.system('Muted Koerner Ghost for a minute for spamming');
+      chat.notice([{ text: 'Commands', color: 'var(--ui-text-strong)' }, ' /msg /r /pay /party /mute /help'], 'system');
+      chat.notice([{ text: 'Ines', color: 'var(--ui-party)' }, ' joined the party'], 'roster', 'party');
+      chat.notice(['You joined a party'], 'roster', 'all');
+      chat.partyLine('Ines', 'meet at the pier', 'INES234', false, false, 9);
+      chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+      chat.seen.set('WESLEY2', 41);
+      chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    } else {
+      chat.notice([{ who: 'Tata', code: 'TATA234' }, ' joined for the first time'], 'roster first', 'global');
+      feed({ k: 'win', game: 'Blackjack', c: 7500, name: 'Nathan', code: 'NATHAN2' });
+      say('MIKA234', 'Mika', 'anyone near spanish banks?', 7);
+      feed({ k: 'frenzy', id: 'ratfish', zone: 'spanish' });
+      feed({ k: 'loss', game: 'Roulette', c: 12000, name: 'Priya', code: 'PRIYA23' });
+      feed({ k: 'fish', id: 'mako', amb: true, kg: 140, name: 'Sam', code: 'MECODE2' });
+      say('ROWAN23', 'Rowan', '@Sam nice mako, where?', 23, true);
+      chat.notice([{ friend: 'Jun' }, ' and Kai joined'], 'roster');
+      chat.add('Sam', 'off the pier, frenzy still on', 'self', null, null, 'global');
+      feed({ k: 'flip', c: 4000, name: 'Wes', code: 'WESLEY2', who: 'Dana', wc: 'DANA234' });
+      feed({ k: 'win', game: 'Poker', c: 25000, name: 'Dana', code: 'DANA234' });
+      say('KGHOST2', 'Koerner Ghost', 'casino is packed lol', 5);
+      feed({ k: 'fish', id: 'chinook', shiny: true, kg: 11.2, name: 'Rowan', code: 'ROWAN23' });
+      feed({ k: 'loss', game: 'the races', c: 50000, name: 'Ellie', code: 'ELLIE23' });
+      feed({ k: 'issue', n: 12 });
+    }
+    chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Player levels beside chat names (net/chat.js nameChip): a busy Global log with levels 1, 5, 23 and 99, a Dev, a
    * player with none, your own line (net.level) and the shiny catch feed line. '&scope=local' adds a nearby line.
    */
   async chatlevel() {
@@ -1314,10 +1513,11 @@ const UI = {
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
-  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the level chip shows within 15 m. */
+  /** The real RemotePlayers name labels over an empty scene at 5, 12, 20 and 45 m (net/players.js): the lead chip shows within 15 m, a staff badge (Rowan Dev, Tess Mod, Koerner Ghost Helper) in place of the level. */
   async labellevel() {
     localStorage.clear();
-    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js')]);
+    const [{ RemotePlayers }, { TOUCH }, { DEFAULT_LOOK }, { account }] = await Promise.all([import('../src/net/players.js'), import('../src/core/quality.js'), import('../src/player/look.js'), import('../src/net/account.js')]);
+    const roles = { Rowan: 'admin', Tess: 'mod', 'Koerner Ghost': 'helper', Jun: 'admin' };
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -1338,6 +1538,7 @@ const UI = {
     let n = 0;
     for (const [d, list] of rows) for (const [f, name, level] of list) {
       const id = 'p' + n++, look = { ...DEFAULT_LOOK, name, topColor: ['#f2a900', '#002145', '#e8e4da', '#7a1f2b'][n % 4], hair: ['short', 'long'][n % 2] };
+      if (roles[name]) account.roles.set('C' + n, roles[name]);
       peers.set(id, { id, code: 'C' + n, name, look, level, state: { x: f * d * half, y: 0, z: -d, heading: Math.PI, mode: 'idle', speed: 0, pose: 0 } });
     }
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden';
@@ -1417,11 +1618,11 @@ const UI = {
     document.body.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:24px;padding:24px;align-items:flex-start"><canvas id="cap-mini" style="width:var(--ui-minimap);height:var(--ui-minimap);border-radius:50%"></canvas><div id="cap-map" style="width:560px;height:420px"><canvas style="width:100%;height:100%"></canvas><div id="map-tip" hidden></div><div class="map-ctl" hidden></div></div></div>');
     const img = { bounds: [-3000, -3000, 3000, 3000], paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); } };
     const fightZones = ZONES.map((z) => ({ x: z.x, z: z.z, r: z.r, name: z.name, tint: skin.rim }));
-    const nest = ZONES.find((z) => z.id === 'nest');
-    const m = { player: { x: nest.x - 150, z: nest.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
+    const spanish = ZONES.find((z) => z.id === 'spanish');
+    const m = { player: { x: spanish.x - 190, z: spanish.z - 40, heading: Math.PI / 2 }, players: [], fightZones };
     new Minimap(document.getElementById('cap-mini'), img).draw(m, 0);
     const map = new FullMap(document.getElementById('cap-map'), img, { physics: { buildingAt: () => null }, places: [], markers: () => m });
-    map.view = { x: (nest.x - 690) / 2, z: (nest.z - 865) / 2, k: 0.9 };
+    map.view = { x: spanish.x - 95, z: spanish.z, k: 0.9 };
     map.draw();
     await frames(2);
   },
@@ -1472,7 +1673,7 @@ const UI = {
     localStorage.clear();
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
-    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], ...(i % 5 ? {} : { s: 1, p: 1 }) }];
+    const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
     const put = (k, v) => localStorage.setItem('ubcsim.' + k, JSON.stringify(v));
     if (save === 'full') {
       const fish = LOOT.filter((it, i) => !it.fabled && i % 3 !== 1);
@@ -1566,7 +1767,7 @@ const UI = {
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
   },
-  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a leave. */
+  /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
     const [{ Chat }, { Multiplayer }, { TOUCH }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/multiplayer.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -2100,6 +2301,9 @@ async function interior(spec) {
   if (!build) throw new Error('no layout for ' + P.name);
   const vc = { vertexColors: true, side: THREE.DoubleSide };
   const materials = { paint: new THREE.MeshLambertMaterial(vc), glow: new THREE.MeshBasicMaterial(vc), glass: new THREE.MeshLambertMaterial({ ...vc, transparent: true, opacity: 0.35, depthWrite: false }), prop: new THREE.MeshLambertMaterial(vc), panel: new THREE.MeshLambertMaterial() };
+  const map = await new THREE.TextureLoader().loadAsync('assets/gen/spines-' + (q.get('quality') === 'low' ? 512 : 1024) + '.webp');
+  Object.assign(map, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 });
+  materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map });
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -2175,6 +2379,7 @@ async function interior(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
 }
 
 /**
@@ -3572,6 +3777,105 @@ async function fishLine(arg) {
   return { compiled, maxMidJump: stats };
 }
 
+/**
+ * A charter boat (?charter=<deck|stern|helm>, world/charters.js) at its Spanish Banks anchorage on a flat stand-in sea,
+ * posed from a fixed server time. helm: under way at the helm's top speed from a region record (world/charterdata.js
+ * hullPose), its wake (render/wake.js) behind her, the player at the flybridge console (player/helm.js STATION) and a
+ * walker on the deck; stats add whether the anchor rode is shown (false under way). deck: the player standing in the cockpit and a remote walker placed through
+ * player/aboard.js from a deck-local movement state (as every other client draws a walker); stern: a swimmer at the
+ * ladder and a walker on the swim platform. The charter material is warmed first, as the boot warm-up does, and the
+ * capture fails if drawing the hull or a walker on it compiles a program. stats: each walker's feet above the floor
+ * physics gives under them (0), whether the remote walker is inside the rails, and programs compiled (0).
+ */
+async function charterShot(view) {
+  const [{ Charters }, { Aboard }, D, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { WATER_LEVEL }, { Wake }, { STATION }] = await Promise.all([
+    import('../src/world/charters.js'), import('../src/player/aboard.js'), import('../src/world/charterdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+    import('../src/core/perf.js'), import('../src/world/terrain.js'), import('../src/render/wake.js'), import('../src/player/helm.js'),
+  ]);
+  if (!['deck', 'stern', 'helm'].includes(view)) throw new Error('charter views: deck, stern, helm');
+  const w = SIZE, h = Math.round((SIZE * 10) / 16);
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot wide' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#a9c3da');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.7);
+  sun.position.set(-30, 50, 20);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#2c4a5c', 1.1), sun, sun.target);
+  const wake = view === 'helm' ? new Wake(scene) : null, charters = new Charters({ scene, wake }), T = 1234500;
+  let P0 = D.charterPose(0, T / 1000);
+  if (view === 'helm') {
+    const a = P0.a + 0.5, v = D.HELM.top;
+    for (let k = 40; k >= 0; k--) {
+      const t = T - k * 100, s = (40 - k) * 0.1;
+      charters.apply([0, D.HELMED, P0.x + Math.sin(a) * v * s, P0.z + Math.cos(a) * v * s, a, Math.sin(a) * v, Math.cos(a) * v, 0, t, 7], t);
+      charters.update(t, P0);
+      wake.update(0.1);
+    }
+    P0 = { ...charters.poses[0] };
+  }
+  charters.update(T, P0);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f5f78', roughness: 0.35, transparent: true, opacity: 0.88 }));
+  sea.position.set(P0.x, WATER_LEVEL, P0.z);
+  scene.add(sea);
+  sun.target.position.set(P0.x, 0, P0.z);
+  const put = (look, lx, ly, lz, turn, act = 'idle') => {
+    const av = new Avatar({ ...DEFAULT_LOOK, ...look });
+    av.setVisible(true);
+    av.tag.visible = false;
+    const [x, y, z] = charters.world(0, lx, ly, lz);
+    av.root.position.set(x, y, z);
+    av.root.rotation.set(0, P0.a + turn, 0);
+    for (let i = 0; i < 20; i++) av.animate(1 / 60, act, act === 'walk' ? 1.4 : 0, { vel: new THREE.Vector3(), vy: 0 });
+    scene.add(av.root);
+    return av;
+  };
+  const feet = (av) => +(av.root.position.y - charters.groundAt(av.root.position.x, av.root.position.z, av.root.position.y + 0.1, -100)).toFixed(3);
+  const stats = {};
+  const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 3000);
+  const at = (lx, ly, lz) => new THREE.Vector3(...charters.world(0, lx, ly, lz));
+  if (view === 'helm') {
+    put({ name: 'Me', topColor: '#c8102e' }, 0, STATION.ly, STATION.lz, 0, 'idle');
+    const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.1, D.deckAt(-4.2), -4.2, Math.PI / 2, 'idle');
+    Object.assign(stats, { peerFeet: feet(mina), rode: charters.meshes[0].children[0].visible });
+    cam.position.copy(at(-14, 7, -22));
+    cam.lookAt(at(0, 2, -2));
+  } else if (view === 'deck') {
+    const me = put({ name: 'Me', topColor: '#c8102e' }, 1.1, D.deckAt(-4.6), -4.6, 2.6, 'idle');
+    const aboard = new Aboard({ charters, player: { pos: new THREE.Vector3(), vel: new THREE.Vector3() } });
+    const peer = { state: { heading: 1, drive: [0, D.DECK, D.deckAt(-2.2), -1.3, -2.2, D.YAW + Math.atan2(Math.sin(P0.a - 0.2), Math.cos(P0.a - 0.2)) + Math.PI] } };
+    const placed = aboard.place(peer, {});
+    const mina = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -1.3, D.deckAt(-2.2), -2.2, 0, 'walk');
+    mina.root.position.set(placed.x, placed.y, placed.z);
+    mina.root.rotation.y = placed.heading;
+    const [lx, lz] = D.toLocal(P0, placed.x, placed.z);
+    Object.assign(stats, { meFeet: feet(me), peerFeet: feet(mina), peerInRails: Math.abs(lx) <= D.halfWidth(lz) - D.CHARTER.inset });
+    cam.position.copy(at(9, 6.5, -15));
+    cam.lookAt(at(0, 1.8, -1));
+  } else {
+    const sw = put({ name: 'Me', topColor: '#c8102e' }, 0.9, -0.55, D.CHARTER.swim[0] - 0.7, 0, 'swim');
+    const plat = put({ name: 'Mina', topColor: '#1f8a8a', hair: 'long' }, -0.9, D.CHARTER.swim[2], D.CHARTER.swim[0] + 0.35, Math.PI, 'idle');
+    Object.assign(stats, { platformFeet: feet(plat), swimmerY: +(sw.root.position.y - WATER_LEVEL).toFixed(2) });
+    cam.position.copy(at(-4.5, 3.2, -15));
+    cam.lookAt(at(0, 0.8, -6.3));
+  }
+  scene.updateMatrixWorld(true);
+  await warmUp(renderer, scene, cam, { shadows: false, materials: charters.materials });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  charters.update(T + 2500, P0);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the charter compiled ' + compiled + ' programs the warm-up missed');
+  charters.update(T, P0);
+  renderer.render(scene, cam);
+  stage.classList.add('model');
+  stage.append(out);
+  await frames(2);
+  return { ...stats, compiled };
+}
+
 window.capture = null;
 let stats;
 try {
@@ -3580,7 +3884,7 @@ try {
     stats = await UI[q.get('ui')](q.get('arg'));
   } else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
-  else if (q.has('interior')) await interior(q.get('interior'));
+  else if (q.has('interior')) stats = await interior(q.get('interior'));
   else if (q.has('unit')) stats = await unit(q.get('unit'));
   else if (q.has('home')) stats = await home(q.get('home'));
   else if (q.has('sky')) stats = await skyShot(q.get('sky'));
@@ -3589,6 +3893,7 @@ try {
   else if (q.get('fish') === 'line') stats = await fishLine(q.get('arg'));
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line or ?boat=<driver|passenger|remote>[@shake][!tp]');

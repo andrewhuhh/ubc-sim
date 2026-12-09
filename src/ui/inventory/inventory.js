@@ -8,7 +8,7 @@ import { stow, unstow } from '../../economy/home.js';
 import { UNIT, homeSite, unitTag } from '../../activities/residences/homedata.js';
 import { account } from '../../net/account.js';
 import { now } from '../../core/realtime.js';
-import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, fmtKg, CATEGORIES } from '../../economy/prices.js';
+import { category, nameOf, detailOf, gradeName, price, itemOf, piecePrice, fmtKg, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
@@ -306,7 +306,7 @@ export class Inventory {
       if (!g) {
         const cat = category(e);
         const rar = rarityOf(e);
-        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : e.k === 'key' ? 'key' : award ? 'award' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + (award && FISH[e.sp] ? ' · ' + FISH[e.sp].name : ''), shiny: !!e.shiny, list: [], at: 0, shot: award ? null : this.shotFor(e), glyph: award ? (e.id === 'trophy' ? 'trophy' : 'star') : null, tile: award ? null : this.tileOf('items', itemTile(e)) });
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : e.k === 'key' ? 'key' : award ? 'award' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (gradeName(e) ? ' · ' + gradeName(e) : '') + (award && FISH[e.sp] ? ' · ' + FISH[e.sp].name : ''), shiny: !!e.shiny, list: [], at: 0, shot: award ? null : this.shotFor(e), glyph: award ? (e.id === 'trophy' ? 'trophy' : 'star') : null, tile: award ? null : this.tileOf('items', itemTile(e)) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);

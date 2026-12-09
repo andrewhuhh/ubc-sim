@@ -6,6 +6,7 @@ import { pointInRing } from '../../world/physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
+import { clearOfEdge } from '../../world/playarea.js';
 import { FUNGI, BY_ID, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
 import { makeCluster, hashString, random, clusterProxy, dropProxy } from './fungimodel.js';
 import { economy, request } from '../../net/ledger.js';
@@ -108,7 +109,7 @@ export class Fungi {
   }
 
   validGround(x, z, kinds, deep = false) {
-    if (heightAt(x, z) < WATER_LEVEL + 1 || slopeAt(x, z, tmpNormal).y < 0.84 || this.ctx.physics.buildingAt(x, z)) return false;
+    if (!clearOfEdge(x, z) || heightAt(x, z) < WATER_LEVEL + 1 || slopeAt(x, z, tmpNormal).y < 0.84 || this.ctx.physics.buildingAt(x, z)) return false;
     const hit = this.ctx.surface.at(x, z);
     if (!kinds.includes(hit.t)) return false;
     return isClear(x, z, deep ? 22 : 2.5);

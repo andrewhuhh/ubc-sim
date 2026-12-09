@@ -1,4 +1,4 @@
-import { LOOT, CONDITIONS } from '../activities/fishing/fishloot.js';
+import { LOOT, GRADES } from '../activities/fishing/fishloot.js';
 import { FABLED } from '../activities/fishing/fableddata.js';
 import { EVENT_FISH } from '../activities/fishing/eventfish.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
@@ -6,6 +6,7 @@ import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
+import { RODS } from '../activities/fishing/roddata.js';
 import { HOUR } from '../core/realtime.js';
 import { UNIT, UNITS, RESIDENCE } from '../activities/residences/homedata.js';
 import { AWARDS } from '../activities/events/eventdata.js';
@@ -39,10 +40,10 @@ const POINT = 0.08, SHINY = 10, DEEP = 1.4, BASKET = 1.2;
 const MOUNT = 0.6;
 /** What landing a Fabled pays (it is released), in cents: its bounty, plus a fifth more per grade. */
 export const fabledBounty = (id, g = 0) => Math.round((FABLED.find((f) => f.id === id)?.bounty ?? 0) * (1 + 0.2 * g) * 100);
-/** A graded catch's condition (fishloot.js CONDITIONS: Fine, Prime, Pristine) multiplies its value. */
-export const CONDITION = [1, 1.05, 1.15, 1.3];
-/** A condition's sale bonus, such as '+15%', or '' for none. */
-export const conditionBonus = (q) => (CONDITION[q] > 1 ? '+' + Math.round((CONDITION[q] - 1) * 100) + '%' : '');
+/** A graded catch's grade (fishloot.js GRADES: Nice, Great, Excellent) multiplies its value. */
+export const GRADE_PAY = [1, 1.05, 1.15, 1.3];
+/** A grade's sale bonus, such as '+15%', or '' for none. */
+export const gradeBonus = (q) => (GRADE_PAY[q] > 1 ? '+' + Math.round((GRADE_PAY[q] - 1) * 100) + '%' : '');
 
 /**
  * Bus fare at a waypoint stop (world/busstops.js), in cents, and the real time the pass it buys lasts: rides on a live
@@ -145,11 +146,13 @@ const RATES = Object.values(PHOTO_RATE).map(Math.log), HI = Math.max(...RATES), 
 export const photoRarity = (id) => (id in PHOTO_RATE && HI > LO ? (HI - Math.log(PHOTO_RATE[id])) / (HI - LO) : 0);
 const lerp = ([a, b], t) => a + (b - a) * t;
 const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
-/** What a fish or crab's size (0 to 1 of its species' weight range, capped) does to its price. */
-export const sizePay = (size) => 0.7 + 0.8 * Math.max(0, Math.min(1, size));
-const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? sizePay(span(e.kg, it.kg)) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
+/** A fish over its species' heaviest (the deep-sea rod's `over`, roddata.js) keeps paying for its size up to this share of the range. */
+const TROPHY = Math.max(1, ...RODS.map((r) => r.deep?.over ?? 1));
+/** What a fish or crab's size (0 to 1 of its species' weight range, up to TROPHY over it) does to its price. */
+export const sizePay = (size) => 0.7 + 0.8 * Math.max(0, Math.min(TROPHY, size));
+const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? sizePay(span(e.kg, it.kg, TROPHY)) : 1) * (e.shiny ? SHINY : 1) * (GRADE_PAY[e.q] ?? 1);
 export const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
-const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', conditionBonus(e.q), e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
+const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', gradeBonus(e.q), e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 
 export const REGISTRY = {
   catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: (it, e) => (isCompass(e) ? cardBalance(e) / COMPASS.load : fishSize(it, e)), detail: (it, e) => (isCompass(e) ? money(cardBalance(e)) + ' left' : catchDetail(it, e)) },
@@ -159,7 +162,7 @@ export const REGISTRY = {
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
   seed: { list: CROPS.map((it) => ({ ...it, name: it.name + ' seed' })), cat: () => 'seeds', base: (it) => SEED_TIER[it.tier], size: () => 1, detail: (it) => TIERS_LABEL[it.tier] + ' packet' },
   box: { list: BOXES, cat: () => 'boxes', base: (it) => it.price / 100, size: () => 1, detail: () => 'Open in Parcels' },
-  trophy: { list: FABLED.map((f) => ({ id: f.id, name: f.trophy, kg: f.kg, bounty: f.bounty })), cat: () => 'trophies', base: (it) => it.bounty * MOUNT, size: (it, e) => (0.8 + 0.4 * span(e.kg, it.kg)) * (CONDITION[e.q] ?? 1), detail: (it, e) => [e.kg ? fmtKg(e.kg) : '', conditionBonus(e.q)].filter(Boolean).join(' · ') },
+  trophy: { list: FABLED.map((f) => ({ id: f.id, name: f.trophy, kg: f.kg, bounty: f.bounty })), cat: () => 'trophies', base: (it) => it.bounty * MOUNT, size: (it, e) => (0.8 + 0.4 * span(e.kg, it.kg)) * (GRADE_PAY[e.q] ?? 1), detail: (it, e) => [e.kg ? fmtKg(e.kg) : '', gradeBonus(e.q)].filter(Boolean).join(' · ') },
   key: { list: UNITS.map((u) => ({ id: u.id, name: RESIDENCE[u.res].name + ' key' })), cat: () => 'keys', base: () => 0, size: () => 1, detail: (it) => UNIT[it.id]?.name || '' },
   award: { list: AWARDS, cat: () => 'awards', base: () => 0, size: () => 1, detail: (it, e) => [e.t, e.sp && LOOT.find((f) => f.id === e.sp)?.name, e.kg ? fmtKg(e.kg) : ''].filter(Boolean).join(' · ') },
   fungi: { list: FUNGI, cat: () => 'fungi', base: (it) => FUNGI_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.kg, it.kg, 1.25), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') },
@@ -171,8 +174,8 @@ export const sellable = (e) => !!itemOf(e) && !BOUND.has(e.k);
 export const category = (e) => REGISTRY[e.k].cat(itemOf(e));
 export const nameOf = (e) => itemOf(e)?.name || e.id;
 export const detailOf = (e) => REGISTRY[e.k].detail(itemOf(e), e);
-/** A graded catch's condition name (Fine, Prime, Pristine), or ''. */
-export const conditionOf = (e) => ((e.k === 'catch' || e.k === 'photo' || e.k === 'trophy') && CONDITIONS[e.q]) || '';
+/** A graded catch's grade name (Nice, Great, Excellent), or ''. */
+export const gradeName = (e) => ((e.k === 'catch' || e.k === 'photo' || e.k === 'trophy') && GRADES[e.q]) || '';
 export const baseOf = (k, id) => (OVERRIDES[k + ':' + id] ?? REGISTRY[k].base(BY[k][id])) * (SPECIES[k + ':' + id] ?? 1);
 
 /** What a photo's fish would be worth as a catch, in cents: the value its photo prices scale. */

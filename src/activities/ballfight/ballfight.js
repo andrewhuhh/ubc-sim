@@ -8,7 +8,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { FIGHT, ROUND, CALL, ZONES, RANGE, zoneAt } from './fightdata.js';
-import { FightFx, skinMaterial, lookAt } from './fightlook.js';
+import { FightFx, skinMaterial, lookAt, HELD_BALL } from './fightlook.js';
 import { FightSfx } from './fightsfx.js';
 import { FightHud, peerStack, setStack } from './fighthud.js';
 import { FightRound } from './fightround.js';
@@ -55,7 +55,7 @@ export class BallFight {
     this.knockcam = null;
     this.stowed = false;
     this.balls = new Balls(ctx.scene, (m) => skinMaterial(paintMaterial(m)));
-    this.heldBall = skinMaterial(new THREE.MeshStandardMaterial({ color: WHITE }));
+    this.heldBall = HELD_BALL;
     this.fx = new FightFx(ctx.scene);
     this.sfx = new FightSfx(ctx.sound);
     this.world = new WorldTrace(ctx);
@@ -85,9 +85,9 @@ export class BallFight {
     this.bindInput();
   }
 
-  /** Warmed in the loader: the podium's. */
+  /** Warmed in the loader: the podium's and the ball in hand's. */
   get materials() {
-    return this.podium.materials;
+    return [...this.podium.materials, this.heldBall];
   }
 
   get active() {

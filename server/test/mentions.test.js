@@ -70,7 +70,7 @@ describe('chat mentions', () => {
     expect(sam1.localRaw()[0][1]).toEqual(['e', 'chat', '@Sam over here', 1]);
     expect(sam2.localRaw()[0][1]).toEqual(['e', 'chat', '@Sam over here']);
     expect(by.localRaw()[0][1]).toEqual(['e', 'chat', '@Sam over here']);
-    expect(JSON.stringify(by.text)).not.toContain(sam1.code);
+    expect(JSON.stringify(by.localRaw())).not.toContain(sam1.code);
     expect(a.localRaw()).toEqual([]);
   });
 

@@ -6,10 +6,11 @@ import { ZONES } from './fishzones.js';
 
 /**
  * A boat fishes while it drifts slower than `drift` m/s. The server takes a boat cast thrown from the sea (within one
- * mask cell), in the nearest coast zone, within `near` m of where the region last placed the player in a vehicle, no
- * more than `fresh` ms ago. Any cast thrown more than `reach` m from where the region last placed the player is refused.
+ * mask cell), in the nearest coast zone, within `near` m of where the region last placed the player in a vehicle (or on
+ * a charter's deck, grown by `deck` m: the region's `deck` for that place, by its hull records, or world/charterdata.js charterAt at that moment), no more than `fresh` ms ago. Any
+ * cast thrown more than `reach` m from where the region last placed the player is refused.
  */
-export const BOAT_FISH = { drift: 1.2, near: 15, fresh: 10000, reach: 40 };
+export const BOAT_FISH = { drift: 1.2, near: 15, fresh: 10000, reach: 40, deck: 2 };
 
 const ROWS = SEA.rows.map((runs) => {
   const out = [];
@@ -64,6 +65,12 @@ export function coastDist(x, z, max = 500) {
  * SHORE, at most 36 m from a sea cell's middle on today's terrain) with a margin, and how much nearer (m) another coast
  * zone's frenzy or breach point may lie than the claimed zone's (25.6 m at most along today's shore).
  */
+/** Deep sea: open water at least `off` m from the coast (coastDist), the Bluewater rod's line. No junk bites there, and the grapnel finds no bottom. `note` is the heads-up on the way in. */
+export const DEEP_SEA = { off: 250, note: 'Deep sea · no junk out here' };
+
+/** True when (x, z) is in the deep sea. */
+export const deepSea = (x, z) => seaAt(x, z) && coastDist(x, z, DEEP_SEA.off) >= DEEP_SEA.off;
+
 export const SALT_CAST = { inland: 44, slack: 40 };
 
 /** The distance (m) from (x, z) to the middle of the nearest sea cell of the mask, looked for out to `max` m (Infinity when none is that close). */

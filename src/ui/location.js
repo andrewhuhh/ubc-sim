@@ -1,5 +1,6 @@
 import { pointInRing } from '../world/physics.js';
 import { TEMPLATES } from '../buildings/storetypes.js';
+import { deepSea } from '../activities/fishing/offshore.js';
 
 const AREA_KIND = { park: 'Park', garden: 'Garden', pitch: 'Field', sand: 'Beach', wood: 'Forest', water: 'Water', farm: 'Farm', college: 'College', residence: 'Residence', construction: 'Construction site', research: 'Research', school: 'School', campus: 'Campus', sports: 'Sports', reserve: 'Reserve' };
 
@@ -33,6 +34,7 @@ export class Locator {
       sub = 'Rooftop';
     }
     if (!name && P.swimming) { name = 'Salish Sea'; sub = 'Swimming'; }
+    if (!name && deepSea(x, z)) { name = 'Salish Sea'; sub = 'Deep sea'; }
     if (!name) {
       const shop = world.storefronts.near(x, z, 7);
       if (shop) { name = shop.shop.n; sub = 'Nearby · ' + TEMPLATES[shop.kind.template].label; }

@@ -310,7 +310,8 @@ export function cleanSave(blob) {
 // Server to client: ['w', tid, level?] welcome (level: your own public level), ['n', count] players in the region, ['+', tid, hello, fresh, code, level?] a player came into view (code: their friend code; level: their public level, left off when none), ['-', tid, gone] one left it,
 // ['l', tid, level] a level changed (yours included), [tid, msg, from?] a relayed message (from = [id, name, code, level?] on a chat line and on region-wide events from players out of view), and
 // a global line is ['g', [code, name, level?], text]. A level is the server's alone (server/standing.js levelsOf: some XP and a revealed Transcript): a hello never carries one, and a missing level means none to show.
-// [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
+// [0, ['e', 'roster', { join, first? }]] the region's own join news, each side null or { n, names: [[name, code], ...] }. Leaves are not
+// announced; a leave side from an older server is ignored.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost), { k: 'derby', id, kg } (a derby lead taken), all through Region.announce (server/news.js);
@@ -328,6 +329,9 @@ export function cleanSave(blob) {
 // move rows [tid, x, z, flags] (x and z rounded to RT.census.grid metres, null before the first state; flags 1 in a vehicle or seat, 2 away), gone [tid, ...].
 // ['e', 'everyone', 2] asks for a summary instead: [0, ['e', 'everyone', { sum: [others in the room, [up to 3 names]] }]].
 // Clients may not send 'everyone' to anyone else; the region keeps it.
+// Charter hulls (server/hulls.js, world/charterdata.js HELM): a client sends ['e', 'helm', [i, 1]] to claim charter i's helm, ['e', 'helm', [i, 0]] to let it go and, holding it,
+// ['e', 'hull', [i, x, z, a, vx, vz, w]]. The region answers and reports with [0, ['e', 'hull', record]] and, after a hello while any charter is away from home,
+// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. Clients may not send these to anyone else; the region keeps them.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
@@ -341,6 +345,13 @@ export const RT = {
   /** Voice signalling passes only between players this close (voice.js links at 40 m and drops at 48 m). */
   voice: 60,
   regionMax: 200,
+  /**
+   * A connection the region hasn't heard from for `silent` ms (no message, and no `ping`, which relay.js sends every 30 s
+   * and a throttled background tab at least once a minute) is closed with `silentClose` and dropped; a client that
+   * was alive after all reconnects.
+   */
+  silent: 150000,
+  silentClose: 4008,
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],

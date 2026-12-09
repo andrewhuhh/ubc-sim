@@ -1,4 +1,4 @@
-// Fishing land telemetry (migration 0050, tools/fishstats.mjs): every land of a graded species on POST /api/econ, won,
+// Fishing land telemetry (migration 0051, tools/fishstats.mjs): every land of a graded species on POST /api/econ, won,
 // lost or snapped, with the grade, its hook, fight and reel parts and their inputs (fishloot.js gradeParts). No account
 // is kept: `player` is the account hashed with a secret salt and the day, so a player's lands group within a day and
 // never across days. GET /api/admin/fishstats aggregates them per tier (or rod or species); the minute cron drops rows

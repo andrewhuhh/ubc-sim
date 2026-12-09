@@ -11,7 +11,7 @@ import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind, catchPrice, gradeLine } from './catchfind.js';
 import { rodCard } from './rodcard.js';
-import { fishHud, paintTackle, streakChip, paintStreak } from './fishhud.js';
+import { fishHud, paintTackle, paintReel, streakChip, paintStreak, RAIL_FISH } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
@@ -20,8 +20,8 @@ import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
-import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
-import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy } from './offshore.js';
+import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
+import { BOAT_FISH, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -67,20 +67,22 @@ const ALERT_WHILE = { warn: (m) => m.warn, run: (m) => m.run > 0, breach: (m) =>
 const ALERT_LIVE = 150;
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
-/** The catch on the reel rail, one white silhouette per tier (common to Fabled); junk shows as a common. */
-const RAIL_FISH = [
-  'M7 10C10 6.5 16 6.5 19 10C16 13.5 10 13.5 7 10ZM18.5 10L24 6.5V13.5Z',
-  'M4 10C8 4.5 17 4.5 22 10C17 15.5 8 15.5 4 10ZM21.5 10L28 4.5L27 10L28 15.5Z',
-  'M3 10C7 4.5 17 4.5 22 10C17 15.5 7 15.5 3 10ZM21.5 10L29 3.5L27.5 10L29 16.5ZM9 5.6L14 1.5L17 5.4ZM10 14.6L13 18L15 14.8Z',
-  'M2 10C7 5 19 4 25 9.5C19 15 7 15 2 10ZM24 9.5L31 3L28.5 10L31 17ZM7 6.4L9.5 2L11.5 5.4L14 1.5L16 5L18.5 2.2L19.5 6Z',
-  'M1 11C6 7 16 6 24 9L31 3.5L29 11L31 17.5L24 13C16 16 6 15 1 11ZM10.5 7.3L15 0.5L18.5 7ZM13 14.8L16 19L18 14.6Z',
-  'M2 14C5 5 9 5 12 12S19 19 22 11C24 6 27 4.5 30 6.5L31 9.5L28 9C26.5 9.5 25.5 11 25 13C22 21 15 21 12 15S6 8 4.5 14Z',
-].map((d) => '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="' + d + '"/></svg>');
+/** Each Fabled stage's call (fabledCue): the encounter, then Hooked, Sounding, the signature stage, Breach and Final pull, as [wave, notes (Hz), s between notes, volume]. */
+const FABLED_CUES = [
+  ['sawtooth', [110, 116.5, 110], 0.22, 0.05],
+  ['triangle', [220, 330], 0.16, 0.1],
+  ['triangle', [392, 293.7, 196], 0.18, 0.1],
+  ['sawtooth', [233.1, 220, 311.1], 0.15, 0.06],
+  ['triangle', [261.6, 392, 523.3], 0.12, 0.1],
+  ['triangle', [392, 493.9, 587.3, 784], 0.11, 0.1],
+];
 /** The mouse button, plus the Cast / reel key when one is bound. */
 const castKeys = () => '<kbd>LMB</kbd>' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '');
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+/** A charter deck as fishing sees a boat: always slow enough to fish from. */
+const ANCHORED = { speed: 0 };
 
 function segDist(x, z, [ax, az], [bx, bz]) {
   const dx = bx - ax, dz = bz - az;
@@ -443,18 +445,31 @@ export class Fishing {
     }
   }
 
-  /** Why the deep-sea rod can't cast here (roddata.js deep: from a boat, far enough out), or ''. */
+  /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), the dredge rod never in the deep sea. */
   shallow() {
     const D = this.rod?.deep, P = this.ctx.player.pos;
+    if (this.rod?.scrap && this.deep) return this.rod.short + ' finds no bottom out here';
     if (!D) return '';
     if (!this.boat()) return this.rod.short + ' casts from a boat';
     return coastDist(P.x, P.z, D.off) < D.off ? 'Head out past ' + D.off + ' m from shore' : '';
   }
 
-  /** The boat the player is in, as its driver or a passenger, or null. */
+  /** Checks for the deep sea (offshore.js deepSea) twice a second and gives a heads-up on the way in. */
+  watchDeep(dt) {
+    if ((this.deepT = (this.deepT ?? 0) - dt) > 0) return;
+    this.deepT = 0.5;
+    const { x, z } = this.ctx.player.pos, was = this.deep;
+    this.deep = !this.ctx.interiors?.inside && deepSea(x, z);
+    if (this.deep && !was && performance.now() - (this.deepSaid ?? -Infinity) > 30000) {
+      this.deepSaid = performance.now();
+      this.ctx.toast(DEEP_SEA.note, 2400);
+    }
+  }
+
+  /** The boat the player is in, as its driver or a passenger, or on a charter's deck (an anchored hull that never drifts), or null. */
   boat() {
     const D = this.ctx.player.driving;
-    return D?.it?.T.spec.boat ? D : null;
+    return D?.it?.T.spec.boat ? D : this.ctx.deck?.() ? ANCHORED : null;
   }
 
   /** The coast zone open water at (x, z) fishes as: the nearest named coast spot's (offshore.js offshoreZone). */
@@ -579,6 +594,7 @@ export class Fishing {
         if (r.err === 'too_fast' && this.hold(r)) this.ctx.toast('Line still coming in', 1400);
         else if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
         else if (r.err === 'shallow') this.ctx.toast(this.shallow() || 'Head further out', 2200);
+        else if (r.err === 'deep_sea') this.ctx.toast(this.shallow() || 'No bottom out here', 2200);
         else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
           request({ t: 'reelin', how: 'cut' });
@@ -675,6 +691,10 @@ export class Fishing {
     this.tone('triangle', 320, 760, 0.1, 0.07);
     this.tone('sine', 120, 55, 0.22, 0.12);
     this.noise(0.18, 'lowpass', 900, 250, 0.08, 0.7, 0, this.land);
+    if (fab) {
+      this.fabledCue(1);
+      this.alert(FABLED_PHASES[1] + '!', 'phase', 'phase', fabledHint('phase', m, TOUCH));
+    }
     this.ring(this.land, 0.9);
     if (opts.fast) {
       this.alert('Fast hook!', 'clean');
@@ -733,7 +753,7 @@ export class Fishing {
 
   onFight(ev, m) {
     const named = !m.fab || namedLoss(this.book.data, m.fab, m.seen);
-    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m, named) : PHASES[m.phase]) + '!' : (!named && VEILED[ev]) || ALERTS[ev], ALERT_KIND[ev] || ev, ev);
+    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m, named) : PHASES[m.phase]) + '!' : (!named && VEILED[ev]) || ALERTS[ev], ALERT_KIND[ev] || ev, ev, m.fab ? fabledHint(ev, m, TOUCH) : '');
     switch (ev) {
       case 'coil':
       case 'thrash':
@@ -774,9 +794,11 @@ export class Fishing {
         this.tone('triangle', 1046.5, 1318.5, 0.18, 0.06);
         break;
       case 'phase':
-        this.splash(3);
-        this.ring(this.land, 1.8);
-        this.tone('triangle', 392, 784, 0.3, 0.08);
+        this.splash(m.fab && m.phase === 4 ? 6 : 3);
+        this.ring(this.land, m.fab && m.phase === 4 ? 3.2 : 1.8);
+        if (m.fab && m.phase === 4) this.ring(this.land, 1.6);
+        if (m.fab) this.fabledCue(m.phase);
+        else this.tone('triangle', 392, 784, 0.3, 0.08);
         break;
       case 'turn':
         this.ring(this.land, 0.5);
@@ -784,10 +806,11 @@ export class Fishing {
     }
   }
 
-  /** Shows a fight cue. One tied to a state (`ev` in ALERT_WHILE) lasts as long as that state; any other holds ALERT_HOLD. */
-  alert(text, kind, ev = null) {
+  /** Shows a fight cue, with `hint` (what to do) under it. One tied to a state (`ev` in ALERT_WHILE) lasts as long as that state; any other holds ALERT_HOLD. */
+  alert(text, kind, ev = null, hint = '') {
     const el = this.el.alert, live = ALERT_WHILE[ev] || null;
     el.textContent = text;
+    if (hint) el.append(Object.assign(document.createElement('small'), { textContent: hint }));
     el.className = 'fr-alert ' + kind + (live ? ' live' : '');
     void el.offsetWidth;
     el.classList.add('pop');
@@ -860,6 +883,7 @@ export class Fishing {
     this.tone('sawtooth', 110, 45, 0.5, 0.1);
     this.noise(0.3, 'highpass', 2600, 4200, 0.06, 0.6);
     const fab = FAB[c.line.am.id];
+    if (fab) this.fabledCue(0);
     this.ctx.toast(fab ? 'Something enormous took it!' : 'Something took your catch!', AMBUSH.beat + 600);
     this.shadeK = fab ? fab.cm[0] / 100 / 8.4 : 1;
     this.shade.rotation.y = this.ctx.cam.yaw;
@@ -900,7 +924,7 @@ export class Fishing {
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 
-  /** Shows the server's grade for a landed catch `c`, and its condition's price. `x` is the species' Excellent count before. */
+  /** Shows the server's grade for a landed catch `c`, and its graded price. `x` is the species' Excellent count before. */
   graded(r, c, x) {
     const it = c.item;
     if (!r?.ok) return;
@@ -1213,6 +1237,7 @@ export class Fishing {
     this.frenzies?.update(dt);
     this.card.update();
     this.board.update();
+    if (playing) this.watchDeep(dt);
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;
       return;
@@ -1574,30 +1599,14 @@ export class Fishing {
     if (dead && el.deadName.textContent !== dead) el.deadName.textContent = dead;
     if (tk) paintTackle(el, tk);
     if (!m) return;
-    el.reel.classList.toggle('run', m.run > 0);
-    el.reel.classList.toggle('warn', !!m.warn);
-    el.reel.classList.toggle('red', !!m.red);
     if (el.alert.textContent) {
       const now = performance.now();
       if (this.alertLive?.(m)) this.alertUntil = now + ALERT_LIVE;
       if (now > this.alertUntil + (this.alertLive ? ALERT_LIVE : ALERT_FADE)) el.alert.textContent = '';
       else el.alert.classList.toggle('out', now > this.alertUntil);
     }
-    el.reel.style.setProperty('--t', m.tension.toFixed(3));
-    el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
-    if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase];
-    if (m.fab) {
-      for (const [k, on] of [['ink', m.ink > 0], ['sound', m.phase === 2], ['band', m.band], ['wrong', m.wrong], ['against', m.against], ['coil', !!m.coil], ['thrash', m.thrash > 0]]) el.reel.classList.toggle(k, on);
-      el.pull.style.transform = 'rotate(' + (m.show * 55).toFixed(1) + 'deg)';
-      el.rodMark.style.left = (50 + m.rod * 42).toFixed(1) + '%';
-    }
+    paintReel(el, m, m.phase ? (m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase]) : '', m.fab ? sweepTo(m) : undefined);
     this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
-    el.zoneEl.style.bottom = (m.zone * 100).toFixed(2) + '%';
-    el.zoneEl.style.height = (m.zoneH * 100).toFixed(2) + '%';
-    el.zoneEl.classList.toggle('on', !!m.inside);
-    el.fishEl.style.bottom = (m.fish * 100).toFixed(2) + '%';
-    el.prog.style.setProperty('--v', m.prog.toFixed(3));
-    el.prog.style.setProperty('--ring', 'hsl(' + Math.round(m.prog * 110) + ', 62%, 48%)');
   }
 
   /** The bobber's place on screen as a CSS transform, kept clear of the edges, or null while it is behind the camera. */
@@ -1836,6 +1845,18 @@ export class Fishing {
 
   click() {
     this.tone('triangle', 2100, 2100, 0.03, 0.03);
+  }
+
+  /** A Fabled fight's cue: the encounter (0) under a deep swell, then each stage's own call, so a stage is heard as it starts. */
+  fabledCue(stage) {
+    this.tone('sine', 62, 44, 1.1, 0.16);
+    const [type, notes, step, vol] = FABLED_CUES[stage];
+    notes.forEach((f, i) => {
+      this.tone(type, f, f, 0.55, vol, 0.05 + i * step);
+      this.tone('sine', f / 2, f / 2, 0.6, vol * 0.6, 0.05 + i * step);
+    });
+    if (stage === 2) this.noise(0.9, 'lowpass', 900, 160, 0.08, 0.7, 0.1);
+    if (stage === 4) this.noise(0.6, 'bandpass', 700, 2600, 0.07, 1.2, 0.05);
   }
 
   sting() {

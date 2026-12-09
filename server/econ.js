@@ -36,6 +36,11 @@ async function cidRows(env, accountId, cids) {
 }
 /** Acts the worn clothing changes (economy/gear.js); a batch with one reads the saved look. */
 const GEARED = new Set(['earn', 'sell', 'order', 'fare', 'cast', 'land', 'forage', 'harvest']);
+/** Where a refused cast was thrown from, for the anomaly log: the throw point, the zone and boat flag it claimed, and where the region last placed the player (`age` ms ago). */
+const castSpot = (a, fix, now) => {
+  const xz = (v) => (Array.isArray(v) && v.length >= 2 && v.slice(0, 2).every(Number.isFinite) ? [Math.round(v[0] * 10) / 10, Math.round(v[1] * 10) / 10] : null);
+  return { p: xz(a.p), zone: typeof a.zone === 'string' ? a.zone.slice(0, 24) : null, boat: a.boat ? 1 : 0, fix: fix ? { x: Math.round(fix.x * 10) / 10, z: Math.round(fix.z * 10) / 10, mode: fix.mode, age: now - fix.at } : null };
+};
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagged', 'locked', 'room']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -166,7 +171,7 @@ export async function econ(request, env, now = Date.now()) {
       }
       if (r.ok && a.t === 'fare') rides++;
       results.push({ n: a.n, ...r });
-      if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
+      if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c, ...(a.t === 'cast' && !r.ok ? castSpot(a, fix, now) : {}) });
     }
     const kept = made.slice(-RECEIPTS), also = [];
     if (table) {

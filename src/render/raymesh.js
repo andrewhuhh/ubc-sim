@@ -2,6 +2,16 @@ const LEAF = 6;
 
 const STEP = 4096;
 
+function centroids(pos, idx, cen, from, to) {
+  for (let i = from; i < to; i++) {
+    idx[i] = i;
+    const o = i * 9;
+    cen[i * 3] = (pos[o] + pos[o + 3] + pos[o + 6]) / 3;
+    cen[i * 3 + 1] = (pos[o + 1] + pos[o + 4] + pos[o + 7]) / 3;
+    cen[i * 3 + 2] = (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3;
+  }
+}
+
 export class TriBVH {
   constructor(pos, tags = null) {
     for (const run = TriBVH.build(pos, tags, this); !run.next().done;);
@@ -13,13 +23,9 @@ export class TriBVH {
     bvh.pos = pos;
     bvh.tags = tags;
     const idx = new Uint32Array(n), cen = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      idx[i] = i;
-      const o = i * 9;
-      cen[i * 3] = (pos[o] + pos[o + 3] + pos[o + 6]) / 3;
-      cen[i * 3 + 1] = (pos[o + 1] + pos[o + 4] + pos[o + 7]) / 3;
-      cen[i * 3 + 2] = (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3;
-      if (i % STEP === STEP - 1) yield;
+    for (let i = 0; i < n; i += STEP) {
+      centroids(pos, idx, cen, i, Math.min(n, i + STEP));
+      if (i + STEP < n) yield;
     }
     const cap = 2 * n + 2;
     bvh.box = new Float32Array(cap * 6);

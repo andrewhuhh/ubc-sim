@@ -1,4 +1,5 @@
-/** The player level other players see (server/standing.js levelsOf): its text, and when a name label carries it. */
+/** The player level other players see (server/standing.js levelsOf): its text, the chip a name leads with, and when a name label carries it. */
+import { STAFF } from './protocol.js';
 
 /** A name label shows a level within `near` metres and drops it past `far`, so a player standing at the edge doesn't flicker it. */
 export const LEVEL = { near: 15, far: 17 };
@@ -8,3 +9,10 @@ export const levelText = (level) => (Number.isFinite(level) && level >= 1 ? 'Lv 
 
 /** Whether a label at distance d metres shows its level, given whether it showed it last frame. */
 export const levelOnLabel = (was, d) => d < (was ? LEVEL.far : LEVEL.near);
+
+/** The one chip a name leads with in chat and on its label: a staff role's badge ('Dev', 'Mod', 'Helper'), else the level, else null. */
+export function leadChip(level, role) {
+  if (role && Object.hasOwn(STAFF.badge, role)) return { text: STAFF.badge[role], staff: true };
+  const text = levelText(level);
+  return text ? { text, staff: false } : null;
+}

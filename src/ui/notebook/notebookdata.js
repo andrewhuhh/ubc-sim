@@ -23,7 +23,7 @@ export const dexOf = (S) => {
 };
 
 const SPOTS = { spanish: 'Spanish Banks', acadia: 'Acadia Beach', tower: 'Tower Beach', tip: 'Point Grey', wreck: 'Wreck Beach', southwest: 'Southwest beaches', fraser: 'Fraser foreshore', nitobe: 'Nitobe Garden', garden: 'Botanical Garden' };
-const WHEN = { night: 'after dark', day: 'by day', twilight: 'at dawn or dusk', rain: 'in the rain', fog: 'in fog', snow: 'in snow', lowTide: 'at low tide', highTide: 'at high tide', spring: 'in spring', summer: 'in summer', fall: 'in the fall', winter: 'in winter', sand: 'over sand', rock: 'off the rocks', perfect: 'on a perfect cast', meteors: 'in a meteor shower', aurora: 'under the aurora', bioglow: 'in glowing water', snowfall: 'in a snowfall' };
+const WHEN = { night: 'after dark', day: 'by day', twilight: 'at dawn or dusk', dusk: 'at dusk', cloudy: 'under cloud', rain: 'in the rain', fog: 'in fog', snow: 'in snow', lowTide: 'at low tide', highTide: 'at high tide', spring: 'in spring', summer: 'in summer', fall: 'in the fall', winter: 'in winter', sand: 'over sand', rock: 'off the rocks', perfect: 'on a perfect cast', meteors: 'in a meteor shower', aurora: 'under the aurora', bioglow: 'in glowing water', snowfall: 'in a snowfall' };
 
 export function dexHint(it) {
   if (it.sky) return 'Only ' + WHEN[it.sky];
@@ -133,7 +133,7 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'ballfight', ballfight: true, name: 'Ball fight', sketch: 'paintball', where: 'The fight zones: Trail 6, the Rose Garden, Main Mall, the Nest, Spanish Trail, the stadium and Grand Fir.',
+    id: 'ballfight', ballfight: true, name: 'Ball fight', sketch: 'paintball', where: 'The fight zones: Spanish Trail and the stadium.',
     rumour: 'Someone got hit in the back of the head on Main Mall again.',
     did: (S) => n(S, 'ballfight.join') > 0,
     bests: (S) => [n(S, 'ballfight.out') && ['Knockouts', String(n(S, 'ballfight.out'))]],

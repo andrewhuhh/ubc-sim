@@ -278,21 +278,31 @@ function linked(renderer, materials) {
 }
 
 /**
+ * The stand-ins a warm-up material is compiled and drawn on: a Sprite, Points or LineSegments for those kinds, else a
+ * one-instance InstancedMesh and a plain Mesh. `material.userData.instanced` drops the plain Mesh (shaders that read
+ * instanceColor or instanceMatrix outside three's #ifdefs fail to link on one) and `material.userData.plain` drops the
+ * InstancedMesh; set either only where every mesh that can carry the material is of that one kind.
+ */
+const standIns = (m, stand) => {
+  if (m.isSpriteMaterial) return [new THREE.Sprite(m)];
+  if (m.isPointsMaterial) return [new THREE.Points(stand, m)];
+  if (m.isLineBasicMaterial) return [new THREE.LineSegments(stand, m)];
+  return [...(m.userData.plain ? [] : [new THREE.InstancedMesh(stand, m, 1)]), ...(m.userData.instanced ? [] : [new THREE.Mesh(stand, m)])];
+};
+
+/**
  * Start compiling every program the scene needs in one lighting state without drawing: lights cast shadows when
  * `shadows` is set. Every InstancedMesh has an instance color (render/instancecolor.js), so it has one variant. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
  * promise settles when they are linked; without it the compile blocks here instead of at the first draw. `target` is
  * the render target the scene is drawn into, which picks the output color space and tone mapping. The objects are
  * compiled a slice at a time, about `sliceMs` of work per task, each task setting and restoring the lighting state
- * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on a stand-in
- * InstancedMesh and a plain Mesh, except where `material.userData.instanced` says they're only drawn instanced
- * (shaders that read instanceColor or instanceMatrix outside three's #ifdefs fail to link on a plain Mesh).
+ * itself so the game never draws with it. `materials` (for meshes not in the scene yet) are compiled on the stand-ins
+ * `standIns` gives them. Each
+ * [object, material] of `pairs` is compiled on that object, for a variant only play swaps in (a peer's fade).
  */
-export async function precompile(renderer, scene, camera, { shadows, target, materials = [], sliceMs = BOOT_SLICE_MS }) {
-  const stand = STAND(), objects = [], lights = [];
-  for (const m of materials) {
-    objects.push(new THREE.InstancedMesh(stand, m, 1));
-    if (!m.userData.instanced) objects.push(new THREE.Mesh(stand, m));
-  }
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS }) {
+  const stand = STAND(), objects = [...pairs], lights = [];
+  for (const m of materials) objects.push(...standIns(m, stand));
   scene.traverse((o) => {
     if (o.isDirectionalLight) lights.push(o);
     else if (DRAWN(o)) objects.push(o);
@@ -312,7 +322,14 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
           o.geometry = stand;
         }
       }
-      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(fn), traverseVisible() {} }, camera, scene)) all.add(m);
+      const each = (fn) => (o) => {
+        if (!Array.isArray(o)) return fn(o);
+        const [object, material] = o, was = object.material;
+        object.material = material;
+        fn(object);
+        object.material = was;
+      };
+      for (const m of renderer.compile({ traverse: (fn) => slice.forEach(each(fn)), traverseVisible() {} }, camera, scene)) all.add(m);
       for (const [o, g] of swapped) o.geometry = g;
     } while (i < objects.length && performance.now() < end);
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
@@ -336,7 +353,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * task setting and restoring the whole warm-up state itself.
  */
 const SLICE_BYTES = 8 << 20, SLICE_OBJECTS = 400, WARM_LAYER = 31;
-const DREW = new WeakSet();
+let DREW = new WeakSet();
 async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [] }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const drawable = (m) => {
@@ -344,13 +361,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     return !!u && Object.values(u).every((x) => x?.value !== undefined);
   };
   for (const m of materials) {
-    if (!drawable(m)) continue;
-    if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial) {
-      extra.add(m.isSpriteMaterial ? new THREE.Sprite(m) : m.isPointsMaterial ? new THREE.Points(stand, m) : new THREE.LineSegments(stand, m));
-      continue;
-    }
-    extra.add(new THREE.InstancedMesh(stand, m, 1));
-    if (!m.userData.instanced) extra.add(new THREE.Mesh(stand, m));
+    if (drawable(m)) extra.add(...standIns(m, stand));
   }
   extra.visible = false;
   scene.add(extra);
@@ -375,7 +386,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     plain.push(o);
   });
   fill(plain, 'plain');
-  for (const pair of typeof pairs === 'function' ? pairs() : pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
+  for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
     if (sceneTarget) {
       sceneTarget.scissor.copy(v);
@@ -468,8 +479,9 @@ function pin(renderer) {
  * low) are left for when the Shadows setting changes.
  */
 export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
+  const pairList = typeof pairs === 'function' ? pairs() : pairs;
   const jobs = [
-    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials }),
+    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList }),
   ];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
@@ -483,8 +495,23 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
   }
   return Promise.all(jobs).then(() => {
     bootMark('link');
-    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs });
+    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList });
   });
+}
+
+/**
+ * A restored context (a phone back from the background) has lost every program and buffer, and the next frame would
+ * build and upload them all at once: seconds of a frozen screen. Instead `warm` (the boot warm-up again) builds them in
+ * slices and draws everything once more; `restoring()` is true until it settles, and the frame loop skips frames meanwhile.
+ */
+export function rewarmOnRestore(canvas, warm) {
+  let busy = false;
+  canvas.addEventListener('webglcontextrestored', () => {
+    busy = true;
+    DREW = new WeakSet();
+    Promise.resolve().then(warm).catch((e) => console.warn('[warm] the warm-up after a context restore failed: ' + e.message)).finally(() => { busy = false; });
+  });
+  return () => busy;
 }
 
 /**

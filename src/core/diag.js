@@ -103,6 +103,10 @@ export const prof = {
     }
     this.mark = t;
   },
+  /** Takes list's programs as built outside play (the warm-up after a context restore), so no frame reports them. */
+  absorb(list) {
+    for (const p of list) this.seen.add(p);
+  },
   /** list: the renderer's programs (renderer.info.programs); the ones it hasn't seen are this frame's compiles. */
   end(list = []) {
     this.work = performance.now() - this.start;
@@ -189,7 +193,7 @@ prof.HITCH = HITCH;
 /** A program as its material type and name and a short hash of its cache key, so a report can be matched to a warm-up list. */
 /**
  * (program) => where it's drawn: the first object in `scene` whose material (or custom depth material) uses it, as up to
- * three named ancestors and the material's name, else '?'. Walks the scene, so prof only asks it after play is ready,
+ * three named ancestors and the material's name (an unnamed ShaderMaterial's first uniforms), else '?'. Walks the scene, so prof only asks it after play is ready,
  * when a compile is already a bug (main.js sets prof.ownerOf).
  */
 export function programOwner(renderer, scene) {
@@ -202,7 +206,8 @@ export function programOwner(renderer, scene) {
     if (!hit) return '?';
     const names = [];
     for (let o = hit[0]; o && names.length < 3; o = o.parent) if (o.name) names.unshift(o.name);
-    return ((names.join('/') || hit[0].type) + (hit[1].name ? ':' + hit[1].name : '')).replace(/[^\w./:-]/g, '').slice(0, 48);
+    const m = hit[1], label = m.name || (m.isShaderMaterial ? Object.keys(m.uniforms).slice(0, 3).join('.') : '');
+    return ((names.join('/') || hit[0].type) + (label ? ':' + label : '')).replace(/[^\w./:-]/g, '').slice(0, 48);
   };
 }
 

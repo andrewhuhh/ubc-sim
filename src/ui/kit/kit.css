@@ -9,9 +9,11 @@
                .ui-btn.undo: a state that offers its undo on hover, focus or .armed (three spans: state, undo, ask; ui/kit/undo.js)
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
-  Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
+  Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label; .inline sits in a line of text inside its line box
+               (--ui-chip-line, the sm body line; a container with other text overrides it), so the line keeps its padding and baseline
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
   Tip          .ui-nudge in #tip-stack (bottom-right; top-right on touch): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; .ui-guide is the panel form for tips inside a panel; see ui/tips.js
+  Term         .ui-term[data-term=tier|grade|mech]: a game term in copy, bold (never colour alone); a tier takes --ui-tier-N (data-tier), a grade --ui-term-grade, a mechanic the surrounding ink, with the dense HUD shadow over the world; ui/kit/terms.js marks them from kit/termdata.js
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
   Dialog       .ui-scrim > .ui-dialog: .ui-dialog-head, .ui-dialog-body, .ui-dialog-foot
@@ -58,6 +60,7 @@
 .ui-badge.red { background: var(--ui-red-fill); color: var(--ui-white); }
 .ui-badge.green { background: var(--ui-green-ink); color: var(--ui-on-green); }
 .ui-badge.navy { background: var(--ui-navy); color: var(--ui-white); }
+.ui-badge.inline { box-sizing: border-box; height: calc(var(--ui-chip-line) - var(--ui-s0) * 2); margin-block: var(--ui-s0); font-size: var(--ui-t-2xs); font-style: normal; vertical-align: top; }
 
 
 .ui-pop { --x: 50%; --y: 50%; position: absolute; z-index: var(--ui-z-toast); max-width: min(300px, calc(100vw - 2 * var(--ui-edge))); padding: var(--ui-pad); border: var(--ui-border); border-radius: var(--ui-r-outer); background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow), var(--ui-halo); backdrop-filter: blur(var(--ui-blur-lg)); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); animation: ui-in-fade var(--ui-dur-3) var(--ui-ease-out); }
@@ -149,3 +152,13 @@
 .ui-legend { display: flex; gap: var(--ui-gap-lg); color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-shadow: var(--ui-hud-shadow); text-transform: uppercase; pointer-events: none; }
 .ui-legend > span { display: inline-flex; align-items: center; gap: var(--ui-gap-sm); }
 .ui-legend kbd { text-shadow: none; }
+
+.ui-term { font-weight: var(--ui-w-bold); }
+.ui-term[data-term=grade] { color: var(--ui-term-grade); }
+.ui-term[data-tier="0"] { color: var(--ui-tier-0); }
+.ui-term[data-tier="1"] { color: var(--ui-tier-1); }
+.ui-term[data-tier="2"] { color: var(--ui-tier-2); }
+.ui-term[data-tier="3"] { color: var(--ui-tier-3); }
+.ui-term[data-tier="4"] { color: var(--ui-tier-4); }
+.ui-term[data-tier="5"] { color: var(--ui-tier-5); }
+.ui-nudge .ui-term { text-shadow: var(--ui-hud-cap-shadow); }
