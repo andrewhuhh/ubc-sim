@@ -83,6 +83,7 @@ import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { Meets } from './activities/races/meets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
+import { Valet } from './activities/garage/valet.js';
 import { RaceMode } from './activities/races/racemode.js';
 import { RaceHud } from './ui/racehud.js';
 import { LeaveNudge } from './ui/leave.js';
@@ -653,6 +654,7 @@ function dressShore() {
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing || !!cinematic.el, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
 const meets = new Meets({ raceHud, raceMode, scene, data, player: P, physics, bike, cam, views: VIEWS, sound, toast, tips, net, mapTiles, state: () => state });
+const valet = new Valet({ scene, camera, player: P, toast, sound });
 const lines = new ParkourLines({ raceHud, raceMode, scene, physics, player: P, cam, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, state: () => state });
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, gear: !!clubGear.active, rod: engaged.fishing(), study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, poster: !!posters.placing, decor: decor.editing, home: units.keyed }));
 dismissable($('toast'), undefined, false);
@@ -1545,7 +1547,7 @@ phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
 if (decorPhone) phone.addApp(decorPhone);
-const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips }) : null;
+const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }) }) : null;
 if (marketPhone) phone.addApp(marketPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
@@ -1652,6 +1654,8 @@ function resolveTarget() {
   if (news) near.push(news);
   const lobby = lobbies.target(hint);
   if (lobby) near.push(lobby);
+  const attendant = valet.target(hint);
+  if (attendant) near.push(attendant);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
   for (const c of fungi.target(hint)) near.push(c);
   if (!club?.counter) for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
@@ -1950,7 +1954,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
@@ -2171,6 +2175,7 @@ function frame(now) {
   raceMode.indoors(interiors.inside);
   meets.update(dt);
   lines.update(dt);
+  valet.update(dt, state === 'play' && !realm.inside && !interiors.inside);
   const leaveHeld = state === 'play' && K.held(keys, 'leave');
   raceHud.update(leaveHeld);
   leave.update(state === 'play' && !raceHud.live, leaveHeld);

@@ -4,12 +4,13 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS } from './prices.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities/residences/decorfit.js';
-import { POSTERS_OPEN } from '../core/flags.js';
+import { POSTERS_OPEN, CARS_OPEN } from '../core/flags.js';
+import { PARKADES } from '../world/parkingdata.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
@@ -111,7 +112,7 @@ const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [], auto: [...AUTO_DEFAULT] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome() });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [], auto: [...AUTO_DEFAULT] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome(), garage: { cars: [] } });
 
 /** No residence: an empty locker and no unit. */
 /** The blank posters a wallet holds: POSTER.start until it first buys or pins one. */
@@ -324,6 +325,10 @@ function remove(bag, us) {
  * { t: 'stockaway', n } puts the plan's stock chair n (decorfit.js stockOf) away into home.gone and { t: 'stockback', n }
  * brings it back where it stood, refused while a piece is there (`blocked`). Moving to another unit or selling
  * packs every piece away and keeps it, and brings the stock back.
+ * Personal vehicles (prices.js VEHICLES), refused as `closed` unless `cars` (CARS_OPEN, or the Worker's CARS_OPEN var):
+ * { t: 'mktbuy', car, paint, at? } buys one into garage.cars as { id, paint, got, keys: 0, spot }, at most one of a kind (`owned`),
+ * `spot` the parkade (world/parkingdata.js PARKADES) nearest `fix` on the server, else `at` ([x, z]); { t: 'carkeys', id }
+ * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -418,7 +423,26 @@ function putDecor(home, piece, i, at) {
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: e }] : []));
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, tel = null }) {
+/** How near the parkade, in m, the region must have placed a player for `carkeys`. */
+export const CAR_PICKUP = 15;
+const PARKADE = Object.fromEntries(PARKADES.map((p) => [p.id, p]));
+const garageOf = (s) => (s.garage ||= { cars: [] });
+/** The parkade nearest a point ([x, z]), or the first for none. */
+export const parkadeNear = (at) => (at ? PARKADES.reduce((b, p) => (Math.hypot(p.x - at[0], p.z - at[1]) < Math.hypot(b.x - at[0], b.z - at[1]) ? p : b)) : PARKADES[0]);
+
+function buyCar(s, a, now, fix, cars) {
+  if (!cars) return { ok: false, err: 'closed' };
+  const c = vehiclePrice(a.car), paint = int(a.paint), w = s.wallet, g = garageOf(s);
+  if (c == null || !(paint >= 0 && paint < CAR_PAINTS)) return { ok: false, err: 'bad_item' };
+  if (g.cars.some((x) => x.id === a.car)) return { ok: false, err: 'owned' };
+  if (c > w.cents) return { ok: false, err: 'funds' };
+  const spot = parkadeNear(fix ? [fix.x, fix.z] : point(a.at)).id;
+  w.cents -= c;
+  g.cars.push({ id: a.car, paint, got: now, keys: 0, spot });
+  return { ok: true, c, spot };
+}
+
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -598,6 +622,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     }
     case 'decorbuy':
     case 'mktbuy': {
+      if (a.t === 'mktbuy' && a.car !== undefined) return buyCar(s, a, now, fix, cars);
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       if (!DECOR_PIECE[a.id] || c == null || (a.t === 'mktbuy') !== !!DECOR_PIECE[a.id].store) return { ok: false, err: 'bad_item' };
@@ -606,6 +631,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= c;
       (home.decor ||= []).push({ id: a.id });
       return { ok: true, c, i: home.decor.length - 1 };
+    }
+    case 'carkeys': {
+      if (!cars) return { ok: false, err: 'closed' };
+      const car = garageOf(s).cars.find((c) => c.id === a.id), spot = PARKADE[car?.spot];
+      if (!car || car.keys) return { ok: false, err: 'bad_item' };
+      if (server && !(fix && spot && Math.hypot(fix.x - spot.x, fix.z - spot.z) <= CAR_PICKUP)) return { ok: false, err: 'far' };
+      car.keys = 1;
+      delete car.spot;
+      return { ok: true, id: car.id };
     }
     case 'decorplace': {
       const home = s.home, i = int(a.i), e = home.decor?.[i], piece = DECOR_PIECE[e?.id];
@@ -1037,6 +1071,11 @@ export function cleanState(src, cap = WALLET_MAX) {
   }
   for (const k of Object.keys(src?.orders?.done || {}).slice(0, 8)) if (/^[0-3]:\d{1,9}$/.test(k)) s.orders.done[k] = 1;
   s.closet = cleanCloset(src?.closet);
+  for (const car of Array.isArray(src?.garage?.cars) ? src.garage.cars : []) {
+    if (vehiclePrice(car?.id) == null || s.garage.cars.some((x) => x.id === car.id)) continue;
+    const keys = car.keys ? 1 : 0, spot = PARKADE[car.spot] ? car.spot : parkadeNear(null).id;
+    s.garage.cars.push({ id: car.id, paint: Number.isInteger(car.paint) && car.paint >= 0 && car.paint < CAR_PAINTS ? car.paint : 0, got: Number.isSafeInteger(car.got) ? car.got : 0, keys, ...(keys ? {} : { spot }) });
+  }
   if (!auto) for (const x of s.closet.pieces) if (autoMatch(AUTO_DEFAULT, x, true)) x.lk = 1;
   return s;
 }

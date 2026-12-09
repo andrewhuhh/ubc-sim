@@ -14,3 +14,7 @@
 .ph-mk-sum b { color: var(--ph-ink); font-variant-numeric: tabular-nums; text-align: right; }
 .ph-mk-sum .net { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
 .ph-mk-price { font-variant-numeric: tabular-nums; }
+.ph-mk-paints { display: flex; justify-content: center; gap: var(--ui-s3); }
+.ph-mk-paint { width: var(--ui-hit-touch); height: var(--ui-hit-touch); padding: 0; border: var(--ui-bw-strong) solid var(--ui-line-soft); border-radius: 50%; background: var(--paint); box-shadow: none; }
+.ph-mk-paint.on { outline: var(--ui-bw-strong) solid var(--ui-gold); outline-offset: var(--ui-s1); }
+.ph-mk-paint:disabled { opacity: 1; }

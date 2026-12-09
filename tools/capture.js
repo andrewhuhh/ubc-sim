@@ -1084,7 +1084,7 @@ const UI = {
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), armed (the
-   * Paper lantern's price button after one tap), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * Paper lantern's price button after one tap), item (the Chesterfield sofa's page) cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
@@ -1096,6 +1096,7 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
     store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
@@ -1115,7 +1116,7 @@ const UI = {
       listen: noop, refresh: noop,
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1125,6 +1126,9 @@ const UI = {
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
     if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
     if (arg === 'mine') click('[data-mode="mine"]');
+    if (arg === 'cars') click('[data-filter="car"]');
+    if (arg === 'car') { click('[data-go="c:coupe"]'); click('[data-paint="1"]'); }
+    if (arg === 'carkeys') click('[data-go="c:coupe"]');
     await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },

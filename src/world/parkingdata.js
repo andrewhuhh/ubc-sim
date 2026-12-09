@@ -62,3 +62,9 @@ export const PARKING = {
     ],
   },
 };
+
+/**
+ * The six parkades a bought car waits at for its keys (economy/actions.js `mktbuy`, `carkeys`): the kerb by each one's
+ * motorcycle row, where the UBC Parking attendant stands. `id` is the first word of its name.
+ */
+export const PARKADES = PARKING.ubc.moto.filter((r) => / Parkade$/.test(r.name)).map(({ name, x, z, a }) => ({ id: name.split(' ')[0].toLowerCase(), name, x, z, a }));

@@ -122,6 +122,14 @@ export const MARKET_DECOR = {
   recordwall: 9500, hammock: 11000, arclamp: 12000, espresso: 12000, drafting: 13000, futon: 15000, retrofridge: 15000, surfboard: 14000,
   console: 18000, neonbird: 22000, chesterfield: 24000, aquarium: 26000, piano: 30000, eggchair: 32000, pcdesk: 38000, arcade: 48000,
 };
+/**
+ * Personal vehicles (the Marketplace's Cars, `mktbuy` with `car`), in cents, by DRIVE kind (world/vehicledata.js): bought
+ * once in one of the kind's first `CAR_PAINTS` paints, and never sold back or listed.
+ */
+export const VEHICLES = { motorcycle: 300000, compact: 400000, sedan: 600000, minivan: 700000, pickup: 900000, suv: 1000000, ev: 1750000, coupe: 3000000 };
+export const CAR_PAINTS = 5;
+/** What a vehicle costs, in cents (null for one the Marketplace doesn't sell). */
+export const vehiclePrice = (id) => (Object.hasOwn(VEHICLES, id) ? VEHICLES[id] : null);
 /** What a decor piece costs, in cents, in the Decor app or the Marketplace (null for no such piece). */
 export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : Object.hasOwn(MARKET_DECOR, id) ? MARKET_DECOR[id] : null);
 /**
