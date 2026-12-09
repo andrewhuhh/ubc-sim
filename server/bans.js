@@ -10,6 +10,7 @@
 // Presence object knows of.
 import { BAN, STAFF, HOME_ROOM, unitRoom, regionName, raceName } from '../src/net/protocol.js';
 import { BAN_LINES } from '../src/net/banlines.js';
+import { regionOf } from './rt.js';
 import { COURSES } from '../src/activities/races/coursedata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireRole, requireAdmin, guard, audit, target } from './staff.js';
@@ -99,6 +100,8 @@ async function muteLive(env, accountId, until) {
   }
   const rooms = new Set([...BASE_ROOMS, unitRoom(accountId), ...[seen.room, ...seen.rooms].filter((r) => r && !r.startsWith(HOME_ROOM))]);
   const calls = [...rooms].map((room) => env.REGION.get(env.REGION.idFromName(regionName(room))).mute(accountId, until));
+  const visited = seen.pass && regionOf(env, seen.pass);
+  if (visited) calls.push(visited.mute(accountId, until));
   for (const r of await Promise.allSettled(calls)) if (r.status === 'rejected') console.error('mute live', String(r.reason));
 }
 
@@ -120,6 +123,8 @@ async function enforce(env, accountId, notice, close = BAN.kick) {
   const calls = [];
   for (const room of rooms) calls.push(env.REGION.get(env.REGION.idFromName(regionName(room))).ban(accountId, notice, close));
   calls.push(env.REGION.get(env.REGION.idFromName(regionName(unitRoom(accountId)))).ban(accountId, null, close));
+  const visited = seen.pass && regionOf(env, seen.pass);
+  if (visited) calls.push(visited.ban(accountId, null, close));
   for (const room of mine) {
     calls.push(env.CASINO.get(env.CASINO.idFromName(room)).ban(accountId, close));
     for (const c of COURSES) calls.push(env.RACE.get(env.RACE.idFromName(raceName(room, c.id))).ban(accountId, close));

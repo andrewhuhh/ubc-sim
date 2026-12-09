@@ -18,7 +18,7 @@ import { HOUR } from '../core/realtime.js';
 import { eventId } from '../activities/events/eventdata.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
-import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf, rangeOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeParts, temperOf, ambushOf, rangeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
@@ -289,7 +289,8 @@ function remove(bag, us) {
  * on any rod may carry a Fabled as `am` the same way (fabled.js fabledOf, rolled at the cast for a Legendary
  * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then); off the Predator rig its
  * line carries `sr`, the line's tests (fabled.js strainOf), and landing it is refused as `snapped` when the reported wear
- * `q.w` fails one (snapAt). A Fabled is released:
+ * `q.w` fails one (snapAt). `ctx.tel` (server only), when given, is called with what server/fishstats.js keeps of each
+ * land of a graded species, won, lost or snapped: the grade's inputs and gradeParts. A Fabled is released:
  * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
@@ -313,7 +314,8 @@ function remove(bag, us) {
  * piece into home.decor, packed away, at most DECOR_OWN; { t: 'decorplace', i, at: [s, t, r] } puts piece i out (or moves it)
  * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
  * (`full`), and new bedding packs the old away; { t: 'decorbuyplace', id, at } buys a piece and puts it out at once by the
- * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. `at` may
+ * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. Marketplace-only
+ * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. `at` may
  * add k (scale, decorfit.js scaleOf) and y (a wall piece's height): [s, t, r, k, y]; a piece stands on the highest
  * surface under it, at most STACK high (`stack`), and one holding another up can't move or pack away (`under`).
  * { t: 'stockaway', n } puts the plan's stock chair n (decorfit.js stockOf) away into home.gone and { t: 'stockback', n }
@@ -413,7 +415,7 @@ function putDecor(home, piece, i, at) {
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: e }] : []));
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -591,10 +593,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       home.recall = now;
       return { ok: true };
     }
-    case 'decorbuy': {
+    case 'decorbuy':
+    case 'mktbuy': {
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
-      if (!DECOR_PIECE[a.id] || c == null) return { ok: false, err: 'bad_item' };
+      if (!DECOR_PIECE[a.id] || c == null || (a.t === 'mktbuy') !== !!DECOR_PIECE[a.id].store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'full' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
@@ -613,7 +616,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'decorbuyplace': {
       const home = s.home, piece = DECOR_PIECE[a.id], c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
-      if (!piece || c == null) return { ok: false, err: 'bad_item' };
+      if (!piece || c == null || piece.store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'own' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       home.decor ||= [];
@@ -830,14 +833,18 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (meter) delete meter.line;
       if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
       if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
+      const sp = FISH[line.id], graded = sp.kind !== 'junk' && sp.kind !== 'treasure';
+      const lost = () => tel && graded && tel({ fish: line.id, tier: sp.tier, rod: line.rod ?? null, won: 0, hook: line.hk ? line.hr / 1000 : null, win: line.b?.win ? line.b.win / 1000 : null });
       if (!a.won) {
         if (meter) meter.sk = 0;
+        lost();
         return { ok: true, sk: 0 };
       }
       if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
       const q = a.q && typeof a.q === 'object' ? a.q : {};
       if (meter && snapAt(line, q.w)) {
         meter.sk = 0;
+        lost();
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
@@ -854,7 +861,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }
-      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par });
+      const gi = { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par };
+      const parts = gradeParts(c, gi), g = parts?.g ?? 0;
+      if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, won: 1, ...gi, ...parts, grade: g });
       if (meter) {
         meter.wind = 0;
         if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1 + (line.hh ? 1 : 0)) : 0;

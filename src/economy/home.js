@@ -44,6 +44,9 @@ export const buyPlaceDecor = (id, s, t, r, k, y) => act({ t: 'decorbuyplace', id
 /** Puts the plan's stock chair n away (decorfit.js stockOf), or (back) brings it out again. Returns { ok } or { ok: false, err }. */
 export const stockAway = (n, back = false) => act({ t: back ? 'stockback' : 'stockaway', n });
 
+/** Buys a Marketplace-only decor piece (decordata.js `store`) into the home, packed away. Returns { ok, c, i } or { ok: false, err }. */
+export const buyStoreDecor = (id) => act({ t: 'mktbuy', id });
+
 /** Packs decor piece i away. Returns { ok } or { ok: false, err }. */
 export const clearDecor = (i) => act({ t: 'decorclear', i });
 

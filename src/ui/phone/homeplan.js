@@ -5,7 +5,7 @@
 export const DOCK = ['camera', 'settings', 'map', 'people'];
 
 /** Home grid order; a registered tile not listed here goes after these, in registration order. */
-export const HOME = ['me', 'messages', 'look', 'study', 'courier', 'news', 'tips', 'decor', 'posters', 'derby'];
+export const HOME = ['me', 'messages', 'look', 'study', 'courier', 'news', 'tips', 'decor', 'market', 'posters', 'derby'];
 
 /** Apps made of other apps' screens: opening any member opens the host on that tab; the host reopens on the last one. */
 export const HOSTS = { people: { name: 'People', tabs: ['friends', 'near', 'party'] } };
