@@ -590,13 +590,21 @@ export const GRADE = { hook: [0.25, 0.24, 0.23, 0.22, 0.21, 0.21], fight: [0.98,
  * to landing (s), `miss` a Fabled's missed signature moves (a coil left wound) and `par` the catch's par when it
  * isn't parOf's (a Fabled's, fabled.js fabledPar). Junk and treasure aren't graded.
  */
-export function gradeOf(c, { hook, win, fight, snaps = 0, slack = 0, miss = 0, reel, par = parOf(c) }) {
+export function gradeOf(c, q) {
+  return gradeParts(c, q)?.g ?? 0;
+}
+
+/**
+ * gradeOf's working: the hook `h`, fight `f` and reel `r` parts (0-1), the weighted score `s` and the grade `g`, or null
+ * for a catch that isn't graded. server/fishstats.js keeps them per land.
+ */
+export function gradeParts(c, { hook, win, fight, snaps = 0, slack = 0, miss = 0, reel, par = parOf(c) }) {
   const it = c.item;
-  if (it.kind === 'junk' || it.kind === 'treasure' || !(win > 0)) return 0;
+  if (it.kind === 'junk' || it.kind === 'treasure' || !(win > 0)) return null;
   const t = it.tier, G = GRADE;
   const h = clamp((win - hook) / Math.max(0.05, win - G.hook[t]), 0, 1);
   const f = clamp(fight / G.fight[t] - G.snap * snaps - G.slack * slack - G.miss * miss, 0, 1);
   const r = clamp((G.slow[t] - reel / par) / (G.slow[t] - G.par[t]), 0, 1);
   const s = 0.3 * h + 0.4 * f + 0.3 * r, lo = Math.min(h, f, r);
-  return G.at.findLastIndex(([need, floor]) => s >= need && lo >= floor) + 1;
+  return { h, f, r, s, g: G.at.findLastIndex(([need, floor]) => s >= need && lo >= floor) + 1 };
 }

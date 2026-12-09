@@ -307,7 +307,7 @@ export function cleanSave(blob) {
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
 // The region runs the seasonal ball fight (server/fight.js): 'bf' joins and leaves, 'shot', 'hit' and 'spawn' from fighters; it relays
 // only what it vouches for, marked v: 1, and knocks players out itself ('out'). The ball fight pays nothing.
-// Server to client: ['w', tid, level?] welcome (level: your own public level), ['n', count] players in the region, ['+', tid, hello, fresh, code, level?] a player came into view (code: their friend code; level: their public level, left off when none), ['-', tid, gone] one left it,
+// Server to client: ['w', tid, level?, caps?] welcome (level: your own public level; caps: what the server has switched on, see VISIT), ['n', count] players in the region, ['+', tid, hello, fresh, code, level?] a player came into view (code: their friend code; level: their public level, left off when none), ['-', tid, gone] one left it,
 // ['l', tid, level] a level changed (yours included), [tid, msg, from?] a relayed message (from = [id, name, code, level?] on a chat line and on region-wide events from players out of view), and
 // a global line is ['g', [code, name, level?], text]. A level is the server's alone (server/standing.js levelsOf: some XP and a revealed Transcript): a hello never carries one, and a missing level means none to show.
 // [0, ['e', 'roster', { join, first? }]] the region's own join news, each side null or { n, names: [[name, code], ...] }. Leaves are not
@@ -398,16 +398,49 @@ export const CAR = { near: 30, park: 15, every: 5000, grace: 30000, idle: 900000
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];
 
+/** A visited unit's room as a guest names it: 'realm:unit:x' and the room's Durable Object id, never the owner's account. */
+const PASS = /^realm:unit:x[0-9a-f]{64}$/;
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
-export const cleanRoom = (v) => (typeof v === 'string' && (/^[a-z0-9_-]{1,40}$/.test(v) || /^realm:unit(:[a-z0-9-]{1,40})?$/.test(v)) ? v : null);
+export const cleanRoom = (v) => (typeof v === 'string' && (/^[a-z0-9_-]{1,40}$/.test(v) || /^realm:unit(:[a-z0-9-]{1,40})?$/.test(v) || PASS.test(v)) ? v : null);
 
 /** A residence realm: one room per account's own unit (activities/residences/realm.js), joined only by that account. */
 export const HOME_ROOM = 'realm:unit';
 export const unitRoom = (account) => HOME_ROOM + ':' + account;
-/** Whether an account may join a room: a unit's realm only by its own account, every other room by anyone. */
+/** Whether a room name is a visitor's pass to someone's unit (go's `room`), and the pass for a Region id. */
+export const isPass = (room) => typeof room === 'string' && PASS.test(room);
+export const passRoom = (id) => HOME_ROOM + ':x' + id;
+/** Whether an account may join a room by its name: a unit's realm only by its own account, every other room by anyone. A pass is never joined by name: the room itself admits its guests (server/sharedroom.js). */
 export const mayJoin = (room, account) => !room.startsWith(HOME_ROOM) || room === unitRoom(account);
 /** The room presence shows friends: a unit's realm without its account. */
 export const presenceRoom = (room) => (room?.startsWith(HOME_ROOM) ? HOME_ROOM : room);
+
+/**
+ * Dorm visits (server/sharedroom.js, server/visit.js; the client is activities/residences). The owner of a unit invites
+ * friends and party members into their room; a guest walks, emotes, sits, chats and talks there and touches nothing else.
+ * `cap` accounts a room, the owner included. An invite lasts `ttl`, is single use, one per guest, at most `invites`
+ * outstanding and `rate` a minute per owner; a friend may ask once per `ask` ms. After Go the guest has `admit` ms
+ * to connect. A guest or owner who disconnects keeps their place for `grace`; an owner gone longer ends the visit with
+ * `notice` ms warning, and the guests' sockets close with `close`. `seats` holds more than one on a seat key
+ * (`seatKey`); the owner's client may ask for the home to be read again every `home` ms.
+ *
+ * Capability: the relay welcome is ['w', tid, level, { visits: 1 }] while the server has visits on (level 0 when none);
+ * otherwise ['w', tid, level?] and the client keeps Invite, Ask to visit and Go hidden.
+ * HTTP, each answering { ok: true, ... } or { ok: false, err } ('off' while visits are off):
+ *   POST /api/visit/invite { code } -> { ok, id, expires }   err: not_found | not_home | not_friend | blocked | rate | outstanding | full
+ *   POST /api/visit/ask { code }    -> { ok }                err: not_found | not_friend | blocked | rate | away
+ *   POST /api/visit/go { id }       -> { ok, room, owner: [code, name], home }   err: expired | full | gone | blocked
+ *   POST /api/visit/remove { code } -> { ok }                err: not_found | not_here
+ * `room` is a pass (isPass): joined like any room, reported to Presence as it is, shown to friends as HOME_ROOM.
+ * `home` is the server's copy of the owner's home, { unit, b, paint, dark, decor, gone, hung } (hung: residences/hung.js).
+ * Presence pushes: ['v', 'invite', { id, from: [code, name], expires }] to the guest, ['v', 'ask', { from: [code, name] }]
+ * to the owner, ['v', 'void', { id }] to the guest when an invite dies unused (replaced, owner gone, blocked).
+ * In the room, from the region (tid 0): ['e', 'home', home] to a guest after its hello and on every change;
+ * ['e', 'visitend', { why: 'left' | 'lease' | 'moved' | 'removed' | 'blocked', in }] (ms until the socket closes;
+ * null takes a 'left' notice back); ['e', 'seat', key, 1 | 0] answering a claim.
+ * To the region: [0, ['e', 'seat', key | null]] claims or frees a seat; [0, ['e', 'visit', 'leave']] from a guest going
+ * out by the door (the region closes their sockets with `close`); [0, ['e', 'visit', 'home']] from the owner after an act that changed the home.
+ */
+export const VISIT = { cap: 4, ttl: 5 * 60e3, invites: 5, rate: { burst: 10, ms: 6000 }, ask: 60e3, admit: 30e3, grace: 60e3, notice: 10e3, close: 4010, seats: { bed: 2 }, seatKey: /^[a-z0-9:_-]{1,24}$/, home: 1000 };
 
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
@@ -638,7 +671,7 @@ export function cleanMessage(v) {
 // ['c', code, signal] a call signal for a friend.
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
-// ['c', code, signal] a call signal from a friend.
+// ['c', code, signal] a call signal from a friend, ['v', kind, body] a dorm visit notice (VISIT).
 // Coin flip duels between friends (server/presence.js), client to server: ['d', 'ask', code, cents] challenges a friend,
 // ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, name, c, until }] to the
 // friend, ['d', { t: 'sent', id, to, c, until }] to the challenger, ['d', { t: 'flip', id, a, b, c, win, side }] to both
