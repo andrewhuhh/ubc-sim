@@ -13,6 +13,7 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { tableMove, walletOf } from './econ.js';
 import { presence, ensureCode } from './social.js';
+import { premiums } from './market.js';
 
 const GAME = 'xfer';
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
@@ -44,8 +45,10 @@ async function pair(env, a, b) {
   return r.b ? 'blocked' : r.f < 2 ? 'friends' : 'ok';
 }
 
-const sum = (env, col, id, now) =>
-  env.DB.prepare('SELECT COALESCE(SUM(c), 0) AS n FROM transfers WHERE ' + col + ' = ? AND sent_at > ? AND state IN ' + COUNTED).bind(id, now - DAY).first('n');
+/** Cents counted against a daily cap: transfers, plus what market sales paid above their floor (server/market.js premiums). */
+const sum = async (env, col, id, now) =>
+  (await env.DB.prepare('SELECT COALESCE(SUM(c), 0) AS n FROM transfers WHERE ' + col + ' = ? AND sent_at > ? AND state IN ' + COUNTED).bind(id, now - DAY).first('n'))
+  + (await premiums(env, col === 'from_id' ? 'buyer_id' : 'seller_id', id, now));
 
 /** Refuses a payment of c from \`from\` to \`to\` that would pass either daily cap. */
 async function caps(env, from, to, c, now) {

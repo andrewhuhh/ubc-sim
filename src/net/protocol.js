@@ -697,6 +697,15 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
  * mid-move is driven on by the next settle. `memo` characters at most; `history` finished rows listed.
  * Push: ['t'] over the Presence socket when a transfer that names the player changed.
  */
+/**
+ * Player listings (GET and POST /api/market, server/market.js): at most `open` listings per seller at once, each for
+ * `ttl` ms; `perHour` lists and `buysHour` buys an account per hour; a seller needs a verified email and an account
+ * `age` ms old. A row caught between two moves is driven on after `stale` ms; `page` rows per browse. A sale of `big`
+ * cents or `bigX` times its floor, or one between a pair sharing an IP or friends at `flagX` times the floor, is posted
+ * to the staff log.
+ */
+export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, perHour: 20, buysHour: 30, age: 24 * 3600 * 1000, stale: 30_000, page: 50, big: 100_000, bigX: 5, flagX: 3 };
+
 export const XFER = { path: '/transfers', min: 100, max: 100_000, daySent: 500_000, dayGot: 1_000_000, perHour: 10, outMax: 5, asksMax: 10, ttl: 24 * 3600 * 1000, askTtl: 72 * 3600 * 1000, stale: 30_000, memo: 40, history: 30 };
 
 /**
