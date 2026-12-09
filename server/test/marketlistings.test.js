@@ -50,9 +50,9 @@ const row = (id) => env.DB.prepare('SELECT * FROM market_listings WHERE id = ?')
 const lease = () => ({ unit: 'brock', since: now() - 1000, until: now() + 7 * 864e5, decor: [{ id: 'arcade' }] });
 
 describe('market: listing', () => {
-  it.skipIf(MARKET_OPEN)('is closed while the flag is off', async () => {
+  it(MARKET_OPEN ? 'is open without the Worker var once the flag is on' : 'is closed while the flag is off', async () => {
     const p = await player('Shut', 0, [FISH], { closed: true });
-    expect((await p.call('GET', '/api/market')).status).toBe(404);
+    expect((await p.call('GET', '/api/market')).status).toBe(MARKET_OPEN ? 200 : 404);
   });
 
   it('escrows the item: it leaves the backpack as the row opens, and a repeated nonce answers the same row', async () => {

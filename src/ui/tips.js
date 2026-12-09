@@ -53,6 +53,7 @@ export const nudges = {
   carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
   parkourline: () => 'Fun mode stays on for the run. Reach each beam of light in order. Press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set.',
   clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
+  decoredit: () => (TOUCH ? 'Turn, nudge and resize it with the buttons under the tray.' : 'Turn with ' + K.hint('decorTurn') + ' ' + K.hint('decorTurnBack') + ', nudge with ' + ['decorUp', 'decorLeft', 'decorDown', 'decorRight'].map((id) => K.hint(id)).join(' ') + ', resize with ' + K.hint('decorSmaller') + ' ' + K.hint('decorBigger') + '.') + ' Pieces stand on shelves and the fridge.',
   decorbox: () => (TOUCH ? 'Tap a piece to hold it.' : 'Hold ' + K.hint('quickCursor') + ' and click a piece to hold it.') + ' A new one is paid for when you place it.',
   market: () => 'A listing stays up for ' + Math.round(LISTINGS.ttl / 864e5) + ' days, and you can have ' + LISTINGS.open + ' at once. A sale pays its price less a ' + Math.round(MARKET.fee * 100) + '% fee.',
   courier: () => 'Go to the pin to pick up, then deliver before the clock runs out.',

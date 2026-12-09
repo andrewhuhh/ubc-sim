@@ -3,7 +3,7 @@ import { UNIT, PAINTS, BUILDINGS, RESIDENCE, siteOf, homeSite } from './homedata
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
 import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE } from './decordata.js';
-import { pieceBoxes, extent } from './decorfit.js';
+import { pieceBoxes, extent, bare, stockBoxes } from './decorfit.js';
 import { zoneAt } from './zones.js';
 import { seatsOf, restOf } from './seating.js';
 import { entranceGeometry } from './entrance.js';
@@ -95,7 +95,7 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 
 /** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
 const hungKey = (h, b) => (h?.unit === b.unit.id ? shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join() : '');
-const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r].join()).join(';');
+const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r, e.y, e.k].join()).join(';') + '|' + (h?.gone || []).join();
 
 /** Buildings that share an entrance (Arbutus and Maple's lobby) share one front: its key is the door point. */
 const doorKey = (b) => b.door[0] + ',' + b.door[1];
@@ -254,7 +254,7 @@ export class Units {
     for (const [i, e] of (h.decor || []).entries()) {
       const piece = DECOR_PIECE[e.id];
       if (i === this.held || e.s == null || !piece?.glow || e.o === 0 || b.glows.length >= GLOWS) continue;
-      const [, , , , , y1] = extent(piece, P, { s: e.s, t: e.t, r: e.r }), [x, z] = world(pl, e.s, e.t);
+      const [, , , , , y1] = extent(piece, P, e), [x, z] = world(pl, e.s, e.t);
       b.glows.push(addEmitter({ x, y: pl.y + y1 * pl.k, z, color: '#ffd9a0', power: LAMP.power * piece.glow, range: LAMP.range * pl.k, floor: pl.y, pool: LAMP.pool * pl.k, rank: 1 }));
     }
   }
@@ -269,7 +269,7 @@ export class Units {
       const [x, z] = world(pl, e.s, e.t);
       if (Math.hypot(me.x - x, me.z - z) > LAMP.reach * pl.k) continue;
       const on = e.o !== 0;
-      b.shapes[i] ??= merge(pieceBoxes(piece, P, { s: e.s, t: e.t, r: e.r }).map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - P.size[0] / 2, y + hh / 2, -t), c]));
+      b.shapes[i] ??= merge(pieceBoxes(piece, P, e).map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - P.size[0] / 2, y + hh / 2, -t), c]));
       b.group.updateMatrixWorld();
       out.push({ key: 'lamp:' + i, x, z, r: 0.25 * pl.k, prompt: hint + (on ? ' Turn off' : ' Turn on'), act: () => setLamp(i, !on), hl: { geometry: b.shapes[i], matrix: b.group.matrixWorld } });
     }
@@ -311,7 +311,7 @@ export class Units {
     }
     b.hungKey = hungKey(h, b);
     b.paint = this.paintOf(unit);
-    b.look = yield* fineRoomSteps(P, b.paint);
+    b.look = yield* fineRoomSteps(bare(P), b.paint);
     b.group.add(b.look.group);
     return b;
   }
@@ -366,7 +366,7 @@ export class Units {
     if (!b.look || b.paint !== this.paintOf(b.unit)) {
       b.look?.dispose();
       b.paint = this.paintOf(b.unit);
-      b.look = fineRoom(pl.P, b.paint);
+      b.look = fineRoom(bare(pl.P), b.paint);
       b.group.add(b.look.group);
     }
     const all = roomBoxes(pl.P, b.paint), [W, D, H] = pl.P.size, [fx, fz] = world(pl, W / 2, D / 2), hw = (W / 2 + WALL) * k, hd = (D / 2 + WALL) * k;
@@ -428,18 +428,17 @@ export class Units {
     b.hung.add(holder);
   }
 
-  /** Builds the decor that is out (but the piece in hand, `held`): one merged mesh, a solid collider per floor piece, and a few lights. */
+  /** Builds the decor that is out (but the piece in hand, `held`) and the plan's stock chairs not put away: one merged mesh, a solid collider per floor piece, and a few lights. */
   furnish(b) {
     this.clearDecor(b);
-    const h = this.home, pl = b.pl, P = pl.P, W = P.size[0], cg = b.cg + ':decor', boxes = [];
-    if (h?.unit !== b.unit.id) return;
-    (h.decor || []).forEach((e, i) => {
+    const h = this.home, pl = b.pl, P = pl.P, W = P.size[0], cg = b.cg + ':decor', mine = h?.unit === b.unit.id;
+    const boxes = stockBoxes(P, mine ? h.gone : []);
+    (mine ? h.decor || [] : []).forEach((e, i) => {
       const piece = DECOR_PIECE[e.id];
       if (i === this.held || e.s == null || !piece) return;
-      const at = { s: e.s, t: e.t, r: e.r };
-      boxes.push(...pieceBoxes(piece, P, at));
+      boxes.push(...pieceBoxes(piece, P, e));
       if (piece.kind === 'floor') {
-        const [s0, s1, t0, t1, y0, y1] = extent(piece, P, at), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
+        const [s0, s1, t0, t1, y0, y1] = extent(piece, P, e), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
         colliders.obb(x, z, pl.r.x, pl.r.z, ((s1 - s0) / 2) * pl.k, ((t1 - t0) / 2) * pl.k, pl.y + y0 * pl.k, pl.y + y1 * pl.k, ARCH, cg);
       }
     });
@@ -492,8 +491,8 @@ export class Units {
   chairs(b, hint) {
     const pl = b.pl, me = plan(pl, this.ctx.player.pos.x, this.ctx.player.pos.z), out = [];
     if (!this.ctx.seats || this.ctx.busy?.()) return out;
-    const decor = this.home?.unit === b.unit.id ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
-    for (const st of seatsOf(pl.P, decor)) {
+    const mine = this.home?.unit === b.unit.id, decor = mine ? (this.home.decor || []).map((e, i) => (i === this.held ? {} : e)) : [];
+    for (const st of seatsOf(pl.P, decor, mine ? this.home.gone : [])) {
       if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
       const [x, z] = world(pl, st.s, st.t);
       out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });

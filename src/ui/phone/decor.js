@@ -86,8 +86,8 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
   const fit = (s, p) => setTimeout(() => {
     const tag = el?.querySelector('[data-fit]'), P = UNIT_PLANS[s.h.unit];
     if (!tag || open !== p.id || !P) return;
-    const placed = s.list.filter((e) => e.s != null && DECOR_PIECE[e.id]).map((e) => ({ piece: DECOR_PIECE[e.id], at: { s: e.s, t: e.t, r: e.r } }));
-    const space = s.out < s.cap, ok = space && fitsSomewhere(P, placed, p);
+    const placed = s.list.filter((e) => e.s != null && DECOR_PIECE[e.id]).map((e) => ({ piece: DECOR_PIECE[e.id], at: e }));
+    const space = s.out < s.cap, ok = space && fitsSomewhere(P, placed, p, s.h.gone);
     tag.classList.add(ok ? 'ok' : 'no');
     tag.innerHTML = ok ? icon('check', 'xs') + 'Fits' : space ? 'No space' : 'Room full';
   }, 0);

@@ -25,7 +25,9 @@
 .dc-bar .ui-btn { border-radius: var(--ui-r-pill); white-space: nowrap; }
 .dc-bar .ui-btn[disabled] { opacity: 0.5; }
 .dc-bar .ui-btn[hidden] { display: none; }
-.dc-bar.dc-icons .ui-btn span { display: none; }
+.dc-bar.dc-icons .ui-btn:not(.dc-keep) span, .dc-bar .ui-btn.dc-sq span { display: none; }
+.dc-bar .ui-btn.dc-sq kbd { margin-left: var(--ui-s0); }
+.dc-gap { flex: none; align-self: stretch; width: var(--ui-bw); margin: var(--ui-s1) 0; background: var(--ui-line-soft); }
 .dc-bar.dc-icons .ui-btn.dc-buy span { display: inline; }
 .dc-tray { max-width: 100%; align-items: center; overflow-x: auto; border-radius: var(--ui-r-xl); scrollbar-width: none; }
 .dc-pieces { display: flex; flex: none; gap: var(--ui-s1); }
