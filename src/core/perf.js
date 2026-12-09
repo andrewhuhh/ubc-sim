@@ -383,8 +383,8 @@ let DREW = new WeakSet();
  * The iOS boot profile holds a big static mesh only on the GPU: once the warm-up draw uploads an attribute its array is
  * swapped for an empty one, so the geometry isn't kept twice (about 100 MB on Low). Only plain meshes of GPU_ONLY_BYTES
  * or more whose attributes are static and were never marked for an update: the builders' merged meshes, not the small
- * shared parts later code clones or merges. The mesh stops answering raycasts (posters on
- * it go by the colliders); drawAll settles every mesh's bounds before the first drop, since two geometries can share an
+ * shared parts later code clones or merges. Its float normals and colours are packed first (packedAttribute). The
+ * mesh stops answering raycasts (posters on it go by the colliders); drawAll settles every mesh's bounds before the first drop, since two geometries can share an
  * attribute. `geometry.userData.cpu` keeps a geometry's arrays. A lost context can't be redrawn from
  * them, so on this profile it reloads (core/loading.js guardContext).
  */
@@ -395,6 +395,30 @@ function dropArray() {
   this.array = EMPTY.get(C);
 }
 function noRaycast() {}
+/**
+ * A float normal or colour attribute as normalized int8 or uint16 (3 and 6 bytes a vertex for 12, as paint tiles pack
+ * theirs), or null when it isn't three floats in range. Kept per attribute, so geometries that share one still do.
+ */
+const PACK = [['normal', Int8Array, 127, -1], ['color', Uint16Array, 65535, 0]], PACKED = new WeakMap();
+function packedAttribute(a, Type, scale, lo) {
+  if (PACKED.has(a)) return PACKED.get(a);
+  const src = a.array;
+  let out = null;
+  if (a.isBufferAttribute && !a.isInstancedBufferAttribute && a.itemSize === 3 && !a.normalized && src instanceof Float32Array && a.usage === STATIC_DRAW && a.version === 0) {
+    out = new Type(src.length);
+    for (let i = 0; i < src.length; i++) {
+      const v = src[i];
+      if (!(v >= lo && v <= 1)) {
+        out = null;
+        break;
+      }
+      out[i] = Math.round(v * scale);
+    }
+  }
+  const p = out && new THREE.BufferAttribute(out, 3, true);
+  PACKED.set(a, p);
+  return p;
+}
 function gpuOnly(o) {
   const g = o.geometry;
   if (!o.isMesh || o.isSkinnedMesh || !g?.isBufferGeometry || GPU_ONLY.has(g)) return;
@@ -407,6 +431,12 @@ function gpuOnly(o) {
     bytes += a.array.byteLength;
   }
   if (bytes < GPU_ONLY_BYTES) return;
+  for (const [name, Type, scale, lo] of PACK) {
+    const a = g.attributes[name], p = a && packedAttribute(a, Type, scale, lo);
+    if (!p) continue;
+    g.setAttribute(name, p);
+    list[list.indexOf(a)] = p;
+  }
   for (const a of list) a.onUpload(dropArray);
   o.raycast = noRaycast;
 }

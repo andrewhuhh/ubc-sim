@@ -57,7 +57,8 @@ export const PRESETS = {
  * iOS boot profile: picking a preset in Display leaves it from the next load) or `?lean=1` (`?lean=0` turns it off): Low with sparser
  * crowds and grass, shorter draw distances, a smaller render target and lower-resolution canvas art. Settled at boot,
  * before the renderer and world exist (again in setProbedTier, after the shell's crash check), never mid-session; it
- * keeps Low's baked fields (`terrainError`, `decor`) so the baked world chunks still apply.
+ * keeps Low's baked fields (`terrainError`, `decor`) so the baked world chunks still apply. On the iOS boot profile it
+ * is also `lite` (IOS_LITE_FIELDS; the far facade arrays at half size, buildings/buildings.js).
  */
 const leanKey = () => {
   const p = query.get('lean');
@@ -65,6 +66,8 @@ const leanKey = () => {
   return store.get('lean', false) === true || (IOS_BOOT && !TIERS.includes(query.get('quality')) && (store.get('graphics', null)?.preset ?? 'auto') === 'auto');
 };
 export let LEAN = leanKey();
+/** On top of LEAN_FIELDS for the iOS boot profile on Lean (QUALITY.lite): canvas art drawn smaller still. */
+const IOS_LITE_FIELDS = { art: 0.25 };
 const LEAN_FIELDS = {
   pixelBudget: 0.45e6, treeNear: 25, treeFar: 70, lampNear: 30, lampFar: 120, markRange: 90, fernFar: 12, farDraw: 450,
   grassStep: 2, grassBlades: 2, grassNearBlades: 1, crowd: 10, visitors: 6, npcNear: 16, traffic: 0.3, art: 0.35,
@@ -141,7 +144,8 @@ export function setProbedTier(tier) {
 export function resolveQuality(g = graphicsSave()) {
   const tier = resolvedTier(g);
   const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0, lean: LEAN };
-  if (LEAN) return Object.assign(q, LEAN_FIELDS);
+  q.lite = LEAN && IOS_BOOT;
+  if (LEAN) return Object.assign(q, LEAN_FIELDS, q.lite ? IOS_LITE_FIELDS : null);
   if (!PINNED) for (const [k, v] of Object.entries(g.over)) if (ITEMS[k]?.options.includes(v)) Object.assign(q, ITEMS[k].fields(v));
   return q;
 }
@@ -163,7 +167,7 @@ export const BOOT = { ...QUALITY };
  * the light count and the build-time grass, decoration, yards and terrain. The rest are uniforms, the render scale or
  * draw distances, and apply at once.
  */
-const BAKED = ['tier', 'level', 'lean', 'art', 'shadows', 'shadowMap', 'post', 'ao', 'ambient', 'antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'yardCells', 'terrainError'];
+const BAKED = ['tier', 'level', 'lean', 'lite', 'art', 'shadows', 'shadowMap', 'post', 'ao', 'ambient', 'antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'yardCells', 'terrainError'];
 const POOLED = ['crowd', 'visitors'];
 
 export function saveGraphics(g) {
