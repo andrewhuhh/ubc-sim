@@ -100,11 +100,11 @@ export class Decor {
     else this.tryOn(id);
   }
 
-  /** The tray: your pieces packed away by kind with how many, then the whole shop with prices, the one in hand marked. */
+  /** The tray: your pieces packed away by kind with how many, then the whole shop with prices (not the Marketplace-only pieces), the one in hand marked. */
   fill() {
     const packed = new Map();
     this.list.forEach((e, j) => { if (e.s == null && j !== this.i && DECOR_PIECE[e.id]) packed.set(e.id, (packed.get(e.id) || 0) + 1); });
-    this.bar.fill([...packed].map(([id, n]) => [id, String(n)]), DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), this.hand()?.id || null);
+    this.bar.fill([...packed].map(([id, n]) => [id, String(n)]), DECOR_PIECES.filter((p) => !p.store).map((p) => [p.id, '$' + decorPrice(p.id) / 100]), this.hand()?.id || null);
   }
 
   /** The piece in hand, { id, r }, or null: a trial piece or one of yours. */

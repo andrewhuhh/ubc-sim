@@ -1067,6 +1067,29 @@ const UI = {
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },
+  /**
+   * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet: list (every
+   * piece), lights (the Lights filter), armed (the Paper lantern's price button after one tap), item (the Chesterfield
+   * sofa's page) or norent (no residence: buttons off).
+   */
+  async market(arg = 'list') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
+    const until = Date.now() + 3 * HOME.week;
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
+    const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(marketApp({ toast: noop, sound: null }));
+    phone.openApp('market');
+    if (arg === 'lights') document.querySelector('[data-filter="lights"]').click();
+    if (arg === 'armed') document.querySelector('[data-act="buy"][data-id="lantern"]').click();
+    if (arg === 'item') document.querySelector('[data-open="chesterfield"]').click();
+    await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
   /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the

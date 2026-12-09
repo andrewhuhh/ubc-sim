@@ -152,6 +152,7 @@ import { Rapture } from './activities/residences/rapture.js';
 import { Decor } from './activities/residences/decor.js';
 import { Painter } from './activities/residences/painting.js';
 import { decorApp } from './ui/phone/decor.js';
+import { marketApp } from './ui/phone/market.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { paintSettled } from './world/painttiles.js';
@@ -1540,6 +1541,8 @@ phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
 if (decorPhone) phone.addApp(decorPhone);
+const marketPhone = residencesOn ? marketApp({ toast, sound }) : null;
+if (marketPhone) phone.addApp(marketPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
@@ -1944,6 +1947,7 @@ const warming = Promise.all([
   lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
   decorPhone?.warm().catch(() => {}),
+  marketPhone?.warm().catch(() => {}),
 ]);
 pruneChunks();
 if (firstRun) lookWarm.then(() => state === 'intro' && !phone.risen && (ungate($('phone')), phone.rise()));

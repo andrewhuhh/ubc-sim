@@ -313,7 +313,8 @@ function remove(bag, us) {
  * piece into home.decor, packed away, at most DECOR_OWN; { t: 'decorplace', i, at: [s, t, r] } puts piece i out (or moves it)
  * where decorfit.js seat() puts it, refused unless fits() (`blocked`, `path`, `out`, `bed`) and at most decorCap pieces out
  * (`full`), and new bedding packs the old away; { t: 'decorbuyplace', id, at } buys a piece and puts it out at once by the
- * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. Moving to another unit or selling
+ * same rules, charging only when it goes down (`own` at DECOR_OWN); { t: 'decorclear', i } packs piece i away. Marketplace-only
+ * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. Moving to another unit or selling
  * packs every piece away and keeps it.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
@@ -575,10 +576,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       home.recall = now;
       return { ok: true };
     }
-    case 'decorbuy': {
+    case 'decorbuy':
+    case 'mktbuy': {
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
-      if (!DECOR_PIECE[a.id] || c == null) return { ok: false, err: 'bad_item' };
+      if (!DECOR_PIECE[a.id] || c == null || (a.t === 'mktbuy') !== !!DECOR_PIECE[a.id].store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'full' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
@@ -597,7 +599,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'decorbuyplace': {
       const home = s.home, piece = DECOR_PIECE[a.id], c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
-      if (!piece || c == null) return { ok: false, err: 'bad_item' };
+      if (!piece || c == null || piece.store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'own' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       home.decor ||= [];

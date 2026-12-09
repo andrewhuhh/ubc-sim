@@ -35,6 +35,9 @@ export const buyDecor = (id) => act({ t: 'decorbuy', id });
 /** Puts decor piece i out at unit-local (s, t), r quarter turns, or moves it there. Returns { ok, at } or { ok: false, err }. */
 export const placeDecor = (i, s, t, r) => act({ t: 'decorplace', i, at: [s, t, r] });
 
+/** Buys a Marketplace-only decor piece (decordata.js `store`) into the home, packed away. Returns { ok, c, i } or { ok: false, err }. */
+export const buyStoreDecor = (id) => act({ t: 'mktbuy', id });
+
 /** Buys a decor piece and puts it out at (s, t), r quarter turns, in one step: charged only if it goes down. Returns { ok, c, i, at } or { ok: false, err }. */
 export const buyPlaceDecor = (id, s, t, r) => act({ t: 'decorbuyplace', id, at: [s, t, r] });
 
