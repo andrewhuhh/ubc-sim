@@ -1168,6 +1168,8 @@ const UI = {
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
+   * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
   async market(arg = 'list', tips = null) {
     localStorage.clear();
@@ -1200,16 +1202,18 @@ const UI = {
         { ...row('q4', { print: 'p4' }, 1500, 500, 0), mine: true, state: 'returned', why: 'stale' },
       ] : [],
       bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints' }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
-      listen: noop, refresh: noop,
+      listen: (fn) => (window.marketPing = fn), refresh: noop,
+      buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
+      delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: noop, sound: null, tips, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
     if (arg.startsWith('f-')) click('[data-filter="' + arg.slice(2) + '"]');
     if (arg === 'duvet') click('[data-open="s:duvetblossom"] .ph-decor-name');
-    if (arg === 'armed') click('[data-arm="buy:l:a2"]');
+    if (arg === 'armed') click('[data-buy="l:a2"]');
     if (arg === 'item') click('[data-open="s:chesterfield"] .ph-decor-name');
     if (arg === 'listing') click('[data-open="l:a1"] .ph-decor-name');
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
