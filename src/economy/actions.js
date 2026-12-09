@@ -216,6 +216,9 @@ function place(bag, e, u, at, old = false) {
   return item;
 }
 
+/** Puts an item that arrives from outside the economy's acts (a marketplace purchase or return, server/market.js) in the bag on a new uid. */
+export const receiveItem = (bag, e, at) => place(bag, e, 0, at);
+
 const USES = new Set(['take', 'pack', 'sell', 'order', 'stow', 'unstow', 'lock']);
 
 /**

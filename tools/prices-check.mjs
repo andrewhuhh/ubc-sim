@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, decorPrice, BOUND, sellable } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
 import { DECOR_PIECES, DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
@@ -95,6 +95,14 @@ for (const [id, c] of Object.entries(MERCH)) if (!(Number.isInteger(c) && c > 0)
 const merch = VENUES.filter((v) => v.kind === 'merch').flatMap((v) => v.items.map((it) => it.id));
 for (const id of merch) if (!Object.hasOwn(MERCH, id)) bad.push('merch item ' + id + ' has no price in MERCH');
 for (const id of Object.keys(MERCH)) if (!merch.includes(id)) bad.push('MERCH.' + id + ' matches no merch venue item');
+for (const k of MARKET.kinds) for (const it of REGISTRY[k]?.list || []) {
+  const e = { k, id: it.id }, band = marketBand(e);
+  if (isCompass(e) || BOUND.has(k)) { if (band) bad.push(k + ':' + it.id + ' is listable but holds cash or is bound'); continue; }
+  if (!band || !(band[0] > 0 && band[1] >= band[0])) bad.push(k + ':' + it.id + ' has no listing band');
+}
+for (const k of BOUND) if (MARKET.kinds.includes(k)) bad.push('bound kind ' + k + ' is listable');
+for (const p of DECOR_PIECES) { const band = marketBand({ decor: p.id }); if (!band || !(band[0] > 0 && band[1] >= band[0])) bad.push('decor ' + p.id + ' has no listing band'); }
+if (!(MARKET.fee > 0 && MARKET.fee < 0.5)) bad.push('MARKET.fee is not between 0 and 0.5');
 if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);
