@@ -5,6 +5,7 @@
 // its price. Each button calls the act of the same name; a tray piece calls pick(id).
 import { icon } from './kit/icons.js';
 import { TOUCH } from '../core/quality.js';
+import { bindings as K } from '../core/bindings.js';
 import { sheets, paintCell } from '../render/thumbsheets.js';
 import { DECOR_THUMBS } from '../activities/residences/decordata.js';
 
@@ -13,9 +14,18 @@ styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/decorbar.css', document.baseURI).href;
 document.head.append(styles);
 
-const BUTTONS = [['done', 'check', 'Done'], ['turnback', 'rotate-ccw', 'Turn back', 1], ['turn', 'rotate-cw', 'Turn'], ['smaller', 'minus', 'Smaller', 1], ['bigger', 'plus', 'Bigger', 1], ['store', 'box', 'Pack away'], ['next', 'chevron-right', 'Next']];
+/** The bar's buttons: act, icon, label, and for the turn and size groups the action whose key cap shows beside the icon. */
+const BUTTONS = [['done', 'check', 'Done'], 'sep', ['turnback', 'rotate-ccw', 'Turn back', 'decorTurnBack'], ['turn', 'rotate-cw', 'Turn', 'decorTurn'], 'sep',
+  ['smaller', 'minus', 'Smaller', 'decorSmaller'], ['bigger', 'plus', 'Bigger', 'decorBigger'], 'sep', ['store', 'box', 'Pack away'], ['next', 'chevron-right', 'Next']];
 /** The nudge arrows (touch only): act, icon, label. */
 const NUDGE = [['left', 'arrow-left', 'Nudge left'], ['up', 'arrow-up', 'Nudge up'], ['down', 'arrow-down', 'Nudge down'], ['right', 'arrow-right', 'Nudge right']];
+
+/** One bar button: the transforms (`cap`, an action) and nudges are icon-only, a transform with its key cap on a keyboard; Done and Place keep a short label on touch. */
+function button(act, name, label, cap, nudge) {
+  const sq = !!(cap || nudge), keep = act === 'done' || act === 'place';
+  return '<button type="button" class="ui-btn' + (act === 'place' ? ' primary' : '') + (sq ? ' dc-sq' : '') + (keep ? ' dc-keep' : '') + '" data-act="' + (nudge ? 'nudge' : act) + '"'
+    + (nudge ? ' data-dir="' + act + '"' : '') + ' aria-label="' + label + '">' + icon(name, 'sm') + (cap && !TOUCH ? K.hint(cap).replace('<kbd', '<kbd class="ui-key xs"') : '') + '<span>' + label + '</span></button>';
+}
 
 export class DecorBar {
   constructor() {
@@ -23,7 +33,7 @@ export class DecorBar {
     this.dock.className = 'dc-dock';
     this.dock.hidden = true;
     this.dock.innerHTML = '<div class="dc-tray"></div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
-      + [...BUTTONS, ...(TOUCH ? NUDGE.map((b) => [...b, 1, 1]) : []), ['place', 'map-pin', 'Place']].map(([act, name, label, sq, nudge]) => '<button type="button" class="ui-btn' + (act === 'place' ? ' primary' : '') + (sq ? ' dc-sq' : '') + '" data-act="' + (nudge ? 'nudge' : act) + '"' + (nudge ? ' data-dir="' + act + '"' : '') + ' aria-label="' + label + '">' + icon(name, 'sm') + '<span>' + label + '</span></button>').join('') + '</div>';
+      + [...BUTTONS, ...(TOUCH ? ['sep', ...NUDGE.map((b) => [...b, null, 1])] : []), ['place', 'map-pin', 'Place']].map((b) => (b === 'sep' ? '<span class="dc-gap" aria-hidden="true"></span>' : button(...b))).join('') + '</div>';
     document.body.append(this.dock);
     this.tray = this.dock.querySelector('.dc-tray');
     this.el = this.dock.querySelector('.dc-bar');
