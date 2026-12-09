@@ -12,6 +12,7 @@ import { Room, SLAB, DOOR, COLORS } from './room.js';
 import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
 import './index.js';
+import { skinDetail } from './indoorskin.js';
 
 const INTERIORS = true;
 
@@ -37,6 +38,9 @@ const CLEAR = 3.2;
 // Doors an interior takes from UBC GIS entrances (up to 7 for a building); from OSM entrances, 4.
 const GIS_MAX = 6;
 const CUT_N = 16;
+// How far either side of a door's plane its hole in the shell and landmarks reaches: past a landmark's fins and piers
+// standing off the wall (the Earth Sciences glulam fins stand 0.74 m out), so none is left across an open doorway.
+export const HOLE = 0.8;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
 const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
@@ -313,6 +317,7 @@ export class Interiors {
     this.open = new Map();
     this.pending = null;
     this.hub = null;
+    this.hubPaint = null;
     this.kept = new Map();
     this.entries = new Map();
     this.inside = null;
@@ -571,7 +576,7 @@ export class Interiors {
     const { e } = st;
     yield* this.preparing(e);
     yield;
-    const room = new Room(e, { materials: this.mats, group: st.key, draws: !st.kept });
+    const room = new Room(e, { materials: st.mats || this.mats, group: st.key, draws: !st.kept });
     yield;
     yield* room.laying(e.build, e);
     e.levels = room.levels;
@@ -933,10 +938,16 @@ export class Interiors {
     yield* this.preparing(e);
     const rec = Object.assign(Object.create(e.rec), { H: e.rec.H + y - e.y, top: e.rec.top + y - e.y, m: e.rec.m + y - e.y });
     const he = { ...e, rec, y, doors: e.doors.map((d) => ({ ...d, y })), hub: true };
-    const st = { e: he, key: 'hub:' + e.id, kept };
+    const st = { e: he, key: 'hub:' + e.id, kept, mats: this.hubMats() };
     st.group = yield* this.opening(st);
     st.e = e;
     return st;
+  }
+
+  /** A hub realm's materials: the interiors' own, with surface detail on the plain paint (indoorskin.js). */
+  hubMats() {
+    if (!this.hubPaint) this.hubPaint = skinDetail(indoorMaterial());
+    return { ...this.mats, paint: this.hubPaint, prop: this.hubPaint };
   }
 
   /** Runs a hubBuild (it, for the building id) for up to ms, a step starting only when one as long as the last still fits; returns its state once built, else null. */
@@ -1006,7 +1017,7 @@ export class Interiors {
       for (const d of st.doors) {
         if (n >= CUT_N) break;
         A[n].set(d.x, d.y + d.h / 2, d.z, d.ex);
-        B[n].set(d.w / 2, d.h / 2, 0.7, d.ez);
+        B[n].set(d.w / 2, d.h / 2, HOLE, d.ez);
         n++;
       }
       for (const c of st.cuts) {

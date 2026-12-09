@@ -31,13 +31,14 @@
 //   it hooks and starts its fight (a Legendary's or Fabled's first round) at fishloot.js HOT_START; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
 //   `wander`: the free-lined live bait swims about this many m around where it landed. `line`: the line's colour.
 // par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster or slower.
-// fight.pace: the catch bar fills this many times as fast.
+// fight.pace: the catch bar fills this many times as fast; par stretches to match (economy/actions.js land).
 // twin: split hooks. A landed fish of any tier (an ambusher too, never a Fabled) comes up with a second of the same fish
 //   with chance `p`; the second counts for nothing but the bag.
 // deep: casts only from a boat at least `off` m from the coast (offshore.js coastDist); fish sizes roll rand() ** `size`
 //   up to `over` times the species' heaviest (paid for by weight, economy/prices.js), and the spot's deep-water fish bite
 //   without a perfect cast. Out there its junk chance is multiplied by `junk`, its tier weights by `tiers` (Common up to
-//   Legendary), and the big-game species in `game` weigh `big` times as much (fishloot.js roll).
+//   Legendary), the big-game species in `game` weigh `big` times as much (fishloot.js roll) and bites wait `bite` times as
+//   long (fishloot.js bitePlan).
 // legend: Legendary bites weigh this many times as much (fishloot.js roll).
 // scrap: catches no fish, only junk and treasure, treasure with chance `treasure` a cast.
 export const RODS = [
@@ -47,7 +48,7 @@ export const RODS = [
   { id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.3, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } },
   { id: 'heavy', name: 'Hawser Heavy-Line Rod', short: 'Heavy-Line Rod', shop: 'booming', price: 52000, colors: ['#2f3a4a', '#e8dcc0'], reach: 0.85, legend: 2.5, bite: { wait: 1.35 }, fight: { rise: 0.5, drain: 1.3 }, tackle: { line: '#e8dcc0' } },
   { id: 'twin', name: 'Split-Hook Twin Rig', short: 'Twin Rig', shop: 'jetty', price: 42000, colors: ['#4a3a2a', '#3fa38a'], twin: { p: 0.5 }, fight: { bar: 0.85, loss: 1.15 }, tackle: { lure: 'twin' } },
-  { id: 'deep', name: 'Bluewater Deep-Sea Rod', short: 'Deep-Sea Rod', shop: 'searchlight', price: 89900, colors: ['#10284a', '#d4af37'], salt: true, deep: { off: 250, size: 0.6, over: 1.3, junk: 0, tiers: [0.6, 0.9, 1.15, 1.3, 5], big: 2, game: ['bluefin', 'swordfish', 'thresher', 'mako', 'sixgill', 'sleeper', 'opah', 'oarfish', 'barndoor', 'basking', 'salmonshark', 'blueshark', 'albacore', 'sevengill', 'halibut', 'sablefish', 'yelloweye'] }, fight: { pace: 0.7 }, par: 0.85, tackle: { lure: 'sinker', line: '#2a6fdb' } },
+  { id: 'deep', name: 'Bluewater Deep-Sea Rod', short: 'Deep-Sea Rod', shop: 'searchlight', price: 89900, colors: ['#10284a', '#d4af37'], salt: true, deep: { off: 250, size: 0.33, over: 1.3, junk: 0, bite: 0.75, tiers: [0.5, 0.85, 1.35, 1.8, 5], big: 2, game: ['bluefin', 'swordfish', 'thresher', 'mako', 'sixgill', 'sleeper', 'opah', 'oarfish', 'barndoor', 'basking', 'salmonshark', 'blueshark', 'albacore', 'sevengill', 'halibut', 'sablefish', 'yelloweye'] }, fight: { pace: 0.5, loss: 0.6 }, tackle: { lure: 'sinker', line: '#2a6fdb' } },
   { id: 'dredge', name: 'Harbour Dredge Rod', short: 'Dredge Rod', shop: 'curio', price: 30000, colors: ['#5a4a2a', '#ffb000'], bite: { wait: 0.25, win: 1.4 }, scrap: { treasure: 0.005 }, tackle: { lure: 'grapnel', line: '#8a8f94' } },
   { id: 'glass', name: 'Glass Hot-Hand Rod', short: 'Glass Rod', shop: 'fish', price: 28000, colors: ['#b8e3e0', '#c8102e'], fight: { bar: 0.92, loss: 1.15 }, streak: { step: 0.08, max: 8, base: 1 / 80, from: 3, shiny: 1 / 32, legend: 1 / 12, peak: [1 / 11, 1 / 8, 1 / 6] }, strict: 'any', tackle: { lure: 'spoon', beat: [380, 1100], even: 0.22, full: 6, jerk: 0.55, hop: 0.35 } },
 ];

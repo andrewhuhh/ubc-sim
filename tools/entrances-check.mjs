@@ -7,10 +7,12 @@
 // isn't named), standing on the door's own floor, and walk back out. A named entrance must also stand within 1.5 m of
 // its spot on its level, so moving, dropping or re-levelling one fails. interiors-walk-check fails a door only when a
 // walker stalls more than 0.2 m out, which a wall across the doorway (0.25 m in) never makes it do; this check fails it.
+// Nor may drawn geometry close a doorway with no collider to stop the walker (a shut door a facade draws across it): see
+// blocker below.
 // A door in KNOWN fails for a documented reason and is listed, not failed; one that passes again must come off it.
 // The doors each interior opens with a frame of its own are the doors the shell paints (src/buildings/opendoors.js):
 // the table must be what this run opened, and --write rewrites it.
-// node tools/entrances-check.mjs [-v] [--write]
+// node tools/entrances-check.mjs [-v] [--write] [building name ...]   (names: only those, without the opendoors.js test)
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
@@ -26,10 +28,11 @@ const { planSupports } = await import('../src/buildings/supports.js');
 const { indexLots } = await import('../src/world/lotdata.js');
 const { addBuildings } = await import('../src/buildings/buildings.js');
 const { Physics } = await import('../src/world/physics.js');
-const { Interiors } = await import('../src/interiors/interiors.js');
+const { Interiors, HOLE } = await import('../src/interiors/interiors.js');
 const { drawnColliders } = await import('../src/world/drawn.js');
 const { useStorefronts } = await import('../src/interiors/types/shops.js');
 const { GRAVITY } = await import('../src/player/movedata.js');
+const { paintMaterial } = await import('../src/render/paint.js');
 
 /**
  * Buildings by campus id, with their named entrances: at [s, t] in the interior's frame, level (an index into its
@@ -65,7 +68,7 @@ const KNOWN = [
   { b: 'Building', at: [595.6, -552.6], why: SHOP },
 ];
 
-const verbose = process.argv.includes('-v');
+const verbose = process.argv.includes('-v'), only = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 await loadTerrain('data/terrain.bin');
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
 data.lots = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/lots.json'), 'utf8'));
@@ -76,10 +79,14 @@ initClearance(data);
 planSupports(data);
 addBuildings({ data, group: new THREE.Group(), renderer: { capabilities: { getMaxAnisotropy: () => 1 } }, special, lots: indexLots(data.lots, data.buildings) });
 const marks = new THREE.Group(), fronts = new THREE.Group();
-addLandmarks({ data, group: marks, paint: (m) => m });
+// Landmarks take the paint material as world.js gives it, so the door holes an open interior cuts (interiors.js
+// cutMaterial) reach the same materials as in the game.
+addLandmarks({ data, group: marks, paint: (m, o) => paintMaterial(m, { ...o, far: true }) });
 const world = { group: new THREE.Group() };
 world.storefronts = addStorefronts({ data, group: fronts });
 useStorefronts(world.storefronts);
+world.group.add(marks, fronts);
+world.group.updateMatrixWorld(true);
 const physics = new Physics(data);
 for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
 const interiors = new Interiors(data, world, physics, new THREE.Scene());
@@ -161,6 +168,54 @@ function reachable(fx, fz) {
   return { seeds, nodes: q.length, none: true };
 }
 
+// What a walker sees through a doorway: sight lines straight in, every SIGHT_STEP m across the opening at knee, chest
+// and head height (SIGHT_JAMB m in from the jambs, clear of frames and reveals), from SIGHT_OUT m outside to SIGHT_IN m inside (HOLE, the depth a door hole cuts), against the drawn landmarks, storefronts and the
+// interior itself (its door panels aside). A hit inside one of the open interior's door holes on a material the hole
+// cuts is not drawn; anything else is geometry across the opening, collider or not (a wall drawn without one, a
+// decorative door shut across it). The doorway is closed when, at any of the three heights, no clear run of sight lines
+// is SIGHT_CLEAR m wide (or three quarters of a narrower opening): a mullion or post leaves the run either side of it,
+// a shut door or a wall leaves none. Fittings further in are the walk's to find.
+const SIGHT_OUT = HOLE + 0.2, SIGHT_IN = HOLE, SIGHT_STEP = 0.15, SIGHT_CLEAR = 0.8, SIGHT_JAMB = 0.2;
+const drawn = [];
+world.group.traverse((o) => {
+  if (!o.isMesh || !o.geometry?.attributes.position) return;
+  if (o.isInstancedMesh) o.computeBoundingBox();
+  else if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+  drawn.push({ o, box: (o.isInstancedMesh ? o.boundingBox : o.geometry.boundingBox).clone().applyMatrix4(o.matrixWorld) });
+});
+const caster = new THREE.Raycaster(), ORIGIN = new THREE.Vector3(), DIR = new THREE.Vector3();
+const holed = (st, p) => [...st.doors.map((d) => ({ x: d.x, y: d.y + d.h / 2, z: d.z, ux: d.ex, uz: d.ez, hs: d.w / 2, hy: d.h / 2, ht: HOLE })), ...st.cuts].some((c) => {
+  const dx = p.x - c.x, dz = p.z - c.z;
+  return Math.abs(dx * c.ux + dz * c.uz) < c.hs && Math.abs(p.y - c.y) < c.hy && Math.abs(dz * c.ux - dx * c.uz) < c.ht;
+});
+/** The doorway's narrowest clear width over the three heights, and the nearest hit at it, or null when it is clear. */
+function blocker(st, d) {
+  const r = Math.max(d.w, 2) / 2 + 3, box = new THREE.Box3(new THREE.Vector3(d.x - r, d.y, d.z - r), new THREE.Vector3(d.x + r, d.y + d.h, d.z + r));
+  const list = drawn.filter((m) => m.box.intersectsBox(box)).map((m) => m.o);
+  st.group.updateMatrixWorld(true);
+  st.group.traverse((o) => { if (o.isMesh && o !== st.panels) list.push(o); });
+  const span = d.w - 2 * SIGHT_JAMB, n = Math.max(1, Math.round(span / SIGHT_STEP)), worst = { clear: Infinity };
+  for (const v of [0.5, 1.2, Math.min(1.75, d.h - 0.3)]) {
+    let run = 0, best = 0, first = null;
+    for (let k = 0; k <= n; k++) {
+      const u = -span / 2 + (k * span) / n;
+      ORIGIN.set(d.x + d.ex * u + d.nx * SIGHT_OUT, d.y + v, d.z + d.ez * u + d.nz * SIGHT_OUT);
+      caster.set(ORIGIN, DIR.set(-d.nx, 0, -d.nz));
+      caster.far = SIGHT_OUT + SIGHT_IN;
+      const hit = caster.intersectObjects(list, false).find((h) => {
+        const m = Array.isArray(h.object.material) ? h.object.material[h.face?.materialIndex ?? 0] : h.object.material;
+        return !(m?.customProgramCacheKey?.().endsWith('-cut') && holed(st, h.point));
+      });
+      if (hit) {
+        run = 0;
+        first ??= { at: hit.distance - SIGHT_OUT, inside: st.group.getObjectById(hit.object.id) === hit.object };
+      } else best = Math.max(best, (run += 1) * (span / n));
+    }
+    if (first && best < worst.clear) Object.assign(worst, { clear: best, v, ...first });
+  }
+  return worst.clear < Math.min(SIGHT_CLEAR, 0.75 * span) - 1e-6 ? worst : null;
+}
+
 const fails = [], excused = [], painted = [], used = new Set();
 const r1 = (v) => Math.round(v * 10) / 10 || 0;
 const centre = (p) => {
@@ -181,6 +236,7 @@ for (const rec of physics.list) {
   if (e) list.push([rec, { name: e.name + (e.b.id != null ? ' #' + e.b.id : ''), doors: [] }]);
 }
 for (const [rec, spec] of list) {
+  if (only.length && !only.includes(rec.src.n || '')) continue;
   const e = interiors.entry(rec);
   interiors.openEntry(e, true);
   const st = interiors.open.get(rec), Rm = st.room, doors = (rec.doors || []).filter((d) => !d.portal), named = new Map();
@@ -211,7 +267,9 @@ for (const [rec, spec] of list) {
       continue;
     }
     const back = stride(end.x, end.y, end.z, d.nx * 3, d.nz * 3, (reach + 4) / 3 + 1.5, (p) => into(p) <= -3);
+    const seen = !back && blocker(st, d);
     if (back) fail('walking back out stops ' + into(back).toFixed(2) + ' m inside');
+    else if (seen) fail('drawn geometry closes the doorway: ' + seen.clear.toFixed(1) + ' m clear at ' + seen.v + ' m up, ' + (seen.at < 0 ? (-seen.at).toFixed(2) + ' m outside' : seen.at.toFixed(2) + ' m inside') + (seen.inside ? ' (the interior)' : ''));
     else if (verbose) console.log('  ' + what + ': reached from ' + r.seeds + ' starts (' + r.nodes + ' places), in ' + reach + ' m and back out');
   }
   if (!rec.under && e.b.id != null) {
@@ -231,10 +289,10 @@ const OPEN_FILE = path.join(ROOT, 'src/buildings/opendoors.js');
 if (process.argv.includes('--write')) {
   fs.writeFileSync(OPEN_FILE, table);
   console.log('wrote src/buildings/opendoors.js (' + painted.length + ' buildings)');
-} else if (fs.readFileSync(OPEN_FILE, 'utf8') !== table) fails.push('src/buildings/opendoors.js is not the doors the interiors open: run node tools/entrances-check.mjs --write');
+} else if (!only.length && fs.readFileSync(OPEN_FILE, 'utf8') !== table) fails.push('src/buildings/opendoors.js is not the doors the interiors open: run node tools/entrances-check.mjs --write');
 
 console.log('entrances check: ' + checked + ' doors of ' + list.length + ' buildings');
-for (const k of KNOWN) if (!used.has(k)) fails.push(k.b + ' at ' + k.at.join(', ') + ' passes now: take it off KNOWN');
+for (const k of KNOWN) if (!used.has(k) && (!only.length || only.includes(k.b))) fails.push(k.b + ' at ' + k.at.join(', ') + ' passes now: take it off KNOWN');
 for (const f of excused) console.log('known ' + f);
 for (const f of fails) console.log('FAIL ' + f);
 if (fails.length) process.exit(1);
