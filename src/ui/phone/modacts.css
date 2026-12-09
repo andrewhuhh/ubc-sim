@@ -2,3 +2,6 @@
 .ms { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--ui-gap); padding-top: var(--ui-gap); border-top: var(--ui-bw) solid var(--ui-line-soft); text-align: left; }
 .ms-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-sm); }
 .ms .ui-btn.sm { min-height: var(--ui-hit); }
+.ms-ids { display: flex; flex-wrap: wrap; gap: 0 var(--ui-gap); }
+.ms-id { min-height: var(--ui-s5); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ui-text-2); font: var(--ui-w-medium) var(--ui-t-xs) / var(--ui-lh-tight) var(--ui-font-mono); text-align: left; overflow-wrap: anywhere; }
+.ms-id:hover { background: none; color: var(--ui-text-strong); }
