@@ -500,10 +500,13 @@ const UI = {
    */
   async decorbar(arg) {
     const [{ DecorBar }, { decorPrice }, { money }, { DECOR_PIECES }] = await Promise.all([import('../src/ui/decorbar.js'), import('../src/economy/prices.js'), import('../src/economy/format.js'), import('../src/activities/residences/decordata.js')]);
-    const bar = new DecorBar(), buy = arg === 'buy';
+    const bar = new DecorBar(), buy = arg === 'buy', prints = arg === 'prints';
+    if (prints) stubPosters();
     bar.show({});
     bar.set({ turn: true, turnback: true, smaller: true, bigger: true, nudge: true, store: true, next: false, place: true, buy: buy ? 'Buy · ' + money(decorPrice('beanbag')) : null });
-    bar.fill(buy ? [['bookshelf', '1']] : [], DECOR_PIECES.map((p) => [p.id, '$' + decorPrice(p.id) / 100]), buy ? 'beanbag' : 'bookshelf');
+    const shop = DECOR_PIECES.filter((p) => !p.store).map((p) => [p.id, '$' + decorPrice(p.id) / 100]);
+    if (prints) bar.fill([['bookshelf', '1'], ['print:3', '', posterAt(1)]], [['print', '', 'add'], ...shop], 'print', [1, 2, 3].map((n) => ['poster:' + posterAt(n), n === 1 ? '✓' : '+', posterAt(n)]));
+    else bar.fill(buy ? [['bookshelf', '1']] : [], shop, buy ? 'beanbag' : 'bookshelf');
     await bar.thumbs.load('all');
     await new Promise((r) => setTimeout(r, 400));
   },
@@ -1092,10 +1095,9 @@ const UI = {
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
-   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), armed (the
-   * Paper lantern's price button after one tap), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), item (the Chesterfield sofa's page) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
-   * Kraken mount's page), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
+   * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
    * one sold).
    */
   async market(arg = 'list') {
@@ -1111,7 +1113,7 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' })],
@@ -1128,7 +1130,7 @@ const UI = {
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
-    if (arg === 'armed') click('[data-arm="buy:s:lantern"]');
+    if (arg === 'armed') click('[data-arm="buy:l:a2"]');
     if (arg === 'item') click('[data-open="s:chesterfield"] .ph-decor-name');
     if (arg === 'listing') click('[data-open="l:a1"] .ph-decor-name');
     if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
@@ -2753,7 +2755,32 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
  * home in that unit and draws the result as units.js furnish does: the room without its stock chairs, the chairs not put
  * away and the decor out, through decorfit.js. Returns each act's answer (ok or its err).
  */
+/** Test poster ids for prints (posterAt(n)) and a fetch stub that answers GET /api/posters/<id> with a drawn design. */
+const posterAt = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+function stubPosters() {
+  const real = window.fetch, hues = [0, 205, 25, 140];
+  window.fetch = async (url, o) => {
+    const m = /^\/api\/posters\/([\w-]{36})$/.exec(new URL(url, location.href).pathname);
+    if (!m) return real(url, o);
+    const cv = Object.assign(document.createElement('canvas'), { width: 384, height: 512 }), g = cv.getContext('2d'), h = hues[Number(m[1].slice(-1)) % 4];
+    g.fillStyle = 'hsl(' + h + ' 55% 22%)';
+    g.fillRect(0, 0, 384, 512);
+    g.fillStyle = 'hsl(' + (h + 40) + ' 80% 62%)';
+    g.beginPath();
+    g.arc(192, 220, 120, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#f4efe6';
+    g.font = 'bold 64px sans-serif';
+    g.textAlign = 'center';
+    g.fillText('UBC', 192, 450);
+    return new Response(await new Promise((res) => cv.toBlob(res, 'image/webp')), { headers: { 'Content-Type': 'image/webp' } });
+  };
+}
+
 const ARRANGE = {
+  /** Brock Commons with two prints of your posters on the walls, one scaled up and one down, and one packed away. */
+  prints: [{ t: 'printadd', poster: posterAt(1) }, { t: 'printadd', poster: posterAt(2) }, { t: 'printadd', poster: posterAt(3) }, { t: 'decorplace', i: 0, at: [0, 5.6, 1, 1.2, 1.25] },
+    { t: 'decorplace', i: 1, at: [0, 4.7, 1, 0.8, 1.4] }],
   /** Brock Commons: the desk chair put away for a gaming chair, a mini fridge stacked under a smaller one and a desk lamp, an LED strip panned up the wall and scaled, and a big and a small plant. */
   brock: [{ t: 'stockaway', n: 2 }, { t: 'decorbuyplace', id: 'gamechair', at: [0.95, 5.7, 1] }, { t: 'decorbuyplace', id: 'fridge', at: [2.0, 6.1, 0] }, { t: 'decorbuyplace', id: 'fridge', at: [2.0, 6.1, 0, 0.7] },
     { t: 'decorbuyplace', id: 'desklamp', at: [2.0, 6.1, 1] }, { t: 'decorbuyplace', id: 'ledstrip', at: [0, 6.2, 1, 1.2, 2.35] }, { t: 'decorbuyplace', id: 'plant', at: [3.0, 5.2, 0, 1.4] }, { t: 'decorbuyplace', id: 'plant', at: [2.6, 5.2, 0, 0.6] }],
@@ -2767,9 +2794,16 @@ async function actsRun(q, { id, P, W, group, renderer, scene, cam }) {
   st.home = { v: 1, unit: id, items: [], own: true };
   const v = q.get('acts'), acts = v.startsWith('[') ? JSON.parse(v) : ARRANGE[v];
   if (!acts) throw new Error('acts: a JSON list or one of ' + Object.keys(ARRANGE).join(', '));
-  const out = acts.map((a) => apply(st, a, { now: Date.now(), server: true })).map((r) => r.ok || r.err);
+  const out = acts.map((a) => apply(st, a, { now: Date.now(), server: true, trusted: true })).map((r) => r.ok || r.err);
   const h = st.home, boxes = [...stockBoxes(P, h.gone), ...(h.decor || []).flatMap((e) => (e.s != null ? pieceBoxes(DECOR_PIECE[e.id], P, e) : []))];
   group.add(new THREE.Mesh(merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c])), decorMaterials().placed));
+  const prints = (h.decor || []).filter((e) => e.s != null && DECOR_PIECE[e.id]?.print);
+  if (prints.length) {
+    stubPosters();
+    const { Units } = await import('../src/activities/residences/units.js'), b = { pl: { P }, group, prints: [] };
+    Units.prototype.hangPrints.call(null, b, prints);
+    for (let i = 0; i < 50 && b.prints.some((f) => !f.mesh); i++) await new Promise((res) => setTimeout(res, 50));
+  }
   renderer.render(scene, cam);
   return out;
 }

@@ -107,6 +107,10 @@ The UI uses [Barlow and Barlow Condensed](https://github.com/jpt/barlow) (Latin 
 
 The real tree and shrub positions in `data/campus.json` (`veg`) are derived from Meta and the World Resources Institute's [High Resolution Canopy Height Maps](https://sustainability.atmeta.com/blog/2024/04/22/using-artificial-intelligence-to-map-the-earths-forests/) (Tolan et al. 2024, "Very high resolution canopy height maps from RGB imagery using self-supervised vision transformer and convolutional decoder trained on aerial lidar", Remote Sensing of Environment), distributed at `s3://dataforgood-fb-data/forests/v1/` under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Hedges and tree rows come from OpenStreetMap (© OpenStreetMap contributors, ODbL) like the rest of the map data.
 
+## UBC building entrances
+
+The building entrances in `tools/data/ubc-entrances.json`, and the door table baked from them (`src/buildings/doordata.js`), come from UBC Campus + Community Planning's [geospatial open data](https://github.com/UBCGeodata/ubc-geospatial-opendata) (`ubcv/locations/geojson/ubcv_building_entraces.geojson`, `ubcv_buildings.geojson` and `ubcv_subbuildings.geojson` at commit 885732d), made available under the [Open Data Commons Public Domain Dedication and License v1.0](https://opendatacommons.org/licenses/pddl/1-0/).
+
 ## Lucide icons
 
 The UI icon set in `src/ui/kit/icons.js` is taken from [Lucide](https://lucide.dev) (lucide-static 1.87.0).

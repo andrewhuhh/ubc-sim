@@ -163,7 +163,7 @@ export async function placePoster(request, env, now = Date.now()) {
     const insert = env.DB.prepare('INSERT INTO posters (id, account_id, tx, tz, x, y, z, nx, ny, nz, spin, mime, image, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1')
       .bind(id, accountId, tx, tz, x, y, z, n[0], n[1], n[2], spin, size.type, image, now, exp);
     if (!(await writeSave(env, accountId, row?.version ?? 0, data, now, [insert]))) continue;
-    await env.DB.prepare('UPDATE posters SET image = NULL WHERE expires_at < ? AND image IS NOT NULL').bind(now).run().catch((e) => console.error('poster sweep', e));
+    await env.DB.prepare('UPDATE posters SET image = NULL WHERE expires_at < ? AND image IS NOT NULL AND keep = 0').bind(now).run().catch((e) => console.error('poster sweep', e));
     const version = (row?.version ?? 0) + 1;
     return json({ poster: shape({ id, account_id: accountId, x, y, z, nx: n[0], ny: n[1], nz: n[2], spin, created_at: now, expires_at: exp }, accountId), left: s.wallet.posters, from: row?.version ?? 0, version, sections: ownedOf(data) }, 201);
   }
@@ -172,18 +172,29 @@ export async function placePoster(request, env, now = Date.now()) {
 
 const picture = (r, headers = {}) => new Response(new Uint8Array(r.image), { headers: { 'Content-Type': r.mime || 'image/webp', 'X-Content-Type-Options': 'nosniff', ...headers } });
 
-/** GET /api/posters/:id: a live poster's image. It never changes, so it caches until the poster expires. */
+/** How long (s) a browser keeps the image of a poster that is only on room walls (server/prints.js), so a later hide reaches it soon. */
+const KEPT_AGE = 600;
+
+/**
+ * GET /api/posters/:id: a live poster's image, while it is on campus or a print of it hangs in a home (`keep`). It never
+ * changes, so it caches until the poster expires (or KEPT_AGE for one only in homes).
+ */
 async function posterImage(request, env, id, now = Date.now()) {
-  const r = await env.DB.prepare("SELECT image, mime, expires_at FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
-  if (!r || r.expires_at <= now) throw new HttpError(404, 'not_found');
-  const etag = '"' + id + '"';
+  const r = await env.DB.prepare("SELECT image, mime, expires_at, keep FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
+  if (!r || (r.expires_at <= now && !(r.keep > 0))) throw new HttpError(404, 'not_found');
+  const etag = '"' + id + '"', age = r.expires_at > now ? Math.min(Math.max(60, Math.floor((r.expires_at - now) / 1000)), r.keep > 0 ? KEPT_AGE : Infinity) : KEPT_AGE;
   if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
-  return picture(r, { 'Cache-Control': 'public, max-age=' + Math.max(60, Math.floor((r.expires_at - now) / 1000)) + ', immutable', ETag: etag });
+  return picture(r, { 'Cache-Control': 'public, max-age=' + age, ETag: etag });
 }
 
-/** DELETE /api/posters/:id: the owner takes a poster down. It is gone for good and the poster isn't given back. */
-async function takeDown(request, env, id) {
+/**
+ * DELETE /api/posters/:id: the owner takes a poster down. It is gone from campus for good and the poster isn't given
+ * back; one with prints in homes (`keep`) only leaves campus (it expires now), so the prints keep their image.
+ */
+async function takeDown(request, env, id, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
+  const kept = await env.DB.prepare("UPDATE posters SET expires_at = MIN(expires_at, ?) WHERE id = ? AND account_id = ? AND status = 'live' AND keep > 0").bind(now, id, accountId).run();
+  if (kept.meta.changes) return json({ ok: true });
   const r = await env.DB.prepare("UPDATE posters SET status = 'down', image = NULL WHERE id = ? AND account_id = ? AND status IN ('live', 'hidden')").bind(id, accountId).run();
   if (!r.meta.changes) throw new HttpError(404, 'not_found');
   return json({ ok: true });
