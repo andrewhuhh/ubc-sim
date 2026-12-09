@@ -10,7 +10,7 @@
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
-import { REPORT } from '../src/net/protocol.js';
+import { REPORT, PRINTQ } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
 
@@ -131,7 +131,7 @@ export function detailText(detail) {
 const account = (env, id) => (id && id !== 'key' ? env.DB.prepare('SELECT id, name, code FROM accounts WHERE id = ?').bind(id).first() : null);
 /** Staff actions that already have their own alert (staffAlert, capAlert). */
 const TOLD = new Set(['ban', 'timeout', 'cap']);
-const ACTION = { mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
+const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
 const stamp = (ms) => '<t:' + Math.floor(ms / 1000) + ':t>';
 function auditDetail(action, d) {
   if (action === 'mute') return [span(d.ms ?? null), d.reason ? safe(d.reason) : ''];
@@ -140,8 +140,44 @@ function auditDetail(action, d) {
   if (action === 'sky') return [safe(d.id), d.off ? 'ended' : (d.windows || []).map((w) => Math.round((w.end - w.start) / 60e3) + ' min from ' + stamp(w.start)).join(', ')];
   if (action === 'reverse') return [d.step ? safe(d.step) : ''];
   if (action === 'confirm') return ['permanent'];
+  if (action.startsWith('print_')) return [d.c ? usd(d.c) : '', d.why ? safe(PRINTQ.reasons[d.why] || d.why) : '', d.sold ? d.sold + ' sold' : ''];
   const text = detailText(d);
   return [text];
+}
+
+const usd = (c) => '$' + (c / 100).toFixed(2);
+
+/** A print listing waiting for review (server/market.js): the seller, the price and the image's link. Never rejects. */
+export async function printAlert(env, r, origin) {
+  try {
+    if (!hookFor(env, 'market')) return false;
+    return await send(env, '**Print for review** ' + who((await account(env, r.seller_id)) || { id: r.seller_id }) + ' · ' + usd(r.c) + ' · ' + origin + '/api/posters/' + r.item_id, 'market');
+  } catch (err) {
+    console.error('print alert', String(err));
+    return false;
+  }
+}
+
+/** The print queue's oldest listing has waited past PRINTQ.waiting: once, then at most once per PRINTQ.alertMs. Never rejects. */
+export async function printQueueAlert(env, n, oldest, now = Date.now()) {
+  try {
+    if (!hookFor(env, 'mod') || !(await claim(env, 'printq', PRINTQ.alertMs, now))) return false;
+    return await send(env, '**Print queue waiting** ' + n + (n === 1 ? ' listing' : ' listings') + ' · oldest ' + Math.floor((now - oldest) / 3600e3) + ' h · review in the Mod app');
+  } catch (err) {
+    console.error('print queue alert', String(err));
+    return false;
+  }
+}
+
+/** A buyer reported a print they bought: the seller and the reason. Never rejects. */
+export async function printReportAlert(env, sellerId, reason) {
+  try {
+    if (!hookFor(env, 'report')) return false;
+    return await send(env, '**Print reported** ' + who((await account(env, sellerId)) || { id: sellerId }) + ' · ' + safe(REPORT.reasons[reason] || reason) + ' · revoke in the Mod app', 'report');
+  } catch (err) {
+    console.error('print report alert', String(err));
+    return false;
+  }
 }
 
 /**

@@ -576,7 +576,8 @@ export const BAN = {
  * can't do). `can[role]`: what each role may do. mute and timeout carry the longest length allowed in ms (true: any,
  * permanent included). reports: see the report queue; resolve: close reports; lift: lift mutes and timeouts; reverse
  * and confirm: autoban actions; ban and unban: permanent bans and lifting them; active and audit: the active list and
- * the audit log in the Mod app; kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
+ * the audit log in the Mod app; prints: approve or reject print listings (server/printqueue.js); printsRevoke: take back
+ * an approval (delist it and blank every print of it sold); kick: close a player's sockets (no ban; they may reconnect at once); locate: where any
  * online player is, friend or not, away included; ids: a player's account id in their profile (GET /api/player) and the
  * Mod app's queue and search, for bug reports (no other read ever carries it); roles: promote and demote; admin: every other admin route.
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
@@ -588,9 +589,9 @@ export const BAN = {
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true, kick: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true, prints: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },
@@ -745,6 +746,20 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
  * to the staff log.
  */
 export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, perHour: 20, buysHour: 30, age: 24 * 3600 * 1000, stale: 30_000, page: 50, big: 100_000, bigX: 5, flagX: 3 };
+
+/**
+ * Poster prints on the Marketplace (server/market.js lists and sells them, server/printqueue.js reviews them). A print
+ * listing waits `pending` until staff approve it, invisible to buyers; a seller has at most `pending` waiting, and one
+ * waiting `stale` ms goes back unreviewed. An approval or rejection holds for that exact image (by hash), so an
+ * approved image relists without review and a rejected one can't be relisted unchanged. `rejects` rejections within
+ * `window` ms stop new listings for `cooldown` ms after the last. Staff hear of a queue whose oldest listing has waited
+ * `waiting` ms, at most once per `alertMs`. `reasons`: why a listing was rejected.
+ */
+export const PRINTQ = {
+  pending: 3, stale: 7 * 24 * 3600 * 1000, rejects: 3, window: 7 * 24 * 3600 * 1000, cooldown: 24 * 3600 * 1000, history: 30 * 24 * 3600 * 1000,
+  waiting: 24 * 3600 * 1000, alertMs: 12 * 3600 * 1000,
+  reasons: { art: 'Breaks the art rules', text: 'Text or links', copied: "Someone else's art", effort: 'Low effort' },
+};
 
 export const XFER = { path: '/transfers', min: 100, max: 100_000, daySent: 500_000, dayGot: 1_000_000, perHour: 10, outMax: 5, asksMax: 10, ttl: 24 * 3600 * 1000, askTtl: 72 * 3600 * 1000, stale: 30_000, memo: 40, history: 30 };
 

@@ -93,9 +93,10 @@ export class DecorBar {
     }
   }
 
-  /** Draws a poster's image into a tray cell, fitted to its height. */
-  async art(cv, id) {
-    const img = await posterImage(id);
+  /** Draws a poster's image into a tray cell, fitted to its height; art is a poster id, or 'id/listing' for a print bought on the Marketplace. */
+  async art(cv, art) {
+    const [id, m] = art.split('/');
+    const img = await posterImage(id, m);
     if (!img || !cv.isConnected) return img?.close?.();
     const h = cv.height, w = (img.width / img.height) * h;
     cv.getContext('2d').drawImage(img, (cv.width - w) / 2, 0, w, h);

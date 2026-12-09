@@ -1,0 +1,154 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import { client } from './helpers.js';
+import { LISTINGS, PRINTQ } from '../../src/net/protocol.js';
+import { MARKET } from '../../src/economy/prices.js';
+import { fresh } from '../../src/economy/actions.js';
+import { putEconomy } from '../save.js';
+import { tickMarket } from '../market.js';
+import { tickPrints } from '../printqueue.js';
+
+const ORIGIN = 'https://ubcsim.test';
+const OPEN = { MARKET_OPEN: '1' };
+let seq = 0, posters = 0;
+const nonce = () => 'n' + Date.now().toString(36) + '-' + seq++;
+const uuid = () => '00000000-0000-4000-9000-' + String(++posters).padStart(12, '0');
+const row = (id) => env.DB.prepare('SELECT * FROM market_listings WHERE id = ?').bind(id).first();
+const keepOf = (id) => env.DB.prepare('SELECT keep FROM posters WHERE id = ?').bind(id).first('keep');
+
+/** A signed-in, verified, day-old player with a leased room and `c` cents; role sets a staff role. */
+async function player(name, { c = 0, role = null } = {}) {
+  const p = client(ORIGIN, OPEN);
+  p.id = (await p.call('POST', '/api/session')).data.account.id;
+  await p.call('PUT', '/api/profile', { body: { name } });
+  await env.DB.prepare('UPDATE accounts SET email = ?, role = ?, created_at = created_at - ? WHERE id = ?').bind(p.id + '@test.ubc', role, LISTINGS.age + 1000, p.id).run();
+  const s = fresh();
+  s.wallet.cents = c;
+  s.home = { ...s.home, unit: 'brock', since: Date.now() - 1000, until: Date.now() + 7 * 864e5 };
+  const data = { v: 2, sections: {} };
+  putEconomy(data, s);
+  await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT(account_id) DO UPDATE SET data = excluded.data, version = saves.version + 1').bind(p.id, JSON.stringify(data), Date.now()).run();
+  p.post = (body) => p.call('POST', '/api/market', { body });
+  p.listPrint = (poster, cents = 1500) => p.post({ action: 'list', print: poster, c: cents, nonce: nonce() });
+  p.review = (body) => p.call('POST', '/api/admin/market/prints', { body });
+  p.queue = async (state = 'pending') => (await p.call('GET', '/api/admin/market/prints?state=' + state)).data;
+  return p;
+}
+/** Pins a live poster for p with the given image bytes (hex). */
+async function pin(p, hex = 'aa' + posters.toString(16).padStart(4, '0')) {
+  const id = uuid(), now = Date.now();
+  await env.DB.prepare("INSERT INTO posters (id, account_id, tx, tz, x, y, z, nx, ny, nz, created_at, expires_at, image) VALUES (?, ?, 0, 0, 0, 0, 0, 1, 0, 0, ?, ?, ?)").bind(id, p.id, now, now + 864e5, new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16))).buffer).run();
+  return id;
+}
+
+describe('print listings', () => {
+  it('start pending, unseen by buyers, and hold one of the poster keep', async () => {
+    const seller = await player('Artist'), buyer = await player('Buyer', { c: 100000 }), poster = await pin(seller);
+    const r = await seller.listPrint(poster);
+    expect(r.status).toBe(201);
+    expect(r.data.row).toMatchObject({ state: 'pending', item: { print: poster }, ref: MARKET.print[0] });
+    expect(r.data.mine.map((x) => x.id)).toContain(r.data.row.id);
+    expect(await keepOf(poster)).toBe(1);
+    const open = (await buyer.call('GET', '/api/market')).data.open;
+    expect(open.some((x) => x.id === r.data.row.id)).toBe(false);
+    expect((await buyer.post({ action: 'buy', id: r.data.row.id, c: 1500, nonce: nonce() })).data.error).toBe('gone');
+  });
+
+  it('refuses prices outside MARKET.print, other players posters, a second listing of a poster and past PRINTQ.pending', async () => {
+    const seller = await player('Busy'), other = await player('Other'), poster = await pin(seller);
+    expect((await seller.listPrint(poster, MARKET.print[0] - 1)).data.error).toBe('price');
+    expect((await seller.listPrint(poster, MARKET.print[1] + 1)).data.error).toBe('price');
+    expect((await other.listPrint(poster)).status).toBe(404);
+    expect((await seller.listPrint(poster)).status).toBe(201);
+    expect((await seller.listPrint(poster)).data.error).toBe('listed');
+    for (let i = 1; i < PRINTQ.pending; i++) expect((await seller.listPrint(await pin(seller))).status).toBe(201);
+    expect((await seller.listPrint(await pin(seller))).data.error).toBe('pending');
+  });
+
+  it('approve opens it for buyers; a sale puts the print in the buyer home naming the listing; the approved image relists without review', async () => {
+    const seller = await player('Painter'), buyer = await player('Collector', { c: 100000 }), helper = await player('Helper', { role: 'helper' });
+    const poster = await pin(seller), id = (await seller.listPrint(poster, 2000)).data.row.id;
+    const q = await helper.queue();
+    expect(q.prints.find((x) => x.id === id)).toMatchObject({ poster, c: 2000, name: 'Painter', rejected: 0, reports: 0 });
+    expect((await helper.call('GET', '/api/admin/market/prints?state=approved')).status).toBe(403);
+    expect((await helper.review({ action: 'approve', id })).data).toMatchObject({ ok: true, state: 'open' });
+    expect((await helper.review({ action: 'approve', id })).data.error).toBe('not_open');
+    const audit = await env.DB.prepare("SELECT action, counted FROM staff_actions WHERE actor = ? AND target = ?").bind(helper.id, seller.id).all();
+    expect(audit.results).toEqual([{ action: 'print_approve', counted: 1 }]);
+    const open = (await buyer.call('GET', '/api/market')).data.open.find((x) => x.id === id);
+    expect(open).toMatchObject({ state: 'open', item: { print: poster } });
+    const b = await buyer.post({ action: 'buy', id, c: 2000, nonce: nonce() });
+    expect(b.data.row.state).toBe('paid');
+    const data = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(buyer.id).first('data'));
+    expect(data.sections.home.keys.home.decor).toEqual([{ id: 'print', poster, m: id }]);
+    expect(await keepOf(poster)).toBe(1);
+    expect((await buyer.call('GET', '/api/posters/' + poster + '?m=' + id)).status).toBe(200);
+    const again = await seller.listPrint(poster, 2500);
+    expect(again.data.row.state).toBe('open');
+  });
+
+  it('reject closes it with a reason, frees the keep, blocks the same image and three in a week start the cooldown', async () => {
+    const seller = await player('Doodler'), mod = await player('Mod', { role: 'mod' });
+    const reject = async (hex) => {
+      const poster = await pin(seller, hex), id = (await seller.listPrint(poster)).data.row.id;
+      expect((await mod.review({ action: 'reject', id })).data.error).toBe('bad_reason');
+      expect((await mod.review({ action: 'reject', id, why: 'effort' })).data.state).toBe('rejected');
+      expect(await keepOf(poster)).toBe(0);
+      return { poster, id };
+    };
+    const first = await reject('bb01');
+    expect(await row(first.id)).toMatchObject({ state: 'rejected', why: 'effort', reviewer: mod.id });
+    expect((await seller.listPrint(await pin(seller, 'bb01'))).data.error).toBe('rejected');
+    await reject('bb02');
+    await reject('bb03');
+    expect((await seller.listPrint(await pin(seller, 'bb04'))).data.error).toBe('cooldown');
+    expect((await mod.queue()).prints.some((x) => x.seller_id)).toBe(false);
+    const mine = (await seller.call('GET', '/api/market')).data.mine.find((x) => x.id === first.id);
+    expect(mine).toMatchObject({ state: 'rejected', why: 'effort' });
+  });
+
+  it('refuses a decision on your own listing or a device-linked account, and a role without prints', async () => {
+    const helper = await player('Self', { role: 'helper' }), alt = await player('Alt'), plain = await player('Plain');
+    const own = (await helper.listPrint(await pin(helper))).data.row.id;
+    expect((await helper.review({ action: 'approve', id: own })).data.error).toBe('self');
+    const id = (await alt.listPrint(await pin(alt))).data.row.id;
+    await env.DB.prepare('UPDATE sessions SET device = ? WHERE account_id IN (?, ?)').bind('dev-' + alt.id.slice(0, 8), helper.id, alt.id).run();
+    expect((await helper.review({ action: 'approve', id })).data.error).toBe('linked');
+    expect((await plain.review({ action: 'approve', id })).status).toBe(403);
+  });
+
+  it('revoke (mod and up) delists the image and blanks prints sold of it; the buyer can report a print once', async () => {
+    const seller = await player('Seller2'), buyer = await player('Buyer2', { c: 100000 }), mod = await player('Mod2', { role: 'mod' }), helper = await player('Helper2', { role: 'helper' });
+    const poster = await pin(seller), id = (await seller.listPrint(poster)).data.row.id;
+    await mod.review({ action: 'approve', id });
+    await buyer.post({ action: 'buy', id, c: 1500, nonce: nonce() });
+    expect((await buyer.call('POST', '/api/market/report', { body: { id, reason: 'sexual' } })).data).toEqual({ ok: true });
+    expect((await buyer.call('POST', '/api/market/report', { body: { id, reason: 'sexual' } })).data).toMatchObject({ again: true });
+    expect((await seller.call('POST', '/api/market/report', { body: { id, reason: 'spam' } })).status).toBe(404);
+    const relist = (await seller.listPrint(poster)).data.row;
+    const img = (await mod.queue('approved')).images.find((x) => x.poster_id === poster);
+    expect(img).toMatchObject({ sold: 1, reports: 1 });
+    expect((await helper.review({ action: 'revoke', hash: img.hash })).status).toBe(403);
+    expect((await mod.review({ action: 'revoke', hash: img.hash })).data).toMatchObject({ ok: true, sold: 1 });
+    expect(await row(relist.id)).toMatchObject({ state: 'returned', why: 'revoked' });
+    expect((await buyer.call('GET', '/api/posters/' + poster + '?m=' + id)).status).toBe(404);
+    expect((await buyer.call('GET', '/api/posters/' + poster)).status).toBe(200);
+    expect((await seller.listPrint(poster)).data.error).toBe('rejected');
+  });
+
+  it('the cron returns stale pending listings and ones whose poster was hidden; delist withdraws a pending one', async () => {
+    const seller = await player('Waiter'), now = Date.now();
+    const a = await pin(seller), b = await pin(seller), c = await pin(seller);
+    const stale = (await seller.listPrint(a)).data.row.id, hidden = (await seller.listPrint(b)).data.row.id, mine = (await seller.listPrint(c)).data.row.id;
+    await env.DB.prepare('UPDATE market_listings SET expires_at = ? WHERE id = ?').bind(now - 1, stale).run();
+    await env.DB.prepare("UPDATE posters SET status = 'hidden' WHERE id = ?").bind(b).run();
+    await tickMarket(env, now);
+    await tickPrints(env, now);
+    expect(await row(stale)).toMatchObject({ state: 'returned', why: 'stale' });
+    expect(await row(hidden)).toMatchObject({ state: 'returned', why: 'poster' });
+    expect(await keepOf(a)).toBe(0);
+    expect(await keepOf(b)).toBe(0);
+    expect((await seller.post({ action: 'delist', id: mine })).data.row).toMatchObject({ state: 'returned', why: 'delisted' });
+    expect(await keepOf(c)).toBe(0);
+  });
+});

@@ -7,6 +7,7 @@ import { adminAlert } from './alerts.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { whereIs } from './news.js';
 import { postersOf } from '../src/economy/actions.js';
+import { printShows } from './printqueue.js';
 
 const TRIES = 4, HOUR = 3600e3, DAY = 24 * HOUR;
 /** How old the region's last sight of the placer may be, in ms. */
@@ -176,23 +177,29 @@ const picture = (r, headers = {}) => new Response(new Uint8Array(r.image), { hea
 const KEPT_AGE = 600;
 
 /**
- * GET /api/posters/:id: a live poster's image, while it is on campus or a print of it hangs in a home (`keep`). It never
- * changes, so it caches until the poster expires (or KEPT_AGE for one only in homes).
+ * GET /api/posters/:id[?m=listing]: a live poster's image, while it is on campus or a print of it hangs in a home
+ * (`keep`). A print bought on the Marketplace asks with its listing (m), and gets nothing once staff revoke that image
+ * (server/printqueue.js). It never changes, so it caches until the poster expires (or KEPT_AGE for one only in homes or asked with m).
  */
 async function posterImage(request, env, id, now = Date.now()) {
   const r = await env.DB.prepare("SELECT image, mime, expires_at, keep FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
   if (!r || (r.expires_at <= now && !(r.keep > 0))) throw new HttpError(404, 'not_found');
-  const etag = '"' + id + '"', age = r.expires_at > now ? Math.min(Math.max(60, Math.floor((r.expires_at - now) / 1000)), r.keep > 0 ? KEPT_AGE : Infinity) : KEPT_AGE;
+  const m = new URL(request.url).searchParams.get('m');
+  if (m != null && !(await printShows(env, id, m))) throw new HttpError(404, 'not_found');
+  const etag = '"' + id + '"', age = r.expires_at > now && m == null ? Math.min(Math.max(60, Math.floor((r.expires_at - now) / 1000)), r.keep > 0 ? KEPT_AGE : Infinity) : KEPT_AGE;
   if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
   return picture(r, { 'Cache-Control': 'public, max-age=' + age, ETag: etag });
 }
 
 /**
  * DELETE /api/posters/:id: the owner takes a poster down. It is gone from campus for good and the poster isn't given
- * back; one with prints in homes (`keep`) only leaves campus (it expires now), so the prints keep their image.
+ * back; one with prints in homes (`keep`) only leaves campus (it expires now), so the prints keep their image. Its
+ * Marketplace print listings come down with it (the minute cron closes them, server/printqueue.js).
  */
 async function takeDown(request, env, id, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
+  await env.DB.prepare("UPDATE market_listings SET state = 'returning', why = 'down', at = ? WHERE k = 'print' AND item_id = ? AND seller_id = ? AND state IN ('pending', 'open')").bind(now, id, accountId).run()
+    .catch((e) => { if (!/no such (table|column)/i.test(String(e?.message))) throw e; });
   const kept = await env.DB.prepare("UPDATE posters SET expires_at = MIN(expires_at, ?) WHERE id = ? AND account_id = ? AND status = 'live' AND keep > 0").bind(now, id, accountId).run();
   if (kept.meta.changes) return json({ ok: true });
   const r = await env.DB.prepare("UPDATE posters SET status = 'down', image = NULL WHERE id = ? AND account_id = ? AND status IN ('live', 'hidden')").bind(id, accountId).run();

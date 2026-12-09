@@ -517,7 +517,7 @@ export class Units {
       const k = e.k || 1, c = [1, 0, -1, 0][e.r], n = [0, 1, 0, -1][e.r], out = 0.006 * k, y0 = e.y ?? PRINT_PIECE.y;
       const face = { mesh: null, dead: false };
       b.prints.push(face);
-      posterImage(e.poster).then((img) => {
+      posterImage(e.poster, e.m).then((img) => {
         if (face.dead || !img) return img?.close?.();
         const cv = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
         cv.getContext('2d').drawImage(img, 0, 0);

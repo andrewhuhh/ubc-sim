@@ -121,7 +121,7 @@ export class Decor {
     const packed = new Map(), prints = [];
     this.list.forEach((e, j) => {
       if (e.s != null || j === this.i || !DECOR_PIECE[e.id]) return;
-      if (DECOR_PIECE[e.id].print) prints.push(['print:' + j, '', e.poster]);
+      if (DECOR_PIECE[e.id].print) prints.push(['print:' + j, '', e.m ? e.poster + '/' + e.m : e.poster]);
       else packed.set(e.id, (packed.get(e.id) || 0) + 1);
     });
     const up = new Set(this.list.map((e) => e.poster).filter(Boolean));

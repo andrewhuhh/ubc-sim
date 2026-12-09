@@ -7,17 +7,20 @@
 // market call or the minute cron. Delist and expiry take an open row to returning, and the item goes back in the same
 // kind of batch (returning -> returned), or waits there, claimable, while the backpack is full or a decor piece has no
 // live lease. Prices come from economy/prices.js (marketBand, marketFee); the client names only uids and its price.
-// Rows are the audit log: nothing deletes them.
-import { LISTINGS, XFER } from '../src/net/protocol.js';
+// Rows are the audit log: nothing deletes them. A print of your own poster (k 'print', item { print: poster id }) never
+// leaves the save: its row holds one of the poster's `keep`, waits pending for staff review (server/printqueue.js) unless
+// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home.
+import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
 import { MARKET_OPEN } from '../src/core/flags.js';
 import { marketBand, marketFee, bagCap } from '../src/economy/prices.js';
-import { cleanItem, keyLive, receiveItem } from '../src/economy/actions.js';
-import { DECOR_PIECE, DECOR_OWN } from '../src/activities/residences/decordata.js';
+import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
+import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave, logAnomaly } from './save.js';
 import { tableMove } from './econ.js';
 import { postDiscord, escapeDiscord } from './discord.js';
+import { printAlert } from './alerts.js';
 
 const GAME = 'market';
 const TRIES = 4;
@@ -69,14 +72,20 @@ async function step(env, r, from, set, now) {
   return true;
 }
 
-/** Whether s has room for the listed item: a backpack slot, or for decor a live lease and room under DECOR_OWN. */
+/** Whether s has room for the listed item: a backpack slot, for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
 function room(s, item, now) {
+  const decor = s.home.decor || [];
+  if (item.print) return !keyLive(s.home, now) ? 'locked' : decor.some((e) => e.poster === item.print) ? 'hung' : decor.filter((e) => DECOR_PIECE[e.id]?.print).length >= PRINT.own ? 'prints' : decor.length >= DECOR_OWN ? 'full' : null;
   if (item.decor) return !keyLive(s.home, now) ? 'locked' : (s.home.decor?.length || 0) >= DECOR_OWN ? 'full' : null;
   return s.backpack.items.length >= bagCap(s.backpack) ? 'full' : null;
 }
 
-/** Puts the listed item into s: decor packed into the home, anything else in the backpack on a new uid. Returns the uid (decor: its index). */
-function deliver(s, item, now) {
+/** Puts the listed item into s: decor packed into the home (a print naming listing m), anything else in the backpack on a new uid. Returns the uid (decor: its index). */
+function deliver(s, item, now, m) {
+  if (item.print) {
+    (s.home.decor ||= []).push({ id: 'print', poster: item.print, m });
+    return s.home.decor.length - 1;
+  }
   if (item.decor) {
     (s.home.decor ||= []).push({ id: item.decor });
     return s.home.decor.length - 1;
@@ -106,8 +115,26 @@ function takeOut(s, body, now) {
 
 const itemOfRow = (r) => JSON.parse(r.item);
 
+/** Closes a returning print row: nothing goes back, and the poster's keep the row held is let go. */
+export async function letGo(env, r, now) {
+  const [res] = await env.DB.batch([
+    env.DB.prepare("UPDATE market_listings SET state = 'returned', settled_at = ?, at = ? WHERE id = ? AND state = 'returning'").bind(now, now, r.id),
+    env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ? AND changes() = 1').bind(r.item_id),
+  ]);
+  if (res.meta.changes) Object.assign(r, { state: 'returned', settled_at: now, at: now });
+  return null;
+}
+
+/** Takes a pending or open print listing down (`why`: revoked, poster) and closes it. True when it was still up. */
+export async function pullPrint(env, r, why, now) {
+  if (!(await step(env, r, r.state, { state: 'returning', why }, now))) return false;
+  await letGo(env, r, now);
+  return true;
+}
+
 /** Sends a returning row's item back to its seller. Answers null when it went back, else why it waits. */
 async function giveBack(env, r, now) {
+  if (r.k === 'print') return letGo(env, r, now);
   const item = itemOfRow(r);
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, r.seller_id);
@@ -138,34 +165,34 @@ async function payOut(env, r, now) {
   return null;
 }
 
-/** Takes an open row past its time to returning and tries to send it back. */
+/** Takes an open row past its time (or a pending one never reviewed: stale) to returning and tries to send it back. */
 async function expire(env, r, now) {
-  if (await step(env, r, 'open', { state: 'returning', why: 'expired' }, now)) await giveBack(env, r, now);
+  if (await step(env, r, r.state, { state: 'returning', why: r.state === 'pending' ? 'stale' : 'expired' }, now)) await giveBack(env, r, now);
 }
 
 /** Drives what is due on rows the seller `me` holds: expired listings go back, waiting returns retry, unpaid sales pay. */
 export async function settleMarket(env, me, now = Date.now()) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM market_listings WHERE seller_id = ?1 AND ((state = 'open' AND expires_at <= ?2) OR state = 'returning' OR (state = 'sold' AND at <= ?3)) LIMIT 50",
+    "SELECT * FROM market_listings WHERE seller_id = ?1 AND ((state IN ('open', 'pending') AND expires_at <= ?2) OR state = 'returning' OR (state = 'sold' AND at <= ?3)) LIMIT 50",
   ).bind(me, now, now - LISTINGS.stale).all();
   for (const r of results) {
-    if (r.state === 'open') await expire(env, r, now);
+    if (r.state === 'open' || r.state === 'pending') await expire(env, r, now);
     else if (r.state === 'returning') await giveBack(env, r, now);
     else await payOut(env, r, now);
   }
 }
 
-/** The minute cron (server/index.js): expires open listings past their time and pays sales left unpaid, 50 of each a run. */
+/** The minute cron (server/index.js): expires open listings past their time (pending ones: stale) and pays sales left unpaid, 50 a run. */
 export async function tickMarket(env, now = Date.now()) {
   let due;
   try {
-    due = await env.DB.prepare("SELECT * FROM market_listings WHERE (state = 'open' AND expires_at <= ?) OR (state = 'sold' AND at <= ?) LIMIT 50").bind(now, now - LISTINGS.stale).all();
+    due = await env.DB.prepare("SELECT * FROM market_listings WHERE (state IN ('open', 'pending') AND expires_at <= ?) OR (state = 'sold' AND at <= ?) LIMIT 50").bind(now, now - LISTINGS.stale).all();
   } catch (e) {
     if (/no such table/i.test(String(e?.message))) return;
     throw e;
   }
   for (const r of due.results) {
-    if (r.state === 'open') await expire(env, r, now);
+    if (r.state === 'open' || r.state === 'pending') await expire(env, r, now);
     else await payOut(env, r, now);
   }
 }
@@ -203,11 +230,57 @@ async function watch(env, r, now) {
   if (!ip && !friends && !big) return;
   const who = await env.DB.prepare('SELECT id, code, name FROM accounts WHERE id IN (?, ?)').bind(r.seller_id, r.buyer_id).all();
   const tag = (id) => { const a = who.results.find((w) => w.id === id); return escapeDiscord((a?.name || '?') + ' (' + (a?.code || id.slice(0, 8)) + ')'); };
-  const item = itemOfRow(r), what = escapeDiscord(item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
+  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
   const why = ip ? 'same IP' : friends ? 'friends, ' + x.toFixed(1) + '× floor' : x >= LISTINGS.bigX ? x.toFixed(1) + '× floor' : 'big sale';
   if (ip || friends) await logAnomaly(env, r.buyer_id, { kind: 'market_pair', detail: { id: r.id, seller: r.seller_id, c: r.c, ref: r.ref, why } }, now);
   const usd = (c) => '$' + (c / 100).toFixed(2);
   await postDiscord(env, 'market', { content: 'Market sale ' + r.id + ': ' + tag(r.seller_id) + ' → ' + tag(r.buyer_id) + ', ' + what + ' for ' + usd(r.c) + ' (floor ' + usd(r.ref) + '), ' + why });
+}
+
+async function hashOf(bytes) {
+  const d = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Lists a print of one of your own live posters ({ print: id }) at c cents inside MARKET.print. The image's earlier
+ * decision (print_images, by hash) settles it: approved for you opens at once, rejected or revoked is refused; otherwise it waits
+ * pending (at most PRINTQ.pending a seller) and the logs channel hears of it. PRINTQ.rejects rejections in PRINTQ.window
+ * stop print listings for PRINTQ.cooldown.
+ */
+async function listPrint(env, me, body, request, ip, now) {
+  const poster = posterId(body.print), c = body.c;
+  if (!poster) throw new HttpError(400, 'bad_item');
+  const p = await env.DB.prepare("SELECT image FROM posters WHERE id = ? AND account_id = ? AND status = 'live' AND image IS NOT NULL").bind(poster, me).first();
+  if (!p) throw new HttpError(404, 'not_found');
+  const band = marketBand({ print: poster });
+  if (c < band[0] || c > band[1]) throw new HttpError(409, 'price', { lo: band[0], hi: band[1] });
+  const rej = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(reviewed_at) AS last FROM market_listings WHERE seller_id = ? AND state = 'rejected' AND reviewed_at > ?").bind(me, now - PRINTQ.window).first();
+  if (rej.n >= PRINTQ.rejects && rej.last > now - PRINTQ.cooldown) throw new HttpError(429, 'cooldown', { until: rej.last + PRINTQ.cooldown });
+  const hash = await hashOf(p.image);
+  const seen = await env.DB.prepare('SELECT state, account_id FROM print_images WHERE hash = ?').bind(hash).first();
+  if (seen && seen.state !== 'approved') throw new HttpError(409, 'rejected');
+  if (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND k = 'print' AND item_id = ? AND state IN ('pending', 'open')", me, poster)) throw new HttpError(409, 'listed');
+  const ok = seen?.account_id === me;
+  if (!ok && (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'pending'", me)) >= PRINTQ.pending) throw new HttpError(429, 'pending');
+  const r = {
+    id: rid(), seller_id: me, nonce: body.nonce, k: 'print', item_id: poster, item: JSON.stringify({ print: poster }), ref: band[0], c, fee: marketFee(c),
+    state: ok ? 'open' : 'pending', why: null, created_at: now, expires_at: now + (ok ? LISTINGS.ttl : PRINTQ.stale), at: now, seller_ip: ip, hash,
+  };
+  const cols = Object.keys(r);
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO market_listings (' + cols.join(', ') + ') VALUES (' + cols.map(() => '?').join(', ') + ')').bind(...cols.map((k) => r[k])),
+      env.DB.prepare('UPDATE posters SET keep = keep + 1 WHERE id = ?').bind(poster),
+    ]);
+  } catch (e) {
+    if (!isConstraint(e)) throw e;
+    const again = await env.DB.prepare('SELECT * FROM market_listings WHERE seller_id = ? AND nonce = ?').bind(me, body.nonce).first();
+    if (again) return again;
+    throw new HttpError(503, 'busy');
+  }
+  if (!ok) await printAlert(env, r, new URL(request.url).origin);
+  return env.DB.prepare('SELECT * FROM market_listings WHERE id = ?').bind(r.id).first();
 }
 
 async function list(env, me, body, request, now) {
@@ -217,13 +290,14 @@ async function list(env, me, body, request, now) {
   if (again) return again;
   const c = body.c;
   if (!Number.isSafeInteger(c) || c <= 0) throw new HttpError(400, 'bad_amount');
-  if (!Number.isInteger(body.decor) && !Number.isInteger(body.u)) throw new HttpError(400, 'bad_item');
+  if (body.print == null && !Number.isInteger(body.decor) && !Number.isInteger(body.u)) throw new HttpError(400, 'bad_item');
   const acct = await env.DB.prepare('SELECT email, created_at FROM accounts WHERE id = ?').bind(me).first();
   if (!acct?.email) throw new HttpError(403, 'verify');
   if (now - acct.created_at < LISTINGS.age) throw new HttpError(403, 'too_new');
   if ((await count(env, 'SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND created_at > ?', me, now - HOUR)) >= LISTINGS.perHour) throw new HttpError(429, 'rate_limited');
-  if ((await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'open'", me)) >= LISTINGS.open) throw new HttpError(429, 'too_many');
+  if ((await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state IN ('open', 'pending')", me)) >= LISTINGS.open) throw new HttpError(429, 'too_many');
   const ip = await ipHash(request);
+  if (body.print != null) return listPrint(env, me, body, request, ip, now);
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(400, 'bad_item');
@@ -261,6 +335,7 @@ async function buy(env, me, body, request, now) {
   if ((await count(env, 'SELECT COUNT(*) AS n FROM market_listings WHERE buyer_id = ? AND sold_at > ?', me, now - HOUR)) >= LISTINGS.buysHour) throw new HttpError(429, 'rate_limited');
   await caps(env, me, r.seller_id, r.c - r.ref, now);
   const item = itemOfRow(r), ip = await ipHash(request);
+  if (item.print && !(await env.DB.prepare("SELECT 1 AS y FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(item.print).first('y'))) throw new HttpError(409, 'gone');
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(402, 'funds');
@@ -268,7 +343,7 @@ async function buy(env, me, body, request, now) {
     const why = room(sv.s, item, now);
     if (why) throw new HttpError(409, why);
     sv.s.wallet.cents -= r.c;
-    const u = deliver(sv.s, item, now);
+    const u = deliver(sv.s, item, now, r.id);
     const ok = await put(env, me, sv, now, [
       guard(env, me, 'mkt:' + r.id + ':got', r.c, now),
       env.DB.prepare("UPDATE market_listings SET state = 'sold', buyer_id = ?, buy_nonce = ?, got_u = ?, buyer_ip = ?, sold_at = ?, at = ? WHERE id = ? AND state = 'open' AND expires_at > ?").bind(me, nonce, u, ip, now, now, r.id, now),
@@ -291,7 +366,7 @@ async function delist(env, me, body, now) {
   if (typeof body.id !== 'string' || !ID.test(body.id)) throw new HttpError(400, 'bad_id');
   const r = await env.DB.prepare('SELECT * FROM market_listings WHERE id = ? AND seller_id = ?').bind(body.id, me).first();
   if (!r) throw new HttpError(404, 'not_found');
-  if (r.state === 'open' && !(await step(env, r, 'open', { state: 'returning', why: 'delisted' }, now))) {
+  if ((r.state === 'open' || r.state === 'pending') && !(await step(env, r, r.state, { state: 'returning', why: 'delisted' }, now))) {
     const cur = await env.DB.prepare('SELECT * FROM market_listings WHERE id = ?').bind(r.id).first();
     Object.assign(r, cur);
   }
@@ -321,13 +396,14 @@ const view = (r, me) => ({
 async function listing(env, me, k, now = Date.now()) {
   const SEL = 'SELECT m.*, a.code, a.name FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id';
   const kind = typeof k === 'string' && /^[a-z]{1,12}$/.test(k) ? k : null;
-  const [open, mine] = await env.DB.batch([
+  const [open, mine, bought] = await env.DB.batch([
     kind
       ? env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? AND m.k = ? ORDER BY m.created_at DESC LIMIT ?").bind(now, kind, LISTINGS.page)
       : env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? ORDER BY m.created_at DESC LIMIT ?").bind(now, LISTINGS.page),
-    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
+    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'pending', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
+    env.DB.prepare(SEL + " WHERE m.buyer_id = ? AND m.k = 'print' ORDER BY m.sold_at DESC LIMIT 10").bind(me),
   ]);
-  return { open: open.results.map((r) => view(r, me)), mine: mine.results.map((r) => view(r, me)), max: LISTINGS.open };
+  return { open: open.results.map((r) => view(r, me)), mine: mine.results.map((r) => view(r, me)), bought: bought.results.map((r) => view(r, me)), max: LISTINGS.open };
 }
 
 function gate(env) {

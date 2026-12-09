@@ -12,6 +12,7 @@ export class Market {
     this.on = null;
     this.open = [];
     this.mine = [];
+    this.bought = [];
     this.max = LISTINGS.open;
     this.fns = new Set();
   }
@@ -23,7 +24,7 @@ export class Market {
 
   apply(d) {
     if (!d || !Array.isArray(d.open)) return;
-    Object.assign(this, { on: true, open: d.open, mine: d.mine || [], max: d.max || LISTINGS.open });
+    Object.assign(this, { on: true, open: d.open, mine: d.mine || [], bought: d.bought || [], max: d.max || LISTINGS.open });
     for (const fn of this.fns) {
       try { fn(); } catch (e) { console.error(e); }
     }
@@ -65,5 +66,11 @@ export class Market {
 
   claim(id) {
     return this.act({ action: 'claim', id });
+  }
+
+  /** Reports a print you bought ({ reason, note }, REPORT.reasons). Resolves with null or { error }. */
+  async report(id, { reason, note }) {
+    const r = await call('POST', LISTINGS.path + '/report', { id, reason, note }).catch(() => null);
+    return r?.ok ? null : r?.data?.error ? r.data : { error: 'failed' };
   }
 }

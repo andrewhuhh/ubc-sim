@@ -69,7 +69,7 @@ async function openJob(env, accountId, now) {
 }
 
 /** The account and every account that shared one of its browser device ids in LINK_MS (never by IP). */
-async function linkedOf(env, accountId, now) {
+export async function linkedOf(env, accountId, now) {
   const { results } = await env.DB.prepare('SELECT DISTINCT b.account_id AS id FROM sessions a JOIN sessions b ON b.device = a.device WHERE a.account_id = ? AND a.device IS NOT NULL AND b.created_at > ? LIMIT ?')
     .bind(accountId, now - LINK_MS, LINK_MAX).all().catch(() => ({ results: [] }));
   return [...new Set([accountId, ...results.map((r) => r.id)])];
