@@ -49,40 +49,35 @@ const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const UNIT_P = UNIT.attributes.position.array, UNIT_N = UNIT.attributes.normal.array;
 
 /**
- * A w x h x d box centred at (s, y, t), turned rot about y, as the triangles new BoxGeometry().toNonIndexed() would
- * give after colored(), rotateY and translate, written straight into arrays. A bare part: merge() only reads its arrays.
+ * Boxes ([w, h, d, color, s, y, t, rot] each: w x h x d centred at (s, y, t), turned rot about y) as one bare part, the
+ * triangles new BoxGeometry().toNonIndexed() would give each after colored(), rotateY and translate, written in order
+ * straight into one set of arrays: three allocations however many boxes, since each typed array allocated while the GC
+ * is marking pays a share of the marking (a window's mullions made box by box took a frame, AGA-515). A bare part:
+ * merge() only reads its arrays.
  */
-function boxPart(w, h, d, color, s, y, t, rot) {
-  const P = new Float32Array(UNIT_P.length), N = new Float32Array(UNIT_P.length), C = new Float32Array(UNIT_P.length);
-  const cs = Math.cos(rot), sn = Math.sin(rot), c = tint(color);
-  for (let i = 0; i < P.length; i += 3) {
-    const x = UNIT_P[i] * w, z = UNIT_P[i + 2] * d, nx = UNIT_N[i], nz = UNIT_N[i + 2];
-    P[i] = x * cs + z * sn + s;
-    P[i + 1] = UNIT_P[i + 1] * h + y;
-    P[i + 2] = z * cs - x * sn + t;
-    N[i] = nx * cs + nz * sn;
-    N[i + 1] = UNIT_N[i + 1];
-    N[i + 2] = nz * cs - nx * sn;
-    C[i] = c.r;
-    C[i + 1] = c.g;
-    C[i + 2] = c.b;
+function boxesPart(list) {
+  const n = UNIT_P.length, P = new Float32Array(n * list.length), N = new Float32Array(P.length), C = new Float32Array(P.length);
+  for (let k = 0; k < list.length; k++) {
+    const [w, h, d, color, s, y, t, rot] = list[k], cs = Math.cos(rot), sn = Math.sin(rot), c = tint(color), o = k * n;
+    for (let i = 0; i < n; i += 3) {
+      const x = UNIT_P[i] * w, z = UNIT_P[i + 2] * d, nx = UNIT_N[i], nz = UNIT_N[i + 2];
+      P[o + i] = x * cs + z * sn + s;
+      P[o + i + 1] = UNIT_P[i + 1] * h + y;
+      P[o + i + 2] = z * cs - x * sn + t;
+      N[o + i] = nx * cs + nz * sn;
+      N[o + i + 1] = UNIT_N[i + 1];
+      N[o + i + 2] = nz * cs - nx * sn;
+      C[o + i] = c.r;
+      C[o + i + 1] = c.g;
+      C[o + i + 2] = c.b;
+    }
   }
   return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
 }
 
-/** Bare parts (boxPart's) as one bare part. */
-function joined(parts) {
-  const cat = (k) => {
-    const out = new Float32Array(parts.reduce((n, g) => n + g.attributes[k].array.length, 0));
-    parts.reduce((o, g) => (out.set(g.attributes[k].array, o), o + g.attributes[k].array.length), 0);
-    return { array: out };
-  };
-  return { attributes: { position: cat('position'), normal: cat('normal'), color: cat('color') }, dispose() {} };
-}
-
 /**
  * A copy of a position/normal/colour geometry (non-indexed), its colours multiplied by color (when given), turned rot
- * about y and moved to (s, y, t), as clone().rotateY().translate() would leave it. A bare part like boxPart's.
+ * about y and moved to (s, y, t), as clone().rotateY().translate() would leave it. A bare part like boxesPart's.
  */
 export function placedPart(geo, s, y, t, rot = 0, color = null) {
   const SP = geo.attributes.position.array, SN = geo.attributes.normal.array, SC = geo.attributes.color.array;
@@ -495,13 +490,13 @@ export class Room {
   }
 
   /**
-   * A box part (see boxPart), made when the meshes are built: a part list holds the function that makes it. One that
+   * A box part (see boxesPart), made when the meshes are built: a part list holds the function that makes it. One that
    * lies wholly inside the clip is marked so building skips cutting it.
    */
   boxGeo(w, h, d, color, s, y, t, rot = 0, mat = 'paint') {
     if (!this.draws) return null;
     const make = () => {
-      const geo = this.plate(w, h, d, color, s, y, t, rot) || boxPart(w, h, d, color, s, y, t, rot);
+      const geo = this.plate(w, h, d, color, s, y, t, rot) || boxesPart([[w, h, d, color, s, y, t, rot]]);
       if (y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot)) this.held.add(geo);
       return geo;
     };
@@ -521,7 +516,7 @@ export class Room {
     const turned = Math.abs(Math.sin(rot)) > 0.5, a = (turned ? d : w) / 2, b = (turned ? w : d) / 2;
     const pieces = rectMinus([s - a, s + a, t - b, t + b], this.openings(level));
     if (pieces.length === 1 && pieces[0][1] - pieces[0][0] === 2 * a && pieces[0][3] - pieces[0][2] === 2 * b) return null;
-    return joined(pieces.map(([s0, s1, t0, t1]) => boxPart(s1 - s0, h, t1 - t0, color, (s0 + s1) / 2, y, (t0 + t1) / 2, 0)));
+    return boxesPart(pieces.map(([s0, s1, t0, t1]) => [s1 - s0, h, t1 - t0, color, (s0 + s1) / 2, y, (t0 + t1) / 2, 0]));
   }
 
   /**
@@ -531,7 +526,7 @@ export class Room {
   boxesGeo(list, mat = 'paint') {
     if (!this.draws || !list.length) return null;
     const make = () => {
-      const geo = joined(list.map((b) => boxPart(...b)));
+      const geo = boxesPart(list);
       if (list.every(([w, h, d, , s, y, t, rot]) => y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot))) this.held.add(geo);
       return geo;
     };

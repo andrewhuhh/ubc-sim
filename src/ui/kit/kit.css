@@ -12,7 +12,7 @@
                .ui-confirm-foot with Cancel and a .danger Confirm (confirmSheet in ui/kit/arm.js)
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
-  Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label; .inline sits in a line of text inside its line box
+  Badge        .ui-badge (.gold, .red, .green, .navy, .contrib): small count or status label (.contrib: the Contributor badge, ui/badges.js); .inline sits in a line of text inside its line box
                (--ui-chip-line, the sm body line; a container with other text overrides it), so the line keeps its padding and baseline
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
   Tip          .ui-nudge in #tip-stack, the one tip surface above every panel (bottom-right; the centre lane on touch; clear of the frame a tip is about, Tips.place): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; see ui/tips.js
@@ -75,6 +75,8 @@
 .ui-badge.red { background: var(--ui-red-fill); color: var(--ui-white); }
 .ui-badge.green { background: var(--ui-green-ink); color: var(--ui-on-green); }
 .ui-badge.navy { background: var(--ui-navy); color: var(--ui-white); }
+.ui-badge.contrib { background: var(--ui-contributor); color: var(--ui-on-contributor); }
+.ui-badge.contrib .ui-icon { width: var(--ui-t-xs); height: var(--ui-t-xs); stroke-width: var(--ui-bw-strong); }
 .ui-badge.inline { box-sizing: border-box; height: calc(var(--ui-chip-line) - var(--ui-s0) * 2); margin-block: var(--ui-s0); font-size: var(--ui-t-2xs); font-style: normal; vertical-align: top; }
 
 

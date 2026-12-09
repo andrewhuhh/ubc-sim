@@ -30,7 +30,7 @@ import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
-import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, staffRoles } from './staff.js';
+import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, adminContributor, staffRoles, contributorCodes } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot, osOf } from './funnel.js';
 import { postInvite, getInvite, invitedBy } from './invite.js';
 import { adminDigest } from './digest.js';
@@ -48,7 +48,8 @@ let refusedAt = 0;
  * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
  * issued without an IP hash (the account's sessions had none) takes this request's. The body may carry the page's
  * arrival (net/arrival.js), which a new account keeps (server/funnel.js); every call marks the account's day as seen.
- * The answer carries `sky`, the forced rare sky events (server/sky.js), which the client lays over the schedule.
+ * The answer carries `sky`, the forced rare sky events (server/sky.js), which the client lays over the schedule, and
+ * `contributors`, the friend codes with the Contributor badge (beside `staff` and `roles`, which it never changes).
  * A browser without a session that had an email's account (its X-Session: known header, or an email's account among its
  * device's sessions) gets 409 session_lost and no guest, until it asks for one with X-Session: fresh.
  * A request without the X-UBCSim-Protocol header every game client sends (net/account.js) gets no new guest: 400
@@ -89,7 +90,7 @@ async function session(request, env) {
   const visit = Promise.all([recordVisit(env, { accountId, created, arrival, inviter, devices, device, bot: isBot(request), http: request.cf?.httpProtocol, os: osOf(request.headers.get('User-Agent')) }), markVisit(env, accountId)]);
   if (env.defer) env.defer(visit);
   else await visit;
-  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), device, sky: await forcedSky(env) };
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env), roles: await staffRoles(env), contributors: await contributorCodes(env), device, sky: await forcedSky(env) };
   const res = json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
   res.headers.append('Set-Cookie', deviceCookie(device));
   return res;
@@ -125,7 +126,7 @@ async function profile(request, env) {
   return json({ account: await loadAccount(env, accountId), ...(card ? { card: await cardOf(env, accountId) } : {}) });
 }
 
-const ROUTES = {
+export const ROUTES = {
   'GET /api/health': () => json({ ok: true, protocol: PROTOCOL }),
   'POST /api/session': session,
   'PUT /api/profile': profile,
@@ -204,6 +205,7 @@ const ROUTES = {
   'POST /api/admin/queue': adminQueueAct,
   'GET /api/admin/audit': adminAudit,
   'POST /api/admin/role': adminRole,
+  'POST /api/admin/contributor': adminContributor,
   'POST /api/admin/kick': adminKick,
   'GET /api/admin/find': adminFind,
   'POST /api/admin/locate': adminLocate,

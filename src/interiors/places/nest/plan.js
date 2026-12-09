@@ -94,14 +94,14 @@ export function flight(room, rect, y0, y1, dir, { soffit = C.mustard, tread = C.
     }
   }
   const hyp = Math.hypot(L, rise), tilt = Math.atan2(rise * sign, L), ym = (y0 + y1) / 2;
-  const slab = new THREE.BoxGeometry(hyp, 0.3, W).rotateZ(tilt);
+  const slab = () => new THREE.BoxGeometry(hyp, 0.3, W).rotateZ(tilt);
   if (along) room.add(slab, soffit, cs, ym - 0.2, ct);
-  else room.add(slab.rotateY(-Math.PI / 2), soffit, cs, ym - 0.2, ct);
+  else room.add(() => slab().rotateY(-Math.PI / 2), soffit, cs, ym - 0.2, ct);
   [0, 1].forEach((side) => {
     if (!guards[side] || sides === 'none') return;
     const e = side ? (along ? t1 : s1) - 0.04 : (along ? t0 : s0) + 0.04;
-    const panel = new THREE.BoxGeometry(hyp, 1.0, 0.03).rotateZ(tilt), rail = new THREE.BoxGeometry(hyp, 0.06, 0.08).rotateZ(tilt);
-    const put = (g, color, dy, mat) => (along ? room.add(g, color, cs, ym + dy, e, 0, mat) : room.add(g.rotateY(-Math.PI / 2), color, e, ym + dy, ct, 0, mat));
+    const panel = () => new THREE.BoxGeometry(hyp, 1.0, 0.03).rotateZ(tilt), rail = () => new THREE.BoxGeometry(hyp, 0.06, 0.08).rotateZ(tilt);
+    const put = (g, color, dy, mat) => (along ? room.add(g, color, cs, ym + dy, e, 0, mat) : room.add(() => g().rotateY(-Math.PI / 2), color, e, ym + dy, ct, 0, mat));
     put(panel, sides === 'glass' ? C.glassRail : C.steel, 0.55, sides === 'glass' ? 'glass' : 'paint');
     put(rail, C.woodLight, 1.07, 'paint');
     if (along) room.solid(cs, e, Math.min(y0, y1), Math.max(y0, y1) + 1.1, L, 0.1);
