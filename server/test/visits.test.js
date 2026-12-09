@@ -20,7 +20,7 @@ const until = async (fn, ms = 2000) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 const unit = (p) => region(unitRoom(p.id));
-/** The Worker's env with visits switched on (the test env leaves the VISITS var out, as production does until the client ships). */
+/** The Worker's env with visits switched on (vitest.config.js clears the VISITS var that wrangler.jsonc sets, so every other test runs with visits off). */
 const ON = { ...env, VISITS: '1' };
 const upgrade = (p, path, e = ON) => worker.fetch(new Request(ORIGIN + path, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + p.jar.token } }), e);
 
