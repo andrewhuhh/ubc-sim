@@ -7,7 +7,7 @@
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS } from './prices.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
-import { DECOR_PIECE, DECOR_OWN } from '../activities/residences/decordata.js';
+import { DECOR_PIECE, DECOR_OWN, PRINT } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities/residences/decorfit.js';
 import { POSTERS_OPEN, CARS_OPEN } from '../core/flags.js';
 import { PARKADES } from '../world/parkingdata.js';
@@ -322,6 +322,9 @@ function remove(bag, us) {
  * pieces (decordata.js `store`) are bought only by { t: 'mktbuy', id }, as decorbuy buys the rest; each refuses the other's. `at` may
  * add k (scale, decorfit.js scaleOf) and y (a wall piece's height): [s, t, r, k, y]; a piece stands on the highest
  * surface under it, at most STACK high (`stack`), and one holding another up can't move or pack away (`under`).
+ * Prints (decordata.js PRINT_PIECE): only the server's print route adds or drops one, trusted: { t: 'printadd', poster }
+ * adds a print of poster row `poster`, packed away (`hung` when one already shows it, `prints` past PRINT.own), and
+ * { t: 'printdrop', i } throws print i out; at most PRINT.out are out in a room (`prints`), and decorbuy never sells one.
  * { t: 'stockaway', n } puts the plan's stock chair n (decorfit.js stockOf) away into home.gone and { t: 'stockback', n }
  * brings it back where it stood, refused while a piece is there (`blocked`). Moving to another unit or selling
  * packs every piece away and keeps it, and brings the stock back.
@@ -393,7 +396,11 @@ export function giveAward(s, it, at = 0) {
 }
 
 /** Every decor piece packed away: owned, not out in the room. */
-const packed = (decor) => decor.map((e) => ({ id: e.id }));
+const packed = (decor) => decor.map(keep);
+/** A decor entry with nothing out: its piece, and the poster a print shows. */
+const keep = (e) => ({ id: e.id, ...(e.poster ? { poster: e.poster } : {}) });
+/** A poster row id a print may name (server/posters.js ids are UUIDs). */
+export const posterId = (v) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null);
 /** The home's pieces out in the room as decorfit.js fits() reads them, but piece `skip`. */
 /**
  * Where piece (going in as home.decor[i]) sits for a requested `at` ([s, t, r, k, y]: k its scale, y a wall piece's
@@ -405,6 +412,7 @@ function decorSpot(home, piece, i, req) {
   const at = Array.isArray(req) && req.length <= 5 ? seat(piece, P, Number(req[0]), Number(req[1]), req[2], { k: req[3], y: req[4], placed: others, gone }) : null;
   if (!at) return { err: 'bad_spot' };
   if (holding(home, i)) return { err: 'under' };
+  if (piece.print && others.filter((o) => o.piece.print).length >= PRINT.out) return { err: 'prints' };
   const out = (home.decor || []).filter((x, j) => j !== i && x.s != null && !(piece.kind === 'bed' && DECOR_PIECE[x.id].kind === 'bed'));
   if (out.length >= decorCap(home.unit)) return { err: 'full' };
   const why = fits(P, others, piece, at, gone);
@@ -419,7 +427,7 @@ function holding(home, i) {
 function putDecor(home, piece, i, at) {
   if (piece.kind === 'bed') home.decor.forEach((x, j) => { if (j !== i && DECOR_PIECE[x.id].kind === 'bed') home.decor[j] = { id: x.id }; });
   const e = home.decor[i];
-  home.decor[i] = { id: e.id, ...(e.o === 0 ? { o: 0 } : {}), ...at };
+  home.decor[i] = { ...keep(e), ...(e.o === 0 ? { o: 0 } : {}), ...at };
 }
 const placed = (home, skip = -1) => (home.decor || []).flatMap((e, i) => (i !== skip && e.s != null ? [{ piece: DECOR_PIECE[e.id], at: e }] : []));
 
@@ -625,6 +633,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.t === 'mktbuy' && a.car !== undefined) return buyCar(s, a, now, fix, cars);
       const home = s.home, c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (DECOR_PIECE[a.id]?.print) return { ok: false, err: 'bad_item' };
       if (!DECOR_PIECE[a.id] || c == null || (a.t === 'mktbuy') !== !!DECOR_PIECE[a.id].store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'full' };
       if (c > w.cents) return { ok: false, err: 'funds' };
@@ -653,6 +662,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'decorbuyplace': {
       const home = s.home, piece = DECOR_PIECE[a.id], c = decorPrice(a.id);
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (DECOR_PIECE[a.id]?.print) return { ok: false, err: 'bad_item' };
       if (!piece || c == null || piece.store) return { ok: false, err: 'bad_item' };
       if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'own' };
       if (c > w.cents) return { ok: false, err: 'funds' };
@@ -684,8 +694,27 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!keyLive(home, now)) return { ok: false, err: 'locked' };
       if (!e || e.s == null) return { ok: false, err: 'bad_item' };
       if (holding(home, i)) return { ok: false, err: 'under' };
-      home.decor[i] = { id: e.id };
+      home.decor[i] = keep(e);
       return { ok: true };
+    }
+    case 'printadd': {
+      const home = s.home, poster = posterId(a.poster);
+      if (!trusted) return { ok: false, err: 'server_only' };
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!poster) return { ok: false, err: 'bad_item' };
+      if ((home.decor || []).some((e) => e.poster === poster)) return { ok: false, err: 'hung' };
+      if ((home.decor || []).filter((e) => DECOR_PIECE[e.id]?.print).length >= PRINT.own) return { ok: false, err: 'prints' };
+      if ((home.decor?.length || 0) >= DECOR_OWN) return { ok: false, err: 'own' };
+      (home.decor ||= []).push({ id: 'print', poster });
+      return { ok: true, i: home.decor.length - 1 };
+    }
+    case 'printdrop': {
+      const home = s.home, i = int(a.i), e = home.decor?.[i];
+      if (!trusted) return { ok: false, err: 'server_only' };
+      if (!e || !DECOR_PIECE[e.id]?.print) return { ok: false, err: 'bad_item' };
+      if (holding(home, i)) return { ok: false, err: 'under' };
+      home.decor.splice(i, 1);
+      return { ok: true, poster: e.poster };
     }
     case 'stockaway': {
       const home = s.home, n = int(a.n), P = UNIT_PLANS[home.unit];
@@ -1031,7 +1060,9 @@ export function cleanState(src, cap = WALLET_MAX) {
     const key = items.find((x) => x?.k === 'key' && x.id === h.unit);
     syncKey(s, Number.isFinite(key?.at) ? key.at : 0, Number.isInteger(key?.u) ? key.u : undefined);
   }
-  const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id]).slice(0, DECOR_OWN).map((e) => ({ id: e.id, at: e }));
+  const posters = new Set();
+  const decor = (Array.isArray(h?.decor) ? h.decor : []).filter((e) => DECOR_PIECE[e?.id] && (!DECOR_PIECE[e.id].print || (posterId(e.poster) && !posters.has(e.poster) && posters.add(e.poster).size <= PRINT.own)))
+    .slice(0, DECOR_OWN).map((e) => ({ id: e.id, ...(e.poster ? { poster: e.poster } : {}), at: e }));
   const stock = stockOf(UNIT_PLANS[s.home.unit]).length, gone = [...new Set((Array.isArray(h?.gone) ? h.gone : []).filter((n) => Number.isInteger(n) && n >= 0 && n < stock))].sort((x, y) => x - y);
   if (gone.length) s.home.gone = gone;
   if (decor.length) {
@@ -1039,8 +1070,8 @@ export function cleanState(src, cap = WALLET_MAX) {
     const P = UNIT_PLANS[s.home.unit], cap = decorCap(s.home.unit), low = (e) => (Number.isFinite(e.at.y) ? e.at.y : 0);
     decor.map((e, i) => [e, i]).sort(([a], [b]) => low(a) - low(b)).forEach(([{ id, at }, i]) => {
       const piece = DECOR_PIECE[id], out = placed(s.home), spot = P && at.s != null ? seat(piece, P, Number(at.s), Number(at.t), at.r, { k: at.k, y: at.y, placed: out, gone }) : null;
-      if (!spot || out.length >= cap || (piece.kind === 'bed' && out.some((o) => o.piece.kind === 'bed'))) return;
-      if (!fits(P, out, piece, spot, gone)) s.home.decor[i] = { id, ...(piece.glow && at.o === 0 ? { o: 0 } : {}), ...spot };
+      if (!spot || out.length >= cap || (piece.kind === 'bed' && out.some((o) => o.piece.kind === 'bed')) || (piece.print && out.filter((o) => o.piece.print).length >= PRINT.out)) return;
+      if (!fits(P, out, piece, spot, gone)) s.home.decor[i] = { ...s.home.decor[i], ...(piece.glow && at.o === 0 ? { o: 0 } : {}), ...spot };
     });
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));

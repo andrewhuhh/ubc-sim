@@ -38,3 +38,5 @@
 .dc-piece.on { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-surface), 0 0 0 calc(var(--ui-bw-strong) * 2) var(--ui-gold); }
 .dc-piece b { position: absolute; right: var(--ui-s0); bottom: var(--ui-s0); padding: var(--ui-bw-hair) var(--ui-s0); border-radius: var(--ui-r-xs); background: var(--ui-scrim-2); color: var(--ui-white); font: var(--ui-w-bold) var(--ui-t-2xs) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
 .dc-piece b.own { background: var(--ui-gold); color: var(--ui-on-gold); }
+.dc-piece.dc-art { display: grid; place-items: center; color: var(--ui-text-2); }
+.dc-piece.dc-up canvas { opacity: 0.5; }

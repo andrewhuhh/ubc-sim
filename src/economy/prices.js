@@ -111,6 +111,8 @@ export const homeResale = (unit) => Math.round((homePrice(unit) || 0) * HOME.res
 export const DECOR = {
   rug: 2400, runner: 1200, plant: 1400, floorlamp: 2800, bookshelf: 5500, beanbag: 3500, desklamp: 900, poster: 500, art: 1500,
   fridge: 9000, tv: 12000, lights: 800, ledstrip: 1100, gamechair: 7500, duvetforest: 1600, duvetsunset: 1600, duvetubc: 2000,
+  /** A print of your own poster (decordata.js PRINT_PIECE): never sold, it is worth the blank poster it was made from. */
+  print: POSTER.cents,
 };
 /**
  * Marketplace-only furniture (decordata.js pieces with `store: 'market'`), in cents: bought only in the Marketplace app
