@@ -8,6 +8,7 @@ import { store } from '../../core/store.js';
 import { cars, CAR_NAME } from '../../economy/garage.js';
 import { nearRoad } from '../../world/roadmask.js';
 import { CARS_OPEN } from '../../core/flags.js';
+import { TOUCH } from '../../core/quality.js';
 
 /** How far a car road may be, beyond its half width, in m; the clear radius around a spot; how far along the road to look for one. */
 const REACH = 8, ROOM = 3, ALONG = 24, STEP = 3, CELL = 50;
@@ -21,6 +22,10 @@ export class Garage {
     this.ctx = ctx;
     this.swap = CARS_OPEN ? new QuickSwap({ hud: ctx.hud, id: 'car-swap', verb: 'Call' }) : null;
     this.grid = null;
+    this.swap?.row.addEventListener('click', (e) => {
+      const i = e.target.closest('.qs-slot')?.dataset.i;
+      if (i !== undefined) this.swap.close(true, +i);
+    });
     const { net } = ctx;
     net.on('car', (d, from) => { if (!from) this.heard(d); });
     net.on('cars', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) this.heard(r); });
@@ -43,12 +48,14 @@ export class Garage {
   down() {
     if (this.ctx.indoors()) return;
     if (!this.any) return this.ctx.callBike();
+    if (this.swap.open && TOUCH) return this.swap.close(false);
     if (!this.swap.timer && !this.swap.open) this.swap.press(() => this.open());
   }
 
-  /** B came up: a tap calls the last pick, a hold calls the one picked. */
+  /** B came up: a tap calls the last pick, a hold calls the one picked (on touch the strip stays up for a tap on a car). */
   up() {
-    if (this.swap?.timer || this.swap?.open) this.swap.release(() => this.call(store.get(LAST, 'bike')));
+    if (this.swap?.timer) this.swap.release(() => this.call(store.get(LAST, 'bike')));
+    else if (this.swap?.open && !TOUCH) this.swap.close(true);
   }
 
   open() {

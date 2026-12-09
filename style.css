@@ -1897,6 +1897,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .quickswap .qs-disc .ui-icon { color: var(--ui-ink); }
 .quickswap .qs-disc img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.2); }
 .quickswap .qs-slot.on .qs-disc { transform: scale(1.12); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-gold), var(--ui-ring); }
+body.touch .quickswap .ui-legend, body.touch .quickswap .qs-slot kbd { display: none; }
 .quickswap .qs-cur { position: absolute; top: 0; right: 0; display: flex; padding: var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); }
 .quickswap .qs-slot.on kbd { background: var(--ui-gold); color: var(--ui-on-gold); }
 .quickswap.ring { --qs-d: calc(var(--ui-s7) + var(--ui-s2)); --qs-r: calc(var(--qs-d) * 1.5); top: 50%; display: grid; justify-items: center; }

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
 
-const VIEW = { yaw: 0.7, elev: 0.2, pad: 0.62 };
+const VIEW = { yaw: 0.7, elev: 0.2, pad: 0.92 };
 
 /** { object, view } for render/dressroom.js Thumbs from a 'kind:paint' key, or null for an unknown kind. */
 export function carShot(key) {

@@ -1358,6 +1358,28 @@ const UI = {
     notices.arm(true);
     await frames(6);
   },
+  /**
+   * The B picker for personal vehicles (activities/garage/garage.js) held open over a sky, with a Sports coupe and a
+   * Pickup owned: on a road (no arg) or with no road in reach (noroad), each car's card saying so.
+   */
+  async carswap(arg) {
+    localStorage.clear();
+    const [{ fresh }, { store }, { TOUCH }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    store.set('ledger.base', { ...fresh(), garage: { cars: [{ id: 'coupe', paint: 1, got: 0, keys: 1 }, { id: 'pickup', paint: 0, got: 0, keys: 1 }] } });
+    store.set('vehicle.last', 'coupe');
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 55%, #6d7f5a 55%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+    const { Garage } = await import('../src/activities/garage/garage.js');
+    const noop = () => {};
+    const garage = new Garage({ net: { on: noop, send: noop }, hud: document.getElementById('hud'), player: { pos: { x: 0, z: 0 } }, roads: () => (arg === 'noroad' ? [] : [{ t: 'road', w: 9, p: [-50, 0, 50, 0] }]), vehicles: { near: noop, own: new Map() }, indoors: () => false, callBike: noop, toast: noop });
+    garage.open();
+    if (arg === 'noroad') garage.swap.select(1);
+    await frames(4);
+  },
   async tips(arg) {
     localStorage.clear();
     const bag = [['catch', 'coho', 1], ['catch', 'herring'], ['fungi', 'oyster']].map(([k, id, lk], i) => ({ k, id, u: i + 1, at: i, ...(lk ? { lk: 1 } : {}) }));
@@ -1391,7 +1413,7 @@ const UI = {
       if (arg === 'hwaccel') {
         tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
         tips.tick(0.1);
-      } else tips.show(arg === 'bounds' ? 'bounds' : 'cast');
+      } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
     }
     for (let i = 0; i < 20 && !document.querySelector('.ui-guide, .ui-nudge'); i++) await frames(2);
     await frames(4);
