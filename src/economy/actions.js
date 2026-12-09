@@ -852,7 +852,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         const wound = (meter.cast || 0) + Math.max(LINE.gap, meter.wind || 0);
         if (now >= wound && old && !(stuck <= now - old.at)) windIn(meter, (old.in ??= old.hk ? now : Math.min(now, old.at + biteAt(old, ROD[old.rod], old.w || []) + old.b.win + LINE.slow)));
         const free = Math.max(wound, meter.free || 0);
-        if (now < free - LINE.lag) return { ok: false, err: 'too_fast', free };
+        if (now < free) return { ok: false, err: 'too_fast', free };
         const wm = gear?.mods?.reel ? 0 : (1000 * LINE.slack) / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1));
         meter.cast = now;
         meter.wm = wm;
