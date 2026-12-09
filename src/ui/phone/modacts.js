@@ -6,7 +6,9 @@
 // tools row; Mute, Kick, Timeout and Ban, least to most severe, in the actions row. Kick, a mute or timeout under LONG and a role
 // arm first (ui/kit/arm.js: "Kick Sam?", a second press within ARM_MS acts); Mute and Timeout open the lengths the role is
 // allowed (BAN.mutes, BAN.timeouts), and Ban or a length of LONG or more opens a confirm (kit confirmSheet) with the
-// action, its length and an optional reason (the server's reason, BAN.reasonMax).
+// action, its length and an optional reason (the server's reason, BAN.reasonMax). For a role that may see ids
+// (STAFF.can ids; the server sends \`id\` only then), a muted line above the tools shows the account id and friend code,
+// each copied on a press.
 import { BAN, STAFF, staffCan, staffRank } from '../../net/protocol.js';
 import { account, call } from '../../net/account.js';
 import { staffTrack } from '../../net/locate.js';
@@ -26,6 +28,8 @@ const spell = (ms) => (ms == null ? 'Permanent' : ms % D === 0 ? ms / D + (ms ==
 const LENGTHS = { smute: ['mute', BAN.mutes], timeout: ['timeout', BAN.timeouts] };
 const VERB = { smute: 'Mute', timeout: 'Time out', ban: 'Ban' };
 const ROLE_NAMES = { '': 'Player', helper: 'Helper', mod: 'Mod', admin: 'Admin' };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const copy = (label, value, code) => '<button type="button" class="ms-id" data-act="copyid" data-code="' + esc(code) + '" data-copy="' + esc(value) + '" aria-label="Copy ' + label + ' ' + esc(value) + '">' + label + ' <span>' + esc(value) + '</span></button>';
 const short = (name) => { const n = name || 'player'; return n.length > 14 ? n.slice(0, 13) + '…' : n; };
 
 export const isStaff = () => staffRank(account.role) >= 0;
@@ -46,8 +50,8 @@ export function modActs({ toast }) {
   return {
     reset() { open = null; },
     can: canModerate,
-    /** The staff section for `code`, whose name the armed buttons ask with; `roles` adds an admin's Role picker. */
-    buttons(code, btn, { roles = false, name = '' } = {}) {
+    /** The staff section for `code`, whose name the armed buttons ask with; `roles` adds an admin's Role picker, `id` the id line. */
+    buttons(code, btn, { roles = false, name = '', id = null } = {}) {
       const on = open?.code === code ? open : null, role = account.role, who = short(name);
       let tools, acts;
       if (on?.act === 'role') {
@@ -69,13 +73,19 @@ export function modActs({ toast }) {
           (lengths('timeout').length ? btn('timeout', code, 'Timeout') : '') +
           (staffCan(role, 'ban') ? btn('ban', code, 'Ban') : '');
       }
-      return '<div class="ms">' + (tools ? '<div class="ms-row">' + tools + '</div>' : '') + (acts ? '<div class="ms-row ms-acts">' + acts + '</div>' : '') + '</div>';
+      const ids = id && staffCan(role, 'ids') ? '<div class="ms-ids">' + copy('ID', id, code) + copy('Code', code, code) + '</div>' : '';
+      return '<div class="ms">' + ids + (tools ? '<div class="ms-row">' + tools + '</div>' : '') + (acts ? '<div class="ms-row ms-acts">' + acts + '</div>' : '') + '</div>';
     },
     /**
      * Runs one of those buttons (ms from its data-ms, role from data-role, the reason from the confirm `b` sits in).
      * Resolves 'redraw' or 'done' when it was one of them, else null.
      */
     async act(act, code, ms, name, pick, b) {
+      if (act === 'copyid') {
+        const ok = await navigator.clipboard?.writeText(b?.dataset.copy || '').then(() => true, () => false);
+        toast(ok ? 'Copied' : "Couldn't copy", 1200);
+        return 'redraw';
+      }
       if (act === 'modback') {
         open = null;
         return 'redraw';

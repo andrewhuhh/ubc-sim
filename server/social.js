@@ -1,6 +1,6 @@
 import { reportAlert } from './alerts.js';
 import { profileIdentity } from './identity.js';
-import { SOCIAL, CHAT, REPORT, HOME_ROOM, unitRoom, regionName, cleanCode, cleanMessage, safeText } from '../src/net/protocol.js';
+import { SOCIAL, CHAT, REPORT, HOME_ROOM, unitRoom, regionName, cleanCode, cleanMessage, safeText, staffCan } from '../src/net/protocol.js';
 import { regionOf } from './rt.js';
 import { visitBlocked } from './visit.js';
 import { maskProfanity } from '../src/net/chatfilter.js';
@@ -298,7 +298,8 @@ async function serverLines(env, me, about, now) {
  * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
  * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
  * migration 0014. `stats` (server/stats.js statsOf) is the profile's Stats: fishing and races for
- * anyone, the casino games too for a friend. A block either way answers not_found.
+ * anyone, the casino games too for a friend. A staff session whose role may see ids (STAFF.can ids: mods and admins)
+ * also gets the account `id`; no one else does. A block either way answers not_found.
  */
 export async function getPlayer(request, env) {
   const { accountId: me } = await requireSession(env, request);
@@ -312,8 +313,10 @@ export async function getPlayer(request, env) {
   const worth = await worthOf(env, them.id);
   const save = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(them.id).first();
   const econ = save ? economyOf(stored(save)) : null;
+  const viewer = await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(me).first();
   const out = {
     code: them.code,
+    ...(staffCan(viewer?.role, 'ids') ? { id: them.id } : {}),
     ...records,
     ...(await cardOf(env, them.id, records)),
     ...(await profileIdentity(env, them.id)),

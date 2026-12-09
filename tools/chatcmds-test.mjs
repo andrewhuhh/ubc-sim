@@ -274,26 +274,39 @@ async function run(type, launcher, touch) {
   await page.locator('.chat-tab[data-scope="dm:LUCAS01"] .chat-shut').click();
   check(!(await page.locator('.chat-tab[data-scope="dm:LUCAS01"]').count()) && !(await page.evaluate(() => window.chat.scope)).startsWith('dm:LUCAS01'), tag + ': × closes a conversation tab');
 
-  // Incoming DMs read "Name to You: text"; the first of a run from a partner is followed once by the /r hint, which /r in that tab answers.
+  // Incoming DMs read "Name to You: text"; /r in a tab answers that tab. The /r hint shows only for a DM that lands
+  // while Global, Party or Nearby is read, there and visible, once per device ever (ui/tipshown.js); never in a conversation tab.
   const inbox = (from, name, body) => page.evaluate(([f, n, b]) => window.social.emit('message', { id: Math.random(), from: f, to: 'MEMEME1', name: n, body: b }), [from, name, body]);
   const tabLines = (code) => page.evaluate((c) => [...document.querySelectorAll('#chat-log li[data-ch="dm:' + c + '"]')].map((li) => li.textContent), code);
-  const hints = async (code) => (await tabLines(code)).filter((t) => t === 'Type /r to reply').length;
+  const hintLines = () => page.evaluate(() => [...document.querySelectorAll('#chat-log li.hint')].map((li) => ({ ch: li.dataset.ch, text: li.textContent, shown: getComputedStyle(li).display !== 'none' })));
   await page.evaluate(() => window.chat.closeDm('SAMSAM1'));
+  await page.evaluate(() => window.chat.openDm('SAMSAM1', 'Sam'));
+  await page.evaluate(() => window.chat.setScope('dm:SAMSAM1'));
   await inbox('SAMSAM1', 'Sam', 'yo');
   await inbox('SAMSAM1', 'Sam', 'you there?');
-  check(JSON.stringify(await tabLines('SAMSAM1')) === '["Sam to You: yo","Type /r to reply","Sam to You: you there?"]', tag + ': incoming DMs read "Sam to You", the hint once at the start of the run (' + JSON.stringify(await tabLines('SAMSAM1')) + ')');
+  check(JSON.stringify(await tabLines('SAMSAM1')) === '["Sam to You: yo","Sam to You: you there?"]', tag + ': incoming DMs read "Sam to You", with no hint in Sam\'s own tab (' + JSON.stringify(await tabLines('SAMSAM1')) + ')');
+  check(!(await hintLines()).length, tag + ': a DM read in its own tab shows no /r hint anywhere');
   check((await page.locator('#chat-log li[data-ch="dm:SAMSAM1"] b.who').first().textContent()) === 'Sam' && (await page.locator('#chat-log li[data-ch="dm:SAMSAM1"] b.you').first().textContent()) === 'You', tag + ': the sender\'s name still opens its menu and You is marked');
+  await page.evaluate(() => window.chat.setScope('global'));
   await inbox('MAYAMA1', 'Maya', 'hi from maya');
-  check((await hints('MAYAMA1')) === 1 && (await hints('SAMSAM1')) === 1, tag + ': an interleaved partner gets its own hint, the first keeps one');
+  let hs = await hintLines();
+  check(hs.length === 1 && hs[0].ch === 'global' && hs[0].text === 'Type /r to reply' && hs[0].shown, tag + ': a DM landing in Global shows the /r hint once, in Global (' + JSON.stringify(hs) + ')');
+  check(!(await tabLines('MAYAMA1')).includes('Type /r to reply'), tag + ': the hint is not in Maya\'s tab');
+  await page.evaluate(() => window.chat.setScope('dm:MAYAMA1'));
+  check(!(await hintLines()).some((h) => h.shown), tag + ': opening Maya\'s tab hides the hint');
+  await page.evaluate(() => window.chat.setScope('local'));
+  await inbox('SAMSAM1', 'Sam', 'still there?');
+  await inbox('MAYAMA1', 'Maya', 'and again');
+  check((await hintLines()).length === 1, tag + ': later DMs in another channel never show it a second time');
   for (const sc of ['dm:SAMSAM1', 'global', 'dm:MAYAMA1', 'dm:SAMSAM1']) await page.evaluate((s) => window.chat.setScope(s), sc);
-  check((await hints('SAMSAM1')) === 1, tag + ': switching tabs adds no hint');
+  check((await hintLines()).length === 1, tag + ': switching tabs adds no hint');
   r = await line('/r on my way');
   check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'SAMSAM1' && c[2] === 'on my way'), tag + ': /r in Sam\'s tab answers Sam, though Maya wrote last');
   await page.evaluate(() => window.chat.setScope('global'));
   r = await line('/r ok');
   check(r.calls.some((c) => c[0] === 'dm' && c[1] === 'MAYAMA1'), tag + ': /r outside a conversation tab answers whoever wrote last');
   await inbox('SAMSAM1', 'Sam', 'cool');
-  check((await hints('SAMSAM1')) === 2 && (await tabLines('SAMSAM1')).includes('You to Sam: on my way'), tag + ': after your reply, Sam\'s next message starts a new run with its hint');
+  check((await hintLines()).length === 1 && (await tabLines('SAMSAM1')).includes('You to Sam: on my way'), tag + ': after your reply, Sam\'s next message brings no new hint');
   const mine = await page.evaluate(() => {
     const li = [...document.querySelectorAll('#chat-log li.self[data-ch="dm:SAMSAM1"]')].pop(), b = [...li.querySelectorAll('b')];
     return { you: b[0]?.className === 'you' && b[0].textContent === 'You', who: b[1]?.className === 'who' && b[1].dataset.code === 'SAMSAM1' && b[1].textContent === 'Sam', badge: !!li.querySelector('.dev') };
@@ -325,6 +338,13 @@ async function run(type, launcher, touch) {
   r = await line('/ping');
   await page.waitForTimeout(20);
   check((await calls()).some((c) => c[0] === 'ping'), tag + ': /ping pings after chat closes');
+
+  // The /r hint was shown once on this device: after a reload, a DM landing in Global shows none.
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await page.evaluate(() => { window.chat.setScope('global'); window.chat.open(); });
+  await inbox('MAYAMA1', 'Maya', 'back again');
+  check(!(await hintLines()).length && (await page.evaluate(() => JSON.parse(localStorage.getItem('ubcsim.tipshown'))?.['chat-reply'])) === 1, tag + ': after a reload the /r hint never shows again');
   await browser.close();
 }
 

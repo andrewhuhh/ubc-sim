@@ -213,7 +213,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     const staff = ready && rel !== 'blocked' && mod.can(code);
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
       (friend ? btn('remove', 'Remove', ' ghost') : '') + (staff ? '' : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
-    const modRow = staff ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true, name }) : '';
+    const modRow = staff ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra), { roles: true, name, id: card?.id }) : '';
     const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, level: card?.level, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '') + (modRow ? '<div class="pf-staff">' + modRow + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
