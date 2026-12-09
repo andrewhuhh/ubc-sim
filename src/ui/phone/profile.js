@@ -14,6 +14,7 @@ import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
 import { status, requestedBtn, confirmCancel } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
+import { WAVE_ERRORS } from './socialerrors.js';
 import { modActs } from './modacts.js';
 import { account } from '../../net/account.js';
 import { fmtKg } from '../../economy/prices.js';
@@ -72,7 +73,7 @@ const showTile = (s) => {
 };
 const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
-export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open, me, transcript }) {
+export function profileApp({ social, wave = null, safety, flip, people, message, call, marks, ping, toast, done, open, me, transcript }) {
   let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, duelNext = false, card = null, mine = null, edit = null;
   const actions = [];
   const mod = modActs({ toast });
@@ -194,7 +195,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       rel === 'blocked' ? '' : btn(rel === 'incoming' ? 'accept' : 'add', rel === 'incoming' ? 'Accept' : 'Add friend', ' primary');
     const ctx = { rel, online, here: !!p?.here };
     const row = relBtn + (ready && rel !== 'blocked' ? btn('message', 'Message') : '') +
-      (friend && social.online.has(code) ? btn('call', 'Call') : '') +
+      (friend && social.online.has(code) ? btn('call', 'Call') + (!wave ? '' : wave.canWave(code) ? btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Wave" title="Wave"') : btn('wave', icon('hand', 'sm'), ' icon', ' aria-label="Waved" title="Waved" disabled')) : '') +
       (friend && p?.here ? btn('pin', marks.pinned(code) ? 'Tracking' : 'Track', marks.pinned(code) ? ' on' : '') + btn('ping', 'Map') : '') +
       actions.filter((a) => a.show?.(code, ctx) ?? true).map((a) => btn('ext', esc(a.label), '', ' data-ext="' + esc(a.id) + '"')).join('');
     const duel = !friend ? '' :
@@ -326,6 +327,12 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         const code = who.code;
         if (act === 'message') return message(code);
         if (act === 'call') return call(code);
+        if (act === 'wave') {
+          b.disabled = true;
+          const why = await wave.wave(code);
+          if (why !== 'ok') toast(WAVE_ERRORS[why] || "Couldn't wave. Try again.", 1600);
+          return redraw();
+        }
         if (act === 'ping') return ping(code);
         if (act === 'cancel' && !confirmCancel(code, e)) return redraw();
         if (act === 'pin') {
