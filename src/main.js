@@ -100,7 +100,7 @@ import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
-import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView } from './core/quality.js';
+import { TOUCH, QUALITY, IOS_BOOT, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { playSampler } from './core/playsample.js';
 import { GraphicsPanel } from './ui/graphics.js';
@@ -546,7 +546,7 @@ const bikeMesh = makeBike();
 scene.add(bikeMesh);
 bikeMesh.rotation.order = 'YXZ';
 const flashlight = new Flashlight(scene);
-precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene });
+if (!IOS_BOOT) precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene });
 await breathe();
 guardKeys({ canvas, inWorld: () => state !== 'intro' });
 const lookDir = new THREE.Vector3();
@@ -674,7 +674,7 @@ const drive = new Driving({
   props,
   player: P, avatar, physics, clubGear, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z), surface: (x, z) => surface.at(x, z).kind,
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'),
-  rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
+  rod: () => (fishing.equipped ? { yaw: cam.yaw + Math.PI } : null),
   riders,
   players: mp.players,
   view: () => facing(camera, aim),
@@ -1321,7 +1321,7 @@ function step(dt) {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(clubGear.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
+  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: clubGear.held?.hold || 0, bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
