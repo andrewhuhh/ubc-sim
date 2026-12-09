@@ -139,7 +139,7 @@ export class BallFight {
     cross.hidden = true;
     const out = document.createElement('div');
     out.id = 'bf-out';
-    out.className = 'ui-hudtext';
+    out.className = 'ui-hudtext ui-count';
     out.hidden = true;
     out.innerHTML = '<span>Back to the fight</span><b></b>';
     const tags = document.createElement('div');

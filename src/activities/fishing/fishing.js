@@ -28,6 +28,7 @@ import { YOU } from '../../net/chat.js';
 import { LINE } from '../../economy/actions.js';
 import { items, room, FULL } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
+import { SAFE, within } from '../../world/bounddata.js';
 import { money, owns } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
@@ -477,9 +478,10 @@ export class Fishing {
     return this.coast?.sections.find((s) => s.id === offshoreZone(x, z)) ?? null;
   }
 
-  /** Where the rod fishes from here: a pond, the shore, or open water from a stopped boat or anything standing over the sea (a deck, the jetty, a rock); swimming puts it away. */
+  /** Where the rod fishes from here: a pond, the shore, or open water from a stopped boat or anything standing over the sea (a deck, the jetty, a rock), never outside the play area (world/bounddata.js SAFE); swimming puts it away. */
   findZone() {
     const { player: P, interiors } = this.ctx, { x, z } = P.pos;
+    if (!within(SAFE, x, z)) return null;
     const boat = this.boat();
     if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.offshore(x, z) : null;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;

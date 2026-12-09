@@ -1,6 +1,7 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
 import { PING, SNAP, TONE } from './marks/markdata.js';
+import { SAFE } from '../world/bounddata.js';
 
 export const MAP_WATER = '#9cc5dc';
 const WATER = MAP_WATER, LAND = '#e3e8d6', WILD = '#b5cba4';
@@ -117,7 +118,7 @@ export function drawMap(data, scale) {
 }
 
 function playArea(g, img, toScreen, W, H) {
-  const [x0, z0, x1, z1] = img.bounds;
+  const [x0, z0, x1, z1] = SAFE;
   const outline = () => {
     for (const [i, [x, z]] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].entries()) g[i ? 'lineTo' : 'moveTo'](...toScreen(x, z));
     g.closePath();

@@ -12,6 +12,8 @@ import { PERK_TOP } from '../../src/player/outfitdata.js';
 import { STANDING } from '../standing.js';
 import { TOP, MOVE } from '../region.js';
 import { BUS_STOPS } from '../../src/world/stopdata.js';
+import { SAFE, HARD, OUT, RETURN, WALL } from '../../src/world/bounddata.js';
+import { HELMED, charterPose, homeHull } from '../../src/world/charterdata.js';
 import { announce, broadcast, recordEvent, casinoEvent, catchEvent, fabledEvent, forageEvent, roundEvent } from '../news.js';
 import { regionName, NEWS, HOME_ROOM, unitRoom } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
@@ -724,6 +726,104 @@ describe('realtime regions', () => {
       }
       await sprint();
       expect(await flagsOf(room, p)).toEqual([]);
+      expect(await anomalies(p)).toEqual([]);
+      p.ws.close(1000);
+    });
+  });
+
+  describe('map bounds', () => {
+    const solo = async (x, z) => {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const p = await player(room, x, z, 'Bo');
+      await greeted(room, p);
+      const t0 = Date.now();
+      expect(await stepped(room, p, [{ t: t0, x: x + 0.5, z }])).toEqual([true]);
+      return { room, p, t0 };
+    };
+    const anomalies = async (p) => (await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(p.account).all()).results.map((r) => r.kind);
+    const said = (p, kind) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === kind).map((m) => m[1][2]);
+    /** Asks the region to send the player back, at region time t, and waits for its answer (1 granted, 0 refused). */
+    const ask = async (room, p, t) => {
+      const n = said(p, 'back').length;
+      await runInDurableObject(region(room), (r) => { r.clock = () => t; });
+      p.send(0, ['e', 'back']);
+      return (await until(() => said(p, 'back').length > n && said(p, 'back')))[n];
+    };
+    const left = (room, p) => runInDurableObject(region(room), (r) => {
+      const c = [...r.conns.values()].find((o) => o.tid === p.tid);
+      return { jumps: Math.floor(c.jumps.left), trips: Math.floor(c.trips.left) };
+    });
+
+    it('drops a state past the hard wall and sends back the position it holds, flagging nothing', async () => {
+      const x = SAFE[2] - 20, { room, p, t0 } = await solo(x, 0);
+      const past = HARD[2] + WALL.slack + 40;
+      expect(await stepped(room, p, [{ t: t0 + 100, x: past, tp: 1 }, { t: t0 + 200, x: past + 1, tp: 1 }])).toEqual([false, false]);
+      const back = await until(() => said(p, 'wall').length && said(p, 'wall'));
+      expect(back).toEqual([[Math.fround(x + 0.5), 1, 0]]);
+      expect(await stepped(room, p, [{ t: t0 + 200 + WALL.every, x: past, tp: 1 }])).toEqual([false]);
+      await until(() => said(p, 'wall').length === 2);
+      expect(await stepped(room, p, [{ t: t0 + 300 + WALL.every, x: x + 1 }])).toEqual([true]);
+      expect(await flagsOf(room, p)).toEqual([]);
+      expect(await anomalies(p)).toEqual([]);
+      p.ws.close(1000);
+    });
+
+    it('grants the fountain return only after OUT.count s outside SAFE, without spending the travel or jump budget', async () => {
+      const x0 = SAFE[2] - 10, { room, p, t0 } = await solo(x0, 0);
+      expect(await ask(room, p, t0 + 50)).toBe(0);
+      const walk = Array.from({ length: 36 }, (_, i) => ({ t: t0 + 100 + i * 100, x: x0 + 0.5 + (i + 1) * 0.7 }));
+      expect(await stepped(room, p, walk)).not.toContain(false);
+      const outAt = walk.find((s) => s.x > SAFE[2]).t;
+      let t = walk.at(-1).t, tp = 0;
+      const x = walk.at(-1).x;
+      for (let i = 0; i < 3; i++) {
+        t += 100;
+        expect(await stepped(room, p, [{ t, x, z: i % 2 ? 0 : 200, tp: ++tp }])).toEqual([true]);
+      }
+      t += 100;
+      expect(await stepped(room, p, [{ t, x: RETURN.x, z: RETURN.z, tp: tp + 1 }])).toEqual([false]);
+      expect(t - outAt).toBeLessThan((OUT.count - OUT.grace) * 1000);
+      expect(await ask(room, p, t)).toBe(0);
+      t = outAt + (OUT.count - OUT.grace) * 1000;
+      const before = await left(room, p);
+      expect(await ask(room, p, t)).toBe(1);
+      t += 150;
+      expect(await stepped(room, p, [{ t, x: RETURN.x + 4, z: RETURN.z - 3, tp: ++tp }])).toEqual([true]);
+      expect(await left(room, p)).toEqual(before);
+      t += 150;
+      expect(await stepped(room, p, [{ t, x: x, z: 0, tp: ++tp }])).toEqual([false]);
+      expect(await ask(room, p, t + 100)).toBe(0);
+      expect(await flagsOf(room, p)).toEqual(['jumps']);
+      p.ws.close(1000);
+    });
+
+    it('refuses a granted return that lands anywhere but the fountain', async () => {
+      const x0 = SAFE[2] - 2, { room, p, t0 } = await solo(x0, 0);
+      const walk = Array.from({ length: 10 }, (_, i) => ({ t: t0 + 100 + i * 100, x: x0 + 0.5 + (i + 1) * 0.7 }));
+      expect(await stepped(room, p, walk)).not.toContain(false);
+      let t = walk.find((s) => s.x > SAFE[2]).t + OUT.count * 1000, tp = 0;
+      for (let i = 0; i < 3; i++) expect(await stepped(room, p, [{ t: (t += 100), x: walk.at(-1).x, z: i % 2 ? 0 : 200, tp: ++tp }])).toEqual([true]);
+      expect(await ask(room, p, t)).toBe(1);
+      expect(await stepped(room, p, [{ t: t + 100, x: RETURN.x + RETURN.r + 40, z: RETURN.z, tp: ++tp }])).toEqual([false]);
+      p.ws.close(1000);
+    });
+
+    it('sends a charter home at once when the region sends its holder back to the fountain', async () => {
+      const b = charterPose(0, Date.now() / 1000), { room, p } = await solo(b.x - 0.5, b.z);
+      p.send(0, ['e', 'helm', [0, 1]]);
+      await until(() => said(p, 'hull').some((h) => h[1] === HELMED && h[9] === p.tid));
+      const n = said(p, 'hull').length;
+      const held = await runInDurableObject(region(room), (r) => {
+        const c = [...r.conns.values()].find((o) => o.tid === p.tid), t = r.clock() + 10;
+        r.clock = () => t;
+        c.pos = { x: SAFE[0] - 50, y: 1, z: c.pos.z };
+        c.out = t - OUT.count * 1000;
+        r.back(c);
+        return r.hulls.recs[0];
+      });
+      expect(held).toBe(null);
+      expect(await until(() => said(p, 'hull')[n])).toEqual(homeHull(0));
+      expect(await until(() => said(p, 'back').length && said(p, 'back'))).toEqual([1]);
       expect(await anomalies(p)).toEqual([]);
       p.ws.close(1000);
     });
