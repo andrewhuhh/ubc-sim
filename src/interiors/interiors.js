@@ -260,6 +260,8 @@ export class Interiors {
     this.prompt = '';
     this.action = null;
     this.listeners = { open: [], close: [] };
+    /** Whether a building stays shut in place (a hub opening as a realm of its own, activities/hubs/); set by main.js. */
+    this.shut = () => false;
     /** Top-level groups that draw only in interiors (venue casts, shop staff): a hub realm keeps them in its scene. */
     this.riders = [];
     this.tick = 0;
@@ -798,14 +800,14 @@ export class Interiors {
     this.physics.query(pos.x - OPEN_R, pos.z - OPEN_R, pos.x + OPEN_R, pos.z + OPEN_R, (rec) => {
       if (this.open.has(rec) || rec.open || rec === this.pending?.e.rec) return;
       const d = this.dist(rec, pos);
-      if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
+      if (d < OPEN_R && this.entry(rec) && !this.shut(this.entries.get(rec).id)) want.push([d, rec]);
     });
     for (const rec of this.under) {
       if (this.open.has(rec) || rec === this.pending?.e.rec || rec.maxx < pos.x - OPEN_R || rec.minx > pos.x + OPEN_R || rec.maxz < pos.z - OPEN_R || rec.minz > pos.z + OPEN_R) continue;
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     }
-    for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
+    for (const st of [...this.open.values()]) if (st.e !== this.inside && (this.dist(st.e.rec, pos) > CLOSE_R || this.shut(st.e.id))) this.close(st);
     for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
     if (this.pending) return;
