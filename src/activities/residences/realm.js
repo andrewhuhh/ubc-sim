@@ -92,9 +92,14 @@ export class Realm {
     this.check = CHECK;
   }
 
-  /** Leaves at once, with no fade and no return point: the player is being moved somewhere else (a teleport out of a hub). */
+  /**
+   * Leaves at once, with no fade and no return point: the player is being moved somewhere else (a teleport out of a hub).
+   * A leave already fading out is cut short the same way, so the leave goes out before the teleport's travel.
+   */
   drop() {
-    if (!this.inside || this.fading) return false;
+    if (!this.inside || (this.fading && this.fading.done)) return false;
+    this.fading = null;
+    this.veil.hidden = true;
     this.swapOut(null, false);
     return true;
   }
