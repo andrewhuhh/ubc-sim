@@ -29,6 +29,7 @@ export const KINDS = {
   report: 'logs',
   automod: 'logs',
   admin: 'logs',
+  market: 'logs',
   chat: 'chat',
   chatplayer: 'players',
 };

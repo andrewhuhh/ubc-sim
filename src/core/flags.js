@@ -11,3 +11,7 @@ export const POSTERS_OPEN = true;
 // Seasonal ball fight (activities/ballfight/): PvP in the fight zones. Off hides the join prompt and the region
 // refuses its events.
 export const BALLFIGHT_OPEN = true;
+
+// Player listings (server/market.js): list, buy and reclaim between players. Off refuses every market route unless the
+// Worker's MARKET_OPEN var is '1' (tests and wrangler dev); the minute cron still returns and pays what is due.
+export const MARKET_OPEN = true;

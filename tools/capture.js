@@ -1077,28 +1077,53 @@ const UI = {
     await frames(4);
   },
   /**
-   * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet: list (every
-   * piece), lamps (the Lamps filter), armed (the Paper lantern's price button after one tap), item (the Chesterfield
-   * sofa's page) or norent (no residence: buttons off).
+   * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
+   * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), armed (the
+   * Paper lantern's price button after one tap), item (the Chesterfield sofa's page) or norent (no residence: buttons
+   * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
+   * Kraken mount's page), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
+   * one sold).
    */
   async market(arg = 'list') {
     localStorage.clear();
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
-    const until = Date.now() + 3 * HOME.week;
-    store.set('ledger.base', { ...fresh(), wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
+    const until = Date.now() + 3 * HOME.week, at = Date.now(), H = 3600e3;
+    const s = fresh();
+    s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
+    s.backpack.next = 3;
+    store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
     const noop = () => {};
+    const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine'].includes(arg);
+    const market = on ? {
+      on: true, max: 10,
+      open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' })],
+      mine: arg === 'mine' ? [
+        { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
+        { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
+        { ...row('m3', { k: 'catch', id: 'coho', kg: 4.2 }, 1600, 1200, 0), mine: true, state: 'returning', why: 'expired' },
+        { ...row('m4', { decor: 'beanbag' }, 4000, 1750, 0), mine: true, state: 'paid', fee: 400, buyer: 'Kelpie', sold: at - 2 * H },
+      ] : [],
+      listen: noop, refresh: noop,
+    } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ toast: noop, sound: null }));
+    phone.addApp(marketApp({ market, toast: noop, sound: null, tips: null }));
     phone.openApp('market');
-    if (arg === 'lamps') document.querySelector('[data-filter="lamp"]').click();
-    if (arg === 'armed') document.querySelector('[data-act="buy"][data-id="lantern"]').click();
-    if (arg === 'item') document.querySelector('[data-open="chesterfield"]').click();
-    await new Promise((done) => setTimeout(done, 400));
+    const click = (q) => document.querySelector(q).click();
+    if (arg === 'lamps') click('[data-filter="lamp"]');
+    if (arg === 'armed') click('[data-arm="buy:s:lantern"]');
+    if (arg === 'item') click('[data-open="s:chesterfield"] .ph-decor-name');
+    if (arg === 'listing') click('[data-open="l:a1"] .ph-decor-name');
+    if (arg === 'sell' || arg === 'price') click('[data-mode="sell"]');
+    if (arg === 'price') { click('[data-sell="u:1"] .ph-decor-name'); const input = document.querySelector('.ph-mk-price'); input.value = '2400'; input.dispatchEvent(new Event('input')); }
+    if (arg === 'mine') click('[data-mode="mine"]');
+    await new Promise((done) => setTimeout(done, 600));
     await frames(4);
   },
+
   /** A guided tip on each surface that hosts one: the inventory's paper (paper, the real locks tip, with the locked fish's page open on a narrow screen), the phone screen (phone) or over the sky (hud: the bare nudge in the corner and a toast). */
   /**
    * Actionable notifications (ui/notices.js) with stand-in friends, party, call and flip: hud is a party invite on the
