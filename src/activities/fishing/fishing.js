@@ -36,6 +36,7 @@ import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
 import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
+import { selfAngler, peerAngler, peerLine } from './anglerpose.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
 const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
@@ -390,10 +391,6 @@ export class Fishing {
     addEventListener('blur', () => { this.mouseHeld = this.keyHeld = this.sweepKeys.left = this.sweepKeys.right = false; });
   }
 
-  get hold() {
-    return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
-  }
-
   touchRod(on, cancel = false) {
     if (on) {
       if (this.equipped && !this.stowed && this.ctx.state() === 'play') this.pressed = this.touchHeld = true;
@@ -525,6 +522,7 @@ export class Fishing {
     if (this.state === 'snag') this.unsnag('cut');
     else if ((this.state === 'wait' && this.bait) || this.state === 'bite' || this.state === 'reel') this.reelIn(this.out());
     this.equipped = false;
+    this.ctx.avatar.angler.on = false;
     this.touchRod(false, true);
     popEsc(this.esc);
     this.setState('off');
@@ -1270,6 +1268,7 @@ export class Fishing {
       return;
     }
     const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld || this.touchHeld);
+    this.reeling = hold;
     const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.card.until - 4400) this.el.card.hidden = true;
@@ -1399,6 +1398,7 @@ export class Fishing {
     const m = this.state === 'reel' ? this.mg : null;
     const roll = m?.fab ? -m.rod * 0.45 - Math.max(0, Math.sin(this.time * 17)) * 0.1 * m.pull : m ? Math.sin(this.time * 9) * 0.06 * (0.4 + m.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
     const planted = this.stowed && !P.driving;
+    selfAngler(this, avatar.angler, { fp, roll, held: this.reeling });
     if (!planted) this.plant = null;
     else if (!this.plant) {
       avatar.root.updateWorldMatrix(true, false);
@@ -1490,6 +1490,13 @@ export class Fishing {
 
   poseRod(rod, avatar, tilt, roll) {
     const root = avatar.root, hand = avatar.hand?.isObject3D ? avatar.hand : null;
+    if (avatar.rodW > 0.01) {
+      avatar.body.updateWorldMatrix(true, false);
+      rod.matrix.multiplyMatrices(avatar.body.matrixWorld, avatar.rodM);
+      rod.matrixWorld.copy(rod.matrix);
+      rod.matrixWorldNeedsUpdate = false;
+      return new THREE.Vector3(0, ROD_LEN, 0).applyMatrix4(rod.matrixWorld);
+    }
     root.updateWorldMatrix(true, false);
     this.local.rotation.set(tilt, roll, 0.3);
     this.local.position.copy(GRIP);
@@ -1680,13 +1687,16 @@ export class Fishing {
       if (!d.on) return this.dropRemote(id);
       const b = Array.isArray(d.b) && d.b.length === 3 && d.b.every(Number.isFinite) ? new THREE.Vector3(d.b[0], d.b[1], d.b[2]) : null;
       let e = this.remote.get(id);
-      if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0 }));
+      const fresh = !e;
+      if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0, seed: Math.random() * 6 }));
+      const fb = b && this.remoteFight(d.fb);
+      peerLine(e, b, fb, fresh);
       e.b = b;
       e.snag = d.s === 1;
       e.bite = d.k === 1;
       e.fight = Number.isFinite(d.g) ? clamp(d.g, 0, 1) : null;
       e.tackle = Object.hasOwn(ROD, d.r) ? ROD[d.r].tackle ?? null : null;
-      e.fb = b && this.remoteFight(d.fb);
+      e.fb = fb;
       if (e.fb?.breach && !e.leap) {
         e.leap = { t: 0, side: Math.sign(e.fb.pull) || 1 };
         e.release = null;
@@ -1725,6 +1735,8 @@ export class Fishing {
     const e = this.remote.get(id);
     if (!e) return;
     for (const o of [e.rig.rod, e.rig.bobber, e.rig.line, e.view?.root, e.shade]) o?.removeFromParent();
+    const avatar = this.ctx.players?.entries?.get(id)?.avatar;
+    if (avatar) avatar.angler.on = false;
     e.shade?.material.dispose();
     e.rig.line.geometry.dispose();
     this.remote.delete(id);
@@ -1739,6 +1751,7 @@ export class Fishing {
       const show = !!root && root.visible && root.parent === this.ctx.scene;
       const r = e.rig, fb = e.fb;
       r.rod.visible = r.line.visible = show;
+      if (p?.avatar) peerAngler(e, dt, this.time, p.avatar.angler, { show, tilt: fb || e.fight !== null ? 0.45 : e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.bite ? 1.2 + Math.sin(this.time * 30) * 0.04 : e.b ? 1.1 : 0.9, roll: fb ? -Math.max(0, Math.sin(this.time * 17)) * 0.1 * fb.pull : e.fight !== null ? -Math.max(0, Math.sin(this.time * 13)) * 0.1 * (0.4 + e.fight) : 0 });
       r.bobber.visible = show && e.gear !== 'gone';
       if (e.view?.item && !e.view.full && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
       if (!show) {
@@ -1747,7 +1760,7 @@ export class Fishing {
         if (e.shade) e.shade.visible = false;
         continue;
       }
-      const fg = e.fight, tip = this.poseRod(r.rod, p.avatar, fb || fg !== null ? 0.45 : e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.bite ? 1.2 + Math.sin(this.time * 30) * 0.04 : e.b ? 1.1 : 0.9, fb ? -Math.max(0, Math.sin(this.time * 17)) * 0.1 * fb.pull : fg !== null ? -Math.max(0, Math.sin(this.time * 13)) * 0.1 * (0.4 + fg) : 0), tk = e.tackle;
+      const fg = e.fight, A = p.avatar.angler, tip = this.poseRod(r.rod, p.avatar, A.tilt, A.roll), tk = e.tackle;
       if (e.b) {
         e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
         e.side = (e.side || 0) + ((fb ? fb.pull * 7 : fg !== null ? Math.sin(this.time * 2.3 + id.length) * 2.5 : 0) - (e.side || 0)) * (1 - Math.exp(-dt * 4));
