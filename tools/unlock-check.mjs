@@ -8,6 +8,12 @@
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
 // buffers and textures.
+// GC aside means every collection the GC observer reports and the incremental-marking steps V8 runs on the main thread
+// between them, which it doesn't: while a marking cycle runs, V8 charges a share of it (up to 12 ms a step) to whatever
+// allocates, so a build step that costs 0.2 ms otherwise can read as 6. The steps are read from V8's own trace events
+// (`V8.GC_MC_INCREMENTAL*`, category disabled-by-default-v8.gc) written to a file in the run's temp folder. Its own
+// negative test closes each run: PROBES frames whose interiors.update first runs PROBE_MS of plain synchronous work,
+// read the same way as the walk's, must count over HARD_MS in VOTES of them.
 // Work on the CPU is read from the main thread's own CPU clock (`cpuClock`, Linux), so time the thread spends off the
 // CPU (another process or thread running, a wait) never fails a frame: such frames are listed as off the CPU, not
 // failed. Without a CPU clock it is wall time less GC, or the profiler samples' under the profiler.
@@ -27,7 +33,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6;
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_MS = 8;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -42,7 +48,7 @@ if (!TIER) {
     const [t, way = ''] = tier.split(' '), out = path.join(dir, t + (way && '-' + way) + '-' + pass + '.json');
     let code = 0;
     try {
-      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: t, UNLOCK_HUBS: way, UNLOCK_OUT: out, UNLOCK_PROFILE: pass === 2 ? '1' : '' } });
+      execFileSync(process.execPath, ['--trace-event-file-pattern=' + path.join(dir, t + (way && '-' + way) + '-' + pass + '-${pid}.trace'), fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: t, UNLOCK_HUBS: way, UNLOCK_OUT: out, UNLOCK_PROFILE: pass === 2 ? '1' : '' } });
     } catch (e) {
       code = e.status || 1;
     }
@@ -362,7 +368,9 @@ if (session) {
   await session.post('Profiler.setSamplingInterval', { interval: SAMPLE_US });
   await session.post('Profiler.start');
 }
-const gc = [];
+const gc = [], traceFile = process.execArgv.find((a) => a.startsWith('--trace-event-file-pattern='))?.split('=')[1].replace('${pid}', process.pid);
+const marking = traceFile ? (await import('node:trace_events')).createTracing({ categories: ['disabled-by-default-v8.gc'] }) : null;
+marking?.enable();
 new PerformanceObserver((list) => gc.push(...list.getEntries().map((e) => [e.startTime, e.startTime + e.duration]))).observe({ entryTypes: ['gc'] });
 unlocked.on = true;
 Beam.dark(1);
@@ -391,9 +399,43 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   }
 }
 for (let i = 0; i < 120; i++) frames.push(frame());
+const probes = [], update = interiors.update;
+for (let k = 0; k < PROBES; k++) {
+  interiors.update = function (...a) {
+    for (const t = performance.now(); performance.now() - t < PROBE_MS;);
+    return update.apply(this, a);
+  };
+  probes.push(frame());
+  interiors.update = update;
+}
 unlocked.on = false;
+marking?.disable();
 const profile = session && (await session.post('Profiler.stop')).profile;
 await new Promise((r) => setTimeout(r, 50));
+// The main thread's incremental-marking steps (trace timestamps are the monotonic clock in µs, as process.hrtime), merged
+// with the observer's collections so time in both counts once.
+const markSteps = [];
+if (traceFile) {
+  let text = '';
+  for (let k = 0, size = -1; k < 40 && (!fs.existsSync(traceFile) || fs.statSync(traceFile).size !== size); k++) {
+    size = fs.existsSync(traceFile) ? fs.statSync(traceFile).size : -1;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  if (fs.existsSync(traceFile)) text = fs.readFileSync(traceFile, 'utf8').replace(/,?\s*(\]\s*\})?\s*$/, '') + ']}';
+  const zero = Number(process.hrtime.bigint()) / 1e3 - performance.now() * 1e3;
+  const events = text.length > 2 ? JSON.parse(text).traceEvents : [];
+  for (const e of events) {
+    if (e.ph !== 'X' || e.tid !== process.pid || !e.name.startsWith('V8.GC_MC_INCREMENTAL')) continue;
+    gc.push([(e.ts - zero) / 1000, (e.ts + e.dur - zero) / 1000]);
+    if (e.name === 'V8.GC_MC_INCREMENTAL') markSteps.push(e.dur / 1000);
+  }
+  gc.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < gc.length; i++) {
+    if (gc[i][0] > gc[i - 1][1]) continue;
+    gc[i - 1][1] = Math.max(gc[i - 1][1], gc[i][1]);
+    gc.splice(i--, 1);
+  }
+}
 
 const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0);
 const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
@@ -482,13 +524,15 @@ frames.forEach((f, i) => {
     else fails.push(line);
   }
 });
+const probed = probes.map((f) => onCpu(f, 'interiors', Math.max(0, f.interiors - gcIn(f.interiorsAt))).work), probeText = 'a ' + PROBE_MS + ' ms synchronous step read as ' + probed.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
+if (probed.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('negative test failed: ' + probeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the frame accounting would hide real work');
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
 if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest never opened in place for a player on the walk past its south door');
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '');
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
