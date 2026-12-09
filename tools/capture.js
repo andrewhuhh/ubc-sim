@@ -2282,13 +2282,13 @@ const PLACES = {
     shops: [{ n: 'Sprouts', t: 'cafe', k: 'cafe', x: -441.2, z: -791.1, c: 'american' }, { n: 'UBC Bike Kitchen', t: 'shop', k: 'bicycle', x: -429.4, z: -733.1 }, { n: 'Starbucks', t: 'cafe', k: 'cafe', x: -394.4, z: -748.7, c: 'coffee shop' }, { n: 'Booster Juice', t: 'food', k: 'fast_food', x: -381.7, z: -755.2, c: 'juice' }, { n: 'Subway', t: 'food', k: 'fast_food', x: -370.3, z: -763.2, c: 'sandwich' }],
   },
   buchanan: {
-    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.0174, roof: 95.6524,
+    file: 'places/buchanan', name: 'Buchanan Building Block A', id: 4888, H: 11.2, y: 88.017, roof: 95.6524,
     frame: { x: -758.1257, z: -876.7122, a: 1.0761324, L: 56.6792, W: 31.4056 },
     p: [-766.9, -861.6, -758.5, -865.9, -749.5, -849.2, -737.2, -855.8, -746.4, -872.7, -739.9, -876, -757.7, -909, -785.4, -894.2],
     doors: [[-755.7, -860.3], [-741.9, -864.5]],
   },
   allard: {
-    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.953, roof: 95.996,
+    file: 'places/allard', name: 'Allard School of Law', id: 2514, H: 14.6, y: 82.341, roof: 95.996,
     frame: { x: -642.4809, z: -1058.3026, a: 1.0681002, L: 67.7088, W: 60.871 },
     p: [-653, -1014.3, -599.5, -1043.3, -628.2, -1095.5, -650.2, -1082.6, -654.5, -1090.1, -663.1, -1085.6, -654.9, -1071.8, -652.3, -1072.8, -645.2, -1061.7, -654.4, -1056.7, -663.3, -1072.9, -669, -1069.8, -671.3, -1074.1, -682.6, -1068.1],
     doors: [[-637.8, -1022.6]],
@@ -2302,26 +2302,26 @@ const PLACES = {
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
   sauder: {
     // node tools/place-dump.mjs 9162 'Henry Angus Building'
-    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 90.282, roof: 101.254,
+    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 89.573, roof: 101.254,
     frame: { x: -686.4263, z: -506.3088, a: 1.1440621, L: 91.0264, W: 53.4448 },
     p: [-674.4, -492, -671.5, -486.6, -700, -471.6, -692.5, -457.7, -664.1, -472.8, -660.5, -468.1, -643.7, -476.9, -677.9, -540.1, -675.8, -547.5, -681.6, -558.5, -720.6, -537.9, -714.7, -527, -711, -528.9, -707.1, -521.5, -699.4, -525.6, -697.7, -522.3, -692.2, -525.2, -690.1, -521.4, -708.9, -511.4, -693.2, -482.1],
-    doors: [[-660.8, -508.5], [-701, -496.8]],
+    doors: [{ x: -658.4, z: -504.1, h: 2.5, leaves: 2, acc: true }, { x: -665, z: -472.3, w: 1.2, h: 2.3, leaves: 1, acc: true }],
     base: 86.65,
   },
   iona: {
     // node tools/place-dump.mjs 1344 'Vancouver School of Economics' (no layout: opened with the shell fallback)
-    file: 'types/shell', name: 'Vancouver School of Economics', id: 1344, H: 16, y: 88.003, roof: 100.662, fallback: 'shell',
+    file: 'types/shell', name: 'Vancouver School of Economics', id: 1344, H: 16, y: 87.248, roof: 100.662, fallback: 'shell',
     frame: { x: -420.6616, z: -1157.5158, a: 5.761351, L: 92.4902, W: 25.8576 },
     p: [-416.2, -1174.3, -438.8, -1162, -437.1, -1158.8, -465.5, -1143.6, -458.3, -1130.2, -450, -1134.5, -446.9, -1128.3, -439.1, -1132, -442.8, -1138.9, -424.1, -1149, -423.1, -1147, -412.3, -1153, -413, -1154.4, -409, -1156.2, -406.6, -1151.1, -399.1, -1155, -396.3, -1156.8, -398.7, -1161.6, -402.4, -1159.2, -403.9, -1161.9, -377.6, -1175.4, -384.9, -1187.3, -414.5, -1171.3],
-    doors: [[-426.8, -1168.5], [-417.2, -1150.3]],
+    doors: [{ x: -417.5, z: -1150.1, w: 1.2, h: 2.3, leaves: 1, acc: true }, { x: -427, z: -1168.4, w: 1.2, h: 2.3, leaves: 1, acc: false }],
     base: 84.66,
   },
   macmillan: {
     // node tools/place-dump.mjs 6251 'HR MacMillan Building'
-    file: 'types/shops', name: 'HR MacMillan Building', id: 6251, H: 17, y: 94.534, roof: 106.623,
+    file: 'types/shops', name: 'HR MacMillan Building', id: 6251, H: 17, y: 90.949, roof: 106.623,
     frame: { x: -451.5476, z: -59.8233, a: 7.3704163, L: 82.1563, W: 82.1237 },
     p: [-408.3, -46.9, -405.1, -48.6, -408.4, -54.7, -422.5, -47.3, -424.2, -50.6, -449, -37.5, -450.1, -39.5, -453.8, -37.6, -471.5, -70.7, -469.3, -71.8, -470.7, -74.4, -439.4, -90.9, -425.1, -64.2, -411.3, -71.5, -433.3, -112.6, -442.1, -108, -443.4, -110.5, -498.7, -81.4, -472.2, -31.9, -480.9, -27.4, -474.2, -14.9, -459.1, -22.9, -453.5, -12.4, -403.8, -38.5],
-    doors: [[-461.3, -51.7], [-477.9, -42.5]],
+    doors: [{ x: -486.2, z: -58, w: 1.2, h: 2.3, leaves: 1, acc: true }],
     fronts: [{ shop: { n: 'Agora', t: 'cafe', k: 'cafe', x: -476.5, z: -50.1, c: 'coffee shop' }, bays: 3, door: 0, x: -480.7309, z: -47.835, ux: 0.472, uz: 0.8816, nx: -0.8816, nz: 0.472, w: 3.6, g: 90.56 }],
     base: 89.62,
   },
