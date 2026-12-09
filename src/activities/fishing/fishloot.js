@@ -313,8 +313,9 @@ const pick = (list, rand) => {
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
  * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk; `depth`, the band a
  * Deep-Sea drop reached or another rod's deep-sea band (depth.js), weights the tiers and grows the fish (growAt); only a drop opens the species of its band (pool).
+ * `tiers` (a deep-sea frenzy, deepfrenzy.js) multiplies the tier weights.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, depth = 0 } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, depth = 0, tiers = null } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
   const all = pool(zone, tags, D ? depth : 0).map(([it, w]) => [it, D?.game?.includes(it.id) ? w * D.big : w]);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
@@ -329,6 +330,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
     if (rod?.legend) tw[4] *= rod.legend;
     D?.tiers?.forEach((m, t) => (tw[t] *= m));
     if (depth && (D || deepSea)) tiersAt(depth).forEach((m, t) => (tw[t] *= m));
+    tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);

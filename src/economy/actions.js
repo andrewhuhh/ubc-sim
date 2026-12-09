@@ -22,6 +22,7 @@ import { researchShop } from '../activities/shops/researchdata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeParts, temperOf, ambushOf, rangeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
+import { DEEP_FRENZY, deepFrenzyAt } from '../activities/fishing/deepfrenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
 import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
@@ -92,9 +93,9 @@ const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.cap ?? r.deep?.over ?? 1
  * Deep-Sea line (`line.dp`) bites after its drop, which reached `depth` and stopped `at` ms after the cast (depth.js);
  * another rod in the deep sea fishes at its own band (depth.js seaOf). The depth weights the roll and lengthens the bite.
  */
-function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, sk = 0, range = 0, deep = false, gear = null, dev = false, amb = false, depth = 0, at = 0 }) {
-  const S = rod?.streak ?? STREAK;
-  const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk), legend: shinyOdds(rod, sk, true), deepSea: deep, depth }), it = c.item;
+function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, sk = 0, range = 0, deep = false, gear = null, dev = false, amb = false, depth = 0, at = 0, dz = false }) {
+  const S = rod?.streak ?? STREAK, lift = dz ? DEEP_FRENZY.shiny : 1;
+  const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk) * lift, legend: shinyOdds(rod, sk, true) * lift, deepSea: deep, depth, tiers: dz ? DEEP_FRENZY.tiers : null }), it = c.item;
   Object.assign(line, { id: it.id, kg: c.kg, shiny: c.shiny });
   if (it.msgs) line.m = Math.floor(rand() * it.msgs.length);
   else delete line.m;
@@ -293,7 +294,7 @@ function remove(bag, us) {
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
- * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
+ * which a live frenzy, a live deep-sea frenzy (deepfrenzy.js: rarer tiers and shinies) or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js, and any coast cast must be thrown from the sea or its shore in reach of its zone (offshore.js saltCastFrom, else `far_coast`); one thrown
  * from the deep sea (offshore.js deepSea) rolls no junk, and the dredge rod is refused there; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
  * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
@@ -840,6 +841,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
+      const dz = thrown && !ZONES[a.zone].fresh ? deepFrenzyAt(now, ...at) : null;
       if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'far_coast' };
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
@@ -865,8 +867,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const dp = rod?.deep && deep && !fz && !br ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
       const sea = deep && !rod?.deep ? seaOf(rod) : null, dd = sea?.band || 0;
-      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}) };
-      fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0 });
+      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : {}) };
+      fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0, dz: !!dz });
       if (dev) line.fx = 1;
       if (meter) meter.line = line;
       return { ok: true, line: meter && dp ? { zone: line.zone, tags: line.tags, at: now, ...(sk ? { sk } : {}), rod: rod.id, dp: 1 } : line };
@@ -878,7 +880,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (meter && stop > el + LINE.lag) return { ok: false, err: 'early' };
       line.dd = depth ?? 0;
       if (depth != null) {
-        fillLine(line, s, ROD[line.rod], ZONES[line.zone], new Set(line.dp.t), new Set(line.dp.q), rand, { sk: line.sk || 0, range: line.dp.r, deep: true, gear, dev: !!line.fx, depth, at: Math.max(0, Math.min(el, stop)) });
+        fillLine(line, s, ROD[line.rod], ZONES[line.zone], new Set(line.dp.t), new Set(line.dp.q), rand, { sk: line.sk || 0, range: line.dp.r, deep: true, gear, dev: !!line.fx, depth, at: Math.max(0, Math.min(el, stop)), dz: !!line.dz });
       }
       return { ok: true, line };
     }
