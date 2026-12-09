@@ -432,11 +432,11 @@ describe('the car trace', () => {
     for (const secret of [a.account, b.account, 'Ann', 'id-Ann', 'example.com']) expect(text).not.toContain(secret);
   });
 
-  it('names the world room, a realm refusal, and why a car left on its own', async () => {
+  it('traces a realm refusal and why a car left on its own, and names the world room', async () => {
     const who = await signUp(COUPE), home = unitRoom(who.account);
     const a = await join(who, home, ROAD, 'Ann');
     await runInDurableObject(region(home), (r) => r.cars.garages.set(who.account, parseGarage('coupe.2')));
-    const room = 'world';
+    const room = 'cars-trace-gone';
     const c = await owner(room, 'Cy'), d = await guest(room, 'Di');
     let cid;
     const lines = await traced(async () => {
@@ -449,14 +449,18 @@ describe('the car trace', () => {
       await runInDurableObject(region(room), (r) => r.cars.refresh(c.account, ''));
       await until(() => d.of('cargone')[1]);
     });
-    const at = { t: 'car', room: 'world', tid: c.tid, kind: 'coupe' };
+    const at = { t: 'car', room: 'invite', tid: c.tid, kind: 'coupe' };
     expect(lines).toEqual([
-      { ...at, room: 'invite', tid: a.tid, ev: 'refuse', why: 'realm' },
+      { ...at, tid: a.tid, ev: 'refuse', why: 'realm' },
       { ...at, ev: 'call', cid: cid[0] },
       { ...at, ev: 'gone', cid: cid[0], why: 'idle' },
       { ...at, ev: 'call', cid: cid[1] },
       { ...at, ev: 'gone', cid: cid[1], why: 'garage' },
     ]);
     expect(JSON.stringify(lines)).not.toContain(who.account);
+    expect(await traced(() => {
+      new Cars({ room: 'world' }).trace('call', 4, 'coupe', { cid: 9 });
+      new Cars({ room: '' }).trace('refuse', 5, 'Not An Id', { why: 'own' });
+    })).toEqual([{ t: 'car', ev: 'call', room: 'world', tid: 4, kind: 'coupe', cid: 9 }, { t: 'car', ev: 'refuse', room: 'world', tid: 5, why: 'own' }]);
   });
 });
