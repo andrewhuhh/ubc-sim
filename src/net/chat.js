@@ -8,6 +8,7 @@ import { leadChip } from './levelrule.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
+import { shownTips, markShown } from '../ui/tipshown.js';
 import { ZONES as FIGHT_ZONES, callParts } from '../activities/ballfight/fightdata.js';
 
 const MAX_LEN = CHAT.max;
@@ -20,6 +21,8 @@ const DM_TABS = 4;
 /** Own lines and commands kept for Up and Down (store key chathist). */
 const HISTORY = 50;
 const isDm = (scope) => String(scope).startsWith('dm:');
+/** The tipshown id of the /r hint, shown once ever. */
+const REPLY_HINT = 'chat-reply';
 /** Global speakers kept as @mention suggestions for Global. */
 const HEARD = 30;
 const LABEL = { local: 'Nearby', party: 'Party', global: 'Global' };
@@ -377,18 +380,18 @@ export class Chat {
 
   /**
    * A live message (id) in a conversation tab, yours (self) or theirs; a tab it opens first shows what was before it
-   * (dmOpened). The first of theirs since the tab opened or since you last wrote to them is followed by the /r hint.
+   * (dmOpened). The first of theirs to land while you read Global, Party or Nearby is followed there by the /r hint,
+   * once per device ever (ui/tipshown.js), never in a conversation tab.
    */
   dmLine(code, name, text, self, id) {
     if (!this.enabled) return;
-    const scope = this.openDm(code, self ? null : name, id), d = this.dm(scope);
+    const scope = this.openDm(code, self ? null : name, id);
     this.dmAdd(code, name, text, self);
-    if (self) d.run = false;
-    else if (!d.run) {
-      d.run = true;
+    if (!self && !isDm(this.scope) && this.shows() && !shownTips()[REPLY_HINT]) {
+      markShown(REPLY_HINT);
       const li = document.createElement('li');
       li.className = 'system hint';
-      li.dataset.ch = scope;
+      li.dataset.ch = this.scope;
       li.append('Type ', Object.assign(document.createElement('b'), { textContent: '/r' }), ' to reply');
       this.push(li);
     }

@@ -85,7 +85,13 @@ export class Parties {
   view(p) {
     if (!p) return { t: 'state', id: null };
     const code = (account) => p.members.find((m) => m.account === account)?.code;
-    return { t: 'state', id: p.id, lead: code(p.lead), max: PARTY.max, members: p.members.map((m) => [m.code, m.name, m.off ? 0 : 1]), call: [...p.call].map(([a, tid]) => (this.host.conns.get(tid)?.sfu ? [code(a), tid, 1] : [code(a), tid])) };
+    return { t: 'state', id: p.id, lead: code(p.lead), max: PARTY.max, members: p.members.map((m) => [m.code, m.name, m.off ? 0 : 1, ...this.inHub(m.account)]), call: [...p.call].map(([a, tid]) => (this.host.conns.get(tid)?.sfu ? [code(a), tid, 1] : [code(a), tid])) };
+  }
+
+  /** The hub a member is inside (server/hubzone.js) as the tail of their roster row: [key], or nothing. */
+  inHub(account) {
+    const k = this.host.hubs?.of(account);
+    return k ? [k] : [];
   }
 
   /** The SFU endpoints of the seats in c's party call, when c holds one of them. */
@@ -360,7 +366,7 @@ export class Parties {
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND) || !c.pos) return;
     if (Math.hypot(x - c.pos.x, z - c.pos.z) > PARTY.pings.reach) return;
     if (!draw((c.pings ||= { at: now, left: PARTY.pings.burst }), PARTY.pings.burst, PARTY.pings.ms, now)) return;
-    const out = { t: 'ping', from: c.code, p: [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10], k: Number.isInteger(k) && k >= 0 && k < PARTY.pings.types.length ? k : 0 };
+    const out = { t: 'ping', from: c.code, p: [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10], k: Number.isInteger(k) && k >= 0 && k < PARTY.pings.types.length ? k : 0, ...(c.zone ? { h: c.zone.k } : {}) };
     for (const m of p.members) this.tell(m.account, out, c);
   }
 }

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { PRESENCE, BAN, SFU, CHAT, cleanCode, cleanRoom, presenceRoom, isPass } from '../src/net/protocol.js';
 import { Duels } from './duel.js';
+import { hubOf } from '../src/interiors/hubdata.js';
 import { SfuLinks, sfuMode } from './sfu.js';
 import { CALL, ZONES as FIGHT_ZONES, callLine, seasonSkin } from '../src/activities/ballfight/fightdata.js';
 
@@ -54,7 +55,7 @@ export class Presence extends DurableObject {
     if (this.conns >= CONNS_MAX || (this.accts.get(id)?.conns.size ?? 0) >= TABS_MAX) return new Response('full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    const att = { account: id, code, mute, tab: tabId() };
+    const att = { account: id, code, mute, tab: tabId(), ...(request.headers.get('X-Hubs') === '1' ? { hubs: 1 } : {}) };
     server.serializeAttachment(att);
     const a = this.attach(server, att);
     a.mute = mute;
@@ -73,7 +74,7 @@ export class Presence extends DurableObject {
     a.conns.add(ws);
     this.conns++;
     if (att.tab) this.tabs.set(att.tab, ws);
-    this.byWs.set(ws, { a, tab: att.tab || '', tokens: BURST, filled: Date.now() });
+    this.byWs.set(ws, { a, tab: att.tab || '', hubs: !!att.hubs, tokens: BURST, filled: Date.now() });
     return a;
   }
 
@@ -85,7 +86,7 @@ export class Presence extends DurableObject {
   }
 
   entry(a) {
-    return [a.code, a.room, Math.round(a.x), Math.round(a.z), a.away];
+    return [a.code, a.room, Math.round(a.x), Math.round(a.z), a.away, ...(a.hub ? [a.hub] : [])];
   }
 
   text(ws, m) {
@@ -155,8 +156,10 @@ export class Presence extends DurableObject {
       if (room && !(Math.abs(x) < BOUND && Math.abs(z) < BOUND)) return;
       a.room = room;
       a.pass = room && isPass(m[1]) ? m[1] : null;
-      a.x = room ? x : 0;
-      a.z = room ? z : 0;
+      const hub = c.hubs && room && !room.startsWith('realm:') ? hubOf(m[5]) : null;
+      a.hub = hub ? m[5] : null;
+      a.x = hub ? hub.doors[0].x : room ? x : 0;
+      a.z = hub ? hub.doors[0].z : room ? z : 0;
       a.away = m[4] ? 1 : 0;
       this.touch(a);
     } else if (m[0] === 'c') {
@@ -421,7 +424,7 @@ export class Presence extends DurableObject {
   /** RPC from the Worker: whether both accounts are online in the same shared room within r metres of each other. */
   near(a, b, r) {
     const x = this.accts.get(a), y = this.accts.get(b);
-    if (!x?.conns.size || !y?.conns.size || !x.room || x.room !== y.room || x.room.startsWith('realm:')) return false;
+    if (!x?.conns.size || !y?.conns.size || !x.room || x.room !== y.room || x.room.startsWith('realm:') || (x.hub || null) !== (y.hub || null)) return false;
     return (x.x - y.x) ** 2 + (x.z - y.z) ** 2 <= r * r;
   }
 

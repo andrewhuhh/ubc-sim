@@ -461,9 +461,10 @@ function audit(st) {
           m[c] = wall ? 4 : 3;
         }
       }
-      // stray: terrain drawn above the door-level floor inside the footprint.
+      // stray: terrain drawn above the door-level floor inside the footprint, where the open interior doesn't dig it out
+      // (Interiors.dug: the ground material discards it there).
       const ht = heightAt(X, Z);
-      if (!st.dug && ht > Y0 + 0.03 && ht < Y0 + roof) add(out.stray, 'terrain', { at: fix([s, ht - Y0, t], 2), max: ht - Y0 });
+      if (ht > Y0 + 0.03 && ht < Y0 + roof && interiors.dug(X, Z, Y0 + 0.5) == null) add(out.stray, 'terrain', { at: fix([s, ht - Y0, t], 2), max: ht - Y0 });
     }
   }
   // A sunk surface counts only where a walker can get onto it: from walkable ground within 1.5 m that is at most a

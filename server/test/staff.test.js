@@ -168,6 +168,26 @@ describe('mod panel routes', () => {
     expect((await key('POST', 'autoban', { action: 'confirm', id: 0 })).status).toBe(404);
   });
 
+  it('sends a player\'s account id only to staff who may see ids, in the profile and the Mod app reads', async () => {
+    const player = await account('Plain Player'), helper = await account('Id Helper', 'helper'), mod = await account('Id Mod', 'mod'), admin = await account('Id Admin', 'admin');
+    const t = await account('Id Target');
+    await report(player, t, ['spam line'], 'spam');
+    for (const [c, sees] of [[player, false], [helper, false], [mod, true], [admin, true]]) {
+      const r = await c.call('GET', '/api/player?code=' + t.code);
+      expect(r.status).toBe(200);
+      expect(r.data.code).toBe(t.code);
+      expect(r.data.id, 'profile read by ' + (await c.call('GET', '/api/friends')).data.code).toBe(sees ? t.id : undefined);
+      expect(JSON.stringify(r.data).includes(t.id)).toBe(sees);
+    }
+    for (const [c, sees] of [[helper, false], [mod, true], [admin, true]]) {
+      const q = (await c.call('GET', '/api/admin/queue')).data.players.find((x) => x.code === t.code);
+      expect(q.id).toBe(sees ? t.id : undefined);
+      const f = (await c.call('GET', '/api/admin/find?q=' + t.code)).data.players.find((x) => x.code === t.code);
+      expect(f.id).toBe(sees ? t.id : undefined);
+    }
+    expect((await key('GET', 'find?q=' + t.code)).data.players[0].id).toBe(t.id);
+  });
+
   it('queues open reports by player, closes them, and pages the active list, autoban and audit', async () => {
     const mod = await account('Queue Mod', 'mod');
     const a = await account('Reporter A'), b = await account('Reporter B'), bad = await account('Queue Troll');
