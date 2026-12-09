@@ -324,6 +324,7 @@ function summarize(r) {
 
 export async function bootFinish(ctx) {
   if (!BOOT_PERF) return null;
+  if (window.ubcPerf) Object.assign(window.ubcPerf, { gpuBytes, live: ctx });
   const report = bootReport(ctx);
   if (window.ubcPerf) window.ubcPerf.boot = report;
   show(summarize(report));

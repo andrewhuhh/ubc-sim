@@ -2263,7 +2263,7 @@ sound.prepare();
 aircraft.prepareSound();
 skyEvents.prepareSound();
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
-await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]).then(endPrefetch).then(closeOffThread));
+await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true), interiors, P, prof })]).then(endPrefetch).then(closeOffThread));
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
 post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);

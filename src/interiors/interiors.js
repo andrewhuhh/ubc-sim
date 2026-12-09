@@ -216,6 +216,7 @@ export class Interiors {
     if (!INTERIORS) return;
     const dev = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search) : new URLSearchParams();
     this.fallback = dev.get('interiors') === 'all' ? 'shell' : null;
+    this.nestOut = dev.has('nestout');
     this.byRec = new Map(physics.list.map((rec, i) => [rec, i]));
     this.under = physics.list.filter((rec) => rec.under);
     this.data = data;
@@ -280,7 +281,7 @@ export class Interiors {
     if (this.entries.has(rec)) return this.entries.get(rec);
     const i = this.byRec.get(rec), b = rec.under ? rec.src : this.data.buildings[i];
     let e = null;
-    const ok = b && !b.skip && !b.wingOf && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
+    const ok = b && !(this.nestOut && b.id === 426) && !b.skip && !b.wingOf && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(b.k || 'yes') && area(b.p) >= 35;
     if (ok) {
       const name = b.n || (b.k === 'parking' ? 'Parkade' : 'Building');
       e = { id: b.id ?? i, b, rec, name, type: typeOf(b), seed: ((b.id ?? i) * 7919 + 17) >>> 0 };
