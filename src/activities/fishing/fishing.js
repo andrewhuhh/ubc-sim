@@ -45,6 +45,8 @@ const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
 const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
+/** Perfect casts on a specialty rod that toast "no Commons" (fishloot.js noCommons) before it goes quiet. */
+const NO_COMMON_TOASTS = 3;
 const LINE_IN = 2;
 /** How near (m) a fishing sign must be to read it. */
 const SIGN_REACH = 2.5;
@@ -608,7 +610,11 @@ export class Fishing {
       } else {
         cast.line = r.line;
         if (noCommons(this.castRod, new Set(r.line.tags))) {
-          this.ctx.toast('Perfect cast · no Commons', 1200);
+          const seen = store.get('noCommons', 0);
+          if (seen < NO_COMMON_TOASTS) {
+            this.ctx.toast('Perfect cast · no Commons', 1200);
+            store.set('noCommons', seen + 1);
+          }
           this.ctx.tips.show('nocommons');
         }
       }
