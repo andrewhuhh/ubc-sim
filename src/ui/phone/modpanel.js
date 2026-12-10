@@ -14,6 +14,7 @@ import { icon } from '../kit/icons.js';
 import { modActs, isStaff, span } from './modacts.js';
 import { confirmSheet, sheetReason } from '../kit/arm.js';
 import { dialog } from '../kit/overlay.js';
+import { strip } from '../kit/strip.js';
 import { staffTrack } from '../../net/locate.js';
 
 const styles = document.createElement('link');
@@ -149,7 +150,7 @@ export function modPanelApp({ toast }) {
   const draw = () => {
     if (!el) return;
     const list = tabs();
-    const head = list.length > 1 ? '<div class="ui-tabs mp-tabs">' + list.map(([id, label]) => '<button type="button" data-tab="' + id + '"' + (id === tab ? ' class="on"' : '') + '>' + label + '</button>').join('') + '</div>' : '';
+    const head = list.length > 1 ? '<div class="ui-tabs ui-strip mp-tabs">' + list.map(([id, label]) => '<button type="button" data-tab="' + id + '"' + (id === tab ? ' class="on"' : '') + '>' + label + '</button>').join('') + '</div>' : '';
     let body;
     if (!data) body = '<p class="ui-empty">Loading…</p>';
     else if (data.error) body = '<p class="ui-empty">Couldn\'t load.</p>';
@@ -163,13 +164,7 @@ export function modPanelApp({ toast }) {
       : tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
     el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + '</div>';
     const row = el.querySelector('.mp-tabs');
-    if (row) {
-      const fade = () => { row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); };
-      const on = row.querySelector('.on');
-      if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
-      row.addEventListener('scroll', fade, { passive: true });
-      fade();
-    }
+    if (row) strip(row);
   };
 
   /** The print at full size over the phone; a pending one with Approve and Reject (a reason first). Resolves with the request body, or null. */

@@ -1134,6 +1134,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
+  /** The Closet app in the real phone and its category strip (tools/capture-closet.js): ui=closet&arg=<start|end|last|reopen>. */
+  closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
   closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */

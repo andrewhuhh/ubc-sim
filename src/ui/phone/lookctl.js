@@ -6,6 +6,7 @@ import { POSES } from '../../player/posedata.js';
 import { RING } from '../../render/ringlight.js';
 import { BACKDROPS } from '../../player/boothdata.js';
 import { icon } from '../kit/icons.js';
+import { strip } from '../kit/strip.js';
 
 const LIGHT_ICON = { off: 'lightbulb-off', ring: 'circle', warm: 'lightbulb', cool: 'lightbulb' };
 const LIGHT_NAME = { off: 'Light off', ring: 'Ring light', warm: 'Warm light', cool: 'Cool light' };
@@ -26,12 +27,13 @@ export class LookControls {
     const root = (this.root = document.createElement('div'));
     root.id = 'look-ctl';
     root.hidden = true;
-    root.innerHTML = '<button type="button" class="lc-tag" hidden></button><div class="lc-bar"><div class="lc-poses">' + Object.entries(POSES).map(([k, n]) => '<button type="button" data-pose="' + k + '">' + n + '</button>').join('') + '</div>'
+    root.innerHTML = '<button type="button" class="lc-tag" hidden></button><div class="lc-bar"><div class="ui-strip lc-poses">' + Object.entries(POSES).map(([k, n]) => '<button type="button" data-pose="' + k + '">' + n + '</button>').join('') + '</div>'
       + '<div class="lc-lights">' + Object.keys(RING).map((k) => '<button type="button" data-light="' + k + '" title="' + LIGHT_NAME[k] + '" aria-label="' + LIGHT_NAME[k] + '">' + icon(LIGHT_ICON[k]) + '</button>').join('') + '</div>'
       + '<div class="lc-drops" role="group" aria-label="Backdrop" hidden>' + BACKDROPS.map((d) => '<button type="button" data-drop="' + d.id + '" aria-pressed="false" aria-label="' + d.name + '" title="' + d.name + '" style="--c:var(' + d.bg + ')"></button>').join('') + '</div>'
       + '<button type="button" class="lc-swap" aria-label="Backdrops" title="Backdrops"></button></div>';
     document.body.append(root);
     this.tag = root.querySelector('.lc-tag');
+    strip(root.querySelector('.lc-poses'));
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (b?.dataset.pose) this.setPose(b.dataset.pose);
