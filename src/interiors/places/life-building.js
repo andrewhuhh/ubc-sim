@@ -1,6 +1,7 @@
 import { override } from '../templates.js';
+import { LIFT } from '../lifts.js';
 import { indoorShops } from '../types/shops.js';
-import { LEVELS, ROOF, B, M, U, C, EDGE, COLS, col, row, ox, oy, orect, plate, enclose } from './life/plan.js';
+import { LEVELS, ROOF, B, M, U, C, EDGE, COLS, SHAFT, LIFTS, col, row, ox, oy, orect, plate, enclose } from './life/plan.js';
 import { lowerLevel } from './life/lower.js';
 import { mainLevel } from './life/main.js';
 import { level2 } from './life/level2.js';
@@ -18,9 +19,6 @@ const CORES = {
   ST5: { rect: orect(1160, 1205, 52, 165), flights: [[M, [ox(1160) + 0.2, ox(1160) + 1.8, -32.2, -26.6], '-t']], doors: [[M, ox(1160) + 1.0, oy(165), 1.4], [U, ox(1205) - 0.6, oy(165), 1.2]] },
   ST6: { rect: orect(90, 210, 625, 680), flights: [[M, [-38.6, -33.0, oy(625) + 0.15, oy(625) + 1.75], '+s']], doors: [[M, ox(210), oy(625) + 2.6, 1.4], [U, ox(210), oy(625) + 1.0, 1.4]] },
 };
-/** The two cars (EV1, EV2) in the wood-clad central core, opening west onto the Level 2 concourse 2000. */
-const SHAFT = orect(700, 735, 480, 600);
-const LIFTS = [oy(510), oy(570)];
 
 function inRect([s0, s1, t0, t1], s, t, pad = 0) {
   return s > s0 - pad && s < s1 + pad && t > t0 - pad && t < t1 + pad;
@@ -82,10 +80,9 @@ override({ name: 'Life Building' }, function* (room, entry) {
 
   // The central core: two cars behind wood-clad walls on every floor.
   for (const i of [B, M, U]) {
-    enclose(room, i, SHAFT, [], { color: '#c79f6e' });
-    for (const t of LIFTS) room.box(SHAFT[0] - 0.12, t, room.ly(i), 0.05, room.top(i) - room.ly(i), 2.2, '#b98d58');
+    enclose(room, i, SHAFT, LIFTS.map((t) => [SHAFT[0], t, LIFT.w, 99]), { color: '#c79f6e' });
     yield;
   }
-  for (const t of LIFTS) room.lift(SHAFT[0] - 0.15, t, { rot: Math.PI / 2 });
+  for (const t of LIFTS) room.lift(SHAFT[0] - 0.12, t, { rot: -Math.PI / 2, clad: '#b98d58' });
 
 });

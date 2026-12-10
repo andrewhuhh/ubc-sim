@@ -1,5 +1,6 @@
 import { template } from '../templates.js';
 import { COLORS } from '../room.js';
+import { LIFT } from '../lifts.js';
 import { TYPES, vehicleGeometry, vehicleBuilding } from '../../world/vehicles.js';
 import { baseOf, heightAt, GROUND } from '../../world/terrain.js';
 import { DECK, isDeck, decks } from '../../buildings/buildkit.js';
@@ -156,10 +157,11 @@ template('parkade', function* (room, entry) {
     }
     yield;
     // Level colour stripe along the parapet, and the stair/lift core in one corner.
-    room.box(core.s - 0.2, core.t - 0.2, y, 4.4, top - y, 0.2, C.core, { solid: true });
+    room.box(core.s + 0.9, core.t - 0.2, y, 2.2, top - y, 0.2, C.core, { solid: true });
     room.box(core.s - 2.3, core.t + 0.9, y, 0.2, top - y, 2.2, C.core, { solid: true });
-    room.box(core.s - 0.2, core.t - 0.31, y + 1.6, 1.4, 0.5, 0.02, lc);
+    room.box(core.s + 0.9, core.t - 0.31, y + 1.6, 1.4, 0.5, 0.02, lc);
   }
-  room.lift(core.s - 1.2, core.t - 0.32, { rot: 0 });
+  // The lift, where its shaft and landing stand inside the footprint (a corner of an odd outline can be outside it).
+  if (room.holdsRect(core.s - 1.2, core.t - 0.3 + (LIFT.depth - 1.4) / 2, LIFT.w / 2, (LIFT.depth + 1.4) / 2, 0)) room.lift(core.s - 1.2, core.t - 0.3, { rot: Math.PI, clad: C.core });
   room.spot('stand', core.s - 1.2, core.t - 1.6, 0, { heading: Math.PI });
 }, { grade: false });

@@ -13,6 +13,7 @@ const BOX = new THREE.Box3(new THREE.Vector3(-0.5, 0.9, -0.3), new THREE.Vector3
 function posed(look, pose) {
   const av = new Avatar(look), o = pose.stance ? { stance: pose.stance } : {};
   av.tag.visible = false;
+  av.blink = false;
   for (let i = 0; i < 30; i++) av.animate(STEP, 'idle', 0, o);
   if (pose.wave) av.wave();
   if (pose.emote) av.emote(pose.emote);

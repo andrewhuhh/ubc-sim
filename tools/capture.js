@@ -2656,7 +2656,8 @@ async function fpRun(shot, avatar, scene) {
  * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
  * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
- * blue not); &sit=<i>[,<j>…] sits a player on those seats.
+ * blue not); &sit=<i>[,<j>…] sits a player on those seats; &lift=<i>,<j>,<k> stands lift i's car (Room.lifts) at the j-th floor
+ * it serves (a fraction: that far on the way to the next) with its doors k open (0 shut, 1 open).
  */
 const PLACES = {
   ikb: {
@@ -2999,6 +3000,10 @@ async function interior(spec) {
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
+  if (q.has('lift')) {
+    const [i, j, k] = q.get('lift').split(',').map(Number);
+    (await import('../src/interiors/lifts.js')).LiftBank.of(room, group, 0).set(i, j, k);
+  }
   const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
@@ -4763,6 +4768,7 @@ try {
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
+  else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
   else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
