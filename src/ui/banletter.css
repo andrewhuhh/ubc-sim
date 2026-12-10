@@ -38,3 +38,12 @@
   font-size: var(--ui-t-md);
   line-height: var(--ui-lh-body);
 }
+.ban-letter p.ban-letter-ask {
+  margin-top: var(--ui-s5);
+  font-size: var(--ui-t-sm);
+}
+.ban-letter-ask a {
+  color: var(--ui-ink-blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

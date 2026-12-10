@@ -296,16 +296,30 @@ export function paintWalls(p) {
   if (p.at) ROOM.uPaintAt.value.fromArray(p.at);
   ROOM.uPaintR.value = p.r ?? 1e3;
 }
-function shaded(material, wall = false) {
+/** The baked light alone, for a piece that hangs in the room in its own metres (hungMaterial): no contact shade, since its vertices are not the room's. */
+const HUNG_GLSL = 'reflectedLight.directDiffuse += diffuseColor.rgb * ( uWarm * vBake.x + uDay * vBake.y );';
+/**
+ * Adds the room's light to a material. `wall` adds the paint (PAINT_GLSL); `image` scales the room's own glow by the
+ * surface colour, so a picture's darks stay dark; `hung` takes the baked light from the material's own uniform
+ * (userData.bake, a Vector2) instead of the geometry's `bake` attribute, for a shared model hung on a hook.
+ */
+function shaded(material, { wall = false, image = false, hung = false } = {}) {
   const base = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     Object.assign(shader.uniforms, ROOM);
+    if (hung) {
+      shader.uniforms.uBake = material.userData.bake;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uBake;\nvarying vec2 vBake;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake = uBake;');
+      shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec2 vBake;\nuniform vec3 uWarm, uDay;').replace('#include <aomap_fragment>', HUNG_GLSL + '\n#include <aomap_fragment>');
+      return;
+    }
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bake;\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake = bake;\nvRoomP = position;\nvRoomN = normal;');
     shader.fragmentShader = shader.fragmentShader.replace(/paintCloud = 1\.0 - [^;]*;/, 'paintCloud = 1.0;').replace('#include <common>', '#include <common>\nvarying vec2 vBake;\nvarying vec3 vRoomP;\nvarying vec3 vRoomN;\nuniform vec4 uRoom;\nuniform vec3 uWarm, uDay;\nuniform float uPaintOn, uPaintR;\nuniform vec3 uPaintFrom, uPaintTo, uPaintAt;').replace('#include <aomap_fragment>', SHADE_GLSL + '\n#include <aomap_fragment>');
     if (wall) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + PAINT_GLSL);
+    if (image) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;');
   };
-  material.customProgramCacheKey = () => key + (wall ? '-room-wall' : '-room');
+  material.customProgramCacheKey = () => key + (hung ? '-room-hung' : wall ? '-room-wall' : image ? '-room-image' : '-room');
   return material;
 }
 
@@ -423,7 +437,7 @@ export function roomMaterials() {
   const kinds = {};
   for (const [kind, [tex, o]] of Object.entries(LOOKS)) {
     const map = tex ? textureOf(tex) : null;
-    kinds[kind] = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }), kind === 'wall');
+    kinds[kind] = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.roughness, metalness: o.metalness ?? 0, emissive: o.glow ?? GLOW, map, bumpMap: o.bump ? map : null, bumpScale: o.bump ?? 1 }), { snow: false }), { wall: kind === 'wall' });
   }
   const pane = new THREE.MeshStandardMaterial({ color: '#d6e6f2', roughness: 0.08, transparent: true, opacity: 0.55, emissive: DAYLIGHT.color, emissiveIntensity: 0, depthWrite: false });
   const fixture = new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: CEILING_LIGHT.color, emissiveIntensity: 1.4 });
@@ -434,20 +448,90 @@ export function roomMaterials() {
 
 /**
  * Decor's materials, made once and shared by every room (units.js lists them for the loader's warm-up): `placed`, the
- * flat-shaded vertex-colour paint material the pieces that are out merge into (also the entrance's), and `ghost`, the
- * see-through piece in hand while decorating (decor.js), tinted by its colour so a blocked spot compiles nothing.
+ * flat-shaded vertex-colour paint material of the entrance; `lit`, the same with the room's baked light, which the
+ * pieces that are out merge into (decorMesh); `ghost`, the see-through piece in hand while decorating (decor.js), tinted
+ * by its colour so a blocked spot compiles nothing; and one print face and one hung find, which warm the programs
+ * printMaterial and hungMaterial share.
  */
-/** Indoors gets no sky light from above, so decor carries a little of its own: the ceiling lights, without a real light. */
+/** Outdoors the entrance has no room light, so it carries a little of its own. */
 const ROOM_GLOW = '#3a3832';
-let DECOR_MATERIALS = null;
-/** The decor's materials: placed pieces, the ghost, and a print's face (units.js clones it with each poster's texture, so warming it compiles theirs). */
+/** What a hung find is made of when it takes the room's light: the carried items' flat vertex-colour look (carry/carrymodels.js, fishing/fishmodels.js). */
+const HUNG = { vertexColors: true, roughness: 0.6, flatShading: true, side: THREE.DoubleSide };
+let DECOR_MATERIALS = null, BLANK = null;
+/** A print's face showing `map` (a blank frame's dark grey without one), lit as the wall behind it is. */
+export function printMaterial(map = null) {
+  if (!map && !BLANK) {
+    BLANK = new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1);
+    BLANK.needsUpdate = true;
+  }
+  return shaded(paintMaterial(new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 0.85, emissive: GLOW }), { snow: false }), { image: true });
+}
+/** A hung find's material: `bake` (a Vector2: the ceiling light's and the window's reach at its hook) is its own uniform, the program is shared. */
+export function hungMaterial(bake = new THREE.Vector2()) {
+  const m = new THREE.MeshStandardMaterial({ ...HUNG, emissive: GLOW });
+  m.userData.bake = { value: bake };
+  return shaded(paintMaterial(m, { snow: false }), { hung: true });
+}
 export function decorMaterials() {
   if (DECOR_MATERIALS) return DECOR_MATERIALS;
   const placed = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
+  const lit = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: GLOW }), { snow: false }));
   const ghost = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
-  const print = new THREE.MeshStandardMaterial({ map: new THREE.DataTexture(new Uint8Array([40, 40, 44, 255]), 1, 1), roughness: 0.85 });
-  print.map.needsUpdate = true;
-  return (DECOR_MATERIALS = { placed, ghost, print, list: [placed, ghost, print] });
+  const print = printMaterial(), hung = hungMaterial();
+  return (DECOR_MATERIALS = { placed, lit, ghost, print, hung, list: [placed, lit, ghost, print, hung] });
+}
+
+const LIGHTS = new WeakMap();
+/**
+ * The baked light at a point of plan P's room: (x, y, z, nx, ny, nz) in room-local metres to [the ceiling light's reach,
+ * the window's], unshadowed as the furniture's is. What decor, print faces and hung finds are lit by, so they follow
+ * the light switch and the window as the walls do.
+ */
+export function roomLight(P) {
+  let at = LIGHTS.get(P);
+  if (!at) {
+    const [W, D, H] = P.size, bake = baker(P, roomBoxes(P), W, H, D);
+    LIGHTS.set(P, (at = (x, y, z, nx, ny, nz) => bake.at(x, y, z, nx, ny, nz, false)));
+  }
+  return at;
+}
+
+/** Gives a room-local geometry its `bake` attribute (roomLight per vertex). */
+function bakeInto(g, P) {
+  const at = roomLight(P), pos = g.attributes.position, nor = g.attributes.normal, bake = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) bake.set(at(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i)), i * 2);
+  g.setAttribute('bake', new THREE.BufferAttribute(bake, 2));
+  return g;
+}
+
+/** The decor that is out as one mesh: `geometry` in room-local metres with vertex colours (units.js furnish), lit by the room. */
+export function decorMesh(P, geometry) {
+  const mesh = new THREE.Mesh(bakeInto(geometry, P), decorMaterials().lit);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** A print's face: a w x h m plane showing `map`, centred on room-local (x, y, z) and facing the room at `yaw`, lit as the wall behind it. */
+export function printFace(P, map, w, h, x, y, z, yaw) {
+  const mesh = new THREE.Mesh(bakeInto(new THREE.PlaneGeometry(w, h).rotateY(yaw).translate(x, y, z), P), printMaterial(map));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+const plainColours = (m) => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && m.vertexColors && m.flatShading && !m.map && !m.envMap && !m.metalness;
+/**
+ * Lights a find hung at room-local (x, y, z) on a wall facing (nx, nz): its plain vertex-colour meshes (a trophy's
+ * plaque, a catch, a trinket) take the room's light there through one hungMaterial; gilded and opal finishes and photo
+ * cards keep their own. Returns that material (dispose it with the find), or null when nothing took it.
+ */
+export function lightHung(P, object, x, y, z, nx, nz) {
+  let mat = null;
+  object.traverse((m) => {
+    if (!m.isMesh || Array.isArray(m.material) || !plainColours(m.material)) return;
+    m.material = mat ??= hungMaterial(new THREE.Vector2(...roomLight(P)(x, y, z, nx, 0, nz)));
+    m.receiveShadow = true;
+  });
+  return mat;
 }
 
 /** The light a prop carries in the room: a fixed share of the ceiling light and the daylight, since it moves through the bake. */
