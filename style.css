@@ -1840,6 +1840,8 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-x { margin-left: auto; padding: 0 var(--ui-s1); border: 0; background: none; color: var(--inv-soft); font-size: var(--ui-t-xl); line-height: 1; cursor: pointer; }
 .inv-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-s1); margin: calc(var(--ui-s2) + var(--ui-s0)) 0 var(--ui-s2); }
 .inv-tabs button { flex: none; padding: var(--ui-s1) calc(var(--ui-s2) + var(--ui-s0)); border: 1px dashed transparent; border-radius: var(--ui-r); background: rgba(61, 70, 84, 0.08); color: var(--inv-ink); font: 600 var(--ui-t-sm)/var(--ui-t-lg) inherit; cursor: pointer; }
+.inv-tabs button { position: relative; }
+:is(.inv-tabs button, .inv-card) .hud-dot { top: var(--ui-s1); right: var(--ui-s1); }
 .inv-tabs button i { margin-left: var(--ui-s1); font-style: normal; font-size: var(--ui-t-xs); color: var(--inv-soft); }
 .inv-tabs button.on { border-color: var(--inv-stitch); background: var(--inv-canvas); color: var(--ui-paper-2); }
 .inv-tabs button.on i { color: var(--inv-stitch); }

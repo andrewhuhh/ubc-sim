@@ -10,6 +10,12 @@ export class ParcelNudge {
     this.ctx = ctx;
     this.opened = false;
     this.on = false;
+    this.subs = new Set();
+  }
+
+  /** Calls fn whenever a refresh runs (the backpack's own dots follow it). */
+  watch(fn) {
+    this.subs.add(fn);
   }
 
   seen() {
@@ -33,6 +39,7 @@ export class ParcelNudge {
     const on = !this.opened && this.unseen();
     this.on = on;
     this.ctx.show(on);
+    for (const fn of this.subs) fn(on);
   }
 
   mark() {
@@ -47,7 +54,7 @@ export class ParcelNudge {
   }
 }
 
-/** Toggles the kit's HUD dot (`.hud-dot`) on every button the nudge covers. */
+/** Toggles the kit's HUD dot (`.hud-dot`) on every HUD button the nudge covers; the backpack's Tools tab and Parcels tile carry the same dot (ui/inventory/inventory.js, `dots`). */
 export function showDots(root, on) {
   for (const b of root.querySelectorAll('#parcels-btn, #t-bag')) {
     const dot = b.querySelector('.hud-dot');

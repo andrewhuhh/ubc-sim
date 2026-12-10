@@ -19,6 +19,8 @@ const make = () => {
 };
 
 let a = make();
+const seen = [];
+a.nudge.watch((on) => seen.push(on));
 a.nudge.refresh();
 check(!a.shown, 'a new account with an empty bag has no nudge');
 grant();
@@ -27,6 +29,7 @@ check(a.shown, 'a grant shows the nudge');
 bag.items.push({ k: 'catch', id: 'coho', u: bag.next++ });
 check(a.shown, 'a non-parcel grant leaves it as it was');
 a.nudge.open(true);
+check(seen.length > 0 && seen.at(-1) === false && !a.nudge.on, 'the backpack dots follow the nudge');
 check(!a.shown && save[SEEN_KEY] === bag.next - 1, 'opening Parcels clears it and saves the mark');
 grant();
 a.nudge.refresh();
