@@ -46,6 +46,7 @@ import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
+import { Backdrop } from './render/backdrop.js';
 import { updateKit } from './render/avatarlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
@@ -341,7 +342,8 @@ onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { notices.post({ icon: 'shirt', label: 'Outfit unlocked', text: o.name, line: ['Outfit unlocked: ', { text: o.name, intent: 'prize' }], open: ['look'], acts: [{ label: 'Closet', open: ['look'] }] }); charLook.sync(); } });
 const ring = new RingLight();
-const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k) });
+let backdrop = null;
+const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k), drop: (c) => backdrop?.set(c) });
 phone.addApp(charLook);
 $('phone').hidden = false;
 if (firstRun) phone.onboard(!!shellName());
@@ -539,6 +541,7 @@ askName();
 remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
 ring.attach(avatar);
+backdrop = new Backdrop(scene);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
   return g === h ? g + surface.at(x, z).y : g;
@@ -1982,7 +1985,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, displayMaterial()].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, displayMaterial(), backdrop.material].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
@@ -2252,6 +2255,7 @@ function frame(now) {
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   updateKit(lit.day);
   ring.update(dt);
+  backdrop.update(dt, camera, P.pos);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
   post.final.uniforms.uSpeed.value = speedFx.amt;
