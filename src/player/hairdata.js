@@ -5,15 +5,39 @@
 /** The head's centre in body space (m): the height every hair and headwear builder measures from. */
 export const HEAD_Y = 1.68;
 
-/** Hair styles by id, in the order the Closet lists them. A new style needs an entry here and a builder in player/hair.js. */
+/**
+ * Hair styles by id, in the order the Closet lists them. A new style needs an entry here and a builder in
+ * player/hair.js. `under` names the shape (hair.js UNDER_BUILD) a style takes under covering headwear when tucking
+ * it would lose what makes it that style (a bun becomes a low bun at the nape).
+ */
 export const HAIR = {
   short: { name: 'Short' },
   long: { name: 'Long' },
-  bun: { name: 'Bun' },
+  bun: { name: 'Bun', under: 'lowbun' },
   curly: { name: 'Curly' },
   ponytail: { name: 'Ponytail' },
   buzz: { name: 'Buzz' },
-  none: { name: 'None' },
+  none: { name: 'Bald' },
+  fade: { name: 'Fade', fresh: true },
+  sidepart: { name: 'Side part', fresh: true },
+  slick: { name: 'Slick back', fresh: true },
+  undercut: { name: 'Undercut', fresh: true },
+  pixie: { name: 'Pixie', fresh: true },
+  curtains: { name: 'Curtains', fresh: true },
+  bob: { name: 'Bob', fresh: true },
+  wavy: { name: 'Wavy', fresh: true },
+  longwavy: { name: 'Long waves', fresh: true },
+  afro: { name: 'Afro', fresh: true },
+  coils: { name: 'Coils', fresh: true },
+  twists: { name: 'Twists', fresh: true },
+  braids: { name: 'Box braids', fresh: true },
+  locs: { name: 'Locs', fresh: true },
+  cornrows: { name: 'Cornrows', fresh: true },
+  braid: { name: 'Braid', fresh: true },
+  topknot: { name: 'Top knot', fresh: true, under: 'lowbun' },
+  spacebuns: { name: 'Space buns', fresh: true, under: 'lowbuns' },
+  pigtails: { name: 'Pigtails', fresh: true },
+  halfup: { name: 'Half up', fresh: true },
 };
 
 /**
@@ -29,7 +53,7 @@ export const HEADWEAR = {
   beanie: { cut: 0.012, r: 0.148 },
   bucket: { cut: 0.036, r: 0.15 },
   sunhat: { cut: 0.058, r: 0.142 },
-  beret: { cut: 0.064, r: 0.136 },
+  beret: { cut: 0.064, r: 0.134 },
   headband: { open: true },
   visor: { open: true },
   'extra:toque': { cut: 0.05, r: 0.134 },

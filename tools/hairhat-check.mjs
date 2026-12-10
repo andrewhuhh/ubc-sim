@@ -109,7 +109,7 @@ for (const [key, src] of sources) {
   }
   for (const hair of Object.keys(HAIR)) {
     pairs++;
-    const whole = HAIR_BUILD[hair](), worn = buildHair(hair, cover);
+    const whole = HAIR_BUILD[hair]().map((p) => (Array.isArray(p) ? p[0] : p)), worn = buildHair(hair, cover).map(([g]) => g);
     const count = (list) => list.reduce((s, g) => s + g.attributes.position.count, 0);
     if (!cover) {
       if (count(worn) !== count(whole)) fail.push(hair + ' under ' + key + ': an open piece changed the hair');
