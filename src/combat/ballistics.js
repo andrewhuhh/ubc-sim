@@ -18,7 +18,7 @@ export class WorldTrace {
     let hit = null;
     const meshed = this.buildings?.meshed;
     this.physics.query(p.x, p.z, p.x, p.z, (b) => {
-      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && !meshed?.has(b.src) && this.physics.contains(b, p.x, p.z)) hit = b;
+      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && !meshed?.has(b.src) && this.physics.contains(b, p.x, p.z) && p.y <= this.physics.topAt(b, p.x, p.z)) hit = b;
     });
     return hit;
   }
