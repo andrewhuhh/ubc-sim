@@ -55,9 +55,9 @@ export function payload(cls, head, parts = [], extra = {}) {
   return { username: 'UBC Sim Mod', content: (c.mark + ' ' + head).slice(0, 300), embeds: [embed], allowed_mentions: { parse: [] } };
 }
 
-/** Sends one alert to the logs channel. Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
+/** Sends one alert to the logs channel, or a needs-action one to #ops (server/discord.js, falling back to the logs channel). Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
 export function send(env, cls, head, parts, kind = 'mod', extra) {
-  const p = postDiscord(env, kind, payload(cls, head, parts, extra), { ms: ALERTS.sendMs, label: 'mod alert' }).then((r) => r.ok, () => false);
+  const p = postDiscord(env, cls === 'needs' ? 'ops' : kind, payload(cls, head, parts, extra), { ms: ALERTS.sendMs, label: 'mod alert' }).then((r) => r.ok, () => false);
   if (env.defer) {
     env.defer(p);
     return Promise.resolve(true);
@@ -97,7 +97,7 @@ async function reportText(env, accountId, now) {
 /** A new chat report about `accountId`: sent now, or summed into the next one when one went out within ALERTS.reportMs. */
 export async function reportAlert(env, accountId, now = Date.now()) {
   try {
-    if (!hookFor(env, 'report') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
+    if (!hookFor(env, 'ops') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
     const text = await reportText(env, accountId, now);
     return text ? send(env, 'needs', text.head, text.parts) : false;
   } catch (err) {
@@ -111,7 +111,7 @@ export async function reportAlert(env, accountId, now = Date.now()) {
  * line for each flag whose window closed with repeats counted (flushFlags).
  */
 export async function flushAlerts(env, now = Date.now()) {
-  if (!hookFor(env, 'report')) return 0;
+  if (!hookFor(env, 'ops')) return 0;
   const flags = await flushFlags(env, now);
   const { results } = await env.DB.prepare("SELECT key FROM mod_alerts WHERE key LIKE 'report:%' AND held > 0 AND sent_at <= ? LIMIT 20").bind(now - ALERTS.reportMs).all();
   for (const { key } of results) {
@@ -136,7 +136,7 @@ export function staffAlert(env, acct, actor, { action, ms, reason }) {
 /** A role's hourly action cap was hit; once per actor per ALERTS.capMs. */
 export async function capAlert(env, actor, n, now = Date.now()) {
   try {
-    if (!hookFor(env, 'mod') || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
+    if (!hookFor(env, 'ops') || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
     return send(env, 'needs', '**Action cap** ' + actor.label, ['hit ' + n + ' actions in an hour; further actions refused']);
   } catch (err) {
     console.error('cap alert', String(err));
@@ -187,7 +187,7 @@ function reversed(d) {
  */
 export async function printAlert(env, r, origin) {
   try {
-    if (!hookFor(env, 'market')) return false;
+    if (!hookFor(env, 'ops')) return false;
     return await send(env, 'needs', '**Print for review** ' + who((await account(env, r.seller_id)) || { id: r.seller_id }), [usd(r.c)], 'market',
       { title: 'Review print', url: origin + '/mod/print/' + r.id, image: { url: origin + '/api/posters/' + r.item_id } });
   } catch (err) {
@@ -199,7 +199,7 @@ export async function printAlert(env, r, origin) {
 /** The print queue's oldest listing has waited past PRINTQ.waiting: once, then at most once per PRINTQ.alertMs. Never rejects. */
 export async function printQueueAlert(env, n, oldest, now = Date.now()) {
   try {
-    if (!hookFor(env, 'mod') || !(await claim(env, 'printq', PRINTQ.alertMs, now))) return false;
+    if (!hookFor(env, 'ops') || !(await claim(env, 'printq', PRINTQ.alertMs, now))) return false;
     return await send(env, 'needs', '**Print queue waiting** ' + n + (n === 1 ? ' listing' : ' listings'), ['oldest ' + Math.floor((now - oldest) / 3600e3) + ' h', 'review in the Mod app']);
   } catch (err) {
     console.error('print queue alert', String(err));
@@ -210,7 +210,7 @@ export async function printQueueAlert(env, n, oldest, now = Date.now()) {
 /** A buyer reported a print they bought: the seller and the reason. Never rejects. */
 export async function printReportAlert(env, sellerId, reason) {
   try {
-    if (!hookFor(env, 'report')) return false;
+    if (!hookFor(env, 'ops')) return false;
     return await send(env, 'needs', '**Print reported** ' + who((await account(env, sellerId)) || { id: sellerId }), [safe(REPORT.reasons[reason] || reason), 'revoke in the Mod app'], 'report');
   } catch (err) {
     console.error('print report alert', String(err));
