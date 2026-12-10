@@ -875,6 +875,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     }
     case 'drop': {
       const line = meter ? meter.line : a.line;
+      if (!meter && !line) return { ok: true };
       if (!line?.dp || line.hk || line.dd != null) return { ok: false, err: 'no_line' };
       const el = now - line.at, w = workOf(a.w, el), depth = el > DROP_END + LINE.lag ? null : depthOf(w), stop = depth == null ? el : stopAt(depth, w);
       if (meter && stop > el + LINE.lag) return { ok: false, err: 'early' };
