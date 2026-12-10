@@ -14,13 +14,14 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier, LEAN as ON_FLOOR } from '..
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
-import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash } from '../core/bootcrumb.js';
-import { appOf, handoffToken, handoffUrl } from '../net/arrival.js';
+import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash, crumbUndo } from '../core/bootcrumb.js';
+import { appOf, devOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory, signInGate } from './loadgate.js';
 import { stageEnd } from '../core/bootclock.js';
 import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
-import { trackBoot, bootNamed } from '../net/bootbeacon.js';
+import { trackBoot, bootNamed, bootSkip } from '../net/bootbeacon.js';
+import { replacedRelease, pageSha } from '../core/version.js';
 
 const root = document.documentElement;
 const form = document.getElementById('shell');
@@ -31,6 +32,17 @@ onSessionLost(async () => {
   await inApp;
   return signInGate(requestLink);
 });
+/**
+ * A page of a replaced release (a restored tab, read from the browser's cache) loads the live page instead, before the
+ * name step or any of the game: once a tab, and only when version.json answers in time (core/version.js).
+ */
+const fresh = replacedRelease().then((old) => {
+  if (!old) return;
+  crumbUndo();
+  bootSkip();
+  location.reload();
+  return new Promise(() => {});
+});
 const session = connect();
 loadEvents();
 loadNewsletter();
@@ -38,7 +50,7 @@ loadNewsletter();
 const LEAN = true;
 const IOS = /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let picked = null, locked = true, noGL = false;
-crumbStart(ON_FLOOR);
+crumbStart(ON_FLOOR, pageSha());
 stageEnd('shell');
 startLoader();
 trackBoot({ estimate: firstEstimate, deviceNow });
@@ -79,6 +91,8 @@ const leaving = () => {
 };
 addEventListener('pagehide', leaving);
 document.addEventListener('visibilitychange', () => document.hidden && leaving());
+/** What a failure row keeps beside its detail (load_fails): the release, whether it was loading or in play, the device class and in-app browser. */
+const failFacts = (phase, sha = pageSha()) => ({ sha, phase, dev: devOf(matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0, screen.width, screen.height), app: appOf(navigator.userAgent) });
 /** The screen as a failure's detail carries it (CSS pixels and pixel ratio), which is all an iPhone says about its model. */
 const screenTag = () => ' ' + screen.width + 'x' + screen.height + '@' + (Math.round(devicePixelRatio * 10) / 10 || 1);
 /**
@@ -87,8 +101,8 @@ const screenTag = () => ' ' + screen.width + 'x' + screen.height + '@' + (Math.r
  */
 const GL_RETRIES = 2;
 document.getElementById('scene').addEventListener('webglcontextlost', () => {
-  if (!locked) return;
-  reportFail('gl-lost', crumbWhere() + screenTag());
+  if (!locked) return reportFail('gl-lost', 'play' + screenTag(), failFacts('play'));
+  reportFail('gl-lost', crumbWhere() + screenTag(), failFacts('load'));
   let n = 0;
   try {
     n = Number(sessionStorage.getItem('ubcsim.glLost')) || 0;
@@ -110,11 +124,15 @@ function appStep() {
   });
 }
 
-/** A previous load killed mid-boot: report it, and on touch retry on the memory floor (or wait for Keep trying). Resolves to its name, if it had one. */
+/** A previous load killed mid-boot: report it, and on touch retry on the memory floor (or wait for Keep trying). Resolves to its name, if it had one. A page killed in play is only reported. */
 async function crashStep() {
   const crash = await lastCrash();
   if (!crash) return null;
-  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.where + screenTag()));
+  if (crash.play != null) {
+    session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + 'play ' + crash.play + 's' + screenTag(), failFacts('play', crash.sha)));
+    return null;
+  }
+  session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + crash.where + screenTag(), failFacts('load', crash.sha)));
   if (TOUCH) {
     const hold = crash.lean || !LEAN;
     if (LEAN) {
@@ -155,13 +173,15 @@ function nameStep(carried) {
       say(nameError(r));
       input.focus();
     });
+    /* A Continue pressed before this was listening (index.html marks the form) is taken now. */
+    if (form.dataset.early && input.value.trim()) form.requestSubmit();
   });
 }
 
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
 inApp = appStep();
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
-inApp.then(crashStep).then(nameStep).then((name) => {
+inApp.then(() => fresh).then(crashStep).then(nameStep).then((name) => {
   stageEnd('name');
   picked = name;
   if (name) crumbStep('name', { name });
@@ -180,7 +200,7 @@ inApp.then(crashStep).then(nameStep).then((name) => {
 }).catch((err) => {
   console.error(err);
   const kind = noGL || /webgl/i.test(String(err?.message)) ? 'nogl' : 'error';
-  reportFail(kind, kind === 'nogl' ? crumbAt() : errorLine(err));
+  reportFail(kind, kind === 'nogl' ? crumbAt() : errorLine(err), failFacts('load'));
   stopLoader();
   if (kind === 'nogl') {
     const stage = document.querySelector('#backdrop .bd-stage');

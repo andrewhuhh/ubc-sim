@@ -5,6 +5,7 @@ import { client, established, logLine } from './helpers.js';
 import { HOOKS, KINDS, hookFor, postDiscord } from '../discord.js';
 import { ChatMirror, mirrorText } from '../chatmirror.js';
 import { CHATMIRROR, ALERTS } from '../modconfig.js';
+import { CHAT_KINDS } from '../linestyle.js';
 import { logAnomaly } from '../save.js';
 import { printAlert, printQueueAlert } from '../alerts.js';
 import { SESSION_COOKIE, RT, PRESENCE, CHAT, regionName } from '../../src/net/protocol.js';
@@ -16,6 +17,8 @@ const ALL = { DISCORD_WEBHOOK_URL: URLS.old, AUTOMATIONS_WEBHOOK_URL: URLS.autom
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
 const H = 3600e3;
 const NAMES = Object.fromEntries(Object.entries(URLS).map(([k, v]) => [v, k]));
+/** A mirror message as the lines it shows: its content lines, then its embeds' text. */
+const shown = (body) => [...(body.content ? body.content.split('\n') : []), ...(body.embeds || []).map((e) => e.description)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 3000) => {
   for (let waited = 0; ; waited += 10) {
@@ -203,7 +206,7 @@ describe('chat mirror batching', () => {
   };
   const who = { name: 'Ann', code: 'ANN123' };
 
-  it('sends queued lines as one message with no pings, formatting or embeds', async () => {
+  it('sends queued lines as one message with no pings or formatting: player lines as text, system lines as embeds', async () => {
     const sent = hooked();
     const { m } = mirror();
     m.chat(who, 'global', 'world', 'hi @everyone and @here <@123> <@&9> **bold** [x](https://evil.test) `code`');
@@ -211,21 +214,23 @@ describe('chat mirror batching', () => {
     m.chat(who, 'party', 'world', 'party plan');
     m.chat(who, 'dm', 'world', 'never');
     m.joined('world', [['Cy', 'CY8901']]);
-    m.caught('world', 'Ann', 'ANN123', 'shiny Chinook salmon · 9.2 kg');
+    m.caught('world', { id: 'chinook', name: 'Ann', code: 'ANN123', kg: 9.2, shiny: true });
     expect(sent).toHaveLength(0);
     expect(await m.system.flush()).toBe(true);
     expect(sent).toHaveLength(1);
     const { body } = sent[0];
     expect(sent[0].to).toBe('chat');
     expect(body.allowed_mentions).toEqual({ parse: [] });
-    expect(body.flags).toBe(4);
+    expect(body.flags).toBeUndefined();
     const lines = body.content.split('\n');
-    expect(lines).toHaveLength(5);
-    expect(lines[0]).toBe('[Global] Ann (ANN123): hi @\u200beveryone and @\u200bhere <\u200b@\u200b123\\> <\u200b@\u200b&9\\> \\*\\*bold\\*\\* \\[x\\]\\(https:\u200b//evil.test\\) \\`code\\`');
-    expect(lines[1]).toBe('[Nearby · nest] \\*\\*Bo\\*\\* (BO4567): \\# heading \\> quote');
-    expect(lines[2]).toBe('[Party] Ann (ANN123): party plan');
-    expect(lines[3]).toBe('[Join · world] Cy (CY8901)');
-    expect(lines[4]).toBe('[Catch · world] Ann (ANN123) caught shiny Chinook salmon · 9.2 kg');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe('**Ann** (ANN123): hi @\u200beveryone and @\u200bhere <\u200b@\u200b123\\> <\u200b@\u200b&9\\> \\*\\*bold\\*\\* \\[x\\]\\(https:\u200b//evil.test\\) \\`code\\`');
+    expect(lines[1]).toBe('**\\*\\*Bo\\*\\*** (BO4567) · nest: \\# heading \\> quote');
+    expect(lines[2]).toBe('**Ann** (ANN123) · party: party plan');
+    expect(body.embeds).toEqual([
+      { color: CHAT_KINDS.join.color, description: '→ **1 joined**: Cy', footer: { text: 'Cy CY8901' } },
+      { color: CHAT_KINDS.catch.color, description: '🎣 Ann (ANN123) caught shiny Chinook salmon · 9.2 kg' },
+    ]);
     expect(body.content).not.toMatch(/@everyone|@here|<@/);
     expect(mirrorText('a'.repeat(500)).length).toBe(200);
   });
@@ -287,18 +292,18 @@ describe('chat mirror batching', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('without PLAYER_MESSAGES_WEBHOOK_URL keeps player and system lines in one queue to the chat webhook, in order', async () => {
+  it('without PLAYER_MESSAGES_WEBHOOK_URL keeps player and system lines in one queue to the chat webhook, as one message', async () => {
     const sent = hooked();
     const { m } = mirror({ DISCORD_WEBHOOK_URL: URLS.old, LOGS_WEBHOOK_URL: URLS.logs });
     m.joined('world', [['Cy', 'CY8901']]);
     m.chat(who, 'global', 'world', 'hello');
-    m.caught('world', 'Ann', 'ANN123', 'Chinook salmon');
+    m.caught('world', { id: 'chinook', name: 'Ann', code: 'ANN123' });
     m.chat(who, 'party', 'world', 'plan');
     expect(m.players.lines).toHaveLength(0);
     expect(m.players.timer).toBe(null);
     expect(await m.system.flush()).toBe(true);
     expect(sent.map((x) => x.to)).toEqual(['chat']);
-    expect(sent[0].body.content.split('\n')).toEqual(['[Join · world] Cy (CY8901)', '[Global] Ann (ANN123): hello', '[Catch · world] Ann (ANN123) caught Chinook salmon', '[Party] Ann (ANN123): plan']);
+    expect(shown(sent[0].body)).toEqual(['**Ann** (ANN123): hello', '**Ann** (ANN123) · party: plan', '→ **1 joined**: Cy', '🎣 Ann (ANN123) caught Chinook salmon']);
   });
 
   it('sends player lines to PLAYER_MESSAGES_WEBHOOK_URL and system lines to CHAT_WEBHOOK_URL, escaped alike', async () => {
@@ -307,16 +312,18 @@ describe('chat mirror batching', () => {
     m.chat(who, 'global', 'world', 'hi @everyone **bold**');
     m.joined('world', [['Cy', 'CY8901']]);
     m.chat({ name: 'Bo', code: 'BO4567' }, 'local', 'nest', 'near');
-    m.caught('world', 'Ann', 'ANN123', 'Chinook salmon');
+    m.caught('world', { id: 'chinook', name: 'Ann', code: 'ANN123' });
     m.chat(who, 'party', 'world', 'plan');
     m.chat(who, 'dm', 'world', 'never');
     expect(sent).toHaveLength(0);
     expect(await m.players.flush()).toBe(true);
     expect(await m.system.flush()).toBe(true);
     expect(sent.map((x) => x.to)).toEqual(['players', 'chat']);
-    expect(sent.of('players')[0].content.split('\n')).toEqual(['[Global] Ann (ANN123): hi @\u200beveryone \\*\\*bold\\*\\*', '[Nearby · nest] Bo (BO4567): near', '[Party] Ann (ANN123): plan']);
-    expect(sent.of('chat')[0].content.split('\n')).toEqual(['[Join · world] Cy (CY8901)', '[Catch · world] Ann (ANN123) caught Chinook salmon']);
-    expect(sent.every((x) => JSON.stringify(x.body.allowed_mentions) === '{"parse":[]}' && x.body.flags === 4)).toBe(true);
+    expect(sent.of('players')[0].content.split('\n')).toEqual(['**Ann** (ANN123): hi @\u200beveryone \\*\\*bold\\*\\*', '**Bo** (BO4567) · nest: near', '**Ann** (ANN123) · party: plan']);
+    expect(shown(sent.of('chat')[0])).toEqual(['→ **1 joined**: Cy', '🎣 Ann (ANN123) caught Chinook salmon']);
+    expect(sent.every((x) => JSON.stringify(x.body.allowed_mentions) === '{"parse":[]}')).toBe(true);
+    expect(sent.of('players')[0].flags).toBe(4);
+    expect(sent.of('players')[0].embeds).toBeUndefined();
     expect(JSON.stringify(sent)).not.toContain('never');
     clearTimeout(m.system.timer);
     clearTimeout(m.players.timer);
@@ -326,13 +333,13 @@ describe('chat mirror batching', () => {
     const sent = hooked();
     const m = new ChatMirror({ PLAYER_MESSAGES_WEBHOOK_URL: URLS.players, DISCORD_WEBHOOK_URL: URLS.old, LOGS_WEBHOOK_URL: URLS.logs }, null);
     m.joined('world', [['Cy', 'CY8901']]);
-    m.caught('world', 'Ann', 'ANN123', 'Chinook salmon');
+    m.caught('world', { id: 'chinook', name: 'Ann', code: 'ANN123' });
     m.chat(who, 'global', 'world', 'hello');
     expect(m.system.lines).toHaveLength(0);
     expect(m.system.timer).toBe(null);
     expect(await m.players.flush()).toBe(true);
     expect(sent.map((x) => x.to)).toEqual(['players']);
-    expect(sent[0].body.content).toBe('[Global] Ann (ANN123): hello');
+    expect(sent[0].body.content).toBe('**Ann** (ANN123): hello');
   });
 
   it('backs off, caps and batches each webhook apart: a rate limit on one does not hold the other', async () => {
@@ -351,10 +358,12 @@ describe('chat mirror batching', () => {
     expect(m.players.lines).toHaveLength(CHATMIRROR.queue);
     expect(m.players.dropped).toBe(7);
     expect(sent.of('players')).toHaveLength(1);
-    for (let i = 0; i < CHATMIRROR.lines; i++) m.caught('world', 'Ann', 'ANN123', 'fish ' + i);
+    for (let i = 0; i < CHATMIRROR.lines; i++) m.caught('world', { id: 'chinook', name: 'Ann', code: 'ANN123', kg: 4 + i / 2 });
     expect(sent.of('chat')).toHaveLength(2);
     await until(() => !m.system.busy);
-    expect(m.system.lines).toHaveLength(0);
+    expect(sent.of('chat')[1].embeds).toHaveLength(CHATMIRROR.embeds);
+    expect(m.system.lines).toHaveLength(CHATMIRROR.lines - CHATMIRROR.embeds);
+    m.system.lines.length = 0;
     expect(m.system.dropped).toBe(0);
     expect(m.system.fails).toBe(0);
     expect(m.players.fails).toBe(1);
@@ -367,8 +376,8 @@ describe('chat mirror batching', () => {
     expect(sent.of('players')[1].content.split('\n')[0]).toBe('… 7 lines not mirrored');
     expect(m.players.fails).toBe(0);
     expect(m.system.until).toBe(t.now + 60000);
-    expect(sent.of('players').every((bd) => !/\[Join|\[Catch/.test(bd.content))).toBe(true);
-    expect(sent.of('chat').every((bd) => !/\[Global/.test(bd.content))).toBe(true);
+    expect(sent.of('players').every((bd) => !bd.embeds)).toBe(true);
+    expect(sent.of('chat').every((bd) => !bd.content)).toBe(true);
     clearTimeout(m.system.timer);
     clearTimeout(m.players.timer);
   });
@@ -431,8 +440,8 @@ describe('chat mirror in a Region', () => {
     await until(() => b.local().length === 1);
     a.say('you fucking suck, kill yourself');
     await until(() => b.local().length === 2);
-    const shown = b.local()[1];
-    expect(SILLY.has(shown)).toBe(true);
+    const said = b.local()[1];
+    expect(SILLY.has(said)).toBe(true);
     a.say('global hello', 'global');
     await until(() => b.global().length === 1);
     a.party('invite', b.code);
@@ -446,19 +455,19 @@ describe('chat mirror in a Region', () => {
     const dm = await client(ORIGIN, ALL);
     dm.jar.token = a.c.jar.token;
     expect((await dm.call('POST', '/api/messages', { body: { to: b.code, body: 'secret direct message' } })).status).toBe(201);
-    await until(() => runInDurableObject(region(room), (r) => r.chatMirror.system.lines.some((l) => l.startsWith('[Join'))), 5000);
+    await until(() => runInDurableObject(region(room), (r) => r.chatMirror.system.lines.some((l) => l.k === 'join')), 5000);
     await flush(room);
-    const system = sent.of('chat').flatMap((bd) => bd.content.split('\n'));
-    const lines = sent.of('players').flatMap((bd) => bd.content.split('\n'));
+    const system = sent.of('chat').flatMap(shown);
+    const lines = sent.of('players').flatMap(shown);
     expect(lines).toHaveLength(4);
-    expect(lines.every((l) => /^\[(Global|Party|Nearby · mirror\\-room)\] /.test(l))).toBe(true);
+    expect(lines.every((l) => /^\*\*(Mira|Bex)\*\* \(\w+\)( · (party|mirror\\-room))?: /.test(l))).toBe(true);
     expect(system.length).toBeGreaterThan(0);
-    expect(system.every((l) => /^\[(Join|Catch) · /.test(l))).toBe(true);
-    expect(lines).toContain('[Nearby · mirror\\-room] Mira (' + a.code + '): nearby hello @\u200beveryone');
-    expect(lines).toContain('[Nearby · mirror\\-room] Mira (' + a.code + '): ' + mirrorText(shown));
-    expect(lines).toContain('[Global] Mira (' + a.code + '): global hello');
-    expect(lines).toContain('[Party] Bex (' + b.code + '): party hello');
-    expect(system).toContain('[Join · mirror\\-room] Mira (' + a.code + '), Bex (' + b.code + ')');
+    expect(system.every((l) => /^(→|🎣|★) /.test(l))).toBe(true);
+    expect(lines).toContain('**Mira** (' + a.code + ') · mirror\\-room: nearby hello @\u200beveryone');
+    expect(lines).toContain('**Mira** (' + a.code + ') · mirror\\-room: ' + mirrorText(said));
+    expect(lines).toContain('**Mira** (' + a.code + '): global hello');
+    expect(lines).toContain('**Bex** (' + b.code + ') · party: party hello');
+    expect(system).toContain('→ **2 joined** · mirror\\-room: Mira, Bex');
     const all = JSON.stringify(sent);
     expect(all).not.toContain('secret direct message');
     expect(all).not.toContain('kill yourself');
@@ -480,13 +489,13 @@ describe('chat mirror in a Region', () => {
     const dm = await client(ORIGIN, ALL);
     dm.jar.token = a.c.jar.token;
     expect((await dm.call('POST', '/api/messages', { body: { to: b.code, body: 'secret direct message' } })).status).toBe(201);
-    await until(() => runInDurableObject(region(room), (r) => r.chatMirror.system.lines.some((l) => l.startsWith('[Join'))), 5000);
+    await until(() => runInDurableObject(region(room), (r) => r.chatMirror.system.lines.some((l) => l.k === 'join')), 5000);
     expect(await runInDurableObject(region(room), (r) => r.chatMirror.players.lines.length)).toBe(0);
     await flush(room);
-    const lines = sent.of('chat').flatMap((bd) => bd.content.split('\n'));
-    expect(lines).toContain('[Nearby · mirror\\-one\\-hook] Uma (' + a.code + '): nearby one hook');
-    expect(lines).toContain('[Global] Uma (' + a.code + '): global one hook');
-    expect(lines).toContain('[Join · mirror\\-one\\-hook] Uma (' + a.code + '), Val (' + b.code + ')');
+    const lines = sent.of('chat').flatMap(shown);
+    expect(lines).toContain('**Uma** (' + a.code + ') · mirror\\-one\\-hook: nearby one hook');
+    expect(lines).toContain('**Uma** (' + a.code + '): global one hook');
+    expect(lines).toContain('→ **2 joined** · mirror\\-one\\-hook: Uma, Val');
     expect(sent.every((s) => s.to === 'chat')).toBe(true);
     expect(JSON.stringify(sent)).not.toContain('secret direct message');
   }, 15000);

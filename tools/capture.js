@@ -1959,7 +1959,7 @@ const UI = {
     if (!baked) throw new Error('no baked map: run node tools/bake-map.mjs');
     const views = { open: [-603, -475, 1.1], near: [-815, -322, 6], mid: [-815, -322, 1.6], se: [1e5, 1e5, 0.4], nw: [-1e5, -1e5, 0.4], out: [-603, -475, 0.01] };
     const [x, z, k] = views[arg] || arg.split(',').map(Number);
-    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button><button type="button" class="map-locate">&#x27A4;</button></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
     const tiles = new MapTiles({ baked });
     const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player: { x: -603, z: -475, heading: 0 }, players: [] }), locate: () => ({ x: -603, z: -475 }) });
     map.view = { x, z, k };
@@ -1971,6 +1971,83 @@ const UI = {
     }
     window.mapapp = { ...map.view, frames: n };
     await frames(2);
+  },
+  /**
+   * The Map app following the player (ui/map.js FullMap) at the phone screen's size, on the baked map when there is one
+   * (else plain land), the player driving south-east with the view turned to their yaw as the minimap turns: arg
+   * 'centred' (following), 'panned' (dragged away: the re-centre button shows) or 'recentred' (the button pressed after
+   * the player drove on). window.mapfollow holds the map, the player and drive (whether the frame loop moves them), for
+   * tools/mapfollow-test.mjs.
+   */
+  async mapfollow(arg = 'centred') {
+    const [{ FullMap }, { MapTiles, loadMap }] = await Promise.all([import('../src/ui/map.js'), import('../src/ui/maptiles.js')]);
+    const baked = await loadMap('data/map/ubc/', { overview: true }).catch(() => null);
+    const tiles = baked ? new MapTiles({ baked }) : { paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } }, wanted: [] };
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    const player = { x: -603, z: -475, heading: 2.4 }, picks = [];
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player, yaw: () => player.heading + Math.PI, northUp: () => false });
+    const state = (window.mapfollow = { map, player, picks, drive: true, view: () => ({ ...map.view, follow: map.follow, button: !map.root.querySelector('.map-recenter').hidden }) });
+    const ms = [];
+    const tick = () => {
+      if (state.drive) {
+        player.x += Math.sin(player.heading) * 0.4;
+        player.z += Math.cos(player.heading) * 0.4;
+        player.heading += 0.004;
+      }
+      const t = performance.now();
+      map.draw();
+      if (state.drive) ms.push(performance.now() - t);
+      requestAnimationFrame(tick);
+    };
+    map.open(player);
+    requestAnimationFrame(tick);
+    await frames(60);
+    if (arg === 'panned' || arg === 'recentred') {
+      map.unfollow();
+      map.anchor(...map.toWorld(map.cv.clientWidth / 2 - 90, map.cv.clientHeight / 2 + 140), map.cv.clientWidth / 2, map.cv.clientHeight / 2);
+      await frames(20);
+    }
+    if (arg === 'recentred') {
+      map.recenter();
+      await frames(10);
+    }
+    state.drive = false;
+    for (let n = 0; tiles.wanted.length && n < 600; n++) await frames(1);
+    await frames(2);
+    ms.sort((a, b) => a - b);
+    return { follow: map.follow, drawMs: { frames: ms.length, median: +ms[ms.length >> 1].toFixed(2), p95: +ms[Math.floor(ms.length * 0.95)].toFixed(2) } };
+  },
+  /**
+   * The race HUD (ui/racehud.js) over a sky: the in-race counter in the quest tracker's slot with its arrow to the next
+   * gate (the player on the Grand Loop facing along the road, the gate off to the right), and the call #race-count makes:
+   * arg 'run' (none), 'cp' (Checkpoint 3/6 crossed), 'final' (into the Grand Loop's last lap), 'pass' (the Hillclimb's
+   * Pass 2/3), 'finish' or 'count' (the countdown's 3, for scale). '&touch=1' for the touch layout.
+   */
+  async racehud(arg = 'run') {
+    if (q.get('touch') === '1') {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const [{ RaceHud }, { QuestTracker }, { runView, milestone }, { course }, { COURSES }] = await Promise.all([import('../src/ui/racehud.js'), import('../src/ui/tracker.js'), import('../src/activities/races/raceview.js'), import('../src/activities/races/racerules.js'), import('../src/activities/races/coursedata.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 55%, #6d7f5a 55%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="race-card" class="ui-card" hidden><div class="rc-head"><span id="rc-name"></span><b id="rc-time"></b></div><ol id="rc-list" class="ui-list"></ol><div id="rc-foot"></div><div id="rc-quit" class="race-quit"></div></div><div id="race-count" class="ui-hudtext ui-crit" hidden></div><div id="tracker" class="ui-hudtext" role="status" hidden><span id="tk-name"></span><span class="tk-row"><i id="tk-dir" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 20 20 12 15.5 4 20z"/></svg></i><b id="tk-value"></b></span><ol id="tk-list"></ol><div id="tk-foot" class="race-quit"></div></div></div>');
+    const id = arg === 'pass' ? 'hillclimb' : 'grandloop', def = COURSES.find((c) => c.id === id), plan = course(id);
+    const route = { def, name: def.name, plan }, k = { run: 2, cp: 3, final: plan.per, pass: plan.per, finish: plan.seq.length }[arg] ?? 1;
+    const g = plan.seq[Math.min(k, plan.seq.length - 1)], prev = plan.seq[Math.max(0, Math.min(k, plan.seq.length - 1) - 1)];
+    const h = Math.atan2(g.x - prev.x, g.z - prev.z), pos = { x: g.x - Math.sin(h + 0.6) * 180, y: 0, z: g.z - Math.cos(h + 0.6) * 180 };
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
+    camera.position.set(pos.x - Math.sin(h) * 6, 3, pos.z - Math.cos(h) * 6);
+    camera.lookAt(pos.x + Math.sin(h) * 20, 2, pos.z + Math.cos(h) * 20);
+    camera.updateMatrixWorld();
+    const hud = new RaceHud({ tracker: new QuestTracker(), camera }), now = 1e6;
+    const run = { route, at: now - 141000, phase: 'go', k, splits: Array.from({ length: k }, (_, i) => 22000 * (i + 1)), time: 141000, net: false };
+    if (arg === 'finish') run.phase = 'wait';
+    hud.show('cap', { run: runView(route, run, pos, { now: () => now, field: () => ({ n: 1, done: 0 }) }, arg === 'pass' ? 'Pass 2/3 · down' : k >= plan.per ? 'Lap 2/2' : 'Lap 1/2'), quit: () => {} });
+    if (arg === 'count') hud.count('3');
+    else if (arg !== 'run') hud.mark(milestone(route, k));
+    clearTimeout(hud.countAt);
+    await new Promise((r) => setTimeout(r, 500));
+    return { dir: +hud.bearing(g).toFixed(2), call: document.getElementById('race-count').hidden ? null : document.getElementById('race-count').textContent };
   },
   /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
   async fightmap(arg) {
@@ -2733,14 +2810,18 @@ const OUTSIDE = {
 
 /**
  * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
- * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from 7 m out.
+ * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from &dist m out (7) at
+ * &eye m (1.7), &side m along the wall. &shell=1 (the Nest) stands the landmark's real facade (landmarks/nest.js) round
+ * the stand-ins on flat ground at the door level instead, holed at the doors as the game holes it while the hub is
+ * shut, with the glass's faux interior on; &hubs=0 shows the landmark as it stands with hubs off (no stand-ins).
  */
 async function hubFront(spec) {
   const [key, door = '0'] = spec.split('@');
-  const [{ HUBS }, { frontMaterials, frontTint, hubFronts }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const [{ HUBS }, front] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const { frontMaterials, frontTint, hubFronts } = front;
   const hub = HUBS[key], d = hub?.doors[+door];
   if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
-  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE;
+  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
   const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
@@ -2748,25 +2829,85 @@ async function hubFront(spec) {
   sun.target.position.set(d.x, hub.y, d.z);
   scene.add(sun, sun.target, new THREE.HemisphereLight(night ? '#2a3550' : '#dfe9f2', night ? '#14161a' : '#8a8478', night ? 0.5 : 1.4));
   const ry = Math.atan2(d.nx, d.nz);
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
-  wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
-  wall.rotation.y = ry;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
+  if (shell) scene.add(await nestShell(hub, night, on ? (front.frontCuts?.() ?? []).map(({ c }) => c) : [], on));
+  else {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
+    wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
+    wall.rotation.y = ry;
+    scene.add(wall);
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
   ground.position.set(d.x, hub.y - 0.01, d.z);
   const mats = frontMaterials();
   frontTint(mats, night ? 1 : 0);
-  scene.add(wall, ground, hubFronts(mats));
+  scene.add(ground);
+  if (on) scene.add(hubFronts(mats));
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
-  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 400), side = Number(q.get('side')) || 0;
-  cam.position.set(d.x + d.nx * 7 - d.nz * side, hub.y + 1.7, d.z + d.nz * 7 + d.nx * side);
-  cam.lookAt(d.x, hub.y + 1.5, d.z);
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 600), side = Number(q.get('side')) || 0, dist = Number(q.get('dist')) || 7, eye = Number(q.get('eye')) || 1.7;
+  cam.position.set(d.x + d.nx * dist - d.nz * side, hub.y + eye, d.z + d.nz * dist + d.nx * side);
+  cam.lookAt(d.x, hub.y + (Number(q.get('look')) || 1.5), d.z);
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
   return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+}
+
+/**
+ * The Nest's exterior (landmarks/nest.js) on flat ground at the door level, in world coordinates: no world data, so its
+ * parts come from PLACES.nest (the main block, and the south-west block, the upper floors' strips and the Great Hall's
+ * box from its wings), and the main block's generic glass shell (buildings/buildings.js, needs the world) stands in as a
+ * plain dark prism. Every material is holed at cuts (hubfront.js frontCuts, as Interiors.cut holes the shell).
+ */
+async function nestShell(hub, night, cuts, on) {
+  const [{ addNest }, { Merge, T }, { paintMaterial }] = await Promise.all([import('../src/landmarks/nest.js'), import('../src/landmarks/shapes.js'), import('../src/render/paint.js')]);
+  const faux = await import('../src/render/fauxroom.js').catch(() => null);
+  if (faux) faux.FAUX.uFaux.value = on ? 1 : 0;
+  const P = PLACES.nest, [sw, upper, hall] = P.blocks, y = hub.y, base = y + hub.top - 22;
+  // Heights in world y over the door level; terrain reads 0 here, so what the landmark stands on the ground (columns,
+  // the curtain walls' foot) reaches down under the flat ground's plane.
+  const N = {
+    main: { p: P.p.slice(), y: base, H: 21.9 },
+    upper: { p: upper.p.slice(), y, m: upper.lo, H: upper.hi },
+    hall: { p: hall.p.slice(), y, m: hall.lo, H: hall.hi },
+    garden: { p: sw.p.slice(), y, H: 14.7 },
+    y: base, top: y + hub.top, gy: y + 14.7,
+  };
+  const group = new THREE.Group(), merges = new Map();
+  const M = (color, o = {}) => paintMaterial(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
+  const mats = {
+    glulam: M('#b98a55', { roughness: 0.8 }), concrete: M('#dcd8cf', { roughness: 0.9 }), metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
+    darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }), wood: M('#6d4d33'), hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
+    soil: M('#5b4636', { roughness: 1 }), glass: M('#7fb4b8', { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }),
+  };
+  const nest = addNest(N, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), box: (x, y, z) => new THREE.BoxGeometry(x, y, z), T, group });
+  nest.setGlow(night ? 1 : 0);
+  if (on) (await import('../src/activities/hubs/hubfront.js')).swapGlass?.(nest.glass, true, null);
+  for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+  const shape = new THREE.Shape(P.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -P.p[i + 1])])));
+  group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 21.9, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, base, 0), M('#3a4650', { roughness: 0.4 })));
+  if (cuts.length) group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) worldCut(m, cuts); });
+  return group;
+}
+
+/** Holes a material at cuts ({ x, y, z, ux, uz, hs, hy, ht } in world space) the way interiors.js cutMaterial does. */
+function worldCut(m, cuts) {
+  if (m.userData.cut) return m;
+  m.userData.cut = true;
+  const A = cuts.map((c) => new THREE.Vector4(c.x, c.y, c.z, c.ux)), B = cuts.map((c) => new THREE.Vector4(c.hs, c.hy, c.ht, c.uz)), n = cuts.length;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    Object.assign(sh.uniforms, { uCutA: { value: A }, uCutB: { value: B } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <project_vertex>', '#include <project_vertex>\nvCutP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\nuniform vec4 uCutA[ ' + n + ' ];\nuniform vec4 uCutB[ ' + n + ' ];')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfor ( int i = 0; i < ' + n + '; i++ ) {\n  vec3 d = vCutP - uCutA[ i ].xyz;\n  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );\n  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;\n}');
+  };
+  m.customProgramCacheKey = () => key + '-wcut' + n;
+  return m;
 }
 
 /**
@@ -2971,11 +3112,37 @@ async function interior(spec) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
   if (q.has('view')) {
-    // A hub's baked window view (activities/hubs/hubview.js) round the layout, turned from world axes into the interior's frame.
-    const { CUBE, VIEW_SIZE, viewUrl } = await import('../src/activities/hubs/hubviewdata.js');
-    scene.background = await new THREE.CubeTextureLoader().loadAsync(CUBE.map((f) => viewUrl(id, q.get('view'), f, VIEW_SIZE.high)));
-    scene.background.colorSpace = THREE.SRGBColorSpace;
-    scene.backgroundRotation.y = P.frame.a;
+    // A hub's baked window view (activities/hubs/hubsky.js) round the layout from its bake point, turned from world axes
+    // into the interior's frame (&flat: the bare cube map as the background, as it showed before the projection).
+    const [{ CUBE, VIEW_SIZE, viewUrl }, { HUBS }, { facePoint }, { hubSky, skyMaterial }] = await Promise.all([import('../src/activities/hubs/hubviewdata.js'), import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubview.js'), import('../src/activities/hubs/hubsky.js')]);
+    const cube = await new THREE.CubeTextureLoader().loadAsync(CUBE.map((f) => viewUrl(id, q.get('view'), f, VIEW_SIZE.high)));
+    cube.colorSpace = THREE.SRGBColorSpace;
+    const hub = HUBS[id];
+    if (q.has('flat') || !hub) {
+      scene.background = cube;
+      scene.backgroundRotation.y = P.frame.a;
+    } else {
+      const at = facePoint(hub), [s, t] = room.local(at.x, at.z), mat = skyMaterial(), sky = hubSky(mat);
+      mat.uniforms.map.value = cube;
+      sky.position.set(s, room.ly(room.levels.indexOf(0)) + at.y - hub.y, t);
+      sky.rotation.y = P.frame.a;
+      sky.updateMatrix();
+      scene.add(sky);
+    }
+  }
+  if (q.has('shade')) {
+    // The hub realm's contact shade (interiors/shade.js) under the furniture, round the columns and along the wall feet.
+    const { roomShade, shadeMaterial } = await import('../src/interiors/shade.js');
+    const shade = roomShade(room, shadeMaterial());
+    if (shade) group.add(shade);
+  }
+  if (q.has('exits')) {
+    // The hub realm's exit signs and mats (activities/hubs/hubexit.js), turned from the realm back into the interior's frame.
+    const [{ HUBS, HUB }, { hubExits }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubexit.js')]);
+    const exits = hubExits(HUBS[id], materials.glow), frame = new THREE.Matrix4().compose(new THREE.Vector3(room.o.x, HUB.realmY, room.o.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -room.o.a), new THREE.Vector3(1, 1, 1));
+    exits.applyMatrix4(frame.invert());
+    exits.position.y += room.ly(room.levels.indexOf(0));
+    scene.add(exits);
   }
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
   if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
@@ -4739,6 +4906,7 @@ try {
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
+  else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };

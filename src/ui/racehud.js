@@ -1,6 +1,7 @@
 // The HUD every race shares (activities/races/meets.js, lines.js, rec/stormwall.js): the lobby and result card at the
 // bottom middle (#race-card), the in-race counter (a large time over the next checkpoints and the splits) in the quest
-// tracker's slot (ui/tracker.js, which a race takes over), the big 3, 2, 1, GO of a countdown (#race-count), and
+// tracker's slot (ui/tracker.js, which a race takes over) with an arrow to the next gate, the big 3, 2, 1, GO of a
+// countdown and the lap, checkpoint and finish call on crossing a gate (both #race-count, for COUNT_MS each), and
 // quitting: the held `leave` key, or its hold button on touch (ui/touch.js reads #tracker's and #race-card's
 // data-quit). One race owns the HUD at a time: show(by, view) every frame while it has something to show, clear(by)
 // when it has nothing.
@@ -13,11 +14,13 @@ const $ = (id) => document.getElementById(id);
 const set = (el, key, v) => {
   if (el[key] !== v) el[key] = v;
 };
+const COUNT_MS = 950;
 
 export class RaceHud {
-  constructor({ tracker }) {
+  constructor({ tracker, camera }) {
     this.card = $('race-card');
     this.tracker = tracker;
+    this.camera = camera;
     this.run = tracker.el;
     this.by = null;
     this.quit = null;
@@ -31,16 +34,29 @@ export class RaceHud {
   }
 
   /** Shows a countdown tick (a numeral or GO) big in the middle of the screen, in step with its beep. */
-  count(text) {
+  count(text, cls = text === 'GO' ? 'go' : '') {
     const el = $('race-count');
     el.textContent = text;
-    el.classList.toggle('go', text === 'GO');
+    el.classList.remove('tick', 'go', 'mark', 'cp');
+    if (cls) el.classList.add(...cls.split(' '));
     el.hidden = false;
-    el.classList.remove('tick');
     void el.offsetWidth;
     el.classList.add('tick');
     clearTimeout(this.countAt);
-    this.countAt = setTimeout(() => { el.hidden = true; }, 950);
+    this.countAt = setTimeout(() => { el.hidden = true; }, COUNT_MS);
+  }
+
+  /** Calls out a gate just crossed ({ text, big } from raceview.js milestone): a lap, pass or the finish big, a checkpoint smaller. */
+  mark({ text, big }) {
+    this.count(text, big ? 'mark' : 'mark cp');
+  }
+
+  /** Radians from straight ahead to world point p, as the tracked waypoint's arrow turns (ui/marks/marks.js). */
+  bearing(p) {
+    const cam = this.camera;
+    if (!cam || !p) return null;
+    const e = cam.matrixWorldInverse.elements, y = p.y ?? cam.position.y;
+    return Math.atan2(e[0] * p.x + e[4] * y + e[8] * p.z + e[12], -(e[2] * p.x + e[6] * y + e[10] * p.z + e[14]));
   }
 
   /** Whether a race or lobby can be quit now: the race HUD then owns the `leave` key (ui/leave.js). */
@@ -69,7 +85,7 @@ export class RaceHud {
       set($('rc-foot'), 'innerHTML', card.foot || '');
     }
     const q = quit ? K.hint('leave') + ' Hold to quit' : '';
-    if (run) this.tracker.show('race', { name: run.name, value: run.time, rows: run.rows, foot: q });
+    if (run) this.tracker.show('race', { name: run.name, value: run.time, dir: this.bearing(run.to), rows: run.rows, foot: q });
     else this.tracker.clear('race');
     set($('rc-quit'), 'innerHTML', run ? '' : q);
     for (const el of [this.run, this.card]) delete el.dataset.quit;

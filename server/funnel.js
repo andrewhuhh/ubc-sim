@@ -186,6 +186,9 @@ export async function serverMilestone(env, ids, key, now = Date.now()) {
 export async function postFunnel(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
   const body = await readJson(request);
+  const fail = Array.isArray(body?.fail) ? pick(body.fail[0], (v) => FAILS.has(v)) : null;
+  const detail = fail && typeof body.fail[1] === 'string' ? body.fail[1].replace(DETAIL, '').slice(0, 80) : null;
+  if (fail) await logFail(env, request, accountId, fail, detail, body.f, now).catch((err) => console.error('load fail', err));
   const row = await env.DB.prepare('SELECT created_at FROM inbound WHERE account_id = ?').bind(accountId).first();
   if (!row || now - row.created_at > FUNNEL.window + 3600e3) return json({ closed: true });
   const s = int(body?.s, 1, 1000) ?? 1;
@@ -200,7 +203,6 @@ export async function postFunnel(request, env, now = Date.now()) {
   const quit = Array.isArray(body?.quit) && s === 1 ? pick(body.quit[0], (v) => QUITS.has(v)) : null;
   const fails = FUNNEL.fails.map(() => '?').join(', ');
   if (quit) batch.push(env.DB.prepare('UPDATE inbound SET quit = ?, quit_at = ? WHERE account_id = ? AND (quit IS NULL OR quit NOT IN (' + fails + '))').bind(quit, at(body.quit[1]), accountId, ...FUNNEL.fails));
-  const fail = Array.isArray(body?.fail) ? pick(body.fail[0], (v) => FAILS.has(v)) : null;
   const info = body?.info && typeof body.info === 'object' ? body.info : null;
   if (info) {
     const tier = pick(info.tier, (v) => FUNNEL.tiers.includes(v)), peers = int(info.peers, 0, 999), near = info.near === true ? 1 : info.near === false ? 0 : null;
@@ -210,8 +212,27 @@ export async function postFunnel(request, env, now = Date.now()) {
   if (batch.length) await env.DB.batch(batch);
   const path = info ? pick(info.path, (v) => FUNNEL.paths.includes(v)) : null;
   if (path) await env.DB.prepare('UPDATE inbound SET onboard = ? WHERE account_id = ? AND onboard IS NULL').bind(path, accountId).run().catch((err) => console.error('funnel path', err));
-  if (fail) await recordFail(env, accountId, fail, typeof body.fail[1] === 'string' ? body.fail[1].replace(DETAIL, '').slice(0, 80) : null, now);
+  if (fail) await recordFail(env, accountId, fail, detail, now);
   return json({ ok: true, stored: batch.length + (fail ? 1 : 0) });
+}
+
+/**
+ * Keeps a failure as a load_fails row (migration 0062), whoever the account is and whenever it happens: `f` is the
+ * client's { sha, phase, dev, app }, each checked against its list; os is osOf() of the request's user agent, which is
+ * not kept, and no address is; ret is whether the account had been in play before. At most FUNNEL.failsDay rows an account a day; rows older than FUNNEL.failDays go, a
+ * few at a time.
+ */
+async function logFail(env, request, accountId, kind, detail, f, now) {
+  const o = f && typeof f === 'object' ? f : {};
+  const sha = typeof o.sha === 'string' && /^[0-9a-f]{7,40}$/.test(o.sha) ? o.sha.slice(0, 12) : null;
+  const phase = FUNNEL.phases.includes(o.phase) ? o.phase : 'load';
+  const dev = pick(o.dev, (v) => FUNNEL.devs.includes(v)), app = pick(o.app, (v) => FUNNEL.apps.includes(v));
+  const batch = [env.DB.prepare(
+    "INSERT INTO load_fails (at, account_id, kind, phase, sha, dev, os, app, ret, detail) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND played_at IS NOT NULL), ?9 "
+    + 'WHERE (SELECT COUNT(*) FROM load_fails WHERE account_id = ?2 AND at > ?1 - 864e5) < ?10',
+  ).bind(now, accountId, kind, phase, sha, dev, osOf(request.headers.get('User-Agent')), app, detail, FUNNEL.failsDay)];
+  if (Math.random() < 0.02) batch.push(env.DB.prepare('DELETE FROM load_fails WHERE at < ?').bind(now - FUNNEL.failDays * 864e5));
+  await env.DB.batch(batch);
 }
 
 /** Sets a load failure as the quit point, unless the account already reached 'loaded' or a failure is already kept. */

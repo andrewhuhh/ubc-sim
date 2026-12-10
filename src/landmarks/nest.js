@@ -4,6 +4,7 @@ import { colliders, POST, ARCH } from '../world/colliders.js';
 import { tiled } from '../render/far.js';
 import { libraryMaterial } from '../buildings/materials.js';
 import { joinRings } from '../interiors/clip.js';
+import { fauxRoom } from '../render/fauxroom.js';
 
 // AMS Student Nest (DIALOG + B+H, 2015), fitted to OSM parts and Esri z20 imagery. Local frame: origin at the west
 // wing's north corner, u runs south-south-east along the west facade, v east-north-east across the building.
@@ -13,6 +14,8 @@ const TOP = 22, BOX = 3.6, FLOOR = 3.6, LIFT = 4.4;
 /** Storey heights above the Level 1 doors, from the 2012 DIALOG + B+H permit set (sheet A500: L1 87.50, L2 93.60, L4
  *  102.20, roof deck 106.50 m): the overhang's soffit under Level 2, and the south-west block's roof, the Level 4 garden. */
 const L2 = 6.1, L4 = 14.7;
+/** Level 3 over the doors (interiors/hubdata.js levels), and the curtain walls' head transom, just over the doors. */
+const L3 = 10.4, HEAD = 3.3;
 /** The Great Hall (2404), the box over the vehicle drop-off: south of grid line 11 (u here), its soffit 92.2 and roof
  *  103.2 m against L1 87.50 (A400 east elevation, A501 section 3), its two columns in the drop-off planter (A201). */
 const HALL = { u: 73.7, soffit: 4.7, roof: 15.7, cols: [[112.5, 39.8], [112.5, 43.6]] };
@@ -118,7 +121,12 @@ function rng(seed) {
 export function addNest(N, { M, mats, merge, box, T, group }) {
   const side = THREE.DoubleSide;
   const solid = M('#ffffff', { vertexColors: true, roughness: 0.8, side });
-  const glaze = M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  // The door level: the curtain walls' transoms sit on the real storeys from it, and the glass's faux interior on its
+  // floor plates. The faux glass is its own material on clones of the glass meshes, kept out of the scene until the hubs
+  // swap it in (activities/hubs/hubs.js), so nobody without hubs compiles it.
+  const fl = N.gy - L4;
+  const glazeOf = () => M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  const glaze = glazeOf(), faux = fauxRoom(glazeOf(), [fl - 4, fl, fl + L2, fl + L3, fl + L4], N.top);
   const clad = libraryMaterial('fibre-cement', { vertexColors: true });
   const paints = {
     panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
@@ -173,7 +181,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
       Mt.add(box(0.08, y1 - y0, 0.1), T(x, (y0 + y1) / 2, z, yaw(e.ux, e.uz)));
       if (Math.round(s / 1.5) % 2) G.add(box(0.14, y1 - y0, 0.45), T(x + e.nx * 0.25, (y0 + y1) / 2, z + e.nz * 0.25, yaw(e.ux, e.uz)));
     }
-    for (let f = y0 + FLOOR; f < y1 - 0.5; f += FLOOR) Mt.add(box(e.len, 0.35, 0.12), T((e.ax + e.bx) / 2 + e.nx * (off + 0.06), f, (e.az + e.bz) / 2 + e.nz * (off + 0.06), yaw(e.ux, e.uz)));
+    for (const f of [fl + HEAD - 4, fl + HEAD, fl + L2, fl + L3, fl + L4]) if (f > y0 + 0.5 && f < y1 - 0.5) Mt.add(box(e.len, 0.35, 0.12), T((e.ax + e.bx) / 2 + e.nx * (off + 0.06), f, (e.az + e.bz) / 2 + e.nz * (off + 0.06), yaw(e.ux, e.uz)));
   };
   const columns = (pts, y1) => {
     for (const [x, z] of pts) {
@@ -349,13 +357,27 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   for (const u of [MAIN.u0, MAIN.u1]) tri(m.sky, P(u, MAIN.v1, mt), P(u, EDGE_V, ty), P(u, MAIN.v1, ty));
   for (let u = MAIN.u0; u <= MAIN.u1 + 0.01; u += 2.5) quad(m.mullion, P(u - 0.06, MAIN.v1, mt + 0.04), P(u + 0.06, MAIN.v1, mt + 0.04), P(u + 0.06, EDGE_V, ty + 0.04), P(u - 0.06, EDGE_V, ty + 0.04));
 
+  const glass = [];
   for (const [mat, { pos, col }] of lists) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    for (const t of tiled(group, g, mat)) { t.castShadow = true; t.receiveShadow = true; }
+    for (const t of tiled(group, g, mat)) {
+      t.castShadow = true;
+      t.receiveShadow = true;
+      if (mat === glaze) glass.push(t);
+    }
   }
-  return { setGlow(v) { glaze.emissiveIntensity = v * 0.7; } };
+  const fauxes = glass.map((t) => {
+    const f = t.clone();
+    f.material = faux;
+    f.layers = t.layers;
+    return f;
+  });
+  return {
+    setGlow(v) { glaze.emissiveIntensity = faux.emissiveIntensity = v * 0.7; },
+    glass: { plain: glaze, faux, meshes: glass, fauxes },
+  };
 }

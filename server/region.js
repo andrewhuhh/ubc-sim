@@ -937,7 +937,7 @@ export class Region extends DurableObject {
     }
     if (this.feed.length) {
       const out = JSON.stringify([0, ['e', 'feed', this.feed.map((f) => f.item)]]);
-      for (const { item: it } of this.feed) if (it.k === 'fish' && FISH[it.id] && this.mirrored) this.chatMirror.caught(this.room, it.name, it.code, (it.shiny ? 'shiny ' : '') + FISH[it.id].name + (it.kg ? ' · ' + it.kg + ' kg' : ''));
+      for (const { item: it } of this.feed) if (it.k === 'fish' && FISH[it.id] && this.mirrored) this.chatMirror.caught(this.room, it);
       this.feed = [];
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
     }

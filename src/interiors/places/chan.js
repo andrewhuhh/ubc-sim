@@ -1,6 +1,7 @@
 import { override } from '../templates.js';
 import { toPlan } from '../../landmarks/chandata.js';
 import { Plan, L1, L2, LEVELS, C, ROOF, finish, roofs } from './chan/plan.js';
+import { ringWalls } from '../room.js';
 import { front } from './chan/front.js';
 import { hall } from './chan/hall.js';
 import { back } from './chan/back.js';
@@ -36,21 +37,19 @@ override({ id: 7955 }, function* (room) {
 
   // The outline's inside: walls in each face's finish, glazed where the outside is glass, door gaps on each level.
   const r = room.ring, n = r.length / 2;
-  for (let k = 0; k < n; k++) {
-    const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
-    if (len < 0.3) continue;
+  for (const { k, s0, t0, s1, t1, shift, join } of ringWalls(r, 0.25)) {
+    const a = k * 2, b = ((k + 1) % n) * 2;
     yield;
-    const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et * 0.25, nt = es * 0.25;
     const [u, v] = toLocal((r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2), face = finish(u, v);
-    const gaps = (level) => room.doors.filter((d) => d.edge === k && (d.level ?? L2) === level).map((d) => [d.u, d.w + 0.1]);
-    const line = [r[a] + ns, r[a + 1] + nt, r[b] + ns, r[b + 1] + nt];
+    const gaps = (level) => room.doors.filter((d) => d.edge === k && (d.level ?? L2) === level).map((d) => [d.u - shift, d.w + 0.1]);
+    const line = [s0, t0, s1, t1];
     if (face === 'glass' || face === 'curtain') {
-      room.wall(L1, ...line, { h: room.H - LEVELS[0], color: C.steel, windows: [0, face === 'glass' ? 6.0 : 7.0], gaps: gaps(L1) });
+      room.wall(L1, ...line, { h: room.H - LEVELS[0], color: C.steel, windows: [0, face === 'glass' ? 6.0 : 7.0], gaps: gaps(L1), join, doors: false });
       continue;
     }
     const color = face === 'telus' ? C.black : face === 'rotunda' ? C.concrete : face === 'cinema' ? C.aubergine : C.board;
-    room.wall(L1, ...line, { h: -LEVELS[0], color, gaps: gaps(L1) });
-    room.wall(L2, ...line, { h: room.H, color, gaps: gaps(L2) });
+    room.wall(L1, ...line, { h: -LEVELS[0], color, gaps: gaps(L1), join, doors: false });
+    room.wall(L2, ...line, { h: room.H, color, gaps: gaps(L2), join, doors: false });
   }
 
   // Level 1's floor runs under the whole outline; the low roof's ceiling stops at the hall drum, which rises past it.

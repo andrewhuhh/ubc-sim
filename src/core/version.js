@@ -17,6 +17,32 @@ async function fetchVersion() {
 
 export const build = { sha: null, short: 'dev', built: null };
 
+/** The first version.json of this page, fetched once: the shell asks at its start and loadVersion reads the same answer. */
+let first = null;
+const firstVersion = () => (first ??= fetchVersion());
+/** The release this page is pinned to (its <base>), or null on an unpinned page. */
+export const pageSha = () => /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
+const FRESH_KEY = 'ubcsim.fresh', FRESH_MS = 1500;
+
+/**
+ * Whether this page is a release the site has replaced (a tab Safari restored from its cache boots the old build from
+ * cached files, then the live one: two full loads back to back), asked before anything boots. True at most once a tab
+ * (sessionStorage), so a lagging edge can't loop it; false when version.json fails or takes over FRESH_MS.
+ */
+export async function replacedRelease() {
+  const pinned = pageSha();
+  if (!pinned) return false;
+  const v = await Promise.race([firstVersion(), new Promise((r) => setTimeout(r, FRESH_MS, null))]);
+  if (!v || v.sha === pinned) return false;
+  try {
+    if (sessionStorage.getItem(FRESH_KEY)) return false;
+    sessionStorage.setItem(FRESH_KEY, pinned);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 let stale = false;
 let gone = (optional) => {
   if (optional) return void (stale = true);
@@ -30,8 +56,8 @@ export const releaseGone = (optional = false) => gone(optional);
 export const versionLabel = () => (build.sha ? build.short + (build.built ? ' · ' + build.built.slice(0, 16).replace('T', ' ') + ' UTC' : '') : 'dev');
 
 export async function loadVersion() {
-  const v = await fetchVersion();
-  const pinned = /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
+  const v = await firstVersion();
+  const pinned = pageSha();
   if (v && pinned && v.sha !== pinned) {
     stale = true;
     Object.assign(build, { sha: pinned, short: pinned.slice(0, 7), built: null });
