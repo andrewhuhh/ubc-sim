@@ -5,6 +5,8 @@ import { pushEsc, popEsc } from '../core/escape.js';
 
 const TIME = 0.45, TAP = 0.18;
 const FADE_AT = 0.6;
+/** How long the holding arm takes to let go when a preview pose takes the body (ctx.posing), and to come back (s). */
+const LET_GO = 0.25;
 const BACK = 0.7, RIGHT = 0.55, EYE_Y = 2.1;
 
 function makeProps() {
@@ -73,6 +75,9 @@ export class Held {
     this.t = 0;
     this.stowed = false;
     this.tapT = TAP;
+    /** How far a preview pose has taken the arms from the held object (0 holding, 1 let go), and the weight the avatar holds it with. */
+    this.clear = 0;
+    this.grip = 0;
     this.props = makeProps();
     this.out = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
     this.esc = () => { if (!this.objs.get(this.goal)?.onEsc?.()) this.close(); };
@@ -189,7 +194,9 @@ export class Held {
     avatar.wearPack?.(!(obj?.prop === 'bag' && this.t > 0.2));
     if (!obj) return Object.values(this.props).includes(avatar.prop) && avatar.detachFromHands();
     if (!this.goal && avatar.prop && avatar.prop !== this.props[obj.prop]) return avatar.wearPack?.(true);
-    avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t, obj.taps ? Math.sin(Math.PI * Math.min(1, this.tapT / TAP)) : undefined);
+    this.clear = Math.max(0, Math.min(1, this.clear + (this.ctx.posing?.() ? dt : -dt) / LET_GO));
+    this.grip = this.flat ? 0 : this.t * (1 - this.clear);
+    avatar.attachToHands(this.props[obj.prop], obj.pose, this.grip, obj.taps ? Math.sin(Math.PI * Math.min(1, this.tapT / TAP)) : undefined);
     if (this.cur === this.goal) obj.root.classList.toggle('held-in', this.t > FADE_AT);
   }
 }
