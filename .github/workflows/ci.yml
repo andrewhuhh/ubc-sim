@@ -127,7 +127,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chatmenu-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+        # The browsers come from the cache above; the OS packages come from apt, whose update now and then reads no
+        # Ubuntu index on the runner and then finds no package (exit code 100). Refetch the lists and try again.
+        run: |
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium webkit; then exit 0; fi
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" = 3 ] && break
+            sleep $((attempt * 15))
+            sudo rm -rf /var/lib/apt/lists/*
+            sudo apt-get update || true
+          done
+          exit 1
       - name: Click every chat-name menu button
         if: matrix.part == 1
         run: node tools/chatmenu-test.mjs
@@ -200,7 +211,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # The browsers come from the cache above; the OS packages come from apt, whose update now and then reads no
+        # Ubuntu index on the runner and then finds no package (exit code 100). Refetch the lists and try again.
+        run: |
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" = 3 ] && break
+            sleep $((attempt * 15))
+            sudo rm -rf /var/lib/apt/lists/*
+            sudo apt-get update || true
+          done
+          exit 1
       - name: Local D1
         run: npx wrangler d1 migrations apply ubc-sim --local
       - name: Boot the release build on wrangler dev and play
