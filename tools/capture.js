@@ -1211,6 +1211,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
+  /** The Closet app in the real phone and its category strip (tools/capture-closet.js): ui=closet&arg=<start|end|last|reopen>. */
+  closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
   closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
@@ -1647,7 +1649,7 @@ const UI = {
     } else if (arg === 'hwaccel') {
       tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
       tips.tick(0.1);
-    } else tips.show(['bounds', 'cars', 'nocommons'].includes(arg) ? arg : 'cast');
+    } else tips.show(['bounds', 'cars', 'nocommons', 'courierhand'].includes(arg) ? arg : 'cast');
     for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
     const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
@@ -2147,15 +2149,16 @@ const UI = {
     const baked = await loadMap('data/map/ubc/', { overview: true }).catch(() => null);
     const tiles = baked ? new MapTiles({ baked }) : { paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } }, wanted: [] };
     stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
-    const player = { x: -603, z: -475, heading: 2.4 }, picks = [];
-    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player, yaw: () => player.heading + Math.PI, northUp: () => false });
+    const face = { n: 0, ne: 1, e: 2, se: 3, s: 4, sw: 5, w: 6, nw: 7 }[q.get('face')];
+    const player = { x: -603, z: -475, heading: face == null ? 2.4 : Math.PI - face * Math.PI / 4 }, picks = [];
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player });
     const state = (window.mapfollow = { map, player, picks, drive: true, view: () => ({ ...map.view, follow: map.follow, button: !map.root.querySelector('.map-recenter').hidden }) });
     const ms = [];
     const tick = () => {
       if (state.drive) {
         player.x += Math.sin(player.heading) * 0.4;
         player.z += Math.cos(player.heading) * 0.4;
-        player.heading += 0.004;
+        if (face == null) player.heading += 0.004;
       }
       const t = performance.now();
       map.draw();
@@ -3389,7 +3392,7 @@ async function interior(spec) {
  * Views: door (where the player appears, facing in; the default) or eye:<s>,<t>,<yaw degrees>[,<pitch degrees>] in plan
  * metres, yaw 0 facing into the room; &open=1 swings the closet doors open; &glow=<leave|closet|bed|paint|decor> outlines that
  * object as the pick does (render/highlight.js, its materials warmed with the room's); &decor=<id>[,bad][&hold=1] arranges decor (decorRun); &paint=<i>[&at=<s>] rolls paint
- * colour i on (paintRun); &acts=<JSON> runs economy acts on the home and draws it (actsRun); &sit=<seat key|bed> sits the player on a seat or rests them on the bed (sitRun). The room's materials are drawn once first, as the game's warm-up does, and the
+ * colour i on (paintRun); &acts=<JSON> runs economy acts on the home and draws it (actsRun; with it, &hang=<k:id>,... hangs finds on the hooks and &glow=seat:<key>|decor:<i> outlines a seat or a piece); &sit=<seat key|bed> sits the player on a seat or rests them on the bed (sitRun). The room's materials are drawn once first, as the game's warm-up does, and the
  * capture fails if drawing the room then compiles any program. stats: programs compiled on entry (0), the room's build
  * ms, its average render ms over 30 frames, draw calls and triangles.
  */
@@ -3446,7 +3449,7 @@ async function unit(spec) {
   renderer.render(scene, cam);
   sync();
   const lights = lit ? await lightRun(lit, { P, W, K, group, look, renderer, scene, cam, sun }) : undefined;
-  if (q.has('glow')) {
+  if (q.has('glow') && !q.get('glow').includes(':')) {
     hl.show({ object: look.objects[q.get('glow') || 'closet'] });
     renderer.render(scene, cam);
   }
@@ -3457,7 +3460,7 @@ async function unit(spec) {
       renderer.render(scene, cam);
     }
   }
-  const arranged = q.has('acts') ? await actsRun(q, { id, P, W, group, renderer, scene, cam }) : undefined;
+  const arranged = q.has('acts') ? await actsRun(q, { id, P, W, group, renderer, scene, cam, hl }) : undefined;
   const decor = q.has('decor') ? await decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) : undefined;
   const compiled = renderer.info.programs.length - warmed;
   if (compiled) throw new Error('entering ' + id + ' compiled ' + compiled + ' programs the warm-up missed');
@@ -3494,7 +3497,7 @@ async function litRoom(q, { scene, sun, hemi }) {
 }
 
 async function lightRun(lit, { P, W, group, look, renderer, scene, cam, sun }) {
-  const [{ DECOR_PIECE }, { seat, fits }, { pieceBoxes, extent }, { decorMaterials }, { addEmitter }, { merge }, { QUALITY }] = await Promise.all([
+  const [{ DECOR_PIECE }, { seat, fits }, { pieceBoxes, extent }, { decorMesh }, { addEmitter }, { merge }, { QUALITY }] = await Promise.all([
     import('../src/activities/residences/decordata.js'), import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/decorfit.js'),
     import('../src/activities/residences/roomlook.js'), import('../src/render/emitters.js'), import('../src/activities/kit/clubkit.js'), import('../src/core/quality.js'),
   ]);
@@ -3510,8 +3513,7 @@ async function lightRun(lit, { P, W, group, look, renderer, scene, cam, sun }) {
     const piece = DECOR_PIECE.floorlamp;
     if (mesh) group.remove(mesh), mesh.geometry.dispose();
     emitter?.remove();
-    mesh = new THREE.Mesh(merge(pieceBoxes(piece, P, at).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), c])), decorMaterials().placed);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh = decorMesh(P, merge(pieceBoxes(piece, P, at).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - W / 2, y + h / 2, -t), c])));
     group.add(mesh);
     group.updateMatrixWorld(true);
     const [, , , , , y1] = extent(piece, P, at), p = new THREE.Vector3(at.s - W / 2, y1, -at.t).applyMatrix4(group.matrixWorld);
@@ -3546,13 +3548,13 @@ async function lightRun(lit, { P, W, group, look, renderer, scene, cam, sun }) {
 
 /**
  * &decor=<piece id>[,bad] on a unit target: arranging as decor.js does. A rug, a plant and a poster are out (one merged
- * mesh in the placed material, as units.js furnish draws them), and the piece's ghost (the ghost material) goes where it
+ * mesh in the room-lit decor material, as units.js furnish draws them), and the piece's ghost (the ghost material) goes where it
  * fits nearest 1.6 m ahead of the eye, or with `bad` where it is nearest blocked, tinted red. Then it is put
  * down: the merged mesh is rebuilt with it. Every step draws a frame; the unit capture then fails if any compiled a
  * program the warm-up missed. Returns the ghost's fits() reason (null when it fits) and the pieces out.
  */
 async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
-  const [{ DECOR_PIECE }, { seat, fits, pieceBoxes }, { decorMaterials }, { merge }] = await Promise.all([import('../src/activities/residences/decordata.js'),
+  const [{ DECOR_PIECE }, { seat, fits, pieceBoxes }, { decorMaterials, decorMesh }, { merge }] = await Promise.all([import('../src/activities/residences/decordata.js'),
     import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/roomlook.js'), import('../src/activities/kit/clubkit.js')]);
   const [id, bad] = q.get('decor').split(','), piece = DECOR_PIECE[id];
   if (!piece) throw new Error('decor: ' + Object.keys(DECOR_PIECE).join(', '));
@@ -3570,7 +3572,7 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
     const at = near(DECOR_PIECE[pid], placed, ps, pt);
     if (at) placed.push({ piece: DECOR_PIECE[pid], at });
   }
-  let out = new THREE.Mesh(boxes(placed), mats.placed);
+  let out = decorMesh(P, boxes(placed));
   group.add(out);
   const a = (yaw * Math.PI) / 180, gs = s + Math.sin(a) * 1.6, gt = t + Math.cos(a) * 1.6;
   const at = near(piece, placed, gs, gt, bad ? 'blocked' : null);
@@ -3584,7 +3586,7 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
   renderer.render(scene, cam);
   if (!why && !q.has('hold')) {
     group.remove(ghost, out);
-    out = new THREE.Mesh(boxes([...placed, { piece, at }]), mats.placed);
+    out = decorMesh(P, boxes([...placed, { piece, at }]));
     group.add(out);
     renderer.render(scene, cam);
     group.add(ghost);
@@ -3621,6 +3623,9 @@ function stubPosters() {
 }
 
 const ARRANGE = {
+  /** Brock Commons' desk wall: a poster print, a framed print and the sunset and Clock Tower prints ({ t: 'own', id } puts a Marketplace piece in the home as a purchase does) between the hooks, and a beanbag. */
+  wallart: [{ t: 'printadd', poster: posterAt(2) }, { t: 'decorplace', i: 0, at: [0, 4.75, 1, 1, 1.25] }, { t: 'decorbuyplace', id: 'art', at: [0, 5.5, 1, 1, 1.35] },
+    { t: 'own', id: 'sunsetprint' }, { t: 'decorplace', i: 2, at: [0, 6.25, 1, 0.8, 1.95] }, { t: 'own', id: 'clockprint' }, { t: 'decorplace', i: 3, at: [0, 6.2, 1, 0.8, 1.3] }, { t: 'decorbuyplace', id: 'beanbag', at: [1.6, 6.6, 0] }],
   /** Brock Commons with two prints of your posters on the walls, one scaled up and one down, and one packed away. */
   prints: [{ t: 'printadd', poster: posterAt(1) }, { t: 'printadd', poster: posterAt(2) }, { t: 'printadd', poster: posterAt(3) }, { t: 'decorplace', i: 0, at: [0, 5.6, 1, 1.2, 1.25] },
     { t: 'decorplace', i: 1, at: [0, 4.7, 1, 0.8, 1.4] }],
@@ -3629,23 +3634,39 @@ const ARRANGE = {
     { t: 'decorbuyplace', id: 'desklamp', at: [2.0, 6.1, 1] }, { t: 'decorbuyplace', id: 'ledstrip', at: [0, 6.2, 1, 1.2, 2.35] }, { t: 'decorbuyplace', id: 'plant', at: [3.0, 5.2, 0, 1.4] }, { t: 'decorbuyplace', id: 'plant', at: [2.6, 5.2, 0, 0.6] }],
 };
 
-async function actsRun(q, { id, P, W, group, renderer, scene, cam }) {
-  const [{ apply, fresh }, { DECOR_PIECE }, { pieceBoxes, stockBoxes }, { decorMaterials }, { merge }] = await Promise.all([import('../src/economy/actions.js'),
+async function actsRun(q, { id, P, W, group, renderer, scene, cam, hl }) {
+  const [{ apply, fresh }, { DECOR_PIECE }, { pieceBoxes, stockBoxes }, { decorMesh }, { merge }] = await Promise.all([import('../src/economy/actions.js'),
     import('../src/activities/residences/decordata.js'), import('../src/activities/residences/decorfit.js'), import('../src/activities/residences/roomlook.js'), import('../src/activities/kit/clubkit.js')]);
   const st = fresh();
   st.wallet.cents = 1e8;
   st.home = { v: 1, unit: id, items: [], own: true };
   const v = q.get('acts'), acts = v.startsWith('[') ? JSON.parse(v) : ARRANGE[v];
   if (!acts) throw new Error('acts: a JSON list or one of ' + Object.keys(ARRANGE).join(', '));
-  const out = acts.map((a) => apply(st, a, { now: Date.now(), server: true, trusted: true })).map((r) => r.ok || r.err);
+  const own = (a) => ((st.home.decor ||= []).push({ id: a.id }), { ok: true });
+  const out = acts.map((a) => (a.t === 'own' ? own(a) : apply(st, a, { now: Date.now(), server: true, trusted: true }))).map((r) => r.ok || r.err);
   const h = st.home, boxes = [...stockBoxes(P, h.gone), ...(h.decor || []).flatMap((e) => (e.s != null ? pieceBoxes(DECOR_PIECE[e.id], P, e) : []))];
-  group.add(new THREE.Mesh(merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c])), decorMaterials().placed));
-  const prints = (h.decor || []).filter((e) => e.s != null && DECOR_PIECE[e.id]?.print);
-  if (prints.length) {
+  group.add(decorMesh(P, merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c]))));
+  const prints = (h.decor || []).filter((e) => e.s != null && DECOR_PIECE[e.id]?.print), hang = q.get('hang'), glow = q.get('glow') || '';
+  if (prints.length || hang || glow.includes(':')) {
     stubPosters();
-    const { Units } = await import('../src/activities/residences/units.js'), b = { pl: { P }, group, prints: [] };
+    const { Units, outlineBoxes } = await import('../src/activities/residences/units.js'), b = { pl: { P }, group, prints: [], hung: new THREE.Group(), shapes: new Map() };
     Units.prototype.hangPrints.call(null, b, prints);
     for (let i = 0; i < 50 && b.prints.some((f) => !f.mesh); i++) await new Promise((res) => setTimeout(res, 50));
+    if (hang) {
+      const [{ bagItemModel }, { LootModels }, { BY_ID }] = await Promise.all([import('../src/ui/inventory/itemmodel.js'), import('../src/activities/fishing/fishmodels.js'), import('../src/activities/fishing/fishloot.js')]);
+      const fish = new LootModels(null, BY_ID), me = { ctx: { model: (e) => bagItemModel(e, fish) } };
+      group.add(b.hung);
+      hang.split(',').slice(0, P.hooks.length).forEach((v, i) => {
+        const [k, iid] = v.split(':');
+        if (iid) Units.prototype.hang.call(me, b, { k, id: iid.replace('*', ''), shiny: iid.endsWith('*') }, i);
+      });
+    }
+    if (glow.includes(':')) {
+      const [kind, key] = [glow.slice(0, glow.indexOf(':')), glow.slice(glow.indexOf(':') + 1)], { seatsOf, seatBoxes } = await import('../src/activities/residences/seating.js');
+      const e = h.decor?.[Number(key)], st = kind === 'seat' ? seatsOf(P, [], h.gone).find((x) => x.key === key) : null;
+      if (kind === 'seat' ? !st : !e || e.s == null) throw new Error('glow: seat:<' + seatsOf(P, [], h.gone).map((x) => x.key).join('|') + '> or decor:<index of a piece that is out>');
+      hl.show(Units.prototype.shape.call(null, b, glow, () => (st ? seatBoxes(P, st) : outlineBoxes(DECOR_PIECE[e.id], P, e))));
+    }
   }
   renderer.render(scene, cam);
   return out;
@@ -4759,7 +4780,7 @@ async function boatSway(spec) {
 
 /**
  * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
- * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
+ * player's bike) on a stand-in road, by day or at night (&glow=1 on the bike: the pick's outline on it, render/highlight.js), with the real Flashlight (player/flashlight.js) as its
  * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
  * does (core/perf.js), then drawn through the switch's states (automatic by day, toggled on, a new ride at night,
  * toggled off) ending on the asked one: automatic unless `on` is given. Fails if any of it compiles a program after
@@ -4787,8 +4808,11 @@ async function lightsShot(spec) {
   const bike = kind === 'bike', T = bike ? null : TYPES.find((t) => t.kind === kind);
   if (!bike && !T) throw new Error('lights=<' + ['bike', ...TYPES.map((t) => t.kind)].join('|') + '>[@night]');
   const L = bike ? BIKE_LAMPS : lampsOf(T);
-  if (bike) scene.add(makeBike());
-  else {
+  if (bike) {
+    const mesh = makeBike();
+    scene.add(mesh);
+    if (q.get('glow') === '1') new (await import('../src/render/highlight.js')).Highlight(scene).show({ object: mesh });
+  } else {
     const g = vehicleGeometry(T, T.paints[Math.min(1, T.paints.length - 1)]);
     const body = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
     scene.add(body);
@@ -5063,8 +5087,11 @@ try {
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('courier')) stats = await (await import('./capture-courier.js')).courierShot(q.get('courier'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
+  else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
+  else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
   else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));

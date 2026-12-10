@@ -1,0 +1,109 @@
+// Courier's sender and recipient (courier.js): one person standing at each end of the open job, at the stop's `hand`
+// spot (courierdata.js). The one the job heads to is the handoff: a small talk target for the E pick. The other end
+// lingers in place until the player is LINGER m away, so nobody vanishes in front of them. Two cast bodies in one
+// instanced batch (npc/cast.js), plus the sender's bag.
+import * as THREE from 'three';
+import { Cast, castLook } from '../../npc/cast.js';
+import { bodyAxis } from '../../core/interact.js';
+import { STOPS, NAMES, handOf } from './courierdata.js';
+import { bagGeometry } from './courierbag.js';
+
+const TALK = 2.6, TURN = 6, LINGER = 40, SHOW = 220, TAG_Y = 2.05;
+const SHIRTS = ['#2f6f4e', '#c0392b', '#1f7a8c', '#d9a03f', '#6b4fa0', '#e86a33'], PANTS = ['#1d2430', '#3b3f46', '#4a3a2a', '#26344a'];
+const seedOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+/** The sender's bag in their body's frame: hanging from the right hand at their side. */
+const SENDER_BAG = new THREE.Vector3(-0.29, 0.86, 0.02);
+
+export class CourierFolk {
+  /** ctx: { scene, camera, player, material: the bag material } */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.cast = new Cast(ctx, 2);
+    this.materials = this.cast.materials;
+    this.sender = this.cast.add({ name: '', x: 0, z: 0, shown: false, tagY: TAG_Y });
+    this.recipient = this.cast.add({ name: '', x: 0, z: 0, shown: false, tagY: TAG_Y });
+    for (const n of [this.sender, this.recipient]) n.post = null;
+    this.bag = new THREE.Mesh(bagGeometry(), ctx.material);
+    this.bag.castShadow = true;
+    this.bag.visible = false;
+    ctx.scene.add(this.bag);
+    this.job = null;
+    this.state = null;
+  }
+
+  /** Stands the job's people at their stops: called whenever the job or its state changes (null: none open). */
+  set(job) {
+    const id = job?.id ?? null, state = job?.state ?? null;
+    if (id === this.job && state === this.state) return;
+    const fresh = id !== this.job;
+    this.job = id;
+    this.state = state;
+    if (!job) {
+      for (const n of [this.sender, this.recipient]) if (n.post) n.post.live = false;
+      return;
+    }
+    const seed = seedOf(id), to = STOPS[job.to];
+    if (fresh) {
+      this.stand(this.sender, job.from, seed, STOPS[job.from].name, ['Order for ' + to.name + '?']);
+      this.stand(this.recipient, job.to, seed + 1, NAMES[seed % NAMES.length], ['Is that my order?']);
+    }
+    this.sender.post.live = state === 'taken';
+    this.recipient.post.live = state === 'picked';
+    this.sender.post.bag = state === 'taken';
+  }
+
+  stand(n, stop, seed, name, lines) {
+    const h = handOf(stop);
+    n.look = castLook(seed, SHIRTS[seed % SHIRTS.length], PANTS[(seed >> 3) % PANTS.length]);
+    this.cast.place(n, h.x, h.z, h.heading);
+    n.name = esc(name);
+    n.target.name = n.name;
+    n.lines = lines;
+    n.line = 0;
+    n.post = { stop, live: true, bag: false };
+    n.shown = true;
+  }
+
+  /** The person to hand over to: the live end of the job, when the player stands within talk reach. */
+  get active() {
+    const P = this.ctx.player;
+    if (P.riding || P.driving || P.swimming) return null;
+    const n = this.sender.post?.live ? this.sender : this.recipient.post?.live ? this.recipient : null;
+    if (!n?.shown || Math.abs(P.pos.y - n.y) >= 2.5) return null;
+    const b = bodyAxis(n);
+    return Math.hypot(b.x - P.pos.x, b.z - P.pos.z) < TALK ? n : null;
+  }
+
+  /** A line from the person, as a speech bubble. */
+  say(n, text) {
+    this.cast.say(n, esc(text), 2600);
+  }
+
+  update(dt, play) {
+    const P = this.ctx.player.pos;
+    let any = false;
+    for (const n of [this.sender, this.recipient]) {
+      if (!n.post) continue;
+      const d = Math.hypot(P.x - n.x, P.z - n.z);
+      if (!n.post.live && d > LINGER) n.post = null;
+      n.shown = !!n.post && d < SHOW;
+      if (!n.shown) continue;
+      any = true;
+      if (d < TURN) {
+        const a = Math.atan2(P.x - n.x, P.z - n.z) - n.heading;
+        n.heading += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-3 * dt));
+      }
+    }
+    this.cast.bodies.people.visible = any;
+    this.cast.bodies.umbrellas.visible = false;
+    this.cast.update(dt, any);
+    this.cast.hud(any && play);
+    const s = this.sender, held = !!s.shown && !!s.post?.bag;
+    this.bag.visible = held;
+    if (held) {
+      this.bag.position.copy(SENDER_BAG).applyAxisAngle(THREE.Object3D.DEFAULT_UP, s.heading).add({ x: s.x, y: s.y, z: s.z });
+      this.bag.rotation.set(0, s.heading, 0);
+    }
+  }
+}

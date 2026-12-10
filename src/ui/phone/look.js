@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
+import { strip } from '../kit/strip.js';
 import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
 import { OUTFITS, perkLines } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
@@ -13,13 +14,14 @@ import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
 import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
+import { HAIR } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
 const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
-  hair: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly'], ['ponytail', 'Ponytail'], ['buzz', 'Buzz'], ['none', 'None']],
+  hair: Object.entries(HAIR).map(([id, h]) => [id, h.name]),
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
 const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
@@ -147,7 +149,10 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
   const fill = () => {
     if (f.owned === null) f.owned = owned().length > 0;
     el.querySelector('.lk-owned').classList.toggle('on', f.owned);
-    for (const b of el.querySelectorAll('.lk-slots button')) b.classList.toggle('on', b.dataset.slot === f.slot);
+    for (const b of el.querySelectorAll('.lk-slots button')) {
+      b.classList.toggle('on', b.dataset.slot === f.slot);
+      b.setAttribute('aria-selected', String(b.dataset.slot === f.slot));
+    }
     list = items();
     shown = 0;
     pager.disconnect();
@@ -230,7 +235,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     for (const [key, opts] of Object.entries(OPTIONS)) {
       el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
     }
-    el.querySelector('.lk-slots').innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
+    strip(el.querySelector('.lk-slots')).innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" role="tab" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
     const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
     el.querySelector('[data-f="band"]').innerHTML = opts(BANDS.map((b, i) => [i, b.name]), 'Rarity');
     el.querySelector('[data-f="box"]').innerHTML = opts(THEMES.map((t) => [t.id, t.name]), 'Box');

@@ -8,6 +8,8 @@ import { crumbNote } from './bootcrumb.js';
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
 /** Adapt checks at the floor that stay over budget before onFloor cuts the draw distances. */
 const FLOOR_CHECKS = 3;
+/** The fewest scene pixels per CSS pixel, each way, Auto may step down to on an iOS phone. */
+const IOS_FLOOR = 0.9;
 const FIXED = { 100: 0, 75: 2, 50: 4 };
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
 const N = 90;
@@ -67,12 +69,12 @@ export class Quality {
   /**
    * The lowest step Auto may take: the floor's 0.4 on the low tier, else 0.5. On the iOS boot profile, where the pixel
    * budget gave the canvas more than one pixel per CSS pixel (a phone, not an iPad), no step under 0.75 that draws the
-   * scene below one: a phone screen that coarse reads as blocks.
+   * scene below IOS_FLOOR of one: a phone screen much coarser reads as blocks, and one held above it ran at 27 fps.
    */
   get top() {
     let top = this.low ? STEPS.length - 1 : STEPS.length - 2;
     const ratio = IOS_BOOT ? pixelRatio() : 1;
-    while (ratio > 1 && top > 2 && STEPS[top] * ratio < 1) top--;
+    while (ratio > 1 && top > 2 && STEPS[top] * ratio < IOS_FLOOR) top--;
     return top;
   }
 
@@ -386,7 +388,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
  * task setting and restoring the whole warm-up state itself.
  */
-const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 200 : 400, WARM_LAYER = 31;
+const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 50 : 400, WARM_LAYER = 31;
 /** The iOS boot profile's warm-up draws per task: a short burst, then gl.finish(), so uploads never queue far ahead of the GPU. */
 const IOS_SLICE_MS = 12;
 let DREW = new WeakSet();

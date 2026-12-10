@@ -17,6 +17,9 @@
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
   Tip          .ui-nudge in #tip-stack, the one tip surface above every panel (bottom-right; the centre lane on touch; clear of the frame a tip is about, Tips.place): bare text over --ui-nudge-glow, no visible close chip (a backgroundless surface never shows one; the dismiss key and a click still close it), [data-timed] meter --ui-meter-gap below; see ui/tips.js
   Term         .ui-term[data-term=tier|grade|mech]: a game term in copy, bold (never colour alone); a tier takes --ui-tier-N (data-tier), a grade --ui-term-grade, a mechanic the surrounding ink, with the dense HUD shadow over the world; ui/kit/terms.js marks them from kit/termdata.js
+  Strip        .ui-strip: a row of tabs or chips (.ui-tabs, .ui-seg or the owner's own) that scrolls sideways when it doesn't fit:
+               no scrollbar, a --ui-strip-fade fade on the side with more (.more-l, .more-r); wire it with strip() in
+               ui/kit/strip.js (wheel, drag, and the selected .on kept clear of the fades)
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
   Dialog       .ui-scrim > .ui-dialog: .ui-dialog-head, .ui-dialog-body, .ui-dialog-foot
@@ -79,6 +82,13 @@
 .ui-badge.contrib .ui-icon { width: var(--ui-t-xs); height: var(--ui-t-xs); stroke-width: var(--ui-bw-strong); }
 .ui-badge.inline { box-sizing: border-box; height: calc(var(--ui-chip-line) - var(--ui-s0) * 2); margin-block: var(--ui-s0); font-size: var(--ui-t-2xs); font-style: normal; vertical-align: top; }
 
+
+.ui-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.ui-strip::-webkit-scrollbar { display: none; }
+.ui-strip > *, .ui-tabs.ui-strip > button, .ui-seg.ui-strip > button { flex: none; }
+.ui-strip.more-l { --ui-strip-l: var(--ui-strip-fade); }
+.ui-strip.more-r { --ui-strip-r: var(--ui-strip-fade); }
+.ui-strip:is(.more-l, .more-r) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ui-strip-l, 0px), #000 calc(100% - var(--ui-strip-r, 0px)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ui-strip-l, 0px), #000 calc(100% - var(--ui-strip-r, 0px)), transparent); }
 
 .ui-pop { --x: 50%; --y: 50%; position: absolute; z-index: var(--ui-z-toast); max-width: min(300px, calc(100vw - 2 * var(--ui-edge))); padding: var(--ui-pad); border: var(--ui-border); border-radius: var(--ui-r-outer); background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow), var(--ui-halo); backdrop-filter: blur(var(--ui-blur-lg)); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); animation: ui-in-fade var(--ui-dur-3) var(--ui-ease-out); }
 .ui-pop::before { content: ''; position: absolute; width: 12px; height: 12px; border: inherit; border-width: var(--ui-bw) 0 0 var(--ui-bw); border-radius: 2px 0 0 0; background: inherit; }

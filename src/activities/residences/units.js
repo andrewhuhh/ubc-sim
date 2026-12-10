@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { UNIT, PAINTS, BUILDINGS, RESIDENCE, siteOf, homeSite } from './homedata.js';
 import { UNIT_PLANS, ROOM_SCALE } from './unitplan.js';
-import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, paintWalls, WALL, PLAQUE } from './roomlook.js';
+import { roomBoxes, fineRoom, fineRoomSteps, roomMaterials, decorMaterials, decorMesh, printFace, lightHung, paintWalls, WALL, PLAQUE } from './roomlook.js';
 import { DECOR_PIECE, PRINT_PIECE } from './decordata.js';
-import { pieceBoxes, extent, bare, stockBoxes } from './decorfit.js';
+import { pieceBoxes, extent, bare, stockBoxes, stockOf } from './decorfit.js';
 import { zoneAt } from './zones.js';
-import { seatsOf, restOf } from './seating.js';
+import { seatsOf, restOf, seatBoxes } from './seating.js';
 import { entranceGeometry } from './entrance.js';
 import { REALM_Y } from './realm.js';
 import { merge } from '../kit/clubkit.js';
@@ -43,6 +43,8 @@ const GLOWS = 3;
 const BEAM = '#7fd8ff', BEAM_R = 0.8;
 /** A lamp piece's own light: power per unit of its glow, reach and floor pool (m, plan), and how near (m) E switches it. */
 const LAMP = { power: 2, range: 2.4, pool: 1.0, reach: 1.3 };
+/** A unit corner normal's component (1 / √3), for the outline shapes. */
+const CORNER = 1 / Math.sqrt(3);
 /** How long (ms) a frame may spend building a prepared room (prepare). */
 const PREP_MS = 1.5;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
@@ -97,6 +99,16 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 /** What the hooks show and what decor is out, as keys: a change in the home that leaves them alone (the lights, the paint, another act) rebuilds nothing. */
 const hungKey = (h, b, guest = false) => (h?.unit !== b.unit.id ? '' : guest ? JSON.stringify(h.hung || []) : shown(h.items, b.pl.P.hooks.length).map((e) => e.u).join());
 const decorKey = (h) => (h?.decor || []).map((e) => [e.id, e.s, e.t, e.r, e.y, e.k, e.poster].join()).join(';') + '|' + (h?.gone || []).join();
+
+/** How far (m) a wall piece's outline stands off the wall, as a print's face does, so the wall doesn't hide it. */
+const LIFT = 0.006;
+/** A decor piece's boxes for its outline (Units.shape): a wall piece's lifted off the wall. */
+export function outlineBoxes(piece, P, e) {
+  const boxes = pieceBoxes(piece, P, e);
+  if (piece.kind !== 'wall') return boxes;
+  const c = [1, 0, -1, 0][e.r], n = [0, 1, 0, -1][e.r];
+  return boxes.map(([s, t, ...rest]) => [s + LIFT * n, t - LIFT * c, ...rest]);
+}
 
 /** Buildings that share an entrance (Arbutus and Maple's lobby) share one front: its key is the door point. */
 const doorKey = (b) => b.door[0] + ',' + b.door[1];
@@ -286,7 +298,7 @@ export class Units {
     group.scale.setScalar(pl.k);
     const hung = new THREE.Group();
     group.add(hung);
-    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, prints: [], glows: [], shapes: [], closet: false, hungKey: null, decorKey: null };
+    return { unit, pl, group, hung, cg, lamp: null, look: null, paint: null, decor: null, prints: [], glows: [], shapes: new Map(), closet: false, hungKey: null, decorKey: null };
   }
 
   /** The room's ceiling lamp, lit as it is shown. */
@@ -313,6 +325,33 @@ export class Units {
     }
   }
 
+  /**
+   * The pick's outline (render/highlight.js) for a thing drawn inside one of the room's merged meshes: its own boxes
+   * (plan boxes, from `boxes()`) as one shape, kept under `key` until the decor next changes. Its normals point out of
+   * each box's corners, so the hull shows all round a flat piece seen face on (a print on the wall).
+   */
+  shape(b, key, boxes) {
+    let g = b.shapes.get(key);
+    if (!g) {
+      const W = b.pl.P.size[0];
+      g = merge(boxes().map(([s, t, y, w, hh, d, c]) => {
+        const box = new THREE.BoxGeometry(w, hh, d), at = box.attributes.position, n = box.attributes.normal;
+        for (let i = 0; i < at.count; i++) n.setXYZ(i, Math.sign(at.getX(i)) * CORNER, Math.sign(at.getY(i)) * CORNER, Math.sign(at.getZ(i)) * CORNER);
+        return [box.translate(s - W / 2, y + hh / 2, -t), c];
+      }));
+      b.shapes.set(key, g);
+    }
+    b.group.updateMatrixWorld();
+    return { geometry: g, matrix: b.group.matrixWorld };
+  }
+
+  /** The outline of decor piece i that is out, or of stock chair n (decor.js, for the piece under the aim while decorating); null when it isn't there. */
+  outlineOf(i, stock = -1) {
+    const b = this.room, P = b?.pl.P, e = i >= 0 ? this.shown?.decor?.[i] : null, piece = DECOR_PIECE[e?.id], st = i < 0 ? stockOf(P)[stock] : null;
+    if (piece && e.s != null) return this.shape(b, 'decor:' + i, () => outlineBoxes(piece, P, e));
+    return st ? this.shape(b, 'stock:' + st.n, () => st.boxes.map((j) => P.boxes[j])) : null;
+  }
+
   /** Faced-pick candidates for the lamp pieces out in the room within reach: E switches each, outlined by its own shape. */
   lamps(b, hint) {
     const h = this.home, pl = b.pl, P = pl.P, me = this.ctx.player.pos, out = [];
@@ -323,9 +362,7 @@ export class Units {
       const [x, z] = world(pl, e.s, e.t);
       if (Math.hypot(me.x - x, me.z - z) > LAMP.reach * pl.k) continue;
       const on = e.o !== 0;
-      b.shapes[i] ??= merge(pieceBoxes(piece, P, e).map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - P.size[0] / 2, y + hh / 2, -t), c]));
-      b.group.updateMatrixWorld();
-      out.push({ key: 'lamp:' + i, x, z, r: 0.25 * pl.k, prompt: hint + (on ? ' Turn off' : ' Turn on'), act: () => setLamp(i, !on), hl: { geometry: b.shapes[i], matrix: b.group.matrixWorld } });
+      out.push({ key: 'lamp:' + i, x, z, r: 0.25 * pl.k, prompt: hint + (on ? ' Turn off' : ' Turn on'), act: () => setLamp(i, !on), hl: this.shape(b, 'decor:' + i, () => outlineBoxes(piece, P, e)) });
     }
     return out;
   }
@@ -450,7 +487,10 @@ export class Units {
   }
 
   clearHung(b) {
-    for (const o of [...b.hung.children]) o.removeFromParent();
+    for (const o of [...b.hung.children]) {
+      o.removeFromParent();
+      o.userData.lit?.dispose();
+    }
   }
 
   /** The wall colour of a unit: the account's own paint in its own unit, else the plan's. */
@@ -480,6 +520,7 @@ export class Units {
     holder.scale.setScalar(k);
     holder.position.set(s - W / 2 + f * 0.16, y + PLAQUE[1] / 2, -(t - (f ? 0 : 0.16)));
     holder.rotation.y = f === 1 ? Math.PI / 2 : f === -1 ? -Math.PI / 2 : Math.PI;
+    holder.userData.lit = lightHung(P, holder, holder.position.x, holder.position.y, holder.position.z, f, f ? 0 : 1);
     b.hung.add(holder);
   }
 
@@ -501,8 +542,7 @@ export class Units {
     this.hangPrints(b, (mine ? h.decor || [] : []).filter((e, i) => i !== this.held && e.s != null && DECOR_PIECE[e.id]?.print && e.poster));
     b.decorKey = decorKey(h);
     if (!boxes.length) return;
-    b.decor = new THREE.Mesh(merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])), this.material);
-    b.decor.castShadow = b.decor.receiveShadow = true;
+    b.decor = decorMesh(P, merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])));
     b.group.add(b.decor);
   }
 
@@ -525,12 +565,7 @@ export class Units {
         const tex = new THREE.CanvasTexture(cv);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 4;
-        const mat = decorMaterials().print.clone();
-        mat.map = tex;
-        face.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(pw, fw) * k, Math.min(ph, fh) * k), mat);
-        face.mesh.position.set(e.s + out * n - W / 2, y0 + (fh / 2) * k, -(e.t - out * c));
-        face.mesh.rotation.y = Math.atan2(n, c);
-        face.mesh.receiveShadow = true;
+        face.mesh = printFace(b.pl.P, tex, Math.min(pw, fw) * k, Math.min(ph, fh) * k, e.s + out * n - W / 2, y0 + (fh / 2) * k, -(e.t - out * c), Math.atan2(n, c));
         b.group.add(face.mesh);
       });
     }
@@ -549,8 +584,8 @@ export class Units {
     colliders.remove(b.cg + ':decor');
     for (const g of b.glows) g.remove();
     b.glows = [];
-    for (const g of b.shapes) g?.dispose();
-    b.shapes = [];
+    for (const g of b.shapes.values()) g.dispose();
+    b.shapes.clear();
     if (!b.decor) return;
     b.decor.removeFromParent();
     b.decor.geometry.dispose();
@@ -591,7 +626,9 @@ export class Units {
       if (Math.hypot(me[0] - st.s, me[1] - st.t) > SIT.reach) continue;
       const [x, z] = world(pl, st.s, st.t);
       if (this.ctx.taken?.(st.key, x, z)) continue;
-      out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st) });
+      const i = st.key.startsWith('decor:') ? Number(st.key.slice(6)) : -1, e = decor[i];
+      const hl = this.shape(b, i >= 0 ? st.key : 'seat:' + (st.sofa ?? st.box), () => (i >= 0 ? outlineBoxes(DECOR_PIECE[e.id], pl.P, e) : seatBoxes(pl.P, st)));
+      out.push({ key: 'seat:' + st.key, x, z, r: 0.25 * pl.k, prompt: hint + ' Sit', act: () => this.sit(b, st), hl });
     }
     return out;
   }

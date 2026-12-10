@@ -4,7 +4,7 @@
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
 // at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside,
-// a parcel's piece and a photo card shown in front of the camera and one of every breakable prop knocked over at the first stop) with each frame's world update, interiors update
+// a parcel's piece, a photo card, a courier's bag and sender shown in front of the camera and one of every breakable prop knocked over at the first stop) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
@@ -189,6 +189,8 @@ const { Beam } = await S('player/flashlight.js');
 const { paintSettled } = await S('world/painttiles.js');
 const { QUALITY } = await S('core/quality.js');
 const { Props, breakables } = await S('world/props.js');
+const { CourierFolk } = await S('activities/courier/courierfolk.js');
+const { bagMaterial, bagGeometry } = await S('activities/courier/courierbag.js');
 
 const { gl, canvas, bytes } = stubGL();
 for (const k of ['compileShader', 'linkProgram']) wrapFn(gl, k, 'gl.' + k);
@@ -412,7 +414,10 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
+// Courier's sender and recipient and the carried bag, built at boot as main.js builds them and warmed with them.
+const courierBag = bagMaterial(), courierEye = { pos: new THREE.Vector3(), riding: false, driving: null, swimming: false };
+const courierFolk = new CourierFolk({ scene, camera, player: courierEye, material: courierBag });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...courierFolk.materials, courierBag, ...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
 // Staff with the welcome's cap in by the boot warm: Hubs.prime puts the Nest's faux glass in before warmLate, which
 // compiles it behind the loading screen. A player never has it in the scene and compiles no faux program at all.
 if (STAFF) {
@@ -452,7 +457,7 @@ Beam.dark(1);
 peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];
 // What Parcels and the item previews show in the world after unlock (AGA-525): a piece as the reveal shows it and a photo card.
-const previews = [fitPiece(pieceModel(PIECE[Object.keys(PIECE)[0]])), heldModel({ k: 'photo', id: 'coho' }).object];
+const previews = [fitPiece(pieceModel(PIECE[Object.keys(PIECE)[0]])), heldModel({ k: 'photo', id: 'coho' }).object, new THREE.Mesh(bagGeometry(), courierBag)];
 let nestOpen = false;
 const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST)), f);
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
@@ -460,7 +465,14 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   if (to === 'stop') {
     const knocked = r === ROUTE.indexOf('stop') ? breakables() : [], hold = Math.max(STOP_S * 60, knocked.length * 2 + 30);
     if (knocked.length) console.log('unlock ' + TIER + ': knocks ' + knocked.length + ' breakables: ' + [...new Set(knocked.map((rec) => rec.kind + ':' + rec.model.replace(/:\d+$/, '')))].join(', '));
-    const shown = previews.splice(0);
+    const shown = previews.splice(0), courier = shown.length > 0;
+    if (courier) {
+      // A courier job's sender, waiting with the order 3 m ahead, as courierfolk.js stands them (AGA-557).
+      courierFolk.set({ id: '1.near.0', from: 'bluechip', to: 'totem', state: 'taken' });
+      const ahead = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(3).add(camera.position);
+      courierFolk.cast.place(courierFolk.sender, ahead.x, ahead.z);
+      courierEye.pos.copy(camera.position);
+    }
     for (const [k, o] of shown.entries()) {
       camera.getWorldDirection(o.position).multiplyScalar(1.6).add(camera.position);
       o.position.x += (k - 0.5) * 0.6;
@@ -477,9 +489,15 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
         rec.fall?.obj.traverse((o) => { o.frustumCulled = true; });
         props.restore(rec);
       }
+      if (courier) courierFolk.update(1 / 60, false);
       frames.push(seenNest(frame()));
     }
     for (const o of shown) scene.remove(o);
+    if (courier) {
+      courierFolk.set(null);
+      courierEye.pos.set(1e5, 0, 1e5);
+      courierFolk.update(1 / 60, false);
+    }
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);

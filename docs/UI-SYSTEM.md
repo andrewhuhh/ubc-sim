@@ -183,6 +183,8 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles. A badge inside a line of text (a chat name's Lv chip and staff badge) is `.ui-badge.inline`: `--ui-chip-line` minus an `--ui-s0` above and below, aligned to the line top at 2xs, so it fits the line box and a line with chips keeps a plain line's padding and baseline.
 
+**Strip** (`.ui-strip`, `ui/kit/strip.js`): a row of tabs or chips that may not fit scrolls sideways with no scrollbar: a mouse wheel, a drag, a trackpad or a swipe moves it, a `--ui-strip-fade` fade marks each side with more, and the selected `.on` scrolls clear of the fades when it is picked or the row comes into view.
+
 **Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
 
 **Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Prompt type, with `--ui-inset` after it. Prompts keep their case because they often name a person, place or item. The world interaction prompt (`#prompt`, from `updatePrompt`) is `.ui-prompt.bare`: no surface, edge or shadow, just the key caps and hud-ink label over `--ui-nudge-glow`, and like every backgroundless surface it never shows a close chip.

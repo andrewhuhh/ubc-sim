@@ -99,6 +99,7 @@ function takeOut(s, body, now) {
   if (Number.isInteger(body.decor)) {
     const e = s.home.decor?.[body.decor];
     if (!e || !DECOR_PIECE[e.id]) return { err: 'bad_item' };
+    if (DECOR_PIECE[e.id].print) return { err: 'not_listable' };
     if (!keyLive(s.home, now)) return { err: 'locked' };
     if (e.s != null) return { err: 'out' };
     s.home.decor.splice(body.decor, 1);

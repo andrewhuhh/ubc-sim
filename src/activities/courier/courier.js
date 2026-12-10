@@ -1,6 +1,11 @@
 // Courier jobs on the client (courierdata.js, server/courier.js): holds the board and the open job, points the tracker at
-// the next stop, and asks the server to pick up or drop off once the player is there. Never occupies the player.
-import { STOPS, RULES } from './courierdata.js';
+// the person at the next stop (courierfolk.js), and asks the server to pick up or drop off when the player talks to them
+// (E on the handoff target). Hangs the bag on the avatar while an order is carried (courierbag.js). Never occupies the
+// player.
+import { STOPS, RULES, handOf } from './courierdata.js';
+import { CourierFolk } from './courierfolk.js';
+import { CourierBag } from './courierbag.js';
+import { bodyAxis } from '../../core/interact.js';
 import { fetchCourier, courierAct } from '../../net/courier.js';
 import { serverNow } from '../../net/account.js';
 import { money } from '../../economy/format.js';
@@ -11,9 +16,17 @@ const STOP_ERRORS = { ambiguous: 'Close your other game tabs to deliver', room: 
 const ERRORS = { busy: 'Finish your current job first', gone: 'That job is gone', cooldown: 'Try again in a few minutes', cap: 'No more jobs today', offline: 'Offline', none: 'That job ran out of time' };
 
 export class Courier {
-  /** ctx: { player, marks, toast, tips, sync: () => void (refetch the wallet), mark: (key) => void (funnel) } */
+  /**
+   * ctx: { player, marks, toast, tips, sync: () => void (refetch the wallet), mark: (key) => void (funnel); in the world
+   * also scene, camera, avatar, net, players, stowed: () => boolean (the player's hands are taken), play: () => boolean }
+   */
   constructor(ctx) {
     this.ctx = ctx;
+    this.bag = ctx.net ? new CourierBag(ctx) : null;
+    this.folk = ctx.scene ? new CourierFolk({ scene: ctx.scene, camera: ctx.camera, player: ctx.player, material: this.bag?.material }) : null;
+    this.materials = [...(this.folk?.materials || []), ...(this.bag?.materials || [])];
+    this.pending = null;
+    this.retry = 0;
     this.data = null;
     this.job = null;
     this.busy = false;
@@ -52,13 +65,32 @@ export class Courier {
 
   /** Removes the waypoint this job set at stop `s`, if the player kept it. */
   clear(s) {
-    const { marks } = this.ctx, w = s && marks.list.find((o) => Math.hypot(o.x - s.at[0], o.z - s.at[1]) < 3);
+    if (!s) return;
+    const { marks } = this.ctx, h = handOf(s.id), w = marks.list.find((o) => Math.hypot(o.x - h.x, o.z - h.z) < 3 || Math.hypot(o.x - s.at[0], o.z - s.at[1]) < 3);
     if (w) marks.remove(w);
   }
 
+  /** Points the tracker at the person waiting at the next stop. */
   track() {
     const s = this.next;
-    if (s) this.ctx.marks.track({ name: s.name, x: s.at[0], z: s.at[1] });
+    if (!s) return;
+    const h = handOf(s.id);
+    this.ctx.marks.track({ name: s.name, x: h.x, z: h.z });
+  }
+
+  /** The handoff for the E pick: the sender or recipient of the open job when the player stands beside them. */
+  target(hint) {
+    const n = this.job && this.folk?.active;
+    if (!n) return null;
+    const b = bodyAxis(n);
+    return { key: n, x: b.x, z: b.z, prompt: hint + (this.job.state === 'taken' ? ' Collect order' : ' Hand over order'), act: () => (this.handoff(n), true), hl: { person: n } };
+  }
+
+  /** Talking to the person at the next stop: asks the server to take the handoff, retrying while the player stays. */
+  handoff(n) {
+    if (this.pending === n) return;
+    this.pending = n;
+    this.retry = 0;
   }
 
   async take(id) {
@@ -73,7 +105,7 @@ export class Courier {
     this.job = r.data.job;
     this.ctx.mark('act:courier');
     this.track();
-    this.ctx.tips.show('courier');
+    this.ctx.tips.show('courierhand');
     this.emit();
   }
 
@@ -84,12 +116,19 @@ export class Courier {
     this.busy = false;
     this.clear(this.next);
     this.job = null;
+    this.pending = null;
     this.refresh();
   }
 
-  /** Each frame: every CHECK_S, when the player is at the next stop, asks the server to take it. */
+  /** Each frame: the people and the bag follow the job; every CHECK_S, expires a late job and retries a pending handoff. */
   update(dt) {
+    this.folk?.set(this.job);
+    this.folk?.update(dt, this.ctx.play?.() ?? true);
+    this.bag?.carry(this.job?.state === 'picked');
+    this.bag?.update();
+    if (this.pending && this.folk?.active !== this.pending) this.pending = null;
     if (!this.job || this.busy) return;
+    if (this.pending && (this.retry -= dt) <= 0) return this.arrive();
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = CHECK_S;
@@ -97,12 +136,10 @@ export class Courier {
     if (late) {
       this.clear(this.next);
       this.job = null;
+      this.pending = null;
       this.ctx.toast(ERRORS.none, 2000);
       return this.refresh();
     }
-    const s = this.next, p = this.ctx.player.pos;
-    if (Math.hypot(p.x - s.at[0], p.z - s.at[1]) > (s.r ?? RULES.reach) - 2) return;
-    this.arrive();
   }
 
   async arrive() {
@@ -111,7 +148,7 @@ export class Courier {
     const r = await courierAct(pick ? 'pick' : 'drop');
     this.busy = false;
     if (!r.ok) {
-      this.wait = RETRY_S;
+      this.retry = RETRY_S;
       const say = STOP_ERRORS[r.data?.error];
       if (say && this.said !== j.id + j.state + r.data.error) {
         this.said = j.id + j.state + r.data.error;
@@ -120,17 +157,22 @@ export class Courier {
       if (r.data?.error === 'none') {
         this.clear(this.next);
         this.job = null;
+        this.pending = null;
         this.ctx.toast(ERRORS.none, 2000);
         this.refresh();
       }
       return;
     }
+    const n = this.pending;
+    this.pending = null;
     if (pick) {
+      if (n) this.folk.say(n, 'It\u2019s for ' + STOPS[j.to].name + '. Thanks!');
       this.clear(STOPS[j.from]);
       this.job = r.data.job;
       this.track();
       this.ctx.toast('Picked up · ' + STOPS[j.to].name, 1800);
     } else {
+      if (n) this.folk.say(n, 'Thank you!');
       this.job = null;
       this.clear(STOPS[j.to]);
       this.ctx.toast(deliveredLine(r.data), 2600);
