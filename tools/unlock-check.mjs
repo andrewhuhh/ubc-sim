@@ -40,7 +40,8 @@
 // that is over in most runs does. Every pass is printed, and each site with its work in every pass. A site over
 // LIMIT_MS in any pass that doesn't fail is a warning, written to the job summary in CI too: it goes on the watch list
 // (docs/STREAMING.md, After unlock, and AGA-429) as work to do (docs/ARCHITECTURE.md, Review boundaries).
-// node tools/unlock-check.mjs [--report] [--tier low]   every tier in TIERS; --report lists the worst frames
+// node tools/unlock-check.mjs [--report] [--tier low] [--as player|staff]   every tier in TIERS, each walked both ways;
+// --report lists the worst frames (CI runs one job per tier and way, .github/workflows/ci.yml)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,7 +59,9 @@ if (!TIER) {
   // With hub realms on, each tier is walked twice: as a player (the welcome's hubs cap is staff only, so the Nest opens in
   // place as before) and as staff (the Nest shut in place, its doors' stand-ins shown).
   const { HUB_REALMS } = await import('../src/core/flags.js');
-  const ways = HUB_REALMS ? ['', 'staff'] : [''];
+  const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : null;
+  const ways = (HUB_REALMS ? ['', 'staff'] : ['']).filter((w) => !as || (w || 'player') === as);
+  if (!ways.length) console.log('unlock: no ' + as + ' walk (hub realms are off)');
   const run = (tier, pass) => {
     const [t, way = ''] = tier.split(' '), out = path.join(dir, t + (way && '-' + way) + '-' + pass + '.json');
     let code = 0;
