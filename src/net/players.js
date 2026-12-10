@@ -6,7 +6,7 @@ import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
 import { baseOf, drawnBase } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
-import { kitMaterial } from '../render/avatarlight.js';
+import { kitMaterial, kitShader, kitIndoors } from '../render/avatarlight.js';
 import { BIKE } from '../player/movedata.js';
 import { leadChip, levelOnLabel } from './levelrule.js';
 import { isContributor, contribMark } from '../ui/badges.js';
@@ -58,6 +58,8 @@ export class RemotePlayers {
     this.isFriend = () => false;
     this.muted = () => false;
     this.seatOf = null;
+    /** (x, y, z) to whether that point is inside a building (main.js: Interiors.stateAt), so a peer indoors takes the indoor light. */
+    this.indoors = null;
     this.carOf = null;
     this.deskOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
@@ -130,7 +132,7 @@ export class RemotePlayers {
   /** [mesh, material] for the warm-up: a peer fading in or out (avatar.fade) draws transparent, its own program. */
   fadePairs(avatar) {
     if (!avatar.mesh) return [];
-    this.fadeMat ??= Object.assign(avatarMaterial(avatar.paintUniforms), { transparent: true, opacity: 0.5 });
+    this.fadeMat ??= Object.assign(kitShader(avatarMaterial(avatar.paintUniforms)), { transparent: true, opacity: 0.5 });
     return [[avatar.mesh, this.fadeMat]];
   }
 
@@ -210,6 +212,7 @@ export class RemotePlayers {
       e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil ? -dt : dt) / VEIL_TIME));
       e.avatar.fade(e.fade);
       e.avatar.root.visible = true;
+      kitIndoors(e.avatar.material, !!this.indoors?.(s.x, s.y, s.z), dt);
       if (e.bike) e.bike.visible = riding && e.fade > 0;
       if (riding) {
         const target = dt > 0 ? Math.max(-0.32, Math.min(0.32, (-turn / dt) * Math.min(1, s.speed / 8) * 0.17)) : e.lean;

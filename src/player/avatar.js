@@ -3,6 +3,7 @@ import { PaintMarks, splitParts, rayParts } from '../render/bodypaint.js';
 import { DEFAULT_LOOK, buildBody, nameSprite } from './look.js';
 import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
+import { kitShader } from '../render/avatarlight.js';
 import { makeStudyProp } from './studyprop.js';
 import { makeBenchProp } from './benchprops.js';
 import { STANCE } from './posedata.js';
@@ -290,7 +291,7 @@ export class Avatar {
     this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 }, uBodyShow: { value: 1 }, uFightRim: { value: new THREE.Vector4() } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
-    this.material ??= avatarMaterial(this.paintUniforms);
+    this.material ??= kitShader(avatarMaterial(this.paintUniforms));
     this.mesh = new THREE.SkinnedMesh(built.geo, this.material);
     this.mesh.onBeforeRender = () => {
       tickWear();

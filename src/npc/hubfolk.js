@@ -56,6 +56,7 @@ export class HubFolk {
     this.interiors = interiors;
     this.size = Math.max(POOL.min, Math.min(POOL.max, Math.round(QUALITY.crowd * POOL.per)));
     this.cast = new Cast(ctx, this.size);
+    this.cast.indoor = true;
     interiors.riders.push(this.cast.bodies.people, this.cast.bodies.umbrellas);
     this.pool = Array.from({ length: this.size }, (_, k) => this.cast.add({ name: '', x: 0, z: 0, shown: false, lines: FOLK_LINES, line: k * 5 }));
     this.out = [];
