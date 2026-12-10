@@ -4542,6 +4542,7 @@ try {
   else if (q.get('fish') === 'pose') stats = await (await import('./capture-angler.js')).anglerShot(q.get('arg'), frames, stage);
   else if (q.get('fish') === 'birds') stats = await (await import('./capture-birdpile.js')).birdShot(q.get('arg') || 'near', frames, stage, SIZE);
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
+  else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));

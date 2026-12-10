@@ -601,6 +601,16 @@ const DISPLAY = (() => {
 })();
 
 /**
+ * The material a piece shows in on its own (pieceModel: the parcel reveal, a nearby player's reveal): the body's wear
+ * material on a plain Mesh, a variant the avatars' skinned meshes never compile, so the boot warm-up takes one.
+ */
+export function displayMaterial() {
+  const mat = avatarMaterial({ uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } });
+  mat.userData.plain = true;
+  return mat;
+}
+
+/**
  * One piece as a standalone model for display (a garment floating in the air), with the same geometry and wear
  * material as on the body. piece: a catalog piece or its id; c: chromatic variant, w: wear, s: pattern seed.
  * Returns a THREE.Group centred on the origin (userData.size: its bounding size in metres), or null for an
@@ -617,7 +627,7 @@ export function pieceModel(piece, { c = null, w = 0, s = 0 } = {}) {
   geo.computeBoundingBox();
   const centre = geo.boundingBox.getCenter(new THREE.Vector3());
   geo.translate(-centre.x, -centre.y, -centre.z);
-  const mat = avatarMaterial({ uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } });
+  const mat = displayMaterial();
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.onBeforeRender = tickWear;
