@@ -37,8 +37,8 @@ const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX',
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 /** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
 export const STUDY_POSE = { hipY: -0.78, hipZ: -0.05, spX: 0.3, chX: 0.1, hdX: 0.42, thX: -2.85, thY: 0.95, thZ: 1.55, kn: 2.2, ft: 1.6, keys: [0.1, 0.24, 0.36], book: [0.13, 0.4, 0.36] };
-/** Studying at a table (deskStudy): spine, chest and head lean, the hands over the table ([x, y over the tabletop, z]) for the keys or the book, and how far in front of the root the prop lies. */
-export const DESK_POSE = { spX: 0.16, chX: 0.06, hdX: 0.38, keys: [0.1, 0.06, 0.3], book: [0.13, 0.07, 0.32], prop: 0.36 };
+/** Studying at a table (deskStudy): the hips on the chair and the feet's reach forward as a bench sit has them, spine, chest and head lean, the hands over the table ([x, y over the tabletop, z]) for the keys or the book, and how far in front of the root the prop lies. */
+export const DESK_POSE = { hipY: -0.36, reach: 0.42, spX: 0.16, chX: 0.06, hdX: 0.38, keys: [0.1, 0.06, 0.3], book: [0.13, 0.07, 0.32], prop: 0.36 };
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
 const RIDER = new THREE.Vector3(0, 0.11, -0.2);
 /** Stopped on a bike or scooter: seconds still before the left foot comes down, where it lands beside the root, and how far the body shifts over it. */
@@ -648,6 +648,13 @@ export class Avatar {
   deskStudy(s) {
     const book = this.studyKind === 'book', y = this.studyDesk;
     this.sit(s, 0);
+    s.hipY = DESK_POSE.hipY;
+    const dy = HIP_Y + s.hipY - 0.06 - ANKLE, [inner, bend] = twoBone(Math.hypot(dy, DESK_POSE.reach), THIGH, SHIN);
+    for (let i = 0; i < 2; i++) {
+      s['thX' + i] = -(Math.atan2(DESK_POSE.reach, dy) + inner);
+      s['kn' + i] = bend;
+      s['ft' + i] = -(s['thX' + i] + bend);
+    }
     s.spX = DESK_POSE.spX + Math.sin(this.t * 0.4) * 0.012;
     s.chX = DESK_POSE.chX;
     s.hdX = DESK_POSE.hdX + Math.sin(this.t * 0.23) * Math.sin(this.t * 0.11) * 0.05;
