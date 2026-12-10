@@ -84,6 +84,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Bake the world tiles (world-check does this in checks)
+        run: node tools/bake-world.mjs
       - name: unlock-check
         run: node tools/unlock-check.mjs --tier ${{ matrix.tier }} --as ${{ matrix.as }}
       - name: The walk leaves tracked files unchanged
