@@ -38,7 +38,7 @@ export const SECTIONS = {
   backpack: { v: 1, keys: ['backpack'] },
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
-  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'archers', 'bluechip', 'cairn', 'dance', 'dabao', 'spin', 'choir', 'gunclub', 'hackathon', 'stormwall', 'stormiron', 'stormteam', 'totempong', 'trail6', 'trials', 'lines', 'hopBest', 'funbest'] },
+  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'archers', 'bluechip', 'cairn', 'dance', 'dabao', 'spin', 'choir', 'gunclub', 'hackathon', 'stormwall', 'stormiron', 'stormteam', 'totempong', 'trail6', 'trials', 'lines', 'hopBest', 'funbest', 'parcelseen'] },
   farm: { v: 1, keys: ['farm', 'farming', 'plots', 'orders'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
@@ -99,6 +99,8 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * client post: a first friendship, a first party joined or hosted, a first use of voice (talking to someone in
  * earshot, a seat in a party call, a friend call answered), a first dorm visit as its 'host' and as its 'guest'.
  * `paths` are the two ways through the onboarding, which the client reports once (client-claimed, like `who`).
+ * Every failure is also kept as a load_fails row, for any account at any time, with `f` beside it: { sha, phase (one of
+ * `phases`: while loading, or in play), dev, app }; at most `failsDay` rows an account a day, kept `failDays` days.
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -120,6 +122,9 @@ export const FUNNEL = {
   acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
+  phases: ['load', 'play'],
+  failsDay: 6,
+  failDays: 60,
   maxAge: 15 * 60e3,
   firstMs: 3600e3,
   handoffMs: 30 * 60e3,
@@ -340,7 +345,9 @@ export function cleanSave(blob) {
 // Clients may not send 'everyone' to anyone else; the region keeps it.
 // Charter hulls (server/hulls.js, world/charterdata.js HELM): a client sends ['e', 'helm', [i, 1]] to claim charter i's helm, ['e', 'helm', [i, 0]] to let it go and, holding it,
 // ['e', 'hull', [i, x, z, a, vx, vz, w]]. The region answers and reports with [0, ['e', 'hull', record]] and, after a hello while any charter is away from home,
-// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. Clients may not send these to anyone else; the region keeps them.
+// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. A hello from an account whose socket closed on a charter's deck within
+// BACK.ms (server/hulls.js) is followed once by [0, ['e', 'aboard', [i]]] (come back on charter i's deck) or [0, ['e', 'aboard', [-1, x, z]]] (she is gone: the
+// nearest shore to x, z). Clients may not send these to anyone else; the region keeps them.
 // Personal vehicles (server/cars.js, CAR): a client sends ['e', 'car', [1, id, x, z, a]] to call the car `id` it owns (with keys) to (x, z) facing a,
 // ['e', 'car', [0]] to dismiss its car and, as its owner, ['e', 'car', [2, x, z, a]] to report where it now stands (on leaving the seat). The region answers a
 // refused call or dismiss, to the caller alone, with [0, ['e', 'carno', [why]]]: 'realm' (a realm room), 'own' (not in the garage with keys), 'aboard' (another
@@ -394,6 +401,19 @@ export const RT = {
  * rows); the Live view is rebuilt at most every `liveMs`. `path` is the API base.
  */
 export const TOPS = { path: '/newsletter', tz: 'America/Vancouver', day: 0, hour: 18, tallyDay: 3, top: 3, cap: 20, liveMs: 5 * 60e3, past: 26 };
+
+/**
+ * Newsletter photos (server/newsphotos.js, AGA-542): a player sends a photo from the Photos app for the week's "Photos of
+ * the week" (the TOPS week, net/topsclock.js). The image is base64 WebP or JPEG, at most `w` x `h` and `bytes` (under
+ * the API's body cap), with an optional caption of `caption` characters. An account sends `week` a week across the
+ * accounts linked to it by a browser device id, one per `gap` ms, once it is `age` ms old, signed in when it comes from
+ * a VPN, not muted and with no offence in `clean` ms. Staff pick at most `picks` a week; `reasons` are the reject reasons.
+ */
+export const NEWSPHOTO = {
+  path: '/photos', w: 1600, h: 1600, bytes: 200 * 1024, caption: 80, week: 3, gap: 3600e3, age: 24 * 3600e3, clean: 7 * 24 * 3600e3, picks: 12, noteMax: 140,
+  consent: 'May appear in the weekly newsletter and on Discord with your player name.',
+  reasons: { offtopic: 'Off-topic', quality: 'Low quality', inappropriate: 'Inappropriate', copied: "Someone else's content", other: 'Other' },
+};
 
 export const NEWS = { minWin: 2000, minLoss: 10000, fishTier: 3, forageTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
@@ -616,9 +636,9 @@ export const BAN = {
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true, newsletterReview: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, newsletterReview: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true, newsletterReview: true, newsletterPick: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },

@@ -41,3 +41,27 @@ export function deepFrenzies(t) {
 
 /** The live deep-sea frenzy a cast landing at (x, z) at time t is inside, or null. */
 export const deepFrenzyAt = (t, x, z) => deepFrenzies(t).find((f) => Math.hypot(x - f.x, z - f.z) <= f.r) || null;
+
+/**
+ * A frenzy builds and winds down instead of popping (s): the dark water fades in over `seaIn` and out over the last
+ * `seaOut`; the boil ramps up between `boilIn` s in and thins from `boilOut[0]` to `boilOut[1]` s before the end; birds
+ * fly in from `far` m one by one between `arrive` s, `fly` s each, and leave the same way between `leave` s before the end,
+ * so the sea is empty when the schedule drops the frenzy (birdpile.js draws it).
+ */
+export const FADE = { seaIn: 60, seaOut: 90, boilIn: [10, 60], boilOut: [85, 15], arrive: [2, 42], leave: [90, 30], fly: 16, far: 140 };
+
+const sm = (x) => {
+  x = Math.max(0, Math.min(1, x));
+  return x * x * (3 - 2 * x);
+};
+
+/** How far frenzy `f` ({ start, end }, ms) has built at wall time `now`: `el` and `left` (s), the dark water's `sea` and the boil's `boil` (0 to 1). */
+export function envelope(f, now) {
+  const el = (now - f.start) / 1000, left = (f.end - now) / 1000;
+  return {
+    el,
+    left,
+    sea: sm(el / FADE.seaIn) * sm(left / FADE.seaOut),
+    boil: sm((el - FADE.boilIn[0]) / (FADE.boilIn[1] - FADE.boilIn[0])) * sm((left - FADE.boilOut[1]) / (FADE.boilOut[0] - FADE.boilOut[1])),
+  };
+}

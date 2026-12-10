@@ -156,7 +156,7 @@ export class Inventory {
     root.hidden = true;
     root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
       + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-ib inv-autob" data-panel="auto" aria-label="Auto-lock" title="Auto-lock">' + icon('lock', 'sm') + '</button><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
-      + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
+      + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i>' + (id === 'tools' ? '<s class="hud-dot" hidden></s>' : '') + '</button>').join('') + '</nav>'
       + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search">'
       + '<button type="button" class="inv-ib inv-fb" data-panel="filter" aria-label="Filter" title="Filter">' + icon('sliders-horizontal', 'sm') + '<i></i></button>'
       + '<select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select>'
@@ -198,7 +198,7 @@ export class Inventory {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'inv-card';
-        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><span class="inv-tick">' + icon('check', 'sm') + '</span><small></small>';
+        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><span class="inv-tick">' + icon('check', 'sm') + '</span><small></small><s class="hud-dot" hidden></s>';
         return el;
       },
       draw: (el, g) => {
@@ -209,6 +209,7 @@ export class Inventory {
         el.classList.toggle('worn', !!g.worn);
         el.classList.toggle('locked', g.locked > 0);
         el.style.setProperty('--band', g.band || 'transparent');
+        el.querySelector('.hud-dot').hidden = !(g.key === 'tool:parcels' && this.ctx.parcelNew?.());
         el.querySelector('b').innerHTML = esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '');
         el.querySelector('.inv-n').innerHTML = g.n > 1 ? icon('x', 'sm') + g.n : '';
         el.querySelector('small').innerHTML = (g.locked ? icon(g.locked === g.n ? 'lock' : 'lock-open', 'sm') : '') + (g.each ? money(g.each) : '');
@@ -359,11 +360,19 @@ export class Inventory {
     return Object.values(fit).some((f) => Array.isArray(f) && f[4] === x.u);
   }
 
+  /** Shows the Parcels nudge's dot on the Tools tab and the Parcels tile (ui/parcels/unseen.js). */
+  dots() {
+    const on = !!this.ctx.parcelNew?.();
+    this.root.querySelector('.inv-tabs [data-tab="tools"] .hud-dot').hidden = !on;
+    for (const el of this.root.querySelectorAll('.inv-card[data-key="tool:parcels"] .hud-dot')) el.hidden = !on;
+  }
+
   fill() {
     this.groups = this.collect();
     const things = this.groups.filter((g) => g.kind !== 'tool' && g.kind !== 'locker');
     const worth = things.reduce((s, g) => s + g.total, 0);
     const locker = this.ctx.locker?.();
+    this.dots();
     this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '') + (locker ? ' · Closet ' + locker.items.length + '/' + locker.cap : '');
     for (const b of this.tabs.children) {
       const id = b.dataset.tab, c = id === 'all' ? things.length : this.groups.filter((g) => g.tab === id).length;

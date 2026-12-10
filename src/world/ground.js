@@ -61,3 +61,26 @@ export function pickSpawn(spawns, fallback, physics, openGround) {
   }
   return { x: s.x, z: s.z + reach + 8, heading: Math.PI, label: s.label };
 }
+
+/** nearestOpen's search: rings `step` m apart out to `max` m, over open ground no steeper than `slope` (rise per metre). */
+export const SHORE = { step: 4, max: 900, slope: 0.6 };
+
+/**
+ * The nearest walkable open ground to (x, z) (a player back from the sea: the shore nearest where they were), searched
+ * in rings SHORE.step m apart out to SHORE.max m, facing back toward (x, z); null when there is none.
+ */
+export function nearestOpen(x, z, openGround) {
+  const flat = (px, pz) => Math.abs(heightAt(px + 1, pz) - heightAt(px - 1, pz)) / 2 <= SHORE.slope && Math.abs(heightAt(px, pz + 1) - heightAt(px, pz - 1)) / 2 <= SHORE.slope;
+  for (let r = 0; r <= SHORE.max; r += SHORE.step) {
+    const n = Math.max(1, Math.ceil((Math.PI * 2 * r) / SHORE.step));
+    let best = null;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (heightAt(px, pz) < WATER_LEVEL + 0.3 || !flat(px, pz) || !openGround(px, pz, 1.2)) continue;
+      best = { x: px, z: pz, heading: r ? Math.atan2(x - px, z - pz) : 0 };
+      break;
+    }
+    if (best) return best;
+  }
+  return null;
+}

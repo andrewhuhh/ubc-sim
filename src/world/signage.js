@@ -7,6 +7,7 @@ import { TOUCH } from '../core/quality.js';
 import { artCanvas, uploadOnce } from '../render/canvasart.js';
 import { pointInRing } from './physics.js';
 import { uploadUsed } from '../render/instanceupload.js';
+import { tag } from './props.js';
 
 const BANNER_ZONES = [/^Main Mall/, /^University Boulevard/, /^Crescent Road/, /^Northwest Marine Drive/];
 const SPINES = /^(Main Mall|University Boulevard|East Mall)$/;
@@ -453,6 +454,45 @@ function addPylons(data, group, paint, own) {
   return spots.length + ids.length;
 }
 
+/**
+ * A knocked-over wayfinding post (world/props.js, kind 'sign'): its pole and blades cut from its tile's mesh and drawn on
+ * their own from the base. The methods are shared, so a post's record holds only its own numbers.
+ */
+const BLADE = {
+  make() {
+    const { mesh, a, b, keep } = this.post, A = mesh.geometry.attributes, pos = keep ? keep.slice() : A.position.array.slice(a * 3, b * 3);
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] -= this.x;
+      pos[i + 1] -= this.y;
+      pos[i + 2] -= this.z;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(A.normal.array.slice(a * 3, b * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(A.uv.array.slice(a * 2, b * 2), 2));
+    return new THREE.Mesh(g, mesh.material);
+  },
+  hide() {
+    this.m ??= new THREE.Matrix4().makeTranslation(this.x, this.y, this.z);
+    const P = this.post, attr = P.mesh.geometry.attributes.position;
+    P.keep = attr.array.slice(P.a * 3, P.b * 3);
+    attr.array.fill(0, P.a * 3, P.b * 3);
+    attr.addUpdateRange(P.a * 3, (P.b - P.a) * 3);
+    attr.needsUpdate = true;
+  },
+  show() {
+    const P = this.post, attr = P.mesh.geometry.attributes.position;
+    if (!P.keep) return;
+    attr.array.set(P.keep, P.a * 3);
+    P.keep = null;
+    attr.addUpdateRange(P.a * 3, (P.b - P.a) * 3);
+    attr.needsUpdate = true;
+  },
+  drop(obj) {
+    obj.geometry.dispose();
+  },
+};
+
 /** One 512 m tile's pylons and plates: a canvas atlas and one merged mesh. */
 function pylonTile(data, group, paint, spots, ids, own) {
   const art = pylonArt(data, spots, ids);
@@ -486,9 +526,11 @@ function pylonTile(data, group, paint, spots, ids, own) {
       uv.push(u0 + t[i * 2] * (u1 - u0), v0 + t[i * 2 + 1] * (v1 - v0));
     }
   };
+  const posts = [];
   spots.forEach((s, k) => {
     const y = heightAt(s.x, s.z);
     if (s.post) {
+      const a = pos.length / 3;
       box(new THREE.Matrix4().makeTranslation(s.x, y, s.z), 0.11, 3.5, 0.11, 1.75, art.pole);
       box(new THREE.Matrix4().makeTranslation(s.x, y, s.z), 0.14, 0.06, 0.14, 3.5, art.pole);
       s.blades.forEach((b, i) => {
@@ -499,7 +541,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
         quad(bm, 1.05, 0.2, 0, 0, 0.0125, art.bladeUV[b.cell][0]);
         quad(bm, 1.05, 0.2, 0, 0, -0.0125, art.bladeUV[b.cell][1]);
       });
-      colliders.obb(s.x, s.z, 1, 0, 0.08, 0.08, y - 0.2, y + 3.5, POST, GROUP);
+      posts.push({ shape: colliders.obb(s.x, s.z, 1, 0, 0.08, 0.08, y - 0.2, y + 3.5, POST, GROUP), a, b: pos.length / 3, x: s.x, y, z: s.z });
       reserve(s.x, s.z, 0.8);
       own.reserves.push([s.x, s.z, 0.8]);
       return;
@@ -549,6 +591,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
   group.add(mesh);
   own.objects.push(mesh);
   own.pylons.push(mesh);
+  for (const { shape, a, b, x, y, z } of posts) tag([shape], 'sign', { x, y, z, h: 3.6, m: null, model: 'wayfinding', post: { mesh, a, b, keep: null }, ...BLADE });
 }
 
 /** Campus pole banners on the lamps of the main malls and streets, wayfinding pylons at spine crossings and big plazas, and name plates at building entrances. */

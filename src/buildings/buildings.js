@@ -1052,8 +1052,10 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     const rec = { b, style, kind, wall, near, skin: mat?.skin || 0, roofSkin: mat?.roof.skin || 0, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
-      const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
+      const tower = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 ? insetRing(toRing(b.p, true), 1.6) : null, pod = tower ? gh + fh : 0;
       b.fac = { style, bay: F.bay, fh: F.fh, gh: F.gh, top: F.top, seed: F.seed, flag: F.flag, plain: F.plain, pod };
+      // The tower campus() draws back from the footprint above its podium; world/physics.js shapes the collider to it.
+      if (tower) b.tower = { y: pod, p: tower.flat() };
     }
     const key = ix + ',' + iz;
     if (!cells.has(key)) cells.set(key, []);

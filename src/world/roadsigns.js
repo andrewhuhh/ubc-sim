@@ -4,8 +4,10 @@ import { paintMaterial, readable } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { claimUpload } from '../core/framebudget.js';
+import { roadDepth } from './clear.js';
+import { tag } from './props.js';
 
-const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40;
+const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40, POST_R = 0.05;
 // Atlas regions (u0, v0, u1, v1): the stop face, the yield face, the "ALL WAY" tab and a plain grey patch for posts and backs.
 const STOP = [0, 0.5, 0.5, 1], YIELD = [0.5, 0.5, 1, 1], TAB = [0, 0.34375, 0.5, 0.5], GREY = [0.6, 0.36, 0.64, 0.4];
 // Speed limit faces (MAXIMUM, the number, km/h), 64 by 80 px each in two rows of four under the grey patch.
@@ -120,6 +122,50 @@ function sign(out, kind, all) {
 }
 
 /**
+ * A knocked-over sign (world/props.js, kind 'sign'): its post and face cut from the shared mesh and drawn on their own
+ * from the base. The methods are shared, so a sign's record holds only its own numbers.
+ */
+const SIGN = {
+  make() {
+    const S = this.sign, pos = new Float32Array(S.pos.length);
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] = S.pos[i] - this.x;
+      pos[i + 1] = S.pos[i + 1] - this.y;
+      pos[i + 2] = S.pos[i + 2] - this.z;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(S.nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(S.uv, 2));
+    return new THREE.Mesh(g, S.mat);
+  },
+  hide() {
+    this.m ??= new THREE.Matrix4().makeTranslation(this.x, this.y, this.z);
+    this.sign.down = true;
+    this.sign.draw();
+  },
+  show() {
+    this.sign.down = false;
+    this.sign.draw();
+  },
+  drop(obj) {
+    obj.geometry.dispose();
+  },
+};
+
+/**
+ * A sign's post for traffic heading (hx, hz) at (x, z): `off` m to the right, stepped back up the approach, then out from
+ * the kerb, until it is off every carriageway (world/clear.js roadDepth); null when nothing within reach is.
+ */
+function postSpot(x, z, hx, hz, off) {
+  for (let k = 0; k <= 3; k += 0.5) for (let b = 0; b <= 15; b += 0.5) {
+    const px = x - hx * b - hz * (off + k), pz = z - hz * b + hx * (off + k);
+    if (roadDepth(px, pz, POST_R).d <= 0) return [px, pz];
+  }
+  return null;
+}
+
+/**
  * Stop, yield and speed limit signs at the OSM stop, give-way and maxspeed sign nodes in `data.ctl`: a post on the right
  * kerb of the controlled approach, facing the traffic it stops, with an "ALL WAY" tab on all-way stops. The signs nearest the player (up to MAX,
  * within the lamp range) share one mesh rebuilt when that set changes, so they cost one draw. Post colliders are grouped
@@ -144,10 +190,12 @@ export function addRoadSigns({ data, group }) {
     return best;
   };
   const place = (x, z, hx, hz, kind, all) => {
-    const off = widthAt(x, z) / 2 + 0.7, sx = x - hz * off, sz = z + hx * off, y = heightAt(sx, sz);
+    const spot = postSpot(x, z, hx, hz, widthAt(x, z) / 2 + 0.7);
+    if (!spot) return;
+    const [sx, sz] = spot, y = heightAt(sx, sz);
     const grp = 'roadsign:' + Math.floor(sx / TILE) + ',' + Math.floor(sz / TILE);
     groups.add(grp);
-    colliders.cyl(sx, sz, 0.05, y - 0.2, y + FACE_Y + 0.2, POST, grp);
+    const shape = colliders.cyl(sx, sz, POST_R, y - 0.2, y + FACE_Y + 0.2, POST, grp);
     const out = { pos: [], nrm: [], uv: [] };
     sign(out, kind, all);
     const m = new THREE.Matrix4().makeRotationY(Math.atan2(-hx, -hz)).setPosition(sx, y, sz), nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3();
@@ -157,8 +205,19 @@ export function addRoadSigns({ data, group }) {
       v.set(out.nrm[i], out.nrm[i + 1], out.nrm[i + 2]).applyMatrix3(nm).normalize();
       out.nrm[i] = v.x; out.nrm[i + 1] = v.y; out.nrm[i + 2] = v.z;
     }
-    signs.push({ x: sx, z: sz, id: Math.round(sx * 10) * 7919 + Math.round(sz * 10), ...out });
+    const S = { x: sx, z: sz, id: Math.round(sx * 10) * 7919 + Math.round(sz * 10), ...out, at: -1, down: false, mat: null, draw };
+    signs.push(S);
+    tag([shape], 'sign', { x: sx, y, z: sz, h: FACE_Y + 0.4, m: null, model: 'roadsign', sign: S, ...SIGN });
   };
+  // A sign's vertices in the shared mesh, collapsed while it is knocked over.
+  function draw() {
+    if (this.at < 0) return;
+    const attr = mesh.geometry.attributes.position;
+    if (this.down) attr.array.fill(0, this.at, this.at + this.pos.length);
+    else attr.array.set(this.pos, this.at);
+    attr.addUpdateRange(this.at, this.pos.length);
+    attr.needsUpdate = true;
+  }
   const S = ctl.stop || [], G = ctl.give || [];
   for (let i = 0; i + 4 < S.length; i += 5) place(S[i], S[i + 1], S[i + 2], S[i + 3], 'stop', S[i + 4]);
   for (let i = 0; i + 3 < G.length; i += 4) place(G[i], G[i + 1], G[i + 2], G[i + 3], 'yield', 0);
@@ -173,6 +232,7 @@ export function addRoadSigns({ data, group }) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
+  for (const s of signs) s.mat = mat;
   let fx = Infinity, fz = Infinity, key = '';
   return {
     count: signs.length,
@@ -191,9 +251,14 @@ export function addRoadSigns({ data, group }) {
       const cat = (name) => {
         const arr = new Float32Array(near.reduce((a, s) => a + s[name].length, 0));
         let o = 0;
-        for (const s of near) { arr.set(s[name], o); o += s[name].length; }
+        for (const s of near) {
+          if (name === 'pos') s.at = o;
+          if (!s.down || name !== 'pos') arr.set(s[name], o);
+          o += s[name].length;
+        }
         return arr;
       };
+      for (const s of signs) s.at = -1;
       mesh.geometry.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(cat('pos'), 3));

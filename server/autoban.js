@@ -19,7 +19,7 @@ export const LADDER = {
   halfLife: 12 * HOUR,
   lookback: 7 * DAY,
   /** Points per offence kind; harassment by its kind (detail.cat), evasion by the rule it dodged. An evasion of a slur or hate rule goes straight to the ban step. */
-  points: { slur: 4, harass: { selfharm: 4, threat: 4, insult: 3, sexual: 3 }, flood: 1, dup: 1, evasion: { slur: 'ban', hate: 'ban', harass: 4, sexual: 3, staff: 3, profanity: 1 } },
+  points: { slur: 4, image: 3, harass: { selfharm: 4, threat: 4, insult: 3, sexual: 3 }, flood: 1, dup: 1, evasion: { slur: 'ban', hate: 'ban', harass: 4, sexual: 3, staff: 3, profanity: 1 } },
   /** Flood and repeat offences count at most once per this, per account. */
   every: MINUTE,
   /** Each distinct player past the new-player window who reported the account within `window` adds `each` points. */
@@ -44,7 +44,7 @@ const stepFor = (score) => LADDER.steps.reduce((n, s, i) => (score >= s.at ? i :
 const REASON = { warn: 'Automatic warning', mute: 'Automatic chat mute', ban: 'Automatic ban for chat abuse', review: 'Automatic ban for chat abuse, pending review' };
 
 /**
- * Records an offence and climbs the ladder. kind: 'slur' | 'harass' (detail.cat) | 'flood' | 'dup' | 'chat_evasion' | 'name_evasion' (detail.rule
+ * Records an offence and climbs the ladder. kind: 'slur' | 'harass' (detail.cat) | 'image' (a newsletter photo removed as inappropriate) | 'flood' | 'dup' | 'chat_evasion' | 'name_evasion' (detail.rule
  * names the rule dodged) | 'report' (by: the reporter). Returns the step taken ({ id, action, ms }) or null. Never throws:
  * a failure is logged and the request that found the offence carries on. Durable Objects pass it to waitUntil.
  */

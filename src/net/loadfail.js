@@ -1,7 +1,7 @@
 // What the first-load shell (ui/shell.js) tells the funnel (server/funnel.js) before the game's own funnel client
 // (net/funnel.js) runs: where a new player left (FUNNEL.quits 'inapp', 'name') and how a load failed (FUNNEL.fails), by
 // beacon so it survives the page going away. The server keeps a quit only for the page that made the account and a
-// failure only until the account has loaded.
+// failure on the funnel only until the account has loaded; every failure is also kept on its own (load_fails).
 import { API, FUNNEL } from './protocol.js';
 
 function send(body) {
@@ -13,8 +13,11 @@ function send(body) {
 /** The page that made the account is leaving at `state` (FUNNEL.quits). */
 export const reportQuit = (state) => send({ s: 1, ms: [], quit: [state, 0] });
 
-/** A load failed: `kind` from FUNNEL.fails, `detail` the boot step or the error's first line. */
-export const reportFail = (kind, detail) => send({ s: 1, ms: [], fail: [kind, String(detail || '').slice(0, 80)] });
+/**
+ * A load failed or the page was killed: `kind` from FUNNEL.fails, `detail` the boot step or the error's first line, `f`
+ * what the server keeps beside it ({ sha, phase, dev, app }, FUNNEL.phases).
+ */
+export const reportFail = (kind, detail, f = null) => send({ s: 1, ms: [], fail: [kind, String(detail || '').slice(0, 80)], f });
 
 /** An error's first line and where it was thrown, without this site's origin. */
 export function errorLine(err) {

@@ -5,6 +5,7 @@ import { addEmitter } from '../render/emitters.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
+import { tag } from './props.js';
 import { icon } from '../ui/kit/icons.js';
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
@@ -37,8 +38,7 @@ function shelter(f, y, parts, glass, trees, walks) {
   parts.push([block(f, cx - side * 0.3, cd + 0.42, 1.9, 0.05, 0.4, y + 0.45), SEAT]);
   for (const k of [-0.7, 0.7]) parts.push([block(f, cx - side * 0.3 + k, cd + 0.42, 0.05, 0.45, 0.3, y), FRAME]);
   glass.push([block(f, cx, cd + 0.72, 3.45, 2.15, 0.02, y + 0.12), '#ffffff'], [block(f, near, cd + 0, 0.02, 2.15, 1.35, y + 0.12), '#ffffff'], [block(f, cx, cd + -0.02, 3.8, 0.03, 1.62, y + 2.5), '#ffffff']);
-  solid(f, cx, cd + 0.72, 3.6, 0.12, y - 0.2, y + 2.5);
-  for (const x of [near, far]) solid(f, x, cd + 0, 0.2, 1.45, y - 0.2, y + 2.5);
+  tag([solid(f, cx, cd + 0.72, 3.6, 0.12, y - 0.2, y + 2.5), ...[near, far].map((x) => solid(f, x, cd + 0, 0.2, 1.45, y - 0.2, y + 2.5))], 'shelter');
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

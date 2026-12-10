@@ -56,7 +56,23 @@ export class Physics {
       minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
     }
     const y = baseOf(d);
-    return { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
+    const b = { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
+    // A tower drawn back from its podium (buildings/buildings.js): above the podium's roof (ledge) only the tower is solid.
+    if (d.tower) {
+      const r = d.tower.p, t = { rings: [r], minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity };
+      for (let i = 0; i < r.length; i += 2) {
+        t.minx = Math.min(t.minx, r[i]); t.maxx = Math.max(t.maxx, r[i]);
+        t.minz = Math.min(t.minz, r[i + 1]); t.maxz = Math.max(t.maxz, r[i + 1]);
+      }
+      b.tower = t;
+      b.ledge = y + d.tower.y;
+    }
+    return b;
+  }
+
+  /** The building's top over (x, z): its podium's roof around a tower drawn back from the footprint, else its top. */
+  topAt(b, x, z) {
+    return b.tower && !this.contains(b.tower, x, z) ? b.ledge : b.top;
   }
 
   /**
@@ -116,7 +132,9 @@ export class Physics {
   groundAt(x, z, y, base) {
     let h = base;
     this.query(x, z, x, z, (b) => {
-      if ((!b.open || y >= b.top - STEP) && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
+      if ((b.ledge ?? b.top) > y + STEP || !this.contains(b, x, z)) return;
+      const top = this.topAt(b, x, z);
+      if ((!b.open || y >= top - STEP) && top <= y + STEP && top > h) h = top;
     });
     for (const e of this.layers) h = e.groundAt(x, z, y, h);
     return colliders.top(x, z, y, h);
@@ -126,8 +144,13 @@ export class Physics {
   ceilingAt(x, z, y) {
     let c = Infinity;
     this.query(x, z, x, z, (b) => {
-      const under = b.open ? b.top - ROOF : b.m;
-      if (under >= y && under < c && this.contains(b, x, z)) c = under;
+      if (!b.open) {
+        if (b.m >= y && b.m < c && this.contains(b, x, z)) c = b.m;
+        return;
+      }
+      if (b.top - ROOF < y || !this.contains(b, x, z)) return;
+      const under = this.topAt(b, x, z) - ROOF;
+      if (under >= y && under < c) c = under;
     });
     for (const e of this.layers) if (e.ceilingAt) c = e.ceilingAt(x, z, y, c);
     return colliders.under(x, z, y, c);
@@ -143,7 +166,7 @@ export class Physics {
   }
 
   surfaceAt(b, x, z) {
-    let h = b.top;
+    let h = this.topAt(b, x, z);
     if (b.roof) for (const s of b.roof) if (colliders.inside(s, x, z)) h = Math.max(h, colliders.topAt(s, x, z));
     return h;
   }
@@ -189,10 +212,11 @@ export class Physics {
     const wall = (b) => {
       if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
       if (host && !b.open && this.contains(host, pos.x, pos.z)) return false;
-      const keep = !!b.open && this.contains(b, sx, sz);
-      if (keep && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
-      const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
-      const inside = this.contains(b, pos.x, pos.z);
+      const w = b.tower && pos.y >= b.ledge - STEP ? b.tower : b;
+      const keep = !!b.open && this.contains(w, sx, sz);
+      if (keep && this.closest(w, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
+      const [cx, cz, d2] = this.closest(w, pos.x, pos.z);
+      const inside = this.contains(w, pos.x, pos.z);
       if (inside === keep && d2 >= r * r) return false;
       if (b.open && this.doorway(b, cx, cz, pos.y)) return false;
       const d = Math.sqrt(d2);
@@ -223,7 +247,7 @@ export class Physics {
   /** The open building whose footprint holds (x, z) below its roof, or null. */
   openAt(x, z, y) {
     let hit = null;
-    this.query(x, z, x, z, (b) => { if (!hit && b.open && y < b.top - STEP && this.contains(b, x, z)) hit = b; });
+    this.query(x, z, x, z, (b) => { if (!hit && b.open && this.contains(b, x, z) && y < this.topAt(b, x, z) - STEP) hit = b; });
     return hit;
   }
 
@@ -262,7 +286,7 @@ export class Physics {
     if (cell) {
       for (const bd of cell) {
         if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
-        if (this.contains(bd, x, z)) return true;
+        if (this.contains(bd, x, z) && y < this.topAt(bd, x, z) + 0.3) return true;
       }
     }
     for (const e of this.layers) if (e.blocked(x, y, z)) return true;

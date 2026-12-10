@@ -5,6 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, stateBytes, regionName } from '../../src/net/protocol.js';
 import { GAIT } from '../../src/player/movedata.js';
 import { MOVE } from '../region.js';
+import { BACK } from '../hulls.js';
 import { seaAt } from '../../src/activities/fishing/offshore.js';
 import { ANCHORAGES, HELM, ANCHORED, HELMED, COASTING, charterPose, charterAt, hullPose, homeHull, toWorld } from '../../src/world/charterdata.js';
 
@@ -34,10 +35,10 @@ function stateMsg(x, z, mode = WALK) {
   return buf;
 }
 
-/** A player in room whose region has placed them at (x, z). */
-async function player(room, x, z, name) {
-  const c = client(ORIGIN);
-  const account = (await c.call('POST', '/api/session')).data.account.id;
+/** A player in room whose region has placed them at (x, z): a new account, or `again`'s on a new socket (a reload). */
+async function player(room, x, z, name, again = null) {
+  const c = again?.c || client(ORIGIN);
+  const account = again?.account || (await c.call('POST', '/api/session')).data.account.id;
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
   const ws = res.webSocket;
   const p = { ws, c, account, text: [], tid: 0 };
@@ -303,5 +304,65 @@ describe('hull records', () => {
     expect(cheat).toBeLessThan(20);
     expect(await until(async () => (await anomalies(walker)).length && anomalies(walker))).toContain('rt_speed');
     for (const p of [helm, walker]) p.ws.close(1000);
+  });
+});
+
+describe('coming back aboard after a reload (AGA-548)', () => {
+  const aboard = (p) => p.text.filter((m) => m[0] === 0 && m[1][1] === 'aboard').map((m) => m[1][2]);
+  const left = (room, p) => inRegion(room, (r) => r.hulls.left.get(p.account) || null);
+  const shore = (i) => { const b = berth(i); return [b.x - b.fx * 400, b.z - b.fz * 400]; };
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+
+  it('brings a player who reloads on a deck back aboard once, and keeps nobody who left from elsewhere', async () => {
+    const room = newRoom(), [x, z] = onDeck(1, 0.5, -3), [sx, sz] = shore(1);
+    const a = await player(room, x, z, 'Deckhand'), b = await player(room, x + 40, z, 'Swimmer');
+    a.ws.close(1000);
+    b.ws.close(1000);
+    const kept = await until(() => left(room, a));
+    expect(kept).toMatchObject({ i: 1, away: false });
+    expect(await left(room, b)).toBe(null);
+    expect((await inRegion(room, (r) => r.ctx.storage.get(BACK.key))).map((e) => e[0])).toEqual([a.account]);
+    const back = await player(room, sx, sz, 'Deckhand', a);
+    expect(await until(() => aboard(back)[0])).toEqual([1]);
+    const travel = await inRegion(room, (r) => conn(r, back).travel);
+    expect(charterAt(travel.x, travel.z, Date.now() / 1000, 1)).toBe(1);
+    expect(await left(room, a)).toBe(null);
+    back.ws.close(1000);
+    await until(() => inRegion(room, (r) => !conn(r, back)));
+    const twice = await player(room, sx, sz, 'Deckhand', a), other = await player(room, sx, sz, 'Swimmer', b);
+    await settle();
+    expect(aboard(twice)).toEqual([]);
+    expect(aboard(other)).toEqual([]);
+    for (const p of [twice, other]) p.ws.close(1000);
+  });
+
+  it('sends a player whose charter went home, or who comes back after the window, to the shore or nowhere', async () => {
+    const room = newRoom(), t0 = Date.now(), home = berth(0, t0);
+    const helm = await player(room, home.x, home.z, 'Skipper'), late = await player(room, home.x, home.z + 1, 'Mate');
+    await claim(helm);
+    const run = await steer(room, helm, { t0, n: 20, step: 0.8, v: 8 });
+    await inRegion(room, (r) => { conn(r, late).pos = { x: run.rec[2], y: 1, z: run.rec[3] + 0.5 }; });
+    helm.ws.close(1000);
+    late.ws.close(1000);
+    const was = await until(() => left(room, helm));
+    expect(was).toMatchObject({ i: 0, away: true });
+    await until(() => left(room, late));
+    await inRegion(room, (r) => { r.hulls.recs[0] = null; const e = r.hulls.left.get(late.account); e.at -= BACK.ms + 1; });
+    const [sx, sz] = shore(0), back = await player(room, sx, sz, 'Skipper', helm), gone = await player(room, sx, sz, 'Mate', late);
+    expect(await until(() => aboard(back)[0])).toEqual([-1, Math.round(was.x * 10) / 10, Math.round(was.z * 10) / 10]);
+    await settle();
+    expect(aboard(gone)).toEqual([]);
+    for (const p of [back, gone]) p.ws.close(1000);
+  });
+
+  it('keeps its leavers across a restart, and forgets those past the window', async () => {
+    const room = newRoom();
+    const got = await inRegion(room, (r) => {
+      const now = Date.now();
+      r.hulls.left.clear();
+      r.hulls.loadLeft([['acct-a', 2, 1, 10, 20, now - 1000], ['acct-b', 1, 0, 0, 0, now - BACK.ms - 1], ['acct-c', 9, 0, 0, 0, now], 'junk'], now);
+      return [...r.hulls.left];
+    });
+    expect(got).toEqual([['acct-a', { i: 2, away: true, x: 10, z: 20, at: expect.any(Number) }]]);
   });
 });
