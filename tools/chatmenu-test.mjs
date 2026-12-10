@@ -120,7 +120,7 @@ async function run(type, launcher, touch) {
     await press(button('smute', 'Mute'));
     check((await menuOpen()) && (await button('smute', '1h').count()) === 1, where + 'staff Mute opens its lengths and stays open');
     await press(button('smute', '1h'));
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(await page.evaluate(async () => (await import('/src/ui/kit/arm.js')).ARM_GUARD));
     check(!(await calls()).some((c) => c[0] === 'fetch') && (await menuOpen()) && (await page.locator('.chat-menu button.armed').textContent()) === 'Mute Lucas Chan 1h?', where + 'staff Mute 1h asks to confirm');
     await press(page.locator('.chat-menu button[data-act="smute"][data-ms="3600000"]'));
     await page.waitForTimeout(50);

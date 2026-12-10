@@ -11,7 +11,7 @@ import { ICONS } from './icons.js';
 import { progressMeter } from './transcript.js';
 import { face, paintFaces } from '../face.js';
 import { DUEL } from '../../net/protocol.js';
-import { balance, money } from '../../economy/wallet.js';
+import { shownBalance, onBalance, money } from '../../economy/wallet.js';
 import { status, requestedBtn, confirmCancel } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
 import { WAVE_ERRORS } from './socialerrors.js';
@@ -164,10 +164,10 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       return head(self) + editor();
     }
     if (mine && social.ready) self.tool = '<button type="button" class="pf-tool" data-act="edit" aria-label="Edit profile">' + icon('pencil') + '</button>';
-    self.btns = btn('look', 'Edit look', ' primary') + (code ? btn('copy', 'Copy code') : '');
+    self.btns = btn('look', 'Edit look', ' primary') + btn('booth', 'Photobooth') + (code ? btn('copy', 'Copy code') : '');
     const c = mine;
     const recs = [
-      ['Wallet', money(balance())],
+      ['Wallet', money(shownBalance())],
       c && Number.isFinite(c.worth) ? ['Net worth', money(c.worth)] : null,
       c?.peak > 0 ? ['Highest net worth', money(c.peak)] : null,
       c?.flip > 0 ? ['Best coin flip', '+' + money(c.flip)] : null,
@@ -203,7 +203,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     const duel = !friend ? '' :
       '<h3 class="ui-h">Coin flip</h3><div class="pf-duel ui-group"><div class="pf-chips">' + CHIPS.map((c) => '<button type="button" class="ui-btn sm' + (c === wager ? ' on' : '') + '" data-chip="' + c + '">' + money(c).replace('.00', '') + '</button>').join('') +
       '</div><div class="pf-wager"><span>$</span><input class="ui-input" type="number" min="' + DUEL.min / 100 + '" step="1" inputmode="decimal" value="' + wager / 100 + '" aria-label="Wager"><button type="button" class="ui-btn primary" data-act="flip"' + (flip.busy ? ' disabled' : '') + '>Challenge</button></div>' +
-      '<small class="pf-note">' + esc(note || 'You have ' + money(balance())) + '</small></div>';
+      '<small class="pf-note">' + esc(note || 'You have ' + money(shownBalance())) + '</small></div>';
     const recs = !card ? [] : [
       friend && Number.isFinite(card.wallet) ? ['Wallet', money(card.wallet)] : null,
       friend && Number.isFinite(card.worth) ? ['Net worth', money(card.worth)] : null,
@@ -239,6 +239,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     });
   };
   social.listen('friends', () => { if (!mine) loadMine(); });
+  onBalance(() => { if (el && !el.hidden) draw(); });
   const load = (fresh = false) => {
     if (who?.self) return loadMine(fresh);
     const code = who?.code;
@@ -324,6 +325,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
         }
         if (act === 'save') return saveEdit().then(redraw);
         if (act === 'look') return open('look');
+        if (act === 'booth') return open('booth');
         if (act === 'transcript') return open('transcript');
         if (act === 'copy') return navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
         const code = who.code;

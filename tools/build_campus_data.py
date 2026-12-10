@@ -7,6 +7,7 @@ Usage (from the ubc-simulator directory):
     uv run --with shapely tools/build_campus_data.py --vehicles --fetch
     uv run --with shapely tools/build_campus_data.py --stops
     uv run --with shapely tools/build_campus_data.py --overlaps
+    uv run --with shapely tools/build_campus_data.py --heights
 
 --furniture only refreshes the street furniture list (benches, bins, bike racks...)
 in an existing data/campus.json from tools/osm-furniture.json, leaving the rest as is.
@@ -14,6 +15,8 @@ in an existing data/campus.json from tools/osm-furniture.json, leaving the rest 
 and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 --stops does the same for the bus stops (fast-travel points), from the same tools/osm-vehicles.json.
 --overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
+--heights only applies the measured heights in tools/data/heights.json (tools/build_heights.py) to an existing data/campus.json;
+a full rebuild applies them too.
 --vegetation only refreshes the "veg" key (real tree crowns, shrubs, hedges) from tools/osm-vegetation.json and a window of
 Meta/WRI's 1 m canopy height map cut into tools/canopy-ubc.tif; run it with --with rasterio --with scipy as well.
 --fill only refreshes "veg.fill", the forest filler for the coast belt and around Nitobe (forest_fill), from the same
@@ -1073,6 +1076,49 @@ def separate_parts(buildings):
     return [b for i, b in enumerate(buildings) if i not in drop]
 
 
+def apply_heights(buildings):
+    """Measured heights from tools/data/heights.json (tools/build_heights.py) over the bake's estimates, by campus id and
+    first vertex ("#n" on the nth record sharing both). An entry applies only over the estimate it was measured against ("was"); "ih" caps the generic interior and "l" corrects (or, null, drops) a levels tag the height makes implausible."""
+    path = ROOT / "tools" / "data" / "heights.json"
+    if not path.exists():
+        return 0, 0
+    table = json.loads(path.read_text(encoding="utf-8"))["b"]
+    done = stale = 0
+    seen = {}
+    for b in buildings:
+        k = f"{b['id']}@{round(b['p'][0], 1)},{round(b['p'][1], 1)}"
+        seen[k] = seen.get(k, 0) + 1
+        e = table.get(k if seen[k] == 1 else f"{k}#{seen[k]}")
+        if not e or "H" not in e:
+            continue
+        if abs(b["H"] - e["H"]) < 0.05 and abs(b.get("m", 0) - e.get("m", b.get("m", 0))) < 0.05:
+            done += 1
+            continue
+        if abs(b["H"] - e["was"]) > 0.05:
+            stale += 1
+            continue
+        b["H"] = e["H"]
+        if "m" in e:
+            b["m"] = e["m"]
+        if "ih" in e:
+            b["ih"] = e["ih"]
+        if "l" in e:
+            if e["l"] is None:
+                b.pop("l", None)
+            else:
+                b["l"] = e["l"]
+        done += 1
+    return done, stale
+
+
+def refresh_heights(args):
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    done, stale = apply_heights(data["buildings"])
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"{done} measured heights applied, {stale} stale (rerun tools/build_heights.py) -> {data_path}")
+
+
 def refresh_overlaps(args):
     data_path = Path(args.output)
     data = json.loads(data_path.read_text(encoding="utf-8"))
@@ -1093,6 +1139,7 @@ def main():
     ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
     ap.add_argument("--stops", action="store_true", help="only refresh the bus stops in an existing campus.json")
     ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
+    ap.add_argument("--heights", action="store_true", help="only apply tools/data/heights.json (tools/build_heights.py) to an existing campus.json")
     ap.add_argument("--fill", action="store_true", help="only refresh the forest filler (veg.fill) in an existing campus.json (needs rasterio and scipy)")
     ap.add_argument("--vegetation", action="store_true", help="only refresh the canopy-map trees, shrubs and hedges in an existing campus.json (needs rasterio and scipy)")
     args = ap.parse_args()
@@ -1100,6 +1147,8 @@ def main():
         return refresh_vegetation(args)
     if args.fill:
         return refresh_fill(args)
+    if args.heights:
+        return refresh_heights(args)
     if args.overlaps:
         return refresh_overlaps(args)
     if args.furniture:
@@ -1287,6 +1336,8 @@ def main():
     areas.sort(key=lambda a: order.index(a["t"]))
 
     buildings = separate_parts(buildings)
+    measured, stale = apply_heights(buildings)
+    print(f"{measured} measured heights applied, {stale} stale (rerun tools/build_heights.py)")
     previous = json.loads(Path(args.output).read_text()) if Path(args.output).exists() else {}
     out = {
         "origin": {"lat": LAT0, "lon": LON0, "kx": KX, "kz": KZ},
