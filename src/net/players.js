@@ -6,6 +6,7 @@ import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
 import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
+import { kitMaterial } from '../render/avatarlight.js';
 import { BIKE } from '../player/movedata.js';
 import { leadChip, levelOnLabel } from './levelrule.js';
 import { isContributor, contribMark } from '../ui/badges.js';
@@ -133,6 +134,7 @@ export class RemotePlayers {
     let e = this.entries.get(peer.id);
     if (e) return e;
     const avatar = new Avatar(peer.look);
+    kitMaterial(avatar.material);
     avatar.tag.visible = false;
     avatar.floorAt = (x, z) => heightAt(x, z);
     this.scene.add(avatar.root);

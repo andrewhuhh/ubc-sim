@@ -14,7 +14,7 @@ import { TOUCH } from '../core/quality.js';
  */
 export const SHOTS = {
   clock: { at: [-666.5, 15, -757.4], from: 3.0, sweep: 0.4, r: [58, 50], h: [4, 7], fov: 48 },
-  chan: { at: [-779.5, 9, -1017.1], from: 1.8, sweep: -0.2, r: [76, 70], h: [9, 11], fov: 46, shift: 0.33 },
+  chan: { at: [-779.5, 9, -1017.1], from: 2.0, sweep: -0.15, r: [80, 74], h: [16, 18], fov: 46, shift: 0.33 },
   fountain: { at: [-602.8, 3, -474.5], from: 1.35, sweep: -0.3, r: [32, 28], h: [3, 4], fov: 50 },
 };
 
