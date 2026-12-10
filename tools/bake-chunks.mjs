@@ -1,6 +1,7 @@
 // Bakes world geometry into per-tile chunks, used unless ?baked=0 (docs/STREAMING.md): for each quality tier (the terrain mesh
 // and so every draped mesh depends on it) runs the real boot chain and buildWorld in Node (tools/browserish.mjs), then
-// writes each paint builder's tile mesh and each 512 m tile of the campus ground (world/groundtiles.js) losslessly (src/world/chunkcodec.js)
+// writes each paint builder's tile mesh and each 512 m tile of the campus ground (world/groundtiles.js), on the tiers that keep
+// them resident (world/tilestream.js residentTiles: High and Ultra), losslessly (src/world/chunkcodec.js)
 // to data/world/<district>/c/<tier>/ and an index, data/world/<district>/chunks.json, which also names the tier's campus
 // trees as planted by plantCampus (world/trees.js), c/<tier>/trees.json. Run before tools/pin-release.mjs.
 // node tools/bake-chunks.mjs [--check]: --check also decodes every chunk and compares it with the build, bit for bit, and
@@ -89,11 +90,13 @@ const write = async (kind, name, key, geo) => {
     }
   }
 };
-for (const { name, key, build } of PAINTED) {
+// Streaming tiers drape their ground and paint tiles on the device as they come in range and never read these chunks.
+const { residentTiles } = await import('../src/world/tilestream.js');
+for (const { name, key, build } of residentTiles() ? PAINTED : []) {
   const m = build();
   if (m) await write('paint', name, key, m.geometry);
 }
-for (const [key, drape] of GROUND_TILES) {
+for (const [key, drape] of residentTiles() ? GROUND_TILES : []) {
   const geo = drape();
   if (geo) await write('ground', 'campus', key, geo);
 }

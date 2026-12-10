@@ -15,6 +15,11 @@
 // (`V8.GC_MC_INCREMENTAL*`, category disabled-by-default-v8.gc) written to a file in the run's temp folder. Its own
 // negative test closes each run: PROBES frames whose interiors.update first runs PROBE_MS of plain synchronous work,
 // read the same way as the walk's, must count over HARD_MS in VOTES of them.
+// The player's walk ends with a fresh-tile sweep, since a walk reaches only some tiles: hops (teleport RUN_IN m short,
+// drive in, stand until idle) until every streamed ground and paint tile (world/tilestream.js) has been made after unlock
+// and near cover (world/nearcover.js) has painted and uploaded every ground tile after unlock; tiles left over fail.
+// Then a second negative test: PROBES frames whose world.update first drapes the biggest ground tile whole (the
+// first-visit drape, world/groundtiles.js GROUND_TILES) must count over HARD_MS in VOTES of them.
 // Work on the CPU is read from the main thread's own CPU clock (`cpuClock`, Linux), so time the thread spends off the
 // CPU (another process or thread running, a wait) never fails a frame: such frames are listed as off the CPU, not
 // failed. Without a CPU clock it is wall time less GC, or the profiler samples' under the profiler.
@@ -35,6 +40,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_MS = 8;
+const HOPS = 80, RUN_IN = 120, SETTLE = 900;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -253,6 +259,34 @@ if (REPORT) {
 timed((await S('world/tiles.js')).TileLayer.prototype, 'update', 'ground tiles');
 timed((await S('world/nearcover.js')).NearCover.prototype, 'update', 'near cover');
 timed(world.buildings, 'update', 'near buildings');
+// The fresh-tile sweep's record: every streamed ground and paint tile (each stream shows all of its tiles every
+// update), the ones made after unlock, and the ground tiles near cover painted and uploaded after unlock.
+const { TileStream } = await S('world/tilestream.js'), { GROUND_TILES } = await S('world/groundtiles.js'), { TILE } = await S('world/tiledata.js');
+const streamed = new Map(), queuedAfter = new Set(), madeAfter = new Set(), coveredAfter = new Set();
+let cover = null;
+{
+  const { show, want } = TileStream.prototype;
+  TileStream.prototype.show = function (e, on) {
+    if (!streamed.has(e)) streamed.set(e, this.name);
+    return show.call(this, e, on);
+  };
+  TileStream.prototype.want = function (e) {
+    if (unlocked.on && !e.state) queuedAfter.add(e);
+    return want.call(this, e);
+  };
+}
+{
+  const { NearCover } = await S('world/nearcover.js'), up = NearCover.prototype.upload, nu = NearCover.prototype.update;
+  NearCover.prototype.upload = function () {
+    const [, , , key, last] = this.strips[0];
+    if (unlocked.on && last) coveredAfter.add(key);
+    return up.call(this);
+  };
+  NearCover.prototype.update = function (...a) {
+    cover = this;
+    return nu.apply(this, a);
+  };
+}
 for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors.' + k);
 
 // Points to drive through; null teleports to the next point; 'stop' stands still for STOP_S.
@@ -413,6 +447,54 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   }
 }
 for (let i = 0; i < 120; i++) frames.push(frame());
+// The fresh-tile sweep (players' walks don't reach every tile): until every streamed ground and paint tile has been
+// made after unlock and near cover has painted every ground tile after unlock, teleport RUN_IN m short of the nearest
+// tile still owed (a streamed tile made before unlock waits until it has been dropped), drive in at SPEED and stand
+// until the streams and near cover are idle (at most SETTLE frames). The player's walk only, not staff's.
+const owed = () => {
+  for (const e of queuedAfter) if (e.state === 'shown' || e.state === 'empty') madeAfter.add(e);
+  const out = [];
+  for (const [e, name] of streamed) if (!madeAfter.has(e)) out.push({ what: name + ' tile ' + (e.i !== undefined ? e.i + '_' + e.j : e.at[0].slice(0, 2).map((v) => v.toFixed(0)).join(', ')), x: e.i !== undefined ? (e.i + 0.5) * TILE : e.at[0][0], z: e.j !== undefined ? (e.j + 0.5) * TILE : e.at[0][1], ready: !e.state });
+  for (const key of GROUND_TILES.keys()) if (!coveredAfter.has(key)) {
+    const [i, j] = key.split('_').map(Number);
+    out.push({ what: 'near cover of tile ' + key, x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, ready: true });
+  }
+  return out;
+};
+const idle = () => ![...streamed.keys()].some((e) => e.state === 'queued') && !(cover && (cover.todo.length || cover.tile || cover.strips.length));
+let hops = 0;
+const sweepFrom = frames.length;
+for (let left = owed(); !STAFF && left.length && hops < HOPS; left = owed(), hops++) {
+  const [x0, z0] = [focus.x, focus.z], pick = (left.some((o) => o.ready) ? left.filter((o) => o.ready) : left).sort((a, b) => Math.hypot(a.x - x0, a.z - z0) - Math.hypot(b.x - x0, b.z - z0))[0];
+  const far = !left.some((o) => o.ready), d = Math.hypot(pick.x - x0, pick.z - z0) || 1;
+  // Only tiles made before unlock and still kept are owed: go the other way, far enough that they drop.
+  const to = far ? [x0 - ((pick.x - x0) / d) * 1500, z0 - ((pick.z - z0) / d) * 1500] : [pick.x, pick.z], run = Math.hypot(to[0] - x0, to[1] - z0) || 1;
+  const from = [to[0] - ((to[0] - x0) / run) * RUN_IN, to[1] - ((to[1] - z0) / run) * RUN_IN];
+  place(...from);
+  frames.push({ ...frame(), jump: true });
+  const steps = Math.ceil(RUN_IN / (SPEED / 60));
+  for (let i = 1; i <= steps; i++) {
+    place(from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps);
+    frames.push(frame());
+  }
+  for (let i = 0; i < SETTLE && (i < 30 || !idle()); i++) frames.push(frame());
+}
+const unswept = STAFF ? [] : owed();
+// The drape negative test: a first-visit ground tile draped whole in one frame (the device drape the bake and the
+// resident tiers run, world/groundtiles.js GROUND_TILES), the one with the most vertices, must read over HARD_MS in VOTES of PROBES.
+const drapeKey = [...GROUND_TILES].map(([key, make]) => {
+  const geo = make();
+  geo?.dispose();
+  return [key, geo ? geo.attributes.position.count : 0];
+}).sort((a, b) => b[1] - a[1])[0][0], drapes = [], worldUpdate = world.update;
+for (let k = 0; k < PROBES; k++) {
+  world.update = function (...a) {
+    GROUND_TILES.get(drapeKey)()?.dispose();
+    return worldUpdate.apply(this, a);
+  };
+  drapes.push(frame());
+  world.update = worldUpdate;
+}
 const probes = [], update = interiors.update;
 for (let k = 0; k < PROBES; k++) {
   interiors.update = function (...a) {
@@ -540,13 +622,16 @@ frames.forEach((f, i) => {
 });
 const probed = probes.map((f) => onCpu(f, 'interiors', Math.max(0, f.interiors - gcIn(f.interiorsAt))).work), probeText = 'a ' + PROBE_MS + ' ms synchronous step read as ' + probed.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
 if (probed.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('negative test failed: ' + probeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the frame accounting would hide real work');
+const draped = drapes.map((f) => onCpu(f, 'world', Math.max(0, f.world - gcIn(f.worldAt))).work), drapeText = 'ground tile ' + drapeKey + ' draped whole in a frame read as ' + draped.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
+if (draped.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('drape negative test failed: ' + drapeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the walk would hide a first-visit drape');
+if (unswept.length) fails.unshift('the fresh-tile sweep left ' + unswept.length + ' tile(s) not made after unlock in ' + hops + ' hops, e.g. ' + unswept.slice(0, 3).map((o) => o.what).join(', '));
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
 if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest never opened in place for a player on the walk past its south door');
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText;
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
