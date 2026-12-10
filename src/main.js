@@ -240,6 +240,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
+import { boothApp } from './ui/phone/booth.js';
 import { modPanelApp } from './ui/phone/modpanel.js';
 import { flipApp } from './ui/phone/flip.js';
 import { bankApp, bankLine } from './ui/phone/bank.js';
@@ -1516,6 +1517,7 @@ phone.addApp(flipScreen);
 const profile = profileApp({ social, wave: social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
 phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+phone.addApp(boothApp({ look: () => avatar.look, toast, open: (id) => phone.openApp(id) }));
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
   profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look, wager: p.wager }, from);
