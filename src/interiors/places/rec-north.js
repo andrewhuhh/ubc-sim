@@ -82,9 +82,11 @@ override({ name: 'Recreation Centre North' }, function* (room, entry) {
 
   yield;
   const area = [-L + 1, -8, -W + 1, W - 1];
+  // Kit against the long walls stops where the outline cuts its corner (the slanted south-west face).
+  const clear = (s, t, d) => room.inside(s, t + Math.sign(t) * d);
   room.label(1, [-L, split, -W, W], 'Cardio');
   for (const t of [-W + 2, -W + 4.6, W - 4.6, W - 2]) {
-    for (let s = area[0] + 0.7; s < area[1]; s += 1.4) bake(room, Math.round(s * 7) % 3 === 0 ? 'elliptical' : 'treadmill', s, t, 1, { rot: t < 0 ? 0 : Math.PI });
+    for (let s = area[0] + 0.7; s < area[1]; s += 1.4) if (clear(s, t, 1.6)) bake(room, Math.round(s * 7) % 3 === 0 ? 'elliptical' : 'treadmill', s, t, 1, { rot: t < 0 ? 0 : Math.PI });
     yield;
   }
   for (let s = area[0] + 2; s < area[1] - 2; s += 1.2) for (const t of [-3, 3]) bake(room, 'spinBike', s, t, 1, { rot: t < 0 ? Math.PI : 0 });
@@ -95,12 +97,12 @@ override({ name: 'Recreation Centre North' }, function* (room, entry) {
 
   yield;
   room.label(2, [-L, split, -W, W], 'Strength');
-  for (const t of [-W + 3, W - 3]) for (let s = area[0] + 2; s < area[1]; s += 4) { bake(room, 'halfRack', s, t, 2, { rot: t < 0 ? 0 : Math.PI }); room.spot('stand', s, t + (t < 0 ? 1.6 : -1.6), 2); }
+  for (const t of [-W + 3, W - 3]) for (let s = area[0] + 2; s < area[1]; s += 4) if (clear(s, t, 1.2)) { bake(room, 'halfRack', s, t, 2, { rot: t < 0 ? 0 : Math.PI }); room.spot('stand', s, t + (t < 0 ? 1.6 : -1.6), 2); }
   yield;
   for (let s = area[0] + 3; s < area[1] - 2; s += 2.4) for (const t of [-2.5, 2.5]) bake(room, 'benchWhite', s, t, 2);
   for (let s = area[0] + 6; s < area[1] - 4; s += 12) bake(room, 'dumbbellRack', s, 0, 2);
   yield;
-  for (let s = -L + 2; s < -8; s += 2.1) bake(room, 'mirror', s, -W + 0.1, 2);
+  for (let s = -L + 2; s < -8; s += 2.1) if (clear(s, -W + 0.1, 0.8)) bake(room, 'mirror', s, -W + 0.1, 2);
   bake(room, 'dumbbellRack', -4, -W * 0.3, 2, { rot: Math.PI / 2 });
   bake(room, 'bumperRack', -4, W * 0.3, 2, { rot: Math.PI / 2 });
   strips(room, -L + 1, split - 1, -W + 1, W - 1, 13.2 - 0.3, 3);
@@ -111,7 +113,7 @@ override({ name: 'Recreation Centre North' }, function* (room, entry) {
   grid(-L + 2, -2, -W + 2, W - 2, 2.2, 2.4, (s, t) => room.box(s, t, 13.2 + 0.03, 0.62, 0.02, 1.8, '#2f5f8f'));
   yield;
   bake(room, 'matStack', -L + 2, W - 1, 3);
-  for (let s = -L + 2; s < -2; s += 2.1) bake(room, 'mirror', s, -W + 0.1, 3);
+  for (let s = -L + 2; s < -2; s += 2.1) if (clear(s, -W + 0.1, 0.8)) bake(room, 'mirror', s, -W + 0.1, 3);
   room.label(3, [split, L, -W, W], 'Track');
   for (const t of [-W + 1.5, W - 1.5]) room.box((split + L) / 2, t, 13.2 + 0.02, L - split, 0.02, 2.6, '#a8453a');
   for (const s of [split + 1.5, L - 1.5]) room.box(s, 0, 13.2 + 0.02, 2.6, 0.02, 2 * W - 1, '#a8453a');

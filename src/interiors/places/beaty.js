@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { override } from '../templates.js';
 import { BEATY, plan } from '../../landmarks/beatydata.js';
 import { WHALE } from './beaty/props.js';
+import { ringWalls } from '../room.js';
 
 // Beaty Biodiversity Museum, the glass pavilion on Main Mall (Patkau Architects, 2010), laid out from Patkau's
 // published ground plan and section BB registered on the OSM footprint, the museum's visitor guide, accessibility and
@@ -70,16 +71,11 @@ override({ id: BEATY.id }, function* (room) {
   yield;
 
   // The outline: board-formed concrete below grade, full-height glass in slim aluminium frames above, with a transom.
-  const r = room.ring, n = r.length / 2;
-  for (let k = 0; k < n; k++) {
-    const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
-    if (len < 0.3) continue;
-    const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et * 0.25, nt = es * 0.25;
-    const line = [r[a] + ns, r[a + 1] + nt, r[b] + ns, r[b + 1] + nt], gaps = room.doors.filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]);
-    room.wall(LOW, ...line, { h: -BEATY.lower - 0.3, color: C.board });
-    room.wall(MAIN, ...line, { h: hc, color: C.frame, windows: [0.05, hc - 0.12], gaps });
-    const ms = (line[0] + line[2]) / 2, mt = (line[1] + line[3]) / 2;
-    room.box(ms, mt, 2.8, len - 0.4, 0.06, 0.1, C.frame, { rot: Math.atan2(-et, es), solid: false });
+  for (const { k, len, s0, t0, s1, t1, shift, join } of ringWalls(room.ring, 0.25)) {
+    const line = [s0, t0, s1, t1], gaps = room.doors.filter((d) => d.edge === k).map((d) => [d.u - shift, d.w + 0.1]);
+    room.wall(LOW, ...line, { h: -BEATY.lower - 0.3, color: C.board, join });
+    room.wall(MAIN, ...line, { h: hc, color: C.frame, windows: [0.05, hc - 0.12], gaps, join, doors: false });
+    room.box((s0 + s1) / 2, (t0 + t1) / 2, 2.8, len - 0.4, 0.06, 0.1, C.frame, { rot: Math.atan2(-(t1 - t0), s1 - s0), solid: false });
     yield;
   }
   // From outside the glass shows the hall: the shell is cut along every face, the doors' heads and the roof edge kept.

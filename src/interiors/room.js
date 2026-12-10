@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { colliders, ARCH, RIM, STEP_UP } from '../world/colliders.js';
+import { colliders, ARCH, RIM, SOLID, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, propBuilding, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
@@ -13,6 +13,8 @@ export const COLORS = {
 export const SLAB = 0.3;
 export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
+// A door frame's jamb and head trim width, and a door leaf's thickness.
+const DOOR_J = 0.05, LEAF_T = 0.045;
 const CLIP_IN = 0.04;
 // Floats of position bounding reads between yields: 2048 vertices.
 const BOUND_STEP = 3 << 11;
@@ -53,14 +55,18 @@ const UNIT_P = UNIT.attributes.position.array, UNIT_N = UNIT.attributes.normal.a
  * triangles new BoxGeometry().toNonIndexed() would give each after colored(), rotateY and translate, written in order
  * straight into one set of arrays: three allocations however many boxes, since each typed array allocated while the GC
  * is marking pays a share of the marking (a window's mullions made box by box took a frame, AGA-515). A bare part:
- * merge() only reads its arrays.
+ * merge() only reads its arrays. A box may carry two more numbers, k0 and k1: its -x and +x ends slant, each end's x
+ * moving k times z (a wall's mitred ends, Room.wall join).
  */
 function boxesPart(list) {
   const n = UNIT_P.length, P = new Float32Array(n * list.length), N = new Float32Array(P.length), C = new Float32Array(P.length);
   for (let k = 0; k < list.length; k++) {
-    const [w, h, d, color, s, y, t, rot] = list[k], cs = Math.cos(rot), sn = Math.sin(rot), c = tint(color), o = k * n;
+    const [w, h, d, color, s, y, t, rot, k0 = 0, k1 = 0] = list[k], cs = Math.cos(rot), sn = Math.sin(rot), c = tint(color), o = k * n;
+    const f0 = 1 / Math.hypot(1, k0), f1 = 1 / Math.hypot(1, k1);
     for (let i = 0; i < n; i += 3) {
-      const x = UNIT_P[i] * w, z = UNIT_P[i + 2] * d, nx = UNIT_N[i], nz = UNIT_N[i + 2];
+      const z = UNIT_P[i + 2] * d, x = UNIT_P[i] * w + (UNIT_P[i] < 0 ? k0 : k1) * z;
+      let nx = UNIT_N[i], nz = UNIT_N[i + 2];
+      if (nx < 0 && k0) { nz = k0 * f0; nx = -f0; } else if (nx > 0 && k1) { nz = -k1 * f1; nx = f1; }
       P[o + i] = x * cs + z * sn + s;
       P[o + i + 1] = UNIT_P[i + 1] * h + y;
       P[o + i + 2] = z * cs - x * sn + t;
@@ -351,6 +357,42 @@ function inRing(r, s, t) {
  * interior's own group and emitters into its ownership scope, so closing the interior releases everything. With
  * draws: false it lays out colliders, spots and levels only, for an interior whose meshes were kept from before.
  */
+/**
+ * The walls round a closed counter-clockwise ring r ([s, t, ...]) set in by off to their centrelines: one per edge at
+ * least min long, as { k, len, s0, t0, s1, t1, shift, join }, each running between the points where its centreline
+ * meets its neighbours' (the edges between them that are too short dropped, so their neighbours meet instead), with
+ * join mitring its ends there (Room.wall). k and len are the ring edge's; shift is how far along the edge the wall
+ * starts past the edge's own set-in corner (u along the edge, less shift, is u along the wall). Near-straight turns and
+ * hairpins keep square ends.
+ */
+export function ringWalls(r, off, min = 0.3) {
+  const n = r.length / 2;
+  let edges = [];
+  for (let k = 0; k < n; k++) {
+    const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
+    if (len < min) continue;
+    const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len;
+    edges.push({ k, len, es, et, ps: r[a] - et * off, pt: r[a + 1] + es * off });
+  }
+  for (let pass = 0; pass < n; pass++) {
+    for (const e of edges) Object.assign(e, { from: 0, to: e.len, join: [null, null] });
+    for (let i = 0; edges.length > 1 && i < edges.length; i++) {
+      const e = edges[i], f = edges[(i + 1) % edges.length], cross = e.es * f.et - e.et * f.es;
+      if (Math.abs(cross) < 0.02 || e.es * f.es + e.et * f.et < -0.8) continue;
+      const ds = f.ps - e.ps, dt = f.pt - e.pt, to = (ds * f.et - dt * f.es) / cross, from = (ds * e.et - dt * e.es) / cross;
+      if (Math.abs(to - e.len) > 3 || Math.abs(from) > 3) continue;
+      e.to = to;
+      f.from = from;
+      e.join[1] = [f.es, f.et];
+      f.join[0] = [e.es, e.et];
+    }
+    const keep = edges.filter((e) => e.to - e.from > 0.1);
+    if (keep.length === edges.length) break;
+    edges = keep;
+  }
+  return edges.map(({ k, len, es, et, ps, pt, from, to, join }) => ({ k, len, s0: ps + es * from, t0: pt + et * from, s1: ps + es * to, t1: pt + et * to, shift: from, join: join[0] || join[1] ? join : null }));
+}
+
 export class Room {
   constructor(entry, { materials, group: colliderGroup, draws = true }) {
     this.entry = entry;
@@ -400,6 +442,7 @@ export class Room {
     this.free = new WeakSet();
     this.held = new WeakSet();
     this.doors = [];
+    this.doorways = [];
     this.courts = [];
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
@@ -527,7 +570,7 @@ export class Room {
     if (!this.draws || !list.length) return null;
     const make = () => {
       const geo = boxesPart(list);
-      if (list.every(([w, h, d, , s, y, t, rot]) => y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2, d / 2, rot))) this.held.add(geo);
+      if (list.every(([w, h, d, , s, y, t, rot, k0 = 0, k1 = 0]) => y + h / 2 <= this.roof - this.y - 0.03 && this.holdsRect(s, t, w / 2 + (Math.max(Math.abs(k0), Math.abs(k1)) * d) / 2, d / 2, rot))) this.held.add(geo);
       return geo;
     };
     this.parts[mat].push(make);
@@ -646,38 +689,149 @@ export class Room {
     this.hole(level, rect);
   }
 
-  /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width, head?] along it (door openings, up to head, at least a door's height). */
-  wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null, glass = true } = {}) {
+  /**
+   * A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width, head?] along it (door openings, up to head,
+   * at least a door's height). Each end runs thick / 2 past its point, unless join ([before, after], each the direction
+   * [ds, dt] of the wall meeting it there, or null; ringWalls makes them) mitres it to meet that wall on the corner, which
+   * closes the outer corner at any angle, and ends a glazed band at a corner post. A door-sized gap under the wall's top
+   * gets a frame and a leaf standing open against the wall (Room.leaves); doors: false leaves the building's own entrances
+   * and shop fronts bare.
+   */
+  wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null, glass = true, join = null, doors = true } = {}) {
     const len = Math.hypot(s1 - s0, t1 - t0);
     if (len < 0.05) return;
     const es = (s1 - s0) / len, et = (t1 - t0) / len, rot = Math.atan2(-et, es);
     const y0 = this.ly(level) + y, hh = h ?? this.top(level) - this.ly(level);
+    // A mitred end's slant: metres it moves along the wall per metre across it (toward the left side, +n).
+    const slant = (ms, mt) => {
+      const mn = mt * es - ms * et;
+      return Math.abs(mn) < 1e-6 ? 0 : (ms * es + mt * et) / mn;
+    };
+    const k0 = join?.[0] ? slant(es - join[0][0], et - join[0][1]) : null, k1 = join?.[1] ? slant(join[1][0] - es, join[1][1] - et) : null;
+    const lo = k0 == null ? -thick / 2 : 0, hi = k1 == null ? len + thick / 2 : len;
+    // The corner posts' lengths along the wall, where a glazed band turns a corner.
+    const post = (k) => (k != null && windows && glass && Math.abs(k) > 0.09 ? (Math.abs(k) * thick) / 2 + 0.06 : 0), p0 = post(k0), p1 = post(k1);
+    const slanted = [], mullions = [], frames = [];
     const piece = (u0, u1, a, b) => {
       if (u1 - u0 < 0.02 || b - a < 0.02) return;
-      const um = (u0 + u1) / 2;
-      this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
+      const um = (u0 + u1) / 2, ka = u0 <= lo + 1e-6 ? k0 ?? 0 : 0, kb = u1 >= hi - 1e-6 ? k1 ?? 0 : 0;
+      if ((ka || kb) && u1 - u0 > (Math.abs(kb - ka) * thick) / 2 + 0.01) slanted.push([u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot, ka, kb]);
+      else this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
     };
-    const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]), mullions = [];
-    let u = -thick / 2;
-    for (const [g0, g1, head] of [...cuts, [len + thick / 2, len + thick / 2, DOOR.h]]) {
-      const a = Math.max(u, -thick / 2), b = Math.min(g0, len + thick / 2);
+    const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]);
+    let u = lo;
+    for (const [g0, g1, head] of [...cuts, [hi, hi, DOOR.h]]) {
+      const a = Math.max(u, lo), b = Math.min(g0, hi);
       if (b > a) {
         if (windows) {
           const [w0, w1] = windows;
           piece(a, b, 0, w0);
           piece(a, b, w1, hh);
           if (glass) {
-            this.boxGeo(b - a, w1 - w0, 0.04, COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
+            const c = a <= lo + 1e-6 ? a + p0 : a, d = b >= hi - 1e-6 ? b - p1 : b;
+            if (c > a) piece(a, Math.min(c, b), w0, w1);
+            if (d < b) piece(Math.max(d, a), b, w0, w1);
+            if (d > c) this.boxGeo(d - c, w1 - w0, 0.04, COLORS.glass, s0 + es * (c + d) / 2, y0 + (w0 + w1) / 2, t0 + et * (c + d) / 2, rot, 'glass');
             for (let m = a + 1.6; m < b - 0.4; m += 1.6) mullions.push([0.08, w1 - w0, thick, color, s0 + es * m, y0 + (w0 + w1) / 2, t0 + et * m, rot]);
           }
         } else piece(a, b, 0, hh);
-        const um = (a + b) / 2;
-        this.solid(s0 + es * um, t0 + et * um, y0, y0 + hh, b - a, thick, rot);
+        const ea = a <= lo + 1e-6 && k0 ? Math.min(0.5, (Math.abs(k0) * thick) / 2) : 0, eb = b >= hi - 1e-6 && k1 ? Math.min(0.5, (Math.abs(k1) * thick) / 2) : 0;
+        const um = (a - ea + b + eb) / 2;
+        this.solid(s0 + es * um, t0 + et * um, y0, y0 + hh, b - a + ea + eb, thick, rot);
       }
       if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(head, hh), hh);
+      if (doors && g1 - g0 >= 0.7 && g1 - g0 <= 2.05 && head <= 2.8 && hh > head + 0.1 && g0 >= 0 && g1 <= len) {
+        const glazed = !!(windows && glass && windows[0] <= 0.3 && windows[1] >= head - 0.05);
+        this.doorway({ s0, t0, es, et, rot, y0, g0, g1, head, thick, lo, hi, glazed, others: cuts.filter((c) => c[0] !== g0 || c[1] !== g1) }, frames);
+      }
       u = g1;
     }
     this.boxesGeo(mullions);
+    this.boxesGeo(slanted);
+    this.boxesGeo(frames);
+  }
+
+  /**
+   * A doorway's frame (two jambs through the wall, standing a little proud of both faces, and a head trim) into frames,
+   * and the doorway kept for its leaves, which Room.leaves stands open once everything solid is in place. None at one
+   * of the building's own entrances, which have their own doors.
+   */
+  doorway(d, frames) {
+    if (!this.draws) return;
+    const { s0, t0, es, et, rot, y0, g0, g1, head, thick } = d, at = (u) => [s0 + es * u, t0 + et * u];
+    const [x, z] = this.at(...at((g0 + g1) / 2));
+    if (this.doors.some((e) => Math.abs(e.y - this.y - y0) < 1 && Math.hypot(e.x - x, e.z - z) < e.w / 2 + 1)) return;
+    for (const u of [g0 + DOOR_J / 2, g1 - DOOR_J / 2]) {
+      const [s, t] = at(u);
+      frames.push([DOOR_J, head, thick + 0.04, COLORS.trim, s, y0 + head / 2, t, rot]);
+    }
+    const [s, t] = at((g0 + g1) / 2);
+    frames.push([g1 - g0, DOOR_J, thick + 0.04, COLORS.trim, s, y0 + head - DOOR_J / 2, t, rot]);
+    this.doorways.push(d);
+  }
+
+  /**
+   * Each doorway's leaf (a pair past 1.25 m clear) stood open where nothing solid stands, once the layout is in place:
+   * swung flat against the wall on either face from either jamb, else square to the wall at the jamb, else left out.
+   * Wood in a solid wall; glass in a slim frame in a glazed one. Drawn only: the doorway stays as walkable as its gap.
+   */
+  *leaves() {
+    if (!this.draws || !this.doorways.length) return;
+    const paint = [], glazing = [], placed = [];
+    // Whether two rects (centre x, z, axis ux, uz, half sizes hx along it and hz across) overlap: separating axes.
+    const apart = (a, b, px, pz) => {
+      const ra = a.hx * Math.abs(px * a.ux + pz * a.uz) + a.hz * Math.abs(pz * a.ux - px * a.uz);
+      const rb = b.hx * Math.abs(px * b.ux + pz * b.uz) + b.hz * Math.abs(pz * b.ux - px * b.uz);
+      return Math.abs((b.x - a.x) * px + (b.z - a.z) * pz) >= ra + rb;
+    };
+    const overlaps = (a, b) => !(apart(a, b, a.ux, a.uz) || apart(a, b, -a.uz, a.ux) || apart(a, b, b.ux, b.uz) || apart(a, b, -b.uz, b.ux));
+    for (const d of this.doorways) {
+      yield;
+      const { s0, t0, es, et, rot, y0, g0, g1, head, thick, lo, hi, glazed, others } = d;
+      const clear = g1 - g0 - 2 * DOOR_J, two = clear > 1.25, L = two ? clear / 2 : clear, H = head - DOOR_J - 0.01;
+      const [ux, uz] = this.axis(rot), Y0 = this.y + y0 + 0.05, Y1 = this.y + y0 + H - 0.05;
+      const free = (u, v, hu, hv, flat) => {
+        if (flat && (u - hu < lo || u + hu > hi || others.some(([c0, c1]) => u + hu > c0 - 0.05 && u - hu < c1 + 0.05))) return null;
+        const [x, z] = this.at(s0 + es * u - et * v, t0 + et * u + es * v), r = { x, z, ux, uz, hx: hu, hz: hv };
+        if (placed.some((p) => p.y0 < Y1 && p.y1 > Y0 && Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3 && overlaps(r, p))) return null;
+        const ex = Math.abs(ux) * hu + Math.abs(uz) * hv, ez = Math.abs(uz) * hu + Math.abs(ux) * hv, n = colliders.gather(x - ex, z - ez, x + ex, z + ez, SOLID);
+        for (let i = 0; i < n; i++) {
+          const c = colliders.buf[i];
+          if (c.y0 < Y1 && c.y1 > Y0 && overlaps(r, c.k === 1 ? { x: c.x, z: c.z, ux: 1, uz: 0, hx: c.r, hz: c.r } : c)) return null;
+        }
+        return { ...r, y0: Y0, y1: Y1 };
+      };
+      for (const hinges of two ? [[[g0 + DOOR_J, -1]], [[g1 - DOOR_J, 1]]] : [[[g0 + DOOR_J, -1], [g1 - DOOR_J, 1]]]) {
+        let got = null;
+        for (const flat of [true, false]) {
+          for (const sd of [1, -1]) {
+            for (const [uh, dir] of hinges) {
+              // The leaf's hinge edge (u, v), the way it runs from there and the way its face looks.
+              const h = flat ? { u: uh, v: sd * (thick / 2 + 0.07 + LEAF_T / 2), au: dir, av: 0, cu: 0, cv: sd } : { u: uh - (dir * LEAF_T) / 2, v: sd * (thick / 2 + 0.02), au: 0, av: sd, cu: -dir, cv: 0 };
+              const r = got ? null : free(h.u + (h.au * L) / 2, h.v + (h.av * L) / 2, flat ? L / 2 : LEAF_T / 2 + 0.03, flat ? LEAF_T / 2 + 0.03 : L / 2, flat);
+              if (r) got = { r, h, flat };
+            }
+          }
+        }
+        if (!got) continue;
+        placed.push(got.r);
+        const { h, flat } = got;
+        const put = (x, xl, y, yh, c, cl, color, list) => {
+          const u = h.u + h.au * x + h.cu * c, v = h.v + h.av * x + h.cv * c;
+          list.push([flat ? xl : cl, yh, flat ? cl : xl, color, s0 + es * u - et * v, y0 + y, t0 + et * u + es * v, rot]);
+        };
+        const ym = 0.01 + H / 2;
+        if (glazed) {
+          for (const x of [0.03, L - 0.03]) put(x, 0.06, ym, H, 0, LEAF_T, COLORS.trim, paint);
+          put(L / 2, L - 0.12, 0.07, 0.12, 0, LEAF_T, COLORS.trim, paint);
+          put(L / 2, L - 0.12, H - 0.03, 0.08, 0, LEAF_T, COLORS.trim, paint);
+          put(L / 2, L - 0.12, 0.13 + (H - 0.2) / 2, H - 0.2, 0, 0.02, COLORS.glass, glazing);
+        } else put(L / 2, L, ym, H, 0, LEAF_T, COLORS.wood, paint);
+        put(L - 0.1, 0.13, 1.0, 0.025, LEAF_T / 2 + 0.025, 0.05, COLORS.steel, paint);
+      }
+    }
+    this.boxesGeo(paint);
+    this.boxesGeo(glazing, 'glass');
   }
 
   /**
@@ -695,16 +849,13 @@ export class Room {
   *shelling({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [], grade = 0 } = {}) {
     const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
-      const r = this.printAt(this.ly(i)), n = walls ? r.length / 2 : 0;
+      const r = this.printAt(this.ly(i)), n = r.length / 2;
       if (floors) this.slab(i, null, { color: floor, under: ceiling, poly: r === this.ring ? null : r });
-      for (let k = 0; k < n; k++) {
+      for (const { k, len, s0, t0, s1, t1, shift, join } of walls ? ringWalls(r, inset + WALL_T / 2) : []) {
         const a = k * 2, b = ((k + 1) % n) * 2;
-        const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
-        if (len < 0.3) continue;
-        const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1, d.h]);
+        const gaps = [...this.doors.filter((d) => (d.level ?? door) === i), ...(i === door ? open : [])].filter((d) => d.edge === k).map((d) => [d.u - shift, d.w + 0.1, d.h]);
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
+        this.wall(i, s0, t0, s1, t1, { color: wall, gaps, glass, join, doors: false, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= grade ? w : null });
         yield;
       }
       yield;
@@ -899,6 +1050,7 @@ export class Room {
   /** finish() in steps: yields between pieces of work, so a caller can spread the build over frames. Returns the group. */
   *building() {
     this.settle();
+    yield* this.leaves();
     for (const kind of this.props.keys()) this.warm('prop:' + kind, () => propBuilding(kind));
     for (const fn of this.warms.values()) yield* fn();
     for (const list of Object.values(this.parts)) {

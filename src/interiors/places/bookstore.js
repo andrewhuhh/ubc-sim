@@ -1,6 +1,6 @@
 import { override } from '../templates.js';
 import { indoorShops } from '../types/shops.js';
-import { SLAB } from '../room.js';
+import { SLAB, ringWalls } from '../room.js';
 import { K, H, P, C, LOW, MAIN, MEZZ, LEVELS } from './bookstore/plan.js';
 import { mainLevel } from './bookstore/main.js';
 import { lowerLevel } from './bookstore/lower.js';
@@ -78,35 +78,34 @@ function* perimeter(room) {
     const len = Math.hypot(c - a, d - b), es = (c - a) / len, et = (d - b) / len;
     return room.doors.filter((g) => Math.abs((g.s - a) * et - (g.t - b) * es) < 0.6).map((g) => [(g.s - a) * es + (g.t - b) * et, g.w + 0.1]).filter(([u]) => u > -0.5 && u < len + 0.5);
   };
-  for (let k = 0; k < n; k++) {
+  for (const { k, len, s0: ws, t0: wt, s1: we, t1: wf, shift, join } of ringWalls(r, IN)) {
     const a = [r[k * 2], r[k * 2 + 1]], b = [r[((k + 1) % n) * 2], r[((k + 1) % n) * 2 + 1]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 0.3) continue;
-    const es = (b[0] - a[0]) / len, et = (b[1] - a[1]) / len, ns = -et, nt = es, inward = room.inside(a[0] + es * len / 2 + ns, a[1] + et * len / 2 + nt) ? 1 : -1;
-    // The edge split where the plan changes behind it: at the stair B hall, the Corner Store and the old north wall.
-    const cuts = [0, len];
-    for (const v of [P.vest[0], P.corner[0]]) if ((a[0] - v) * (b[0] - v) < 0) cuts.push((v - a[0]) / es);
-    if ((a[1] - P.wall) * (b[1] - P.wall) < 0) cuts.push((P.wall - a[1]) / et);
-    cuts.sort((p, q) => p - q);
+    const es = (b[0] - a[0]) / len, et = (b[1] - a[1]) / len, ns = -et, nt = es, end = shift + Math.hypot(we - ws, wf - wt);
+    // The edge split where the plan changes behind it: at the stair B hall, the Corner Store and the old north wall; its
+    // first and last pieces meet the next edges' walls on the corners.
+    const at = [];
+    for (const v of [P.vest[0], P.corner[0]]) if ((a[0] - v) * (b[0] - v) < 0) at.push((v - a[0]) / es);
+    if ((a[1] - P.wall) * (b[1] - P.wall) < 0) at.push((P.wall - a[1]) / et);
+    const cuts = [shift, ...at.filter((u) => u > shift && u < end).sort((p, q) => p - q), end];
     for (let i = 0; i + 1 < cuts.length; i++) {
-      const u0 = cuts[i], u1 = cuts[i + 1];
+      const u0 = cuts[i], u1 = cuts[i + 1], ends = join && [i === 0 ? join[0] : null, i + 2 === cuts.length ? join[1] : null];
       if (u1 - u0 < 0.05) continue;
-      const off = inward * IN, s0 = a[0] + es * u0 + ns * off, t0 = a[1] + et * u0 + nt * off, s1 = a[0] + es * u1 + ns * off, t1 = a[1] + et * u1 + nt * off;
+      const s0 = a[0] + es * u0 + ns * IN, t0 = a[1] + et * u0 + nt * IN, s1 = a[0] + es * u1 + ns * IN, t1 = a[1] + et * u1 + nt * IN;
       const sm = (s0 + s1) / 2, tm = (t0 + t1) / 2, along = Math.abs(es) > Math.abs(et), g = gaps(s0, t0, s1, t1);
       if (sm > P.core[0] - 0.3 && tm > P.core[2] - 0.3 && tm < P.core[3] + 0.3) continue;
       if ((along && tm < P.north + 0.6 && tm > P.north - 0.6) || (!along && sm > P.east - 0.6 && tm < K.arcade.core)) {
-        room.wall(MAIN, s0, t0, s1, t1, { h: H.soffit + 0.05, color: C.white, windows: [0.06, H.soffit - 0.12], gaps: g, t: 0.12 });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, h: H.soffit + 0.05, color: C.white, windows: [0.06, H.soffit - 0.12], gaps: g, t: 0.12, doors: false });
       } else if (!along && tm < P.north) {
-        room.wall(MAIN, s0, t0, s1, t1, { h: H.soffit + 0.05, color: C.brick });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, h: H.soffit + 0.05, color: C.brick });
       } else if (tm < P.wall && sm > P.vest[0]) {
-        room.wall(MAIN, s0, t0, s1, t1, { h: room.H - SLAB, color: C.brick, gaps: g });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, h: room.H - SLAB, color: C.brick, gaps: g, doors: false });
       } else if (tm < P.wall && sm > P.corner[0] && along) {
-        room.wall(MAIN, s0, t0, s1, t1, { h: H.conv, color: C.brick });
-        room.wall(MAIN, s0, t0, s1, t1, { y: H.conv, h: room.H - SLAB - H.conv, color: C.brick, windows: [0.25, 2.6], gaps: g });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, h: H.conv, color: C.brick });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, y: H.conv, h: room.H - SLAB - H.conv, color: C.brick, windows: [0.25, 2.6], gaps: g, doors: false });
       } else if (tm < P.wall) {
-        room.wall(MAIN, s0, t0, s1, t1, { y: H.conv, h: room.H - SLAB - H.conv, color: C.board });
+        room.wall(MAIN, s0, t0, s1, t1, { join: ends, y: H.conv, h: room.H - SLAB - H.conv, color: C.board });
       } else {
-        room.wall(LOW, s0, t0, s1, t1, { h: room.H - SLAB - H.lower, color: C.board, gaps: g });
+        room.wall(LOW, s0, t0, s1, t1, { join: ends, h: room.H - SLAB - H.lower, color: C.board, gaps: g, doors: false });
       }
     }
     yield;

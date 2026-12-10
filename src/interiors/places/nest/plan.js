@@ -173,7 +173,8 @@ export function wall(room, level, s0, t0, s1, t1, opts = {}) {
     const from = flip ? ub - q : p - ua, to = flip ? ub - p : q - ua;
     const ds = (s1 - s0) / len, dt = (t1 - t0) / len;
     const gaps = (opts.gaps ?? []).filter(([g, w]) => g + w / 2 > from && g - w / 2 < to).map(([g, w]) => [g - from, w]);
-    room.wall(level, s0 + ds * from, t0 + dt * from, s0 + ds * to, t0 + dt * to, { ...opts, gaps, t: opts.t ?? thick });
+    const join = opts.join && [from < 1e-6 ? opts.join[0] : null, to > len - 1e-6 ? opts.join[1] : null];
+    room.wall(level, s0 + ds * from, t0 + dt * from, s0 + ds * to, t0 + dt * to, { ...opts, gaps, join, t: opts.t ?? thick });
   }
 }
 

@@ -2,6 +2,7 @@ import { override } from '../templates.js';
 import { registerProps } from '../interior-props.js';
 import { indoorShops } from '../types/shops.js';
 import { joinRings } from '../clip.js';
+import { ringWalls } from '../room.js';
 import { LEVELS, NAMES, LL, L1, L2, L3, L4, C, WING, UP, inRect, wall } from './nest/plan.js';
 import { atrium } from './nest/atrium.js';
 import { cores } from './nest/cores.js';
@@ -77,12 +78,10 @@ override({ id: 426 }, function* (room, entry) {
   const top = room.printAt(room.ly(L4));
   room.slab(L4, null, { color: C.floor, under: C.soffit, poly: top === room.ring ? null : top });
   if (garden) room.slab('garden', null, { color: C.concrete, under: C.soffit, y: room.ly(L4) - 0.04, poly: garden.ring });
-  for (let k = 0; k < top.length; k += 2) {
-    const a = top[k], b = top[k + 1], c = top[(k + 2) % top.length], d = top[(k + 3) % top.length], len = Math.hypot(c - a, d - b);
-    if (len < 0.3) continue;
-    const ns = -(d - b) / len, nt = (c - a) / len, off = 0.25 + 0.1;
+  for (const { k, len, s0, t0, s1, t1, join } of ringWalls(top, 0.25 + 0.1)) {
+    const a = top[k * 2], b = top[k * 2 + 1], c = top[(k * 2 + 2) % top.length], d = top[(k * 2 + 3) % top.length];
     const roof = WING.some((r) => inRect(r, (a + c) / 2, (b + d) / 2, 0.5)) || (a + c) / 2 > UP.hall - 0.5;
-    wall(room, L4, a + ns * off, b + nt * off, c + ns * off, d + nt * off, { color: C.wall, windows: len > 2.5 ? (roof ? [0.12, 3.6] : [0.95, 2.8]) : null });
+    wall(room, L4, s0, t0, s1, t1, { color: C.wall, join, windows: len > 2.5 ? (roof ? [0.12, 3.6] : [0.95, 2.8]) : null });
     yield;
   }
   room.cut([-45, 13.2, 23.3, 25.2], 0.1, entry.H + 0.5);
