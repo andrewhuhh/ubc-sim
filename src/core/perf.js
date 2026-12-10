@@ -413,9 +413,10 @@ function noRaycast() {}
 /**
  * The iOS boot profile also frees the 2D canvas behind every texture the warm-up draw uploads, unless the texture is
  * marked live (render/canvasart.js releaseCanvases, liveCanvas): about 70 MB of canvases on Lean. `?freecanvas=1`
- * turns it on elsewhere, which is how the unlock check walks with it.
+ * turns it on elsewhere, which is how the unlock check walks with it, and `?freecanvas=0` off.
  */
-const FREE_CANVASES = IOS_BOOT || new URLSearchParams(location.search).has('freecanvas');
+const freeParam = new URLSearchParams(location.search).get('freecanvas');
+const FREE_CANVASES = freeParam != null ? freeParam !== '0' : IOS_BOOT;
 /**
  * A float normal or colour attribute as normalized int8 or uint16 (3 and 6 bytes a vertex for 12, as paint tiles pack
  * theirs), or null when it isn't three floats in range. Kept per attribute, so geometries that share one still do.
