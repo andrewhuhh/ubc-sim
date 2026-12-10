@@ -76,7 +76,7 @@ function release(group) {
     return spare.getContext(...a);
   };
   for (const tex of group.all) {
-    tex.image = { width, height, data: null };
+    tex.image = { width, height, data: null, getContext: cv.getContext };
     Object.defineProperty(tex, 'needsUpdate', { configurable: true, set(v) { if (v) late(tex, 'needsUpdate'); } });
   }
 }
