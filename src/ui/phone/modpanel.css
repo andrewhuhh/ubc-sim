@@ -19,12 +19,7 @@
 .mp-print { display: flex; align-items: center; gap: var(--ui-gap-sm); min-width: 0; }
 .mp-art { flex: none; width: var(--ui-s7); height: var(--ui-s7); border-radius: var(--ui-r); object-fit: cover; background: var(--ui-sunken); }
 .mp-print .mp-text small.mp-why { white-space: normal; }
-.ph-device .mp-tabs { overflow-x: auto; scrollbar-width: none; }
-.ph-device .mp-tabs::-webkit-scrollbar { display: none; }
 .ph-device .mp-tabs button { flex: none; overflow: visible; padding: 0 var(--ui-inset-sm); }
-.mp-tabs.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); }
-.mp-tabs.more-l { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); }
-.mp-tabs.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); }
 .mp-zoom { flex: none; padding: 0; border: 0; border-radius: var(--ui-r); background: none; box-shadow: none; cursor: zoom-in; }
 .mp-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap-xs); }
 .mp-reasons .ui-btn, .mp-cancel .ui-btn { min-height: var(--ui-hit); white-space: normal; }

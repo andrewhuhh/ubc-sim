@@ -19,6 +19,7 @@ import { ITEMS, ITEMS_BIG, itemTile } from '../inventory/tiledata.js';
 import { markTerms } from '../kit/terms.js';
 import { icon } from '../kit/icons.js';
 import { armAttr, disarm } from '../kit/arm.js';
+import { strip } from '../kit/strip.js';
 
 for (const f of ['decor.css', 'market.css']) {
   if (document.head.querySelector('link[href$="/src/ui/phone/' + f + '"]')) continue;
@@ -117,7 +118,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   const filters = (rows) => {
     const have = new Set(rows.map((x) => groupOf(x.item)));
     const list = GROUPS.filter(([id]) => have.has(id) || (!live() && STORE_GROUPS.has(id) && (id !== 'car' || carsOn)));
-    return '<div class="ph-mk-filter" role="tablist">' + [['all', 'All'], ...list].map(([id, name]) => '<button type="button" role="tab" data-filter="' + id + '" aria-selected="' + (id === filter) + '"' + (id === filter ? ' class="on"' : '') + '>' + name + '</button>').join('') + '</div>';
+    return '<div class="ui-strip ph-mk-filter" role="tablist">' + [['all', 'All'], ...list].map(([id, name]) => '<button type="button" role="tab" data-filter="' + id + '" aria-selected="' + (id === filter) + '"' + (id === filter ? ' class="on"' : '') + '>' + name + '</button>').join('') + '</div>';
   };
   const empty = (title) => '<div class="ui-empty">' + icon('store') + '<b>' + title + '</b></div>';
 
@@ -205,14 +206,10 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     markTerms(el);
     const row = el.querySelector('.ph-mk-filter');
     if (row) {
-      const fade = () => { stripLeft = row.scrollLeft; row.classList.toggle('more-l', row.scrollLeft > 1); row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 1); };
       row.scrollLeft = stripLeft;
-      const on = reveal ? row.querySelector('.on') : null, a = row.getBoundingClientRect(), b = on?.getBoundingClientRect();
+      strip(row, { reveal });
       reveal = false;
-      if (b && b.left < a.left) row.scrollLeft += b.left - a.left;
-      else if (b && b.right > a.right) row.scrollLeft += b.right - a.right;
-      row.addEventListener('scroll', fade, { passive: true });
-      fade();
+      row.addEventListener('scroll', () => { stripLeft = row.scrollLeft; }, { passive: true });
     }
     if (mode === 'sell' && x) {
       const input = el.querySelector('.ph-mk-price');

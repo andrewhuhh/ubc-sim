@@ -673,6 +673,7 @@ The localStorage keys and multiplayer message types are listed with their module
 The scales, roles and component anatomy are in [UI-SYSTEM.md](UI-SYSTEM.md).
 
 - Build new UI from the kit: the base controls in `ui.css`, the components and layout templates in `src/ui/kit/kit.css`, and `ui-kit.html` to see them. Close buttons sit inside the card (`.ui-x.in`); popovers and dialogs go through `ui/kit/overlay.js`; JS enter and exit animations go through `ui/kit/motion.js`.
+- A row of tabs or chips that can be wider than its box is a `.ui-strip` wired with `strip()` from `ui/kit/strip.js` (wheel, drag and swipe scroll it, an edge fade shows the side with more, the selected `.on` scrolls clear of the fades), never a hand-rolled `overflow-x` row with its own fade.
 - Every size, colour, layer and timing comes from `src/ui/kit/tokens.css`, which `index.html` loads before any other stylesheet. Use the token, or add one there; don't write a raw value in feature CSS. Contrast follows UI-SYSTEM.md.
 - Spacing is on the 4 px scale (`--ui-s0` to `--ui-s7`) through its inset, gap and section roles, type on the nine-step scale (`--ui-t-*`) through its roles, and radii by component height (UI-SYSTEM.md).
 - Nested surfaces stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, and what sits inside its padding uses `--ui-r-inner`.
