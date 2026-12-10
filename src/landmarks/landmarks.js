@@ -32,7 +32,7 @@ export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { prepareIkb, addIkb } from './ikb.js';
-import { koernerDoorS, addKoerner } from './koerner.js';
+import { koernerDoorS, addKoerner, KOERNER_LEDGES, KOERNER_DRUM } from './koerner.js';
 import { prepareChan, addChan } from './chan.js';
 import { AREA_STYLE } from '../world/groundlayers.js';
 import { addMallTerraces } from './mallterraces.js';
@@ -114,11 +114,11 @@ addLandmarks.prepare = (data) => {
     let hi = o.y;
     for (let s = -L / 2; s <= L / 2; s += 2) for (let t = -W / 2; t <= W / 2; t += 2) if (inside(koerner.p, ...at(o, s, t))) hi = Math.max(hi, heightAt(...at(o, s, t)));
     o.P = Math.round((hi - o.y + 4.8) * 10) / 10;
-    Object.assign(koerner, { H: o.P, st: 'modern', lh: 20 });
-    [[10, 1.5], [14, 5.5], [18, 9.5]].forEach(([H, inset], k) => {
+    Object.assign(koerner, { H: o.P, st: 'modern', lh: KOERNER_DRUM + 0.5 });
+    KOERNER_LEDGES.forEach(([H, inset], k) => {
       add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y, m: o.P, sits: true });
     });
-    for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true, y: o.y });
+    for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), KOERNER_DRUM, { skip: true, y: o.y });
     o.doorS = koernerDoorS(o, koerner);
     plan.koerner = o;
   }

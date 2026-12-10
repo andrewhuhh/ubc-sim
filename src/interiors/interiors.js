@@ -583,7 +583,7 @@ export class Interiors {
     this.frames(room);
     yield;
     const portals = this.portals(e, room);
-    Object.assign(st, { room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y });
+    Object.assign(st, { room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, seats: room.seats, y: room.y });
     if (st.kept) {
       room.settle();
       return st.kept;

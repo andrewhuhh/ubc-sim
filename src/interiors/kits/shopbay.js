@@ -39,6 +39,7 @@ export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 
       const [s, t] = at(a, d);
       if (kind === 'counter') room.spot('counter', s, t, level, { heading: out0, tag: staff, y });
       else if (kind === 'queue' || kind === 'seat') room.spot(kind, s, t, level, { heading: out0 + (o.heading ?? 0), y });
+      if (kind === 'seat' && o.sit != null) room.seat(s, t, level, { heading: out0 + (o.heading ?? 0), y: y + o.sit, table: o.table == null ? null : y + o.table });
       if (venue && o.role) room.spot('venue', s, t, level, { heading: out0 + (o.heading ?? 0), y, tag: { venue, role: o.role, y: o.y } });
     },
   };

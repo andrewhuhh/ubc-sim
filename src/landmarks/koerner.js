@@ -12,8 +12,10 @@ import { T } from './shapes.js';
 // Frontal proportions: https://commons.wikimedia.org/wiki/File:Koerner_library_ubc_01.jpg
 // Exterior details: https://commons.wikimedia.org/wiki/File:KoernerMainEntrance.JPG
 // s runs along the facade and +t faces Koerner Plaza. Heights are local to the footprint base.
-const SCREEN = 17.35, EAVE = 19.55, RIDGE = 23.5;
+const SCREEN = 20.5, EAVE = 23.05, RIDGE = 27.7;
 const NAVE = 4.1, REVEAL = 1.65, CANOPY = 8.25;
+/** The three stepped roof ledges ([height, inset from the plaza face]) and the end drums' height, shared with landmarks.js's records. */
+export const KOERNER_LEDGES = [[11.8, 1.5], [16.5, 5.5], [21.2, 9.5]], KOERNER_DRUM = 23;
 
 function surface(vertices) {
   const geo = new THREE.BufferGeometry();
@@ -89,7 +91,7 @@ function podium(k, sign) {
 }
 
 function wing(k, side) {
-  const { L, P, doorS, front, mats, inner, skin, bar, face, part, fine } = k;
+  const { L, P, doorS, front, mats, inner, skin, bar, face, part, fine, solid } = k;
   const edge = side * (L / 2 - 1.9), start = doorS + side * (NAVE + REVEAL);
   const mid = (start + edge) / 2, w = Math.abs(edge - start), h = SCREEN - P;
   const t = front + 0.05, y = P + h / 2, bays = Math.round(w / 5.3);
@@ -97,6 +99,7 @@ function wing(k, side) {
   // The existing walkable setbacks fit inside the envelope; the head of the screen is open.
   face(inner, mid, y, t - 0.62, w, h);
   face(skin, mid, y, t, w, h);
+  solid(k, mid, t - 0.31, w / 2, 0.31, k.y + P, k.y + SCREEN);
   for (let row = 0; row <= 3; row++) {
     const cy = P + row * h / 3;
     face(mats.darkMetal, mid, cy, t - 0.49, w, row === 0 ? 0.18 : 0.25);
@@ -153,6 +156,7 @@ function vault(k) {
   for (const side of [-1, 1]) {
     const x = doorS + side * (NAVE + REVEAL / 2);
     bar(mats.darkMetal, x, (P + EAVE) / 2, wall - 0.40, REVEAL, EAVE - P, 1.05);
+    solid(k, x, wall - 0.32, REVEAL / 2, 0.61, k.y + P, k.y + EAVE);
     // Narrow folded zinc jambs frame the central glass all the way up to the rolled eaves.
     for (let i = 0; i < 8; i++) {
       const s = doorS + side * (NAVE + (i + 0.5) * REVEAL / 8);
@@ -162,13 +166,13 @@ function vault(k) {
   }
   face(skin, doorS, (P + EAVE) / 2, wall, 2 * NAVE, EAVE - P);
   face(inner, doorS, (P + SCREEN) / 2, wall - 0.24, 2 * NAVE, SCREEN - P);
-  for (const y of [10.6, 13.7, 16.8])
+  for (const y of [12.5, 16.2, 19.8])
     face(mats.zinc, doorS, y, wall - 0.22, 2 * NAVE, 0.14);
   for (let i = -3; i <= 3; i++) {
     const s = NAVE * i / 3, h = course(s, CANOPY) - 0.23 - P;
     bar(mats.darkMetal, doorS + s, P + h / 2, wall + 0.055, 0.077, h, 0.13);
   }
-  for (const y of [P + 0.45, 11.7, 15.0, SCREEN, EAVE])
+  for (const y of [P + 0.45, 13.8, 17.7, SCREEN, EAVE])
     bar(mats.darkMetal, doorS, y, wall + 0.065, NAVE * 2, 0.092, 0.15);
   // The arched glazing sits well back from the cantilevered lip. Sky shows through the steel fans above it.
   const pane = [], gable = [], caps = [], intervals = k.fine ? 16 : 10;
@@ -220,7 +224,7 @@ export function addKoerner(o, { M, mats, merge, box, frameM, group, solid }) {
   const crossPin = new THREE.CylinderGeometry(0.09, 0.09, 0.54, 6, 1, true);
   const k = { ...o, front, frame, bar, face, part, box, merge, mats, inner, skin, clear, granite, fine, pin, crossPin, solid };
   // Keep the three roof ledges and end drums drawn at the same coordinates as their existing walk surfaces.
-  for (const [height, inset] of [[10, 1.5], [14, 5.5], [18, 9.5]]) {
+  for (const [height, inset] of KOERNER_LEDGES) {
     const t = front - inset + 0.5;
     for (const side of [-1, 1]) {
       const end = side * (L / 2 - 2.5), start = o.doorS + side * (NAVE + REVEAL / 2);
@@ -231,8 +235,8 @@ export function addKoerner(o, { M, mats, merge, box, frameM, group, solid }) {
   }
   for (const side of [-1, 1]) {
     const s = side * (L / 2 - 3.5), t = -W / 2 + 6;
-    part(mats.zinc, new THREE.CylinderGeometry(4, 4, 19.5, 20), T(s, 9.75, t));
-    part(mats.darkMetal, new THREE.CylinderGeometry(4.15, 4.15, 0.5, 20), T(s, 19.5, t));
+    part(mats.zinc, new THREE.CylinderGeometry(4, 4, KOERNER_DRUM, 20), T(s, KOERNER_DRUM / 2, t));
+    part(mats.darkMetal, new THREE.CylinderGeometry(4.15, 4.15, 0.5, 20), T(s, KOERNER_DRUM, t));
     wing(k, side);
   }
   vault(k);
