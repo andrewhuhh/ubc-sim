@@ -5,7 +5,8 @@ import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
 import { makeStudyProp } from './studyprop.js';
 import { makeBenchProp } from './benchprops.js';
-import { HERO } from './posedata.js';
+import { STANCE } from './posedata.js';
+import { FACE, BLINK, EXPRESSION, FACE_MOVE } from './facedata.js';
 import { EMOTE } from './emotedata.js';
 
 const HM = new THREE.Matrix4();
@@ -163,6 +164,10 @@ export class Avatar {
     this.em = null;
     this.wv = 0;
     this.dozeW = 0;
+    this.face = { ...EXPRESSION.rest };
+    /** Whether the eyes blink; a still (a portrait, a Photobooth card) turns it off. */
+    this.blink = true;
+    this.blinkT = 0.5 + Math.random() * 3;
     this.carryPose = null;
     this.carryW = 0;
     this.carryAt = new THREE.Vector3();
@@ -221,7 +226,7 @@ export class Avatar {
       this.hitGeo = geo;
       this.hitParts = splitParts(geo, (v) => si.getX(v));
     }
-    return rayParts(this.hitParts, (p) => HM.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(sk.bones[p.key].matrixWorld).multiply(sk.boneInverses[p.key]).multiply(m.bindMatrix), (p) => BONE_GROUP[p.key], a, b);
+    return rayParts(this.hitParts, (p) => HM.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(sk.bones[p.key].matrixWorld).multiply(sk.boneInverses[p.key]).multiply(m.bindMatrix), (p) => BONE_GROUP[p.key] ?? BONE_GROUP[4], a, b);
   }
 
   rig(slim) {
@@ -256,6 +261,11 @@ export class Avatar {
       this.elbows.push(bone(this.uppers[i], 0, -UPPER, 0));
       this.hands.push(bone(this.elbows[i], 0, -FORE, 0));
     }
+    const face = ([x, y, z], sx = 1) => bone(this.head, sx * x, y - (HIP_Y + SPINE + CHEST + NECK + HEAD), z);
+    this.eyes = face(FACE.eyes);
+    this.brows = [face(FACE.brow.at, -1), face(FACE.brow.at)];
+    this.mouth = face(FACE.mouth.at);
+    this.browY = this.brows[0].position.y;
     this.hand = new THREE.Object3D();
     this.hand.position.set(0, -GRIP, 0.01);
     this.hands[0].add(this.hand);
@@ -317,6 +327,7 @@ export class Avatar {
 
   hide(mask) {
     this.paintUniforms.uBodyHide.value = mask;
+    this.faceOff = (mask & 1) === 1;
   }
 
   /** Dithers the whole body out in the colour pass (0 hidden, 1 whole), for the first-person body through flips; the shadow stays. */
@@ -1226,9 +1237,10 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
-    if (o.hero) Object.assign(p, HERO);
+    if (o.stance) Object.assign(p, STANCE[o.stance]);
     this.dozeW += ((o.doze ? 1 : 0) - this.dozeW) * (1 - Math.exp(-DOZE.ease * dt));
     if (this.dozeW > 0.002) this.dozing(p, smooth(0, 1, this.dozeW));
+    this.express(dt, this.dozeW > 0.5 ? 'doze' : this.cheerT < CHEER.t || this.em ? 'cheer' : this.waveT < 1.8 ? 'wave' : st === 'air' && this.vy < -12 ? 'fall' : o.stance || 'rest');
     const T = o.tumble;
     if (T) this.tumbling(p, T);
     const flip = o.flip || 0;
@@ -1575,8 +1587,26 @@ export class Avatar {
     prop.scale.setScalar(Math.max(0.01, smooth(0.05, 0.4, cw)));
   }
 
+  /** Eases the face toward an expression (player/facedata.js) and runs the blink. */
+  express(dt, id) {
+    const f = this.face, to = EXPRESSION[id] || EXPRESSION.rest, k = 1 - Math.exp(-FACE_MOVE.ease * dt);
+    f.smile += (to.smile - f.smile) * k;
+    f.up += (to.up - f.up) * k;
+    f.tilt += (to.tilt - f.tilt) * k;
+    this.blinkT += dt;
+    f.shut = to.shut || (this.blink && BLINK.every.some((e) => this.blinkT % e < BLINK.shut)) ? 1 : 0;
+  }
+
   pose() {
-    const p = this.p;
+    const p = this.p, f = this.face, on = this.faceOff ? 0 : 1;
+    this.eyes.scale.set(on, on * (f.shut ? BLINK.scale : 1), on);
+    this.mouth.scale.set(on * (0.82 + 0.18 * f.smile), on * (FACE_MOVE.flat + (1 - FACE_MOVE.flat) * f.smile), on);
+    for (let i = 0; i < 2; i++) {
+      const b = this.brows[i];
+      b.scale.setScalar(on);
+      b.position.y = this.browY + f.up * FACE_MOVE.up;
+      b.rotation.z = (i ? 1 : -1) * f.tilt;
+    }
     this.hips.position.set(0, HIP_Y + p.hipY, p.hipZ);
     this.hips.rotation.set(p.hipX, p.hipYaw, p.hipRoll);
     this.spine.rotation.set(p.spX, p.spY, p.spZ);

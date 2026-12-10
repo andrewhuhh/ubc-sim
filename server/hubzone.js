@@ -50,8 +50,8 @@ const STRAY = 3000;
 /** How long after a leave an announced travel still becomes its landing (ms). */
 const HOP = 2000;
 /** Modes a player may hold inside, and the ones they may walk in with. */
-const INSIDE = new Set(['idle', 'walk', 'air', 'climb', 'sit']);
-const AFOOT = new Set(['idle', 'walk', 'air', 'climb']);
+const INSIDE = new Set(['idle', 'walk', 'air', 'climb', 'sit', 'stance']);
+const AFOOT = new Set(['idle', 'walk', 'air', 'climb', 'stance']);
 
 function draw(b, burst, ms, now) {
   b.left = Math.min(burst, b.left + (now - b.at) / ms);
