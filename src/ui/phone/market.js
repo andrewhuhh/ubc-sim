@@ -6,7 +6,7 @@ import { PARKADES } from '../../world/parkingdata.js';
 import { CARS_OPEN } from '../../core/flags.js';
 import { CAR_THUMBS, CAR_THUMBS_BIG } from '../../activities/garage/garagedata.js';
 import { money } from '../../economy/format.js';
-import { balance } from '../../economy/wallet.js';
+import { shownBalance, onBalance } from '../../economy/wallet.js';
 import { home, keyOpens, buyStoreDecor } from '../../economy/home.js';
 import { items } from '../../economy/inventory.js';
 import { onEconomy } from '../../net/ledger.js';
@@ -132,7 +132,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
 
   /** The wallet under a page's Buy, and what it is short of price c. */
   const purse = (c) => {
-    const have = balance();
+    const have = shownBalance();
     return '<p class="ph-mk-bal">You have ' + money(have) + (have < c ? ' · ' + money(c - have) + ' short' : '') + '</p>';
   };
   const carPage = (x) => {
@@ -257,6 +257,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
 
   onEconomy(() => !el?.hidden && render());
   market?.listen(() => !el?.hidden && render());
+  onBalance(() => !el?.hidden && render());
   return {
     id: 'market', name: 'Marketplace', icon: icon('store'),
     /** Fetches and decodes the furniture thumbnail sheets, behind the loader (main.js warming); the Decor app shares them. */
