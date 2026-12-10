@@ -94,7 +94,7 @@ export class Race extends DurableObject {
    */
   async board(c) {
     const s = this.s;
-    s.riders ||= {};
+    s.riders ??= {};
     const pool = s.phase === 'lobby' ? s.members : s.phase === 'race' && Date.now() < s.go ? s.racers : {};
     const of = Object.keys(pool).find((id) => pool[id].pid === c.ride && !pool[id].out);
     if (!of || c.ride === c.pid || Object.values(s.riders).some((r) => r.of === of)) {
@@ -111,7 +111,7 @@ export class Race extends DurableObject {
   /** Drops the passenger of driver `of` (they left or finished): `unride` with why, then their socket closes. */
   unride(of, why) {
     const s = this.s;
-    for (const [id, r] of Object.entries(s.riders || {})) {
+    for (const [id, r] of Object.entries(s.riders ?? {})) {
       if (r.of !== of) continue;
       delete s.riders[id];
       const c = this.conns().find((o) => o.id === id);

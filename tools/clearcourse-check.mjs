@@ -1,7 +1,7 @@
 // Clear course check: while a player races, every vehicle outside the race is a ghost for them alone.
 // 1. keeps/touches: the racer's own vehicle and cars other racers drive stay solid; parked cars, club loaners, owned cars
 //    and cars non-racers drive do not; only racers on foot or bikes touch the racer.
-// 2. ClearCourse over real world/vehicles.js: during a race the ghosts lose their colliders (no SOLID shape is gathered
+// 2. ClearCourse over real world/vehicles.js (the ghost batch shares the body batch's geometry): during a race the ghosts lose their colliders (no SOLID shape is gathered
 //    there) and draw from the ghost batch, a car a racer takes mid-race comes back solid, an owned car is faded, Driving's
 //    own solid() calls never bring a ghost back, a vehicle Driving made non-solid before the race stays non-solid after
 //    it, and when the race ends every other vehicle is solid and drawn as before.
@@ -49,6 +49,7 @@ const own = V.spawn('coupe', 2, 160, 0, 0, -7);
 own.mine = false;
 const ghosts = group.children.find((o) => o.name === 'vehicle-ghosts'), body = group.children.find((o) => o.name === 'vehicles');
 assert.ok(ghosts, 'the ghost batch is built with the world');
+assert.equal(ghosts.geometry, body.geometry, 'the ghost batch draws the body batch\'s vertices, no copy');
 const solidAt = (it) => colliders.gather(it.x - 0.1, it.z - 0.1, it.x + 0.1, it.z + 0.1, SOLID) > 0;
 const [a, b, c, loan] = V.items;
 V.update({ x: 60, z: 0 });

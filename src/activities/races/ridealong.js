@@ -1,14 +1,17 @@
 // Riding along in a car meet: a passenger in a coupe at a meet's lot whose driver is in that course's lobby rides the
 // race with them. The passenger's client opens the course's race socket naming the driver (net/race.js `ride`) and the
 // Race object (server/race.js) confirms (`aboard`) or refuses (`noride`); refused, it asks again every RETRY ms while
-// the passenger still sits in a coupe in the lot, so a driver who joins the lobby later still picks them up. The server
+// the passenger still sits in a coupe in the lot, so a driver who joins the lobby later still picks them up. No `aboard`
+// within WAIT ms counts as refused, and a server that answers like an older Race object (a lobby, a busy or a go not
+// naming the driver before `aboard`, so it took the socket as a racer) is left at once and not asked again this
+// session: a rider is never on the grid or counted. The server
 // decides who is aboard and runs every time: the passenger hears the go, their driver's gates and finish, and is dropped
 // when the driver leaves or finishes. Meanwhile meets.js locks them in their seat, ghosts the course (clearcourse.js)
 // and shows the run read-only in the race HUD. A passenger earns no time, record or stat.
 import { raceSocket, raceOnline } from '../../net/race.js';
 import { serverClock, lapClock } from '../../core/realtime.js';
 
-const RETRY = 4000;
+const RETRY = 4000, WAIT = 3000;
 
 export class RideAlong {
   /** ctx: { net, player, toast }; routes: the car meets (meets.js routes, with `def.lot`). */
@@ -19,6 +22,7 @@ export class RideAlong {
     this.ask = null;
     this.ride = null;
     this.tried = -Infinity;
+    this.old = false;
   }
 
   /** The race this passenger rides in, counting down or on, as a meets.js-style run, or null. */
@@ -62,8 +66,8 @@ export class RideAlong {
       }
       return;
     }
-    const seat = playing && raceOnline() ? this.seat() : null;
-    if (this.ask && (!seat || seat.it !== this.ask.it || seat.pid !== this.ask.pid)) this.leave();
+    const seat = playing && raceOnline() && !this.old ? this.seat() : null;
+    if (this.ask && (!seat || seat.it !== this.ask.it || seat.pid !== this.ask.pid || now - this.tried > WAIT)) this.leave();
     if (!seat || this.sock || now - this.tried < RETRY) return;
     this.tried = now;
     this.ask = seat;
@@ -74,6 +78,10 @@ export class RideAlong {
 
   on(m) {
     const [kind] = m, ride = this.ride;
+    if (this.ask && (kind === 'lobby' || kind === 'busy' || kind === 'full' || (kind === 'go' && m[1]?.ride == null))) {
+      this.old = true;
+      return this.leave();
+    }
     if (kind === 'aboard' && this.ask) {
       this.ride = { ...this.ask, driver: m[1], run: null, racers: new Set(), done: 0 };
       this.ask = null;

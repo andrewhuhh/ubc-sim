@@ -673,6 +673,21 @@ export function* vehicleBuilding(T, paint, extra = []) {
   return { geo, glass: pane.length ? yield* baking(pane) : null };
 }
 
+/**
+ * Makes \`batch\` draw \`from\`'s geometry, so a second material over the same instances costs no vertex memory. Three
+ * (r187, vendor/) keeps a BatchedMesh's vertices in \`geometry\` and each added geometry's range in \`_geometryInfo\`
+ * (\`_geometryCount\` of them, the free ids in \`_availableGeometryIds\`, the next free start in \`_nextVertexStart\` and
+ * \`_nextIndexStart\`, \`_geometryInitialized\` once the buffers exist); instances only name a geometry id. Call it
+ * after \`from\`'s last addGeometry and before \`batch\` gets any geometry of its own; then add instances by \`from\`'s ids.
+ */
+function shareGeometry(batch, from) {
+  batch.geometry.dispose();
+  Object.assign(batch, {
+    geometry: from.geometry, _geometryInfo: from._geometryInfo, _geometryCount: from._geometryCount, _availableGeometryIds: from._availableGeometryIds,
+    _nextVertexStart: from._nextVertexStart, _nextIndexStart: from._nextIndexStart, _maxVertexCount: from._maxVertexCount, _maxIndexCount: from._maxIndexCount, _geometryInitialized: from._geometryInitialized,
+  });
+}
+
 export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
   vehicleShapes();
@@ -824,7 +839,7 @@ export function addVehicles(data, group, paint, parking = {}) {
   gmesh.perObjectFrustumCulled = gmesh.sortObjects = false;
   gmesh.name = 'vehicle-glass';
   gmesh.renderOrder = 2;
-  const fmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, ghostMat);
+  const fmesh = new THREE.BatchedMesh(Math.max(1, count), 1, 0, ghostMat);
   fmesh.frustumCulled = false;
   fmesh.perObjectFrustumCulled = fmesh.sortObjects = false;
   fmesh.name = 'vehicle-ghosts';
@@ -871,12 +886,12 @@ export function addVehicles(data, group, paint, parking = {}) {
   for (const g of geos) {
     g.id = mesh.addGeometry(g.geo);
     g.gid = g.glass ? gmesh.addGeometry(g.glass) : -1;
-    g.fid = fmesh.addGeometry(g.geo);
   }
+  shareGeometry(fmesh, mesh);
   for (const it of list) {
     it.id = mesh.addInstance(it.g.id);
     it.gid = it.g.gid >= 0 ? gmesh.addInstance(it.g.gid) : -1;
-    it.fid = fmesh.addInstance(it.g.fid);
+    it.fid = fmesh.addInstance(it.g.id);
     put(it);
     show(it, false);
   }

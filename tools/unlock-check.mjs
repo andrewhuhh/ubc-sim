@@ -387,6 +387,12 @@ const frame = () => {
   return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), worldCpu: c1 - c0, worldCpuAt: [a0, a1], interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s2, s3), interiorsCpu: c2 - c1, interiorsCpuAt: [a1, a2], up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
 };
 
+// A clear course (activities/races/clearcourse.js): after unlock a few parked cars and an owned car beside them are
+// ghosted in view and back. The ghost batch shares the body batch's vertices and the owned car swaps to the ghost
+// material, both warmed before unlock, so this must compile nothing and upload under UPLOAD_MAX.
+const routeEnd = ROUTE[ROUTE.length - 1], fromEnd = (it) => Math.hypot(it.x - routeEnd[0], it.z - routeEnd[1]);
+const ghostAt = world.vehicles.items.filter((it) => !it.T.spec.boat && !it.loan && it.T.kind !== 'scooter').sort((a, b) => fromEnd(a) - fromEnd(b))[0];
+const ownCar = world.vehicles.spawn('coupe', 1, ghostAt.x + Math.cos(ghostAt.a) * 4, ghostAt.z - Math.sin(ghostAt.a) * 4, ghostAt.a, -1);
 place(...ROUTE[0]);
 let settled = false;
 paintSettled().then(() => { settled = true; });
@@ -395,7 +401,7 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...world.vehicles.materials, ...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
@@ -446,7 +452,26 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
     from = to;
   }
 }
+place(ghostAt.x + Math.sin(ghostAt.a) * 12, ghostAt.z + Math.cos(ghostAt.a) * 12);
+camera.lookAt(ghostAt.x, focus.y + 1, ghostAt.z);
+frames.push({ ...frame(), jump: true });
+const ghosted = [ownCar, ...world.vehicles.items.filter((it) => it.on && Math.hypot(it.x - ghostAt.x, it.z - ghostAt.z) < 40).slice(0, 6)];
+const ghostSteps = [];
+for (const on of [true, false]) {
+  for (const it of ghosted) world.vehicles.ghost(it, on);
+  for (let i = 0; i < 30; i++) {
+    camera.lookAt(ghostAt.x, focus.y + 1, ghostAt.z);
+    const f = frame();
+    frames.push(f);
+    ghostSteps.push(f.up);
+  }
+}
+place(...routeEnd);
+frames.push({ ...frame(), jump: true });
 for (let i = 0; i < 120; i++) frames.push(frame());
+const batches = world.group.getObjectsByProperty('isBatchedMesh', true), ghostBatch = batches.find((b) => b.name === 'vehicle-ghosts'), bodyBatch = batches.find((b) => b.name === 'vehicles');
+const vertexBytes = (g) => Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, 0) + (g.index?.array.byteLength ?? 0);
+const ghostText = 'clear course: ghosted ' + ghosted.length + ' vehicles (1 owned) in view and back, worst upload ' + (Math.max(...ghostSteps) / 1024).toFixed(0) + ' KB; ghost batch ' + (ghostBatch.geometry === bodyBatch.geometry ? 'shares' : 'copies') + ' the body batch\'s ' + (vertexBytes(bodyBatch.geometry) / 1048576).toFixed(2) + ' MB of vertices (' + (ghostBatch.geometry === bodyBatch.geometry ? '+0' : '+' + (vertexBytes(ghostBatch.geometry) / 1048576).toFixed(2)) + ' MB)';
 // The fresh-tile sweep (players' walks don't reach every tile): until every streamed ground and paint tile has been
 // made after unlock and near cover has painted every ground tile after unlock, teleport RUN_IN m short of the nearest
 // tile still owed (a streamed tile made before unlock waits until it has been dropped), drive in at SPEED and stand
@@ -624,6 +649,7 @@ const probed = probes.map((f) => onCpu(f, 'interiors', Math.max(0, f.interiors -
 if (probed.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('negative test failed: ' + probeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the frame accounting would hide real work');
 const draped = drapes.map((f) => onCpu(f, 'world', Math.max(0, f.world - gcIn(f.worldAt))).work), drapeText = 'ground tile ' + drapeKey + ' draped whole in a frame read as ' + draped.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
 if (draped.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('drape negative test failed: ' + drapeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the walk would hide a first-visit drape');
+if (ghostBatch.geometry !== bodyBatch.geometry) fails.unshift('the clear course\'s ghost batch copies the vehicles\' vertices instead of sharing them');
 if (unswept.length) fails.unshift('the fresh-tile sweep left ' + unswept.length + ' tile(s) not made after unlock in ' + hops + ' hops, e.g. ' + unswept.slice(0, 3).map((o) => o.what).join(', '));
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
@@ -631,7 +657,7 @@ if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staf
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText;
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText + '; ' + ghostText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
