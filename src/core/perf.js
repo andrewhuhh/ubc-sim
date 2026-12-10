@@ -388,7 +388,7 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * 1x1 scissor of the scene target, so every draw has the formats play draws with. BOOT_SLICE_MS of them a task, each
  * task setting and restoring the whole warm-up state itself.
  */
-const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 200 : 400, WARM_LAYER = 31;
+const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 50 : 400, WARM_LAYER = 31;
 /** The iOS boot profile's warm-up draws per task: a short burst, then gl.finish(), so uploads never queue far ahead of the GPU. */
 const IOS_SLICE_MS = 12;
 let DREW = new WeakSet();

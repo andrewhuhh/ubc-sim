@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { resolveFit, dressFit, topSleeve } from './garments.js';
 import { mergeIndexed } from './meshmerge.js';
 import { FACE } from './facedata.js';
+import { coverOf } from './hairdata.js';
+import { buildHair } from './hair.js';
 import { SWATCHES } from './swatches.js';
 
 export const DEFAULT_LOOK = {
@@ -196,28 +198,9 @@ export function buildBody(av, L) {
     add(box(0.04, 0.05, 0.022, -0.09, 1.38, front + 0.003), av.chest, '#002145');
   }
 
-  if (hair === 'buzz') add(new THREE.SphereGeometry(0.147, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1, 1.08, 1.05).rotateX(-0.45).translate(0, hy, 0), av.head, L.hairColor);
-  if (hair === 'ponytail') {
-    add(new THREE.SphereGeometry(0.151, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.08, 1.05).rotateX(-0.55).translate(0, hy, 0), av.head, L.hairColor);
-    add(ball(0.04, 6, 4, 0, hy + 0.05, -0.15), av.head, L.hairColor);
-    add(cyl(0.038, 0.015, 0.24, 6, 0, hy - 0.08, -0.17), av.head, L.hairColor);
-  }
-  if (hair === 'short' || hair === 'long' || hair === 'bun') {
-    add(new THREE.SphereGeometry(0.151, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.08, 1.05).rotateX(-0.55).translate(0, hy, 0), av.head, L.hairColor);
-  }
-  if (hair === 'long') {
-    add(box(0.29, 0.38, 0.07, 0, hy - 0.12, -0.11), av.head, L.hairColor);
-    for (const sx of [-1, 1]) add(box(0.04, 0.27, 0.16, sx * 0.146, hy - 0.06, -0.025), av.head, L.hairColor);
-  }
-  if (hair === 'bun') add(ball(0.085, 8, 6, 0, hy + 0.16, -0.09), av.head, L.hairColor);
-  if (hair === 'curly') {
-    for (let k = 0; k < 14; k++) {
-      const el = k < 8 ? 0.35 : k < 13 ? 0.95 : 1.5;
-      const az = k < 8 ? 0.9 + (k / 7) * (Math.PI * 2 - 1.8) : k < 13 ? ((k - 8) / 5) * Math.PI * 2 + 0.3 : 0;
-      const r = k < 8 ? 0.072 : 0.078;
-      add(new THREE.IcosahedronGeometry(r, 0).translate(Math.sin(az) * Math.cos(el) * 0.137, hy + Math.sin(el) * 0.15, Math.cos(az) * Math.cos(el) * 0.137 - 0.01), av.head, L.hairColor);
-    }
-  }
+  const hat = F.head || F.extra.some(([n]) => n === 'toque') || suit ? null : L.hat;
+  const worn = [F.head?.base, ...F.extra.map(([n]) => 'extra:' + n), hat && 'hat:' + hat].filter(Boolean);
+  for (const g of buildHair(hair, coverOf(worn))) add(g, av.head, L.hairColor);
 
   if (T && kind === 'hoodie') {
     add(new THREE.TorusGeometry(0.105, 0.045, 5, 9, Math.PI).rotateX(-Math.PI / 2).scale(1.05, 1, 0.95).translate(0, 1.475, -0.035), av.chest, dark);
@@ -267,13 +250,12 @@ export function buildBody(av, L) {
     add(box(0.12, 0.028, 0.262, lx, 0.014, 0.045), av.feet[i], '#3a3a42');
   }
 
-  const hat = F.head || F.extra.some(([n]) => n === 'toque') ? null : L.hat;
-  if (hat === 'cap' && !suit) {
+  if (hat === 'cap') {
     add(new THREE.SphereGeometry(0.158, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.9, 1.06).translate(0, hy + 0.03, -0.005), av.head, '#002145');
     add(box(0.2, 0.016, 0.13, 0, hy + 0.035, 0.19), av.head, '#002145');
     add(box(0.09, 0.07, 0.02, 0, hy + 0.09, 0.14), av.head, '#f2a900');
     add(ball(0.018, 5, 3, 0, hy + 0.175, 0), av.head, '#f2a900');
-  } else if (hat === 'toque' && !suit) {
+  } else if (hat === 'toque') {
     add(new THREE.SphereGeometry(0.162, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.25, 1.06).translate(0, hy + 0.02, -0.005), av.head, '#0055b7');
     add(cyl(0.166, 0.166, 0.06, 10, 0, hy + 0.04, -0.005, 1.06, true), av.head, '#f2a900');
     add(ball(0.05, 7, 5, 0, hy + 0.23, -0.01), av.head, '#f2a900');
