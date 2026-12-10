@@ -240,10 +240,10 @@ body.podium #tip-stack { visibility: hidden; }
 #chat-log li.lv { padding-left: var(--ui-s1); }
 #chat-log li.lv.mention { padding-left: calc(var(--ui-s1) * 2); }
 #chat-log li.lv > .ui-badge.inline { margin-right: var(--ui-s1); }
-#chat-log .scope { background: none; box-shadow: inset 0 0 0 var(--ui-bw) currentColor; margin-right: var(--ui-s1); }
+#chat-log .scope { background: var(--ui-surface-hud); box-shadow: inset 0 0 0 var(--ui-bw) currentColor; margin-right: var(--ui-s1); }
 #chat-log .scope.party { color: var(--ui-party); }
 #chat-log .scope.local { color: var(--ui-text-2); padding: 0 var(--ui-s0); min-width: 0; }
-#chat-log li.near .scope { color: var(--ui-hud-ink); }
+#chat-log li.near .scope { color: var(--ui-hud-ink); text-shadow: none; }
 #chat-log .scope .ui-icon { width: var(--ui-t-xs); height: var(--ui-t-xs); }
 #chat-log .lvchip { background: var(--ui-line); color: var(--ui-text-strong); }
 #chat-log li.self b { color: var(--ui-gold); }
