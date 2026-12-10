@@ -164,11 +164,11 @@ async function undo(env, actor, r, { why, note, premium, linked }, now) {
   throw new HttpError(503, 'busy');
 }
 
-/** Tells both players' open tabs to fetch their market notes (net/marketnotes.js). Never rejects. */
+/** Tells both players' open tabs to fetch their market notes (net/marketnotes.js) and sync their ledger. Never rejects. */
 async function ping(env, ids) {
   try {
     const p = presence(env);
-    await Promise.all(ids.map((id) => p.tell(id, { k: 'market' })));
+    await Promise.all(ids.flatMap((id) => [p.tell(id, { k: 'market' }), p.tell(id, { k: 'ledger' })]));
   } catch (err) {
     console.error('market reverse tell', String(err));
   }

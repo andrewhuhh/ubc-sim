@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
+import worker from '../index.js';
 import { client } from './helpers.js';
+import { SESSION_COOKIE, PRESENCE } from '../../src/net/protocol.js';
 import { LISTINGS, XFER } from '../../src/net/protocol.js';
 import { price, marketFee, decorPrice, BAG } from '../../src/economy/prices.js';
 import { worthOf } from '../save.js';
@@ -46,6 +48,24 @@ async function player(name, c = 0, items = [], opts = {}) {
   p.get = async () => (await p.call('GET', '/api/market')).data;
   return p;
 }
+/** The pushes p's Presence socket gets, as they arrive. */
+async function pushes(p) {
+  const ws = (await worker.fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + p.jar.token } }), env)).webSocket;
+  const got = [];
+  ws.accept();
+  ws.addEventListener('message', (e) => { got.push(JSON.parse(e.data)); });
+  await new Promise((r) => setTimeout(r, 50));
+  return got;
+}
+const until = async (fn, ms = 2000) => {
+  const end = Date.now() + ms;
+  while (!(await fn())) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+const told = (got) => got.filter((m) => m[0] === '!' && m[1]?.k === 'ledger').length;
+
 const row = (id) => env.DB.prepare('SELECT * FROM market_listings WHERE id = ?').bind(id).first();
 const lease = () => ({ unit: 'brock', since: now() - 1000, until: now() + 7 * 864e5, decor: [{ id: 'arcade' }] });
 
@@ -102,6 +122,26 @@ describe('market: buying', () => {
     expect(mine).toMatchObject({ state: 'paid', bought: false });
     expect(typeof mine.buyer).toBe('string');
     expect(await cents(b.id)).toBe(1_000_000 - c);
+  });
+
+  it("tells the seller's open tabs to sync their ledger on a sale, a payout the cron makes and an item it returns", async () => {
+    const s = await player('Told', 0, [FISH, FISH, FISH]), b = await player('Teller', 1_000_000);
+    const got = await pushes(s);
+    const c = price(FISH) * 2;
+    const l = (await s.list(1, c)).data.row;
+    expect(told(got)).toBe(0);
+    expect((await b.buy(l)).data.row.state).toBe('paid');
+    await until(() => told(got) === 1);
+    const l2 = (await s.list(2, c)).data.row;
+    await env.DB.prepare("UPDATE market_listings SET state = 'sold', buyer_id = ?, sold_at = ?, at = ? WHERE id = ?").bind(b.id, now(), now() - LISTINGS.stale - 1, l2.id).run();
+    await tickMarket(env);
+    expect((await row(l2.id)).state).toBe('paid');
+    await until(() => told(got) === 2);
+    const l3 = (await s.list(3, c)).data.row;
+    await env.DB.prepare('UPDATE market_listings SET expires_at = ? WHERE id = ?').bind(now() - 1, l3.id).run();
+    await tickMarket(env);
+    expect((await row(l3.id)).state).toBe('returned');
+    await until(() => told(got) === 3);
   });
 
   it('refuses a stale price, your own listing, no money and no room', async () => {
