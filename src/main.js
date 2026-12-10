@@ -46,6 +46,7 @@ import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
+import { updateKit } from './render/avatarlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { tabIcon } from './ui/tabicon.js';
@@ -2249,6 +2250,7 @@ function frame(now) {
   wetReady = true;
   updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+  updateKit(lit.day);
   ring.update(dt);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
