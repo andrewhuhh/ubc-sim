@@ -104,7 +104,7 @@ Additions to `data/campus.json`. Every key is optional unless noted, and coordin
 | `ma` | `material` |
 | `no` | `ubc:building_num` |
 
-Buildings already carried `n` name, `H` height, `m` min height, `k` kind, `l` levels, `rl` roof levels, `rh` roof height, `rs` roof shape, `mt` material, `c` colour, `rc` roof colour, `rm` roof material, `a` amenity.
+Buildings already carried `n` name, `H` height, `m` min height, `k` kind, `l` levels, `rl` roof levels, `rh` roof height, `rs` roof shape, `mt` material, `c` colour, `rc` roof colour, `rm` roof material, `a` amenity. `H` is measured where `tools/data/heights.json` has the building (`tools/build_heights.py`), and `ih`, set on towers measured much taller than their estimate, caps the height its generic interior's levels fill.
 
 ### `sites`: named areas
 

@@ -17,10 +17,10 @@ const gate = (g, r, band) => {
   return o;
 };
 
-/** A short hash of the gates in order, so a leaderboard resets when a course's geometry changes. */
-const version = (seq) => {
+/** A short hash of the gates in order and the course's `rev`, so a leaderboard resets when a course's geometry changes. */
+const version = (seq, rev) => {
   let h = 2166136261;
-  for (const c of JSON.stringify(seq.map((g) => [Math.round(g.x), Math.round(g.z), g.y ?? null, g.band ?? null, g.floor ?? null, g.r]))) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  for (const c of JSON.stringify(seq.map((g) => [Math.round(g.x), Math.round(g.z), g.y ?? null, g.band ?? null, g.floor ?? null, g.r])) + (rev ? '#' + rev : '')) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 };
 
@@ -41,7 +41,7 @@ export function course(id) {
     seq = Array.from({ length: t.laps || 1 }, () => lap).flat();
   }
   const cap = t.cap ?? (t.par ? Math.min(CAP.max, Math.max(CAP.min, t.par * CAP.k)) : null), grace = t.grace ?? (t.par ? Math.max(GRACE.min, Math.round(t.par * GRACE.k)) : null);
-  return { start: gates[0], seq, cap, grace, max: t.max ?? null, fun: t.fun === true, version: version(seq), per: seq.length / (t.passes || t.laps || 1) };
+  return { start: gates[0], seq, cap, grace, max: t.max ?? null, fun: t.fun === true, version: version(seq, t.rev), per: seq.length / (t.passes || t.laps || 1) };
 }
 
 /**
