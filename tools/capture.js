@@ -710,15 +710,20 @@ const UI = {
   /**
    * A race's next checkpoint marked like a waypoint (ui/marks/marks.js over activities/races/beam.js raceBeam) over the
    * real HUD markup: the beam in the car meets' orange (meets.js route colour) 320 m ahead with the arrow and distance over it (`on`, the
-   * default), or behind and to the right, the arrow pinned to the screen edge (`off`).
+   * default), or behind and to the right, the arrow pinned to the screen edge (`off`). Under --touch the touch layout
+   * (ui/touch.js) shows as while driving, and the result names any touch button the arrow overlaps.
    */
   async racewaypoint(arg) {
     arg ||= 'on';
     localStorage.clear();
-    const [{ Beam, raceBeam }, { Marks }, { ORANGE }, html] = await Promise.all([import('../src/activities/races/beam.js'), import('../src/ui/marks/marks.js'), import('../src/activities/races/meetdress.js'), fetch('index.html').then((r) => r.text())]);
+    const [{ Beam, raceBeam }, { Marks }, { ORANGE }, { TOUCH }, html] = await Promise.all([import('../src/activities/races/beam.js'), import('../src/ui/marks/marks.js'), import('../src/activities/races/meetdress.js'), import('../src/core/quality.js'), fetch('index.html').then((r) => r.text())]);
     const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud');
     hudEl.hidden = false;
     document.body.append(hudEl);
+    if (TOUCH) {
+      const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+      new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: () => true, bikeCallable: () => true, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
+    }
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
     stage.append(canvas);
@@ -739,7 +744,9 @@ const UI = {
     renderer.render(scene, camera);
     await frames(4);
     const el = marks.raceEl, r = el.getBoundingClientRect();
-    return { shown: !el.hidden, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), dist: el.lastChild.textContent, tone: getComputedStyle(el).getPropertyValue('--c').trim() };
+    const hits = (b) => b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    const overlaps = TOUCH ? [...document.querySelectorAll('#hud button, #hud [id^="t-"]')].filter((b) => getComputedStyle(b).display !== 'none' && hits(b.getBoundingClientRect())).map((b) => b.id || b.className) : undefined;
+    return { shown: !el.hidden, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), box: [r.left, r.top, r.right, r.bottom].map(Math.round), dist: el.lastChild.textContent, tone: getComputedStyle(el).getPropertyValue('--c').trim(), overlaps };
   },
   async deepsea() {
     localStorage.clear();
