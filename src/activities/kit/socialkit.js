@@ -233,7 +233,7 @@ export class Cast {
       this.q.setFromAxisAngle(this.up, c.yaw);
       this.sc.setScalar(c.scale);
       this.m.compose(this.p, this.q, this.sc);
-      b.add(this.m, c.look, flinchPose(c.target, this.m, c.pose, c.look, c.yaw + g.rotation.y, c.scale, dt, g.matrixWorld), false, c.target.paint);
+      b.add(this.m, c.look, flinchPose(c.target, this.m, c.pose, c.look, c.yaw + g.rotation.y, c.scale, dt, g.matrixWorld), false, c.target.paint, null, !!this.site.it);
     }
     b.end();
   }

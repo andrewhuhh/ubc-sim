@@ -18,6 +18,7 @@ export class ShopStaff {
   constructor(ctx, interiors) {
     this.ctx = ctx;
     this.cast = new Cast(ctx, POOL);
+    this.cast.indoor = true;
     interiors.riders.push(this.cast.bodies.people, this.cast.bodies.umbrellas);
     this.free = Array.from({ length: POOL }, () => this.cast.add({ name: '', x: 0, z: 0, shown: false, tagY: TAG_Y }));
     this.held = new Map();

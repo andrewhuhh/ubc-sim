@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { INDOOR } from '../render/indoorlight.js';
 import { BODY_PAINT_FRAG, BODY_PAINT_APPLY, BODY_WET, PAINT_SHOW, splitParts, rayParts } from '../render/bodypaint.js';
 
 const VERT_DECL = [
@@ -94,9 +95,10 @@ const PAINT_VERT = [
   'vBodyGroup = bpLimb <= 1 ? 0.0 : bpLimb == 2 ? 1.0 : bpLimb == 3 || bpLimb == 5 ? 4.0 : bpLimb == 4 || bpLimb == 6 ? 5.0 : bpLimb == 7 || bpLimb == 9 ? 2.0 : 3.0;',
   'vNpcRow = float( gl_InstanceID );',
   'vNpcPaint = ( int( aPose2.w + 0.5 ) & 128 ) != 0 ? 1.0 : 0.0;',
+  'vNpcIndoor = ( int( aPose2.w + 0.5 ) & 512 ) != 0 ? 1.0 : 0.0;',
 ].join('\n');
 
-const PAINT_DECL = 'varying vec3 vBodyRest;\nvarying float vBodyGroup;\nvarying float vNpcRow;\nvarying float vNpcPaint;';
+const PAINT_DECL = 'varying vec3 vBodyRest;\nvarying float vBodyGroup;\nvarying float vNpcRow;\nvarying float vNpcPaint;\nvarying float vNpcIndoor;';
 
 const PAINT_FRAG = [
   '#include <color_fragment>',
@@ -118,6 +120,7 @@ function patch(shader, colors, paintTex) {
   let v = shader.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DECL);
   if (colors) {
     shader.uniforms.uNpcPaint = paintTex;
+    shader.uniforms.uIndoor = INDOOR;
     shader.uniforms.uPaintShow = PAINT_SHOW;
     v = v
       .replace('#include <common>', '#include <common>\n' + PAINT_DECL)
@@ -133,7 +136,8 @@ function patch(shader, colors, paintTex) {
     .replace('#include <clipping_planes_fragment>', FADE);
   if (colors) {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uNpcPaint;\n' + PAINT_DECL + '\n' + BODY_PAINT_FRAG)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uNpcPaint;\nuniform vec3 uIndoor;\n' + PAINT_DECL + '\n' + BODY_PAINT_FRAG)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIndoor * vNpcIndoor;')
       .replace('#include <color_fragment>', PAINT_FRAG)
       .replace('#include <roughnessmap_fragment>', BODY_WET);
   }
@@ -339,8 +343,9 @@ export function makeBodies(paint, max) {
       n = 0;
       u = 0;
     },
+    /** indoor: the body stands inside a building, so it takes the indoor ambient its room is lit by (render/indoorlight.js). */
     /** build: [head scale - 1, stoop, arm hold] where hold is 1/2 a hand held out on the +x/-x side, 3 both hands on a stroller, 4/5 a leash on the +x/-x side. */
-    add(matrix, look, pose, umbrella, paint = null, build = null) {
+    add(matrix, look, pose, umbrella, paint = null, build = null, indoor = false) {
       if (n >= max) return;
       const wet = !!paint?.live;
       if (wet) {
@@ -354,7 +359,7 @@ export function makeBodies(paint, max) {
       attrs.aSkin.setXYZ(n, look.skin.r, look.skin.g, look.skin.b);
       attrs.aHair.setXYZ(n, look.hair.r, look.hair.g, look.hair.b);
       attrs.aPose.setXYZW(n, pose[0], pose[1], pose[2], pose[3]);
-      attrs.aPose2.setXYZW(n, pose[4], pose[5], pose[6], look.style | (umbrella ? 32 : 0) | (wet ? 128 : 0));
+      attrs.aPose2.setXYZW(n, pose[4], pose[5], pose[6], look.style | (umbrella ? 32 : 0) | (wet ? 128 : 0) | (indoor ? 512 : 0));
       if (build) attrs.aBuild.setXYZ(n, build[0], build[1], build[2]);
       else attrs.aBuild.setXYZ(n, 0, 0, 0);
       n++;
