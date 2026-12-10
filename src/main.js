@@ -152,7 +152,7 @@ import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
 import { Hubs, NO_HUBS } from './activities/hubs/hubs.js';
-import { hubViewHook } from './activities/hubs/hubview.js';
+import { hubViewHook, hubViewData } from './activities/hubs/hubview.js';
 import { HomeNudge } from './activities/residences/homenudge.js';
 import { Recall } from './activities/residences/recall.js';
 import { Furnish } from './activities/residences/furnish.js';
@@ -379,6 +379,7 @@ const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0
 
 bootMark('startup');
 const [[data, lots], , bakedMap] = await Promise.all([loadWorldData(district), loadTerrain(district.terrain), loadMap(district.map, { overview: !LEAN && !IOS_BOOT }), loadChunkIndex(district)]);
+hubViewData(data);
 data.lots = lots;
 const trafficPlanned = primeTraffic(data);
 bootMark('fetch+parse');

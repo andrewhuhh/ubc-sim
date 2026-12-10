@@ -2838,11 +2838,37 @@ async function interior(spec) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
   if (q.has('view')) {
-    // A hub's baked window view (activities/hubs/hubview.js) round the layout, turned from world axes into the interior's frame.
-    const { CUBE, VIEW_SIZE, viewUrl } = await import('../src/activities/hubs/hubviewdata.js');
-    scene.background = await new THREE.CubeTextureLoader().loadAsync(CUBE.map((f) => viewUrl(id, q.get('view'), f, VIEW_SIZE.high)));
-    scene.background.colorSpace = THREE.SRGBColorSpace;
-    scene.backgroundRotation.y = P.frame.a;
+    // A hub's baked window view (activities/hubs/hubsky.js) round the layout from its bake point, turned from world axes
+    // into the interior's frame (&flat: the bare cube map as the background, as it showed before the projection).
+    const [{ CUBE, VIEW_SIZE, viewUrl }, { HUBS }, { facePoint }, { hubSky, skyMaterial }] = await Promise.all([import('../src/activities/hubs/hubviewdata.js'), import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubview.js'), import('../src/activities/hubs/hubsky.js')]);
+    const cube = await new THREE.CubeTextureLoader().loadAsync(CUBE.map((f) => viewUrl(id, q.get('view'), f, VIEW_SIZE.high)));
+    cube.colorSpace = THREE.SRGBColorSpace;
+    const hub = HUBS[id];
+    if (q.has('flat') || !hub) {
+      scene.background = cube;
+      scene.backgroundRotation.y = P.frame.a;
+    } else {
+      const at = facePoint(hub), [s, t] = room.local(at.x, at.z), mat = skyMaterial(), sky = hubSky(mat);
+      mat.uniforms.map.value = cube;
+      sky.position.set(s, room.ly(room.levels.indexOf(0)) + at.y - hub.y, t);
+      sky.rotation.y = P.frame.a;
+      sky.updateMatrix();
+      scene.add(sky);
+    }
+  }
+  if (q.has('shade')) {
+    // The hub realm's contact shade (interiors/shade.js) under the furniture, round the columns and along the wall feet.
+    const { roomShade, shadeMaterial } = await import('../src/interiors/shade.js');
+    const shade = roomShade(room, shadeMaterial());
+    if (shade) group.add(shade);
+  }
+  if (q.has('exits')) {
+    // The hub realm's exit signs and mats (activities/hubs/hubexit.js), turned from the realm back into the interior's frame.
+    const [{ HUBS, HUB }, { hubExits }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubexit.js')]);
+    const exits = hubExits(HUBS[id], materials.glow), frame = new THREE.Matrix4().compose(new THREE.Vector3(room.o.x, HUB.realmY, room.o.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -room.o.a), new THREE.Vector3(1, 1, 1));
+    exits.applyMatrix4(frame.invert());
+    exits.position.y += room.ly(room.levels.indexOf(0));
+    scene.add(exits);
   }
   scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
   if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
