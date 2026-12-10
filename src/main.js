@@ -1807,8 +1807,6 @@ const fullMap = new FullMap($('map'), mapTiles, {
   onPing: (x, z) => marks.pingAt(x, z),
   snap,
   locate: () => P.pos,
-  yaw: () => cam.yaw,
-  northUp: () => minimap.northUp,
 });
 function fitView() {
   renderer.setSize(innerWidth, innerHeight);
