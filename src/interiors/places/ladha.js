@@ -37,7 +37,7 @@ override({ id: 747 }, function* (room, entry) {
   for (let k = 0; k < 4; k++) room.spot('stand', -2 + k * 2, 0.6, 0);
   room.box(4.4, T0 + 0.12, 0, 2.6, top - 0.5, 0.12, '#8a93a0');
   for (let k = 0; k < 3; k++) room.box(4.4, T0 + 0.2, 0.8 + k * 2.2, 2.2, 1.8, 0.03, ['#5f607e', '#767b98', '#8f97b0'][k]);
-  room.lift(6.2, T0 + 1.2);
+  room.lift(6.1, T0 + 2.15);
   room.stairs(0, [-4.6, 0.4, T0 + 0.2, T0 + 1.6], '-s', { color: '#b9824a', rail: '#2a3350' });
 
   yield;
@@ -69,7 +69,7 @@ override({ id: 747 }, function* (room, entry) {
   room.slab(0, [5, S1, T0, T1], { color: '#b5ae8c', y: 0.02 });
   room.box(S1 - 0.1, (T0 + T1) / 2, 0, 0.08, M - 0.3, T1 - T0, CHARTREUSE);
   for (const [s, t] of [[7, 2.5], [10, 2.5]]) { bake(room, 'diningTable', s, t, 0); room.spot('stand', s, t - 1, 0); }
-  for (let s = 6.4; s < 9.5; s += 1.4) bake(room, 'carrel', s, T0 + 0.8, 0);
+  for (let s = 7.8; s < 9.5; s += 1.4) bake(room, 'carrel', s, T0 + 0.8, 0);
   yield;
   partition(room, 0, 9.6, T0, 9.6, -2.4, { color: '#efede4', doors: [[9.6, -4, 1.2]] });
   partition(room, 0, 9.6, -2.4, S1, -2.4, { color: '#efede4' });

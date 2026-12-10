@@ -8,6 +8,7 @@ import { offThread } from '../core/offthread.js';
 import { cachedOnly, prune, store } from '../core/chunkcache.js';
 import { decodeChunk } from './chunkcodec.js';
 import { BOOT } from '../core/quality.js';
+import { residentTiles } from './tilestream.js';
 
 export const BAKED = new URLSearchParams(location.search).get('baked') !== '0';
 let index = null, all = null, base = '', trees = null, treesLoad = null;
@@ -74,7 +75,8 @@ let pruning = null;
 
 /**
  * Drop cached chunks this release no longer lists (any tier), then fetch this tier's chunks and trees for the next
- * visit, the ground first, FETCHES at a time. Boot starts it during the warm-up and ends it with endPrefetch before
+ * visit, the ground first, FETCHES at a time; a streaming tier (world/tilestream.js) fetches only its trees, since it
+ * drapes its ground and paint tiles itself. Boot starts it during the warm-up and ends it with endPrefetch before
  * play unlocks, so nothing downloads in play.
  */
 export function pruneChunks() {
@@ -84,7 +86,7 @@ export function pruneChunks() {
     for (const tier of Object.values(all.tiers || {})) for (const url of filesOf(tier)) keep.add(new URL(url, location.href).pathname);
     await prune(keep);
     if (!index) return;
-    const todo = filesOf({ ground: index.ground, ...index });
+    const todo = filesOf(residentTiles() ? { ground: index.ground, ...index } : { trees: index.trees });
     const lane = async () => {
       for (let url; !stop.signal.aborted && (url = todo.shift());) await store(url, stop.signal);
     };

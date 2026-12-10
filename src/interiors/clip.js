@@ -99,6 +99,80 @@ export function crosses(ax, ay, bx, by, cx, cy, dx, dy) {
   return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
 }
 
+/**
+ * A merged position/normal/colour geometry (non-indexed) less what stands over the convex ring q ([s, t, ...], either
+ * winding) in plan, in steps: each triangle across it is split along its edges and the pieces outside kept. geo itself
+ * when nothing of it is over q.
+ */
+export function* cutOut(geo, q) {
+  const n = q.length / 2, P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
+  let area = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
+    area += q[j] * q[i + 1] - q[i] * q[j + 1];
+    x0 = Math.min(x0, q[i]); x1 = Math.max(x1, q[i]); y0 = Math.min(y0, q[i + 1]); y1 = Math.max(y1, q[i + 1]);
+  }
+  const over = [];
+  for (let i = 0; i < P.length; i += 9) {
+    if (i && i % (9 * 4096) === 0) yield;
+    if (Math.max(P[i], P[i + 3], P[i + 6]) <= x0 || Math.min(P[i], P[i + 3], P[i + 6]) >= x1) continue;
+    if (Math.max(P[i + 2], P[i + 5], P[i + 8]) <= y0 || Math.min(P[i + 2], P[i + 5], P[i + 8]) >= y1) continue;
+    over.push(i);
+  }
+  if (!over.length) return geo;
+  const w = area < 0 ? -1 : 1, out = [];
+  let hit = false;
+  const emit = (poly) => {
+    for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0], poly[k], poly[k + 1]]) out.push(...v);
+  };
+  for (const i of over) {
+    let rest = [0, 1, 2].map((k) => [P[i + k * 3], P[i + k * 3 + 1], P[i + k * 3 + 2], N[i + k * 3], N[i + k * 3 + 1], N[i + k * 3 + 2], C[i + k * 3], C[i + k * 3 + 1], C[i + k * 3 + 2]]);
+    for (let e = 0; e < n && rest.length > 2; e++) {
+      const ax = q[e * 2], ay = q[e * 2 + 1], bx = q[((e + 1) % n) * 2], by = q[((e + 1) % n) * 2 + 1];
+      const side = (v) => w * ((bx - ax) * (v[2] - ay) - (by - ay) * (v[0] - ax));
+      const inner = [], outer = [];
+      for (let k = 0; k < rest.length; k++) {
+        const a = rest[k], b = rest[(k + 1) % rest.length], sa = side(a), sb = side(b);
+        (sa >= 0 ? inner : outer).push(a);
+        if ((sa >= 0) !== (sb >= 0)) {
+          const f = sa / (sa - sb), m = a.map((x, j) => x + (b[j] - x) * f);
+          inner.push(m);
+          outer.push(m);
+        }
+      }
+      if (outer.length > 2) emit(outer);
+      rest = inner;
+    }
+    if (rest.length > 2) hit = true;
+  }
+  if (!hit) return geo;
+  yield;
+  const skip = new Set(over), m = out.length / 9, size = (P.length / 9 - over.length) * 9 + m * 3;
+  const pos = new Float32Array(size), nor = new Float32Array(size), col = new Float32Array(size);
+  let o = 0, run = -1;
+  const flush = (end) => {
+    if (run < 0) return;
+    pos.set(P.subarray(run, end), o); nor.set(N.subarray(run, end), o); col.set(C.subarray(run, end), o);
+    o += end - run;
+    run = -1;
+  };
+  for (let i = 0; i < P.length; i += 9) {
+    if (skip.has(i)) flush(i);
+    else if (run < 0) run = i;
+  }
+  flush(P.length);
+  for (let k = 0; k < out.length; k += 9, o += 3) {
+    pos[o] = out[k]; pos[o + 1] = out[k + 1]; pos[o + 2] = out[k + 2];
+    nor[o] = out[k + 3]; nor[o + 1] = out[k + 4]; nor[o + 2] = out[k + 5];
+    col[o] = out[k + 6]; col[o + 1] = out[k + 7]; col[o + 2] = out[k + 8];
+  }
+  yield;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** Cutting a merged position/normal/colour geometry (non-indexed) to a ring. */
 export class Clip {
   constructor(ring, top = Infinity) {

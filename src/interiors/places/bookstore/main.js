@@ -41,16 +41,17 @@ export function* mainLevel(room, shops, seed) {
   // the wide stair where the old north bay's ceiling meets the glass box's, and the old store's north wall behind the
   // cafe and stair B's hall, from the sales floor up to the roof deck.
   const full = deck - H.lower;
-  room.wall(LOW, P.lobby[0], P.shaft[2], P.shaft[1], P.shaft[2], { h: full, color: C.white });
-  room.wall(LOW, P.shaft[0], P.shaft[2], P.shaft[0], P.shaft[3], { h: full, color: C.white });
-  room.wall(LOW, P.shaft[0], P.shaft[3], P.shaft[1], P.shaft[3], { h: full, color: C.board });
+  room.wall(LOW, P.lobby[0], P.shaft[2], P.shaft[0], P.shaft[2], { h: full, color: C.white });
+  room.wall(LOW, P.shaft[0], P.shaft[2], P.shaft[1], P.shaft[2], { h: -H.lower, color: C.white });
+  room.wall(LOW, P.shaft[0], P.shaft[2], P.shaft[0], P.shaft[3], { h: -H.lower, color: C.white });
+  room.wall(LOW, P.shaft[0], P.shaft[3], P.shaft[1], P.shaft[3], { h: -H.lower, color: C.board });
   room.wall(LOW, P.core[0], K.arcade.core, P.core[0], P.core[3], { h: full, color: C.white });
   room.wall(MAIN, P.lobby[0], P.wall, P.lobby[0], P.wide[3], { y: 4.2, h: deck - 4.2, color: C.white });
   room.wall(LOW, -27, P.wall, P.wide[0], P.wall, { h: full, color: C.board });
   room.wall(LOW, -27, P.block, P.wide[1], P.block, { y: 2.0 - H.lower, h: 2.2, color: C.white });
   room.wall(MAIN, P.west, P.north, P.west, P.wall, { h: deck, color: C.white, gaps: [[2.0, 1.6]] });
   room.wall(MAIN, P.vest[0], P.ring + 0.3, P.vest[0], P.wall, { h: deck, color: C.white });
-  room.lift((P.shaft[0] + P.shaft[1]) / 2 - 0.05, P.shaft[2] - 0.115, { levels: [MAIN, MEZZ] });
+  room.lift((P.shaft[0] + P.shaft[1]) / 2 - 0.05, P.shaft[2] - 0.1, { rot: Math.PI, levels: [MAIN, MEZZ], clad: C.white });
 
   yield;
   // Stair A along the lobby's south wall, rising east to the mezzanine's landing by the lift; the fitting rooms north of
