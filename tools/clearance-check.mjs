@@ -10,7 +10,7 @@
 // The race courses on roads (activities/races/coursedata.js: the car courses and the road crit) are routed over the
 // road graph gate to gate and counted first.
 // Fails on anything in a street or on a race route; service roads are reported.
-// node tools/clearance-check.mjs [--list N] [--json out.json] [--near x,z,r] [--census]
+// node tools/clearance-check.mjs [--list N] [--json out.json] [--near x,z,r] [--census] [--plan x,z,r,out.png]
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './browserish.mjs';
@@ -283,6 +283,47 @@ for (const c of ['street', 'service']) {
 }
 if (listN) for (const f of [...shown].sort((a, b) => b.d - a.d).slice(0, listN)) console.log('  ' + f.type.padEnd(9) + f.src.padEnd(30) + f.x.toFixed(1) + ', ' + f.z.toFixed(1) + '  ' + f.d.toFixed(2) + ' m into ' + (f.seg.r.n || 'unnamed') + ' (w ' + f.seg.r.w + ')');
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ routes: routes.map((R) => ({ id: R.id, segs: [...R.on] })), findings: shown.map((f) => ({ type: f.type, src: f.src, x: +f.x.toFixed(2), z: +f.z.toFixed(2), d: +f.d.toFixed(2), reach: f.reach && +f.reach.toFixed(2), road: f.seg.r.n || null, w: f.seg.r.w, seg: f.seg.id, cls: f.cls })) }));
+// A plan of the window x, z, r (m) as a PNG: carriageways grey, crowns green at their reach below clearance, solid
+// colliders dark, parked cars blue, and everything the check lists in red.
+const planArg = opt('--plan')?.split(',');
+if (planArg) {
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const [px, pz, pr] = planArg.slice(0, 3).map(Number), file = planArg[3], S = 1000 / (2 * pr), cv = createCanvas(1000, 1000), c = cv.getContext('2d');
+  const X = (x) => (x - px + pr) * S, Z = (z) => (z - pz + pr) * S, inWin = (x, z, m = 0) => Math.abs(x - px) < pr + m && Math.abs(z - pz) < pr + m;
+  const flagged = new Set(findings.map((f) => f.x.toFixed(2) + ',' + f.z.toFixed(2)));
+  const hit = (x, z) => flagged.has(x.toFixed(2) + ',' + z.toFixed(2));
+  c.fillStyle = '#e9ecdf';
+  c.fillRect(0, 0, 1000, 1000);
+  c.lineCap = 'round';
+  for (const s of segs) {
+    if (!inWin(s.ax, s.az, 60) && !inWin(s.bx, s.bz, 60)) continue;
+    c.strokeStyle = s.r.w < SERVICE_W ? '#b9b9b4' : '#8d8f93';
+    c.lineWidth = s.r.w * S;
+    c.beginPath(); c.moveTo(X(s.ax), Z(s.az)); c.lineTo(X(s.bx), Z(s.bz)); c.stroke();
+  }
+  for (const [t, wide] of treesAll) {
+    if (!inWin(t[0], t[1], 12)) continue;
+    const g = heightAt(t[0], t[1]), sh = treeShape(t, g);
+    if (wide !== 1) if (sh.cone) sh.r *= wide; else sh.rx *= wide;
+    const r = Math.max(...[ROAD_CLEAR.street, ROAD_CLEAR.local].map((h) => crownReach(sh, g + h)));
+    c.fillStyle = hit(t[0], t[1]) ? 'rgba(220,40,30,0.35)' : 'rgba(60,140,60,0.28)';
+    if (r > 0) { c.beginPath(); c.arc(X(t[0]), Z(t[1]), r * S, 0, Math.PI * 2); c.fill(); }
+  }
+  for (const [, s] of shapes) {
+    if (!(s.f & SOLID) || !inWin(s.x, s.z, 5)) continue;
+    c.fillStyle = s.d?.veh ? (hit(s.d.veh.x, s.d.veh.z) ? '#d8281e' : '#3b6fd1') : hit(s.x, s.z) ? '#d8281e' : '#2a2a2a';
+    if (s.k === 1) { c.beginPath(); c.arc(X(s.x), Z(s.z), Math.max(2.5, s.r * S), 0, Math.PI * 2); c.fill(); continue; }
+    c.beginPath();
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) c.lineTo(X(s.x + s.ux * a * s.hx - s.uz * b * s.hz), Z(s.z + s.uz * a * s.hx + s.ux * b * s.hz));
+    c.fill();
+  }
+  c.fillStyle = '#000';
+  c.font = '22px sans-serif';
+  c.fillText(px + ', ' + pz + '  ' + 2 * pr + ' m across, ' + shown.filter((f) => inWin(f.x, f.z)).length + ' in a lane', 14, 30);
+  fs.writeFileSync(file, cv.toBuffer('image/png'));
+  console.log('plan written to ' + file);
+}
+
 const gate = findings.filter((f) => f.cls === 'street' || routes.some((R) => R.on.has(f.seg.id)));
 if (gate.length) {
   console.error('clearance-check: ' + gate.length + ' in a street or on a race route, e.g. ' + gate.slice(0, 5).map((f) => f.type + ' ' + f.src + ' at ' + f.x.toFixed(1) + ', ' + f.z.toFixed(1)).join('; '));
