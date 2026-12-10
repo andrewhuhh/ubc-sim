@@ -36,7 +36,12 @@ registerProps({
     box(L, 0.08, 0.72, 0.08, 0, 0, 0, '#2a2b2f');
     box(L, 0.6, 0.03, 0.5, 0, 0, 0, '#2a2b2f');
   },
-}, { nestChair: [0.45, 0.45, 0], nestTable: [1.2, 0.8, 0.75], nestBooth: [1.6, 0.7, 0.9], nestArmchair: [0.8, 0.8, 0.82] });
+}, { nestChair: [0.45, 0.45, 0], nestTable: [1.2, 0.8, 0.75], nestBooth: [1.6, 0.7, 0.9], nestArmchair: [0.8, 0.8, 0.82] }, {
+  nestChair: { y: 0.49, at: [[0, 0.02]] },
+  nestBooth: { y: 0.42, at: [[-0.4, 0.06], [0.4, 0.06]] },
+  nestArmchair: { y: 0.42, at: [[0, 0.08]] },
+  nestTable: { top: 0.76 },
+});
 
 /** The main block's ring with its south-east corner (the Great Hall's part inside grid line 11) cut out, along the
  *  hall's north and west walls to the hall's own corner on the east wall. */

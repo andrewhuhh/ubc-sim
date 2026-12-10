@@ -23,7 +23,7 @@ const ENDED = { left: 'Your host left', lease: 'The lease on this room ended', m
 const CLAIM_MS = 3000;
 
 export class Visits {
-  /** ctx: { net, social, units, realm, seats, tips, post({ kind: 'invite', inv } | { kind: 'ask', code, name }) (main.js makes the notice), toast, busy() (the player is doing something a visit can't interrupt) } */
+  /** ctx: { net, social, units, realm, seats, tips, post({ kind: 'invite', inv } | { kind: 'ask', code, name }) (main.js makes the notice), toast, busy() (the player is doing something a visit can't interrupt), sent?(kind, code) (an invite or ask the server took) } */
   constructor(ctx) {
     this.ctx = ctx;
     this.invites = new Map();
@@ -75,12 +75,14 @@ export class Visits {
   async invite(code) {
     if (!this.hosting) return VISIT_ERRORS.not_home;
     const r = await inviteVisit(code);
+    if (r.ok) this.ctx.sent?.('invite', code);
     return r.ok ? null : VISIT_ERRORS[r.err] || VISIT_ERRORS.net;
   }
 
   /** Asks `code` to invite you; resolves with the error to show, or null. */
   async ask(code) {
     const r = await askVisit(code);
+    if (r.ok) this.ctx.sent?.('ask', code);
     return r.ok ? null : VISIT_ERRORS[r.err] || VISIT_ERRORS.net;
   }
 
