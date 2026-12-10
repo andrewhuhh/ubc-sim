@@ -87,7 +87,7 @@ export class TouchControls {
     bag.id = 't-bag';
     bag.className = 'hud-btn';
     bag.setAttribute('aria-label', 'Inventory');
-    bag.innerHTML = ICONS.bag;
+    bag.innerHTML = ICONS.bag + '<i class="hud-dot" hidden></i>';
     bag.addEventListener('click', () => { if (this.playing()) this.key(K.code('book')); });
     $('hud-btns').prepend(bag);
     this.chips = document.createElement('div');

@@ -982,6 +982,31 @@ const UI = {
     refresh(hud);
     await frames(4);
   },
+  /**
+   * The Parcels nudge (ui/parcels/unseen.js) over the real HUD markup from index.html: `on` (default) with a parcel the player hasn't seen, `off` once
+   * Parcels has been open. Desktop shows the K button; under &touch=1 the touch layout shows the Inventory button, where Parcels lives.
+   */
+  async parcelnudge(arg = 'on') {
+    localStorage.clear();
+    const [{ ParcelNudge, showDots }, { TOUCH }, { refresh }, html] = await Promise.all([import('../src/ui/parcels/unseen.js'), import('../src/core/quality.js'), import('../src/core/bindings.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    if (!TOUCH) for (const el of [...hud.children]) if (el.id !== 'hud-btns') el.remove();
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+      const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+      new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
+    }
+    refresh(hud);
+    const bag = { next: 5, items: [{ k: 'box', id: 'tidewater.plain', u: 4, at: 1 }] }, save = { parcelseen: 3 };
+    const nudge = new ParcelNudge({ items: () => bag.items, next: () => bag.next, get: (k) => save[k], set: (k, v) => { save[k] = v; }, show: (on) => showDots(document, on) });
+    nudge.refresh();
+    if (arg === 'off') nudge.open(true), nudge.open(false);
+    await frames(4);
+  },
   /** The party card under the wallet (ui/partyhud.js) for a party of three, or (arg 'solo') just you with Share invite link. */
   async partyhud(arg) {
     localStorage.clear();

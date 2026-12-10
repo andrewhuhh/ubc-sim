@@ -58,6 +58,7 @@ export const RULES = {
   trials: (p) => (p.length === 1 ? record('t', true) : 'local'),
   lines: (p) => (p[0] === 'found' ? 'union' : 'local'),
   hopBest: () => 'min',
+  parcelseen: () => 'max',
   busstops: () => 'union',
   funbest: (p) => (p[0] === 'speed' || p[0] === 'air' ? 'max' : 'local'),
   farm: (p) => (p[0] === 'best' ? 'max' : 'local'),
