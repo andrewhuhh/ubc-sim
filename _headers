@@ -20,3 +20,7 @@
   Cache-Control: public, max-age=86400
 /icons/*
   Cache-Control: public, max-age=86400
+/mod/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+  Referrer-Policy: no-referrer

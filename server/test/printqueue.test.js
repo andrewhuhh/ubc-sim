@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client } from './helpers.js';
+import worker from '../index.js';
 import { LISTINGS, PRINTQ } from '../../src/net/protocol.js';
 import { MARKET } from '../../src/economy/prices.js';
 import { fresh } from '../../src/economy/actions.js';
@@ -150,5 +151,43 @@ describe('print listings', () => {
     expect(await keepOf(b)).toBe(0);
     expect((await seller.post({ action: 'delist', id: mine })).data.row).toMatchObject({ state: 'returned', why: 'delisted' });
     expect(await keepOf(c)).toBe(0);
+  });
+});
+
+describe('print review page', () => {
+  it('serves the page at /mod/print/<id> unindexed, with a generic title and nothing of the listing', async () => {
+    const res = await worker.fetch(new Request(ORIGIN + '/mod/print/0123456789abcdef'), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    const html = await res.text();
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(html).toContain('<title>UBC Sim staff</title>');
+    expect(html).not.toMatch(/og:|twitter:|name="description"/);
+    expect(html).not.toContain('0123456789abcdef');
+    expect((await worker.fetch(new Request(ORIGIN + '/mod/print/not-a-listing'), env)).status).toBe(404);
+  });
+
+  it('reads one listing for staff only, with the seller history and who decided it, and never acts on a GET', async () => {
+    const seller = await player('Page Seller'), helper = await player('Page Helper', { role: 'helper' }), plain = await player('Page Plain');
+    const poster = await pin(seller), id = (await seller.listPrint(poster, 2500)).data.row.id;
+    const get = (p, q = '') => p.call('GET', '/api/admin/market/prints?id=' + id + q);
+    expect((await client(ORIGIN, OPEN).call('GET', '/api/admin/market/prints?id=' + id)).status).toBe(404);
+    expect((await get(plain)).status).toBe(403);
+    expect((await get(seller)).status).toBe(403);
+    const r = await get(helper, '&action=approve&why=art');
+    expect(r.status).toBe(200);
+    expect(r.data.print).toMatchObject({ id, poster, c: 2500, state: 'pending', name: 'Page Seller', reports: 0, rejected: 0, by: null });
+    expect(r.data.print).not.toHaveProperty('seller_id');
+    expect((await row(id)).state).toBe('pending');
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM staff_actions WHERE actor = ?').bind(helper.id).first('n')).toBe(0);
+    expect((await helper.call('GET', '/api/admin/market/prints?id=ffffffffffffffff')).data.error).toBe('no_listing');
+    expect((await plain.review({ action: 'approve', id })).status).toBe(403);
+    expect((await row(id)).state).toBe('pending');
+    expect((await helper.review({ action: 'reject', id, why: 'effort' })).data).toMatchObject({ ok: true, state: 'rejected' });
+    const after = (await get(helper)).data.print;
+    expect(after).toMatchObject({ state: 'rejected', why: 'effort', by: { name: 'Page Helper' } });
+    expect(after.by).toHaveProperty('code');
+    expect(after.reviewed_at).toBeGreaterThan(0);
+    expect((await helper.review({ action: 'approve', id })).data.error).toBe('not_open');
   });
 });
