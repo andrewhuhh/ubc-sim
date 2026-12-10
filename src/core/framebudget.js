@@ -7,9 +7,9 @@ const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024, JUMP = 60, RAMP =
 let end = Infinity, spent = 0, turned = false, landing = false, fx = NaN, fz = NaN, ramp = 0, min = MIN_MS;
 
 /**
- * Play unlocked (main.js, after loaded): the first frames after it are the heaviest of a walk (AGA-550), so the time
- * allowance and each step's floor start at none and grow to FRAME_MS and MIN_MS over RAMP frames. The world settled
- * before unlock and the title screen holds the player longer than that, so nothing a player sees comes later.
+ * Play unlocked (main.js, after loaded): the time allowance and each step's floor start at none and grow to FRAME_MS
+ * and MIN_MS over RAMP frames, so a walk that starts at unlock spreads its drive-off backlog thinner (AGA-550). The
+ * world settled before unlock and the title screen holds the player longer than that, so nothing shows later.
  */
 export function rampUp() {
   ramp = RAMP;
