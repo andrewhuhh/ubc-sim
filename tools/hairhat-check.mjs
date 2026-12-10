@@ -122,7 +122,8 @@ for (const [key, src] of sources) {
         const y = pos.getY(i) - HEAD_Y - cover.cut;
         if (y > TUCK.tol) { above++; worst = Math.max(worst, y); }
         if (y < -1e-5) continue;
-        from.set(pos.getX(i), pos.getY(i) + 0.002, pos.getZ(i));
+        // Off the vertex by a hair's width: a ray from exactly x = 0 runs along the seam between two triangles and can miss both.
+        from.set(pos.getX(i) + 1.3e-4, pos.getY(i) + 0.002, pos.getZ(i) + 0.7e-4);
         const d = Math.hypot(from.x, from.z) || 1;
         for (const [ox, oy, oz] of [[0, 1, 0], [from.x / d, 0.15, from.z / d]]) {
           ray.set(from, dir.set(ox, oy, oz).normalize());
