@@ -188,9 +188,10 @@ export function addGrass(data, group, renderer) {
   });
   const wrap = (v, tile) => ((v % tile) + tile * 1.5) % tile - tile / 2;
   return {
-    update(focus) {
+    /** The blades round focus; the mask round at (main.js: the player, also under the title shot). */
+    update(focus, at = focus) {
       if (!focus) return;
-      near.update(focus);
+      near.update(at);
       uniforms.uGrassOrigin.value.set(focus.x, focus.z);
       for (const b of blocks) {
         const rx = wrap(b.x - focus.x, b.tile), rz = wrap(b.z - focus.z, b.tile), ex = Math.max(0, Math.abs(rx) - b.span / 2), ez = Math.max(0, Math.abs(rz) - b.span / 2);
@@ -204,5 +205,6 @@ export function addGrass(data, group, renderer) {
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = heightAt(g.x + i * HSTEP, g.y + j * HSTEP);
       ground.needsUpdate = true;
     },
+    near,
   };
 }

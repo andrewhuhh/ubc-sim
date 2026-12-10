@@ -19,6 +19,8 @@ export const SHOTS = {
 };
 
 const PERIOD = 90, TRIAL = 1.5, SLOW_MS = 40, GOLDEN = 0.075, SEASON = 2.3, SHIFT = 0.18;
+/** The ground round a shot's landmark (m) the live view shows at full resolution: its orbit (up to 80 m) and the grass ring past it. */
+const REACH = 128;
 const UP = new THREE.Vector3(0, 1, 0);
 const mode = new URLSearchParams(location.search).get('backdrop');
 const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -66,11 +68,20 @@ export class IntroCam {
     this.view = view;
   }
 
-  /** Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view and the still. Phones keep the still. */
-  ready(capable) {
+  /**
+   * Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view
+   * and the still. Phones keep the still, and so does a shot whose landmark is outside `near`'s full-resolution cover
+   * (world/nearcover.js), which is filled round the player's spawn, not the shot, so play starts with nothing to paint.
+   */
+  ready(capable, near) {
     if (!this.shot) return;
     if (mode === 'live' || this.shot.place) this.show();
-    else if (capable && !TOUCH) this.trial = { left: TRIAL, times: [] };
+    else if (capable && !TOUCH && near.holds(this.ground.x, this.ground.z, REACH)) this.trial = { left: TRIAL, times: [] };
+  }
+
+  /** Where the near ground cover centres while the title is up: a fixed view's focus (a bake), else the player. */
+  near(player) {
+    return this.shot?.place ? this.view.focus : player;
   }
 
   /** Whether the frame loop may idle at the background rate: the still covers the world, or the shot has ended. */

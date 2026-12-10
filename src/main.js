@@ -2169,7 +2169,7 @@ function frame(now) {
   });
   const shot = intro.update(dt, now, camera, state === 'intro');
   camera.updateMatrixWorld();
-  const focus = shot?.focus ?? P.pos, hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
+  const focus = shot?.focus ?? P.pos, near = intro.near(P.pos), hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
   if (state === 'play') wardrobe.update(trav.bests);
@@ -2254,7 +2254,7 @@ function frame(now) {
   if (!realm.inside) aircraft.update(dt, { now: serverClock.now(), camera, day: lit.day, weather: look, inside: interiors.inside });
   prof.lap('aircraft');
   if (!realm.inside) {
-    world.update(dt, now / 1000, hour, focus, kind, look);
+    world.update(dt, now / 1000, hour, focus, kind, look, near);
     props.update(dt, focus);
     beaches?.update(focus);
     shore.update(focus, camera);
@@ -2362,6 +2362,7 @@ const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTi
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]).then(endPrefetch).then(closeOffThread));
 hubs.prime();
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+world.near.settle(intro.near(P.pos));
 post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
@@ -2371,7 +2372,7 @@ funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
   probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
 });
-intro.ready(QUALITY.level > 0);
+intro.ready(QUALITY.level > 0, world.near);
 if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
 newsNotes((n) => notices.post(n));
