@@ -4,7 +4,7 @@ import { heightAt } from './terrain.js';
 import { PAINT } from '../render/paint.js';
 import { colliders, POST } from './colliders.js';
 import { QUALITY } from '../core/quality.js';
-import { isClear, clearNear } from './clear.js';
+import { isClear, clearNear, offRoad } from './clear.js';
 import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
 import { uploadOnce } from '../render/canvasart.js';
@@ -97,7 +97,8 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const real = data.furniture?.lamp || [];
   for (let i = 0; i + 3 < real.length; i += 4) {
     if (blocked(real[i], real[i + 1])) continue;
-    spots.push(clearNear(real[i], real[i + 1], 0.3, 2) || [real[i], real[i + 1]]);
+    const [x, z] = clearNear(real[i], real[i + 1], 0.3, 2) || [real[i], real[i + 1]], out = offRoad(x, z, 0.15, 4);
+    if (out) spots.push(out);
   }
   const osm = spots.length;
   const nearReal = (x, z) => spots.some((s, i) => i < osm && Math.abs(s[0] - x) < REAL_GAP && Math.abs(s[1] - z) < REAL_GAP && Math.hypot(s[0] - x, s[1] - z) < REAL_GAP);

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
+import { tag } from './props.js';
+import { offRoad } from './clear.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { TOUCH } from '../core/quality.js';
 import { KINDS, addAnchor } from './anchors.js';
@@ -43,7 +45,7 @@ function pole(parts, x, z, ax, az, trafo) {
   put(parts, new THREE.BoxGeometry(2.4, 0.12, 0.12), x, y + POLE_H - 0.5, z, yaw, C.wood);
   for (const p of arms(x, y + POLE_H - 0.3, z, ax, az, 1)) put(parts, new THREE.CylinderGeometry(0.05, 0.07, 0.3, 6), p.x, p.y - 0.15, p.z, 0, C.glass);
   if (trafo) put(parts, new THREE.CylinderGeometry(0.32, 0.32, 0.95, 10), x + az * 0.45, y + POLE_H - 2.6, z - ax * 0.45, 0, C.can);
-  colliders.cyl(x, z, 0.2, y - 0.2, y + POLE_H, POST, GROUP);
+  tag([colliders.cyl(x, z, 0.2, y - 0.2, y + POLE_H, POST, GROUP)], 'pole');
   return [y + POLE_H - 0.3, addAnchor('pole', x, y, z)];
 }
 
@@ -103,14 +105,14 @@ export function addUtilities({ data, group, paint, drape }) {
   for (const line of power.l || []) {
     const p = line.p, n = p.length / 2, tops = [], reach = [];
     for (let i = 0; i < n; i++) {
-      const x = p[i * 2], z = p[i * 2 + 1];
+      const lattice = towers.some(([tx, tz]) => Math.hypot(tx - p[i * 2], tz - p[i * 2 + 1]) < 2);
+      const [x, z] = offRoad(p[i * 2], p[i * 2 + 1], lattice ? 3.3 : 0.2, 4) || [p[i * 2], p[i * 2 + 1]];
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
       let ax = p[b * 2] - p[a * 2], az = p[b * 2 + 1] - p[a * 2 + 1];
       const l = Math.hypot(ax, az) || 1;
       ax /= l; az /= l;
       const T = tileAt(x, z), onPole = trafos.findIndex(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.5);
       if (onPole >= 0) trafos.splice(onPole, 1);
-      const lattice = towers.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 2);
       const [top, anchor] = lattice ? tower(T.parts, x, z, ax, az) : pole(T.parts, x, z, ax, az, onPole >= 0);
       own.anchors.push(anchor);
       reach.push(lattice ? FAR : NEAR * 1.6);
@@ -124,8 +126,11 @@ export function addUtilities({ data, group, paint, drape }) {
       T.at.push([(p[i * 2] + p[i * 2 + 2]) / 2, (p[i * 2 + 1] + p[i * 2 + 3]) / 2, Math.max(reach[i], reach[i + 1])]);
     }
   }
-  each('pole', (x, z) => {
-    if (supports.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 2)) return;
+  each('pole', (px, pz) => {
+    if (supports.some(([sx, sz]) => Math.hypot(sx - px, sz - pz) < 2)) return;
+    const at = offRoad(px, pz, 0.2, 4);
+    if (!at) return;
+    const [x, z] = at;
     const T = tileAt(x, z), a = hash(x, z, 1) * Math.PI;
     own.anchors.push(pole(T.parts, x, z, Math.cos(a), Math.sin(a), false)[1]);
     T.at.push([x, z, NEAR]);

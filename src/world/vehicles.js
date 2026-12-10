@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
+import { kerbPark } from './clear.js';
 import { bake, baking } from './bake.js';
 import { DRIVE, PAINT, PAINTS } from './vehicledata.js';
 
@@ -805,8 +806,10 @@ export function addVehicles(data, group, paint, parking = {}) {
       if (f) { T = t; b = f; break; }
     }
     sl.box = b;
+    const at = kerbPark(b.x, b.z, sl.a, T.W, T.L);
+    if (!at) continue;
     const paintIx = Math.floor(hash(sl.n * 2 + 2) * T.paints.length);
-    place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, b.x, b.z, sl.a);
+    place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, at[0], at[1], sl.a);
   }
   extra.forEach(([T, { x, z, a, loan }], i) => {
     const paintIx = Math.floor(hash(i * 7 + 3) * T.paints.length);

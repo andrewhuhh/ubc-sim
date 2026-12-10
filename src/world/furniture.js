@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
-import { isClear, clearNear, nearestPath } from './clear.js';
+import { isClear, clearNear, nearestPath, offRoad } from './clear.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { tag } from './props.js';
+import { classOf, BREAKABLE } from './propdata.js';
 import { bake } from './bake.js';
 
 export { bake };
@@ -29,6 +30,7 @@ function benchFrame(parts, x, back) {
   if (back) parts.push([box(0.065, 0.04, 0.44), at(x, 0.64, -0.01), C.iron]);
 }
 
+/** Each model's parts and its colliders, `solids`: [ox, oz, half x or radius, half z, y0, y1, flags], with 'cyl' last for a cylinder. */
 const MODELS = {
   bench() {
     const parts = [];
@@ -70,7 +72,7 @@ const MODELS = {
   },
   bin() {
     const parts = [[cyl(0.27, 0.25, 0.86, 12), at(0, 0.38, 0), C.green], [cyl(0.29, 0.29, 0.07, 12), at(0, 0.84, 0), C.greenLid], [cyl(0.275, 0.275, 0.05, 12), at(0, 0.6, 0), C.greenLid]];
-    return { parts, solids: [[0, 0, 0.29, 0, 0.88, POST, 'cyl']] };
+    return { parts, solids: [[0, 0, 0.29, 0, 0, 0.88, POST, 'cyl']] };
   },
   recycle() {
     const parts = [[box(1.3, 1.0, 0.5), at(0, 0.45, 0), C.concrete]];
@@ -87,11 +89,11 @@ const MODELS = {
   },
   bollard() {
     const parts = [[cyl(0.1, 0.11, 1.05, 10), at(0, 0.38, 0), C.iron], [cyl(0.104, 0.104, 0.08, 10), at(0, 0.74, 0), C.yellow], [new THREE.SphereGeometry(0.1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(0, 0.9, 0), C.iron]];
-    return { parts, solids: [[0, 0, 0.11, 0, 0.98, POST, 'cyl']] };
+    return { parts, solids: [[0, 0, 0.11, 0, 0, 0.98, POST, 'cyl']] };
   },
   water() {
     const parts = [[box(0.3, 1.0, 0.3), at(0, 0.36, 0), C.steel], [cyl(0.23, 0.17, 0.1, 12), at(0, 0.9, 0.06), C.light]];
-    return { parts, solids: [[0, 0, 0.24, 0, 0.95, POST, 'cyl']] };
+    return { parts, solids: [[0, 0, 0.24, 0, 0, 0.95, POST, 'cyl']] };
   },
   post() {
     const parts = [[box(0.5, 1.2, 0.44), at(0, 0.45, 0), C.red], [new THREE.CylinderGeometry(0.25, 0.25, 0.44, 12, 1, false, 0, Math.PI), at(0, 1.05, 0, 0, Math.PI / 2, Math.PI / 2), C.red], [box(0.3, 0.03, 0.02), at(0, 0.95, 0.225), C.black]];
@@ -117,12 +119,12 @@ const MODELS = {
   },
   fixit() {
     const parts = [[cyl(0.05, 0.06, 1.55, 8), at(0, 0.62, 0), C.blue], [box(0.55, 0.06, 0.06), at(0.24, 1.33, 0), C.blue], [cyl(0.04, 0.04, 0.7, 6), at(0.3, 0.35, 0.25), C.steel]];
-    return { parts, solids: [[0, 0, 0.08, 0, 1.4, POST, 'cyl']] };
+    return { parts, solids: [[0, 0, 0.08, 0, 0, 1.4, POST, 'cyl']] };
   },
 };
 
-/** Furniture that a vehicle can knock over (world/propdata.js); the rest is hard. */
-const BREAKS = { bollard: 'bollard', bin: 'bin', board: 'sign', sos: 'sign', fixit: 'sign', phone: 'sign' };
+/** The prop kind (world/propdata.js) of each piece of furniture that answers a hit; the rest is hard. */
+const KIND = { bollard: 'bollard', bin: 'bin', board: 'sign', sos: 'sign', fixit: 'sign', phone: 'sign' };
 
 const CLEAR = { bench: 0.9, seat: 0.9, bollard: 0.15, picnic: 1.3, rack: 0.9, bin: 0.45, recycle: 0.6, dumpster: 1.0, water: 0.4, post: 0.4, sos: 0.35, phone: 0.35, vending: 0.6, board: 0.75, fixit: 0.5 };
 
@@ -259,9 +261,12 @@ export function addFurniture(data, group, paint, extra = []) {
   };
   let total = 0;
   for (const it of list) {
+    const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
+    const at = offRoad(it.x, it.z, Math.max(CLEAR[it.k] ?? 0.5, staples * 0.445 + 0.1), 4);
+    if (!at) continue;
+    [it.x, it.z] = at;
     const T = types[it.k], y = heightAt(it.x, it.z), c = Math.cos(it.h), s = Math.sin(it.h);
     const W = (ox, oz) => [it.x + ox * c + oz * s, it.z - ox * s + oz * c];
-    const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
     for (let k = 0; k < staples; k++) {
       const [x, z] = W((k - (staples - 1) / 2) * 0.89, 0);
       const item = place(T, x, z, it.h, y), shapes = [];
@@ -280,9 +285,10 @@ export function addFurniture(data, group, paint, extra = []) {
           }
         }
       }
-      if (BREAKS[it.k]) {
+      if (KIND[it.k] && classOf(KIND[it.k]) !== BREAKABLE) tag(shapes, KIND[it.k]);
+      else if (KIND[it.k]) {
         const h = Math.max(...T.solids.map((sd) => sd[5]));
-        tag(shapes, BREAKS[it.k], {
+        tag(shapes, KIND[it.k], {
           x, y, z, h, m: item.m, model: 'furniture:' + it.k, rest: Math.PI / 2 - Math.atan2(T.solids[0][2], h),
           make: () => new THREE.Mesh(T.geo, mat),
           hide: () => { item.down = true; mesh.setVisibleAt(item.id, (item.on = false)); },

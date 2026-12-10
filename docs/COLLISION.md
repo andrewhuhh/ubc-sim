@@ -11,9 +11,19 @@ Every solid prop is a shape in `world/colliders.js` (a vertical cylinder or an o
 
 Knocked props tip over around their base (fences around their bottom rail) with a dust puff, slide a little, and lie there. The hidden original comes back after a seeded 60–120 s once it is out of the camera's view or more than 45 m away. At most 32 are down at once; the oldest comes back first. Falling models come from per-model pools, and nothing has a physics body: a knocked prop is one scripted pose a frame until it settles.
 
-Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
+Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays; a knocked traffic light's lenses and glows go dark while the junction's other legs keep cycling. Signs and signals that share one merged mesh (`roadsigns.js`, `signage.js`, `trafficlights.js`) collapse the knocked prop's own vertices with one partial upload and draw its fallen copy from those vertices on the same material, so a knock compiles nothing. Their records share their methods, so a record holds only its own numbers. `node tools/clearance-check.mjs` also fails on a collider with no width, no height or a flag that is not a number.
 
 Everything you can stand on is solid from below too. Each step, `Physics.headroom` holds the head under the lowest ceiling it started below: interior slabs and ramps (stairs are solid to the floor), an open building's roof, a raised building's underside and the bottom of any walkable top (roofs, canopies, decks). A jump that meets one stops rising and falls back, and a crouched player can't stand up under one. `node tools/interiors-walk-check.mjs` jumps under every interior floor, raised building and overhead top, walks every staircase and ramp, and walks up every raised door's steps.
+
+## Road clearance
+
+Nothing the world places may stand in a drivable lane. `world/clear.js` holds the rule (`ROAD_CLEAR`) and the helpers every roadside builder places with: a car carriageway is a road's centreline ± w/2 (data.roads `t: 'road'`; a service road is one under 5 m: lanes, driveways, aisles), and nothing may reach more than 0.3 m past its edge below the tallest vehicle that uses it plus headroom (`clearHeight`: 3.6 m on arterials, 9 m wide or with a bus lane; 3.0 m on other streets; 2.4 m on service roads).
+
+- Poles and posts step back from the junction and out from the kerb until they are off every carriageway (`roadDepth`), not just their own road's: traffic-light poles (`trafficlights.js`) and their arm and heads with them, stop, yield and speed signs (`roadsigns.js`). Mapped OSM lamps, power poles, furniture (a bike rack by its whole row of staples), garbage carts and mailboxes are moved to the nearest clear spot (`offRoad`) or left out. Walkway columns are left out of a carriageway, boardwalk rails break where a trail crosses a road, and a parkade portal spans its driveway, never a street.
+- Trees (`trees.js` `plantCampus`): a trunk in a road moves to clear ground; a crown that reaches over a street below its clearance takes a high-crowned species where the species was picked rather than mapped (a fir for a conifer; an oak or a maple), else the tree moves back up to 2 m, else its crown is drawn narrower (`t[5]`, down to 0.6 of its width); a tree that still reaches over is dropped. Crowns the forest filler would widen into a lane keep their width.
+- Parked cars (`vehicles.js`, through `kerbPark`): a car may stand in a street's carriageway only flush to the kerb, where the travel lanes (3 m each, bus lanes among them, 1.5 m per bike lane) leave a strip of at least 2.2 m on its side; others are left out. Driveways and lanes keep their cars.
+
+`node tools/clearance-check.mjs` builds the roadside builders over the whole map the way `world.js` does and lists every solid collider, crown and parked car in a lane (`--list N`, `--near x,z,r`, `--json out.json`), the car courses and the road crit first (each routed gate to gate over the road graph). It runs in verify and fails on anything in a street or on a race route; service roads are reported.
 
 ## Drawn geometry
 
@@ -39,7 +49,14 @@ The other way round, a collider standing proud of the face drawn there holds a c
 | Saplings (deciduous trunks < 0.28 m) | same | Cylinder | Breakable | 5 / 8 |
 | Farm orchard trees | `activities/farm/farm.js` | Cylinder r 0.16 | Sturdy (tree) | – |
 | Lamp posts | `world/lamps.js` | Cylinder r 0.09, 4.6 m | Breakable | 7 / 11 |
-| Bollards | `world/furniture.js` | Cylinder r 0.11 | Breakable | 6 / 10 |
+| Bollards | `world/furniture.js`, `landmarks/nestplaza.js` | Cylinder r 0.11 (0.1 at the Nest) | Sturdy (bollard) | – |
+| Hydrants | `world/amenities.js` | Cylinder r 0.2 | Sturdy (hydrant) | – |
+| Bus shelters | `world/busstops.js` | OBBs (back and ends) | Sturdy (shelter) | – |
+| Utility poles (power and OSM poles) | `world/utilities.js` | Cylinder r 0.2 | Sturdy (pole) | – |
+| Traffic-light poles | `world/trafficlights.js` | Cylinder r 0.14 | Breakable (signal): the leg's pole, arm and heads fall, its lenses go dark | 10 / never |
+| Stop, yield and speed signs | `world/roadsigns.js` | Cylinder r 0.05 | Breakable (sign) | 4 / 6 |
+| Wayfinding blade posts | `world/signage.js` | OBB | Breakable (sign) | 4 / 6 |
+| Wayfinding monuments, building name plates, bus stop poles, lattice towers | `world/signage.js`, `world/busstops.js`, `world/utilities.js` | OBBs, cylinders | Hard | – |
 | Notice boards, SOS posts, payphones, bike repair stands | `world/furniture.js` | OBBs, cylinder | Breakable (sign) | 4 / 6 |
 | Bins | `world/furniture.js` | Cylinder r 0.29 | Breakable | 3 / 5 |
 | Benches, seats, picnic tables | `world/furniture.js` | OBBs (seat tops are walkable) | Hard | – |

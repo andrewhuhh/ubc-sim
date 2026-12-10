@@ -3,19 +3,27 @@
  * (`shape.c = { kind, ... }`). Pure data and math, so `tools/collide-check.mjs` can import it.
  *
  * - hard: buildings, walls, big rocks, benches and the rest. Movers stop dead (cars keep their own bounce).
- * - sturdy: big trees and pillars. Vehicles rebound with a restitution that falls with impact speed and lose tangential
- *   speed in proportion to how head-on the hit was.
- * - breakable: lamp posts, bollards, signs, fences, bins and saplings. A vehicle closing faster than `snap` m/s knocks
- *   the prop over and keeps `keep` of its closing speed; slower, it rebounds like sturdy. On foot they are hard.
+ * - sturdy: big trees, pillars, bollards, hydrants, bus shelters and utility poles. Vehicles rebound with a restitution
+ *   that falls with impact speed and lose tangential speed in proportion to how head-on the hit was.
+ * - breakable: lamp posts, traffic signals, signs, fences, bins and saplings. A vehicle closing faster than `snap` m/s
+ *   knocks the prop over and keeps `keep` of its closing speed; slower, it rebounds like sturdy (a bike never fells a
+ *   signal). On foot they are hard.
  * - soft: bushes. No solid collider; anything inside is slowed by `drag` per second.
+ *
+ * Each row of KINDS is the whole rule for its kind (docs/COLLISION.md has the matrix), so moving a kind between classes
+ * or changing a threshold is a one-line edit.
  */
 export const HARD = 'hard', STURDY = 'sturdy', BREAKABLE = 'breakable', SOFT = 'soft';
 
 export const KINDS = {
   tree: { cls: STURDY },
   pillar: { cls: STURDY },
+  bollard: { cls: STURDY },
+  hydrant: { cls: STURDY },
+  shelter: { cls: STURDY },
+  pole: { cls: STURDY },
   lamp: { cls: BREAKABLE, snap: { car: 7, bike: 11 }, keep: 0.7, mass: 120 },
-  bollard: { cls: BREAKABLE, snap: { car: 6, bike: 10 }, keep: 0.8, mass: 60 },
+  signal: { cls: BREAKABLE, snap: { car: 10, bike: Infinity }, keep: 0.6, mass: 150 },
   sign: { cls: BREAKABLE, snap: { car: 4, bike: 6 }, keep: 0.85, mass: 30 },
   fence: { cls: BREAKABLE, snap: { car: 4, bike: 6.5 }, keep: 0.8, mass: 40 },
   bin: { cls: BREAKABLE, snap: { car: 3, bike: 5 }, keep: 0.9, mass: 20 },

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { colliders, POST, ARCH } from '../world/colliders.js';
+import { tag } from '../world/props.js';
 import { WALL } from '../activities/rec/recdata.js';
 
 // The plaza between the Nest, the Life Building and MacInnes Field, fitted to Esri z20 imagery: a red paver band holding the three glass pyramid skylights of the MacInnes Field Parkade, a bollard line
@@ -40,7 +41,7 @@ export function addNestPlaza({ M, mats, merge, box, T }) {
       if (Math.hypot(x - tz[0], z - tz[1]) < 5) continue;
       const y = heightAt(x, z);
       K.add(new THREE.CylinderGeometry(0.1, 0.1, 0.95, 8), T(x, y + 0.47, z));
-      colliders.cyl(x, z, 0.1, y - 0.1, y + 0.95, POST, GROUP);
+      tag([colliders.cyl(x, z, 0.1, y - 0.1, y + 0.95, POST, GROUP)], 'bollard');
     }
   }
 

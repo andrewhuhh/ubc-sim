@@ -10,6 +10,11 @@
 // the whole room), and as the holder steers (each tick to those within RT.viewLeave of the hull, every FAR ms to those
 // within SWING.range, never to the holder); a claim is answered with the record either way, and a refused hull with
 // the record the region holds. ['e', 'hulls', [record, ...]] follows a hello while any charter is away from home.
+//
+// A player whose socket closed on a charter's deck (a reload, an update, a crash) is kept for BACK.ms by account. The
+// next hello from that account here, once, is told where to come back (AGA-548): ['e', 'aboard', [i]] while charter i
+// still runs (at home, or still away when she was away), else ['e', 'aboard', [-1, x, z]], where the region last had
+// them, for the client to land on the nearest open shore.
 import { RT } from '../src/net/protocol.js';
 import { ANCHORAGES, SWING, HELM, ANCHORED, HELMED, COASTING, homeHull, hullPose, hullAt, coastLeft, toLocal, onHull } from '../src/world/charterdata.js';
 import { seaAt } from '../src/activities/fishing/offshore.js';
@@ -23,6 +28,8 @@ const ECHO = 1000;
 /** Helm claims and releases: CLAIMS.burst per connection, then one per CLAIMS.ms. */
 const CLAIMS = { burst: 4, ms: 2000 };
 const TAU = Math.PI * 2;
+/** Who left from a deck is kept BACK.ms (stored under BACK.key), when the region last had them within BACK.pad m of it. */
+export const BACK = { ms: 180000, pad: 0.5, key: 'aboard' };
 const _p = {}, _l = [0, 0];
 
 export class Hulls {
@@ -33,6 +40,24 @@ export class Hulls {
     this.recs = ANCHORAGES.map(() => null);
     this.meta = ANCHORAGES.map(() => ({ at: 0, bank: 0, seen: 0, saved: 0, far: 0, echo: 0, dirty: false }));
     this.timer = null;
+    /** account → { i, away, x, z, at }: who left from charter i's deck (away: she was away from home), for BACK.ms. */
+    this.left = new Map();
+  }
+
+  /** Takes the stored leavers back after the object slept or restarted, dropping any past BACK.ms. */
+  loadLeft(stored, now = Date.now()) {
+    if (!Array.isArray(stored)) return;
+    for (const e of stored) {
+      if (!Array.isArray(e) || typeof e[0] !== 'string' || !e[0]) continue;
+      const [account, i, away, x, z, at] = e;
+      if (Number.isInteger(i) && i >= 0 && i < this.recs.length && [x, z, at].every(Number.isFinite) && now - at <= BACK.ms) this.left.set(account, { i, away: !!away, x, z, at });
+    }
+  }
+
+  saveLeft(now) {
+    for (const [k, e] of this.left) if (now - e.at > BACK.ms) this.left.delete(k);
+    const rows = [...this.left].map(([k, e]) => [k, e.i, e.away ? 1 : 0, e.x, e.z, e.at]);
+    this.region.ctx.waitUntil?.(rows.length ? this.region.ctx.storage.put(BACK.key, rows) : this.region.ctx.storage.delete(BACK.key));
   }
 
   /** Takes the stored records back after the object slept or restarted. */
@@ -68,6 +93,25 @@ export class Hulls {
   greet(c, now) {
     const away = this.list(now);
     if (away.length) this.region.text(c, [0, ['e', 'hulls', away]]);
+    this.welcomeBack(c, now);
+  }
+
+  /**
+   * A hello from an account that left from a deck within BACK.ms: once, it is told to come back aboard while that
+   * charter still runs, else where it was, for the nearest shore. The landing is an announced travel the move check takes.
+   */
+  welcomeBack(c, now) {
+    const e = c.account && this.left?.get(c.account);
+    if (!e) return;
+    this.left.delete(c.account);
+    this.saveLeft(now);
+    if (now - e.at > BACK.ms) return;
+    const runs = !e.away || !!this.recs[e.i];
+    if (runs) {
+      hullPose(this.rec(e.i), now, _p);
+      c.travel = { x: _p.x, z: _p.z, at: now };
+    }
+    this.region.text(c, [0, ['e', 'aboard', runs ? [e.i] : [-1, Math.round(e.x * 10) / 10, Math.round(e.z * 10) / 10]]]);
   }
 
   /** The charter whose deck holds (x, z) at now, grown by pad m, or -1. */
@@ -161,6 +205,13 @@ export class Hulls {
   /** A connection closed: a helm it held is lost at once. */
   drop(c) {
     const now = this.region.clock();
+    if (c.account && c.pos && c.mv && this.left) {
+      const i = hullAt(this.recs, c.pos.x, c.pos.z, c.mv.at, BACK.pad);
+      if (i >= 0) {
+        this.left.set(c.account, { i, away: !!this.recs[i], x: c.pos.x, z: c.pos.z, at: now });
+        this.saveLeft(now);
+      }
+    }
     this.recs.forEach((r, i) => {
       if (r && r[1] === HELMED && r[9] === c.tid) this.lose(i, now);
     });

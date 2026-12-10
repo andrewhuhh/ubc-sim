@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
+import { ROAD_CLEAR, roadDepth, isStreet } from './clear.js';
 import { pointInRing } from './physics.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
@@ -83,9 +84,9 @@ export function addParking({ data, group, paint, drape }) {
     return { p: b.p, minx, minz, maxx, maxz };
   });
   const inBuilding = (x, z, pad = 0) => boxes.some((b) => x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInRing(b.p, x, z));
-  const nearestRoad = (x, z, reach) => {
+  const nearestRoad = (x, z, reach, among = roads) => {
     let best = null;
-    for (const r of roads) for (let i = 0; i + 3 < r.p.length; i += 2) {
+    for (const r of among) for (let i = 0; i + 3 < r.p.length; i += 2) {
       const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l2 = dx * dx + dz * dz;
       if (l2 < 0.01 || Math.abs(ax - x) > reach + 200 || Math.abs(az - z) > reach + 200) continue;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
@@ -96,9 +97,10 @@ export function addParking({ data, group, paint, drape }) {
 
   const f = data.furniture || {};
   const each = (kind, fn) => { const a = f[kind] || []; for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1], a[i + 3]); };
+  const aisles = roads.filter((r) => r.w < ROAD_CLEAR.serviceW);
   const portals = [];
   each('parkade', (x0, z0, cm) => {
-    const r = nearestRoad(x0, z0, 14);
+    const r = nearestRoad(x0, z0, 14, aisles);
     if (!r) return;
     let x = r.px, z = r.pz;
     for (let d = 0; d <= 16 && inBuilding(x, z, 0.6); d += 1) {
@@ -106,10 +108,12 @@ export function addParking({ data, group, paint, drape }) {
       if (!inBuilding(fx, fz, 0.6)) { x = fx; z = fz; break; }
       if (!inBuilding(bx, bz, 0.6)) { x = bx; z = bz; break; }
     }
+    const half = Math.max(2.6, r.w / 2 + 0.7), nx = r.uz, nz = -r.ux;
     if (inBuilding(x, z, 0.6) || portals.some(([px, pz]) => Math.hypot(px - x, pz - z) < 8)) return;
+    if ([-1, 0, 1].some((sd) => roadDepth(x + nx * half * sd, z + nz * half * sd, 0.3, isStreet).d > 0)) return;
     portals.push([x, z]);
     const T = tileAt(x, z), { part } = painter(T), y = heightAt(x, z), clear = cm / 100;
-    const yaw = Math.atan2(r.ux, r.uz), half = Math.max(2.6, r.w / 2 + 0.7), top = clear + 0.9, nx = r.uz, nz = -r.ux;
+    const yaw = Math.atan2(r.ux, r.uz), top = clear + 0.9;
     T.at.push([x, z, 0]);
     for (const sd of [-1, 1]) {
       const cx = x + nx * half * sd, cz = z + nz * half * sd;
