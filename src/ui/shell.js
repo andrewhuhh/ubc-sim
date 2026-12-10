@@ -14,13 +14,14 @@ import { TOUCH, PINNED, graphicsSave, setProbedTier, LEAN as ON_FLOOR } from '..
 import { probeGpu } from '../core/gpuprobe.js';
 import { steady } from '../core/settle.js';
 import { nameError } from './phone/namefield.js';
-import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash } from '../core/bootcrumb.js';
+import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash, crumbUndo } from '../core/bootcrumb.js';
 import { appOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
 import { inAppGate, lowMemory, signInGate } from './loadgate.js';
 import { stageEnd } from '../core/bootclock.js';
 import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
-import { trackBoot, bootNamed } from '../net/bootbeacon.js';
+import { trackBoot, bootNamed, bootSkip } from '../net/bootbeacon.js';
+import { replacedRelease } from '../core/version.js';
 
 const root = document.documentElement;
 const form = document.getElementById('shell');
@@ -30,6 +31,17 @@ let inApp = null;
 onSessionLost(async () => {
   await inApp;
   return signInGate(requestLink);
+});
+/**
+ * A page of a replaced release (a restored tab, read from the browser's cache) loads the live page instead, before the
+ * name step or any of the game: once a tab, and only when version.json answers in time (core/version.js).
+ */
+const fresh = replacedRelease().then((old) => {
+  if (!old) return;
+  crumbUndo();
+  bootSkip();
+  location.reload();
+  return new Promise(() => {});
 });
 const session = connect();
 loadEvents();
@@ -161,7 +173,7 @@ function nameStep(carried) {
 for (const el of document.querySelectorAll(GATED.join(','))) el.inert = true;
 inApp = appStep();
 session.then(() => { if (account.banned) import('./banletter.js').then((m) => m.showBanLetter(account.banned)); });
-inApp.then(crashStep).then(nameStep).then((name) => {
+inApp.then(() => fresh).then(crashStep).then(nameStep).then((name) => {
   stageEnd('name');
   picked = name;
   if (name) crumbStep('name', { name });
