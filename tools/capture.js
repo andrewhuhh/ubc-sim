@@ -2517,7 +2517,8 @@ async function fpRun(shot, avatar, scene) {
  * eye:<s>,<t>,<level>,<yaw degrees>[,<pitch degrees>[,<eye>]] stands a camera 1.6 m (or <eye> m) above that floor.
  * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
- * storefronts, seated as useStorefronts seats them.
+ * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
+ * blue not); &sit=<i>[,<j>…] sits a player on those seats.
  */
 const PLACES = {
   ikb: {
@@ -2907,6 +2908,8 @@ async function interior(spec) {
     }
   }
   if (q.has('venues')) await standVenues(room, scene, cam);
+  if (q.has('seats')) scene.add(seatMarks(room, level));
+  if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
@@ -3211,6 +3214,45 @@ async function paintRun(q, { P, K, W, avatar, look, renderer, scene, cam, sun, y
   const compiled = renderer.info.programs.length - before;
   if (compiled) throw new Error('painting compiled ' + compiled + ' programs');
   return compiled;
+}
+
+/** &seats on an interior: a disc on every seat of the level (Room.seats), mint where it faces a table, blue where it doesn't, with a tick the way the sitter faces. */
+function seatMarks(room, level) {
+  const g = new THREE.Group(), disc = new THREE.CircleGeometry(0.22, 12).rotateX(-Math.PI / 2), tick = new THREE.BoxGeometry(0.06, 0.02, 0.35);
+  const mint = new THREE.MeshBasicMaterial({ color: '#21b37a', depthTest: false }), blue = new THREE.MeshBasicMaterial({ color: '#2f62b0', depthTest: false });
+  for (const st of room.seats) {
+    if (st.level !== level) continue;
+    const [s, t] = room.local(st.x, st.z), a = st.h + room.o.a, m = st.table != null ? mint : blue;
+    const d = new THREE.Mesh(disc, m), k = new THREE.Mesh(tick, m);
+    d.position.set(s, st.y - room.y + 0.02, t);
+    k.position.set(s + Math.sin(a) * 0.3, st.y - room.y + 0.03, t + Math.cos(a) * 0.3);
+    k.rotation.y = a;
+    d.renderOrder = k.renderOrder = 10;
+    g.add(d, k);
+  }
+  return g;
+}
+
+/** &sit=<i>[,<j>…] on an interior: a player on each of those seats (Room.seats, the hub keys h<i>), posed as world/furniture.js Seats.hold poses them. */
+async function seatRun(list, room, scene, renderer, cam) {
+  const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
+  const tops = ['#b8322a', '#2f62b0', '#e0a526', '#3f7a4a'], people = [];
+  list.split(',').map(Number).forEach((i, k) => {
+    const st = room.seats[i];
+    if (!st) throw new Error('sit: seats 0 to ' + (room.seats.length - 1));
+    const av = new Avatar({ ...DEFAULT_LOOK, name: 'P' + k, topColor: tops[k % tops.length], top: 'tee' }), [s, t] = room.local(st.x, st.z), a = st.h + room.o.a;
+    av.root.position.set(s + Math.sin(a) * 0.06, st.y - room.y - 0.45, t + Math.cos(a) * 0.06);
+    av.root.rotation.set(0, a, 0);
+    scene.add(av.root);
+    people.push(av);
+  });
+  for (let f = 0; f < 40; f++) {
+    for (const av of people) {
+      av.animate(1 / 30, 'sit', 0, { bench: true });
+      av.root.updateMatrixWorld(true);
+    }
+    renderer.render(scene, cam);
+  }
 }
 
 /**
