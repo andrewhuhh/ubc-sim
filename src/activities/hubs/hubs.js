@@ -7,6 +7,10 @@ import { fetchRelease } from '../../core/loading.js';
 import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
 import { frontCuts, frontMaterials, frontTint, hubFronts, swapGlass } from './hubfront.js';
 import { HubSeats } from './hubseats.js';
+import { facePoint } from './hubview.js';
+import { hubSky, skyMaterial } from './hubsky.js';
+import { hubExits } from './hubexit.js';
+import { roomShade, shadeMaterial } from '../../interiors/shade.js';
 import { FAUX } from '../../render/fauxroom.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
@@ -14,9 +18,10 @@ import { FAUX } from '../../render/fauxroom.js';
 // socket: party, calls, Global chat and the rest carry on); on its answer the screen fades, the campus is put away and
 // the interior is built behind a loading scene (Interiors.hubBuild, a time budget a frame), its shaders compiled, then
 // shown at HUB.realmY over its own footprint, its glass looking out on the view baked for the hour (hubview.js), fetched
-// and decoded behind the same loading scene. E at a door inside, or the region sending the player out, fades back to
-// that door. A refused ask toasts why. The kept group makes a second visit in the session quick. Inside, its seats can
-// be sat on (hubseats.js, `seating`).
+// and decoded behind the same loading scene and projected back onto the ground round it (hubsky.js). E at a door
+// inside, or the region sending the player out, fades back to that door. A refused ask toasts why. The kept group makes
+// a second visit in the session quick. Inside, its seats can be sat on (hubseats.js, `seating`), its doors are marked
+// (hubexit.js) and its furniture stands in contact shade (interiors/shade.js).
 
 /** Build time (ms) a frame behind the loading scene. */
 const LOAD_MS = 12;
@@ -64,6 +69,7 @@ export class Hubs {
     this.root = new THREE.Group();
     this.root.name = 'hub';
     this.kept = new Map();
+    this.exits = new Map();
     this.steps = new Map();
     this.asking = null;
     this.zone = null;
@@ -74,6 +80,9 @@ export class Hubs {
     this.fauxReady = false;
     this.mats = frontMaterials();
     this.fronts = hubFronts(this.mats);
+    this.skyMat = skyMaterial();
+    this.shadeMat = shadeMaterial();
+    this.sky = hubSky(this.skyMat);
     this.fronts.visible = false;
     ctx.scene.add(this.fronts);
     ({ el: this.load, title: this.title, bar: this.bar } = loadingScene());
@@ -90,9 +99,9 @@ export class Hubs {
     return (HUB_REALMS || dev) && this.ctx.net.caps?.hubs === 1;
   }
 
-  /** The door stand-ins' materials, compiled with the rest before play (main.js warmUp). */
+  /** The door stand-ins' and the window view's materials, compiled with the rest before play (main.js warmUp). */
   get materials() {
-    return Object.values(this.mats);
+    return [...Object.values(this.mats), this.skyMat, this.shadeMat];
   }
 
   /** Whether the realm shown is a hub's (or one is on its way). */
@@ -219,6 +228,11 @@ export class Hubs {
           run.st = interiors.hubPump(run.it, hub.id, LOAD_MS);
           this.loading(hub, Math.min(0.9, (run.n / (this.steps.get(key) ?? STEPS)) * 0.9));
           if (run.st) this.steps.set(key, run.n);
+          if (run.st && !run.st.group.getObjectByName('contact shade')) {
+            const shade = roomShade(run.st.room, this.shadeMat);
+            if (shade) run.st.group.add(shade);
+            if (QUALITY.shadows) for (const m of run.st.group.children) if (m.isMesh && !m.isInstancedMesh && m.receiveShadow) m.castShadow = true;
+          }
           return false;
         }
         if (!run.compiling) {
@@ -233,10 +247,12 @@ export class Hubs {
       },
       build: () => {
         this.root.add(run.st.group);
+        if (!this.exits.has(key)) this.exits.set(key, hubExits(hub, interiors.mats.glow));
+        this.root.add(this.exits.get(key));
         interiors.showHub(run.st);
         this.seating.show(run.st.seats);
         run.background = scene.background;
-        if (run.view) scene.background = run.view;
+        if (run.view) this.showView(hub, run.view);
         this.load.hidden = true;
       },
       live: () => this.zone === key,
@@ -247,6 +263,7 @@ export class Hubs {
       },
       close: () => {
         scene.background = run.background;
+        this.skyMat.uniforms.map.value = null;
         run.view?.dispose();
         this.seating.show(null);
         const group = interiors.hideHub();
@@ -263,6 +280,15 @@ export class Hubs {
       this.zone = null;
       this.ctx.net.send('hub', [0]);
     }
+  }
+
+  /** Shows the window view round the realm from the point it was baked at, Level 1's floor at HUB.realmY. */
+  showView(hub, view) {
+    const at = facePoint(hub);
+    this.sky.position.set(at.x, at.y - hub.y + HUB.realmY, at.z);
+    this.sky.updateMatrix();
+    this.skyMat.uniforms.map.value = view;
+    this.root.add(this.sky);
   }
 
   /**
