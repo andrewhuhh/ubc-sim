@@ -24,7 +24,7 @@ export const HERO = { spX: -0.06, chX: -0.08, hdX: -0.12, hdY: 0.15, thX0: 0.02,
 const RELAXED = { hipRoll: 0.07, spZ: -0.06, chY: 0.12, hdY: -0.22, hdZ: 0.05, thZ0: -0.05, thZ1: 0.12, thX1: -0.16, kn1: 0.32, ft1: -0.12, shZ0: -0.13, shZ1: 0.16, elX0: -0.3, elX1: -0.18, elZ0: 0.2, elZ1: -0.1 };
 
 /** Arms folded across the chest, feet a little apart. */
-const CROSSED = { spX: -0.04, hdY: 0.2, hipRoll: -0.05, thZ0: -0.1, thZ1: 0.08, shX0: -0.55, shX1: -0.55, shZ0: 0.2, shZ1: -0.2, shY0: 0.7, shY1: -0.7, elX0: -1.75, elX1: -1.6, elZ0: 0, elZ1: 0 };
+const CROSSED = { spX: -0.04, hdY: 0.2, hipRoll: -0.05, thZ0: -0.1, thZ1: 0.08, shX0: -0.55, shX1: -0.55, shY0: 1.3, shY1: -1.3, shZ0: -0.2, shZ1: 0.2, elX0: -1.8, elX1: -1.55, elZ0: 0, elZ1: 0 };
 
 /** The standing stances by id: pose keys laid over the idle animation (player/avatar.js animate, o.stance). */
 export const STANCE = { hero: HERO, relaxed: RELAXED, crossed: CROSSED };
