@@ -73,7 +73,7 @@ export class ParkourLines {
     const mesh = new THREE.Mesh(merge(parts), this.mat);
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
-    this.beam = new Beam(ctx.scene);
+    this.beam = new Beam(ctx.scene, { race: true });
     this.materials.push(this.beam.mat);
     for (const l of this.lines) if (this.found.has(l.id)) this.mark(l);
     this.racing = new Racing({
