@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { BIG_SIX, BIG_SIX_ODDS } from './rules.js';
 import { BIG6 } from './house.js';
-import { ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { ChipStacks, feltPad, padAt, lit, FELT_ART } from './kit.js';
 import { money } from '../../economy/wallet.js';
 import { drawIcon } from '../../ui/kit/icons.js';
 import { SharedRound } from './round.js';
@@ -71,7 +71,7 @@ export class BigSix {
         } else g.fillText(name(s), c * 0.92, 2);
         g.restore();
       });
-    });
+    }, FELT_ART);
     const hubTex = canvasTex(512, 512, (g, w) => {
       const c = w / 2;
       g.beginPath();
@@ -87,7 +87,7 @@ export class BigSix {
       g.textBaseline = 'middle';
       g.fillText('BIG', c, c * 0.62);
       g.fillText('SIX', c, c * 1.4);
-    });
+    }, FELT_ART);
     const face = lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 })), 0.2, 0.85);
     const wood = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.7 })), 0, 0.4);
     const brass = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#d9b44a', metalness: 0.4, roughness: 0.35 })), 0, 0.6);
@@ -174,7 +174,7 @@ export class BigSix {
         g.font = '700 30px system-ui, sans-serif';
         g.fillText(BIG_SIX_ODDS[s] + ':1', x + cw / 2, H * 0.76);
       });
-    }));
+    }, FELT_ART));
     this.pads = [this.pad];
     this.chips = new ChipStacks(fest.props, 90);
   }
