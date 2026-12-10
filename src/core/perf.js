@@ -3,6 +3,7 @@ import { QUALITY, IOS_BOOT, pixelRatio } from './quality.js';
 import { bootMark } from './bootperf.js';
 import { setPart } from './bootclock.js';
 import { crumbNote } from './bootcrumb.js';
+import { releaseCanvases } from '../render/canvasart.js';
 
 /** Render scales; the last is Auto's floor, only on the low tier. */
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5, 0.4];
@@ -410,6 +411,12 @@ function dropArray() {
 }
 function noRaycast() {}
 /**
+ * The iOS boot profile also frees the 2D canvas behind every texture the warm-up draw uploads, unless the texture is
+ * marked live (render/canvasart.js releaseCanvases, liveCanvas): about 70 MB of canvases on Lean. `?freecanvas=1`
+ * turns it on elsewhere, which is how the unlock check walks with it.
+ */
+const FREE_CANVASES = IOS_BOOT || new URLSearchParams(location.search).has('freecanvas');
+/**
  * A float normal or colour attribute as normalized int8 or uint16 (3 and 6 bytes a vertex for 12, as paint tiles pack
  * theirs), or null when it isn't three floats in range. Kept per attribute, so geometries that share one still do.
  */
@@ -490,6 +497,16 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     if (!o.isMesh || !g?.attributes?.position?.array?.length) continue;
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (!g.boundingBox) g.computeBoundingBox();
+  }
+  if (FREE_CANVASES) {
+    const maps = new Set(), take = (m) => {
+      for (const v of Object.values(m)) if (v?.isTexture) maps.add(v);
+      for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) maps.add(u.value);
+    };
+    scene.traverse((o) => [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat().forEach((m) => m && take(m)));
+    for (const m of materials) take(m);
+    for (const pair of pairs) take(pair[1]);
+    releaseCanvases(renderer, maps);
   }
   fill(plain, 'plain');
   for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
