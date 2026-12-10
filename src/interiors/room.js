@@ -3,7 +3,7 @@ import { colliders, ARCH, RIM, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, propBuilding, FOOT, SITS } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
-import { Clip, insetRing, crosses, joinRings } from './clip.js';
+import { Clip, insetRing, crosses, joinRings, cutOut } from './clip.js';
 import { settling } from './faces.js';
 import { liftShaft, liftMeshes } from './lifts.js';
 
@@ -546,7 +546,9 @@ export class Room {
 
   /** Whether level i's floor is open at (s, t): the one test drawing, walking and the audits share. */
   holed(level, s, t) {
-    return this.holes.some((h) => h.level === level && s >= h.rect[0] && s <= h.rect[1] && t >= h.rect[2] && t <= h.rect[3]);
+    if (this.holes.some((h) => h.level === level && s >= h.rect[0] && s <= h.rect[1] && t >= h.rect[2] && t <= h.rect[3])) return true;
+    const y = this.levels[level];
+    return this.lifts.some((l) => l.quad && y > l.span[0] && y <= l.span[1] && inRing(l.quad, s, t));
   }
 
   /** Whether the rect centred at (s, t), half sizes a by b turned rot, lies inside the clip ring: corners in, no ring corner inside it, no edge across. */
@@ -972,7 +974,9 @@ export class Room {
         for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
         g.translate(0, sl.y, 0);
         yield;
-        this.parts.paint.push(clipPoly ? yield* clipPoly.cutting(g) : g);
+        let cut = clipPoly ? yield* clipPoly.cutting(g) : g;
+        for (const l of this.lifts) if (l.quad && sl.y > l.span[0] && sl.y <= l.span[1]) cut = yield* cutOut(cut, l.quad);
+        this.parts.paint.push(cut);
         yield;
       }
     }

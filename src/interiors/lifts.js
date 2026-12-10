@@ -83,8 +83,13 @@ export function liftShaft(room, s, t, rot, levels, { clad = '#5b6168', head = nu
   });
   room.boxesGeo(paint);
   room.boxesGeo(glow, 'glow');
-  // The slabs over the shaft above its lowest floor are open: the car's floor is the floor there (LiftBank.ground).
-  if (Math.abs(Math.sin(2 * rot)) < 1e-6) {
+  // The slabs over the shaft above its lowest floor are open: the car's floor is the floor there (LiftBank.ground). A
+  // turned shaft can't hole the slabs (holes are square-on rects): its quad opens them in Room.holed and their drawn
+  // pieces over it are cut out (Room.building, clip.js cutOut).
+  if (Math.abs(Math.sin(2 * rot)) >= 1e-6) {
+    l.quad = [[-iw, -depth + wall], [iw, -depth + wall], [iw, -wall], [-iw, -wall]].flatMap(([u, v]) => liftAt(l, u, v));
+    l.span = [lo + 0.01, room.ly(levels.at(-1)) + 0.01];
+  } else {
     const [as, at] = liftAt(l, -iw, -depth + wall), [bs, bt] = liftAt(l, iw, -wall);
     const rect = [Math.min(as, bs), Math.max(as, bs), Math.min(at, bt), Math.max(at, bt)];
     room.levels.forEach((y, i) => { if (y > lo + 0.01 && y <= room.ly(levels.at(-1)) + 0.01) room.hole(i, rect); });
@@ -224,14 +229,14 @@ export class LiftBank {
   /**
    * What E does for a player at pos on floor f (a room level), or null: { c, kind, f } with kind 'call' (at a landing
    * the car isn't open at), 'ride' (in a car, f the floor E would pick), 'armed' (a floor picked, f it; E steps to the
-   * next) or 'riding' (on the way to f; E does nothing).
+   * next), 'closing' (its doors closing on the ride to f; E does nothing) or 'riding' (on the way to f; E does nothing).
    */
   target(pos, f) {
     if (this.ride) return { c: this.ride.c, kind: 'riding', f: this.ride.c.l.levels[this.ride.c.to] };
     for (const c of this.list) {
       const { l } = c;
       if (c.mode !== 'moving' && this.inCar(c, pos)) {
-        if (c.armed >= 0) return { c, kind: 'armed', f: l.levels[c.armed] };
+        if (c.armed >= 0) return { c, kind: c.mode === 'closing' || c.mode === 'shut' ? 'closing' : 'armed', f: l.levels[c.armed] };
         return { c, kind: 'ride', f: l.levels[(c.at + 1) % l.levels.length] };
       }
       const j = l.levels.indexOf(f);
@@ -262,7 +267,7 @@ export class LiftBank {
       c.armed = (c.armed + 1) % n === c.at ? (c.armed + 2) % n : (c.armed + 1) % n;
       if (c.mode === 'open') c.timer = RIDE.dwell;
     }
-    return a.kind !== 'riding';
+    return a.kind !== 'riding' && a.kind !== 'closing';
   }
 
   /** Sends c to served floor j (index into its levels). */
@@ -385,10 +390,10 @@ export class LiftBank {
     return cap;
   }
 
-  /** Sets lift i at served floor j with its doors k open (captures). */
+  /** Sets lift i at served floor j (a fraction: on the way to the next) with its doors k open (captures). */
   set(i, j, k) {
-    const c = this.list[i];
-    Object.assign(c, { at: j, to: j, y: this.room.ly(c.l.levels[j]), k, mode: k > 0 ? 'open' : 'shut', timer: RIDE.open, lit: -2 });
+    const c = this.list[i], a = Math.min(Math.floor(j), c.l.levels.length - 1), b = Math.min(a + 1, c.l.levels.length - 1), y0 = this.room.ly(c.l.levels[a]);
+    Object.assign(c, { at: a, to: a, y: y0 + (j - a) * (this.room.ly(c.l.levels[b]) - y0), k, mode: k > 0 ? 'open' : 'shut', timer: RIDE.open, lit: -2 });
     this.pose(true);
   }
 

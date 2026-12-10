@@ -1204,7 +1204,7 @@ export class Interiors {
     return false;
   }
 
-  /** The prompt line for the lifts (lifts.js LiftBank.target): Call elevator at a landing, the floor picked inside a car. */
+  /** The prompt line for the lifts (lifts.js LiftBank.target): Call elevator at a landing, the floor picked inside a car, Doors closing once it commits. */
   updatePrompt(pos) {
     this.prompt = '';
     this.action = null;
@@ -1212,8 +1212,8 @@ export class Interiors {
     const st = hit?.[0], a = st?.bank?.target(pos, this.levelOf(st, pos.y));
     if (!a) return;
     const hint = K.hint('interact'), floor = a.f != null && esc(this.levelName(st, a.f));
-    this.action = a.kind === 'riding' ? null : { st, a };
-    this.prompt = a.kind === 'call' ? hint + ' Call elevator' : a.kind === 'ride' ? hint + ' Ride to ' + floor : a.kind === 'armed' ? 'Ride to ' + floor + ' · ' + hint + ' Next floor' : 'Ride to ' + floor;
+    this.action = a.kind === 'riding' || a.kind === 'closing' ? null : { st, a };
+    this.prompt = a.kind === 'call' ? hint + ' Call elevator' : a.kind === 'ride' ? hint + ' Ride to ' + floor : a.kind === 'armed' ? floor + ' · ' + hint + ' Next floor' : a.kind === 'closing' ? 'Doors closing' : 'Ride to ' + floor;
   }
 
   act() {

@@ -2521,7 +2521,7 @@ async function fpRun(shot, avatar, scene) {
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
  * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
  * blue not); &sit=<i>[,<j>…] sits a player on those seats; &lift=<i>,<j>,<k> stands lift i's car (Room.lifts) at the j-th floor
- * it serves with its doors k open (0 shut, 1 open).
+ * it serves (a fraction: that far on the way to the next) with its doors k open (0 shut, 1 open).
  */
 const PLACES = {
   ikb: {

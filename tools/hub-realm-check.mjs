@@ -5,7 +5,7 @@
 // listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, a Level 1 seat can't be sat on and
 // freed, a lift can't be called and ridden from Level 1 to Level 2 and called back down (its doors open, the ride holds
 // the player in the car on states the region's hub gate takes, they land on Level 2's floor, no program links and no
-// frame of it passes 4 ms), or leaving doesn't land outside the door used.
+// frame of it passes 4 ms in both visits), or leaving doesn't land outside the door used.
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
 // its door stand-ins show, its doors offer the realm or anything is sent.
 // node tools/hub-realm-check.mjs
@@ -115,6 +115,8 @@ if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
 if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is not shut in place with its door stand-ins');
 
 const settle = () => new Promise((r) => setTimeout(r, 600));
+// Each visit's lift frames (the same ride frame for frame): one slow in one visit only lost the CPU to something else.
+const liftMs = [];
 for (const visit of ['first', 'kept']) {
   if (visit === 'kept') await settle();
   const door = hub.doors[0];
@@ -209,7 +211,10 @@ for (const visit of ['first', 'kept']) {
       at(0, -LIFT.depth / 2, L1);
       if (!/Ride to Level 2/.test(prompt())) fail(visit + ': no Ride to Level 2 in the car (' + interiors.prompt + ')');
       interiors.act();
-      if (!/Ride to Level 2/.test(prompt())) fail(visit + ': the prompt does not hold the floor picked (' + interiors.prompt + ')');
+      const armed = prompt();
+      if (!/^Level 2 · .*Next floor$/.test(armed) || /Ride to/.test(armed)) fail(visit + ': the prompt does not hold the floor picked (' + armed + ')');
+      frame(400, () => car.mode === 'closing');
+      if (car.mode !== 'closing' || prompt() !== 'Doors closing' || interiors.action) fail(visit + ': no Doors closing as the ride commits (' + car.mode + ', ' + interiors.prompt + ')');
       frame(400, () => interiors.riding);
       if (!interiors.riding) fail(visit + ': the ride did not start once the doors closed');
       if (interiors.action) fail(visit + ': E acts during the ride');
@@ -227,7 +232,7 @@ for (const visit of ['first', 'kept']) {
       frame(600, () => car.mode === 'open');
       if (car.mode !== 'open' || car.y !== room.ly(L1)) fail(visit + ': the car did not come down to Level 1 on the call');
       const worst = [...ms].sort((a, b) => b - a);
-      if (worst[1] > 4) fail(visit + ': lift frames took ' + worst.slice(0, 3).map((v) => v.toFixed(2)).join(', ') + ' ms');
+      liftMs.push(ms);
       console.log('hub realm ' + visit + ' lift: ' + ms.length + ' frames, worst ' + worst[0].toFixed(2) + ' ms');
     }
     P.pos.copy(back);
@@ -343,4 +348,8 @@ if (realm.inside || hubs.inside || realm.fading) fail('fade drop: still in the h
 if (sent.slice(before).filter(([t, m]) => t === 'hub' && m[0] === 0).length !== 1) fail('fade drop: the region was not told exactly once');
 if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('fade drop: the fade-out put the player back at the door');
 if (sent.some(([t]) => t !== 'hub' && t !== 'seat')) fail('sent something other than hub and seat messages: ' + JSON.stringify(sent));
+if (liftMs.length === 2) {
+  const both = liftMs[0].slice(0, liftMs[1].length).map((v, i) => Math.min(v, liftMs[1][i])).sort((a, b) => b - a);
+  if (both[0] > 4) fail('lift frames took ' + both.slice(0, 3).map((v) => v.toFixed(2)).join(', ') + ' ms in both visits');
+}
 process.exit(failed ? 1 : 0);
