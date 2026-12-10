@@ -8,10 +8,12 @@ body { font: var(--ui-w-regular) var(--ui-t-md) / var(--ui-lh-body) var(--ui-fon
 .mpr-price { color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-tight) var(--ui-font-display); }
 .mpr-code, .mpr-sub { color: var(--ui-text-2); font-weight: var(--ui-w-regular); }
 .mpr-sub { margin-top: calc(-1 * var(--ui-gap-sm)); font-size: var(--ui-t-sm); }
-.mpr-art { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: var(--ui-r-inner); background: var(--ui-tint); object-fit: contain; }
+.mpr-art { display: block; justify-self: center; width: auto; max-width: 100%; height: auto; max-height: 50dvh; aspect-ratio: 3 / 4; border-radius: var(--ui-r-inner); background: var(--ui-tint); object-fit: contain; }
 .mpr-state { margin: 0; color: var(--ui-text); font-weight: var(--ui-w-medium); }
 .mpr-facts b { font-family: var(--ui-font-display); }
 .mpr-note { margin: 0; color: var(--ui-red); }
 .mpr-acts, .mpr-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap-sm); }
 .mpr-reasons > :last-child { grid-column: 1 / -1; }
-.mpr-line { max-width: var(--ui-phone-w); margin: var(--ui-section) 0 0; color: var(--ui-text-2); text-align: center; }
+.mpr-out { display: grid; justify-items: center; gap: var(--ui-gap); margin-top: var(--ui-section); }
+.mpr-line { max-width: var(--ui-phone-w); margin: 0; color: var(--ui-text-2); text-align: center; }
+.mpr-out .ui-btn { text-decoration: none; }

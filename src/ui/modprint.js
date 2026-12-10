@@ -3,7 +3,7 @@
 // origin (the session cookie), asks GET /api/admin/market/prints?id= for the listing (staff only, server/printqueue.js)
 // and shows the art, the seller, the price, the poster's reports, the seller's history and the state. Approve and
 // Reject (a PRINTQ.reasons reason first) are the Mod app's POST /api/admin/market/prints, with its checks and audit;
-// nothing acts without a press. Signed out or not staff it shows one line and nothing else.
+// nothing acts without a press. Signed out or not staff it shows one line and a link to the game, and nothing else.
 import { PRINTQ, API, POSTERS, PROTOCOL } from '../net/protocol.js';
 import { money } from '../economy/format.js';
 
@@ -31,7 +31,7 @@ export function mountPrintReview(root, id, { fetch: get = (...a) => window.fetch
     return { status: res?.status || 0, ok: !!res?.ok && !!data, data };
   };
   const line = (text) => {
-    root.innerHTML = '<p class="mpr-line">' + esc(text) + '</p>';
+    root.innerHTML = '<div class="mpr-out"><p class="mpr-line">' + esc(text) + '</p>' + (text === SIGN_IN ? '<a class="ui-btn primary" href="/">Open the game</a>' : '') + '</div>';
   };
   const decided = () => {
     if (p.state === 'pending') return '';
