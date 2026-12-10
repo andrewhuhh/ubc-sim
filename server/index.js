@@ -18,8 +18,9 @@ export { Race } from './race.js';
 
 const PINNED = /^\/r\/([0-9a-f]{7,40})\//;
 const PRINT_REVIEW = /^\/mod\/print\/[0-9a-f]{16}$/;
-/** The staff print review page's headers: never indexed, followed or cached, and never framed. */
-const REVIEW_HEADERS = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
+const PHOTO_REVIEW = /^\/mod\/photos\/[0-9a-f]{16}$/;
+/** The staff review pages' headers: never indexed, followed or cached, and never framed. */
+const REVIEW_HEADERS = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" };
 
 // Static files are served by the assets binding before this script runs (wrangler.jsonc
 // assets.run_worker_first lists only /api/*), so an API failure never takes the game down.
@@ -27,14 +28,17 @@ const REVIEW_HEADERS = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': '
 // was replaced: 410, never another build's bytes, so the page reloads instead of mixing. So is any miss under h/, where
 // every file is named by its content: the release that named it is gone.
 // /mod/print/<listing id>, the staff print review page the logs channel links (server/alerts.js printAlert), is no file:
-// it serves mod/print.html, which reads the id from the path.
+// it serves mod/print.html, which reads the id from the path. /mod/photos/<photo id>, the newsletter photo gallery opened on
+// one photo (the #ops line's link, server/alerts.js photoAlert), serves mod/photos.html the same way; /mod/photos itself
+// is the file, with the same headers from _headers.
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return handleApi(request, env, ctx);
     if (url.pathname.startsWith('/h/')) return new Response('Release replaced', { status: 410, headers: { 'Cache-Control': 'no-store' } });
-    if (PRINT_REVIEW.test(url.pathname)) {
-      const page = await env.ASSETS.fetch(new Request(new URL('/mod/print', url), { headers: request.headers }));
+    const review = PRINT_REVIEW.test(url.pathname) ? '/mod/print' : PHOTO_REVIEW.test(url.pathname) ? '/mod/photos' : null;
+    if (review) {
+      const page = await env.ASSETS.fetch(new Request(new URL(review, url), { headers: request.headers }));
       const res = new Response(page.body, page);
       for (const [k, v] of Object.entries(REVIEW_HEADERS)) res.headers.set(k, v);
       return res;

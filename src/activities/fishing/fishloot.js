@@ -300,6 +300,13 @@ export function tierWeights(zone, tags, real = tags, luck = 0, amp = 1, range = 
   return tw;
 }
 
+/**
+ * Whether a cast keeps Common fish off the line: a perfect cast with a specialty rod (roddata.js), but not the Dredge
+ * Rod (`scrap`), which catches no fish. roll() then picks the tier from the others, reweighted; a spot with nothing
+ * but Commons bites as before.
+ */
+export const noCommons = (rod, tags) => !!rod && !rod.scrap && tags.has('perfect');
+
 const pick = (list, rand) => {
   let r = rand() * list.reduce((s, [, w]) => s + w, 0);
   for (const [v, w] of list) if (w > 0 && (r -= w) <= 0) return v;
@@ -313,7 +320,8 @@ const pick = (list, rand) => {
  * and `shiny` is the shiny chance (`legend` a Legendary's, `shiny` without it), raised by the sky events live in `real`
  * (eventfish.js skyShiny). `deepSea` (a cast from the deep sea, offshore.js deepSea) rolls no junk; `depth`, the band a
  * Deep-Sea drop reached or another rod's deep-sea band (depth.js), weights the tiers and grows the fish (growAt); only a drop opens the species of its band (pool).
- * `tiers` (a deep-sea frenzy, deepfrenzy.js) multiplies the tier weights.
+ * `tiers` (a deep-sea frenzy, deepfrenzy.js) multiplies the tier weights. A perfect cast with a specialty rod rolls no
+ * Common (noCommons).
  */
 export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, range = 0, shiny: odds = SHINY_ODDS, legend = odds, deepSea = false, depth = 0, tiers = null } = {}) {
   const long = tags.has('perfect') && rod?.cast, sky = skyShiny(real), D = tags.has('deep') ? rod?.deep : null;
@@ -332,7 +340,9 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
     if (depth && (D || deepSea)) tiersAt(depth).forEach((m, t) => (tw[t] *= m));
     tiers?.forEach((m, t) => (tw[t] *= m));
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
-    const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
+    const open = tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]);
+    if (noCommons(rod, tags) && open.some(([t, w]) => t > 0 && w > 0)) open[0][1] = 0;
+    const tier = pick(open, rand);
     list = bites.filter(([it]) => it.tier === tier);
   }
   const it = pick(list, rand);

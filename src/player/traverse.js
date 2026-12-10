@@ -158,7 +158,7 @@ export class Traverse {
       if (top > 8) pts.push(t[0], heightAt(t[0], t[1]) + top * 0.86, t[1]);
     }
     for (const b of physics.list) {
-      const r = b.rings[0], n = r.length - (r[0] === r[r.length - 2] && r[1] === r[r.length - 1] ? 2 : 0);
+      const r = (b.tower || b).rings[0], n = r.length - (r[0] === r[r.length - 2] && r[1] === r[r.length - 1] ? 2 : 0);
       if (b.open || n < 6) continue;
       for (let i = 0; i < n; i += 2) {
         const x = r[i], z = r[i + 1];
@@ -361,7 +361,7 @@ export class Traverse {
         P.vel.y = Math.max(0, P.vel.y) + (P.riding ? JUMP.bike : this.gait.jump);
         P.grounded = false;
         P.air = 1;
-        this.cut = !P.riding;
+        this.cut = !P.riding && !P.deck;
       } else if (this.free) {
         this.free = false;
         P.vel.y = Math.max(P.vel.y, P.riding ? JUMP.bike : this.gait.jump);
@@ -801,7 +801,7 @@ export class Traverse {
     if ((top === base && !terrain) || top < lo || top > hi) return null;
     let blocked = false;
     physics.query(x, z, x, z, (b) => {
-      if (!blocked && b.top > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
+      if (!blocked && b.top > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z) && physics.topAt(b, x, z) > top + STEP) blocked = true;
     });
     const c = physics.colliders;
     c?.query(x, z, x, z, (s) => {

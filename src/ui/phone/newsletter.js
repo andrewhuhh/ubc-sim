@@ -1,5 +1,6 @@
 // The Newsletter app: the latest weekly issue, this week's midweek tally, past issues and a Live tab (the week so far),
-// all snapshots the server froze (server/tops.js, net/newsletter.js). Also owns the notice posted when an issue or tally
+// all snapshots the server froze (server/tops.js, net/newsletter.js). Photos of the week (the picked newsletter photos,
+// server/newsphotos.js) load their images as the board scrolls into view, and each can be reported. Also owns the notice posted when an issue or tally
 // comes out (once per snapshot per device) and the Settings switch that keeps the player off the boards.
 import { BOARDS, weekLabel, raceTime, courseName, fishName, fishTier, valueOf, lossLine, shown, headline } from '../../activities/newsletter/newsdata.js';
 import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
@@ -10,6 +11,8 @@ import { store } from '../../core/store.js';
 import { openNote } from '../notices.js';
 import { icon } from '../kit/icons.js';
 import { ICONS } from './icons.js';
+import { photoUrl, reportPhoto } from '../../net/newsphotos.js';
+import { reportDialog } from './reportpick.js';
 
 /** ubcsim.newsletter.seen: the publish time of the newest snapshot this device has had a notice for. */
 const SEEN = 'newsletter.seen';
@@ -28,8 +31,17 @@ function rowsHtml(s) {
   return rows + (s.more ? '<li class="ui-row nl-more"><span>+' + s.more + ' tied</span></li>' : '');
 }
 
+/** Photos this page reported, so their Report stays done. */
+const reported = new Set();
+
+/** The week's picked photos (server/newsphotos.js), each credited to its player, with Report. */
+const photosHtml = (s) => '<div class="nl-photos">' + s.rows.map((r) => '<figure class="nl-photo"><img src="' + esc(photoUrl(r.id)) + '" alt="" loading="lazy" decoding="async">'
+  + '<figcaption><span>' + icon('camera', 'sm') + esc(r.name) + '</span>' + (r.caption ? '<small>' + esc(r.caption) + '</small>' : '')
+  + '<button type="button" class="ui-btn sm ghost" data-report="' + esc(r.id) + '"' + (reported.has(r.id) ? ' disabled>Reported' : '>Report') + '</button></figcaption></figure>').join('') + '</div>';
+
 function boardHtml(s) {
   const h = '<h3 class="ui-h">' + BOARDS[s.id] + '</h3>';
+  if (s.id === 'photos') return h + photosHtml(s);
   if (s.id === 'loss') return h + '<div class="ui-group"><div class="ui-row nl-loss"><span>' + (s.n > 1 ? s.n + ' players' : 'One player') + '</span><b>' + esc(lossLine({ c: s.c, n: 1 })) + '</b></div></div>';
   if (s.id === 'race') {
     return h + '<ol class="ui-group nl-rows">' + s.routes.map((r) => '<li class="ui-row nl-race"><span>' + esc(courseName(r.route)) + '<small>' + esc(r.rows.map((x) => x.name).join(', ')) + '</small></span><b>' + raceTime(r.ms) + '</b></li>').join('') + '</ol>';
@@ -137,8 +149,21 @@ export function newsletterApp() {
         const b = e.target.closest('[data-tab]');
         if (b) pick(b.dataset.tab);
       });
+      pane.addEventListener('error', (e) => {
+        const fig = e.target.closest?.('.nl-photo');
+        if (fig) fig.hidden = true;
+      }, true);
       pane.addEventListener('click', async (e) => {
         if (e.target.closest('.nl-back')) return pick('past');
+        const rep = e.target.closest('[data-report]');
+        if (rep) {
+          const id = rep.dataset.report, got = await reportDialog('photo');
+          if (got && (await reportPhoto(id, got.reason, got.note))) {
+            reported.add(id);
+            for (const b of pane.querySelectorAll('[data-report="' + id + '"]')) (b.disabled = true), (b.textContent = 'Reported');
+          }
+          return;
+        }
         const n = e.target.closest('[data-n]')?.dataset.n;
         if (!n) return;
         const id = ++asked, got = await fetchIssue(n);
