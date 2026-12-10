@@ -400,6 +400,19 @@ export const RT = {
  */
 export const TOPS = { path: '/newsletter', tz: 'America/Vancouver', day: 0, hour: 18, tallyDay: 3, top: 3, cap: 20, liveMs: 5 * 60e3, past: 26 };
 
+/**
+ * Newsletter photos (server/newsphotos.js, AGA-542): a player sends a photo from the Photos app for the week's "Photos of
+ * the week" (the TOPS week, net/topsclock.js). The image is base64 WebP or JPEG, at most `w` x `h` and `bytes` (under
+ * the API's body cap), with an optional caption of `caption` characters. An account sends `week` a week across the
+ * accounts linked to it by a browser device id, one per `gap` ms, once it is `age` ms old, signed in when it comes from
+ * a VPN, not muted and with no offence in `clean` ms. Staff pick at most `picks` a week; `reasons` are the reject reasons.
+ */
+export const NEWSPHOTO = {
+  path: '/photos', w: 1600, h: 1600, bytes: 200 * 1024, caption: 80, week: 3, gap: 3600e3, age: 24 * 3600e3, clean: 7 * 24 * 3600e3, picks: 12, noteMax: 140,
+  consent: 'May appear in the weekly newsletter and on Discord with your player name.',
+  reasons: { offtopic: 'Off-topic', quality: 'Low quality', inappropriate: 'Inappropriate', copied: "Someone else's content", other: 'Other' },
+};
+
 export const NEWS = { minWin: 2000, minLoss: 10000, fishTier: 3, forageTier: 2, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /**
@@ -621,9 +634,9 @@ export const BAN = {
 export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
-    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true },
+    helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true, newsletterReview: true },
+    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, newsletterReview: true },
+    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true, newsletterReview: true, newsletterPick: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },

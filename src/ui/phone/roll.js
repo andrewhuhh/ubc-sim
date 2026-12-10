@@ -2,6 +2,7 @@ import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { list, get, remove, update, subscribe, PHOTO_CAP } from './photos.js';
 import { bindings as K } from '../../core/bindings.js';
+import { newsPanel } from './newsphoto.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const when = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -9,7 +10,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const fileName = (t) => { const d = new Date(t); return 'ubc-sim-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.jpg'; };
 
 export function photosApp() {
-  let el = null, shots = [], open = null, url = null, armed = false, live = false;
+  let el = null, shots = [], open = null, url = null, armed = false, live = false, rec = null;
+  const nl = newsPanel({ save: (id, patch) => update(id, patch), redraw: () => { if (live && open != null) view(open); } });
   const drop = () => { if (url) URL.revokeObjectURL(url); url = null; };
 
   const grid = () => {
@@ -22,7 +24,7 @@ export function photosApp() {
 
   const view = async (id) => {
     const i = shots.findIndex((p) => p.id === id);
-    const rec = i >= 0 && (await get(id));
+    rec = i >= 0 && (await get(id));
     if (!rec) return grid();
     drop();
     open = id;
@@ -30,7 +32,9 @@ export function photosApp() {
     url = URL.createObjectURL(rec.blob);
     el.innerHTML = '<div class="pr-full"><img src="' + url + '" alt=""><div class="pr-cap"><b>' + esc(rec.where || 'Somewhere') + '</b><small>' + when.format(rec.at) + '</small></div>'
       + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="prev" aria-label="Previous"' + (i > 0 ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><button type="button" class="ui-btn sm" data-act="next" aria-label="Next"' + (i < shots.length - 1 ? '' : ' disabled') + '>' + icon('chevron-right') + '</button></div>'
-      + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin">' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div></div>';
+      + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin">' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div>' + nl.html(rec) + '</div>';
+    const input = el.querySelector('[data-nl="caption"]');
+    if (input && document.activeElement !== input && !input.disabled) input.focus({ preventScroll: true });
   };
 
   const step = (d) => {
@@ -40,6 +44,7 @@ export function photosApp() {
 
   const act = async (b) => {
     const a = b.dataset.act;
+    if (rec && nl.act(b, rec, el)) return;
     if (a === 'prev') return step(-1);
     if (a === 'next') return step(1);
     if (a === 'pin') {
@@ -79,11 +84,13 @@ export function photosApp() {
         const b = e.target.closest('[data-act]');
         if (b) act(b);
       });
+      el.addEventListener('input', (e) => { if (e.target.dataset?.nl === 'caption') nl.type(e.target.value); });
       subscribe(refresh);
     },
     onOpen() {
       live = true;
       open = null;
+      nl.reset();
       refresh();
     },
     onLeave() {
