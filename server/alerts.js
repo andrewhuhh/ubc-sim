@@ -16,6 +16,7 @@ import { REPORT, PRINTQ, MARKET_REV } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
 import { flagText, flagWhat, OFFENCES, usd } from './flagtext.js';
+import { CLASSES } from './linestyle.js';
 
 const clip = (s, max = ALERTS.textMax) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -30,17 +31,7 @@ export const who = (a) => {
 };
 const span = (ms) => (ms == null ? 'permanent' : ms % 86400e3 === 0 ? ms / 86400e3 + ' d' : ms % 3600e3 === 0 ? ms / 3600e3 + ' h' : Math.round(ms / 60e3) + ' min');
 
-/**
- * Line classes, told apart at a glance: each message leads with its class's mark and carries one embed in its colour.
- * needs: someone has to act (a print to review, a permanent ban to confirm, reports, a cap hit); staff: a staff or
- * admin action; automod: offences and autoban steps; flag: anomalies worth a look.
- */
-export const CLASSES = {
-  needs: { mark: '⚠', color: 0xf0a020 },
-  staff: { mark: '🛡', color: 0x3b82f6 },
-  automod: { mark: '⛔', color: 0xe03131 },
-  flag: { mark: '⚑', color: 0x8a8f98 },
-};
+export { CLASSES };
 
 /**
  * The webhook body for one alert, no pings: the content is the class's mark and the headline (what and who), short so a

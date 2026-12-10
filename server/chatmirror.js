@@ -8,11 +8,17 @@
 // queued in memory and the post runs on the object's waitUntil; a refused or failed post is dropped, the next one
 // backs off, and a queue past CHATMIRROR.queue drops its oldest lines. Chat is stored in D1's chat_log
 // (server/chatlog.js), not here.
+// Lines look like the logs channel's (server/linestyle.js CHAT_KINDS): a player's line is plain text, "**Name** (CODE):
+// text", tagged with its scope only off Global and the world room; joins in one message collapse into one grey line
+// per room with a count (the codes in its footer); a catch is a grey line, or a marked one in its tier's colour when
+// it is notable (Legendary, Fabled, or the top CHATMIRROR.top of its species' weights).
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { generatedName } from '../src/net/autoname.js';
 import { CHATMIRROR } from './modconfig.js';
 import { escapeDiscord, hookFor, postDiscord } from './discord.js';
+import { CHAT_KINDS, tierColor } from './linestyle.js';
+import { BY_ID as FISH, TIERS, SIZE_ROLL } from '../src/activities/fishing/fishloot.js';
 
 const flat = (s, max) => [...String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 /** Player text as it may appear in the channel: one line, swears masked, markdown and mentions inert, links unlinked. */
@@ -23,7 +29,81 @@ export const mirrorWho = (name, code) => {
   return (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + (code ? ' (' + mirrorText(code, 12) + ')' : '');
 };
 
-const SCOPE = { global: 'Global', party: 'Party', local: 'Nearby' };
+/** "**Name** (CODE)": the bold name of a player's line. */
+const boldWho = (name, code) => {
+  const n = flat(name, 40) || generatedName(code || 'player');
+  return '**' + (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + '**' + (code ? ' (' + mirrorText(code, 12) + ')' : '');
+};
+/** "Name CODE" as plain text for an embed footer, which renders no markdown and pings no one. */
+const plainWho = (name, code) => {
+  const n = flat(name, 40) || generatedName(code || 'player');
+  return (hiddenName(n) ? [...n][0] + '***' : maskProfanity(n)) + (code ? ' ' + flat(code, 12) : '');
+};
+const room = (r) => mirrorText(r || 'world', 24);
+const SCOPES = new Set(['global', 'party', 'local']);
+
+/** A player line's scope tag: none on Global or in the world room, "· party", "· nearby" in the world room, else "· <room>". */
+export function scopeTag(scope, r) {
+  if (scope === 'party') return ' · party';
+  if (scope === 'local') return !r || r === 'world' ? ' · nearby' : ' · ' + room(r);
+  return '';
+}
+
+/** Whether a catch stands out: Legendary or Fabled, or its weight in the top CHATMIRROR.top of the species' rolls. */
+export function notable(id, kg) {
+  const f = FISH[id];
+  if (!f) return null;
+  if (f.tier >= 4) return TIERS[f.tier];
+  const [lo, hi] = f.kg || [];
+  if (typeof kg === 'number' && hi > lo && (kg - lo) / (hi - lo) >= CHATMIRROR.top ** SIZE_ROLL) return 'top ' + Math.round((1 - CHATMIRROR.top) * 100) + '% weight';
+  return null;
+}
+
+/** A queued line's text length toward a message's limits. */
+const size = (e) => (e.k === 'join' ? 80 + e.list.length * 40 : e.text.length);
+
+/**
+ * Builds one message from the head of a queue, in order, until the next line doesn't fit: player lines (and the
+ * dropped-lines note) as content within CHATMIRROR.max, system lines as embeds within CHATMIRROR.embeds and
+ * embedChars, with every join of a room in this message on one line. Returns the body and how many lines it took.
+ */
+function compose(lines, note) {
+  const content = note ? [note] : [], embeds = [], joins = new Map();
+  let chars = content.join('\n').length, text = 0, n = 0;
+  for (const e of lines) {
+    if (e.k === 'player') {
+      if (chars + e.text.length + 1 > CHATMIRROR.max + 1) break;
+      content.push(e.text);
+      chars += e.text.length + 1;
+    } else {
+      const j = e.k === 'join' ? joins.get(e.room) : null;
+      if (!j && embeds.length >= CHATMIRROR.embeds) break;
+      if (text + size(e) > CHATMIRROR.embedChars) break;
+      text += size(e);
+      if (j) j.list.push(...e.list);
+      else if (e.k === 'join') {
+        const g = { room: e.room, list: [...e.list], at: embeds.length };
+        joins.set(e.room, g);
+        embeds.push(g);
+      } else embeds.push({ color: e.color, description: e.text });
+    }
+    n++;
+  }
+  const out = embeds.map((e) => {
+    if (!e.list) return e;
+    const shown = e.list.slice(0, CHATMIRROR.names).map(([name]) => mirrorWho(name));
+    const more = e.list.length - shown.length;
+    return {
+      color: CHAT_KINDS.join.color,
+      description: CHAT_KINDS.join.mark + ' **' + e.list.length + ' joined**' + (e.room && e.room !== 'world' ? ' · ' + room(e.room) : '') + ': ' + shown.join(', ') + (more > 0 ? ', +' + more : ''),
+      footer: { text: e.list.slice(0, 24).map(([name, code]) => plainWho(name, code)).join(' · ').slice(0, 2000) },
+    };
+  });
+  return {
+    n,
+    body: { username: 'UBC Sim chat', ...(content.length ? { content: content.join('\n').slice(0, 2000) } : {}), ...(out.length ? { embeds: out } : { flags: 4 }) },
+  };
+}
 
 /** One stream's pending lines and the one post at a time that sends them as messages of `kind` (KINDS in discord.js). */
 class MirrorQueue {
@@ -39,7 +119,7 @@ class MirrorQueue {
   }
 
   push(line) {
-    this.lines.push(line.slice(0, CHATMIRROR.max));
+    this.lines.push(line);
     if (this.lines.length > CHATMIRROR.queue) this.dropped += this.lines.splice(0, this.lines.length - CHATMIRROR.queue).length;
     if (this.lines.length >= CHATMIRROR.lines && this.mirror.clock() >= this.until) this.flush();
     else this.arm(CHATMIRROR.flushMs);
@@ -64,20 +144,12 @@ class MirrorQueue {
       this.arm(this.until - now);
       return Promise.resolve(false);
     }
-    const out = [];
-    let size = 0;
-    if (this.dropped) {
-      out.push('… ' + this.dropped + (this.dropped === 1 ? ' line' : ' lines') + ' not mirrored');
-      size = out[0].length + 1;
-      this.dropped = 0;
-    }
-    while (this.lines.length && size + this.lines[0].length + 1 <= CHATMIRROR.max + 1) {
-      const line = this.lines.shift();
-      size += line.length + 1;
-      out.push(line);
-    }
+    const note = this.dropped ? '… ' + this.dropped + (this.dropped === 1 ? ' line' : ' lines') + ' not mirrored' : '';
+    this.dropped = 0;
+    const { n, body } = compose(this.lines, note);
+    this.lines.splice(0, Math.max(n, 1));
     this.busy = true;
-    const done = postDiscord(env, this.kind, { username: 'UBC Sim chat', content: out.join('\n').slice(0, 2000), flags: 4 }, { ms: CHATMIRROR.sendMs, label: 'chat mirror' })
+    const done = postDiscord(env, this.kind, body, { ms: CHATMIRROR.sendMs, label: 'chat mirror' })
       .then((r) => {
         if (r.ok) this.fails = 0;
         else this.until = clock() + Math.max(r.retryAfter, Math.min(CHATMIRROR.backoffMax, CHATMIRROR.backoffMs * 2 ** this.fails++));
@@ -104,25 +176,31 @@ export class ChatMirror {
   }
 
   /** A chat line that went out in `scope` (CHAT.scopes) of `room`, as its readers saw it. */
-  chat(c, scope, room, text) {
-    if (!SCOPE[scope] || !c) return;
-    this.push('chatplayer', '[' + SCOPE[scope] + (scope === 'local' ? ' · ' + mirrorText(room || 'world', 24) : '') + '] ' + mirrorWho(c.name, c.code) + ': ' + mirrorText(text));
+  chat(c, scope, r, text) {
+    if (!SCOPES.has(scope) || !c) return;
+    this.push('chatplayer', { k: 'player', text: (boldWho(c.name, c.code) + scopeTag(scope, r) + ': ' + mirrorText(text)).slice(0, CHATMIRROR.max) });
   }
 
-  /** Players who joined `room`, as [name, code] pairs: one line. */
-  joined(room, list) {
+  /** Players who joined `room`, as [name, code] pairs: one line, merged with the message's other joins in that room. */
+  joined(r, list) {
     if (!list?.length) return;
-    this.push('chat', '[Join · ' + mirrorText(room || 'world', 24) + '] ' + list.slice(0, 24).map(([name, code]) => mirrorWho(name, code)).join(', ') + (list.length > 24 ? ' +' + (list.length - 24) : ''));
+    this.push('chat', { k: 'join', room: r || 'world', list: list.map(([name, code]) => [name, code]) });
   }
 
-  /** A catch shout in `room`: the fish by name, with its weight when it has one. */
-  caught(room, name, code, what) {
-    this.push('chat', '[Catch · ' + mirrorText(room || 'world', 24) + '] ' + mirrorWho(name, code) + ' caught ' + mirrorText(what, 60));
+  /** A catch shout in `room` (a Region feed item: the fish id, the catcher's name and code, kg, shiny). */
+  caught(r, { id, name, code, kg, shiny }) {
+    const f = FISH[id];
+    if (!f) return;
+    const why = notable(id, kg), kind = why ? CHAT_KINDS.notable : CHAT_KINDS.catch;
+    const what = (shiny ? 'shiny ' : '') + f.name + (kg ? ' · ' + kg + ' kg' : '');
+    const text = kind.mark + ' ' + (why ? '**' + mirrorWho(name, code) + '**' : mirrorWho(name, code)) + ' caught ' + (why ? '**' + mirrorText(what, 60) + '**' : mirrorText(what, 60)) +
+      (why ? ' · ' + why : '') + (r && r !== 'world' ? ' · ' + room(r) : '');
+    this.push('chat', { k: why ? 'notable' : 'catch', text, color: why ? tierColor(f.tier) : kind.color });
   }
 
   /**
-   * Queues one finished line of `kind` ('chat' a system line, 'chatplayer' a player's). A player line whose webhook
-   * is the system one (PLAYER_MESSAGES_WEBHOOK_URL unset) shares the system queue. Never throws, never waits.
+   * Queues one line of `kind` ('chat' a system line, 'chatplayer' a player's). A player line whose webhook is the
+   * system one (PLAYER_MESSAGES_WEBHOOK_URL unset) shares the system queue. Never throws, never waits.
    */
   push(kind, line) {
     try {
