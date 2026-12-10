@@ -3,8 +3,9 @@ import { colliders, ARCH, RIM, SOLID, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, propBuilding, FOOT, SITS } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
-import { Clip, insetRing, crosses, joinRings } from './clip.js';
+import { Clip, insetRing, crosses, joinRings, cutOut } from './clip.js';
 import { settling } from './faces.js';
+import { liftShaft, liftMeshes } from './lifts.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -588,7 +589,9 @@ export class Room {
 
   /** Whether level i's floor is open at (s, t): the one test drawing, walking and the audits share. */
   holed(level, s, t) {
-    return this.holes.some((h) => h.level === level && s >= h.rect[0] && s <= h.rect[1] && t >= h.rect[2] && t <= h.rect[3]);
+    if (this.holes.some((h) => h.level === level && s >= h.rect[0] && s <= h.rect[1] && t >= h.rect[2] && t <= h.rect[3])) return true;
+    const y = this.levels[level];
+    return this.lifts.some((l) => l.quad && y > l.span[0] && y <= l.span[1] && inRing(l.quad, s, t));
   }
 
   /** Whether the rect centred at (s, t), half sizes a by b turned rot, lies inside the clip ring: corners in, no ring corner inside it, no edge across. */
@@ -718,7 +721,7 @@ export class Room {
     const lo = k0 == null ? -thick / 2 : 0, hi = k1 == null ? len + thick / 2 : len;
     // The corner posts' lengths along the wall, where a glazed band turns a corner.
     const post = (k) => (k != null && windows && glass && Math.abs(k) > 0.09 ? (Math.abs(k) * thick) / 2 + 0.06 : 0), p0 = post(k0), p1 = post(k1);
-    const slanted = [], mullions = [], frames = [];
+    const slanted = [], mullions = [];
     const piece = (u0, u1, a, b) => {
       if (u1 - u0 < 0.02 || b - a < 0.02) return;
       const um = (u0 + u1) / 2, ka = u0 <= lo + 1e-6 ? k0 ?? 0 : 0, kb = u1 >= hi - 1e-6 ? k1 ?? 0 : 0;
@@ -749,38 +752,28 @@ export class Room {
       if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(head, hh), hh);
       if (doors && g1 - g0 >= 0.7 && g1 - g0 <= 2.05 && head <= 2.8 && hh > head + 0.1 && g0 >= 0 && g1 <= len) {
         const glazed = !!(windows && glass && windows[0] <= 0.3 && windows[1] >= head - 0.05);
-        this.doorway({ s0, t0, es, et, rot, y0, g0, g1, head, thick, lo, hi, glazed, others: cuts.filter((c) => c[0] !== g0 || c[1] !== g1) }, frames);
+        this.doorway({ s0, t0, es, et, rot, y0, g0, g1, head, thick, lo, hi, glazed, others: cuts.filter((c) => c[0] !== g0 || c[1] !== g1) });
       }
       u = g1;
     }
     this.boxesGeo(mullions);
     this.boxesGeo(slanted);
-    this.boxesGeo(frames);
   }
 
-  /**
-   * A doorway's frame (two jambs through the wall, standing a little proud of both faces, and a head trim) into frames,
-   * and the doorway kept for its leaves, which Room.leaves stands open once everything solid is in place. None at one
-   * of the building's own entrances, which have their own doors.
-   */
-  doorway(d, frames) {
+  /** A doorway kept for Room.leaves, which frames it and stands its leaves open once the layout is in place; none at one of the building's own entrances, which have their own doors. */
+  doorway(d) {
     if (!this.draws) return;
-    const { s0, t0, es, et, rot, y0, g0, g1, head, thick } = d, at = (u) => [s0 + es * u, t0 + et * u];
-    const [x, z] = this.at(...at((g0 + g1) / 2));
-    if (this.doors.some((e) => Math.abs(e.y - this.y - y0) < 1 && Math.hypot(e.x - x, e.z - z) < e.w / 2 + 1)) return;
-    for (const u of [g0 + DOOR_J / 2, g1 - DOOR_J / 2]) {
-      const [s, t] = at(u);
-      frames.push([DOOR_J, head, thick + 0.04, COLORS.trim, s, y0 + head / 2, t, rot]);
-    }
-    const [s, t] = at((g0 + g1) / 2);
-    frames.push([g1 - g0, DOOR_J, thick + 0.04, COLORS.trim, s, y0 + head - DOOR_J / 2, t, rot]);
-    this.doorways.push(d);
+    const [x, z] = this.at(d.s0 + (d.es * (d.g0 + d.g1)) / 2, d.t0 + (d.et * (d.g0 + d.g1)) / 2);
+    if (this.doors.some((e) => Math.abs(e.y - this.y - d.y0) < 1 && Math.hypot(e.x - x, e.z - z) < e.w / 2 + 1)) return;
+    this.doorways.push({ ...d, x, z });
   }
 
   /**
-   * Each doorway's leaf (a pair past 1.25 m clear) stood open where nothing solid stands, once the layout is in place:
-   * swung flat against the wall on either face from either jamb, else square to the wall at the jamb, else left out.
-   * Wood in a solid wall; glass in a slim frame in a glazed one. Drawn only: the doorway stays as walkable as its gap.
+   * Each doorway's frame (two jambs through the wall, a little proud of both faces, and a head trim) and its leaf (a
+   * pair past 1.25 m clear) stood open where nothing solid stands, once the layout is in place: swung flat against the
+   * wall on either face from either jamb, else square to the wall at the jamb, else left out. Wood in a solid wall; glass
+   * in a slim frame in a glazed one. Drawn only: the doorway stays as walkable as its gap. An opening onto a lift's
+   * landing is the lift's way in, and stays bare.
    */
   *leaves() {
     if (!this.draws || !this.doorways.length) return;
@@ -793,16 +786,18 @@ export class Room {
     };
     const overlaps = (a, b) => !(apart(a, b, a.ux, a.uz) || apart(a, b, -a.uz, a.ux) || apart(a, b, b.ux, b.uz) || apart(a, b, -b.uz, b.ux));
     // Where no leaf stands though nothing solid is there: round a seat, and a lift's doors and landing on its levels.
-    const keep = [
-      ...this.seats.map((st) => ({ x: st.x, z: st.z, ux: 1, uz: 0, hx: 0.4, hz: 0.4, y: st.ground })),
-      ...this.lifts.flatMap((l) => {
-        const [x, z] = this.at(l.s, l.t);
-        return l.levels.map((i) => ({ x, z, ux: 1, uz: 0, hx: 1.6, hz: 1.6, y: this.y + this.ly(i) }));
-      }),
-    ];
+    const landings = this.lifts.flatMap((l) => {
+      const [x, z] = this.at(l.s, l.t);
+      return l.levels.map((i) => ({ x, z, ux: 1, uz: 0, hx: 1.6, hz: 1.6, y: this.y + this.ly(i) }));
+    });
+    const keep = [...this.seats.map((st) => ({ x: st.x, z: st.z, ux: 1, uz: 0, hx: 0.4, hz: 0.4, y: st.ground })), ...landings];
     for (const d of this.doorways) {
       yield;
       const { s0, t0, es, et, rot, y0, g0, g1, head, thick, lo, hi, glazed, others } = d;
+      if (landings.some((k) => Math.abs(k.y - this.y - y0) < 0.5 && Math.abs(k.x - d.x) < k.hx && Math.abs(k.z - d.z) < k.hz)) continue;
+      for (const [w, h, u, y] of [[DOOR_J, head, g0 + DOOR_J / 2, head / 2], [DOOR_J, head, g1 - DOOR_J / 2, head / 2], [g1 - g0, DOOR_J, (g0 + g1) / 2, head - DOOR_J / 2]]) {
+        paint.push([w, h, thick + 0.04, COLORS.trim, s0 + es * u, y0 + y, t0 + et * u, rot]);
+      }
       const clear = g1 - g0 - 2 * DOOR_J, two = clear > 1.25, L = two ? clear / 2 : clear, H = head - DOOR_J - 0.01;
       const [ux, uz] = this.axis(rot), Y0 = this.y + y0 + 0.05, Y1 = this.y + y0 + H - 0.05;
       const free = (u, v, hu, hv, flat) => {
@@ -925,14 +920,13 @@ export class Room {
     this.parts.paint.push(geo);
   }
 
-  /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */
-  lift(s, t, { rot = 0, levels = null } = {}) {
-    const list = levels ?? this.levels.map((_, i) => i);
-    for (const i of list) {
-      this.box(s, t, this.ly(i), 1.6, 2.3, 0.08, COLORS.steel, { rot });
-      this.box(s, t, this.ly(i) + 2.3, 1.9, 0.25, 0.1, COLORS.trim, { rot });
-    }
-    this.lifts.push({ s, t, levels: list });
+  /**
+   * A lift (lifts.js) serving levels (every level by default): its landing fronts' middle at (s, t), the landing toward
+   * local +z turned rot (as a box's d runs) and its shaft, LIFT.w wide and LIFT.depth deep, behind them; clad colours
+   * the shaft and the fronts' walls; head: how high the shaft rises over its top floor (to that floor's ceiling by default).
+   */
+  lift(s, t, { rot = 0, levels = null, clad, head } = {}) {
+    this.lifts.push(liftShaft(this, s, t, rot, levels ?? this.levels.map((_, i) => i), { clad, head }));
   }
 
   /** A ceiling light: a glowing panel plus one emitter (no real light). power 0 is glow-only. */
@@ -1133,7 +1127,9 @@ export class Room {
         for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
         g.translate(0, sl.y, 0);
         yield;
-        this.parts.paint.push(clipPoly ? yield* clipPoly.cutting(g) : g);
+        let cut = clipPoly ? yield* clipPoly.cutting(g) : g;
+        for (const l of this.lifts) if (l.quad && sl.y > l.span[0] && sl.y <= l.span[1]) cut = yield* cutOut(cut, l.quad);
+        this.parts.paint.push(cut);
         yield;
       }
     }
@@ -1184,6 +1180,7 @@ export class Room {
       group.add(im);
       yield;
     }
+    if (this.lifts.length) group.add(...liftMeshes(this));
     return group;
   }
 }

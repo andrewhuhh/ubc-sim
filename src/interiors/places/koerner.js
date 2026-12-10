@@ -73,7 +73,7 @@ override({ id: 2114 }, function* (room, entry) {
     room.wall(i, s1, t0, s1, t1, { h: 1.1, color: BROWN });
   }
   yield;
-  room.lift(0, W - 0.4);
+  room.lift(0, W - 2.0, { rot: Math.PI });
   for (const [ds, dt] of [[-31.1, 3.0], [31.1, 3.5]]) {
     room.add(new THREE.CylinderGeometry(4, 4, -2.9 - LEVELS[0], 16), '#2b3038', ds, (LEVELS[0] - 2.9) / 2, dt);
     room.solid(ds, dt, LEVELS[0], -2.9, 8, 6);
