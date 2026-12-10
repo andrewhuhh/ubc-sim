@@ -1104,6 +1104,8 @@ const UI = {
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
+  closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
@@ -2783,6 +2785,32 @@ async function standVenues(room, scene, camera) {
 }
 
 /**
+ * Stands the shop staff (interiors/shopstaff.js) on the layout's tagged counters as a hub realm opens them, with talk on:
+ * the player stands at the camera ('&staff=1') or that many metres less one in front of it ('&staff=<m>', a third-person view), the staff in reach is talked to, and the prompt line, name tags and speech bubble are
+ * drawn over the shot ('&staff=1'). stats: the staffed counters and the prompt and line of the one in reach.
+ */
+async function standStaff(room, scene, camera) {
+  const [{ ShopStaff }, { stackPrompt }] = await Promise.all([import('../src/interiors/shopstaff.js'), import('../src/core/interact.js')]);
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+  const ahead = Math.max(0, Number(q.get('staff')) - 1 || 0), dir = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  const opened = [], player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z).addScaledVector(dir, ahead) };
+  const staff = new ShopStaff({ scene, camera, player, talk: () => true, state: () => 'play' }, { riders: [], on: (k, fn) => k === 'open' && opened.push(fn) });
+  const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
+  for (const fn of opened) fn(null, { spots });
+  for (let k = 0; k < 4; k++) staff.update(0.25);
+  const t = staff.target('<kbd>E</kbd>'), counters = spots.filter((sp) => sp.kind === 'counter' && sp.tag).map((sp) => [sp.tag.name || '', +sp.s.toFixed(1), +sp.t.toFixed(1), sp.level]);
+  if (t) t.act();
+  const stats = { staffed: counters.length, counters, prompt: t?.prompt ?? null, said: t?.key.bubble ?? null };
+  return {
+    stats,
+    say() {
+      staff.cast.hud(true);
+      if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + stackPrompt(t.prompt) + '</div>');
+    },
+  };
+}
+
+/**
  * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
  * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
  */
@@ -2969,11 +2997,13 @@ async function interior(spec) {
   if (q.has('venues')) await standVenues(room, scene, cam);
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
+  const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+  if (staff) staff.say();
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats };
 }
 
 /**
