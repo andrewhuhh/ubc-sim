@@ -65,7 +65,7 @@ const size = (e) => (e.k === 'join' ? 80 + e.list.length * 40 : e.text.length);
 /**
  * Builds one message from the head of a queue, in order, until the next line doesn't fit: player lines (and the
  * dropped-lines note) as content within CHATMIRROR.max, system lines as embeds within CHATMIRROR.embeds and
- * embedChars, with every join of a room in this message on one line. Returns the body and how many lines it took.
+ * embedChars, with every join of a room in this message on one line (a player who joined twice named once). Returns the body and how many lines it took.
  */
 function compose(lines, note) {
   const content = note ? [note] : [], embeds = [], joins = new Map();
@@ -80,7 +80,7 @@ function compose(lines, note) {
       if (!j && embeds.length >= CHATMIRROR.embeds) break;
       if (text + size(e) > CHATMIRROR.embedChars) break;
       text += size(e);
-      if (j) j.list.push(...e.list);
+      if (j) j.list.push(...e.list.filter(([name, code]) => !j.list.some((x) => x[1] === code && x[0] === name)));
       else if (e.k === 'join') {
         const g = { room: e.room, list: [...e.list], at: embeds.length };
         joins.set(e.room, g);

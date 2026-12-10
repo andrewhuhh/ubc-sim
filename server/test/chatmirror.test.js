@@ -51,7 +51,7 @@ describe('chat mirror lines', () => {
     m.joined('world', [['Jack', 'PDSHAUG'], ['migs p', 'RK496Z5']]);
     m.joined('nest', [['Elias', 'XGEARS4']]);
     m.joined('world', Array.from({ length: 9 }, (_, i) => ['P' + i, 'CODE' + i]));
-    m.joined(null, [['okim', 'MXWM7SC']]);
+    m.joined(null, [['okim', 'MXWM7SC'], ['Jack', 'PDSHAUG']]);
     await flush();
     expect(sent).toHaveLength(1);
     expect(sent[0].content).toBeUndefined();
