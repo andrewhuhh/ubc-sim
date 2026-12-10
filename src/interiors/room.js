@@ -259,13 +259,15 @@ function* rectRegion(keep, cut = []) {
   const cell = new Uint8Array(Math.max(0, nx * ny));
   // Every rect edge is a grid line, so a cell lies inside a rect exactly when its index range does.
   const xi = new Map(xs.map((x, i) => [x, i])), yi = new Map(ys.map((y, j) => [y, j]));
-  const fill = (r, v) => {
+  const fill = function* (r, v) {
     const i1 = xi.get(r[1]), j0 = yi.get(r[2]), j1 = yi.get(r[3]);
-    for (let i = xi.get(r[0]); i < i1; i++) for (let j = j0; j < j1; j++) cell[i * ny + j] = v;
-    return Math.max(0, i1 - xi.get(r[0])) * Math.max(0, j1 - j0);
+    for (let i = xi.get(r[0]); i < i1; i++) {
+      for (let j = j0; j < j1; j++) cell[i * ny + j] = v;
+      if ((work += Math.max(1, j1 - j0)) > REGION_STEP) { work = 0; yield; }
+    }
   };
-  for (const r of keep) if ((work += fill(r, 1)) > REGION_STEP) { work = 0; yield; }
-  for (const r of cut) if ((work += fill(r, 0)) > REGION_STEP) { work = 0; yield; }
+  for (const r of keep) yield* fill(r, 1);
+  for (const r of cut) yield* fill(r, 0);
   const next = new Map(), key = (i, j) => i * (ny + 1) + j;
   const edge = (a, b) => (next.get(key(...a)) || next.set(key(...a), []).get(key(...a))).push(b);
   for (let i = 0; i < nx; i++) {
