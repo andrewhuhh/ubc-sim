@@ -1959,7 +1959,7 @@ const UI = {
     if (!baked) throw new Error('no baked map: run node tools/bake-map.mjs');
     const views = { open: [-603, -475, 1.1], near: [-815, -322, 6], mid: [-815, -322, 1.6], se: [1e5, 1e5, 0.4], nw: [-1e5, -1e5, 0.4], out: [-603, -475, 0.01] };
     const [x, z, k] = views[arg] || arg.split(',').map(Number);
-    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button><button type="button" class="map-locate">&#x27A4;</button></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
     const tiles = new MapTiles({ baked });
     const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player: { x: -603, z: -475, heading: 0 }, players: [] }), locate: () => ({ x: -603, z: -475 }) });
     map.view = { x, z, k };
@@ -1971,6 +1971,83 @@ const UI = {
     }
     window.mapapp = { ...map.view, frames: n };
     await frames(2);
+  },
+  /**
+   * The Map app following the player (ui/map.js FullMap) at the phone screen's size, on the baked map when there is one
+   * (else plain land), the player driving south-east with the view turned to their yaw as the minimap turns: arg
+   * 'centred' (following), 'panned' (dragged away: the re-centre button shows) or 'recentred' (the button pressed after
+   * the player drove on). window.mapfollow holds the map, the player and drive (whether the frame loop moves them), for
+   * tools/mapfollow-test.mjs.
+   */
+  async mapfollow(arg = 'centred') {
+    const [{ FullMap }, { MapTiles, loadMap }] = await Promise.all([import('../src/ui/map.js'), import('../src/ui/maptiles.js')]);
+    const baked = await loadMap('data/map/ubc/', { overview: true }).catch(() => null);
+    const tiles = baked ? new MapTiles({ baked }) : { paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } }, wanted: [] };
+    stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
+    const player = { x: -603, z: -475, heading: 2.4 }, picks = [];
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player, yaw: () => player.heading + Math.PI, northUp: () => false });
+    const state = (window.mapfollow = { map, player, picks, drive: true, view: () => ({ ...map.view, follow: map.follow, button: !map.root.querySelector('.map-recenter').hidden }) });
+    const ms = [];
+    const tick = () => {
+      if (state.drive) {
+        player.x += Math.sin(player.heading) * 0.4;
+        player.z += Math.cos(player.heading) * 0.4;
+        player.heading += 0.004;
+      }
+      const t = performance.now();
+      map.draw();
+      if (state.drive) ms.push(performance.now() - t);
+      requestAnimationFrame(tick);
+    };
+    map.open(player);
+    requestAnimationFrame(tick);
+    await frames(60);
+    if (arg === 'panned' || arg === 'recentred') {
+      map.unfollow();
+      map.anchor(...map.toWorld(map.cv.clientWidth / 2 - 90, map.cv.clientHeight / 2 + 140), map.cv.clientWidth / 2, map.cv.clientHeight / 2);
+      await frames(20);
+    }
+    if (arg === 'recentred') {
+      map.recenter();
+      await frames(10);
+    }
+    state.drive = false;
+    for (let n = 0; tiles.wanted.length && n < 600; n++) await frames(1);
+    await frames(2);
+    ms.sort((a, b) => a - b);
+    return { follow: map.follow, drawMs: { frames: ms.length, median: +ms[ms.length >> 1].toFixed(2), p95: +ms[Math.floor(ms.length * 0.95)].toFixed(2) } };
+  },
+  /**
+   * The race HUD (ui/racehud.js) over a sky: the in-race counter in the quest tracker's slot with its arrow to the next
+   * gate (the player on the Grand Loop facing along the road, the gate off to the right), and the call #race-count makes:
+   * arg 'run' (none), 'cp' (Checkpoint 3/6 crossed), 'final' (into the Grand Loop's last lap), 'pass' (the Hillclimb's
+   * Pass 2/3), 'finish' or 'count' (the countdown's 3, for scale). '&touch=1' for the touch layout.
+   */
+  async racehud(arg = 'run') {
+    if (q.get('touch') === '1') {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const [{ RaceHud }, { QuestTracker }, { runView, milestone }, { course }, { COURSES }] = await Promise.all([import('../src/ui/racehud.js'), import('../src/ui/tracker.js'), import('../src/activities/races/raceview.js'), import('../src/activities/races/racerules.js'), import('../src/activities/races/coursedata.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 55%, #6d7f5a 55%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="race-card" class="ui-card" hidden><div class="rc-head"><span id="rc-name"></span><b id="rc-time"></b></div><ol id="rc-list" class="ui-list"></ol><div id="rc-foot"></div><div id="rc-quit" class="race-quit"></div></div><div id="race-count" class="ui-hudtext ui-crit" hidden></div><div id="tracker" class="ui-hudtext" role="status" hidden><span id="tk-name"></span><span class="tk-row"><i id="tk-dir" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 20 20 12 15.5 4 20z"/></svg></i><b id="tk-value"></b></span><ol id="tk-list"></ol><div id="tk-foot" class="race-quit"></div></div></div>');
+    const id = arg === 'pass' ? 'hillclimb' : 'grandloop', def = COURSES.find((c) => c.id === id), plan = course(id);
+    const route = { def, name: def.name, plan }, k = { run: 2, cp: 3, final: plan.per, pass: plan.per, finish: plan.seq.length }[arg] ?? 1;
+    const g = plan.seq[Math.min(k, plan.seq.length - 1)], prev = plan.seq[Math.max(0, Math.min(k, plan.seq.length - 1) - 1)];
+    const h = Math.atan2(g.x - prev.x, g.z - prev.z), pos = { x: g.x - Math.sin(h + 0.6) * 180, y: 0, z: g.z - Math.cos(h + 0.6) * 180 };
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
+    camera.position.set(pos.x - Math.sin(h) * 6, 3, pos.z - Math.cos(h) * 6);
+    camera.lookAt(pos.x + Math.sin(h) * 20, 2, pos.z + Math.cos(h) * 20);
+    camera.updateMatrixWorld();
+    const hud = new RaceHud({ tracker: new QuestTracker(), camera }), now = 1e6;
+    const run = { route, at: now - 141000, phase: 'go', k, splits: Array.from({ length: k }, (_, i) => 22000 * (i + 1)), time: 141000, net: false };
+    if (arg === 'finish') run.phase = 'wait';
+    hud.show('cap', { run: runView(route, run, pos, { now: () => now, field: () => ({ n: 1, done: 0 }) }, arg === 'pass' ? 'Pass 2/3 · down' : k >= plan.per ? 'Lap 2/2' : 'Lap 1/2'), quit: () => {} });
+    if (arg === 'count') hud.count('3');
+    else if (arg !== 'run') hud.mark(milestone(route, k));
+    clearTimeout(hud.countAt);
+    await new Promise((r) => setTimeout(r, 500));
+    return { dir: +hud.bearing(g).toFixed(2), call: document.getElementById('race-count').hidden ? null : document.getElementById('race-count').textContent };
   },
   /** The minimap and the Map app's canvas (ui/map.js) around the Nest and Buchanan fight zones before joining, in a season's tint (arg: 0 spring .. 3 winter, default fall); plain land stands in for the baked map. */
   async fightmap(arg) {
