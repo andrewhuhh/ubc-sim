@@ -168,7 +168,7 @@ export class Driving {
   }
 
   press() {
-    if (this.it) return this.exit();
+    if (this.it) return this.ctx.locked?.() ? false : this.exit();
     this.checkedAt = 0;
     if (this.dist === Infinity) return false;
     this.enter(this.cand, this.candSeat);
@@ -211,6 +211,10 @@ export class Driving {
 
   swap() {
     if (!this.it) return false;
+    if (this.ctx.locked?.()) {
+      this.ctx.toast('Not during a race', 1200);
+      return false;
+    }
     const j = this.free();
     if (j < 0) return false;
     this.release();

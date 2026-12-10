@@ -10,7 +10,7 @@ import { generatedName } from '../src/net/autoname.js';
 const BURST = 90, RATE = 45;
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
-const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {} });
+const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {}, riders: {} });
 
 /** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it, except a countdown RACE_COUNT_MS sets). */
 export function raceTiming(env) {
@@ -31,6 +31,10 @@ export function raceTiming(env) {
  * the times and the finish order are its own. At the start it gives each racer a slot on the course's starting grid
  * (grid.js, in lobby order) and the race's mode (Fun or Standard); during the countdown it ignores positions away from
  * the slot, and it ignores every position sent in the other mode. Each finish goes on the course's leaderboard (server/raceboard.js).
+ * A passenger rides along from their own socket opened with the driver's net id (`ride`): accepted while that driver is
+ * a lobby member or a racer before the go, one passenger per driver, never as a member or racer itself. A rider hears
+ * the go, the gates, the finishes and the results like a racer but earns no time, record, stat or announcement, and is
+ * dropped (`unride`) when their driver leaves or finishes.
  */
 export class Race extends DurableObject {
   constructor(ctx, env) {
@@ -48,17 +52,18 @@ export class Race extends DurableObject {
     const h = request.headers;
     this.s ||= fresh(h.get('X-Room') || '', h.get('X-Route') || '');
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { id: crypto.randomUUID().slice(0, 8), account: h.get('X-Account') || '', name: (decodeURIComponent(h.get('X-Name') || '') || generatedName(h.get('X-Account'))).slice(0, 18), pid: h.get('X-Pid') || '' };
+    const att = { id: crypto.randomUUID().slice(0, 8), account: h.get('X-Account') || '', name: (decodeURIComponent(h.get('X-Name') || '') || generatedName(h.get('X-Account'))).slice(0, 18), pid: h.get('X-Pid') || '', ride: h.get('X-Ride') || '' };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     const c = this.add(server, att);
     this.text(c, ['hi', Date.now(), this.T, c.id]);
-    await this.enter(c);
+    if (c.ride) await this.board(c);
+    else await this.enter(c);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   add(ws, a) {
-    const c = { ws, id: a.id, account: a.account || '', name: a.name || generatedName(a.account), pid: a.pid || '', tokens: BURST, filled: Date.now() };
+    const c = { ws, id: a.id, account: a.account || '', name: a.name || generatedName(a.account), pid: a.pid || '', ride: a.ride || '', tokens: BURST, filled: Date.now() };
     this.byWs.set(ws, c);
     return c;
   }
@@ -71,10 +76,49 @@ export class Race extends DurableObject {
     try { c.ws.send(JSON.stringify(m)); } catch {}
   }
 
-  /** Sends m to every lobby member or racer. */
+  /** Sends m to every lobby member, racer or rider. */
   cast(m) {
     const msg = JSON.stringify(m), s = this.s;
-    for (const c of this.conns()) if (s.members[c.id] || s.racers[c.id]) try { c.ws.send(msg); } catch {}
+    for (const c of this.conns()) if (s.members[c.id] || s.racers[c.id] || s.riders?.[c.id]) try { c.ws.send(msg); } catch {}
+  }
+
+  /** The go a racer or rider hears: the go time, the racers and the mode; a rider's also names their driver. */
+  goMsg(ride) {
+    const s = this.s, racers = Object.entries(s.racers).map(([id, r]) => [id, r.name, r.pid, r.slot]);
+    return ['go', ride ? { at: s.go, racers, fun: s.fun, ride } : { at: s.go, racers, fun: s.fun }];
+  }
+
+  /**
+   * c rides along with the driver whose net id is c.ride: refused (`noride`, then closed) unless that driver is a lobby
+   * member, or a racer still out before the go, without a passenger, and isn't c's own player.
+   */
+  async board(c) {
+    const s = this.s;
+    s.riders ??= {};
+    const pool = s.phase === 'lobby' ? s.members : s.phase === 'race' && Date.now() < s.go ? s.racers : {};
+    const of = Object.keys(pool).find((id) => pool[id].pid === c.ride && !pool[id].out);
+    if (!of || c.ride === c.pid || Object.values(s.riders).some((r) => r.of === of)) {
+      this.text(c, ['noride']);
+      try { c.ws.close(1000, 'noride'); } catch {}
+      return;
+    }
+    s.riders[c.id] = { of, name: c.name, pid: c.pid };
+    await this.ctx.storage.put('s', s);
+    this.text(c, ['aboard', of]);
+    if (s.phase === 'race') this.text(c, this.goMsg(of));
+  }
+
+  /** Drops the passenger of driver `of` (they left or finished): `unride` with why, then their socket closes. */
+  unride(of, why) {
+    const s = this.s;
+    for (const [id, r] of Object.entries(s.riders ?? {})) {
+      if (r.of !== of) continue;
+      delete s.riders[id];
+      const c = this.conns().find((o) => o.id === id);
+      if (!c) continue;
+      this.text(c, ['unride', why]);
+      try { c.ws.close(1000, 'unride'); } catch {}
+    }
   }
 
   take(c) {
@@ -127,8 +171,8 @@ export class Race extends DurableObject {
     this.last.clear();
     for (const [id, r] of Object.entries(s.racers)) if (r.slot) this.last.set(id, { x: r.slot[0], y: 0, z: r.slot[1], t: now, grid: true });
     await this.save();
-    const racers = Object.entries(s.racers).map(([id, r]) => [id, r.name, r.pid, r.slot]);
-    for (const c of this.conns()) this.text(c, s.racers[c.id] ? ['go', { at: s.go, racers, fun: s.fun }] : ['busy', racers.length]);
+    const n = Object.keys(s.racers).length;
+    for (const c of this.conns()) this.text(c, s.racers[c.id] ? this.goMsg() : s.riders?.[c.id] ? this.goMsg(s.riders[c.id].of) : ['busy', n]);
   }
 
   /** The course's time cap and finish grace (course() sizes them from its par), on this object's time scale. */
@@ -181,6 +225,7 @@ export class Race extends DurableObject {
         r.ms = ms;
         s.first ??= now;
         this.cast(['f', c.id, Object.values(s.racers).filter((o) => o.ms != null && o.ms <= ms).length, ms]);
+        this.unride(c.id, 'done');
         if (r.account) await recordRace(this.env, s.route, version, r.account, r.name, ms).catch(() => {});
       }
       a = { x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, z: a.z + (p.z - a.z) * u, t: at };
@@ -195,14 +240,21 @@ export class Race extends DurableObject {
     const s = this.s;
     if (close) try { c.ws.close(1000, 'bye'); } catch {}
     if (!s) return;
+    if (s.riders?.[c.id]) {
+      delete s.riders[c.id];
+      if (s.phase !== 'idle') await this.ctx.storage.put('s', s);
+      return;
+    }
     if (s.phase === 'lobby' && s.members[c.id]) {
       delete s.members[c.id];
+      this.unride(c.id, 'out');
       return this.lobby();
     }
     const r = s.phase === 'race' && s.racers[c.id];
     if (!r || r.out || r.ms != null) return;
     r.out = true;
     this.cast(['out', c.id]);
+    this.unride(c.id, 'out');
     if (this.done()) return this.end();
     await this.save();
   }
@@ -214,7 +266,9 @@ export class Race extends DurableObject {
     const res = ['res', list.map((r) => [r.name, r.ms, r.pid, r.id])];
     const waiting = [];
     for (const c of this.conns()) {
-      if (!s.racers[c.id]) waiting.push(c);
+      if (!s.racers[c.id] && !s.riders?.[c.id]) {
+        if (!c.ride) waiting.push(c);
+      }
       else {
         this.text(c, res);
         try { c.ws.close(1000, 'done'); } catch {}
@@ -255,6 +309,7 @@ export class Race extends DurableObject {
     if (!Array.isArray(m)) return;
     const s = this.s;
     if (m[0] === 'ping') return this.text(c, ['pong', Number(m[1]) || 0, Date.now()]);
+    if (s.riders?.[c.id] && m[0] !== 'quit') return;
     if (m[0] === 'ready' && s.phase === 'lobby' && s.members[c.id]) {
       s.members[c.id].ready = !!m[1];
       return this.lobby();

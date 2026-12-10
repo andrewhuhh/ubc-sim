@@ -907,6 +907,49 @@ const UI = {
     stage.append(el);
     await frames(4);
   },
+  /**
+   * A car meet's lock-in over the real race HUD (ui/racehud.js, raceview.js runView) on the Grand Loop: arg driver (the
+   * in-car prompt meets.seatTarget shows after an interact tap, hidden until then), hold (the same with the key held half
+   * way to quitting), passenger (the read-only run a rider sees, with the seat toast) or swap (the driver's seat-switch toast).
+   */
+  async racelock(arg) {
+    arg ||= 'driver';
+    let out;
+    localStorage.clear();
+    const [{ RaceHud }, { QuestTracker }, { runView }, { course }, { COURSES }, { bindings: K }, { fillToast }] = await Promise.all([
+      import('../src/ui/racehud.js'), import('../src/ui/tracker.js'), import('../src/activities/races/raceview.js'), import('../src/activities/races/racerules.js'),
+      import('../src/activities/races/coursedata.js'), import('../src/core/bindings.js'), import('../src/ui/toast.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="race-card" class="ui-card" hidden><div class="rc-head"><span id="rc-name"></span><b id="rc-time"></b></div><ol id="rc-list" class="ui-list"></ol><div id="rc-foot"></div><div id="rc-quit" class="race-quit"></div></div>'
+      + '<div id="prompt" class="ui-prompt bare" hidden></div><div id="toast" class="ui-toast" hidden></div>'
+      + '<div id="tracker" class="ui-hudtext" role="status" hidden><span id="tk-name"></span><span class="tk-row"><i id="tk-dir" hidden></i><b id="tk-value"></b></span><ol id="tk-list"></ol><div id="tk-foot" class="race-quit"></div></div></div>');
+    const def = COURSES.find((c) => c.id === 'grandloop'), plan = course(def.id), now = 1e6;
+    const route = { def, id: def.id, name: def.name, short: 'Grand Loop', plan };
+    const run = { route, at: now - 83400, phase: 'go', k: 3, splits: [24100, 51800, 79900], time: 83400, net: true };
+    const racing = { now: () => now, field: () => ({ n: 4, done: 0 }) };
+    const P = { x: plan.seq[3].x - 180, y: 0, z: plan.seq[3].z + 240 };
+    const hud = new RaceHud({ tracker: new QuestTracker() });
+    hud.show('meets', { run: runView(route, run, P, racing, 'Lap 1/2'), quit: arg === 'passenger' ? null : () => {} });
+    const toast = document.getElementById('toast'), prompt = document.getElementById('prompt');
+    if (arg === 'driver' || arg === 'hold') {
+      const [{ Meets }, { PressHold, stackPrompt }, { LEAVE_HOLD }] = await Promise.all([import('../src/activities/races/meets.js'), import('../src/core/interact.js'), import('../src/ui/leave.js')]);
+      const meets = Object.assign(Object.create(Meets.prototype), { ctx: { player: { driving: { it: { T: { kind: 'coupe' }, loan: true }, idx: 0 } } }, run: { ...run, route: { ...route, def } }, ride: { run: null }, racing: { race: null } });
+      const hidden = !meets.seatTarget().prompt, press = new PressHold(), t0 = performance.now();
+      press.down(meets.seatTarget(), t0);
+      if (arg === 'driver') press.up(meets.seatTarget(), t0 + 100)?.();
+      const target = meets.seatTarget();
+      prompt.innerHTML = stackPrompt(target.prompt, target.hold?.label);
+      prompt.classList.toggle('hold', !!target.hold);
+      prompt.style.setProperty('--hold', (arg === 'hold' ? press.step(target, t0 + LEAVE_HOLD / 2) : 0).toFixed(3));
+      prompt.hidden = !target.prompt;
+      out = { hiddenBefore: hidden, shownAfter: !!target.prompt };
+    } else {
+      fillToast(toast, arg === 'passenger' ? 'Riding until the finish' : 'Not during a race');
+      toast.hidden = false;
+    }
+    await frames(4);
+    return out;
+  },
   async racegrid(arg) {
     const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
     const def = COURSES.find((c) => c.id === (arg || 'grandloop'));

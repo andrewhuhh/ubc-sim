@@ -182,6 +182,7 @@ node tools/capture.mjs ui=loadgate --viewport 390x844 --ua "<an in-app browser's
 | `ui=bounds[&arg=4\|3\|2\|1][&touch=1]` | The out-of-bounds count (`ui/boundshud.js`, the kit's `.ui-count`) over a sky with its edge vignette at that many seconds left (default 3). |
 | `ui=venue[&arg=bluechip\|dabao\|dance\|spin\|choir]` | A venue's HUD mid-run in the club HUD: a lunch-rush counter shift with half an order made, or a rhythm venue's lanes mid-routine (shoot with `--viewport 420x300`) |
 | `ui=racewaypoint[&arg=on\|off]` | A race's next checkpoint marked like a waypoint over the real HUD: the beam 320 m ahead with the arrow and distance over it (`on`), or behind and to the right with the arrow at the screen edge (`off`); reports the marker's centre, distance and tone |
+| `ui=racelock[&arg=driver\|hold\|passenger\|swap]` | A car meet's lock-in over the race HUD on the Grand Loop: the in-car prompt to abandon the race as an interact tap shows it (`driver`; hidden before, reported as `hiddenBefore`), the same held half way (`hold`), a rider's read-only run with its seat toast (`passenger`), or the seat-switch toast (`swap`) |
 | `ui=racegrid[&arg=<course>]` | A course's starting grid from data alone, top-down for 1, 2, 6 and 12 entrants (Grand Loop by default) |
 | `model=piece:<id>[@<variant>]` | A garment from `PIECE` (`player/cosmeticdata.js`), framed as its tile |
 | `model=item:<kind>:<id>[*]` | A backpack item as its tile model (`*` for shiny), e.g. `item:catch:coho`, `item:fungi:oyster` |

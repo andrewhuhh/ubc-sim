@@ -64,18 +64,18 @@ export async function casinoSocket(request, env) {
   return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
 }
 
-/** GET /api/race?room=world&route=loop&pid=netId: upgrades to a WebSocket held by that route's Race Durable Object in the room (server/race.js). */
+/** GET /api/race?room=world&route=loop&pid=netId[&ride=driverNetId]: upgrades to a WebSocket held by that route's Race Durable Object in the room (server/race.js); `ride` asks to ride along with that driver. */
 export async function raceSocket(request, env) {
   const url = upgrade(request);
-  const room = cleanRoom(url.searchParams.get('room')), route = url.searchParams.get('route') || '', pid = url.searchParams.get('pid') || '';
+  const room = cleanRoom(url.searchParams.get('room')), route = url.searchParams.get('route') || '', pid = url.searchParams.get('pid') || '', ride = url.searchParams.get('ride') || '';
   if (!room) throw new HttpError(400, 'bad_room');
   if (!course(route)) throw new HttpError(400, 'bad_route');
-  if (!/^[\w-]{0,24}$/.test(pid)) throw new HttpError(400, 'bad_pid');
+  if (!/^[\w-]{0,24}$/.test(pid) || !/^[\w-]{0,24}$/.test(ride)) throw new HttpError(400, 'bad_pid');
   const { accountId } = await requireSession(env, request);
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const name = await ensureName(env, accountId, (await loadAccount(env, accountId))?.name);
   const stub = env.RACE.get(env.RACE.idFromName(raceName(room, route)));
-  return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid } }));
+  return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid, 'X-Ride': ride } }));
 }
 
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
