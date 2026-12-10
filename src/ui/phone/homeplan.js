@@ -11,7 +11,7 @@ export const HOME = ['me', 'messages', 'look', 'study', 'courier', 'news', 'tips
 export const HOSTS = { people: { name: 'People', tabs: ['friends', 'near', 'party'] } };
 
 /** Apps opened from inside another: no tile, and the back button names and returns to the parent. */
-export const PARENT = { about: 'settings', mod: 'settings', transcript: 'me' };
+export const PARENT = { about: 'settings', mod: 'settings', transcript: 'me', booth: 'me' };
 
 /** Apps with a screen but no tile: Photos opens from the camera, Bank from the balance widget. */
 export const NO_TILE = ['photos', 'bank'];
