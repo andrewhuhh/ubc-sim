@@ -51,6 +51,16 @@ export function baseOf(s, at, out = {}) {
   return out;
 }
 
+/** A vehicle's base ({ x, y, z, a }) from the matrix it is drawn with this frame (world/vehicles.js `it.drawn`: after render interpolation and remote cars move), so its lights neither lead nor lag the body. */
+export function drawnBase(m, out = {}) {
+  const e = m.elements;
+  out.x = e[12];
+  out.y = e[13];
+  out.z = e[14];
+  out.a = Math.atan2(e[8], e[10]);
+  return out;
+}
+
 /** The bike as a ride for the lights: its drawn mesh's position and heading. */
 export const bikeRide = (mesh, heading) => ({ key: 'bike', bike: true, mine: true, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, a: heading, lamps: BIKE_LAMPS });
 

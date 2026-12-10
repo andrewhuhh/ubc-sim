@@ -788,6 +788,8 @@ export function addLandmarks({ data, group, paint }) {
       brock?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
+    /** The Nest's glass meshes and the faux interior's clones of them (landmarks/nest.js), for the hubs to swap. */
+    nestGlass: nest?.glass ?? null,
   };
 }
 

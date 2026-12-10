@@ -20,9 +20,11 @@ export function* mezzanine(room) {
   const E = edge((a, b) => Math.abs(b[0] - a[0]) < 1 && a[0] + b[0] > 40);
   const tN = (s) => N.a[1] + ((s - N.a[0]) / (N.b[0] - N.a[0])) * (N.b[1] - N.a[1]) + 0.35;
   const sE = (t) => E.a[0] + ((t - E.a[1]) / (E.b[1] - E.a[1])) * (E.b[0] - E.a[0]) - 0.35;
-  const ne = [sE(tN(25)), tN(sE(-20))];
-  room.wall(MEZZ, P.west, tN(P.west), ne[0], tN(ne[0]), { h, color: C.white, windows: [0.1, h - 0.15], t: 0.12 });
-  room.wall(MEZZ, sE(ne[1]), ne[1], sE(-5.5), -5.5, { h, color: C.white, windows: [0.1, h - 0.15], t: 0.12 });
+  // The two glazed walls meet on the north-east corner, mitred there.
+  const dir = (a, b) => [(b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1])];
+  const ne = sE(tN(25)), w = [P.west, tN(P.west)], c = [ne, tN(ne)], s = [sE(-5.5), -5.5];
+  room.wall(MEZZ, ...w, ...c, { h, color: C.white, windows: [0.1, h - 0.15], t: 0.12, join: [null, dir(c, s)] });
+  room.wall(MEZZ, ...c, ...s, { h, color: C.white, windows: [0.1, h - 0.15], t: 0.12, join: [dir(w, c), null] });
   room.wall(MEZZ, P.core[0], -5.5, sE(-5.5), -5.5, { h, color: C.brick });
 
   yield;
@@ -44,7 +46,7 @@ export function* mezzanine(room) {
   }
   for (let t = -18.5; t < -8; t += 2.6) room.prop('bsLounge', P.east + 1.1, t, MEZZ, { rot: -Math.PI / 2 });
   yield;
-  slots(room, [P.west, ne[0], tN(0) + 0.1, P.north], deck, 2.4);
+  slots(room, [P.west, ne, tN(0) + 0.1, P.north], deck, 2.4);
   for (const [s, t] of [[4, -22.6], [16, -22.6], [24.2, -13]]) room.light(s, t, MEZZ, { power: 0.4, range: 9, w: 0.3, d: 0.3, drop: room.top(MEZZ) - deck });
   room.label(MEZZ, [P.west, P.east + 3, tN(0), P.north], 'Mezzanine');
   room.label(MEZZ, [P.east, P.east + 3.2, P.north, -5.5], 'Mezzanine');
