@@ -46,6 +46,8 @@ import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
+import { Backdrop } from './render/backdrop.js';
+import { updateKit } from './render/avatarlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { tabIcon } from './ui/tabicon.js';
@@ -58,7 +60,7 @@ import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
 import { useStorefronts } from './interiors/types/shops.js';
 import { ShopStaff } from './interiors/shopstaff.js';
-import { CameraRig, nextView, startView, BASE_FOV, OLD_BASE_FOV } from './player/camera.js';
+import { CameraRig, nextView, startView, BASE_FOV, migrateFov } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
@@ -235,11 +237,13 @@ import { partyApp } from './ui/phone/party.js';
 import { VisitCrew } from './activities/residences/visitcrew.js';
 import { partyVisit } from './net/visit.js';
 import { PartyHud } from './ui/partyhud.js';
+import { SocialLines } from './ui/sociallines.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
+import { boothApp } from './ui/phone/booth.js';
 import { modPanelApp } from './ui/phone/modpanel.js';
 import { flipApp } from './ui/phone/flip.js';
 import { bankApp, bankLine } from './ui/phone/bank.js';
@@ -255,11 +259,7 @@ const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: BASE_FOV, aim: 'hold', volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || BASE_FOV));
-if (!settings.fov90) {
-  if (settings.fov === OLD_BASE_FOV) settings.fov = BASE_FOV;
-  settings.fov90 = true;
-  if (store.get('settings', null)) store.set('settings', settings);
-}
+if (migrateFov(settings) && store.get('settings', null)) store.set('settings', settings);
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.lookSens = sensitivity(settings.lookSens);
 settings.touchSens = sensitivity(settings.touchSens);
@@ -342,7 +342,8 @@ onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { notices.post({ icon: 'shirt', label: 'Outfit unlocked', text: o.name, line: ['Outfit unlocked: ', { text: o.name, intent: 'prize' }], open: ['look'], acts: [{ label: 'Closet', open: ['look'] }] }); charLook.sync(); } });
 const ring = new RingLight();
-const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k) });
+let backdrop = null;
+const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, wearLocal: (L) => booted && avatar.setLook(L), light: (k) => ring.set(k), drop: (c) => backdrop?.set(c) });
 phone.addApp(charLook);
 $('phone').hidden = false;
 if (firstRun) phone.onboard(!!shellName());
@@ -465,6 +466,7 @@ const engaged = {
   hub: () => hubs.busy,
   feedback: () => feedback.open,
   paint: () => painter.busy,
+  lift: () => interiors.riding,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || knockcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
@@ -541,6 +543,7 @@ askName();
 remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
 ring.attach(avatar);
+backdrop = new Backdrop(scene);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
   return g === h ? g + surface.at(x, z).y : g;
@@ -596,10 +599,11 @@ const study = new Study({
   refuse: () => state !== 'play' ? 'Not now'
     : P.driving || P.riding ? 'Get off first'
     : P.swimming || P.water != null || inWater(P.pos.x, P.pos.z) ? 'Not in the water'
-    : P.seat || seats.sitting ? 'Stand up first'
+    : (P.seat || seats.sitting) && P.seat?.desk == null ? 'Stand up first'
     : !P.grounded || P.climbing ? 'Find solid ground'
     : !P.onTerrain && !interiors.inside ? 'Sit on the ground'
     : clubs.table || clubs.busy || fishing.equipped || clubGear.active || fight.active || parcels?.busy || busStops.open ? 'Finish what you are doing first' : null,
+  desk: () => (P.seat?.desk != null ? P.seat.desk - P.pos.y : null),
   begin: (resumed) => {
     held.close();
     keys.clear();
@@ -625,7 +629,7 @@ net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d)
 net.on('up', () => helm.reset());
 const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, avatarOf: (id) => mp.players.avatarOf(id) }) : null;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? []), ...(hubs.busy ? interiors.riders : [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
-const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, get seats() { return seats; }, toast, teleport: (x, z) => teleport(x, z, true), hour: hourSetting, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
+const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, get seats() { return seats; }, toast, tips, teleport: (x, z) => teleport(x, z, true), hour: hourSetting, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
 interiors.shut = (id) => !!hubs.hubOn(id);
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
@@ -649,10 +653,10 @@ const raceHud = new RaceHud({ tracker });
 const clubs = new Clubs({ raceHud, raceMode, scene, camera, player: P, physics, clubGear, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, seats, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const shops = new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') });
-const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
+const shopStaff = new ShopStaff({ scene, camera, player: P, talk: () => !!hubs.inside, state: () => state }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'gear', 'fight', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
 const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm', 'hub') });
-const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'gear', 'fight', 'table', 'held', 'parcel', 'study', 'sport')() });
+const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'gear', 'fight', 'table', 'held', 'parcel', 'study', 'sport', 'lift')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
 const shoreKeep = [
@@ -697,6 +701,7 @@ busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
+mp.players.deskOf = (s) => hubs.seating?.deskAt(s.x, s.y, s.z) ?? null;
 net.on('seat', (d, from) => drive.claim(d, from));
 const garage = new Garage({ net, hud: $('hud'), vehicles: world.vehicles, drive, player: P, toast, sound, roads: () => data.roads, callBike: () => callBike(), indoors: () => engaged.realm() || !!interiors.inside });
 let spot = null;
@@ -882,10 +887,11 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'jump') && !fishing.busy) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
+    if (engaged.lift()) return;
     if (P.driving || vehicleFirst()) drive.press();
     else if (!P.riding && busStops.act()) return;
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act(P, cam, toast) && !shops.act() && !farming.act()) toggleBike();
+    else if (!interiors.act() && !shops.act() && !farming.act()) toggleBike();
   }
   if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !clubGear.active && !fight.active) farming.plantSeed();
   if (K.is(e, 'passenger')) {
@@ -1107,6 +1113,7 @@ function step(dt) {
   trav.posture(dt, crouchPressed && playing, crouchHeld);
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
+  if (interiors.hold(P, avatar, dt)) return;
   if (helm.hold(fwdIn, sideIn)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed)) {
     const car = drive.it;
@@ -1329,7 +1336,7 @@ function step(dt) {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: clubGear.held?.hold || 0, bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
+  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, stance: G?.[2] || null, crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: clubGear.held?.hold || 0, bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1392,7 +1399,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
 const units = residencesOn ? new Units({ scene, player: P, physics, realm, seats, toast, claim: (key, go) => visits.claim(key, go), taken: (key, x, z) => visits.taken(key, x, z), model: itemModel, hour: hourSetting, ok: (x, z) => openGround(x, z), landed: () => recall?.landed(), decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
-const visits = residencesOn ? new Visits({ net, social, units, realm, seats, tips, toast, post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
+const visits = residencesOn ? new Visits({ net, social, units, realm, seats, tips, toast, sent: (kind, code) => socialLines.visited(kind, code), post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound, tips }) : NO_DECOR;
 if (residencesOn) painter = new Painter({ units, avatar, toast, release: () => { keys.clear(); unlockPointer(); }, lock: lockIfFree });
 units.resume(spawnAt);
@@ -1455,7 +1462,7 @@ saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
 const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'gear', 'fight', 'study', 'sport', 'table', 'parcel')();
-const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm', 'hub')() || (!bag && engaged.held()) ? 'Not now' : null);
+const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm', 'hub', 'lift')() || (!bag && engaged.held()) ? 'Not now' : null);
 const recall = residencesOn ? new Recall({ units, player: P, rapture, request, blocked: recallBlocked, playing: () => state === 'play', atEase, toast, tips, sound, hud: $('hud'), bar: $('hud-btns') }) : null;
 const furnish = residencesOn ? new Furnish({ units, decor, busy: () => painter.busy || busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport')(), playing: () => state === 'play', toast, bar: $('hud-btns'), after: recall?.btn }) : null;
 const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
@@ -1517,6 +1524,7 @@ phone.addApp(flipScreen);
 const profile = profileApp({ social, wave: social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
 phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+phone.addApp(boothApp({ look: () => avatar.look, toast, open: (id) => phone.openApp(id) }));
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
   profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look, wager: p.wager }, from);
@@ -1543,6 +1551,7 @@ const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => sta
 const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const socialLines = new SocialLines({ chat: mp.chat, social, party, safety: mp.safety, flip: coinFlip, visits });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
@@ -1648,6 +1657,7 @@ function resolveTarget() {
   if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
+  if (engaged.lift()) return { prompt: interiors.prompt };
   if (engaged.helm()) return { prompt: helm.prompt, act: () => helm.act() };
   if (fishing.equipped) return helm.rodTarget(fishing.prompt, () => fishing.toggle(false)) || { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
@@ -1682,6 +1692,8 @@ function resolveTarget() {
   if (lobby) near.push(lobby);
   const attendant = valet.target(hint);
   if (attendant) near.push(attendant);
+  const staff = shopStaff.target(hint);
+  if (staff) near.push(staff);
   const door = hubs.target();
   if (door) near.push(door);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
@@ -1697,7 +1709,7 @@ function resolveTarget() {
 function placeTarget() {
   const club = clubs.target;
   if (busStops.prompt) return { prompt: busStops.prompt, act: () => busStops.act() };
-  if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
+  if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act() };
   if (club) return club;
   if (fight.call) return fight.call;
   const under = spotTarget();
@@ -1982,7 +1994,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, displayMaterial()].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, displayMaterial(), backdrop.material].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
@@ -2250,7 +2262,9 @@ function frame(now) {
   wetReady = true;
   updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+  updateKit(lit.day);
   ring.update(dt);
+  backdrop.update(dt, camera, P.pos);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
   post.final.uniforms.uSpeed.value = speedFx.amt;

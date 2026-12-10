@@ -5,7 +5,7 @@
  * Coordinates are the unit's own: `a` runs along the shop front (-W/2 to W/2, same direction as
  * the storefront's ux/uz), `d` runs into the building (0 at the glass, D at the back wall), `y`
  * is height above the shop floor. `put` draws: box(a, d, y, wa, h, dd, color, { mat, solid }),
- * light(a, d, y, { color }), spot(kind, a, d, { heading, role, y, sit }) (sit: a seat's top over the floor, where someone can sit). mat: paint (default), glow, glass. A unit with a
+ * light(a, d, y, { color }), spot(kind, a, d, { heading, role, y, sit }) (heading 0 faces the front, -d; π/2 faces +a) (sit: a seat's top over the floor, where someone can sit). mat: paint (default), glow, glass. A unit with a
  * `venue` (a counter shift runs there) also marks its role spots: the till the worker stands at, the customer's order
  * point, the way in and the menu board (y: its centre's height); its seating leaves an aisle from the door to the line.
  * Pure: no imports, no three.js, so a preview page or a check can run it.
@@ -39,7 +39,7 @@ function tableSet(put, a, d, { round = false, seats = 2, top = WOOD, legs = CHAR
     const sh = high ? 0.75 : 0.45;
     put.box(a + oa, d + od, 0, 0.42, sh, 0.42, chair);
     if (!high) put.box(a + oa + (oa ? Math.sign(oa) * 0.19 : 0), d + od + (od ? Math.sign(od) * 0.19 : 0), sh, oa ? 0.04 : 0.42, 0.42, od ? 0.04 : 0.42, chair);
-    put.spot('seat', a + oa, d + od, { heading: Math.atan2(-oa, -od), sit: sh, table: h });
+    put.spot('seat', a + oa, d + od, { heading: Math.atan2(-oa, od), sit: sh, table: h });
   }
 }
 
@@ -370,7 +370,7 @@ const ROOMS = {
     put.box(0, D * 0.55, 1.05, Math.min(3, W - 1.2) + 0.05, 0.04, 0.8, WHITE);
     till(put, 0.5, D * 0.55);
     staff(put, 0, D * 0.55 + 0.6);
-    for (let a = -W / 2 + 0.6; a < W / 2 - 0.5; a += 0.6) if (Math.abs(a - c.door) > 1) { put.box(a, 0.9, 0, 0.5, 0.45, 0.5, look.chair); put.box(a, 1.12, 0.45, 0.5, 0.4, 0.06, look.chair); put.spot('seat', a, 0.9, { heading: Math.PI, sit: 0.45 }); }
+    for (let a = -W / 2 + 0.6; a < W / 2 - 0.5; a += 0.6) if (Math.abs(a - c.door) > 1) { put.box(a, 0.9, 0, 0.5, 0.45, 0.5, look.chair); put.box(a, 1.12, 0.45, 0.5, 0.4, 0.06, look.chair); put.spot('seat', a, 0.9, { heading: 0, sit: 0.45 }); }
     put.box(0, D - 0.3, 0, W - 1, 2.0, 0.4, '#d9dcdf', { solid: true });
     put.box(-W / 2 + 0.3, D * 0.3, 0.9, 0.04, 0.8, 1.2, look.board, { mat: 'glow' });
     put.box(W / 2 - 0.45, 0.6, 0, 0.6, 0.9, 0.6, '#4d7a3a');

@@ -162,7 +162,7 @@ override({ name: 'Henry Angus Building' }, function* (room, entry) {
   }
 
   yield;
-  room.lift(A[0] - 2, A[2] + 1);
+  room.lift(A[0] - 2, A[2] + 1.4);
   room.stairs(2, [-44, -40, -10, -3], '-t');
   room.stairs(3, [-44, -40, -10, -3], '+t');
 }, { grade: true });

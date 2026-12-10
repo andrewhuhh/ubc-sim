@@ -59,9 +59,21 @@ export class Quality {
     return STEPS[this.level];
   }
 
-  /** The lowest step Auto may take: the floor's 0.4 on the low tier, else 0.5. */
+  /** Whether Auto has the floor's 0.4 below 0.5: only on the low tier. */
+  get low() {
+    return this.mode === 'auto' && QUALITY.tier === 'low';
+  }
+
+  /**
+   * The lowest step Auto may take: the floor's 0.4 on the low tier, else 0.5. On the iOS boot profile, where the pixel
+   * budget gave the canvas more than one pixel per CSS pixel (a phone, not an iPad), no step under 0.75 that draws the
+   * scene below one: a phone screen that coarse reads as blocks.
+   */
   get top() {
-    return this.mode === 'auto' && QUALITY.tier === 'low' ? STEPS.length - 1 : STEPS.length - 2;
+    let top = this.low ? STEPS.length - 1 : STEPS.length - 2;
+    const ratio = IOS_BOOT ? pixelRatio() : 1;
+    while (ratio > 1 && top > 2 && STEPS[top] * ratio < 1) top--;
+    return top;
   }
 
   get hz() {
@@ -161,7 +173,7 @@ export class Quality {
     for (let i = 0; i < keep; i++) sum += s[i];
     const avg = sum / keep, budget = Math.max(this.interval || UNLEARNED_MS, this.paceMs), now = performance.now();
     const over = avg > budget * 1.12 && this.cpu < Math.max(budget * 0.75, avg * 0.5);
-    this.overFloor = over && this.level === this.top && this.top === STEPS.length - 1 ? (this.overFloor || 0) + 1 : 0;
+    this.overFloor = over && this.level === this.top && this.low ? (this.overFloor || 0) + 1 : 0;
     if (this.overFloor >= FLOOR_CHECKS && !this.floored) {
       this.floored = true;
       this.onFloor?.();

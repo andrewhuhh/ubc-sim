@@ -22,6 +22,9 @@ export const COLS = Object.keys(BAYS);
 export const ox = (x) => (x - 553) / 15.5 - 9.754;
 export const oy = (y) => (y - 280) / 15.5 - 18.288;
 export const orect = (x0, x1, y0, y1) => [ox(x0), ox(x1), oy(y0), oy(y1)];
+/** The two cars (EV1, EV2) in the wood-clad central core, opening west onto the Level 2 concourse 2000: the shaft and each car's middle (t). */
+export const SHAFT = orect(700, 735, 480, 600);
+export const LIFTS = [oy(510), oy(570)];
 
 /** Where the inner face of the outer walls stands, a little inside the footprint's own edge. */
 export const EDGE = { w: -45.8, e: 45.8, n: -34.0, s: 34.8 };
@@ -87,7 +90,7 @@ export function enclose(room, level, [s0, s1, t0, t1], doors = [], { color = C.w
   const sides = [[s0, t0, s1, t0], [s1, t0, s1, t1], [s1, t1, s0, t1], [s0, t1, s0, t0]];
   for (const [a, b, c, d] of sides) {
     const len = Math.hypot(c - a, d - b), es = (c - a) / len, et = (d - b) / len;
-    const gaps = doors.filter(([s, t]) => Math.abs((s - a) * et - (t - b) * es) < 0.3).map(([s, t, w]) => [(s - a) * es + (t - b) * et, w]);
+    const gaps = doors.filter(([s, t]) => Math.abs((s - a) * et - (t - b) * es) < 0.3).map(([s, t, w, head]) => [(s - a) * es + (t - b) * et, w, head]);
     room.wall(level, a, b, c, d, { color, gaps, h, windows: glass ? [0.12, Math.min(2.7, (h ?? room.top(level) - room.ly(level)) - 0.1)] : null });
   }
 }
