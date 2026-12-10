@@ -2,6 +2,7 @@ import { relayTransport } from './relay.js';
 import { MODES, cleanFit } from './protocol.js';
 import { OUTFIT_IDS } from '../player/outfitdata.js';
 import { hiddenName } from './namefilter.js';
+import { HAIR } from '../player/hairdata.js';
 
 const APP_ID = 'andrewhuhh/ubc-simulator';
 const SEND_HZ = 12;
@@ -13,7 +14,7 @@ const TELEPORT = 15;
 const MAX_PEERS = 64;
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
 const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream', 'up', 'caps', 'closed']);
-const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'ponytail', 'buzz', 'none'], bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
+const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: Object.keys(HAIR), bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
