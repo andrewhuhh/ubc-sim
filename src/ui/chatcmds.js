@@ -156,8 +156,10 @@ export function chatCommands(ctx) {
     dms.show(who);
   };
   const friendAct = (act, who) => {
+    const was = social.relation(who.code);
     social.act(act, who.code).then((err) => {
       if (err) return chat.system(FRIEND_ERRORS[err] || "Couldn't do that. Try again.");
+      if (act !== 'decline' && social.relation(who.code) !== was && !safety.isMuted(who.code)) return;
       chat.system(act === 'decline' ? 'Declined ' + who.name : social.isFriend(who.code) ? 'Friends with ' + who.name : 'Request sent to ' + who.name);
     });
   };

@@ -60,14 +60,17 @@ export const PRESETS = {
  * keeps Low's baked fields (`terrainError`, `decor`) so the baked world chunks still apply. On the iOS boot profile it
  * is also `lite` (IOS_LITE_FIELDS; the far facade arrays at half size, buildings/buildings.js).
  */
-const leanKey = () => {
+const leanKey = (preset = store.get('graphics', null)?.preset ?? 'auto') => {
   const p = query.get('lean');
   if (p != null) return p === '1';
-  return store.get('lean', false) === true || (IOS_BOOT && !TIERS.includes(query.get('quality')) && (store.get('graphics', null)?.preset ?? 'auto') === 'auto');
+  return store.get('lean', false) === true || (IOS_BOOT && !TIERS.includes(query.get('quality')) && preset === 'auto');
 };
 export let LEAN = leanKey();
-/** On top of LEAN_FIELDS for the iOS boot profile on Lean (QUALITY.lite): canvas art drawn smaller still. */
-const IOS_LITE_FIELDS = { art: 0.25 };
+/**
+ * On top of LEAN_FIELDS for the iOS boot profile on Lean (QUALITY.lite): canvas art drawn smaller still, and Low's
+ * pixel budget, since a phone's render targets are small beside its geometry and textures (about 21 bytes a pixel).
+ */
+const IOS_LITE_FIELDS = { art: 0.25, pixelBudget: 0.8e6 };
 const LEAN_FIELDS = {
   pixelBudget: 0.45e6, treeNear: 25, treeFar: 70, lampNear: 30, lampFar: 120, markRange: 90, fernFar: 12, farDraw: 450,
   grassStep: 2, grassBlades: 2, grassNearBlades: 1, crowd: 10, visitors: 6, npcNear: 16, traffic: 0.3, art: 0.35,
@@ -123,8 +126,8 @@ export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality'
 /** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the GPU probe's tier, else the device fallback. */
 let probed = null;
 
-export function resolvedTier(g = graphicsSave()) {
-  if (LEAN) return 'low';
+export function resolvedTier(g = graphicsSave(), lean = LEAN) {
+  if (lean) return 'low';
   return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || probed || FALLBACK);
 }
 
@@ -140,12 +143,15 @@ export function setProbedTier(tier) {
   Object.assign(BOOT, q);
 }
 
-/** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
-export function resolveQuality(g = graphicsSave()) {
-  const tier = resolvedTier(g);
-  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0, lean: LEAN };
-  q.lite = LEAN && IOS_BOOT;
-  if (LEAN) return Object.assign(q, LEAN_FIELDS, q.lite ? IOS_LITE_FIELDS : null);
+/**
+ * The QUALITY a save resolves to: its tier's preset with the save's overrides on top. `lean` is the memory floor this
+ * page booted with; needsReload passes the one the save's next load would take.
+ */
+export function resolveQuality(g = graphicsSave(), lean = LEAN) {
+  const tier = resolvedTier(g, lean);
+  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0, lean };
+  q.lite = lean && IOS_BOOT;
+  if (lean) return Object.assign(q, LEAN_FIELDS, q.lite ? IOS_LITE_FIELDS : null);
   if (!PINNED) for (const [k, v] of Object.entries(g.over)) if (ITEMS[k]?.options.includes(v)) Object.assign(q, ITEMS[k].fields(v));
   return q;
 }
@@ -153,9 +159,13 @@ export function resolveQuality(g = graphicsSave()) {
 /** What every system reads. Live changes mutate this object in place, so read QUALITY.x when it's needed, not a copy. */
 export const QUALITY = resolveQuality();
 
+/**
+ * The canvas's pixel ratio: the display's, under the tier's cap and pixel budget. The iOS boot profile caps at 2 or
+ * more on every tier, so the budget sets it: a phone's screen is few CSS pixels, and a ratio of 1 on it reads as blocks.
+ */
 export function pixelRatio() {
   const budget = Math.sqrt(QUALITY.pixelBudget / Math.max(1, innerWidth * innerHeight));
-  return Math.min(devicePixelRatio || 1, QUALITY.maxPixelRatio, Math.max(1, budget));
+  return Math.min(devicePixelRatio || 1, IOS_BOOT ? Math.max(2, QUALITY.maxPixelRatio) : QUALITY.maxPixelRatio, Math.max(1, budget));
 }
 
 /** The values QUALITY booted with. Fields the renderer or the world bakes in at boot only change on a reload. */
@@ -183,6 +193,6 @@ export function applyGraphics(g = graphicsSave()) {
 
 /** Whether the save differs from what this page booted with in anything that only a reload applies. */
 export function needsReload(g = graphicsSave()) {
-  const next = resolveQuality(g);
+  const next = resolveQuality(g, leanKey(g.preset));
   return BAKED.some((k) => next[k] !== BOOT[k]) || POOLED.some((k) => next[k] > BOOT[k]);
 }
