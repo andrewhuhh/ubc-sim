@@ -50,6 +50,7 @@ describe('race riders', () => {
   it('takes one passenger per driver, never as a member, and refuses a driver who is not in the lobby', async () => {
     const R = room(), drv = await sock(R, LINE.id, 'drv');
     await drv.got('lobby');
+    drv.send(['rider', 'pax']);
     const pax = await sock(R, LINE.id, 'pax', 'drv');
     expect((await pax.got('aboard'))[1]).toBe(drv.me);
     const second = await sock(R, LINE.id, 'pax2', 'drv');
@@ -73,6 +74,7 @@ describe('race riders', () => {
   it('tells the passenger the go and the driver\'s finish, drops them, and gives them no record or stat', async () => {
     const R = room(), drv = await sock(R, LINE.id, 'drv');
     await drv.got('lobby');
+    drv.send(['rider', 'pax']);
     const pax = await sock(R, LINE.id, 'pax', 'drv');
     await pax.got('aboard');
     drv.send(['ready', true]);
@@ -103,6 +105,7 @@ describe('race riders', () => {
   it('drops the passenger when the driver quits mid-race and never seats them in a lobby', async () => {
     const R = room(), drv = await sock(R, LINE.id, 'drv');
     await drv.got('lobby');
+    drv.send(['rider', 'pax']);
     const pax = await sock(R, LINE.id, 'pax', 'drv');
     await pax.got('aboard');
     drv.send(['ready', true]);
@@ -112,5 +115,31 @@ describe('race riders', () => {
     await until(() => pax.closed);
     expect(pax.msgs.some((m) => m[0] === 'lobby' && m[1].members.some((x) => x[0] === pax.me))).toBe(false);
     expect(pax.msgs.some((m) => m[0] === 'res')).toBe(false);
+  });
+
+  it('seats only the passenger the driver confirms, holds one waiting for it, and drops a rider the driver stops naming', async () => {
+    const R = room(), drv = await sock(R, LINE.id, 'drv');
+    await drv.got('lobby');
+    const unconfirmed = await sock(R, LINE.id, 'pax', 'drv');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(unconfirmed.msgs.some((m) => m[0] === 'aboard' || m[0] === 'noride')).toBe(false);
+    await unconfirmed.got('noride');
+    await until(() => unconfirmed.closed);
+    drv.send(['rider', 'pax']);
+    const stranger = await sock(R, LINE.id, 'zed', 'drv');
+    await stranger.got('noride');
+    await until(() => stranger.closed);
+    expect(stranger.msgs.some((m) => m[0] === 'aboard')).toBe(false);
+    const pax = await sock(R, LINE.id, 'pax', 'drv');
+    expect((await pax.got('aboard'))[1]).toBe(drv.me);
+    drv.send(['rider', 'other']);
+    expect((await pax.got('unride'))[1]).toBe('out');
+    await until(() => pax.closed);
+    const waiting = await sock(R, LINE.id, 'pax2', 'drv');
+    await new Promise((r) => setTimeout(r, 50));
+    drv.send(['rider', 'pax2']);
+    expect((await waiting.got('aboard'))[1]).toBe(drv.me);
+    drv.send(['rider', null]);
+    expect((await waiting.got('unride'))[1]).toBe('out');
   });
 });

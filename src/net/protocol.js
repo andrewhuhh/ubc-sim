@@ -883,10 +883,12 @@ export const CASINO = {
  * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
  * clears its storage. Players who connect during a race wait for the next lobby.
  * A passenger connects with `&ride=driverNetId` instead of joining: accepted (`aboard`) while that driver is a lobby
- * member, or a racer before the go, with no other passenger, else refused (`noride`) and closed. A rider hears the go
+ * member, or a racer before the go, with no other passenger, and has confirmed the passenger's own net id with
+ * `['rider', pid]` (sent whenever their passenger seat changes; null for empty), else refused (`noride`) and closed.
+ * An unconfirmed passenger waits up to `ride` ms for it; a driver naming someone else drops the rider. A rider hears the go
  * (naming their driver as `ride`), gates, finishes and results, earns nothing, and is dropped (`unride`) when the driver
  * leaves or finishes.
- * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, fun 1 | 0], ['quit'], ['ping', t].
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, fun 1 | 0], ['rider', pid | null], ['quit'], ['ping', t].
  * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
  * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid, slot]], fun, ride? }], ['aboard', driverId], ['noride'], ['unride', 'out' | 'done'], ['p', id, x, y, z, heading, serverMs],
  * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
@@ -898,6 +900,7 @@ export const RACE = {
   count: 3000,
   grace: 60000,
   cap: 600000,
+  ride: 2500,
   max: 8,
   hz: 30,
   delay: 100,

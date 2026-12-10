@@ -13,7 +13,16 @@ import { raceSocket, raceOnline } from '../../net/race.js';
 import { serverClock } from '../../core/realtime.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const STALE = 1000, AHEAD = 100, SNAP = 3;
+const STALE = 1000, AHEAD = 100, SNAP = 3, RIDER = 300;
+
+/** The net id of whoever sits in a passenger seat of the car P drives, or null. */
+const passenger = (P) => {
+  const D = P?.driving;
+  if (!D?.it || D.idx) return null;
+  let best = null, at = Infinity;
+  for (const [id, [it, i]] of D.remoteSeat || []) if (it === D.it && i > 0 && i < at) [best, at] = [id, i];
+  return best;
+};
 
 export class Racing {
   constructor({ net, name, mode, onGo, onFinish, onResults, onDrop }) {
@@ -27,6 +36,7 @@ export class Racing {
     this.lobby = null;
     this.race = null;
     this.sentAt = 0;
+    this.rider = { sock: null, pid: null, at: 0 };
   }
 
   /** Whether a race can go through the server. */
@@ -50,6 +60,7 @@ export class Racing {
       return;
     }
     this.lobby = { route, ends: 0, members: [], busy: 0, wait: true };
+    this.me = null;
     const sock = (this.sock = raceSocket(this.net?.room || 'world', route.id, this.net?.selfId || '', (m) => {
       if (this.sock === sock) this.on(m);
     }));
@@ -86,6 +97,7 @@ export class Racing {
     if (kind === 'hi') this.me = m[3];
     else if (kind === 'lobby' && this.lobby) {
       const d = m[1] || {};
+      if (this.lobby.busy) this.rider.sock = null;
       Object.assign(this.lobby, { wait: false, busy: 0, ends: Number(d.ends) || 0, members: (d.members || []).map(([id, name, ready]) => ({ id, name: String(name), ready: !!ready, me: id === this.me })) });
     } else if (kind === 'busy' && this.lobby) Object.assign(this.lobby, { wait: false, busy: m[1] | 0, members: [] });
     else if (kind === 'full') this.drop('full');
@@ -192,8 +204,18 @@ export class Racing {
     return { x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k, z: a.z + (c.z - a.z) * k, heading: wrap(a.h + wrap(c.h - a.h) * k), vx: (c.x - a.x) / dt, vz: (c.z - a.z) / dt };
   }
 
+  /** Tells the Race object who sits in this driver's passenger seat (it seats only that rider): on a new socket and on each change, at most every RIDER ms. */
+  confirmRider(P) {
+    if (!this.sock || this.me == null || (!this.lobby && !this.race)) return;
+    const pid = passenger(P), r = this.rider, now = performance.now();
+    if ((r.sock === this.sock && r.pid === pid) || now - r.at < RIDER) return;
+    Object.assign(r, { sock: this.sock, pid, at: now });
+    this.sock.send(['rider', pid]);
+  }
+
   /** Starts a solo lobby when its time is up, and streams the player's position to the instance at RACE.hz while racing. */
   update(P) {
+    this.confirmRider(P);
     if (this.local && this.lobby && this.now() >= this.lobby.ends) {
       const id = this.lobby.route.id;
       this.go({ at: this.now() + RACE.count, racers: [['me', this.lobby.members[0].name, '', gridSlots(id, 1)[0]]], fun: !!course(id)?.fun });
