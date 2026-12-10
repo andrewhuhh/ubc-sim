@@ -4,7 +4,8 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
 /**
  * TEST_CLOCK=<ISO time> npm test runs each test file as if the wall clock read that time when the file started: Date
- * moves on from it in real time, and Durable Object alarms set on the shifted clock fire when it reaches them. Use it to
+ * moves on from it in real time, Durable Object alarms set on the shifted clock fire when it reaches them, and the
+ * runtime's own stamp of a socket's last automatic ping reply reads on the shifted clock too. Use it to
  * pin a run inside or outside a frenzy start (frenzy.js) and other wall-clock schedules.
  */
 if (env.TEST_CLOCK) {
@@ -19,7 +20,12 @@ if (env.TEST_CLOCK) {
       return RealDate.now() + shift;
     }
   };
-  const storage = await runInDurableObject(env.REGION.get(env.REGION.idFromName('test-clock')), (r, state) => Object.getPrototypeOf(state.storage));
+  const [storage, ctx] = await runInDurableObject(env.REGION.get(env.REGION.idFromName('test-clock')), (r, state) => [Object.getPrototypeOf(state.storage), Object.getPrototypeOf(state)]);
+  const { getWebSocketAutoResponseTimestamp } = ctx;
+  ctx.getWebSocketAutoResponseTimestamp = function (...a) {
+    const t = getWebSocketAutoResponseTimestamp.apply(this, a);
+    return t == null ? t : new Date(t.getTime() + shift);
+  };
   const { setAlarm, getAlarm } = storage;
   storage.setAlarm = function (t, ...rest) {
     return setAlarm.call(this, +t - shift, ...rest);
