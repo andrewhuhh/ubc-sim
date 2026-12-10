@@ -43,7 +43,11 @@ export function liveCanvas(tex) {
 
 /** Draws to a released canvas since load, as { what, at }: a texture that was never marked live (liveCanvas). The unlock check fails on any. */
 export const lateCanvasDraws = [];
+/** How many canvases releaseCanvases has freed and their bytes (4 a pixel). */
+export const released = { canvases: 0, bytes: 0 };
 const TRACKED = new WeakSet(), GROUPS = new WeakMap();
+/** What a kept 2D context is watched for after its canvas is released. */
+const DRAWS = ['fillRect', 'clearRect', 'fillText', 'strokeText', 'drawImage', 'putImageData', 'fill', 'stroke'];
 const isCanvas = (im) => !!im && typeof im.getContext === 'function';
 
 function late(tex, how) {
@@ -56,6 +60,14 @@ function late(tex, how) {
 
 function release(group) {
   const cv = group.cv, { width, height } = cv;
+  released.canvases++;
+  released.bytes += width * height * 4;
+  let held = null;
+  try { held = cv.getContext('2d'); } catch {}
+  if (held) for (const k of DRAWS) {
+    const f = held[k];
+    if (typeof f === 'function') held[k] = function (...a) { late(group.all[0], k); return f.apply(this, a); };
+  }
   cv.width = cv.height = 0;
   let spare = null;
   cv.getContext = (...a) => {
@@ -72,8 +84,8 @@ function release(group) {
 /**
  * Frees the 2D canvas behind each of `textures` once every texture drawn from that canvas is on the GPU (uploadOnce,
  * for a whole scene): the canvas shrinks to nothing, so the art isn't held twice. Not a texture marked liveCanvas, nor
- * any canvas one of those shares. A released texture ignores a later `needsUpdate` and its canvas hands out a spare
- * context, each reported once (lateCanvasDraws), so a canvas that should have been live keeps its first picture
+ * any canvas one of those shares. A released texture ignores a later `needsUpdate`, its canvas hands out a spare
+ * context and a context kept from before is watched, each use reported once (lateCanvasDraws), so a canvas that should have been live keeps its first picture
  * instead of breaking. A lost context can't re-upload them: the caller reloads on one (core/loading.js guardContext).
  */
 export function releaseCanvases(renderer, textures) {
