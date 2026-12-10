@@ -14,6 +14,8 @@ const FAST = 12;
 const ROLL_RATE = 1.1;
 const HEAD = 1.2;
 export const FOV = { min: 15, max: 100, start: 55 };
+/** The portrait framing: how far in front of the body the drone stands, its lens, how far round from straight on, and the eye and aim heights. */
+export const PORTRAIT = { dist: 3.4, fov: 26, yaw: 0.45, eye: 1.62, aim: 1.5, near: 0.9 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = THREE.MathUtils.degToRad;
@@ -59,6 +61,24 @@ export class Drone {
     this.pitch = this.home.pitch;
     this.roll = 0;
     this.fov = FOV.start;
+    this.vel.set(0, 0, 0);
+    this.bound(1);
+  }
+
+  /**
+   * Frames the body as a portrait: in front of it and a little round to one side, at eye level, on a long lens. A wall
+   * in the way brings the drone closer and widens the lens to keep the framing.
+   */
+  portrait() {
+    const P = this.ctx.player, a = P.heading + PORTRAIT.yaw, sx = Math.sin(a), cz = Math.cos(a);
+    this.probe.set(P.pos.x, P.pos.y + PORTRAIT.eye, P.pos.z);
+    this.next.set(P.pos.x + sx * PORTRAIT.dist, P.pos.y + PORTRAIT.eye, P.pos.z + cz * PORTRAIT.dist);
+    const free = this.ctx.rig().blocked(this.probe, this.next), d = free < 1 ? Math.max(PORTRAIT.near, PORTRAIT.dist * free - MARGIN) : PORTRAIT.dist;
+    this.pos.set(P.pos.x + sx * d, P.pos.y + PORTRAIT.eye, P.pos.z + cz * d);
+    this.yaw = a;
+    this.pitch = Math.atan2(PORTRAIT.aim - PORTRAIT.eye, d);
+    this.roll = 0;
+    this.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(rad(PORTRAIT.fov) / 2) * PORTRAIT.dist) / d)), FOV.min, FOV.max);
     this.vel.set(0, 0, 0);
     this.bound(1);
   }
