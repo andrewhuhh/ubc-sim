@@ -20,21 +20,23 @@ import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
 import { biteAt, snagAt, freeMs, workOf } from '../src/activities/fishing/tackle.js';
-import { BANDS, DEPTH, markAt, depthOf, stopAt, stretchAt } from '../src/activities/fishing/depth.js';
+import { BANDS, DEPTH, SPOOL, DROP_END, overrunAt, spoolOf, stretchAt } from '../src/activities/fishing/depth.js';
 import { price } from '../src/economy/prices.js';
 import { DAY_MS } from '../src/core/gametime.js';
 
 /**
  * The bot's skill. react: s from a cue (the bite, a run, a coil, a thrash) to the response; aim: noise on where it sees
  * the fish (bar units); lag: s its view of the fish trails; panic: the chance it holds on into a run or breach until the tension reads `limit`; nib: the
- * chance it strikes a test nibble; cast: the spread (s) of its release around the power bar's peak; tap: the spread of
+ * chance it strikes a test nibble; cast: the spread (s) of its release around the power bar's peak; spool: on a Deep-Sea
+ * drop, how many ms before the overrun it lets go of each hold and that release's spread (ms), pressing again `react`
+ * after each release (half that after the splash, holding through the cast's flight); tap: the spread of
  * its work taps (share of the beat); fake: the chance it follows a faked pull in ink; miss: the chance it misses a coil
  * or a thrash; sound: the spread of the tension it aims for while sounding.
  */
 export const SKILLS = {
-  novice: { react: 0.45, aim: 0.06, lag: 0.16, panic: 0.45, limit: 0.95, nib: 0.15, cast: 0.08, tap: 0.25, fake: 1, miss: 0.25, sound: 0.12 },
-  average: { react: 0.3, aim: 0.035, lag: 0.1, panic: 0.2, limit: 0.88, nib: 0.07, cast: 0.05, tap: 0.12, fake: 0.5, miss: 0.1, sound: 0.07 },
-  skilled: { react: 0.18, aim: 0.02, lag: 0.06, panic: 0.04, limit: 0.8, nib: 0.02, cast: 0.03, tap: 0.04, fake: 0.1, miss: 0.02, sound: 0.04 },
+  novice: { react: 0.45, aim: 0.06, lag: 0.16, panic: 0.45, limit: 0.95, nib: 0.15, cast: 0.08, spool: [150, 80], tap: 0.25, fake: 1, miss: 0.25, sound: 0.12 },
+  average: { react: 0.3, aim: 0.035, lag: 0.1, panic: 0.2, limit: 0.88, nib: 0.07, cast: 0.05, spool: [80, 50], tap: 0.12, fake: 0.5, miss: 0.1, sound: 0.07 },
+  skilled: { react: 0.18, aim: 0.02, lag: 0.06, panic: 0.04, limit: 0.8, nib: 0.02, cast: 0.03, spool: [60, 30], tap: 0.04, fake: 0.1, miss: 0.02, sound: 0.04 },
 };
 /** Field-calibrated (AGA-398): the novice fight with hook times drawn from live held-catch grades, as shares of the hook window left ([share, lo, hi]). */
 SKILLS.field = { ...SKILLS.novice, hook: [[0.492, 0, 0.3], [0.447, 0.3, 0.78], [0.051, 0.78, 0.9], [0.01, 0.9, 1]] };
@@ -149,20 +151,26 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
     const cast = apply(s, { t: 'cast', zone, perfect, d, rod: rodId || undefined, ...(from ? { p: from, at: [from[0] + d, from[1]] } : {}), ...(boat ? { boat: 1 } : {}), dr: 1 }, ctx());
     if (!cast.ok) { now += 1000; continue; }
     out.casts++;
-    if (perfect) out.perfect++;
+    if (perfect && !rod?.deep) out.perfect++;
     if (cast.line.dz) out.birds++;
     const sk = Math.min(8, cast.line.sk || 0);
     out.castSk[sk]++;
     let line = cast.line;
     if (line.dp) {
-      const dw = [];
-      for (let i = 0; i < BANDS; i++) {
-        dw.push(Math.max((dw.at(-1) ?? 0) + 60, Math.round(markAt(i) + gauss(brand) * S.tap * DEPTH.gap[i])));
-        if (depthOf(dw) <= i) break;
+      const h = [];
+      for (let down = DEPTH.splash + Math.max(0, S.react * 500 * (1 + 0.3 * gauss(brand))), depth = 0; down < DROP_END; ) {
+        const up = down + Math.max(50, overrunAt(depth) - S.spool[0] + gauss(brand) * S.spool[1]);
+        h.push([Math.round(down), Math.round(up)]);
+        const sp = spoolOf(h);
+        if (sp.tangle) break;
+        depth = sp.depth;
+        down = up + Math.max(SPOOL.regrip, S.react * 1000 * (1 + 0.25 * gauss(brand)));
       }
-      const cw = workOf(dw, Infinity), band = depthOf(cw);
-      now = line.at + Math.max(0, stopAt(band, cw));
-      line = apply(s, { t: 'drop', w: dw.filter((t) => t <= now - line.at) }, ctx()).line;
+      const sp = spoolOf(h), band = sp.band, stop = Math.ceil(sp.stop);
+      if (band >= SPOOL.perfect) out.perfect++;
+      now = line.at + stop + 1;
+      const dr = apply(s, { t: 'drop', h: h.map(([a, b]) => [a, Math.min(b, stop + 1)]).filter(([a, b]) => b > a) }, ctx());
+      line = dr.line;
       out.depth[band]++;
     }
     const flight = 0.45 + d * 0.018, T = rod?.tackle;

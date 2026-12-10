@@ -138,7 +138,7 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'drop' (a Deep-Sea drop running to its next mark, ticked), 'now' (the mark's window open), 'hit' (a mark hit), 'miss' (a stray tap or a missed mark setting the depth), 'depth' (the depth a drop reached) or 'dead' (a line out with no bait). */
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
@@ -150,12 +150,89 @@ const UI = {
       el.dead.style.transform = at;
       el.deadName.textContent = 'No bait';
     } else {
-      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 }, drop: { k: 'depth', name: '120 m', v: 0.4, g: 0.5 }, now: { k: 'depth now', name: '120 m', v: 0.49, g: 0.5 }, hit: { k: 'depth hit', name: '180 m', v: 0.5, g: 0.75 }, miss: { k: 'depth set miss', name: '120 m', v: 0.25 }, depth: { k: 'depth set', name: '300 m', v: 1 } }[arg];
+      const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 } }[arg];
       el.tackle.hidden = false;
       el.tackle.style.transform = at;
       paintTackle(el, { name: 'Jig', ...tk });
     }
     await frames(4);
+  },
+  /**
+   * The Deep-Sea drop's free-spool meter (ui/kit/meter.js SpoolMeter) painted by the real Fishing.spoolHud over open
+   * water: arg 'drop' (cast, no hold yet), 'hold' (the second hold running), 'hot' (that hold near its overrun), 'set'
+   * (the drift set it past the band-4 mark), 'tangle' (a hold past the tick, with its toast) or 'tip' (the first-use tip
+   * over 'hold'). Reports the painted label, classes and parts (`paint`). 'live' plays it: hold the mouse, a touch or
+   * Space to let line run; once it sets, a press starts the next drop (window.spoolLog lists each drop's holds and band).
+   */
+  async spool(arg = 'hold') {
+    localStorage.clear();
+    const [{ Fishing }, { SpoolMeter }, { spoolOf, DROP_END }, { ROD }, { serverNow }, { Tips }, { fillToast }, { TOUCH }] = await Promise.all([import('../src/activities/fishing/fishing.js'), import('../src/ui/kit/meter.js'), import('../src/activities/fishing/depth.js'), import('../src/activities/fishing/roddata.js'), import('../src/net/account.js'), import('../src/ui/tips.js'), import('../src/ui/toast.js'), import('../src/core/quality.js')]);
+    if (TOUCH) {
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="touch.css">');
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    document.body.style.background = 'linear-gradient(#a9c7d8 0 30%, #6d9db0 30%, #1d4a62)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div>');
+    const hud = document.getElementById('hud'), meter = new SpoolMeter(hud, 'fish-drop', 'Drop');
+    if (arg === 'live') {
+      let f = null, held = false;
+      const log = (window.spoolLog = []), start = () => {
+        const at = serverNow() + 300;
+        f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: [], dropSet: null };
+      };
+      const press = (on) => {
+        if (on === held) return;
+        held = on;
+        if (!f || (on && f.dropSet && serverNow() - f.dropSet.at > 600)) return on && start();
+        const t = Math.round(serverNow() - f.castAt), last = f.holds.at(-1);
+        if (f.dropSet) return;
+        if (on) f.holds.push([t, null]);
+        else if (last && last[1] == null) last[1] = Math.max(t, last[0] + 1);
+      };
+      addEventListener('pointerdown', () => press(true));
+      addEventListener('pointerup', () => press(false));
+      addEventListener('keydown', (e) => e.code === 'Space' && press(true));
+      addEventListener('keyup', (e) => e.code === 'Space' && press(false));
+      const tick = () => {
+        if (f) {
+          const since = serverNow() - f.castAt;
+          if (!f.dropSet) {
+            const sp = spoolOf(f.holds, since);
+            if (sp.tangle || since >= DROP_END) {
+              const last = f.holds.at(-1);
+              if (last && last[1] == null) last[1] = Math.max(Math.round(since), Math.ceil(sp.stop) + 1);
+              f.dropSet = { ...sp, at: serverNow() };
+              log.push({ holds: f.holds.map((h) => h.slice()), band: sp.band, depth: Math.round(sp.depth), tangle: sp.tangle });
+            }
+          }
+          meter.paint(Fishing.prototype.spoolHud.call(f));
+        } else meter.paint({ v: 0, label: 'Drop' });
+        requestAnimationFrame(tick);
+      };
+      tick();
+      await frames(4);
+      return { live: true };
+    }
+    const S = {
+      drop: { since: 800, holds: [] },
+      hold: { since: 1900, holds: [[700, 1540], [1720, null]] },
+      hot: { since: 2340, holds: [[700, 1540], [1720, null]] },
+      set: { since: 3300, holds: [[700, 1540], [1720, 2360], [2540, 3070]], set: true },
+      tangle: { since: 2500, holds: [[700, 1540], [1720, 2424]], set: true },
+      tip: { since: 1900, holds: [[700, 1540], [1720, null]] },
+    }[arg];
+    const at = serverNow() - S.since, f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: S.holds, dropSet: S.set ? spoolOf(S.holds) : null };
+    const paint = Fishing.prototype.spoolHud.call(f);
+    meter.paint(paint);
+    if (arg === 'tangle') {
+      const toast = document.getElementById('toast');
+      fillToast(toast, 'Tangled · Drop set shallower');
+      toast.hidden = false;
+    }
+    if (arg === 'tip') new Tips(() => {}).show('drop');
+    await frames(4);
+    return { paint, cls: meter.el.className, text: meter.el.textContent, box: meter.el.getBoundingClientRect().toJSON() };
   },
   /**
    * A Fabled fight's reel over the bobber (activities/fishing/fishhud.js paintReel), no creature in frame: arg a stage

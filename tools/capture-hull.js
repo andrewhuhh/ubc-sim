@@ -53,7 +53,7 @@ export async function hullShot(arg, frames, stage) {
     me.root.rotation.y = Math.PI / 2;
     mina.root.position.set(P.pos.x, P.pos.y - 1.5 + 0.35, 1.6);
     mina.root.rotation.y = Math.PI / 2;
-    if (i === 30) { f.land.set(P.pos.x + 20, WATER_LEVEL, 0); f.wet = true; f.bait = { line: { at: serverNow(), dp: 1, zone: 'spanish' } }; f.drop = []; f.setState('wait'); }
+    if (i === 30) { f.land.set(P.pos.x + 20, WATER_LEVEL, 0); f.wet = true; f.bait = { line: { at: serverNow(), dp: 1, zone: 'spanish' } }; f.holds = []; f.dropSet = null; f.setState('wait'); }
     if (i === 30) handlers.fishrod?.({ on: 1, r: 'deep', b: [P.pos.x + 20, WATER_LEVEL, 1.6] }, 'mina');
     if (i === 0) handlers.fishrod?.({ on: 1, r: 'deep' }, 'mina');
     if (i > 30 && i % 15 === 0) handlers.fishrod?.({ on: 1, r: 'deep', b: [P.pos.x + 20 - (i - 30) * 0.05, WATER_LEVEL, 1.6] }, 'mina');

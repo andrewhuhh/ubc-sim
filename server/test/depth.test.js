@@ -1,29 +1,50 @@
 import { describe, it, expect } from 'vitest';
 import { apply, fresh, LINE } from '../../src/economy/actions.js';
-import { AMBUSH, BY_ID, catchOf, parOf, roll, seeded } from '../../src/activities/fishing/fishloot.js';
-import { DEPTH, BANDS, DROP_END, markAt, depthOf, stopAt, stretchAt, tiersAt, growAt } from '../../src/activities/fishing/depth.js';
+import { AMBUSH, BY_ID, catchOf, parOf, roll, seeded, noCommons } from '../../src/activities/fishing/fishloot.js';
+import { DEPTH, SPOOL, BANDS, DROP_END, spoolOf, holdsOf, overrunAt, bandAt, stretchAt, tiersAt, growAt } from '../../src/activities/fishing/depth.js';
 import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { ROD } from '../../src/activities/fishing/roddata.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, FROM = [-1620, -1180];
-const HITS = Array.from({ length: BANDS }, (_, i) => markAt(i) + 20);
+/** Three clean holds from the splash that run the line past the band-4 mark before the drift sets it. */
+const DEEP4 = [[700, 1540], [1720, 2360], [2540, 3070]];
+/** One hold from the splash past its overrun, closed just after it as the client sends it: tangles at splash + limit. */
+const NEST = [[700, 1601]];
 const angler = (rod = 'deep') => { const s = fresh(); s.wallet.owned = [rod]; s.fishbook.total = AMBUSH.after; return { s, meter: {} }; };
 const ctx = (meter, now, seed = 1) => ({ now, meter, rand: seeded(seed), server: true, fix: { mode: 'sit', at: now, x: FROM[0], z: FROM[1] } });
 const cast = ({ s, meter }, rod = 'deep', seed = 1) => apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod, dr: 1 }, ctx(meter, T0, seed));
-const drop = ({ s, meter }, w, now, seed = 2) => apply(s, { t: 'drop', w }, ctx(meter, now, seed));
+const drop = ({ s, meter }, h, now, seed = 2) => apply(s, { t: 'drop', h }, ctx(meter, now, seed));
 
 describe('the Deep-Sea drop', () => {
-  it('counts marks hit in a row from the first, and stops at the first miss or off tap', () => {
-    expect(depthOf([])).toBe(0);
-    expect(depthOf(HITS)).toBe(BANDS);
-    expect(depthOf(HITS.slice(0, 2))).toBe(2);
-    expect(depthOf([HITS[0], HITS[1] + DEPTH.tol + 40, HITS[2], HITS[3]])).toBe(1);
-    expect(depthOf([HITS[0] - 400, ...HITS])).toBe(0);
-    expect(stopAt(BANDS, HITS)).toBe(HITS.at(-1));
-    expect(stopAt(1, [HITS[0]])).toBe(markAt(1) + DEPTH.tol);
-    expect(stopAt(1, [HITS[0], HITS[0] + 300])).toBe(HITS[0] + 300);
+  it('plays the free spool: line out grows with each hold squared, a hold past the overrun tangles a band shallower, and the drift sets it', () => {
+    expect(spoolOf([])).toMatchObject({ depth: 0, band: 0, stop: DROP_END, tangle: false });
+    expect(spoolOf([[700, 1500]]).depth).toBeCloseTo(SPOOL.gain * 800 ** 2);
+    expect(spoolOf([[0, 1500]]).depth).toBeCloseTo(SPOOL.gain * 800 ** 2);
+    expect(spoolOf([[700, 1000], [1100, 1400]]).depth).toBeCloseTo(SPOOL.gain * (300 ** 2 + (1400 - 1000 - SPOOL.regrip) ** 2));
+    const deep = spoolOf(DEEP4);
+    expect(deep.depth).toBeGreaterThan(DEPTH.m[BANDS]);
+    expect(deep).toMatchObject({ band: BANDS, stop: DROP_END, tangle: false });
+    const nest = spoolOf(NEST);
+    expect(nest).toMatchObject({ tangle: true, stop: DEPTH.splash + SPOOL.limit, band: Math.max(0, bandAt(SPOOL.gain * SPOOL.limit ** 2) - 1) });
+    const late = spoolOf([[700, 1540], [1720, 2360], [2540, 3500]]);
+    expect(late.tangle).toBe(true);
+    expect(late.stop).toBeCloseTo(2540 + overrunAt(spoolOf(DEEP4.slice(0, 2)).depth));
+    expect(spoolOf([[2900, 3600]])).toMatchObject({ tangle: false, stop: DROP_END });
+    expect(spoolOf([[2900, 3600]]).depth).toBeCloseTo(SPOOL.gain * (DROP_END - 2900) ** 2);
+    expect(spoolOf([[700, null]], 1200)).toMatchObject({ on: 700, tangle: false });
+    expect(spoolOf([[700, null]], 1200).depth).toBeCloseTo(SPOOL.gain * 500 ** 2);
+    expect([0, 119, 120, 299, 300].map(bandAt)).toEqual([0, 0, 1, 3, 4]);
+  });
+
+  it('cleans the holds it is sent: in order, apart, and none past the server clock', () => {
+    expect(holdsOf(DEEP4, DROP_END)).toEqual(DEEP4);
+    expect(holdsOf(DEEP4, 2400)).toEqual(DEEP4.slice(0, 2));
+    expect(holdsOf([[900, 800]], DROP_END)).toEqual([]);
+    expect(holdsOf([[700, 1500], [1400, 1800]], DROP_END)).toEqual([[700, 1500]]);
+    expect(holdsOf('x', DROP_END)).toEqual([]);
+    expect(holdsOf(Array.from({ length: 40 }, (_, i) => [i * 10, i * 10 + 5]), DROP_END)).toHaveLength(SPOOL.holds);
   });
 
   it('hides the catch at the cast, so a drop is never a choice between two rolls', () => {
@@ -35,71 +56,91 @@ describe('the Deep-Sea drop', () => {
     expect(cast(shelf, 'predator').line.id).toBeTruthy();
   });
 
-  it('reads the depth from the taps against the server clock, and ignores any depth the client claims', () => {
+  it('reads the depth from the holds against the server clock, and ignores any depth the client claims', () => {
     const a = angler();
     cast(a);
-    const r = apply(a.s, { t: 'drop', w: HITS, dd: 0, depth: 0 }, ctx(a.meter, T0 + HITS.at(-1) + 30));
+    const r = apply(a.s, { t: 'drop', h: DEEP4, dd: 0, depth: 0 }, ctx(a.meter, T0 + DROP_END + 30));
     expect(r.ok).toBe(true);
     expect(r.line.dd).toBe(BANDS);
     expect(r.line.id).toBeTruthy();
     const b = angler();
     cast(b);
-    expect(apply(b.s, { t: 'drop', w: [], dd: BANDS, depth: BANDS }, ctx(b.meter, T0 + markAt(0) + DEPTH.tol + 30)).line.dd).toBe(0);
+    expect(apply(b.s, { t: 'drop', h: [], dd: BANDS, depth: BANDS }, ctx(b.meter, T0 + DROP_END + 30)).line.dd).toBe(0);
   });
 
-  it('scores a forged deep drop sent before its marks have passed on the server clock as no depth', () => {
+  it('voids holds dated past the server clock, so a forged deep drop sent early scores only what has happened', () => {
     const a = angler();
     cast(a);
-    const r = drop(a, HITS, T0 + markAt(1));
+    const nest = spoolOf(NEST), r = drop(a, [...NEST, [2000, 2500]], T0 + nest.stop + 30);
     expect(r.ok).toBe(true);
-    expect(r.line.dd).toBe(0);
+    expect(r.line.dd).toBe(nest.band);
+    const b = angler();
+    cast(b);
+    expect(drop(b, DEEP4, T0 + 1600)).toEqual({ ok: false, err: 'early' });
   });
 
-  it('refuses a drop sent while it is still running, then takes it once its next mark has passed', () => {
+  it('refuses a drop sent while the spool still runs, then takes it once the drift sets it', () => {
     const a = angler();
     cast(a);
-    expect(drop(a, HITS.slice(0, 2), T0 + markAt(1) + 40)).toEqual({ ok: false, err: 'early' });
+    expect(drop(a, DEEP4.slice(0, 2), T0 + 2500)).toEqual({ ok: false, err: 'early' });
     expect(a.meter.line.dd).toBe(undefined);
-    expect(drop(a, HITS.slice(0, 2), T0 + markAt(2) + DEPTH.tol + 30).line.dd).toBe(2);
+    expect(drop(a, DEEP4.slice(0, 2), T0 + DROP_END + 30).line.dd).toBe(spoolOf(DEEP4.slice(0, 2)).band);
   });
 
-  it('voids taps dated past the server clock, so a forged list scores nothing', () => {
-    const a = angler();
+  it('takes a tangled drop as soon as the overrun has passed, one band shallower', () => {
+    const a = angler(), nest = spoolOf(NEST);
     cast(a);
-    const r = drop(a, [...HITS.slice(0, 1), markAt(3) + 20], T0 + markAt(1) + DEPTH.tol + 30);
-    expect(r.ok).toBe(true);
-    expect(r.line.dd).toBe(0);
+    expect(drop(a, NEST, T0 + nest.stop + 30).line.dd).toBe(nest.band);
+  });
+
+  it('counts the band-4 mark as the perfect cast on the Deep-Sea Rod, and only that', () => {
+    let commons = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const a = angler(), at = T0 + DROP_END + 30;
+      apply(a.s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, perfect: true }, ctx(a.meter, T0, seed));
+      expect(a.meter.line.tags).not.toContain('perfect');
+      const r = drop(a, DEEP4, at, seed + 300);
+      expect(r.line.tags).toContain('perfect');
+      expect(noCommons(ROD.deep, new Set(r.line.tags))).toBe(true);
+      expect(BY_ID[r.line.id].tier).toBeGreaterThan(0);
+      const b = angler();
+      apply(b.s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, perfect: true }, ctx(b.meter, T0, seed));
+      const shallow = drop(b, DEEP4.slice(0, 2), at, seed + 300).line;
+      expect(shallow.tags).not.toContain('perfect');
+      if (BY_ID[shallow.id].tier === 0) commons++;
+    }
+    expect(commons).toBeGreaterThan(0);
   });
 
   it('takes one drop a line, and a late one keeps the hidden band-0 catch', () => {
     const a = angler();
     cast(a);
     const hidden = a.meter.line.id;
-    const r = drop(a, HITS, T0 + DROP_END + LINE.lag + 100);
+    const r = drop(a, DEEP4, T0 + DROP_END + LINE.lag + 100);
     expect(r.line.dd).toBe(0);
     expect(r.line.id).toBe(hidden);
-    expect(drop(a, HITS, T0 + DROP_END + LINE.lag + 200)).toEqual({ ok: false, err: 'no_line' });
+    expect(drop(a, DEEP4, T0 + DROP_END + LINE.lag + 200)).toEqual({ ok: false, err: 'no_line' });
     const shelf = angler('predator');
     cast(shelf, 'predator');
-    expect(drop(shelf, HITS, T0 + HITS.at(-1) + 30)).toEqual({ ok: false, err: 'no_line' });
+    expect(drop(shelf, DEEP4, T0 + DROP_END + 30)).toEqual({ ok: false, err: 'no_line' });
   });
 
   it('bites after the drop stops, with no nibble during it', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const a = angler();
       cast(a, 'deep', seed);
-      const stop = HITS.at(-1), line = drop(a, HITS, T0 + stop + 30, seed + 100).line;
+      const stop = DROP_END, line = drop(a, DEEP4, T0 + stop + 30, seed + 100).line;
       expect(line.b.at).toBeGreaterThanOrEqual(stop + DEPTH.settle);
       for (const t of line.b.nib) expect(t).toBeGreaterThan(stop);
     }
   });
 
-  it('lets nothing nibble within settle of the stop, so a tap that worked or ended the drop can never strike a nibble', () => {
+  it('lets nothing nibble within settle of the stop, so a hold that worked or ended the drop can never strike a nibble', () => {
     let nibs = 0;
     for (let seed = 1; seed <= 80; seed++) {
-      const a = angler(), w = seed % 2 ? [DEPTH.splash + 200] : [HITS[0]], stop = stopAt(depthOf(w), w);
+      const a = angler(), h = seed % 2 ? NEST : DEEP4, stop = spoolOf(h).stop;
       cast(a, 'deep', seed);
-      const line = drop(a, w, T0 + stop + 30, seed + 100).line;
+      const line = drop(a, h, T0 + stop + 30, seed + 100).line;
       nibs += line.b.nib.length;
       for (const t of line.b.nib) expect(t).toBeGreaterThan(stop + DEPTH.settle);
       expect(line.b.at).toBeGreaterThanOrEqual(stop + DEPTH.settle);

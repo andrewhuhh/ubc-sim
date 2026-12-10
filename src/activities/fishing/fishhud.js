@@ -39,17 +39,16 @@ export function fishHud(hud, corner = hud) {
 
 /**
  * Paints the tackle meter from `tk` (fishing.js tackleHud): its kind `k` as classes, the meter `v` (0 to 1 toward a
- * snag, or a hot hand), a snag's tension `ten`, on a jig `g`, the share of its sink spent falling, where fish take it, and
- * on a Deep-Sea drop the sinker down the braid's colour bands; `name` labels it (the depth on a drop).
+ * snag, or a hot hand), a snag's tension `ten`, and on a jig `g`, the share of its sink spent falling, where fish take it;
+ * `name` labels it.
  */
 export function paintTackle(el, tk) {
   el.tackle.className = tk.k;
   if (el.tkName.textContent !== tk.name) el.tkName.textContent = tk.name;
   el.tkBar.style.setProperty('--v', tk.v.toFixed(3));
   el.tkTen.style.setProperty('--v', (tk.ten ?? 0).toFixed(3));
-  if (tk.g == null && !tk.k.startsWith('depth')) return;
-  el.tkCol.style.setProperty('--v', tk.v.toFixed(3));
   if (tk.g == null) return;
+  el.tkCol.style.setProperty('--v', tk.v.toFixed(3));
   el.tkCol.style.setProperty('--g', tk.g.toFixed(3));
 }
 
