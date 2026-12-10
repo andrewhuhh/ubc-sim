@@ -767,6 +767,10 @@ export function addVehicles(data, group, paint, parking = {}) {
     });
   };
   const matrix = (it) => carMatrix(it, m4);
+  /** A vehicle's colliders count only while it is solid (Driving's solid()) and not a ghost (a clear course's ghost()). */
+  const flag = (it) => {
+    for (const shape of it.shapes) shape.f = it.solid !== false && !it.ghost ? ARCH : 0;
+  };
   const inBuilding = footprints(data.buildings || []);
   const slots = [];
   for (const cls of ['car', 'bus']) for (let i = 0; i + 2 < V[cls].length; i += 3) slots.push({ cls, n: slots.length, x: V[cls][i], z: V[cls][i + 1], a: (V[cls][i + 2] * Math.PI) / 180 });
@@ -958,13 +962,14 @@ export function addVehicles(data, group, paint, parking = {}) {
       colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh && !s.d.veh.kinematic) fn(s.d.veh); }, ARCH);
     },
     solid(it, on) {
-      for (const shape of it.shapes) shape.f = on && !it.ghost ? ARCH : 0;
+      it.solid = on;
+      flag(it);
     },
     /** Draws a vehicle faded with no colliders for this client alone (a clear course, activities/races/clearcourse.js), or puts it back. */
     ghost(it, on) {
       if (!!it.ghost === on) return;
       it.ghost = on;
-      for (const shape of it.shapes) shape.f = on ? 0 : ARCH;
+      flag(it);
       if (it.own) {
         const [body, glass] = it.own.children;
         body.material = on ? ghostMat : mat;

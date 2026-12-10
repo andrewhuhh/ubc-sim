@@ -3,7 +3,8 @@
 //    and cars non-racers drive do not; only racers on foot or bikes touch the racer.
 // 2. ClearCourse over real world/vehicles.js: during a race the ghosts lose their colliders (no SOLID shape is gathered
 //    there) and draw from the ghost batch, a car a racer takes mid-race comes back solid, an owned car is faded, Driving's
-//    own solid() calls never bring a ghost back, and when the race ends every vehicle is solid and drawn as before.
+//    own solid() calls never bring a ghost back, a vehicle Driving made non-solid before the race stays non-solid after
+//    it, and when the race ends every other vehicle is solid and drawn as before.
 // node tools/clearcourse-check.mjs
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -55,9 +56,12 @@ a.driver = 'self';
 b.driver = 'peerA';
 c.driver = 'peerB';
 let field = null;
+const off = V.spawn('coupe', 1, 200, 0, 0, -8);
+V.solid(off, false);
 const clear = new ClearCourse({ vehicles: V, racers: () => field, mine: () => a });
 clear.update();
 for (const it of [a, b, c, loan, own]) assert.ok(solidAt(it), 'solid before the race');
+assert.ok(!solidAt(off), 'Driving made it non-solid');
 field = racers;
 clear.update();
 assert.ok(solidAt(a) && solidAt(b), 'mine and a racer\'s stay solid');
@@ -81,4 +85,7 @@ for (const it of [a, b, c, loan, own]) {
   if (!it.own) assert.equal(ghosts.getVisibleAt(it.fid), false);
 }
 assert.equal(own.own.children[0].material, V.materials[0], 'an owned car gets its paint back');
+assert.ok(!solidAt(off), 'a vehicle non-solid before the race stays non-solid after it');
+V.solid(off, true);
+assert.ok(solidAt(off), 'and Driving can make it solid again');
 console.log('clearcourse-check: ok');
