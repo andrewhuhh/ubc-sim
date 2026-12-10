@@ -7,7 +7,8 @@
 // the player in the car on states the region's hub gate takes, they land on Level 2's floor, no program links and no
 // frame of it passes 4 ms in both visits), or leaving doesn't land outside the door used.
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
-// its door stand-ins show, its doors offer the realm or anything is sent.
+// its door stand-ins show (or its shell is holed for them, or its glass shows the faux interior), its doors offer the
+// realm or anything is sent.
 // node tools/hub-realm-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +42,7 @@ initClearance(data);
 planSupports(data);
 addBuildings({ data, group: new THREE.Group(), renderer: { capabilities: { getMaxAnisotropy: () => 1 } }, special, lots: indexLots(data.lots, data.buildings) });
 const marks = new THREE.Group(), fronts = new THREE.Group();
-addLandmarks({ data, group: marks, paint: (m) => m });
+const { nestGlass: glass } = addLandmarks({ data, group: marks, paint: (m) => m });
 const world = { group: new THREE.Group() };
 world.storefronts = addStorefronts({ data, group: fronts });
 useStorefronts(world.storefronts);
@@ -55,6 +56,7 @@ const { Hubs } = await import('../src/activities/hubs/hubs.js');
 const { HUB, HUBS, inHub } = await import('../src/interiors/hubdata.js');
 const { liftAt, LIFT } = await import('../src/interiors/lifts.js');
 const { TERMINAL } = await import('../src/player/movedata.js');
+const { FAUX } = await import('../src/render/fauxroom.js');
 
 const { gl, canvas } = stubGL();
 const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
@@ -87,7 +89,7 @@ let hubs = null;
 const teleport = (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z);
 const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport, spot: () => {} });
 const seats = { seat: null, get sitting() { return !!this.seat; }, sit(s) { this.seat = s; P.pos.set(s.x, s.y - 0.45, s.z); }, stand() { const s = this.seat; this.seat = null; P.pos.set(s.rise.x, s.ground, s.rise.z); } };
-hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, seats, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
+hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, seats, glass, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
 const opened = [];
 interiors.on('open', (e, st) => opened.push(e.id));
 let failed = 0;
@@ -105,6 +107,9 @@ interiors.shut = (id) => !!hubs.hubOn(id);
   if (hubs.on) fail('player: hubs are on without the welcome\'s hubs cap');
   if (interiors.shut(hub.id)) fail('player: the in-world Nest is shut');
   if (hubs.fronts.visible) fail('player: the door stand-ins show');
+  hubs.prime();
+  if (FAUX.uFaux.value || interiors.extraCuts.size) fail('player: the Nest\'s glass shows its faux interior or its shell is holed for the stand-ins');
+  if (!glass?.meshes.length || glass.fauxes.some((m) => m.parent) || glass.meshes.some((m) => !m.parent)) fail('player: the Nest\'s faux glass is in the scene');
   if (hubs.target()) fail('player: the south door offers the hub realm');
   if (sent.length) fail('player: sent ' + JSON.stringify(sent));
 }
@@ -113,6 +118,18 @@ net.caps = { hubs: 1 };
 hubs.update(DT, 0);
 if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
 if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is not shut in place with its door stand-ins');
+if (!FAUX.uFaux.value || hub.doors.some((d, i) => !interiors.extraCuts.has('hub:nest:' + i))) fail('staff: the Nest\'s glass shows no faux interior or its shell is not holed at every door');
+// The cap came after the boot warm (no prime): the glass stays plain until the first hub load compiles the faux glass.
+if (glass.fauxes.some((m) => m.parent)) fail('staff: the faux glass is in the scene before a hub load compiled it');
+// The Nest from 15 m out at its south door, drawn once with the plain glass so the campus round it has its programs.
+const nestView = () => {
+  const d = hub.doors[0];
+  camera.position.set(d.x + d.nx * 15, hub.y + 1.7, d.z + d.nz * 15);
+  camera.lookAt(d.x, hub.y + 3, d.z);
+  renderer.render(scene, camera);
+  return renderer.info.programs.length;
+};
+nestView();
 
 const settle = () => new Promise((r) => setTimeout(r, 600));
 // Each visit's lift frames (the same ride frame for frame): one slow in one visit only lost the CPU to something else.
@@ -275,6 +292,10 @@ for (const visit of ['first', 'kept']) {
   if (realm.inside || hubs.inside || interiors.hub) fail(visit + ': still inside after leaving');
   if (Math.hypot(P.pos.x - door.x, P.pos.z - door.z) > 3 || Math.abs(P.pos.y - hub.y) > 1.5) fail(visit + ': landed at ' + [P.pos.x, P.pos.y, P.pos.z].map((v) => v.toFixed(1)) + ', not outside the door');
   if (scene.children.length < 3) fail(visit + ': the campus did not come back');
+  // Back outside, the Nest's glass is the faux glass, compiled behind the loading scene: drawing it links nothing.
+  if (glass.fauxes.some((m) => !m.parent) || glass.meshes.some((m) => m.parent)) fail(visit + ': the Nest\'s faux glass is not in place outside');
+  const p1 = renderer.info.programs.length, p2 = nestView();
+  if (p2 > p1) fail(visit + ': ' + (p2 - p1) + ' program(s) linked drawing the Nest outside after the hub');
   console.log(`hub realm ${visit}: ${black} frames behind the black, ${loadMs.toFixed(0)} ms of work in them (worst ${worst.toFixed(1)} ms), ${(wall / 1000).toFixed(1)} s wall; ${fresh} programs after, worst frame inside ${slow.toFixed(2)} ms`);
 }
 // Just out, the door waits for the landing state before it asks again (the region would answer 'mode').

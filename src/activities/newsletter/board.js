@@ -28,7 +28,7 @@ const hash = (i) => {
 
 /** The lines a snapshot puts on the board: [title, text] per board with something on it. */
 export function boardLines(snap) {
-  return shown(snap).slice(0, LINES).map((s) => {
+  return shown(snap).filter((s) => s.id !== 'photos').slice(0, LINES).map((s) => {
     if (s.id === 'loss') return [BOARDS.loss, lossLine(s)];
     if (s.id === 'race') return [BOARDS.race, courseName(s.routes[0].route) + ' ' + raceTime(s.routes[0].ms)];
     if (s.id === 'grads') return [BOARDS.grads, gradLine(s)];

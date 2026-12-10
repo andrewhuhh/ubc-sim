@@ -29,6 +29,7 @@ import { adminBans, adminBan, adminKick, adminPlayers, adminReports } from './ba
 import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
 import { adminOffences } from './offences.js';
+import { myPhotos, submitPhoto, withdrawPhoto, adminPhotos, adminPhotoImage, adminPhotosAct, photoRoute } from './newsphotos.js';
 import { postFeedback, adminFeedback, adminMarkMany, feedbackRoute, claimFixed } from './feedback.js';
 import { adminQueue, adminQueueAct, adminAudit, adminRole, adminFind, adminLocate, adminContributor, staffRoles, contributorCodes } from './staff.js';
 import { arrivalOf, recordVisit, postFunnel, postWho, adminFunnel, isBot, osOf } from './funnel.js';
@@ -227,6 +228,12 @@ export const ROUTES = {
   'POST /api/newsletter/me': newsletterMe,
   'GET /api/admin/newsletter': adminNewsletter,
   'POST /api/admin/newsletter': adminPublish,
+  'GET /api/photos/mine': myPhotos,
+  'POST /api/photos': submitPhoto,
+  'POST /api/photos/withdraw': withdrawPhoto,
+  'GET /api/admin/photos': adminPhotos,
+  'GET /api/admin/photos/image': adminPhotoImage,
+  'POST /api/admin/photos': adminPhotosAct,
 };
 
 /**
@@ -237,7 +244,7 @@ export async function handleApi(request, env, ctx) {
   if (ctx?.waitUntil) env = Object.create(env, { defer: { value: (p) => ctx.waitUntil(p) } });
   const { pathname } = new URL(request.url);
   const path = pathname.replace(/\/+$/, '');
-  const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path) || feedbackRoute(request.method, path);
+  const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path) || feedbackRoute(request.method, path) || photoRoute(request.method, path);
   try {
     if (!route) throw new HttpError(404, 'not_found');
     const sent = request.headers.get('X-UBCSim-Protocol');

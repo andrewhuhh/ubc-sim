@@ -20,7 +20,8 @@ export const build = { sha: null, short: 'dev', built: null };
 /** The first version.json of this page, fetched once: the shell asks at its start and loadVersion reads the same answer. */
 let first = null;
 const firstVersion = () => (first ??= fetchVersion());
-const pinnedSha = () => /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
+/** The release this page is pinned to (its <base>), or null on an unpinned page. */
+export const pageSha = () => /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
 const FRESH_KEY = 'ubcsim.fresh', FRESH_MS = 1500;
 
 /**
@@ -29,7 +30,7 @@ const FRESH_KEY = 'ubcsim.fresh', FRESH_MS = 1500;
  * (sessionStorage), so a lagging edge can't loop it; false when version.json fails or takes over FRESH_MS.
  */
 export async function replacedRelease() {
-  const pinned = pinnedSha();
+  const pinned = pageSha();
   if (!pinned) return false;
   const v = await Promise.race([firstVersion(), new Promise((r) => setTimeout(r, FRESH_MS, null))]);
   if (!v || v.sha === pinned) return false;
@@ -56,7 +57,7 @@ export const versionLabel = () => (build.sha ? build.short + (build.built ? ' ·
 
 export async function loadVersion() {
   const v = await firstVersion();
-  const pinned = pinnedSha();
+  const pinned = pageSha();
   if (v && pinned && v.sha !== pinned) {
     stale = true;
     Object.assign(build, { sha: pinned, short: pinned.slice(0, 7), built: null });
