@@ -1,5 +1,5 @@
 // The Photobooth, opened from your own profile: your avatar as a player card, in the look you are wearing, a pose and a
-// flat backdrop with your name on a tag. Save puts the card in Photos. The shot comes from render/boothshot.js; the
+// flat backdrop with your name on a tag. Save puts the card in Photos and the button then opens Photos. The shot comes from render/boothshot.js; the
 // backdrop and tag are painted here, so changing them redraws nothing in 3D.
 import { icon } from '../kit/icons.js';
 import { BACKDROPS, BOOTH_POSES, CARD_SHOT } from '../../player/boothdata.js';
@@ -33,14 +33,17 @@ export function paintCard(canvas, shot, drop, name) {
   g.beginPath();
   g.roundRect((w - tw) / 2, y, tw, th, size * 0.14);
   g.fill();
+  g.lineWidth = Math.max(2, size * 0.05);
+  g.strokeStyle = token(drop.ink);
+  g.stroke();
   g.fillStyle = token(drop.ink);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, w / 2, y + th * 0.54);
 }
 
-export function boothApp({ look, toast }) {
-  let el = null, card = null, pose = BOOTH_POSES[0], drop = BACKDROPS[0], shot = null, run = 0, saveable = true, busy = false;
+export function boothApp({ look, toast, open }) {
+  let el = null, card = null, pose = BOOTH_POSES[0], drop = BACKDROPS[0], shot = null, run = 0, saveable = true, busy = false, kept = false;
   const { w, h, tile } = CARD_SHOT;
   const paint = () => paintCard(card, shot, drop, look()?.name);
 
@@ -57,8 +60,14 @@ export function boothApp({ look, toast }) {
 
   const sync = () => {
     for (const b of el.querySelectorAll('[data-pose]')) b.classList.toggle('on', b.dataset.pose === pose.id);
-    for (const b of el.querySelectorAll('[data-drop]')) b.classList.toggle('on', b.dataset.drop === drop.id);
-    el.querySelector('[data-act="save"]').disabled = !saveable;
+    for (const b of el.querySelectorAll('[data-drop]')) {
+      b.classList.toggle('on', b.dataset.drop === drop.id);
+      b.setAttribute('aria-checked', String(b.dataset.drop === drop.id));
+    }
+    const b = el.querySelector('.bo-save');
+    b.disabled = !saveable;
+    b.dataset.act = kept ? 'photos' : 'save';
+    b.textContent = kept ? 'Open Photos' : 'Save to Photos';
   };
 
   const save = async () => {
@@ -69,6 +78,8 @@ export function boothApp({ look, toast }) {
     const blob = await new Promise((done) => card.toBlob(done, 'image/jpeg', 0.92));
     const saved = blob && (await add({ blob, thumb: thumb.toDataURL('image/jpeg', 0.8), w, h, at: Date.now(), where: 'Photobooth' }));
     busy = false;
+    kept = !!saved;
+    sync();
     toast(saved ? 'Saved to Photos' : 'Photos is full', 1400);
   };
 
@@ -79,7 +90,7 @@ export function boothApp({ look, toast }) {
       el.classList.add('bo');
       el.innerHTML = '<canvas class="bo-card wait" width="' + w + '" height="' + h + '"></canvas>'
         + '<div class="ui-seg bo-poses" role="group" aria-label="Pose">' + BOOTH_POSES.map((p) => '<button type="button" data-pose="' + p.id + '">' + p.name + '</button>').join('') + '</div>'
-        + '<div class="bo-drops" role="group" aria-label="Backdrop">' + BACKDROPS.map((d) => '<button type="button" data-drop="' + d.id + '" aria-label="' + d.name + '" title="' + d.name + '" style="--c:var(' + d.bg + ')"></button>').join('') + '</div>'
+        + '<div class="bo-drops" role="radiogroup" aria-label="Backdrop">' + BACKDROPS.map((d) => '<button type="button" role="radio" data-drop="' + d.id + '" aria-label="' + d.name + '" title="' + d.name + '" style="--c:var(' + d.bg + ')"></button>').join('') + '</div>'
         + '<button type="button" class="ui-btn primary bo-save" data-act="save">Save to Photos</button>';
       card = el.querySelector('.bo-card');
       el.addEventListener('click', (e) => {
@@ -87,21 +98,26 @@ export function boothApp({ look, toast }) {
         if (!b) return;
         if (b.dataset.pose) {
           pose = BOOTH_POSES.find((p) => p.id === b.dataset.pose) || pose;
+          kept = false;
           sync();
           card.classList.add('wait');
           return shoot();
         }
         if (b.dataset.drop) {
           drop = BACKDROPS.find((d) => d.id === b.dataset.drop) || drop;
+          kept = false;
           sync();
           return paint();
         }
         if (b.dataset.act === 'save') save();
+        else if (b.dataset.act === 'photos') open('photos');
       });
       available().then((ok) => { saveable = ok; sync(); });
       sync();
     },
     onOpen() {
+      kept = false;
+      sync();
       paint();
       return shoot();
     },

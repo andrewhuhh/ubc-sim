@@ -1458,9 +1458,9 @@ body.touch #viewfinder .vf-btns { display: block; }
 .bo-card { display: block; width: 100%; max-width: calc(44dvh * 0.8); aspect-ratio: 4 / 5; border-radius: var(--ui-r-xl); box-shadow: var(--ui-shadow); transition: opacity var(--ui-dur-2) var(--ui-ease-out); }
 .bo-card.wait { opacity: 0.6; }
 .bo-poses { display: flex; align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.bo-drops { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); }
+.bo-drops { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s3); }
 .bo-drops button { width: var(--ui-hit); height: var(--ui-hit); min-height: 0; padding: 0; border: var(--ui-bw-strong) solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--c); box-shadow: none; }
-.bo-drops button.on { border-color: var(--ph-bg); box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-gold); }
+.bo-drops button.on { outline: var(--ui-bw-strong) solid var(--ph-ink); outline-offset: var(--ui-s1); }
 .bo-save { align-self: stretch; }
 .pr-nav .ui-btn { flex: 1; }
 .pr-del { color: var(--ui-red); }

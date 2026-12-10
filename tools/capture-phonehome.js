@@ -97,7 +97,7 @@ export async function phonehome(arg = 'new', frames) {
   phone.addApp(profile);
   phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
   const { boothApp } = await import('../src/ui/phone/booth.js');
-  phone.addApp(boothApp({ look: () => me, toast: noop }));
+  phone.addApp(boothApp({ look: () => me, toast: noop, open: (id) => phone.openApp(id) }));
   phone.addApp(modPanelApp({ toast: noop }));
   const invite = Object.assign(() => {}, { warm: noop });
   phone.addApp(nearApp({ invite, mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));

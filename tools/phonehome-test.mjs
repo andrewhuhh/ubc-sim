@@ -168,6 +168,11 @@ try {
     await page.waitForFunction(async (n) => (await (await import('/src/ui/phone/photos.js')).count()) === n + 1, before, { timeout: 10000 }).catch(() => {});
     const saved = await page.evaluate(async () => (await (await import('/src/ui/phone/photos.js')).list())[0]);
     check(saved?.where === 'Photobooth' && saved.w === 720 && saved.h === 900, tag + ' Save puts a 720 x 900 card in Photos');
+    const fit = await page.evaluate(() => { const seg = document.querySelector('.bo-poses'), last = seg.lastElementChild.getBoundingClientRect(), box = seg.getBoundingClientRect(); return last.right <= box.right + 0.5 || seg.scrollWidth > seg.clientWidth; });
+    check(fit, tag + ' the last pose is inside the row or the row scrolls');
+    await press('.ph-view[data-app="booth"] [data-act="photos"]');
+    check((await state()).app === 'photos', tag + ' after a save the button opens Photos');
+    await page.evaluate(() => window.__phone.openApp('booth'));
     await press('.ph-up');
     check((await state()).app === 'profile', tag + ' back from the Photobooth returns to My profile');
     await home();
