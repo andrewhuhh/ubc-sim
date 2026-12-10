@@ -674,13 +674,29 @@ export function* vehicleBuilding(T, paint, extra = []) {
   return { geo, glass: pane.length ? yield* baking(pane) : null };
 }
 
+/**
+ * Makes \`batch\` draw \`from\`'s geometry, so a second material over the same instances costs no vertex memory. Three
+ * (r187, vendor/) keeps a BatchedMesh's vertices in \`geometry\` and each added geometry's range in \`_geometryInfo\`
+ * (\`_geometryCount\` of them, the free ids in \`_availableGeometryIds\`, the next free start in \`_nextVertexStart\` and
+ * \`_nextIndexStart\`, \`_geometryInitialized\` once the buffers exist); instances only name a geometry id. Call it
+ * after \`from\`'s last addGeometry and before \`batch\` gets any geometry of its own; then add instances by \`from\`'s ids.
+ */
+function shareGeometry(batch, from) {
+  batch.geometry.dispose();
+  Object.assign(batch, {
+    geometry: from.geometry, _geometryInfo: from._geometryInfo, _geometryCount: from._geometryCount, _availableGeometryIds: from._availableGeometryIds,
+    _nextVertexStart: from._nextVertexStart, _nextIndexStart: from._nextIndexStart, _maxVertexCount: from._maxVertexCount, _maxIndexCount: from._maxIndexCount, _geometryInitialized: from._geometryInitialized,
+  });
+}
+
 export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
   vehicleShapes();
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
   const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), { snow: false });
   const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }), { snow: false });
-  glassMat.userData.plain = cabMat.userData.plain = true;
+  const ghostMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false }), { snow: false });
+  glassMat.userData.plain = cabMat.userData.plain = ghostMat.userData.plain = true;
   const cabins = new Map();
   let cab = null;
   const cabin = (T) => {
@@ -767,6 +783,10 @@ export function addVehicles(data, group, paint, parking = {}) {
     });
   };
   const matrix = (it) => carMatrix(it, m4);
+  /** A vehicle's colliders count only while it is solid (Driving's solid()) and not a ghost (a clear course's ghost()). */
+  const flag = (it) => {
+    for (const shape of it.shapes) shape.f = it.solid !== false && !it.ghost ? ARCH : 0;
+  };
   const inBuilding = footprints(data.buildings || []);
   const slots = [];
   for (const cls of ['car', 'bus']) for (let i = 0; i + 2 < V[cls].length; i += 3) slots.push({ cls, n: slots.length, x: V[cls][i], z: V[cls][i + 1], a: (V[cls][i + 2] * Math.PI) / 180 });
@@ -822,14 +842,20 @@ export function addVehicles(data, group, paint, parking = {}) {
   gmesh.perObjectFrustumCulled = gmesh.sortObjects = false;
   gmesh.name = 'vehicle-glass';
   gmesh.renderOrder = 2;
+  const fmesh = new THREE.BatchedMesh(Math.max(1, count), 1, 0, ghostMat);
+  fmesh.frustumCulled = false;
+  fmesh.perObjectFrustumCulled = fmesh.sortObjects = false;
+  fmesh.name = 'vehicle-ghosts';
+  fmesh.renderOrder = 2;
   const show = (it, on) => {
     if (it.own) {
       it.own.visible = on;
       it.on = on;
       return;
     }
-    mesh.setVisibleAt(it.id, on);
-    if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on);
+    mesh.setVisibleAt(it.id, on && !it.ghost);
+    if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on && !it.ghost);
+    fmesh.setVisibleAt(it.fid, on && !!it.ghost);
     it.on = on;
   };
   const rows = (bm) => {
@@ -838,7 +864,7 @@ export function addVehicles(data, group, paint, parking = {}) {
     t.onUpdate = () => (sent = true);
     return (id) => sent && t.addUpdateRange(id * 16, 16);
   };
-  const bodyRow = rows(mesh), glassRow = rows(gmesh);
+  const bodyRow = rows(mesh), glassRow = rows(gmesh), ghostRow = rows(fmesh);
   const put = (it) => {
     const m = matrix(it);
     it.drawn.copy(m);
@@ -849,6 +875,8 @@ export function addVehicles(data, group, paint, parking = {}) {
     }
     mesh.setMatrixAt(it.id, m);
     bodyRow(it.id);
+    fmesh.setMatrixAt(it.fid, m);
+    ghostRow(it.fid);
     if (it.gid < 0) return;
     gmesh.setMatrixAt(it.gid, m);
     glassRow(it.gid);
@@ -862,20 +890,22 @@ export function addVehicles(data, group, paint, parking = {}) {
     g.id = mesh.addGeometry(g.geo);
     g.gid = g.glass ? gmesh.addGeometry(g.glass) : -1;
   }
+  shareGeometry(fmesh, mesh);
   for (const it of list) {
     it.id = mesh.addInstance(it.g.id);
     it.gid = it.g.gid >= 0 ? gmesh.addInstance(it.g.gid) : -1;
+    it.fid = fmesh.addInstance(it.g.id);
     put(it);
     show(it, false);
   }
-  group.add(mesh, gmesh);
+  group.add(mesh, gmesh, fmesh);
 
   let fx = Infinity, fz = Infinity;
   /** Personal vehicles (server/cars.js), by slot (-cid): each its own meshes, its geometry shared per kind and paint. */
   const own = new Map(), ownGeo = new Map();
   return {
     count: { car: V.car.length / 3, bus: V.bus.length / 3 },
-    materials: [mat, glassMat, cabMat],
+    materials: [mat, glassMat, cabMat, ghostMat],
     items: list,
     kinds: TYPES,
     own,
@@ -950,7 +980,22 @@ export function addVehicles(data, group, paint, parking = {}) {
       colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh && !s.d.veh.kinematic) fn(s.d.veh); }, ARCH);
     },
     solid(it, on) {
-      for (const shape of it.shapes) shape.f = on ? ARCH : 0;
+      it.solid = on;
+      flag(it);
+    },
+    /** Draws a vehicle faded with no colliders for this client alone (a clear course, activities/races/clearcourse.js), or puts it back. */
+    ghost(it, on) {
+      if (!!it.ghost === on) return;
+      it.ghost = on;
+      flag(it);
+      if (it.own) {
+        const [body, glass] = it.own.children;
+        body.material = on ? ghostMat : mat;
+        body.castShadow = !on;
+        if (glass) glass.visible = !on;
+        return;
+      }
+      if (it.on) show(it, true);
     },
     update(focus) {
       if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 8) return;

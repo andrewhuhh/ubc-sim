@@ -85,6 +85,7 @@ import { VENUE_PLACES, VENUES_OPEN, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { Meets } from './activities/races/meets.js';
+import { ClearCourse } from './activities/races/clearcourse.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
 import { Valet } from './activities/garage/valet.js';
@@ -699,7 +700,9 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
   moored: (x, z) => charters.near(x, z, MOOR),
+  locked: () => meets.seatLocked,
 });
+const clearCourse = new ClearCourse({ vehicles: world.vehicles, racers: () => meets.racers(), mine: () => drive.it });
 await trafficPlanned;
 await breathe();
 const traffic = new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() || lines.ghost() });
@@ -1013,9 +1016,9 @@ const lerpAngle = (a, b, t) => {
 };
 
 function riders(fn) {
-  for (const p of mp.net.peers.values()) {
+  for (const [id, p] of mp.net.peers) {
     const s = p.state;
-    if (!s || s.mode === 'drive' || s.mode === 'sit') continue;
+    if (!s || s.mode === 'drive' || s.mode === 'sit' || !clearCourse.touches(id)) continue;
     const body = s.mode === 'ride' ? RIDER : PERSON;
     fn(s.x, s.y, s.z, s.vx || 0, s.vz || 0, body.r, body.mass);
   }
@@ -1668,7 +1671,7 @@ function resolveTarget() {
     const home = units.target(hint, { locker: openLocker }) || [];
     return home.length ? pick(home, P.pos, facing(camera, aim), target?.key) : notices.target();
   }
-  if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
+  if (P.driving) return meets.seatTarget() || { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (engaged.lift()) return { prompt: interiors.prompt };
@@ -2233,6 +2236,7 @@ function frame(now) {
   prof.lap('transit');
   raceMode.indoors(interiors.inside);
   meets.update(dt);
+  clearCourse.update();
   lines.update(dt);
   valet.update(dt, state === 'play' && !realm.inside && !interiors.inside);
   const leaveHeld = state === 'play' && K.held(keys, 'leave');
@@ -2336,7 +2340,7 @@ function frame(now) {
 }
 
 
-guardUpdates({ skyEvents, knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, lines, raceHud, wildlife, seascape, aircraft, world, props, shore, interiors, shopStaff, hubFolk, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
+guardUpdates({ skyEvents, knockcam, held, study, trav, wardrobe, mp, voice, lightPool, clubGear, fight, fishing, lobbies, units, decor, painter, realm, recall, rapture, carry, sports, coinFlip, parcels, handbook, photo, fungi, farming, clubs, farm, shops, posters, busStops, meets, clearCourse, lines, raceHud, wildlife, seascape, aircraft, world, props, shore, interiors, shopStaff, hubFolk, prints, sound, ring, labels, locator, hud, friendMarks, marks, touch, devPanel, traffic, flashlight, rig, speedFx });
 const loop = keepAlive(frame);
 requestAnimationFrame(loop);
 

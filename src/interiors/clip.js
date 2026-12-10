@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 
+// Units of work between the cutting steps' yields (Clip.into, cutOut): a triangle kept whole counts 1, a polygon vertex
+// clipped against one edge CLIP_VERTEX.
+const CLIP_STEP = 1024, CLIP_VERTEX = 8;
+
 // Keeps an interior inside its building: geometry is cut to the footprint pulled in a few centimetres and to just under
 // the roof, so nothing a layout draws can poke out through the shell or sit in the shell's wall plane (floor slab
 // edges, fronts, partitions laid out on the footprint's bounding frame), and wall colliders are trimmed to the footprint. Rings are flat
@@ -120,16 +124,21 @@ export function* cutOut(geo, q) {
   }
   if (!over.length) return geo;
   const w = area < 0 ? -1 : 1, out = [];
-  let hit = false;
+  let hit = false, work = 0;
   const emit = (poly) => {
     for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0], poly[k], poly[k + 1]]) out.push(...v);
   };
   for (const i of over) {
+    if (work >= CLIP_STEP) {
+      work = 0;
+      yield;
+    }
     let rest = [0, 1, 2].map((k) => [P[i + k * 3], P[i + k * 3 + 1], P[i + k * 3 + 2], N[i + k * 3], N[i + k * 3 + 1], N[i + k * 3 + 2], C[i + k * 3], C[i + k * 3 + 1], C[i + k * 3 + 2]]);
     for (let e = 0; e < n && rest.length > 2; e++) {
       const ax = q[e * 2], ay = q[e * 2 + 1], bx = q[((e + 1) % n) * 2], by = q[((e + 1) % n) * 2 + 1];
       const side = (v) => w * ((bx - ax) * (v[2] - ay) - (by - ay) * (v[0] - ax));
       const inner = [], outer = [];
+      work += CLIP_VERTEX * rest.length;
       for (let k = 0; k < rest.length; k++) {
         const a = rest[k], b = rest[(k + 1) % rest.length], sa = side(a), sb = side(b);
         (sa >= 0 ? inner : outer).push(a);
@@ -293,17 +302,23 @@ export class Clip {
 
   /**
    * Writes geo's triangles, cut to the ring and the top, to out: out.room(n) makes room for n more floats at out.o in
-   * out.pos, out.nor and out.col (it may swap them), and out.o moves past what was written. Yields every few hundred
-   * triangles. Returns how many triangles were cut.
+   * out.pos, out.nor and out.col (it may swap them), and out.o moves past what was written. Yields every CLIP_STEP units
+   * of work (a triangle kept whole counts 1, a ring walk or a piece of the ring a triangle is clipped against counts
+   * what it visits), so a step costs about the same whether the triangles are kept or cut. Returns how many triangles were cut.
    */
   *into(geo, out) {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
     const v = new Float32Array(27);
-    let cut = 0;
+    let cut = 0, work = 0;
     for (let i = 0; i < P.length; i += 9) {
-      if (i && i % (9 * 256) === 0) yield;
+      if (work >= CLIP_STEP) {
+        work = 0;
+        yield;
+      }
+      work++;
       const fast = this.inside(P, i);
       if (!fast) {
+        work += this.r.length;
         for (let k = 0; k < 3; k++) {
           for (let j = 0; j < 3; j++) {
             v[k * 9 + j] = P[i + k * 3 + j];
@@ -325,12 +340,14 @@ export class Clip {
       }
       cut++;
       const minx = Math.min(v[0], v[9], v[18]), maxx = Math.max(v[0], v[9], v[18]), miny = Math.min(v[2], v[11], v[20]), maxy = Math.max(v[2], v[11], v[20]);
+      work += this.tris.length;
       for (const T of this.tris) {
         if (T.maxx < minx || T.minx > maxx || T.maxy < miny || T.miny > maxy) continue;
         let poly = [v.slice(0, 9), v.slice(9, 18), v.slice(18, 27)];
         for (let e = 0; e < 4 && poly.length > 2; e++) {
           const A = T.p[e], B = T.p[(e + 1) % 3], side = e < 3 ? (q) => (B.x - A.x) * (q[2] - A.y) - (B.y - A.y) * (q[0] - A.x) : (q) => this.top - q[1];
           if (e === 3 && !Number.isFinite(this.top)) break;
+          work += CLIP_VERTEX * poly.length;
           const next = [];
           for (let k = 0; k < poly.length; k++) {
             const p = poly[k], q = poly[(k + 1) % poly.length], sp = side(p), sq = side(q);
