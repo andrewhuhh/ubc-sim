@@ -20,6 +20,7 @@ import { adminAlert } from './alerts.js';
 import { broadcast, recordEvent, announce } from './news.js';
 import { presence } from './social.js';
 import { generatedName } from '../src/net/autoname.js';
+import { weekPicks } from './newsphotos.js';
 
 const ROLES = STAFF.roles.map((r) => "'" + r + "'").join(', ');
 /** Rows fetched per board before ties are cut; a tie wider than this is cut at it. */
@@ -99,19 +100,21 @@ async function races(env, from, to, now) {
 /**
  * The snapshot of the week starting at `start`: kind 'issue' or 'tally' (every board) or 'live' (the week so far and
  * richest now, without the all-time boards). A closed week (the next week's marks exist) counts catches to those marks.
- * { v: 1, kind, week, from, to, at, sections: [{ id, rows, more? } | { id: 'loss', c, n } | { id: 'race', routes }] }.
+ * { v: 1, kind, week, from, to, at, sections: [{ id, rows, more? } | { id: 'loss', c, n } | { id: 'race', routes } | { id: 'photos', rows: [{ id, name, caption? }] }] }.
+ * 'photos' is the week's newsletter photos staff picked (server/newsphotos.js), credited by name, in the order picked.
  */
 export async function snapshot(env, start, kind, now = Date.now()) {
   const week = weekKey(start), end = weekEnd(start), to = Math.min(end, now);
   const next = end <= now ? weekKey(end) : null;
   const closed = next && (await started(env, next));
-  const [rich, peak, cas, caught, records, race] = await Promise.all([
+  const [rich, peak, cas, caught, records, race, picks] = await Promise.all([
     richest(env, 'worth', now), kind === 'live' ? null : richest(env, 'worth_peak', now), casino(env, start, to, now),
-    catches(env, week, closed ? next : null, now), kind === 'live' ? null : fish(env, start, to, now), races(env, start, to, now),
+    catches(env, week, closed ? next : null, now), kind === 'live' ? null : fish(env, start, to, now), races(env, start, to, now), weekPicks(env, week, now),
   ]);
   const board = (id, rows) => ({ id, ...ties(rows) });
   const sections = [board('rich', rich), ...(peak ? [board('peak', peak)] : []), board('casino', cas.best), ...(cas.loss ? [{ id: 'loss', ...cas.loss }] : []),
-    board('fish', caught), ...(records || []).filter((s) => s.rows.length), ...(race.length ? [{ id: 'race', routes: race }] : [])];
+    board('fish', caught), ...(records || []).filter((s) => s.rows.length), ...(race.length ? [{ id: 'race', routes: race }] : []),
+    ...(picks.length ? [{ id: 'photos', rows: picks.map((r) => ({ id: r.id, name: NAME(r), ...(r.caption ? { caption: r.caption } : {}) })) }] : [])];
   return { v: 1, kind, week, from: start, to: end, at: now, sections };
 }
 

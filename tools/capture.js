@@ -1109,6 +1109,10 @@ const UI = {
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
+  /** The staff newsletter photo gallery #ops links (tools/capture-newsphotos.js): ui=modphotos&arg=<week|focus|reject|picked|helper|signedout>. */
+  modphotos: async (arg) => (await import('./capture-newsphotos.js')).modPhotos(arg || 'week', frames),
+  /** The Photos app's Submit to newsletter panel (tools/capture-newsphotos.js): ui=newsphoto&arg=<submit|form|sent|picked|asked|closed>. */
+  newsphoto: async (arg) => (await import('./capture-newsphotos.js')).newsPhoto(arg || 'submit', frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
   /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother|staffcontrib|playercontrib> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
@@ -1291,12 +1295,14 @@ const UI = {
   /**
    * The Newsletter app (ui/phone/newsletter.js) against stand-in newsletter routes: issue (No. 12, ties on the boards,
    * the anonymous loss, new fish records, race bests), midweek, past (the list), live (the week so far), note (the
-   * publish notice on the phone's banner) or hud (the same on the HUD toast with the phone away).
+   * publish notice on the phone's banner), hud (the same on the HUD toast with the phone away) or photos (the issue with
+   * its Photos of the week, scrolled to them).
    */
   async news(arg = 'issue') {
     localStorage.clear();
-    const hud = arg === 'hud';
-    await fakeNewsletter();
+    const hud = arg === 'hud', photos = arg === 'photos';
+    if (photos) arg = 'issue';
+    await fakeNewsletter(photos);
     const [{ Phone }, { Notices }, { newsletterApp, issueNote }, { latest }, { fillToast }, { autoclose }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'),
       import('../src/ui/phone/newsletter.js'), import('../src/net/newsletter.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -1321,6 +1327,13 @@ const UI = {
       phone.home();
       new Notices({ phone, el, toast, out: () => !hud, open: noop }).post(issueNote(latest()));
     } else phone.openApp('news', arg);
+    if (photos) {
+      const { scene } = await import('./capture-newsphotos.js');
+      const imgs = [...root.querySelectorAll('.nl-photo img')];
+      imgs.forEach((img, i) => (img.loading = 'eager', img.closest('figure').hidden = false, img.src = scene(i + 1, 640, 360).toDataURL('image/jpeg', 0.85)));
+      await Promise.all(imgs.map((img) => img.decode().catch(() => {})));
+      root.querySelector('.nl-photos')?.scrollIntoView({ block: 'end' });
+    }
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
@@ -3394,7 +3407,7 @@ const AWARD_ITEMS = [
 
 /** Answers the events routes (server/events.js) for a stand-in derby at phase (soon, live or over), on a server clock set to match, and loads the list. */
 /** Stand-in newsletter routes: issue No. 12 (ties, the anonymous loss, fresh records, race bests), this week's tally, eleven past issues and a Live view. */
-async function fakeNewsletter() {
+async function fakeNewsletter(photos = false) {
   const { weekStart, weekKey, after } = await import('../src/net/topsclock.js');
   const now = Date.UTC(2026, 6, 16, 4), start = weekStart(now), last = after(start, -7);
   const r = (rank, name, v, o = {}) => ({ rank, name, v, ...o });
@@ -3411,6 +3424,7 @@ async function fakeNewsletter() {
       { id: 'rare', rows: [{ rank: 1, name: 'maya.k', item: 'lingcod', kg: 11.2, shiny: 1, fresh: 1 }] },
       { id: 'race', routes: [{ route: 'grandloop', ms: 388_400, rows: [{ name: 'Jordan' }] }, { route: 'stairs', ms: 41_700, rows: [{ name: 'Priya' }, { name: 'Kai' }] }] },
       { id: 'grads', rows: [{ rank: 1, name: 'maya.k' }, { rank: 1, name: 'Koerner Ghost' }] },
+      ...(photos ? [{ id: 'photos', rows: [{ id: '00000000000000a1', name: 'Juniper', caption: 'Rose Garden at golden hour' }, { id: '00000000000000a2', name: 'Koerner Ghost' }, { id: '00000000000000a3', name: 'maya.k', caption: 'Wreck Beach stairs, all 473 of them' }] }] : []),
     ],
   };
   const tally = { ...issue, kind: 'tally', n: undefined, week: weekKey(start), from: start, to: after(start, 7), at: after(start, 3), sections: issue.sections.filter((s) => s.id !== 'peak') };
