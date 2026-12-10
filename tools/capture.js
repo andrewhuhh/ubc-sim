@@ -707,6 +707,40 @@ const UI = {
    * The deep-sea heads-up over the real HUD markup from index.html, with the touch layout under &touch=1: the location
    * line from ui/location.js at a deep-sea mark off Tower Beach (offshore.js deepSea) and the toast fishing.js gives on the way in.
    */
+  /**
+   * A race's next checkpoint marked like a waypoint (ui/marks/marks.js over activities/races/beam.js raceBeam) over the
+   * real HUD markup: the beam in the car meets' orange (meets.js route colour) 320 m ahead with the arrow and distance over it (`on`, the
+   * default), or behind and to the right, the arrow pinned to the screen edge (`off`).
+   */
+  async racewaypoint(arg) {
+    arg ||= 'on';
+    localStorage.clear();
+    const [{ Beam, raceBeam }, { Marks }, { ORANGE }, html] = await Promise.all([import('../src/activities/races/beam.js'), import('../src/ui/marks/marks.js'), import('../src/activities/races/meetdress.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud');
+    hudEl.hidden = false;
+    document.body.append(hudEl);
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+    stage.append(canvas);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(innerWidth, innerHeight, false);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000);
+    scene.background = new THREE.Color('#9fc3e0');
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6d7f5a' }));
+    scene.add(ground);
+    camera.position.set(0, 1.7, 0);
+    camera.lookAt(0, 1.7, -10);
+    camera.updateMatrixWorld();
+    const color = ORANGE, beam = new Beam(scene, { race: true });
+    beam.at(arg === 'off' ? { x: 260, z: 140 } : { x: 60, z: -320 }, 0, color);
+    beam.update(0);
+    const marks = new Marks({ tracker: { show() {}, clear() {} }, scene, camera, player: { pos: camera.position }, ground: () => 0, physics: {}, sound: {}, toast() {}, party: { listen() {}, id: null }, labels: document.getElementById('labels') || hudEl, hud: hudEl, load: [], save() {}, can: () => true });
+    marks.update(true, raceBeam());
+    renderer.render(scene, camera);
+    await frames(4);
+    const el = marks.raceEl, r = el.getBoundingClientRect();
+    return { shown: !el.hidden, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), dist: el.lastChild.textContent, tone: getComputedStyle(el).getPropertyValue('--c').trim() };
+  },
   async deepsea() {
     localStorage.clear();
     const [{ Locator }, { DEEP_SEA }, { TOUCH }, { fillToast }, html] = await Promise.all([import('../src/ui/location.js'), import('../src/activities/fishing/offshore.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), fetch('index.html').then((r) => r.text())]);

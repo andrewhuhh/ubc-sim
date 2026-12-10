@@ -71,7 +71,7 @@ export class StormWall {
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9 }));
     this.bannerMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide })));
-    this.beam = new Beam(ctx.scene);
+    this.beam = new Beam(ctx.scene, { race: true });
     this.materials = [this.propMat, this.faceMat, this.bannerMat, this.beam.mat];
     this.build();
     this.crew = new Crew(ctx, this.people());

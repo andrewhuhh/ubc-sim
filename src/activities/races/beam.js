@@ -1,11 +1,18 @@
 // The next checkpoint during a race: one full-height column of light, sky tall and kept a few pixels wide however far
 // away it is, standing from the ground or roof under the checkpoint and drawn without fog so it reads across campus. It
 // flashes as its checkpoint is taken, then moves to the next one; nothing shows when no race is on. Used by every race
-// (meets.js, lines.js, rec/stormwall.js). The game renders with a logarithmic depth buffer, so the shaders write log
+// (meets.js, lines.js, rec/stormwall.js), and marked on screen like a waypoint (raceBeam, ui/marks/marks.js). The game renders with a logarithmic depth buffer, so the shaders write log
 // depth like every other material; without it the depth test hid the beam wherever anything stood behind it.
 import * as THREE from 'three';
 
 const HEIGHT = 1600, FADE = 0.35, HOLD = 0.35;
+const RACES = new Set();
+
+/** Where the race beam is standing, { x, z, base, color } (read only), or null: what ui/marks/marks.js marks like a waypoint. */
+export function raceBeam() {
+  for (const b of RACES) if (b.mesh.visible && b.pos) return b.pos;
+  return null;
+}
 
 const vert = `
 #include <common>
@@ -45,7 +52,9 @@ void main() {
 }`;
 
 export class Beam {
-  constructor(scene) {
+  /** `race`: a race's next-checkpoint beam (meets.js, lines.js, rec/stormwall.js), which raceBeam() reports. */
+  constructor(scene, { race = false } = {}) {
+    if (race) RACES.add(this);
     this.u = { uColor: { value: new THREE.Color('#ffd34d') }, uFlash: { value: 0 }, uR: { value: 1.6 } };
     const geo = new THREE.CylinderGeometry(1, 1, HEIGHT, 24, 1, true).translate(0, HEIGHT / 2, 0);
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });

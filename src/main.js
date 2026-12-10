@@ -85,6 +85,7 @@ import { VENUE_PLACES, VENUES_OPEN, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { Meets } from './activities/races/meets.js';
+import { raceBeam } from './activities/races/beam.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
 import { Valet } from './activities/garage/valet.js';
@@ -2320,7 +2321,7 @@ function frame(now) {
     homeNudge?.tick(dt);
     cinematic.update(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
-    marks.update(state === 'play');
+    marks.update(state === 'play', raceBeam());
     touch?.update();
     world.crowd.hud(camera, state === 'play' && !realm.inside);
     if (mapOpen()) fullMap.draw();

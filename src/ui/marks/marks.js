@@ -20,6 +20,24 @@ const OUT_MS = 600;
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const v = new THREE.Vector3();
 
+/** Puts a waypoint arrow (`.pin-arrow`) over view-space point v, or pinned to the screen edge pointing at it, with distance d. */
+function pinArrow(el, cam, d, W = innerWidth, H = innerHeight) {
+  const ahead = v.z < 0, ndcX = ahead ? (v.x * cam.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * cam.projectionMatrix.elements[5]) / -v.z : 0;
+  let x = (ndcX + 1) * W / 2, y = (1 - ndcY) * H / 2, angle = Math.PI / 2;
+  const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88;
+  if (!onScreen) {
+    const len = Math.hypot(v.x, v.y) || 1, dx = v.x / len || 0, dy = -v.y / len || 1;
+    const half = dx > 0 ? W / 2 - ARROW_RIGHT : W / 2 - ARROW_EDGE;
+    const t = Math.min(half / Math.max(1e-3, Math.abs(dx)), (H / 2 - ARROW_EDGE) / Math.max(1e-3, Math.abs(dy)));
+    x = W / 2 + dx * t;
+    y = H / 2 + dy * t;
+    angle = Math.atan2(dy, dx);
+  }
+  el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%, -50%)';
+  el.firstChild.style.transform = 'rotate(' + angle.toFixed(3) + 'rad)';
+  el.lastChild.textContent = fmtDist(d);
+}
+
 /** The nearest waypoint beam the ray o + t·d (d a unit vector) enters before `far`, or null. A beam is a
  * vertical cylinder of WAYPOINT.radius from w.y to w.y + WAYPOINT.height; the pick widens with distance by WAYPOINT.cone. */
 export function beamHit(o, d, list, far = Infinity) {
@@ -250,9 +268,32 @@ export class Marks {
     return out;
   }
 
-  update(playing) {
+  /** Each frame; `race` is the beam on a race's next checkpoint ({ x, z, base, color }, activities/races/beam.js raceBeam) or null. */
+  update(playing, race = null) {
     this.updateWaypoints(playing);
+    this.updateRace(playing && race);
     this.updatePings();
+  }
+
+  /** The race's next checkpoint gets a waypoint's arrow (over its beam, or at the screen edge pointing to it) and distance, in the race's colour. */
+  updateRace(beam) {
+    const el = this.raceEl;
+    if (!beam) {
+      if (el) el.hidden = true;
+      return;
+    }
+    if (!el) {
+      this.raceEl = document.createElement('div');
+      this.raceEl.className = 'pin-arrow waypoint';
+      this.raceEl.innerHTML = '<i></i><b></b><span></span>';
+      this.layer.appendChild(this.raceEl);
+      return this.updateRace(beam);
+    }
+    el.hidden = false;
+    if (el.dataset.c !== beam.color) el.style.setProperty('--c', (el.dataset.c = beam.color));
+    const { camera: cam, player: P } = this.ctx;
+    v.set(beam.x, beam.base + 3, beam.z).applyMatrix4(cam.matrixWorldInverse);
+    pinArrow(el, cam, Math.hypot(beam.x - P.pos.x, beam.z - P.pos.z));
   }
 
   updateWaypoints(playing) {
@@ -272,20 +313,7 @@ export class Marks {
       if (!playing) continue;
       v.set(w.x, w.y + 3, w.z).applyMatrix4(cam.matrixWorldInverse);
       if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z), foot: TOUCH || !K.bound('track').length ? '' : K.hint('track') + ' Untrack' };
-      const ahead = v.z < 0, ndcX = ahead ? (v.x * cam.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * cam.projectionMatrix.elements[5]) / -v.z : 0;
-      let x = (ndcX + 1) * W / 2, y = (1 - ndcY) * H / 2, angle = Math.PI / 2;
-      const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88;
-      if (!onScreen) {
-        const len = Math.hypot(v.x, v.y) || 1, dx = v.x / len || 0, dy = -v.y / len || 1;
-        const half = dx > 0 ? W / 2 - ARROW_RIGHT : W / 2 - ARROW_EDGE;
-        const t = Math.min(half / Math.max(1e-3, Math.abs(dx)), (H / 2 - ARROW_EDGE) / Math.max(1e-3, Math.abs(dy)));
-        x = W / 2 + dx * t;
-        y = H / 2 + dy * t;
-        angle = Math.atan2(dy, dx);
-      }
-      el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%, -50%)';
-      el.firstChild.style.transform = 'rotate(' + angle.toFixed(3) + 'rad)';
-      el.lastChild.textContent = fmtDist(d);
+      pinArrow(el, cam, d, W, H);
     }
     if (view) tracker.show('track', view);
     else tracker.clear('track');

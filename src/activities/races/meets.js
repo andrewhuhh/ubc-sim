@@ -124,7 +124,7 @@ export class Meets {
     const mesh = new THREE.Mesh(merge(kit.parts), this.mat);
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
-    this.beam = new Beam(ctx.scene);
+    this.beam = new Beam(ctx.scene, { race: true });
     this.materials.push(this.beam.mat);
     this.racing = new Racing({
       net: ctx.net,
