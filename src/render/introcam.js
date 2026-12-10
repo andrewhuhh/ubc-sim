@@ -20,7 +20,7 @@ export const SHOTS = {
 
 const PERIOD = 90, TRIAL = 1.5, SLOW_MS = 40, GOLDEN = 0.075, SEASON = 2.3, SHIFT = 0.18;
 /** The ground round a shot's landmark (m) the live view shows at full resolution: its orbit (up to 80 m) and the grass ring past it. */
-const REACH = 128;
+export const REACH = 128;
 const UP = new THREE.Vector3(0, 1, 0);
 const mode = new URLSearchParams(location.search).get('backdrop');
 const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
