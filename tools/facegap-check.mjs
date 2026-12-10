@@ -94,7 +94,7 @@ function measure(root, skip) {
       r.n++;
       r.faces = Math.max(r.faces, r.n);
       if (gap > MAX) r.area = Math.max(r.area, (r.now += area));
-      if (gap > r.gap || !r.at) { r.gap = Math.max(r.gap, gap); r.at = [c.x, c.y, c.z]; }
+      if (gap > r.gap || !r.at) { r.gap = Math.max(r.gap, gap); r.at = [c.x, c.y, c.z]; r.mesh = o.name; }
     }
   }
 }
@@ -118,8 +118,8 @@ const name = (r) => r.b.name || 'building ' + r.b.src.id;
 const fmt = (r) => name(r) + ' (id ' + r.b.src.id + ', H ' + r.b.src.H + ' m' + (r.b.src.fac?.pod ? ', podium ' + r.b.src.fac.pod.toFixed(1) + ' m' : '') + '): ' + r.gap.toFixed(2) + ' m, ' + r.area.toFixed(0) + ' m2 over ' + MAX + ' m, at ' + r.at.map((x) => x.toFixed(1)).join(',');
 if (csv) {
   const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
-  const lines = ['id,name,kind,H,floors,podium,max_gap_m,area_over_m2,faces,x,y,z'];
-  for (const r of rows) { const s = r.b.src; lines.push([s.id, q(s.n || ''), s.k || '', s.H, s.l || '', s.fac?.pod ? s.fac.pod.toFixed(2) : '', r.gap.toFixed(2), r.area.toFixed(1), r.faces, ...r.at.map((x) => x.toFixed(1))].join(',')); }
+  const lines = ['id,name,kind,H,floors,podium,pitched,max_gap_m,area_over_m2,faces,mesh,under_top_m,x,y,z'];
+  for (const r of rows) { const s = r.b.src; lines.push([s.id, q(s.n || ''), s.k || '', s.H, s.l || '', s.fac?.pod ? s.fac.pod.toFixed(2) : '', s.roof ? 1 : '', r.gap.toFixed(2), r.area.toFixed(1), r.faces, r.mesh || '', (r.b.top - r.at[1]).toFixed(1), ...r.at.map((x) => x.toFixed(1))].join(',')); }
   fs.writeFileSync(csv, lines.join('\n') + '\n');
 }
 // Buildings whose gaps predate this check, by id and first corner (ids repeat), each held to its gap:
