@@ -1,6 +1,7 @@
 // Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking, and Share
 // invite link while the party is just you, which shares a link instead of opening the app), party chat lines in the chat feed (/p
-// sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
+// sends one), joins and leaves (the leader's "<name> joined your party" and a joiner's "You joined <lead>'s party" in every
+// channel, the rest in Party), invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
 
@@ -55,11 +56,19 @@ export class PartyHud {
     const mine = this.ctx.me();
     const prev = this.names;
     this.names = new Map(party.members.map((m) => [m.code, m.name]));
+    const tag = (name) => ({ text: name, color: 'var(--ui-party)' });
+    const yours = (code) => party.leading && !this.ctx.safety.isMuted(code);
     if (party.id && party.id === was) {
-      for (const [code, name] of this.names) if (!prev.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' joined the party'], 'roster', 'party');
-      for (const [code, name] of prev) if (!this.names.has(code) && code !== mine) chat.notice([{ text: name, color: 'var(--ui-party)' }, ' left the party'], 'roster', 'party');
+      for (const [code, name] of this.names) {
+        if (prev.has(code) || code === mine) continue;
+        if (yours(code)) chat.notice([tag(name), ' joined your party'], 'roster', 'all');
+        else chat.notice([tag(name), ' joined the party'], 'roster', 'party');
+      }
+      for (const [code, name] of prev) if (!this.names.has(code) && code !== mine) chat.notice([tag(name), ' left the party'], 'roster', 'party');
     } else if (party.id) {
-      chat.notice(['You joined a party'], 'roster', 'all');
+      const others = party.members.filter((m) => m.code !== mine), lead = !party.leading && party.name(party.lead);
+      if (others.length === 1 && yours(others[0].code)) chat.notice([tag(others[0].name), ' joined your party'], 'roster', 'all');
+      else chat.notice(lead ? ['You joined ', tag(lead), "'s party"] : ['You joined a party'], 'roster', 'all');
       tips?.show('party');
     } else if (was) chat.notice(['You left the party'], 'roster', 'all');
     chat.drawTabs();
