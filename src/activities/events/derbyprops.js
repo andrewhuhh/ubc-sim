@@ -9,6 +9,7 @@ import { colliders, POST } from '../../world/colliders.js';
 import { serverNow } from '../../net/account.js';
 import { events, onEvents } from '../../net/events.js';
 import { countdown } from './eventdata.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 const W = 256, POSTER_H = 288, PLACARD_H = 96, WOOD_H = 16, H = POSTER_H + PLACARD_H + WOOD_H;
 const V = (y) => 1 - y / H;
@@ -177,7 +178,7 @@ export class DerbyProps {
     drawPoster(this.g, this.ev);
     drawWood(this.g);
     drawPlacard(this.g, this.ev, serverNow());
-    this.tex = new THREE.CanvasTexture(cv);
+    this.tex = liveCanvas(new THREE.CanvasTexture(cv));
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
     this.material = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.8 })));
