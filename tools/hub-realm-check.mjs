@@ -2,7 +2,8 @@
 // with a region that grants at once) on a stub GL, twice: first built behind the loading scene, then from the meshes the
 // first visit kept. Fails if a frame of the load stalls the loading scene (over 80 ms), the player lands with no
 // floor under them, a program links once the loading scene is gone, a frame inside takes over 4 ms of work (this thread's CPU clock), the open
-// listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, or leaving doesn't land outside the door used.
+// listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, a Level 1 seat can't be sat on and
+// freed, or leaving doesn't land outside the door used.
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
 // its door stand-ins show (or its shell is holed for them, or its glass shows the faux interior), its doors offer the
 // realm or anything is sent.
@@ -66,12 +67,13 @@ const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0 };
 const listeners = new Map();
 const sent = [];
 const net = {
-  room: 'world', caps: {},
+  room: 'world', caps: {}, peers: new Map(),
   on(type, fn) { listeners.set(type, fn); },
   send(type, data) {
     sent.push([type, data]);
     if (type === 'hub' && data[0] === 1) queueMicrotask(() => listeners.get('hub')?.(data));
     if (type === 'hub' && data[0] === 0) queueMicrotask(() => listeners.get('hub')?.([0, 0]));
+    if (type === 'seat' && data) queueMicrotask(() => listeners.get('seat')?.(data, null, null, 1));
   },
   join() { throw new Error('a hub realm must not change rooms'); },
 };
@@ -82,7 +84,8 @@ const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
 let hubs = null;
 const teleport = (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z);
 const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport, spot: () => {} });
-hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
+const seats = { seat: null, get sitting() { return !!this.seat; }, sit(s) { this.seat = s; P.pos.set(s.x, s.y - 0.45, s.z); }, stand() { const s = this.seat; this.seat = null; P.pos.set(s.rise.x, s.ground, s.rise.z); } };
+hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, seats, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
 const opened = [];
 interiors.on('open', (e, st) => opened.push(e.id));
 let failed = 0;
@@ -151,6 +154,25 @@ for (const visit of ['first', 'kept']) {
   if (!staff.length || staff.some((n) => n.y < HUB.realmY - 5) || shopStaff.cast.bodies.people.parent !== scene) fail(visit + ': no shop staff at the realm\'s counters');
   const spots = interiors.hub?.spots ?? [];
   if (!spots.length || spots.some((s) => s.y < HUB.realmY + hub.levels[0] - 1 || s.y > HUB.realmY + hub.top)) fail(visit + ': spots are not at the realm\'s height');
+  // Sit at a Level 1 table and stand up: the region is asked for the seat's key, the player sits on its grant, and the
+  // seat is freed once they are up.
+  const seatList = interiors.hub?.seats ?? [], si = seatList.findIndex((s) => Math.abs(s.ground - HUB.realmY) < 0.05 && s.table != null), sat = seatList[si];
+  if (seatList.length !== hub.seats || seatList.some((s) => s.ground < HUB.realmY + hub.levels[0] - 1 || s.y > HUB.realmY + hub.top)) fail(visit + ': the hub has ' + seatList.length + ' seats, not ' + hub.seats + ' at the realm\'s height');
+  if (!sat) fail(visit + ': no Level 1 seat at a table');
+  else {
+    P.pos.set(sat.x + Math.sin(sat.h) * 0.35, sat.ground, sat.z + Math.cos(sat.h) * 0.35);
+    const t = hubs.target();
+    if (t?.key !== 'hub-seat:' + si) fail(visit + ': no Sit at a Level 1 seat (' + t?.key + ')');
+    else {
+      t.act();
+      await tick();
+      if (!seats.sitting || !hubs.seating.held(si) || !sent.some(([k, m]) => k === 'seat' && m === 'h' + si)) fail(visit + ': not seated on h' + si + ' after the grant');
+      if (hubs.target()) fail(visit + ': a seat or door offered while seated');
+      seats.stand();
+      hubs.update(DT, 0);
+      if (sent.at(-1)?.[0] !== 'seat' || sent.at(-1)[1] !== null || hubs.seating.held(si)) fail(visit + ': the seat was not freed on standing up');
+    }
+  }
   // Three laps of the Agora, looking about; no program may link, and no frame's work may pass 4 ms in every lap (a
   // frame slow in one lap only lost the CPU to something else: verify runs checks side by side).
   const lap = [], start = P.pos.clone();
@@ -261,5 +283,5 @@ for (let i = 0; i < 60; i++) {
 if (realm.inside || hubs.inside || realm.fading) fail('fade drop: still in the hub or fading after a teleport out');
 if (sent.slice(before).filter(([t, m]) => t === 'hub' && m[0] === 0).length !== 1) fail('fade drop: the region was not told exactly once');
 if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('fade drop: the fade-out put the player back at the door');
-if (sent.some(([t]) => t !== 'hub')) fail('sent something other than hub messages: ' + JSON.stringify(sent));
+if (sent.some(([t]) => t !== 'hub' && t !== 'seat')) fail('sent something other than hub and seat messages: ' + JSON.stringify(sent));
 process.exit(failed ? 1 : 0);

@@ -6,6 +6,7 @@ import { QUALITY } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
 import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
 import { frontCuts, frontMaterials, frontTint, hubFronts } from './hubfront.js';
+import { HubSeats } from './hubseats.js';
 import { FAUX } from '../../render/fauxroom.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
@@ -14,7 +15,8 @@ import { FAUX } from '../../render/fauxroom.js';
 // the interior is built behind a loading scene (Interiors.hubBuild, a time budget a frame), its shaders compiled, then
 // shown at HUB.realmY over its own footprint, its glass looking out on the view baked for the hour (hubview.js), fetched
 // and decoded behind the same loading scene. E at a door inside, or the region sending the player out, fades back to
-// that door. A refused ask toasts why. The kept group makes a second visit in the session quick.
+// that door. A refused ask toasts why. The kept group makes a second visit in the session quick. Inside, its seats can
+// be sat on (hubseats.js, `seating`).
 
 /** Build time (ms) a frame behind the loading scene. */
 const LOAD_MS = 12;
@@ -52,12 +54,13 @@ export function loadingScene() {
 }
 
 /** Hubs when residences (and so realms) are off: never on, never busy. */
-export const NO_HUBS = { on: false, busy: false, zone: null, materials: [], hubOn: () => null, target: () => null, drop() {}, update() {} };
+export const NO_HUBS = { on: false, busy: false, zone: null, materials: [], seating: null, hubOn: () => null, target: () => null, drop() {}, update() {} };
 
 export class Hubs {
-  /** ctx: { interiors, realm, net, renderer, scene, camera, player, toast, teleport(x, z), busy(), hour() } */
+  /** ctx: { interiors, realm, net, renderer, scene, camera, player, seats, toast, teleport(x, z), busy(), hour() } */
   constructor(ctx) {
     this.ctx = ctx;
+    this.seating = new HubSeats(ctx);
     this.root = new THREE.Group();
     this.root.name = 'hub';
     this.kept = new Map();
@@ -102,12 +105,12 @@ export class Hubs {
     return Object.values(HUBS).find((h) => h.id === id) ?? null;
   }
 
-  /** The E target at the player's position: a hub door outside ("Enter …") or, inside, a door out. */
+  /** The E target at the player's position: a hub door outside ("Enter …") or, inside, a door out or else a free seat in reach. */
   target() {
     const P = this.ctx.player.pos;
     if (this.inside) {
       const { hub } = this.inside, i = this.doorInside(hub, P), d = hub.doors[i];
-      return i < 0 ? null : { key: 'hub-out:' + i, x: d.x - d.nx, z: d.z - d.nz, r: d.w / 2, prompt: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
+      return i < 0 ? this.seating.target() : { key: 'hub-out:' + i, x: d.x - d.nx, z: d.z - d.nz, r: d.w / 2, prompt: K.hint('interact') + ' Leave ' + hub.name, act: () => this.leave(i) };
     }
     if (!this.on || this.asking || this.ctx.realm.inside || this.ctx.realm.fading || this.ctx.busy?.()) return null;
     if (this.left && performance.now() - this.left.t < LAND_MS) return null;
@@ -230,6 +233,7 @@ export class Hubs {
       build: () => {
         this.root.add(run.st.group);
         interiors.showHub(run.st);
+        this.seating.show(run.st.seats);
         run.background = scene.background;
         if (run.view) scene.background = run.view;
         this.load.hidden = true;
@@ -243,6 +247,7 @@ export class Hubs {
       close: () => {
         scene.background = run.background;
         run.view?.dispose();
+        this.seating.show(null);
         const group = interiors.hideHub();
         if (group) this.kept.set(key, group);
         this.root.clear();
@@ -322,5 +327,6 @@ export class Hubs {
     if (on) frontTint(this.mats, glow);
     if (this.asking && performance.now() - this.asking.t > ASK_MS) this.asking = null;
     if (this.inside && this.ctx.interiors.hub) this.ctx.interiors.hubUpdate(dt, this.ctx.player.pos, glow);
+    this.seating.update();
   }
 }

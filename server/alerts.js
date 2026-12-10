@@ -7,12 +7,15 @@
 // would hide shows only its first letter). Sending never throws and never holds up a request: inside a Worker request
 // the call goes to ctx.waitUntil (env.defer, set by handleApi), elsewhere (Durable Objects, which wait on the offence
 // write themselves, and the cron) the returned promise is awaited by the caller.
+// Every line has a class (CLASSES: needs action, staff action, automod, flag) that sets its leading mark and its embed
+// colour; anomalies read as sentences (server/flagtext.js) and their repeats are counted, never a needs-action line.
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
 import { REPORT, PRINTQ, MARKET_REV } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
+import { flagText, flagWhat, OFFENCES, usd } from './flagtext.js';
 
 const clip = (s, max = ALERTS.textMax) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -27,12 +30,34 @@ export const who = (a) => {
 };
 const span = (ms) => (ms == null ? 'permanent' : ms % 86400e3 === 0 ? ms / 86400e3 + ' d' : ms % 3600e3 === 0 ? ms / 3600e3 + ' h' : Math.round(ms / 60e3) + ' min');
 
-/** The webhook body for one alert: plain content, no pings. */
-export const payload = (content) => ({ username: 'UBC Sim Mod', content: content.slice(0, 1900), allowed_mentions: { parse: [] } });
+/**
+ * Line classes, told apart at a glance: each message leads with its class's mark and carries one embed in its colour.
+ * needs: someone has to act (a print to review, a permanent ban to confirm, reports, a cap hit); staff: a staff or
+ * admin action; automod: offences and autoban steps; flag: anomalies worth a look.
+ */
+export const CLASSES = {
+  needs: { mark: '⚠', color: 0xf0a020 },
+  staff: { mark: '🛡', color: 0x3b82f6 },
+  automod: { mark: '⛔', color: 0xe03131 },
+  flag: { mark: '⚑', color: 0x8a8f98 },
+};
 
-/** Sends one alert to the logs channel. Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
-export function send(env, content, kind = 'mod') {
-  const p = postDiscord(env, kind, payload(content), { ms: ALERTS.sendMs, label: 'mod alert' }).then((r) => r.ok, () => false);
+/**
+ * The webhook body for one alert, no pings: the content is the class's mark and the headline (what and who), short so a
+ * phone notification reads it whole; the embed in the class's colour carries the rest of the line (`parts`, joined
+ * with " · ", a zero-width space when there are none, so the colour bar still shows) and any `extra` embed fields (a
+ * link title and url, an image).
+ */
+export function payload(cls, head, parts = [], extra = {}) {
+  const c = CLASSES[cls] || CLASSES.flag;
+  const description = parts.filter(Boolean).join(' · ').slice(0, 1500);
+  const embed = { color: c.color, ...extra, ...(description ? { description } : extra.title ? {} : { description: '\u200b' }) };
+  return { username: 'UBC Sim Mod', content: (c.mark + ' ' + head).slice(0, 300), embeds: [embed], allowed_mentions: { parse: [] } };
+}
+
+/** Sends one alert to the logs channel, or a needs-action one to #ops (server/discord.js, falling back to the logs channel). Resolves false (never rejects) when it didn't go; inside a request it resolves at once. */
+export function send(env, cls, head, parts, kind = 'mod', extra) {
+  const p = postDiscord(env, cls === 'needs' ? 'ops' : kind, payload(cls, head, parts, extra), { ms: ALERTS.sendMs, label: 'mod alert' }).then((r) => r.ok, () => false);
   if (env.defer) {
     env.defer(p);
     return Promise.resolve(true);
@@ -65,54 +90,53 @@ async function reportText(env, accountId, now) {
   const by = new Set(results.map((r) => r.account_id)).size;
   const reasons = reasonCounts(all.map((x) => x.reason));
   const note = all.find((x) => x.note)?.note;
-  const line = Array.isArray(d.lines) && d.lines.length ? ' · "' + safe(d.lines[d.lines.length - 1]) + '"' : '';
-  return '**Report** ' + who(d) + ' · ' + results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)' +
-    (reasons ? ' · ' + reasons : '') + (note ? ' · note: "' + safe(note) + '"' : '') + line;
+  return { head: '**Report** ' + who(d), parts: [results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)', reasons, note ? 'note: "' + safe(note) + '"' : '', 'open the Mod app → Reports for the lines'] };
 }
 
 /** A new chat report about `accountId`: sent now, or summed into the next one when one went out within ALERTS.reportMs. */
 export async function reportAlert(env, accountId, now = Date.now()) {
   try {
-    if (!hookFor(env, 'report') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
+    if (!hookFor(env, 'ops') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
     const text = await reportText(env, accountId, now);
-    return text ? send(env, text) : false;
+    return text ? send(env, 'needs', text.head, text.parts) : false;
   } catch (err) {
     console.error('report alert', String(err));
     return false;
   }
 }
 
-/** Cron: one message for each player whose reports were held back and whose batch window has passed. */
+/**
+ * Cron: one message for each player whose reports were held back and whose batch window has passed, and one repeat
+ * line for each flag whose window closed with repeats counted (flushFlags).
+ */
 export async function flushAlerts(env, now = Date.now()) {
-  if (!hookFor(env, 'report')) return 0;
+  if (!hookFor(env, 'ops')) return 0;
+  const flags = await flushFlags(env, now);
   const { results } = await env.DB.prepare("SELECT key FROM mod_alerts WHERE key LIKE 'report:%' AND held > 0 AND sent_at <= ? LIMIT 20").bind(now - ALERTS.reportMs).all();
   for (const { key } of results) {
     await env.DB.prepare('UPDATE mod_alerts SET sent_at = ?, held = 0 WHERE key = ?').bind(now, key).run();
     const text = await reportText(env, key.slice(7), now);
-    if (text) await send(env, text);
+    if (text) await send(env, 'needs', text.head, text.parts);
   }
-  return results.length;
+  return results.length + flags;
 }
 
 /** An autoban step: action 'mute', 'ban' or 'review' (a repeat ban waiting to be confirmed as permanent). */
 export function autobanAlert(env, acct, { action, ms, score }) {
-  const text = action === 'review'
-    ? '**Autoban review** ' + who(acct) + ' · repeat ban, ' + span(ms) + ' · confirm or reverse in the Mod app'
-    : action === 'mute' ? '**Automute** ' + who(acct) + ' · ' + span(ms) + ' mute · score ' + score
-    : '**Autoban** ' + who(acct) + ' · ' + span(ms) + ' ban · score ' + score;
-  return send(env, text);
+  if (action === 'review') return send(env, 'needs', '**Autoban review** ' + who(acct), ['repeat ban, ' + span(ms), 'confirm or reverse in the Mod app']);
+  return send(env, 'automod', '**' + (action === 'mute' ? 'Automute' : 'Autoban') + '** ' + who(acct), [span(ms) + (action === 'mute' ? ' mute' : ' ban'), 'score ' + score]);
 }
 
 /** A staff ban or timeout: who, by whom, for how long and the reason. */
 export function staffAlert(env, acct, actor, { action, ms, reason }) {
-  return send(env, '**' + (action === 'timeout' ? 'Timeout' : 'Ban') + '** ' + who(acct) + ' · ' + span(ms) + ' · by ' + actor.label + (reason ? ' · ' + safe(reason) : ''));
+  return send(env, 'staff', '**' + (action === 'timeout' ? 'Timeout' : 'Ban') + '** ' + who(acct), [span(ms), 'by ' + actor.label, reason ? safe(reason) : '']);
 }
 
 /** A role's hourly action cap was hit; once per actor per ALERTS.capMs. */
 export async function capAlert(env, actor, n, now = Date.now()) {
   try {
-    if (!hookFor(env, 'mod') || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
-    return send(env, '**Action cap** ' + actor.label + ' hit ' + n + ' actions in an hour; further actions refused');
+    if (!hookFor(env, 'ops') || !(await claim(env, 'cap:' + actor.id, ALERTS.capMs, now))) return false;
+    return send(env, 'needs', '**Action cap** ' + actor.label, ['hit ' + n + ' actions in an hour; further actions refused']);
   } catch (err) {
     console.error('cap alert', String(err));
     return false;
@@ -147,7 +171,6 @@ function auditDetail(action, d) {
   return [text];
 }
 
-const usd = (c) => '$' + (c / 100).toFixed(2);
 
 const RULE = { refund: 'buyer refunded in full', recovered: 'buyer refunded what was recovered', burn: 'money burned (alt)' };
 const MOVED = { back: 'item back to seller', waiting: 'item waiting for seller', destroyed: 'item destroyed', removed: 'print taken down', kept: 'item kept' };
@@ -157,11 +180,15 @@ function reversed(d) {
     'refund ' + usd(d.refund || 0) + ', clawed ' + usd(d.clawed || 0) + (d.short ? ', short ' + usd(d.short) : '')];
 }
 
-/** A print listing waiting for review (server/market.js): the seller, the price and the image's link. Never rejects. */
+/**
+ * A print listing waiting for review (server/market.js): the seller, the price, the art, and a link to its review page
+ * (mod/print.html, served at /mod/print/<listing id>), where signed-in staff approve or reject it. Never rejects.
+ */
 export async function printAlert(env, r, origin) {
   try {
-    if (!hookFor(env, 'market')) return false;
-    return await send(env, '**Print for review** ' + who((await account(env, r.seller_id)) || { id: r.seller_id }) + ' · ' + usd(r.c) + ' · ' + origin + '/api/posters/' + r.item_id, 'market');
+    if (!hookFor(env, 'ops')) return false;
+    return await send(env, 'needs', '**Print for review** ' + who((await account(env, r.seller_id)) || { id: r.seller_id }), [usd(r.c)], 'market',
+      { title: 'Review print', url: origin + '/mod/print/' + r.id, image: { url: origin + '/api/posters/' + r.item_id } });
   } catch (err) {
     console.error('print alert', String(err));
     return false;
@@ -171,8 +198,8 @@ export async function printAlert(env, r, origin) {
 /** The print queue's oldest listing has waited past PRINTQ.waiting: once, then at most once per PRINTQ.alertMs. Never rejects. */
 export async function printQueueAlert(env, n, oldest, now = Date.now()) {
   try {
-    if (!hookFor(env, 'mod') || !(await claim(env, 'printq', PRINTQ.alertMs, now))) return false;
-    return await send(env, '**Print queue waiting** ' + n + (n === 1 ? ' listing' : ' listings') + ' · oldest ' + Math.floor((now - oldest) / 3600e3) + ' h · review in the Mod app');
+    if (!hookFor(env, 'ops') || !(await claim(env, 'printq', PRINTQ.alertMs, now))) return false;
+    return await send(env, 'needs', '**Print queue waiting** ' + n + (n === 1 ? ' listing' : ' listings'), ['oldest ' + Math.floor((now - oldest) / 3600e3) + ' h', 'review in the Mod app']);
   } catch (err) {
     console.error('print queue alert', String(err));
     return false;
@@ -182,8 +209,8 @@ export async function printQueueAlert(env, n, oldest, now = Date.now()) {
 /** A buyer reported a print they bought: the seller and the reason. Never rejects. */
 export async function printReportAlert(env, sellerId, reason) {
   try {
-    if (!hookFor(env, 'report')) return false;
-    return await send(env, '**Print reported** ' + who((await account(env, sellerId)) || { id: sellerId }) + ' · ' + safe(REPORT.reasons[reason] || reason) + ' · revoke in the Mod app', 'report');
+    if (!hookFor(env, 'ops')) return false;
+    return await send(env, 'needs', '**Print reported** ' + who((await account(env, sellerId)) || { id: sellerId }), [safe(REPORT.reasons[reason] || reason), 'revoke in the Mod app'], 'report');
   } catch (err) {
     console.error('print report alert', String(err));
     return false;
@@ -198,8 +225,7 @@ export async function auditAlert(env, actor, action, targetId, detail = {}) {
   try {
     if (TOLD.has(action) || !hookFor(env, 'mod')) return false;
     const acct = await account(env, targetId);
-    const parts = ['**' + (ACTION[action] || safe(action)) + '**' + (acct ? ' ' + who(acct) : ''), ...auditDetail(action, detail || {}), 'by ' + safe(actor?.label || 'staff')];
-    return await send(env, parts.filter(Boolean).join(' · '));
+    return await send(env, 'staff', '**' + (ACTION[action] || safe(action)) + '**' + (acct ? ' ' + who(acct) : ''), [...auditDetail(action, detail || {}), 'by ' + safe(actor?.label || 'staff')]);
   } catch (err) {
     console.error('audit alert', String(err));
     return false;
@@ -215,34 +241,64 @@ export async function adminAlert(env, actorId, what, detail = {}) {
     if (!hookFor(env, 'admin')) return false;
     const by = actorId === 'key' ? 'admin key' : who((await account(env, actorId)) || { id: actorId });
     const text = detailText(detail);
-    return await send(env, '**' + safe(what) + '**' + (text ? ' · ' + text : '') + ' · by ' + by, 'admin');
+    return await send(env, 'staff', '**' + safe(what) + '**', [text, 'by ' + by], 'admin');
   } catch (err) {
     console.error('admin alert', String(err));
     return false;
   }
 }
 
+/** The headline and parts of a flag line: the sentence from server/flagtext.js, or the detail as text for a shape it doesn't know. */
+function flagLine(kind, detail) {
+  const f = flagText(kind, detail);
+  if (f) return { what: safe(f.what), sig: f.sig, parts: f.parts.map((x) => safe(x, ALERTS.detailMax)) };
+  const text = detailText(detail);
+  return { what: safe(kind), sig: '', parts: [text] };
+}
+const flagClass = (kind) => (OFFENCES.has(kind) ? 'automod' : 'flag');
+const flagKey = (kind, accountId, sig) => ('flag:' + kind + ':' + accountId + ':' + sig).slice(0, 200);
+
 /**
- * An anomaly worth a human look (server/save.js logAnomaly, kinds in ALERTS.flags): at most one line per account and
- * kind per ALERTS.flagMs, and one line of any kind per ALERTS.flagGapMs, so a broken client or a bad deploy can't
- * flood the channel. Inside a request it never holds up the answer. Never rejects.
+ * An anomaly worth a human look (server/save.js logAnomaly, kinds in ALERTS.flags), as a sentence (server/flagtext.js).
+ * The first of a kind, account and err (the flag's sig) goes out at once; repeats within ALERTS.flagMs are counted and
+ * the minute cron (flushAlerts) sends one "×N in 10 min" line when the window closes. At most one line of any kind goes
+ * per ALERTS.flagGapMs, so a broken client or a bad deploy can't flood the channel. Inside a request it never holds up
+ * the answer. Never rejects.
  */
 export function flagAlert(env, accountId, kind, detail, now = Date.now()) {
   const p = (async () => {
     if (!ALERTS.flags.includes(kind) || !accountId || !hookFor(env, 'automod')) return false;
-    const key = 'flag:' + kind + ':' + accountId;
+    const line = flagLine(kind, detail);
+    const key = flagKey(kind, accountId, line.sig);
+    const was = await env.DB.prepare('SELECT held FROM mod_alerts WHERE key = ? AND held > 0 AND sent_at <= ?').bind(key, now - ALERTS.flagMs).first();
+    if (was) await flushFlag(env, key, was.held);
     if (!(await claim(env, key, ALERTS.flagMs, now))) return false;
     if (!(await claim(env, 'flag', ALERTS.flagGapMs, now))) {
       await env.DB.prepare('DELETE FROM mod_alerts WHERE key = ?').bind(key).run();
       return false;
     }
     const acct = (await account(env, accountId)) || { id: accountId };
-    const text = detailText(detail);
-    return postDiscord(env, 'automod', payload('**Flag** ' + safe(kind) + ' · ' + who(acct) + (text ? ' · ' + text : '')), { ms: ALERTS.sendMs, label: 'flag alert' }).then((r) => r.ok);
+    return postDiscord(env, 'automod', payload(flagClass(kind), '**Flag · ' + line.what + '** ' + who(acct), line.parts), { ms: ALERTS.sendMs, label: 'flag alert' }).then((r) => r.ok);
   })().catch((err) => (console.error('flag alert', String(err)), false));
   if (env.defer) {
     env.defer(p);
     return Promise.resolve(true);
   }
   return p;
+}
+
+/** The "×N in 10 min" line for a flag key whose window closed with `held` repeats counted after its first line. */
+async function flushFlag(env, key, held) {
+  const res = await env.DB.prepare('UPDATE mod_alerts SET held = 0 WHERE key = ? AND held = ?').bind(key, held).run();
+  if (!res.meta.changes) return false;
+  const [, kind, accountId, ...rest] = key.split(':');
+  const acct = (await account(env, accountId)) || { id: accountId };
+  return send(env, flagClass(kind), '**Flag · ' + safe(flagWhat(kind, rest.join(':'))) + '** ' + who(acct), ['×' + (held + 1) + ' in ' + Math.round(ALERTS.flagMs / 60e3) + ' min'], 'automod');
+}
+
+/** Cron: the repeat line for each flag whose repeats were held back and whose window has closed. */
+async function flushFlags(env, now) {
+  const { results } = await env.DB.prepare("SELECT key, held FROM mod_alerts WHERE key LIKE 'flag:%' AND held > 0 AND sent_at <= ? LIMIT 20").bind(now - ALERTS.flagMs).all();
+  for (const { key, held } of results) await flushFlag(env, key, held);
+  return results.length;
 }

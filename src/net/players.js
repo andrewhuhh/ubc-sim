@@ -6,6 +6,7 @@ import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
 import { baseOf } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
+import { kitMaterial } from '../render/avatarlight.js';
 import { BIKE } from '../player/movedata.js';
 import { leadChip, levelOnLabel } from './levelrule.js';
 import { isContributor, contribMark } from '../ui/badges.js';
@@ -19,6 +20,8 @@ const TAG_RANGE = 160;
 const VEIL_TIME = 0.4;
 /** Modes an away player stays in (dozing in its pose) instead of standing idle. */
 const SEATED = new Set(['sit', 'ride', 'drive']);
+/** A tabletop's height over a seated avatar's root when a studying peer's table isn't known. */
+const DESK = 0.75;
 
 const proj = new THREE.Vector3();
 const moved = new THREE.Vector3();
@@ -55,6 +58,7 @@ export class RemotePlayers {
     this.isFriend = () => false;
     this.muted = () => false;
     this.seatOf = null;
+    this.deskOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
       if (typeof data === 'string' && !this.muted(from)) this.entries.get(from)?.avatar.emote(data);
@@ -133,6 +137,7 @@ export class RemotePlayers {
     let e = this.entries.get(peer.id);
     if (e) return e;
     const avatar = new Avatar(peer.look);
+    kitMaterial(avatar.material);
     avatar.tag.visible = false;
     avatar.floorAt = (x, z) => heightAt(x, z);
     this.scene.add(avatar.root);
@@ -229,7 +234,7 @@ export class RemotePlayers {
       const ease = 1 - Math.exp(-12 * dt);
       e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study && s.mode !== 'sit' ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 && !study && s.mode !== 'sit' ? 1 : 0) - (e.slide || 0)) * ease;
-      e.avatar.studyProp(study ? (s.pose ? 'book' : 'laptop') : null);
+      e.avatar.studyProp(study ? (s.pose & 1 ? 'book' : 'laptop') : null, study && s.pose & 2 ? this.deskOf?.(s) ?? DESK : null);
       const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
       const tilt = unpackTumble(peer.away ? 0 : s.tilt || 0), T = (e.tumble ||= { pitch: 0, roll: 0, tuck: 0, dive: 0, spread: 0 }), spin = 1 - Math.exp(-14 * dt), blend = 1 - Math.exp(-8 * dt);
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;

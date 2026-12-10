@@ -58,7 +58,7 @@ for (const [key, hub] of Object.entries(HUBS)) {
   const now = {
     y: r2(room.y), levels: room.levels.map(r2), top: r2(room.H),
     ring, doors: st.doors.map((d) => ({ x: r2(d.x), z: r2(d.z), nx: r3(d.nx), nz: r3(d.nz), w: d.w })),
-    seats: room.spots.filter((s) => s.kind === 'seat').length,
+    seats: room.seats.length,
   };
   const bad = [];
   if (!near(now.y, hub.y, 0.05)) bad.push('y');

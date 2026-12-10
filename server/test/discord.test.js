@@ -1,17 +1,18 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
-import { client, established } from './helpers.js';
+import { client, established, logLine } from './helpers.js';
 import { HOOKS, KINDS, hookFor, postDiscord } from '../discord.js';
 import { ChatMirror, mirrorText } from '../chatmirror.js';
 import { CHATMIRROR, ALERTS } from '../modconfig.js';
 import { logAnomaly } from '../save.js';
+import { printAlert, printQueueAlert } from '../alerts.js';
 import { SESSION_COOKIE, RT, PRESENCE, CHAT, regionName } from '../../src/net/protocol.js';
 import { sillyLines } from '../../src/net/silly.js';
 
 const ORIGIN = 'https://ubcsim.test';
-const URLS = { old: 'https://discord.test/api/webhooks/1/old', automations: 'https://discord.test/api/webhooks/2/auto', feedback: 'https://discord.test/api/webhooks/3/feedback', kudos: 'https://discord.test/api/webhooks/4/kudos', logs: 'https://discord.test/api/webhooks/5/logs', chat: 'https://discord.test/api/webhooks/6/chat', players: 'https://discord.test/api/webhooks/7/players' };
-const ALL = { DISCORD_WEBHOOK_URL: URLS.old, AUTOMATIONS_WEBHOOK_URL: URLS.automations, FEEDBACK_WEBHOOK_URL: URLS.feedback, KUDOS_WEBHOOK_URL: URLS.kudos, LOGS_WEBHOOK_URL: URLS.logs, CHAT_WEBHOOK_URL: URLS.chat, PLAYER_MESSAGES_WEBHOOK_URL: URLS.players };
+const URLS = { old: 'https://discord.test/api/webhooks/1/old', automations: 'https://discord.test/api/webhooks/2/auto', feedback: 'https://discord.test/api/webhooks/3/feedback', kudos: 'https://discord.test/api/webhooks/4/kudos', logs: 'https://discord.test/api/webhooks/5/logs', chat: 'https://discord.test/api/webhooks/6/chat', players: 'https://discord.test/api/webhooks/7/players', ops: 'https://discord.test/api/webhooks/8/ops' };
+const ALL = { DISCORD_WEBHOOK_URL: URLS.old, AUTOMATIONS_WEBHOOK_URL: URLS.automations, FEEDBACK_WEBHOOK_URL: URLS.feedback, KUDOS_WEBHOOK_URL: URLS.kudos, LOGS_WEBHOOK_URL: URLS.logs, CHAT_WEBHOOK_URL: URLS.chat, PLAYER_MESSAGES_WEBHOOK_URL: URLS.players, OPS_WEBHOOK_URL: URLS.ops };
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
 const H = 3600e3;
 const NAMES = Object.fromEntries(Object.entries(URLS).map(([k, v]) => [v, k]));
@@ -53,16 +54,17 @@ async function account(name, role = null, overrides = ALL) {
 
 describe('webhook routing', () => {
   it('sends each kind to its channel secret', () => {
-    const want = { digest: 'automations', newsletter: 'automations', event: 'automations', sky: 'automations', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', chat: 'chat', chatplayer: 'players' };
+    const want = { digest: 'automations', newsletter: 'automations', event: 'automations', sky: 'automations', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', ops: 'ops', chat: 'chat', chatplayer: 'players' };
     expect(KINDS).toEqual(want);
     for (const [kind, channel] of Object.entries(want)) expect(hookFor(ALL, kind)).toBe(URLS[channel]);
-    expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
+    expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'OPS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
     expect(hookFor(ALL, 'nope')).toBe('');
   });
 
   it('falls back to DISCORD_WEBHOOK_URL when a channel secret is unset, and the chat mirror never does', () => {
     const only = { DISCORD_WEBHOOK_URL: URLS.old };
-    for (const kind of ['digest', 'event', 'feedback', 'kudos', 'mod', 'report', 'automod', 'admin']) expect(hookFor(only, kind)).toBe(URLS.old);
+    for (const kind of ['digest', 'event', 'feedback', 'kudos', 'mod', 'report', 'automod', 'admin', 'ops']) expect(hookFor(only, kind)).toBe(URLS.old);
+    expect(hookFor({ ...ALL, OPS_WEBHOOK_URL: '' }, 'ops')).toBe(URLS.logs);
     expect(hookFor(only, 'chat')).toBe('');
     expect(hookFor({ ...ALL, CHAT_WEBHOOK_URL: '' }, 'chat')).toBe('');
     expect(hookFor({ ...ALL, CHAT_WEBHOOK_URL: '', PLAYER_MESSAGES_WEBHOOK_URL: '' }, 'chat')).toBe('');
@@ -122,7 +124,7 @@ describe('audit log', () => {
     expect((await key('role', { code: t.code, role: 'helper' })).status).toBeLessThan(300);
     expect((await key('sky', { id: 'meteors', mins: 10 })).status).toBeLessThan(300);
     expect((await key('events', { id: 'log-derby', kind: 'derby', name: 'Log Derby', start: Date.now() + 48 * H, mins: 30 })).status).toBeLessThan(300);
-    const lines = sent.of('logs').map((b) => b.content);
+    const lines = sent.of('logs').map(logLine);
     expect(sent.every((s) => s.to === 'logs')).toBe(true);
     expect(lines[0]).toBe('**Mute** Log Target (' + t.code + ') · 1 h · spam \\*bold\\* · by Log Mod \\(' + mod.code + ', mod\\)');
     expect(lines[1]).toBe('**Kick** Log Target (' + t.code + ') · by Log Mod \\(' + mod.code + ', mod\\)');
@@ -140,22 +142,36 @@ describe('audit log', () => {
     expect(sent.every((s) => JSON.stringify(s.body.allowed_mentions) === '{"parse":[]}')).toBe(true);
   });
 
-  it('logs a flagged anomaly once per account and kind per window, and skips kinds not worth a look', async () => {
+  it('logs a flagged anomaly once per account, kind and err per window, counts the repeats, and skips kinds not worth a look', async () => {
     const sent = hooked();
     const p = await account('Fast Feet');
     const hooks = { ...env, ...ALL }, now = Date.now();
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 40, mode: 'walk', ip: '203.0.113.9', n: 3 } }, now);
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 41, n: 1 } }, now + 1000);
     await logAnomaly(hooks, p.id, { kind: 'rt_chat', detail: { burst: 4, n: 1 } }, now + 2000);
-    expect(sent.of('logs').map((b) => b.content)).toEqual(['**Flag** rt\\_speed · Fast Feet (' + p.code + ') · h 40, mode walk, n 3']);
+    expect(sent.of('logs').map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · walking · 40 m in one update · 3 moves refused']);
     await logAnomaly(hooks, p.id, { kind: 'econ', detail: [{ t: 'slots', big: 9e6 }] }, now + 3000);
     expect(sent).toHaveLength(1);
     await logAnomaly(hooks, p.id, { kind: 'econ', detail: [{ t: 'slots', big: 9e6 }] }, now + 3000 + ALERTS.flagGapMs);
     expect(sent).toHaveLength(2);
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 44, n: 1 } }, now + ALERTS.flagMs + 1);
-    expect(sent).toHaveLength(3);
+    expect(sent.of('logs').slice(2).map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · ×2 in 10 min', '**Flag · moving too fast** Fast Feet (' + p.code + ') · 44 m in one update']);
     expect(JSON.stringify(sent)).not.toContain('203.0.113.9');
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'rt_speed'").bind(p.id).first('n')).toBe(3);
+  });
+
+  it('sends lines that need a staff action to #ops, else to the logs channel, and keeps flags and audit lines in #logs', async () => {
+    const sent = hooked();
+    const p = await account('Ops Seller'), mod = await account('Ops Mod', 'mod'), now = Date.now() + 5e8;
+    const r = { id: '0123456789abcdef', seller_id: p.id, item_id: 'poster-1', c: 500 };
+    await printAlert({ ...env, ...ALL }, r, ORIGIN);
+    await printQueueAlert({ ...env, ...ALL }, 3, now - 30 * H, now);
+    await logAnomaly({ ...env, ...ALL }, p.id, { kind: 'econ', detail: [{ t: 'hook', err: 'early' }] }, now);
+    expect((await mod.call('POST', '/api/admin/kick', { body: { code: p.code } })).status).toBeLessThan(300);
+    expect(sent.map((x) => x.to)).toEqual(['ops', 'ops', 'logs', 'logs']);
+    expect(sent[0].body.embeds[0].url).toBe(ORIGIN + '/mod/print/0123456789abcdef');
+    await printAlert({ ...env, ...ALL, OPS_WEBHOOK_URL: '' }, r, ORIGIN);
+    expect(sent.at(-1).to).toBe('logs');
   });
 
   it('never fails or holds up the action when the logs webhook is down or hangs', async () => {

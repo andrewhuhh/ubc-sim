@@ -18,14 +18,42 @@ const ID = /^[0-9a-f]{16}$/, HASH = /^[0-9a-f]{64}$/;
 const page = (request) => Math.max(0, Math.min(1000, Math.floor(Number(new URL(request.url).searchParams.get('page')) || 0)));
 const tally = (rows) => Object.fromEntries(rows.map((r) => [r.state, r.n]));
 
+/** A listing's seller history for review: its poster's reports, the seller's other listings by state, their rejections in PRINTQ.history. */
+async function history(env, r, now) {
+  const [other, rejected] = await Promise.all([
+    env.DB.prepare("SELECT state, COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND id != ? AND state IN ('open', 'pending') GROUP BY state").bind(r.seller_id, r.id).all(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'rejected' AND reviewed_at > ?").bind(r.seller_id, now - PRINTQ.history).first('n'),
+  ]);
+  return { reports: r.reports || 0, others: tally(other.results), rejected };
+}
+
+/**
+ * GET /api/admin/market/prints?id=: one print listing in any state for its review page (mod/print.html), with the
+ * seller, the price, the history the queue shows and, once decided, the reviewer (name and code), when and why. Reads
+ * only; deciding is the POST below.
+ */
+async function adminPrint(env, id, now) {
+  if (!ID.test(id)) throw new HttpError(404, 'no_listing');
+  const r = await env.DB.prepare(
+    "SELECT m.id, m.seller_id, m.item_id AS poster, m.c, m.state, m.why, m.created_at, m.reviewer, m.reviewed_at, a.code, a.name, a.role, p.reports, v.name AS by_name, v.code AS by_code " +
+      "FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN posters p ON p.id = m.item_id LEFT JOIN accounts v ON v.id = m.reviewer WHERE m.id = ? AND m.k = 'print'",
+  ).bind(id).first();
+  if (!r) throw new HttpError(404, 'no_listing');
+  const { seller_id, reviewer, by_name, by_code, ...row } = r;
+  const by = reviewer ? (reviewer === 'key' ? { name: 'admin key', code: null } : { name: by_name, code: by_code }) : null;
+  return json({ print: { ...row, ...(await history(env, r, now)), by } });
+}
+
 /**
  * GET /api/admin/market/prints?state=pending|approved&page=: pending listings oldest first, each with the seller, the
  * price, its poster's reports, the seller's other listings by state and their rejections in PRINTQ.history; or (a role
- * that may printsRevoke) approved images, most reported first, with prints sold and buyer reports.
+ * that may printsRevoke) approved images, most reported first, with prints sold and buyer reports. With ?id=, one
+ * listing (adminPrint).
  */
 export async function adminPrints(request, env, now = Date.now()) {
-  const approved = new URL(request.url).searchParams.get('state') === 'approved';
+  const q = new URL(request.url).searchParams, approved = q.get('state') === 'approved';
   await requireRole(request, env, approved ? 'printsRevoke' : 'prints');
+  if (q.has('id')) return adminPrint(env, q.get('id'), now);
   const n = page(request);
   if (approved) {
     const { results } = await env.DB.prepare(
@@ -40,12 +68,8 @@ export async function adminPrints(request, env, now = Date.now()) {
       "LEFT JOIN posters p ON p.id = m.item_id WHERE m.k = 'print' AND m.state = 'pending' ORDER BY m.created_at ASC LIMIT ? OFFSET ?",
   ).bind(STAFF.page + 1, n * STAFF.page).all();
   const rows = await Promise.all(results.slice(0, STAFF.page).map(async (r) => {
-    const [other, rejected] = await Promise.all([
-      env.DB.prepare("SELECT state, COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND id != ? AND state IN ('open', 'pending') GROUP BY state").bind(r.seller_id, r.id).all(),
-      env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'rejected' AND reviewed_at > ?").bind(r.seller_id, now - PRINTQ.history).first('n'),
-    ]);
     const { seller_id, ...row } = r;
-    return { ...row, reports: r.reports || 0, others: tally(other.results), rejected };
+    return { ...row, ...(await history(env, r, now)) };
   }));
   return json({ prints: rows, page: n, more: results.length > STAFF.page });
 }

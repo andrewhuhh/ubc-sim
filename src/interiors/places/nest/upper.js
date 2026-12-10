@@ -217,7 +217,7 @@ function* level3(room) {
   wall(room, L3, 13.4, -0.4, 13.4, 26.8, { color: C.wall, windows: [0.9, 2.6], gaps: [[6, 1.6]] });
   wall(room, L3, 13.4, -0.4, 44.6, -0.4, { color: C.wall, windows: [0.9, 2.6], gaps: [[X(75) - 13.4, 2]] });
   room.box(X(75), 1.4, room.ly(L3), 3.2, 1.05, 0.7, C.woodLight, { solid: true });
-  room.spot('counter', X(75), 2.2, L3, { heading: 0 });
+  room.spot('counter', X(75), 2.2, L3, { heading: 0, tag: { name: 'AMS Office', room: 'office', shirt: C.blue, pants: '#24282c' } });
   sign(room, L3, X(75), -0.3, 0, -1, 2.4, C.blue);
   room.label(L3, [13.4, 44.6, -0.4, 26.8], 'AMS Office');
   room.label(L3, [-22, 13.1, 21, 23.6], 'Bridge Lounge');
@@ -248,7 +248,7 @@ function* level4(room) {
   // North-west: the Gallery Patio & Lounge (4101, the former Perch) with its bar, then the patio along the west glass.
   enclose(room, L4, [UP.n, X(25), Y(28), Y(52)], [[X(25), Y(36), 2.4], [X(18), Y(52), 2.4]], { glass: true, color: C.woodDark });
   room.box(X(15), Y(31), room.ly(L4), 7, 1.1, 0.8, C.woodDark, { solid: true });
-  room.spot('counter', X(15), Y(30.2), L4, { heading: Math.PI });
+  room.spot('counter', X(15), Y(30.2), L4, { heading: Math.PI, tag: { name: 'The Gallery', room: 'pub', shirt: C.pit, pants: '#24282c' } });
   tables(room, L4, [[-40, 2], [-35, 2], [-30, 2], [-40, 7], [-35, 7], [-30, 7], [-35, 11]]);
   room.label(L4, [UP.n, X(25), Y(28), Y(52)], 'The Gallery');
   room.label(L4, [UP.n, X(25), Y(52), 24], 'Gallery Patio');
