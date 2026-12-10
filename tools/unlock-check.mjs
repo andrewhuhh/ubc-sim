@@ -109,7 +109,9 @@ if (!TIER) {
 await import('./browserish.mjs');
 const { stubGL } = await import('./stubgl.mjs');
 const { PerformanceObserver } = await import('node:perf_hooks');
-location.search = TIER === 'lean' ? '?quality=low&lean=1' : '?quality=' + TIER;
+// The lean walk also frees the static canvases behind its textures, as the iOS boot profile does (core/perf.js
+// FREE_CANVASES), and fails if one is drawn to afterwards: its texture should be marked liveCanvas (render/canvasart.js).
+location.search = TIER === 'lean' ? '?quality=low&lean=1&freecanvas=1' : '?quality=' + TIER;
 
 const unlocked = { on: false, events: new Map() };
 const where = () => (new Error().stack.split('\n').slice(3).find((l) => l.includes('/src/')) || '').trim().replace(/.*\/src\//, 'src/').replace(/\)$/, '');
@@ -635,9 +637,26 @@ const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b)
 const gcCpuIn = ([s, e]) => (gcCpu.length ? gcCpu.reduce((t, [a, b, c]) => t + (b > a ? (c * Math.max(0, Math.min(e, b) - Math.max(s, a))) / (b - a) : a >= s && a <= e ? c : 0), 0) : gcIn([s, e]));
 const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
 const compiled = renderer.info.programs.filter((p) => !warmed.has(p)).map((p) => 'a program for ' + (compiledBy.get(p) || p.name || 'an object no longer in the scene'));
+const { lateCanvasDraws, released, releaseCanvases } = await import('../src/render/canvasart.js');
+if (TIER === 'lean') {
+  // Negative test: a canvas released after its texture's upload and then drawn through the context kept from before must be caught.
+  const cv = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }), g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  const was = lateCanvasDraws.length, n = released.canvases, bytes = released.bytes, warn = console.warn;
+  console.warn = () => {};
+  releaseCanvases({ properties: { get: () => ({}) } }, [tex]);
+  tex.onUpdate(tex);
+  g.fillRect(0, 0, 1, 1);
+  console.warn = warn;
+  var canvasTrap = lateCanvasDraws.length === was + 1 && released.canvases === n + 1;
+  lateCanvasDraws.length = was;
+  Object.assign(released, { canvases: n, bytes });
+}
 const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
 if (!STAFF && renderer.info.programs.some((p) => p.cacheKey.includes('-faux'))) fails.push('a player compiled the Nest\'s faux glass program (hubs are off for them)');
 if (STAFF && world.nestGlass && !fauxBoot) fails.push('staff: the Nest\'s faux glass did not compile in the boot warm');
+if (TIER === 'lean' && !canvasTrap) fails.push('negative test failed: a draw to a released canvas was not caught (render/canvasart.js)');
+for (const d of lateCanvasDraws) fails.push('a canvas released after upload was drawn again (' + d.what + '): mark its texture liveCanvas (render/canvasart.js). ' + d.at);
+if (TIER === 'lean') console.log('unlock ' + TIER + ': ' + released.canvases + ' static canvases released (' + (released.bytes / 1048576).toFixed(1) + ' MB), ' + lateCanvasDraws.length + ' drawn again');
 const hard = fails.length, slow = [], offCpu = [];
 // Why a slow world or interiors update was slow: what else happened inside it, and where the timed entry points spent it.
 const cause = (f, what, gcMs) => {

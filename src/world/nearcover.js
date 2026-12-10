@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TILE } from './tiledata.js';
 import { until } from '../core/framebudget.js';
+import { liveCanvas } from '../render/canvasart.js';
 
 const SPAN = 3;
 /** Painting a frame (ms, within the frame budget, core/framebudget.js) and uploading a frame (bytes), once the texture is on the GPU. */
@@ -24,7 +25,7 @@ export class NearCover {
     this.renderer = renderer;
     const cv = Object.assign(document.createElement('canvas'), { width: this.px * SPAN, height: this.px * SPAN });
     this.g = cv.getContext('2d');
-    const map = new THREE.CanvasTexture(cv);
+    const map = liveCanvas(new THREE.CanvasTexture(cv));
     Object.assign(map, { flipY: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, tex);
     map.onUpdate = () => { this.live = true; };
     this.source = new THREE.Texture(cv);

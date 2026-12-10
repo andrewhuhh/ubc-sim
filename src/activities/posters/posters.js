@@ -14,6 +14,7 @@ import { PressHold } from '../../core/interact.js';
 import { TOUCH } from '../../core/quality.js';
 import { POSTER_WORLD as PW } from './posterdata.js';
 import { bakeWear, wearOf, sheetTint } from './posterwear.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 const [SW, SH] = POSTERS.size;
 const CAP = 300;
@@ -98,7 +99,7 @@ export class Posters {
     this.ghost.visible = false;
     o.scene.add(this.ghost);
     this.snaps = new Map();
-    this.materials = [posterMaterial(new THREE.CanvasTexture(document.createElement('canvas')))];
+    this.materials = [posterMaterial(liveCanvas(new THREE.CanvasTexture(document.createElement('canvas'))))];
     this.caster = new THREE.Raycaster();
     this.escPlace = () => this.cancel();
     this.press = new PressHold();

@@ -17,6 +17,7 @@ import { price } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
 import { drawIcon } from '../../ui/kit/icons.js';
 import { stat } from '../../core/stats.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = HOUR;
@@ -76,7 +77,7 @@ function cabinet() {
 }
 
 function paper(w, h, cw, ch) {
-  const tex = canvasTex(cw, ch, () => {});
+  const tex = liveCanvas(canvasTex(cw, ch, () => {}));
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }))));
   mesh.userData.redraw = (fn) => { fn(tex.image.getContext('2d'), cw, ch); tex.needsUpdate = true; };
   return mesh;
@@ -105,7 +106,7 @@ function label(text) {
   canvas.width = 512;
   canvas.height = 128;
   const g = canvas.getContext('2d');
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: liveCanvas(new THREE.CanvasTexture(canvas)), transparent: true, depthTest: false }));
   sprite.scale.set(5.2, 1.3, 1);
   sprite.position.y = 3;
   sprite.userData.draw = (title, sub) => {

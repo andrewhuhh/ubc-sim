@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
 import { weaponParts, DEFAULT_WEAPON } from './gearmodels.js';
 import { armLook } from '../../player/look.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 const SCALE = 0.62;
 const Z = new THREE.Vector3(0, 0, 1);
@@ -106,7 +107,7 @@ export class AmmoReadout {
     this.canvas.width = 160;
     this.canvas.height = 96;
     this.g = this.canvas.getContext('2d');
-    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex = liveCanvas(new THREE.CanvasTexture(this.canvas));
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.key = '';
   }

@@ -8,6 +8,7 @@ import { colliders, POST } from '../../world/colliders.js';
 import { latest, onNewsletter } from '../../net/newsletter.js';
 import { standSpot } from '../events/derbyprops.js';
 import { BOARDS, gradLine, weekLabel, shown, valueOf, lossLine, raceTime, courseName } from './newsdata.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 const W = 512, FACE_H = 384, SWATCH_H = 16, H = FACE_H + SWATCH_H;
 const V = (y) => 1 - y / H;
@@ -148,7 +149,7 @@ export class NewsBoard {
     drawSwatches(this.g);
     this.snap = latest();
     drawFace(this.g, this.snap);
-    this.tex = new THREE.CanvasTexture(cv);
+    this.tex = liveCanvas(new THREE.CanvasTexture(cv));
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
     this.material = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.85 })));

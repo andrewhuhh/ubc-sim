@@ -14,6 +14,7 @@ import { inRing } from './clip.js';
 import './index.js';
 import { skinDetail } from './indoorskin.js';
 import { LiftBank } from './lifts.js';
+import { liveCanvas } from '../render/canvasart.js';
 
 const INTERIORS = true;
 
@@ -344,7 +345,7 @@ export class Interiors {
       for (let i = 0; i + 1 < flat.length; i += 2) this.ents.push([flat[i], flat[i + 1], kind === 'main' ? 2 : 1]);
     }
     const paint = indoorMaterial();
-    this.propMap = new THREE.Texture();
+    this.propMap = liveCanvas(new THREE.Texture());
     this.propMap.colorSpace = THREE.SRGBColorSpace;
     this.propMap.wrapS = THREE.RepeatWrapping;
     this.propMap.flipY = false;
