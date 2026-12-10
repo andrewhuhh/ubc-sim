@@ -4700,7 +4700,7 @@ async function boatSway(spec) {
 
 /**
  * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
- * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
+ * player's bike) on a stand-in road, by day or at night (&glow=1 on the bike: the pick's outline on it, render/highlight.js), with the real Flashlight (player/flashlight.js) as its
  * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
  * does (core/perf.js), then drawn through the switch's states (automatic by day, toggled on, a new ride at night,
  * toggled off) ending on the asked one: automatic unless `on` is given. Fails if any of it compiles a program after
@@ -4728,8 +4728,11 @@ async function lightsShot(spec) {
   const bike = kind === 'bike', T = bike ? null : TYPES.find((t) => t.kind === kind);
   if (!bike && !T) throw new Error('lights=<' + ['bike', ...TYPES.map((t) => t.kind)].join('|') + '>[@night]');
   const L = bike ? BIKE_LAMPS : lampsOf(T);
-  if (bike) scene.add(makeBike());
-  else {
+  if (bike) {
+    const mesh = makeBike();
+    scene.add(mesh);
+    if (q.get('glow') === '1') new (await import('../src/render/highlight.js')).Highlight(scene).show({ object: mesh });
+  } else {
     const g = vehicleGeometry(T, T.paints[Math.min(1, T.paints.length - 1)]);
     const body = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
     scene.add(body);
