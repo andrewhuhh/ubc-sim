@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WHEEL, colorOf } from './rules.js';
 import { ROULETTE } from './house.js';
-import { ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { ChipStacks, feltPad, padAt, lit, FELT_ART } from './kit.js';
 import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
@@ -73,7 +73,7 @@ export class Roulette {
         g.font = (c.n != null ? '800 40px' : '700 30px') + ' Georgia, serif';
         g.fillText(c.text, x + w / 2, y + h / 2 + 2);
       }
-    }));
+    }, FELT_ART));
     this.pads = [this.pad];
     this.chips = new ChipStacks(fest.props, 120);
     this.dolly = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.05, 10), this.mats[2]);
@@ -142,7 +142,7 @@ export class Roulette {
       g.arc(c, c, c * 0.2, 0, TAU);
       g.fillStyle = '#d9b44a';
       g.fill();
-    });
+    }, FELT_ART);
     this.mats = [lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })), 0, 0.75), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#4a2f1c', roughness: 0.7 })), 0, 0.45), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f5f2ea', roughness: 0.25 })), 0, 0.8)];
     const R = 0.36, base = fest.at(b, -0.85, 0, 1.03);
     this.bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.07, R + 0.1, 0.12, 32, 1, true), this.mats[1]);
