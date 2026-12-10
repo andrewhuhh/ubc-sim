@@ -101,6 +101,7 @@ for (const [key, drape] of residentTiles() ? GROUND_TILES : []) {
   if (geo) await write('ground', 'campus', key, geo);
 }
 const trees = 'c/' + TIER + '/trees.json';
+fs.mkdirSync(path.join(dir, 'c', TIER), { recursive: true });
 fs.writeFileSync(path.join(dir, trees), JSON.stringify(data.trees));
 index.trees = trees;
 let blocked = 0;
