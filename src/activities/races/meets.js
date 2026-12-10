@@ -12,7 +12,8 @@
 // (beam.js) stands on it, so nothing of the course shows outside a race but the meetup. Gates count here (the
 // same crossing() the server runs) to drive the panel; online the server's time is the one that counts. While racing,
 // traffic is ghosted for this player (world/traffic.js ctx.ghost), and so is every vehicle and player outside the race
-// (clearcourse.js, from racers()).
+// (clearcourse.js, from racers()). A passenger in a racer's coupe rides along (ridealong.js): locked in until the
+// driver finishes or leaves (no hold to get out), with the same clear course and the run read-only in the race HUD.
 import * as THREE from 'three';
 import { COURSES } from './coursedata.js';
 import { course, crossing } from './racerules.js';
@@ -34,6 +35,7 @@ import { lobbyCard, runView, resultCard } from './raceview.js';
 import { Beam } from './beam.js';
 import { ground } from '../kit/clubkit.js';
 import { LEAVE_HOLD } from '../../ui/leave.js';
+import { RideAlong } from './ridealong.js';
 
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3, RESULT_MS = 9000, JUMP = 60, WAVE = 250;
@@ -139,6 +141,7 @@ export class Meets {
       onResults: (route, list) => this.results(route, list),
       onDrop: (route, why) => this.drop(route, why),
     });
+    this.ride = new RideAlong(ctx, this.meets.filter((m) => m.def.kind === 'car'));
   }
 
   /** Whether the runner holds the set position: the countdown of a foot race. */
@@ -160,12 +163,13 @@ export class Meets {
   /** Whether this player is locked into their car for the race: from the countdown until they finish. */
   get seatLocked() {
     const run = this.run;
-    return !!run && run.phase !== 'wait' && run.route.def.kind === 'car' && !!this.coupe;
+    return (!!run && run.phase !== 'wait' && run.route.def.kind === 'car' && !!this.coupe) || !!this.ride.run;
   }
 
   /** The vehicle's interact target while locked in: a tap does nothing, a hold quits the race and gets out. */
   seatTarget() {
     if (!this.seatLocked) return null;
+    if (!this.run) return { key: this.ride.run, prompt: '', act: () => this.ctx.toast('Riding until the finish', 1200) };
     return { key: this.run, prompt: 'Hold ' + K.hint('interact') + ' to exit vehicle and abandon race', act: () => {}, hold: { ms: LEAVE_HOLD, act: () => this.abandon() } };
   }
 
@@ -178,7 +182,7 @@ export class Meets {
   /** The other racers' peer ids while this player's race counts down or runs, else null (clearcourse.js). */
   racers() {
     const run = this.run, race = this.racing.race;
-    if (!run || run.phase === 'wait') return null;
+    if (!run || run.phase === 'wait') return this.ride.racers;
     if (this.field?.race !== race) this.field = { race, ids: new Set([...(race?.racers.values() || [])].map((r) => r.pid).filter(Boolean)) };
     return this.field.ids;
   }
@@ -191,6 +195,7 @@ export class Meets {
   /** What traffic ghosts for: the racer's car (or true on foot or a bike) while their race is on, else null. */
   ghost() {
     const run = this.run;
+    if (!run && this.ride.run) return this.ctx.player.driving?.it || true;
     return run && run.phase !== 'wait' ? this.ctx.player.driving?.it || true : null;
   }
 
@@ -339,7 +344,7 @@ export class Meets {
   }
 
   panel() {
-    return !!this.run || !!this.lobby || (!!this.result && performance.now() < this.result.until);
+    return !!this.run || !!this.lobby || !!this.ride.run || (!!this.result && performance.now() < this.result.until);
   }
 
   /** Holds first person while a bike or foot race is on, and puts the player's own view back after it. */
@@ -357,6 +362,7 @@ export class Meets {
   update(dt) {
     const { player: P, state } = this.ctx, lob = this.lobby;
     this.racing.update(P);
+    this.ride.update(state() === 'play' && !this.run && !lob);
     if (lob && !this.run) {
       const [lx, lz, lr] = lob.route.def.lot;
       if (state() !== 'play' || Math.hypot(P.pos.x - lx, P.pos.z - lz) > lr) {
@@ -413,13 +419,13 @@ export class Meets {
   hud() {
     const H = this.ctx.raceHud;
     if (!this.panel()) return H.clear('meets');
-    const run = this.run, lob = !run && this.lobby, res = !run && !lob && this.result;
-    const quit = lob || (run && run.phase !== 'wait') ? () => this.quit() : null;
+    const own = this.run, run = own || this.ride.run, lob = !run && this.lobby, res = !run && !lob && this.result;
+    const quit = lob || (own && own.phase !== 'wait') ? () => this.quit() : null;
     if (lob) return H.show('meets', { card: lobbyCard(lob.route, this.racing, !lob.route.rule.in(this) && lob.route.rule.need), quit });
     if (res) return H.show('meets', { card: resultCard(res, this.best[res.route.id]?.t, 'Club board'), dismiss: () => { res.until = 0; } });
     const { seq, per } = run.route.plan, def = run.route.def, n = seq.length / per, i = Math.min(Math.floor(run.k / per), n - 1);
     const stage = def.passes ? 'Pass ' + (i + 1) + '/' + n + (i % 2 ? ' · down' : ' · up') : n > 1 ? 'Lap ' + (i + 1) + '/' + n : '';
-    H.show('meets', { run: runView(run.route, run, this.ctx.player.pos, this.racing, run.phase === 'go' && stage), quit });
+    H.show('meets', { run: runView(run.route, run, this.ctx.player.pos, own ? this.racing : this.ride.view, run.phase === 'go' && stage), quit });
   }
 
   load() {

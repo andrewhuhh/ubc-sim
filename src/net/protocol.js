@@ -860,9 +860,13 @@ export const CASINO = {
  * and counts gates in order from them, so a skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
  * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
  * clears its storage. Players who connect during a race wait for the next lobby.
+ * A passenger connects with `&ride=driverNetId` instead of joining: accepted (`aboard`) while that driver is a lobby
+ * member, or a racer before the go, with no other passenger, else refused (`noride`) and closed. A rider hears the go
+ * (naming their driver as `ride`), gates, finishes and results, earns nothing, and is dropped (`unride`) when the driver
+ * leaves or finishes.
  * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, fun 1 | 0], ['quit'], ['ping', t].
  * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
- * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid, slot]], fun }], ['p', id, x, y, z, heading, serverMs],
+ * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid, slot]], fun, ride? }], ['aboard', driverId], ['noride'], ['unride', 'out' | 'done'], ['p', id, x, y, z, heading, serverMs],
  * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
  */
 export const RACE = {

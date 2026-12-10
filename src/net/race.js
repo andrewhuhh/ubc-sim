@@ -14,11 +14,12 @@ export const raceOnline = () => account.online;
 
 /**
  * Opens the race socket for route in room as net player pid and calls fn with every message the server sends,
- * then ['down'] once if the socket closes before close() is called. Returns { send(m), close() }.
+ * then ['down'] once if the socket closes before close() is called. With `ride` (the driver's net id) it asks to ride
+ * along with that driver instead of joining the lobby. Returns { send(m), close() }.
  */
-export function raceSocket(room, route, pid, fn) {
+export function raceSocket(room, route, pid, fn, ride = '') {
   const opened = Date.now();
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + RACE.path + '?room=' + encodeURIComponent(room) + '&route=' + encodeURIComponent(route) + '&pid=' + encodeURIComponent(pid));
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + RACE.path + '?room=' + encodeURIComponent(room) + '&route=' + encodeURIComponent(route) + '&pid=' + encodeURIComponent(pid) + (ride ? '&ride=' + encodeURIComponent(ride) : ''));
   let up = false, closed = false, ping = 0;
   const send = (m) => {
     if (up && ws.readyState === 1) ws.send(JSON.stringify(m));
