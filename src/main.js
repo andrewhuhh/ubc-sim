@@ -699,6 +699,7 @@ busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
+mp.players.carOf = (id) => drive.driven(id);
 mp.players.deskOf = (s) => hubs.seating?.deskAt(s.x, s.y, s.z) ?? null;
 net.on('seat', (d, from) => drive.claim(d, from));
 const garage = new Garage({ net, hud: $('hud'), vehicles: world.vehicles, drive, player: P, toast, sound, roads: () => data.roads, callBike: () => callBike(), indoors: () => engaged.realm() || !!interiors.inside });
