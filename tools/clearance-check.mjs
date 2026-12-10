@@ -1,12 +1,15 @@
 // Road clearance: everything the world places that a vehicle can meet in a drivable lane. The roadside builders run the
 // way the game runs them (world/world.js order) over the whole map, and every solid collider they register, every tree
 // crown and every parked car is tested against the car carriageways (data.roads t 'road', the centreline +- w / 2):
-// - prop: a solid collider reaching more than TOL into a carriageway under its clearance (a pole, a sign post, a trunk);
-// - crown: a tree crown (world/trees.js treeShape, widened by world/treefill.js) reaching more than TOL into a
-//   carriageway under its clearance, the tallest vehicle that uses the road plus headroom;
-// - car-lane: a parked vehicle standing in a carriageway; car-kerb: one straddling its edge.
+// - prop: a solid collider reaching more than ROAD_CLEAR.tol into a carriageway below its clearance (world/clear.js
+//   clearHeight: the tallest vehicle that uses the road plus headroom): a pole, a sign post, a trunk;
+// - crown: a tree crown (world/trees.js treeShape, widened by world/treefill.js) reaching more than ROAD_CLEAR.tol into
+//   a carriageway below its clearance;
+// - car-lane: a parked vehicle standing in a carriageway, unless flush to a street's kerb where world/clear.js kerbPark
+//   allows it; car-kerb: one straddling a carriageway's edge.
 // The race courses on roads (activities/races/coursedata.js: the car courses and the road crit) are routed over the
 // road graph gate to gate and counted first.
+// Fails on anything in a street or on a race route; service roads are reported.
 // node tools/clearance-check.mjs [--list N] [--json out.json] [--near x,z,r] [--census]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +23,7 @@ const { prepareNorthShore } = await import('../src/landmarks/northshore.js');
 const { prepareMacInnes, addMacInnes } = await import('../src/landmarks/macinnes.js');
 const { addTerraces } = await import('../src/landmarks/terraces.js');
 const { addSites } = await import('../src/landmarks/sites.js');
-const { initClearance } = await import('../src/world/clear.js');
+const { initClearance, kerbPark, clearHeight, ROAD_CLEAR } = await import('../src/world/clear.js');
 const { planSupports } = await import('../src/buildings/supports.js');
 const { indexLots } = await import('../src/world/lotdata.js');
 const { addBuildings } = await import('../src/buildings/buildings.js');
@@ -29,7 +32,7 @@ const { planStreets } = await import('../src/world/streets.js');
 const { addYards } = await import('../src/world/yards.js');
 const { addKerbside } = await import('../src/world/kerbside.js');
 const { addPlazas } = await import('../src/world/plazas.js');
-const { plantCampus, treeShape, treeSpec, SPECIES } = await import('../src/world/trees.js');
+const { plantCampus, treeShape, treeSpec, crownReach, SPECIES } = await import('../src/world/trees.js');
 const { planFill } = await import('../src/world/treefill.js');
 const { addTreeColliders, addFurniture } = await import('../src/world/furniture.js');
 const { addBackyards } = await import('../src/world/backyards.js');
@@ -54,12 +57,7 @@ const { COURSES } = await import('../src/activities/races/coursedata.js');
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
 const listN = +(opt('--list') || 0), jsonOut = opt('--json'), nearArg = opt('--near')?.split(',').map(Number);
-/** Clearance over a lane (m): the tallest vehicle that uses it plus headroom: a bus (3.3 m) on streets, a van on service roads. */
-const CLEAR_H = { street: 3.6, service: 2.4 };
-/** How far (m) past the carriageway edge something may reach before it counts: the kerb and gutter. */
-const TOL = 0.3;
-/** Car roads narrower than this (m) are service roads: lanes, driveways, parking aisles. */
-const SERVICE_W = 5;
+const TOL = ROAD_CLEAR.tol, SERVICE_W = ROAD_CLEAR.serviceW;
 
 await loadTerrain('data/terrain.bin');
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
@@ -138,12 +136,12 @@ const along = (x, z, s) => {
 };
 const segDist = (x, z, s) => { const t = along(x, z, s); return Math.hypot(x - s.ax - (s.bx - s.ax) * t, z - s.az - (s.bz - s.az) * t); };
 /** How deep (m) points with reach r go into any carriageway at their deepest, and that segment. */
-function depth(pts, r, x0, z0, x1, z1) {
+function depth(pts, r, x0, z0, x1, z1, only = null) {
   let best = -Infinity, seg = null;
   const seen = new Set();
   for (let ix = Math.floor((x0 - r) / CELL); ix <= Math.floor((x1 + r) / CELL); ix++) for (let iz = Math.floor((z0 - r) / CELL); iz <= Math.floor((z1 + r) / CELL); iz++)
     for (const s of grid.get(ix * 65536 + iz) || []) {
-      if (seen.has(s)) continue;
+      if (seen.has(s) || (only && !only(s.r))) continue;
       seen.add(s);
       for (let i = 0; i < pts.length; i += 2) {
         const d = s.hw - (segDist(pts[i], pts[i + 1], s) - r);
@@ -158,7 +156,7 @@ const findings = [];
 for (const [src, s] of shapes) {
   if (!(s.f & SOLID) || s.d?.veh) continue;
   const g = heightAt(s.x, s.z);
-  if (s.y1 - g < 0.45 || s.y0 - g > CLEAR_H.street) continue;
+  if (s.y1 - g < 0.45 || s.y0 - g > ROAD_CLEAR.street) continue;
   let pts, r = 0;
   if (s.k === 1) { pts = [s.x, s.z]; r = s.r; }
   else {
@@ -166,22 +164,22 @@ for (const [src, s] of shapes) {
     for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, -0.5, 0, 0.5, 1]) pts.push(s.x + s.ux * a * s.hx - s.uz * b * s.hz, s.z + s.uz * a * s.hx + s.ux * b * s.hz);
   }
   const { d, seg } = depth(pts, r, s.minx, s.minz, s.maxx, s.maxz);
-  if (d > TOL && s.y0 - g < CLEAR_H[cls(seg)]) findings.push({ type: 'prop', src: src + (s.c?.kind ? ':' + s.c.kind : ''), x: s.x, z: s.z, d, seg, cls: cls(seg) });
+  if (d > TOL && s.y0 - g < clearHeight(seg.r)) findings.push({ type: 'prop', group: s.g, src: src + (s.c?.kind ? ':' + s.c.kind : ''), x: s.x, z: s.z, d, seg, cls: cls(seg) });
 }
 
-const treesAll = [...data.trees.map((t, i) => [t, fill.crown[i] || 1, 'tree']), ...fill.trees.map((t) => [t, 1, 'filler'])];
+const osmTrees = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8')).trees.length;
+const treesAll = [...data.trees.map((t, i) => [t, fill.crown[i] || 1, i < osmTrees ? 'tree' : 'planted']), ...fill.trees.map((t) => [t, 1, 'filler'])];
 for (const [t, wide, src] of treesAll) {
   const g = heightAt(t[0], t[1]), sh = treeShape(t, g);
-  const reachAt = (top) => {
-    if (sh.cone) return top > sh.y0 ? sh.r * wide : 0;
-    return top >= sh.cy ? sh.rx * wide : top <= sh.cy - sh.ry ? 0 : sh.rx * wide * Math.sqrt(1 - ((sh.cy - top) / sh.ry) ** 2);
-  };
-  const reach = reachAt(g + CLEAR_H.street);
-  if (reach <= 0) continue;
-  const { d: d0, seg } = depth([t[0], t[1]], reach, t[0], t[1], t[0], t[1]);
-  if (!seg) continue;
-  const d = cls(seg) === 'service' ? d0 - reach + reachAt(g + CLEAR_H.service) : d0;
-  if (d > TOL) findings.push({ type: 'crown', src: src + ':' + SPECIES[treeSpec(t).sp].name, x: t[0], z: t[1], d, seg, cls: cls(seg) });
+  if (wide !== 1) if (sh.cone) sh.r *= wide; else sh.rx *= wide;
+  let d = -Infinity, seg = null, reach = 0;
+  for (const h of [ROAD_CLEAR.street, ROAD_CLEAR.local, ROAD_CLEAR.service]) {
+    const r = crownReach(sh, g + h);
+    if (r <= 0) continue;
+    const q = depth([t[0], t[1]], r, t[0], t[1], t[0], t[1], (road) => clearHeight(road) === h);
+    if (q.d > d) ({ d, seg } = q), (reach = r);
+  }
+  if (d > TOL) findings.push({ type: 'crown', src: src + ':' + SPECIES[treeSpec(t).sp].name, x: t[0], z: t[1], d, seg, cls: cls(seg), reach });
 }
 
 for (const it of vehicles?.items || []) {
@@ -195,6 +193,8 @@ for (const it of vehicles?.items || []) {
     if (q.d > dmax) { dmax = q.d; seg = q.seg; }
   }
   if (dmax <= TOL) continue;
+  const at = cls(seg) === 'street' && dmin >= -TOL && kerbPark(it.x, it.z, it.a, it.T.W, it.T.L);
+  if (at && Math.hypot(at[0] - it.x, at[1] - it.z) < 0.15) continue;
   const kind = it.T.cls === 'bus' ? 'bus' : it.loan ? 'loan' : it.T.cls;
   findings.push({ type: dmin < -TOL ? 'car-kerb' : 'car-lane', src: 'vehicles:' + kind, x: it.x, z: it.z, d: dmax, seg, cls: cls(seg) });
 }
@@ -282,4 +282,10 @@ for (const c of ['street', 'service']) {
   if (l.length) console.log('    ' + sources(l));
 }
 if (listN) for (const f of [...shown].sort((a, b) => b.d - a.d).slice(0, listN)) console.log('  ' + f.type.padEnd(9) + f.src.padEnd(30) + f.x.toFixed(1) + ', ' + f.z.toFixed(1) + '  ' + f.d.toFixed(2) + ' m into ' + (f.seg.r.n || 'unnamed') + ' (w ' + f.seg.r.w + ')');
-if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ routes: routes.map((R) => ({ id: R.id, segs: [...R.on] })), findings: shown.map((f) => ({ type: f.type, src: f.src, x: +f.x.toFixed(2), z: +f.z.toFixed(2), d: +f.d.toFixed(2), road: f.seg.r.n || null, w: f.seg.r.w, seg: f.seg.id, cls: f.cls })) }));
+if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ routes: routes.map((R) => ({ id: R.id, segs: [...R.on] })), findings: shown.map((f) => ({ type: f.type, src: f.src, x: +f.x.toFixed(2), z: +f.z.toFixed(2), d: +f.d.toFixed(2), reach: f.reach && +f.reach.toFixed(2), road: f.seg.r.n || null, w: f.seg.r.w, seg: f.seg.id, cls: f.cls })) }));
+const gate = findings.filter((f) => f.cls === 'street' || routes.some((R) => R.on.has(f.seg.id)));
+if (gate.length) {
+  console.error('clearance-check: ' + gate.length + ' in a street or on a race route, e.g. ' + gate.slice(0, 5).map((f) => f.type + ' ' + f.src + ' at ' + f.x.toFixed(1) + ', ' + f.z.toFixed(1)).join('; '));
+  process.exit(1);
+}
+console.log('ok  streets and race routes clear');

@@ -3,6 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { Acc, geometryFrom, TRIM_ATTRS } from '../buildings/buildkit.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
+import { offRoad } from './clear.js';
 import { tag } from './props.js';
 import { trafficRoutes } from './trafficplan.js';
 import { gameAt } from '../core/gametime.js';
@@ -155,7 +156,8 @@ export function addKerbside({ data, lots, group }) {
       }
     }
     if (!home) continue;
-    const kerb = { x: kx + fx * 0.9 + sx * side * (hw + 1.3), z: kz + fz * 0.9 + sz * side * (hw + 1.3), ux: sx * side, uz: sz * side, fx: -fx, fz: -fz };
+    const out = offRoad(kx + fx * 0.9 + sx * side * (hw + 1.3), kz + fz * 0.9 + sz * side * (hw + 1.3), BIN.gap * 1.5, 3);
+    const kerb = out ? { x: out[0], z: out[1], ux: sx * side, uz: sz * side, fx: -fx, fz: -fz } : home;
     const T = tileOf(home.x, home.z), S = { home, kerb, day: 1 + Math.floor(hash(named(lot.road), 7) * 5), at: null, shape: null, near: false, off: false, T };
     sets.push(S);
     T.sets.push(S);
@@ -225,7 +227,9 @@ export function addKerbside({ data, lots, group }) {
     const road = data.roads[ri];
     for (let i = Math.floor(Math.min(list.length - 1, 5) / 2); i < list.length; i += 12) {
       const [ax, az, bx, bz] = list[i].front, mx = (ax + bx) / 2, mz = (az + bz) / 2, s = segNear(road.p, mx, mz);
-      const nx = (mx - s.x) / (s.d || 1), nz = (mz - s.z) / (s.d || 1), off = road.w / 2 + 1.0, x = s.x + nx * off, z = s.z + nz * off, y = heightAt(x, z);
+      const nx = (mx - s.x) / (s.d || 1), nz = (mz - s.z) / (s.d || 1), off = road.w / 2 + 1.0, at = offRoad(s.x + nx * off, s.z + nz * off, 0.66, 3);
+      if (!at) continue;
+      const [x, z] = at, y = heightAt(x, z);
       const T = tileOf(x, z);
       mailbox((T.mail ||= new Acc(TRIM_ATTRS)), x, z, s.ux, s.uz, y);
       colliders.obb(x, z, s.ux, s.uz, 0.58, 0.31, y, y + 1.6, POST, T.grp);

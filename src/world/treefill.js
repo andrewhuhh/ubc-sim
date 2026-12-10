@@ -5,7 +5,7 @@ import { SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
 // The forest filler (AGA-458): where the canopy height map shows forest the planted trees leave open, in the zones of
 // data.veg.fill (the coast belt below NW Marine Drive and the ring around Nitobe, tools/build_campus_data.py
 // forest_fill), filler stands drawn with the trees but with no collider, swing anchor or index the rest of the world
-// knows, and wider crowns on the planted trees beside a gap. The understory shrubs of the same zones are
+// knows, and wider crowns on the planted trees beside a gap (never on one world/trees.js narrows beside a street). The understory shrubs of the same zones are
 // world/vegetation.js's.
 
 const CELL = 12;
@@ -35,7 +35,7 @@ function species(kind, h, x, z) {
 /** The crown's radius on the ground (m) of a tree [x, z, scale, conifer, species]. */
 function crownRadius(t) {
   const S = SPECIES[t[4] ?? (t[3] === 1 ? FIR : MAPLE)];
-  return S.conifer ? S.R * (0.72 + (t[2] - 0.7) * 0.55) : S.R * 0.92 * t[2];
+  return (S.conifer ? S.R * (0.72 + (t[2] - 0.7) * 0.55) : S.R * 0.92 * t[2]) * (t[5] ?? 1);
 }
 
 /**
@@ -78,7 +78,7 @@ export function planFill(data) {
       minz = Math.min(minz, r[i + 1]); maxz = Math.max(maxz, r[i + 1]);
     }
     data.trees.forEach((t, i) => {
-      if (t[0] < minx || t[0] > maxx || t[1] < minz || t[1] > maxz || !zone.p.some((r) => pointInRing(r, t[0], t[1]))) return;
+      if (t[5] || t[0] < minx || t[0] > maxx || t[1] < minz || t[1] > maxz || !zone.p.some((r) => pointInRing(r, t[0], t[1]))) return;
       const r = crownRadius(t) * PROBE;
       let open = 0;
       for (let d = 0; d < DIRS; d++) {

@@ -4,6 +4,7 @@ import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { soft } from '../world/drawn.js';
+import { roadDepth } from '../world/clear.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
@@ -737,6 +738,7 @@ export function addLandmarks({ data, group, paint }) {
         run = 0;
         rails.forEach((list, side) => {
           const o = (side ? 1 : -1) * (w / 2 + 0.06), px = x - uz * o, pz = z + ux * o, py = heightAt(px, pz);
+          if (roadDepth(px, pz, 0.05).d > 0) return list.push(null);
           S.add(box(0.1, 1.05, 0.1), T(px, py + 0.52, pz));
           colliders.box(px, pz, 0.05, 0.05, py - 0.2, py + 1.05, POST);
           list.push(new THREE.Vector3(px, py + 0.98, pz));
@@ -745,6 +747,7 @@ export function addLandmarks({ data, group, paint }) {
     }
     for (const list of rails) {
       for (let k = 1; k < list.length; k++) {
+        if (!list[k - 1] || !list[k]) continue;
         ra.copy(list[k - 1]); rb.copy(list[k]);
         const L = ra.distanceTo(rb);
         if (L > 6) continue;
