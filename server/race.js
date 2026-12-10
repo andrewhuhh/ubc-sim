@@ -10,13 +10,15 @@ import { generatedName } from '../src/net/autoname.js';
 const BURST = 90, RATE = 45;
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
-const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {}, riders: {} });
+const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {}, riders: {}, confirm: {} });
+const PID = /^[\w-]{1,24}$/;
 
-/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it, except a countdown RACE_COUNT_MS sets). */
+/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it, except a countdown RACE_COUNT_MS sets and the rider window RACE_RIDE_MS sets). */
 export function raceTiming(env) {
   const k = Number(env?.RACE_LOBBY_MS) > 0 ? Number(env.RACE_LOBBY_MS) / RACE.lobby : 1;
   const T = Object.fromEntries(['lobby', 'rush', 'count', 'grace', 'cap'].map((n) => [n, Math.round(RACE[n] * k)]));
   if (Number(env?.RACE_COUNT_MS) > 0) T.count = Number(env.RACE_COUNT_MS);
+  T.ride = Number(env?.RACE_RIDE_MS) > 0 ? Number(env.RACE_RIDE_MS) : RACE.ride;
   T.speed = RACE.speed / k;
   T.scale = k;
   return T;
@@ -42,6 +44,7 @@ export class Race extends DurableObject {
     this.T = raceTiming(env);
     this.byWs = new WeakMap();
     this.last = new Map();
+    this.pending = new Map();
     this.s = null;
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || null; });
@@ -88,29 +91,65 @@ export class Race extends DurableObject {
     return ['go', ride ? { at: s.go, racers, fun: s.fun, ride } : { at: s.go, racers, fun: s.fun }];
   }
 
+  /** The driver (a lobby member, or a racer still out before the go) whose net id is pid, or undefined. */
+  driverOf(pid) {
+    const s = this.s, pool = s.phase === 'lobby' ? s.members : s.phase === 'race' && Date.now() < s.go ? s.racers : {};
+    return Object.keys(pool).find((id) => pool[id].pid === pid && !pool[id].out);
+  }
+
   /**
-   * c rides along with the driver whose net id is c.ride: refused (`noride`, then closed) unless that driver is a lobby
-   * member, or a racer still out before the go, without a passenger, and isn't c's own player.
+   * c asks to ride along with the driver whose net id is c.ride. Refused (`noride`, then closed) unless that driver is a
+   * lobby member, or a racer still out before the go, without a passenger, and isn't c's own player. The driver must also
+   * confirm c (their `rider` message naming c's own socket pid): until then c waits up to T.ride ms, then is refused.
    */
   async board(c) {
     const s = this.s;
     s.riders ??= {};
-    const pool = s.phase === 'lobby' ? s.members : s.phase === 'race' && Date.now() < s.go ? s.racers : {};
-    const of = Object.keys(pool).find((id) => pool[id].pid === c.ride && !pool[id].out);
-    if (!of || c.ride === c.pid || Object.values(s.riders).some((r) => r.of === of)) {
-      this.text(c, ['noride']);
-      try { c.ws.close(1000, 'noride'); } catch {}
-      return;
-    }
+    const of = this.driverOf(c.ride);
+    if (!of || !c.pid || c.ride === c.pid || Object.values(s.riders).some((r) => r.of === of)) return this.refuse(c);
+    if ((s.confirm ??= {})[of] === c.pid) return this.seat(c, of);
+    this.pending.set(c.id, { c, of, timer: setTimeout(() => this.refuse(c), this.T.ride) });
+  }
+
+  /** Refuses c's ride: `noride`, then its socket closes. */
+  refuse(c) {
+    clearTimeout(this.pending.get(c.id)?.timer);
+    this.pending.delete(c.id);
+    this.text(c, ['noride']);
+    try { c.ws.close(1000, 'noride'); } catch {}
+  }
+
+  /** Seats c as the rider of driver `of` (confirmed by them), and refuses anyone else waiting on that driver. */
+  async seat(c, of) {
+    const s = this.s;
+    clearTimeout(this.pending.get(c.id)?.timer);
+    this.pending.delete(c.id);
+    s.riders ??= {};
+    if (Object.values(s.riders).some((r) => r.of === of) || !this.driverOf(c.ride)) return this.refuse(c);
     s.riders[c.id] = { of, name: c.name, pid: c.pid };
+    for (const w of [...this.pending.values()]) if (w.of === of) this.refuse(w.c);
     await this.ctx.storage.put('s', s);
     this.text(c, ['aboard', of]);
     if (s.phase === 'race') this.text(c, this.goMsg(of));
   }
 
+  /** Driver c names who sits in its passenger seat (a net id, or null): seats them if they are waiting, and drops a rider it no longer names. */
+  async confirm(c, pid) {
+    const s = this.s;
+    if (!s.members[c.id] && !s.racers[c.id]) return;
+    pid = typeof pid === 'string' && PID.test(pid) ? pid : null;
+    (s.confirm ??= {})[c.id] = pid;
+    const aboard = Object.values(s.riders ?? {}).find((r) => r.of === c.id);
+    if (aboard && aboard.pid !== pid) this.unride(c.id, 'out');
+    const w = pid && [...this.pending.values()].find((o) => o.of === c.id && o.c.pid === pid);
+    if (w) return this.seat(w.c, c.id);
+    if (s.phase !== 'idle') await this.ctx.storage.put('s', s);
+  }
+
   /** Drops the passenger of driver `of` (they left or finished): `unride` with why, then their socket closes. */
   unride(of, why) {
     const s = this.s;
+    for (const w of [...this.pending.values()]) if (w.of === of) this.refuse(w.c);
     for (const [id, r] of Object.entries(s.riders ?? {})) {
       if (r.of !== of) continue;
       delete s.riders[id];
@@ -239,7 +278,12 @@ export class Race extends DurableObject {
   async leave(c, close) {
     const s = this.s;
     if (close) try { c.ws.close(1000, 'bye'); } catch {}
+    if (this.pending.has(c.id)) {
+      clearTimeout(this.pending.get(c.id).timer);
+      this.pending.delete(c.id);
+    }
     if (!s) return;
+    if (s.confirm) delete s.confirm[c.id];
     if (s.riders?.[c.id]) {
       delete s.riders[c.id];
       if (s.phase !== 'idle') await this.ctx.storage.put('s', s);
@@ -285,6 +329,7 @@ export class Race extends DurableObject {
   async clear() {
     this.s = fresh(this.s.room, this.s.route);
     this.last.clear();
+    for (const w of [...this.pending.values()]) this.refuse(w.c);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
@@ -315,6 +360,7 @@ export class Race extends DurableObject {
       return this.lobby();
     }
     if (m[0] === 'p' && s.phase === 'race') return this.move(c, m);
+    if (m[0] === 'rider') return this.confirm(c, m[1]);
     if (m[0] === 'quit') return this.leave(c, true);
   }
 

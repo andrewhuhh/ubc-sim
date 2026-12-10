@@ -1,9 +1,10 @@
 // Race passenger end to end, against a running API dev server (wrangler dev on :8787, with short race timings:
-// RACE_LOBBY_MS=1800 and RACE_COUNT_MS=1000 in .dev.vars). Two scripted sessions (POST /api/session with the protocol
-// header): the driver joins the Grand Loop lobby over a raw race socket; the passenger runs the real client code in
+// RACE_LOBBY_MS=1800, RACE_COUNT_MS=1000 and RACE_RIDE_MS=600 in .dev.vars). Two scripted sessions (POST /api/session with
+// the protocol header): the driver joins the Grand Loop lobby over a raw race socket and confirms its passenger with the
+// real activities/races/racing.js Racing.confirmRider; the passenger runs the real client code in
 // Node (activities/races/ridealong.js RideAlong, player/driving.js Driving over world/vehicles.js, and the lock in
 // activities/races/meets.js seatLocked/seatTarget), seated in a club coupe in the lot whose driver is the driver's net id.
-// It checks: the passenger boards (aboard), gets the go naming the driver, can't get out or switch seats during the race,
+// It checks: the passenger waits for the driver's confirmation and then boards (aboard), a stranger is refused, gets the go naming the driver, can't get out or switch seats during the race,
 // the driver streams through every gate and finishes, the passenger is dropped (unride done) and released, and D1 has a
 // race_records row for the driver and none for the passenger (wrangler d1 execute --local).
 // Not a *-check: verify doesn't run it. node tools/raceride-e2e.mjs [--base http://127.0.0.1:8787]
@@ -83,6 +84,7 @@ const { Driving } = await src('player/driving.js');
 const { addVehicles } = await src('world/vehicles.js');
 const { RideAlong } = await src('activities/races/ridealong.js');
 const { Meets } = await src('activities/races/meets.js');
+const { Racing } = await src('activities/races/racing.js');
 const { account } = await src('net/account.js');
 account.online = true;
 const def = COURSES.find((c) => c.id === ROUTE), [lx, lz] = def.lot;
@@ -111,8 +113,22 @@ P.pos.set(lx, 0, lz);
 ok('passenger sits in seat 1 of a club coupe in the lot', drive.it === coupe && drive.idx === 1 && P.driving === drive);
 const tick = setInterval(() => ride.update(true), 50);
 
+// The driver's side of the seat: the real Racing.confirmRider over its raw socket, its coupe holding 'pax' in seat 1.
+const dcar = {}, driver = Object.assign(Object.create(Racing.prototype), { sock: { send: dsend }, me: dme, lobby: {}, race: null, rider: { sock: null, pid: null, at: 0 } });
+const DP = { driving: { it: dcar, idx: 0, remoteSeat: new Map() } };
+driver.confirmRider(DP);
+await new Promise((r) => setTimeout(r, 300));
+ok('unconfirmed, the passenger waits: no aboard, no noride', !heard.some((m) => m[0] === 'aboard' || m[0] === 'noride') && !!ride.sock);
+DP.driving.remoteSeat.set('pax', [dcar, 1]);
+await new Promise((r) => setTimeout(r, 350));
+driver.confirmRider(DP);
 const aboard = await until('aboard', () => heard.find((m) => m[0] === 'aboard'));
-ok('the server confirms the ride: aboard ' + aboard[1], aboard[1] === dme && ride.ride?.driver === dme);
+ok('the driver confirms pax and the server seats them: aboard ' + aboard[1], aboard[1] === dme && ride.ride?.driver === dme);
+const zws = new NodeSocket(BASE.replace(/^http/, 'ws') + RACE.path + '?room=' + room + '&route=' + ROUTE + '&pid=zed&ride=drv', { headers: { Cookie: (await session()).cookie } });
+const zmsgs = [];
+zws.onmessage = (e) => zmsgs.push(JSON.parse(e.data));
+await until('stranger noride', () => zmsgs.find((m) => m[0] === 'noride'));
+ok('a stranger asking to ride the same driver is refused', !zmsgs.some((m) => m[0] === 'aboard'));
 ok('before the go the passenger is not locked in', !meets.seatLocked);
 dsend(['ready', true]);
 const go = await until('driver go', () => dmsgs.find((m) => m[0] === 'go'));
