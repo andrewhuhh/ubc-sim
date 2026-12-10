@@ -17,6 +17,30 @@ const EDGE = 40;
 const ARROW_EDGE = 56;
 const ARROW_RIGHT = TOUCH ? 96 : ARROW_EDGE;
 const OUT_MS = 600;
+const FLOOR_MS = 500;
+let floor = { at: -Infinity, y: Infinity };
+
+/** On touch, the top of the lowest touch controls (the button pad, the voice button and the stick's base, from their real layout), re-read every FLOOR_MS; elsewhere H. */
+function touchFloor(H) {
+  if (!TOUCH) return H;
+  const now = performance.now();
+  if (now - floor.at < FLOOR_MS) return Math.min(H, floor.y);
+  let y = Infinity;
+  const root = document.getElementById('touch');
+  if (root && !root.hidden) {
+    for (const b of root.querySelectorAll('.t-pad .t-btn, .t-voice')) {
+      const r = b.getBoundingClientRect();
+      if (r.width && r.top > H / 2) y = Math.min(y, r.top);
+    }
+    const stick = root.querySelector('.t-stick');
+    if (stick) {
+      const r = stick.getBoundingClientRect(), base = parseFloat(getComputedStyle(stick, '::before').height) || 0;
+      if (r.top > H / 2) y = Math.min(y, r.top - base / 2);
+    }
+  }
+  floor = { at: now, y };
+  return Math.min(H, y);
+}
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const v = new THREE.Vector3();
 
@@ -24,11 +48,12 @@ const v = new THREE.Vector3();
 function pinArrow(el, cam, d, W = innerWidth, H = innerHeight) {
   const ahead = v.z < 0, ndcX = ahead ? (v.x * cam.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * cam.projectionMatrix.elements[5]) / -v.z : 0;
   let x = (ndcX + 1) * W / 2, y = (1 - ndcY) * H / 2, angle = Math.PI / 2;
-  const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88;
+  const bottom = Math.min(H - ARROW_EDGE, touchFloor(H) - ARROW_EDGE / 2);
+  const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88 && y < bottom;
   if (!onScreen) {
     const len = Math.hypot(v.x, v.y) || 1, dx = v.x / len || 0, dy = -v.y / len || 1;
-    const half = dx > 0 ? W / 2 - ARROW_RIGHT : W / 2 - ARROW_EDGE;
-    const t = Math.min(half / Math.max(1e-3, Math.abs(dx)), (H / 2 - ARROW_EDGE) / Math.max(1e-3, Math.abs(dy)));
+    const half = dx > 0 ? W / 2 - ARROW_RIGHT : W / 2 - ARROW_EDGE, halfY = dy > 0 ? bottom - H / 2 : H / 2 - ARROW_EDGE;
+    const t = Math.min(half / Math.max(1e-3, Math.abs(dx)), Math.max(0, halfY) / Math.max(1e-3, Math.abs(dy)));
     x = W / 2 + dx * t;
     y = H / 2 + dy * t;
     angle = Math.atan2(dy, dx);

@@ -710,7 +710,8 @@ const UI = {
   /**
    * A race's next checkpoint marked like a waypoint (ui/marks/marks.js over activities/races/beam.js raceBeam) over the
    * real HUD markup: the beam in the car meets' orange (meets.js route colour) 320 m ahead with the arrow and distance over it (`on`, the
-   * default), or behind and to the right, the arrow pinned to the screen edge (`off`). Under --touch the touch layout
+   * default), behind and to the right, the arrow pinned to the screen edge (`off`), or close, well below and to the right,
+   * the arrow pinned to the bottom (`low`). Under --touch the touch layout
    * (ui/touch.js) shows as while driving, and the result names any touch button the arrow overlaps.
    */
   async racewaypoint(arg) {
@@ -737,7 +738,7 @@ const UI = {
     camera.lookAt(0, 1.7, -10);
     camera.updateMatrixWorld();
     const color = ORANGE, beam = new Beam(scene, { race: true });
-    beam.at(arg === 'off' ? { x: 260, z: 140 } : { x: 60, z: -320 }, 0, color);
+    beam.at(arg === 'low' ? { x: 8, z: 6 } : arg === 'off' ? { x: 260, z: 140 } : { x: 60, z: -320 }, arg === 'low' ? -30 : 0, color);
     beam.update(0);
     const marks = new Marks({ tracker: { show() {}, clear() {} }, scene, camera, player: { pos: camera.position }, ground: () => 0, physics: {}, sound: {}, toast() {}, party: { listen() {}, id: null }, labels: document.getElementById('labels') || hudEl, hud: hudEl, load: [], save() {}, can: () => true });
     marks.update(true, raceBeam());
@@ -745,7 +746,7 @@ const UI = {
     await frames(4);
     const el = marks.raceEl, r = el.getBoundingClientRect();
     const hits = (b) => b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
-    const overlaps = TOUCH ? [...document.querySelectorAll('#hud button, #hud [id^="t-"]')].filter((b) => getComputedStyle(b).display !== 'none' && hits(b.getBoundingClientRect())).map((b) => b.id || b.className) : undefined;
+    const overlaps = TOUCH ? [...document.querySelectorAll('#touch .t-btn')].filter((b) => getComputedStyle(b).display !== 'none' && hits(b.getBoundingClientRect())).map((b) => b.dataset.act) : undefined;
     return { shown: !el.hidden, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), box: [r.left, r.top, r.right, r.bottom].map(Math.round), dist: el.lastChild.textContent, tone: getComputedStyle(el).getPropertyValue('--c').trim(), overlaps };
   },
   async deepsea() {
