@@ -5,6 +5,7 @@
 //
 // cast: the power bar runs `speed` times faster and a perfect cast needs `perfect`. A perfect cast flies `far` m,
 //   its junk chance is multiplied by `junk` and sizes roll rand() ** `size`; any other cast winds in at `miss` speed.
+//   On every rod but the Dredge Rod a perfect cast rolls no Common fish (fishloot.js noCommons).
 // bite: bite waits times `wait`, hook windows times `win`. A hook within `fast.ms` of the bite starts the fight
 //   `fast.prog` further along with `fast.stamina` knocked off the fish.
 // fight: the catch bar times `bar`, progress loss times `loss`. With `red`, run tension rises `rise` times faster
