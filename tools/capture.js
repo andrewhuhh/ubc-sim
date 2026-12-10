@@ -1105,6 +1105,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
+  /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
+  modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
   /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother|staffcontrib|playercontrib> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),

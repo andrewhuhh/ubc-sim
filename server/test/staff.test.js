@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
-import { client } from './helpers.js';
+import { client, logLine } from './helpers.js';
 import { STAFF, SESSION_COOKIE } from '../../src/net/protocol.js';
 import { offend } from '../autoban.js';
 import { flushAlerts, payload } from '../alerts.js';
@@ -18,7 +18,9 @@ const hooked = (respond = () => new Response(null, { status: 204 })) => {
   const real = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url) !== HOOK) return real(url, init);
-    sent.push(JSON.parse(init.body));
+    const body = JSON.parse(init.body);
+    Object.defineProperty(body, 'line', { value: body.embeds ? logLine(body) : body.content });
+    sent.push(body);
     return respond();
   });
   return sent;
@@ -98,10 +100,10 @@ describe('staff roles', () => {
     const over = await act(helper, { code: t.code, action: 'mute', ms: 60000 });
     expect([over.status, over.data.error]).toEqual([429, 'cap']);
     expect((await act(helper, { code: t.code, action: 'mute', ms: 60000 })).status).toBe(429);
-    const caps = sent.filter((p) => p.content.startsWith('**Action cap**'));
+    const caps = sent.filter((p) => p.line.startsWith('**Action cap**'));
     expect(caps).toHaveLength(1);
-    expect(caps[0].content).toContain('Busy Helper');
-    expect(caps[0].content).toContain('helper');
+    expect(caps[0].line).toContain('Busy Helper');
+    expect(caps[0].line).toContain('helper');
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM staff_actions WHERE actor = ? AND action = 'cap'").bind(helper.id).first('n'))).toBe(2);
     await env.DB.prepare('UPDATE staff_actions SET at = at - ? WHERE actor = ?').bind(H, helper.id).run();
     expect((await act(helper, { code: t.code, action: 'mute', ms: 60000 })).status).toBe(201);
@@ -242,25 +244,25 @@ describe('Discord alerts', () => {
     await env.DB.prepare("UPDATE accounts SET email = 'secret-person@example.com' WHERE id = ?").bind(bad.id).run();
     expect((await report(a, bad, ['hello', 'you fucking faggot'], 'harassment', 'he is a fucking creep @everyone ' + 'x'.repeat(200))).status).toBe(201);
     expect((await report(b, bad, ['more abuse'], 'hate')).status).toBe(201);
-    const reports = sent.filter((p) => p.content.startsWith('**Report**'));
+    const reports = sent.filter((p) => p.line.startsWith('**Report**'));
     expect(reports).toHaveLength(1);
     const [p] = reports;
-    expect(Object.keys(p).sort()).toEqual(['allowed_mentions', 'content', 'username']);
+    expect(Object.keys(p).sort()).toEqual(['allowed_mentions', 'content', 'embeds', 'username']);
     expect(p.allowed_mentions).toEqual({ parse: [] });
-    expect(p.content).toContain('Mouthy (' + bad.code + ')');
-    expect(p.content).toContain('· Harassment/bullying ·');
-    expect(p.content).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
-    expect(p.content).not.toMatch(/faggot|fucking/i);
-    expect(p.content).not.toContain('example.com');
-    expect(p.content).not.toMatch(/fd00:|\d+\.\d+\.\d+\.\d+/);
+    expect(p.line).toContain('Mouthy (' + bad.code + ')');
+    expect(p.line).toContain('· Harassment/bullying ·');
+    expect(p.line).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
+    expect(p.line).not.toMatch(/faggot|fucking/i);
+    expect(p.line).not.toContain('example.com');
+    expect(p.line).not.toMatch(/fd00:|\d+\.\d+\.\d+\.\d+/);
 
     await flushAlerts({ ...env, DISCORD_WEBHOOK_URL: HOOK });
-    expect(sent.filter((x) => x.content.startsWith('**Report**'))).toHaveLength(1);
+    expect(sent.filter((x) => x.line.startsWith('**Report**'))).toHaveLength(1);
     await flushAlerts({ ...env, DISCORD_WEBHOOK_URL: HOOK }, Date.now() + ALERTS.reportMs + 1);
-    const after = sent.filter((x) => x.content.startsWith('**Report**'));
+    const after = sent.filter((x) => x.line.startsWith('**Report**'));
     expect(after).toHaveLength(2);
-    expect(after[1].content).toContain('2 reports, 2 reporters');
-    expect(after[1].content).toMatch(/Hate speech, Harassment\/bullying|Harassment\/bullying, Hate speech/);
+    expect(after[1].line).toContain('2 reports, 2 reporters');
+    expect(after[1].line).toMatch(/Hate speech, Harassment\/bullying|Harassment\/bullying, Hate speech/);
   });
 
   it('alerts staff bans and timeouts, autoban bans and reviews, and masks a slur name', async () => {
@@ -268,20 +270,20 @@ describe('Discord alerts', () => {
     const hooks = { ...env, DISCORD_WEBHOOK_URL: HOOK };
     const mod = await account('Alert Mod', 'mod', { DISCORD_WEBHOOK_URL: HOOK }), t = await account('Timed Out');
     expect((await act(mod, { code: t.code, action: 'timeout', ms: D, reason: 'spam' })).status).toBe(201);
-    expect(sent.at(-1).content).toBe('**Timeout** Timed Out (' + t.code + ') · 1 d · by Alert Mod (' + mod.code + ', mod) · spam');
+    expect(sent.at(-1).line).toBe('**Timeout** Timed Out (' + t.code + ') · 1 d · by Alert Mod (' + mod.code + ', mod) · spam');
     expect((await act(mod, { code: t.code, action: 'mute', ms: H })).status).toBe(201);
     expect(sent).toHaveLength(2);
-    expect(sent.at(-1).content).toBe('**Mute** Timed Out (' + t.code + ') · 1 h · by Alert Mod \\(' + mod.code + ', mod\\)');
+    expect(sent.at(-1).line).toBe('**Mute** Timed Out (' + t.code + ') · 1 h · by Alert Mod \\(' + mod.code + ', mod\\)');
 
     const bad = await account('Slur Guy');
     await env.DB.prepare("UPDATE accounts SET name = 'faggot99' WHERE id = ?").bind(bad.id).run();
     const at = Date.now();
     for (let i = 0; i < 4; i++) await offend(hooks, bad.id, 'slur', { detail: { where: 'room' } }, at);
-    expect(sent.at(-1).content).toMatch(/^\*\*Autoban\*\* f\*\*\* \(/);
-    expect(sent.at(-1).content).toContain('1 d ban');
+    expect(sent.at(-1).line).toMatch(/^\*\*Autoban\*\* f\*\*\* \(/);
+    expect(sent.at(-1).line).toContain('1 d ban');
     for (let i = 0; i < 4; i++) await offend(hooks, bad.id, 'slur', { detail: { where: 'room' } }, at + 2 * D);
-    expect(sent.at(-1).content).toMatch(/^\*\*Autoban review\*\*/);
-    expect(sent.every((p) => !/faggot/.test(p.content))).toBe(true);
+    expect(sent.at(-1).line).toMatch(/^\*\*Autoban review\*\*/);
+    expect(sent.every((p) => !/faggot/.test(p.line))).toBe(true);
   });
 
   it('never holds up or fails the request when Discord is down or slow', async () => {
@@ -302,6 +304,8 @@ describe('Discord alerts', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => (String(url) === HOOK ? Promise.reject(new Error('down')) : real(url, init)));
     const b = await account('Down B', null, { DISCORD_WEBHOOK_URL: HOOK }), bad2 = await account('Down Target');
     expect((await report(b, bad2, ['y'])).status).toBe(201);
-    expect(payload('x'.repeat(5000)).content.length).toBeLessThanOrEqual(2000);
+    const big = payload('needs', 'x'.repeat(5000), ['y'.repeat(5000)]);
+    expect(big.content.length).toBeLessThanOrEqual(2000);
+    expect(big.embeds[0].description.length).toBeLessThanOrEqual(4096);
   });
 });

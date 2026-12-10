@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
-import { client, established } from './helpers.js';
+import { client, established, logLine } from './helpers.js';
 import { HOOKS, KINDS, hookFor, postDiscord } from '../discord.js';
 import { ChatMirror, mirrorText } from '../chatmirror.js';
 import { CHATMIRROR, ALERTS } from '../modconfig.js';
@@ -122,7 +122,7 @@ describe('audit log', () => {
     expect((await key('role', { code: t.code, role: 'helper' })).status).toBeLessThan(300);
     expect((await key('sky', { id: 'meteors', mins: 10 })).status).toBeLessThan(300);
     expect((await key('events', { id: 'log-derby', kind: 'derby', name: 'Log Derby', start: Date.now() + 48 * H, mins: 30 })).status).toBeLessThan(300);
-    const lines = sent.of('logs').map((b) => b.content);
+    const lines = sent.of('logs').map(logLine);
     expect(sent.every((s) => s.to === 'logs')).toBe(true);
     expect(lines[0]).toBe('**Mute** Log Target (' + t.code + ') · 1 h · spam \\*bold\\* · by Log Mod \\(' + mod.code + ', mod\\)');
     expect(lines[1]).toBe('**Kick** Log Target (' + t.code + ') · by Log Mod \\(' + mod.code + ', mod\\)');
@@ -140,20 +140,20 @@ describe('audit log', () => {
     expect(sent.every((s) => JSON.stringify(s.body.allowed_mentions) === '{"parse":[]}')).toBe(true);
   });
 
-  it('logs a flagged anomaly once per account and kind per window, and skips kinds not worth a look', async () => {
+  it('logs a flagged anomaly once per account, kind and err per window, counts the repeats, and skips kinds not worth a look', async () => {
     const sent = hooked();
     const p = await account('Fast Feet');
     const hooks = { ...env, ...ALL }, now = Date.now();
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 40, mode: 'walk', ip: '203.0.113.9', n: 3 } }, now);
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 41, n: 1 } }, now + 1000);
     await logAnomaly(hooks, p.id, { kind: 'rt_chat', detail: { burst: 4, n: 1 } }, now + 2000);
-    expect(sent.of('logs').map((b) => b.content)).toEqual(['**Flag** rt\\_speed · Fast Feet (' + p.code + ') · h 40, mode walk, n 3']);
+    expect(sent.of('logs').map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · walking · 40 m in one update · 3 moves refused']);
     await logAnomaly(hooks, p.id, { kind: 'econ', detail: [{ t: 'slots', big: 9e6 }] }, now + 3000);
     expect(sent).toHaveLength(1);
     await logAnomaly(hooks, p.id, { kind: 'econ', detail: [{ t: 'slots', big: 9e6 }] }, now + 3000 + ALERTS.flagGapMs);
     expect(sent).toHaveLength(2);
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 44, n: 1 } }, now + ALERTS.flagMs + 1);
-    expect(sent).toHaveLength(3);
+    expect(sent.of('logs').slice(2).map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · ×2 in 10 min', '**Flag · moving too fast** Fast Feet (' + p.code + ') · 44 m in one update']);
     expect(JSON.stringify(sent)).not.toContain('203.0.113.9');
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'rt_speed'").bind(p.id).first('n')).toBe(3);
   });

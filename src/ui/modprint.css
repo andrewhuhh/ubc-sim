@@ -1,0 +1,17 @@
+/* The staff print review page (mod/print.html, ui/modprint.js): one card, centred, phone first. */
+html, body { margin: 0; min-height: 100%; background: var(--ui-deep); color: var(--ui-text); }
+body { font: var(--ui-w-regular) var(--ui-t-md) / var(--ui-lh-body) var(--ui-font); }
+#app { box-sizing: border-box; display: grid; justify-items: center; padding: max(var(--ui-s4), var(--ui-safe-t)) var(--ui-s4) max(var(--ui-s4), var(--ui-safe-b)); }
+.mpr { box-sizing: border-box; display: grid; gap: var(--ui-gap); width: 100%; max-width: var(--ui-phone-w); }
+.mpr-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap); }
+.mpr-head h1 { margin: 0; font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-tight) var(--ui-font-display); }
+.mpr-price { color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-tight) var(--ui-font-display); }
+.mpr-code, .mpr-sub { color: var(--ui-text-2); font-weight: var(--ui-w-regular); }
+.mpr-sub { margin-top: calc(-1 * var(--ui-gap-sm)); font-size: var(--ui-t-sm); }
+.mpr-art { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: var(--ui-r-inner); background: var(--ui-tint); object-fit: contain; }
+.mpr-state { margin: 0; color: var(--ui-text); font-weight: var(--ui-w-medium); }
+.mpr-facts b { font-family: var(--ui-font-display); }
+.mpr-note { margin: 0; color: var(--ui-red); }
+.mpr-acts, .mpr-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap-sm); }
+.mpr-reasons > :last-child { grid-column: 1 / -1; }
+.mpr-line { max-width: var(--ui-phone-w); margin: var(--ui-section) 0 0; color: var(--ui-text-2); text-align: center; }
