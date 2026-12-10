@@ -30,6 +30,7 @@ jobs:
           TIER: ${{ matrix.tier }}
           AS: ${{ matrix.as }}
         run: |
+          set +e
           mkdir -p out
           W=""; [ "$AS" = staff ] && W=staff
           for k in 1 2 3 4 5 6; do
