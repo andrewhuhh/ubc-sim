@@ -90,9 +90,11 @@ export class Study {
     this.fails = 0;
     if (!fresh) return;
     const kind = Math.floor(session.start / 1000) % 2 ? 'book' : 'laptop';
+    const desk = this.ctx.desk?.() ?? null;
     this.ctx.player.study = kind;
+    this.ctx.player.studyDesk = desk != null;
     this.ctx.player.vel.set(0, 0, 0);
-    this.ctx.avatar.studyProp(kind);
+    this.ctx.avatar.studyProp(kind, desk);
     this.ctx.begin(resumed);
     unlockPointer();
     pushEsc(this.esc);
@@ -182,6 +184,7 @@ export class Study {
     this.session = null;
     clearInterval(this.timer);
     this.ctx.player.study = null;
+    this.ctx.player.studyDesk = false;
     this.ctx.avatar.studyProp(null);
     popEsc(this.esc);
     document.body.classList.remove('studying');

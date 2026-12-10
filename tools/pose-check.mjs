@@ -50,6 +50,9 @@ assert.deepEqual(peerPose('idle', 1), { stance: null, wall: 0, crouch: true, sli
 assert.deepEqual(peerPose('walk', 2), { stance: null, wall: 0, crouch: true, slide: true });
 assert.deepEqual(peerPose('sit', 1), { stance: null, wall: 0, crouch: false, slide: false });
 assert.equal(peerPose('study', 3).stance, null);
+// A study's byte is its own: bit 1 is the book, bit 2 a desk seat (net/players.js). No value of it reads as a stance, a wall side, a crouch or a slide.
+for (let b = 0; b < 4; b++) assert.deepEqual(peerPose('study', wire('study', b).pose), { stance: null, wall: 0, crouch: false, slide: false }, 'a study byte of ' + b);
+for (let b = 0; b < 4; b++) assert.equal(wire('study', b).pose, b, 'a study byte of ' + b + ' crosses the wire whole');
 
 // The server: a posing player is on foot (the hub zones let them in and keep them) and has a top speed of its own.
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
