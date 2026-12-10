@@ -1,7 +1,7 @@
 import { refresh as refreshKeys } from '../../core/bindings.js';
 import { dateLabel, gameAt, tideState, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
-import { balance, money, onWallet } from '../../economy/wallet.js';
+import { shownBalance, onBalance, money } from '../../economy/wallet.js';
 import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { placeholderName } from '../../net/protocol.js';
@@ -101,7 +101,7 @@ export class Phone {
     this.el = { time: q('.ph-time'), net: q('.ph-net'), tide: q('.ph-tide'), inbox: q('.ph-inbox'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), wx: this.widgets.querySelector('.ph-wx'), bal: this.widgets.querySelector('.ph-bal'), notes: q('.ph-notes'), empty: q('.ph-empty'), banner: q('.ph-banner') };
     this.notes = [];
     this.unread = 0;
-    this.trend = [balance()];
+    this.trend = [shownBalance()];
     this.el.bal.addEventListener('click', () => this.openApp('bank'));
     this.tabs = q('.ph-tabs');
     this.tabs.addEventListener('click', (e) => {
@@ -109,13 +109,13 @@ export class Phone {
       if (t && t.dataset.tab !== this.app) this.openApp(t.dataset.tab);
     });
     const sync = () => {
-      this.el.bal.querySelector('b').textContent = money(balance());
+      this.el.bal.querySelector('b').textContent = money(shownBalance());
       this.spark();
     };
-    onWallet((cents, gain) => {
-      if (cents !== this.trend[this.trend.length - 1]) this.trend = [...this.trend, cents].slice(-TREND);
+    onBalance((cents, was) => {
+      this.trend = [...this.trend, cents].slice(-TREND);
       sync();
-      if (!gain) return;
+      const gain = cents - was;
       const d = this.el.bal.querySelector('i');
       d.textContent = (gain > 0 ? '+' : '−') + money(Math.abs(gain));
       d.className = gain > 0 ? 'up' : 'down';

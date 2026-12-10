@@ -81,6 +81,8 @@ jobs:
         run: node tools/chatscroll-test.mjs
       - name: Phone home screen and app places
         run: node tools/phonehome-test.mjs
+      - name: Wallet displays follow the server's balance
+        run: node tools/wallet-test.mjs
       - name: No nested card backings in the phone
         run: node tools/backing-test.mjs
       - name: Inline chips keep chat line padding
