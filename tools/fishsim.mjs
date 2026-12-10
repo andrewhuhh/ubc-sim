@@ -20,6 +20,7 @@ import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
 import { biteAt, snagAt, freeMs, workOf } from '../src/activities/fishing/tackle.js';
+import { deepFrenzies } from '../src/activities/fishing/deepfrenzy.js';
 import { BANDS, DEPTH, markAt, depthOf, stopAt, stretchAt } from '../src/activities/fishing/depth.js';
 import { price } from '../src/economy/prices.js';
 import { DAY_MS } from '../src/core/gametime.js';
