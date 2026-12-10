@@ -2070,15 +2070,16 @@ const UI = {
     const baked = await loadMap('data/map/ubc/', { overview: true }).catch(() => null);
     const tiles = baked ? new MapTiles({ baked }) : { paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } }, wanted: [] };
     stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
-    const player = { x: -603, z: -475, heading: 2.4 }, picks = [];
-    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player, yaw: () => player.heading + Math.PI, northUp: () => false });
+    const face = { n: 0, ne: 1, e: 2, se: 3, s: 4, sw: 5, w: 6, nw: 7 }[q.get('face')];
+    const player = { x: -603, z: -475, heading: face == null ? 2.4 : Math.PI - face * Math.PI / 4 }, picks = [];
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player });
     const state = (window.mapfollow = { map, player, picks, drive: true, view: () => ({ ...map.view, follow: map.follow, button: !map.root.querySelector('.map-recenter').hidden }) });
     const ms = [];
     const tick = () => {
       if (state.drive) {
         player.x += Math.sin(player.heading) * 0.4;
         player.z += Math.cos(player.heading) * 0.4;
-        player.heading += 0.004;
+        if (face == null) player.heading += 0.004;
       }
       const t = performance.now();
       map.draw();
