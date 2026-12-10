@@ -61,16 +61,16 @@ export class PartyHud {
     if (party.id && party.id === was) {
       for (const [code, name] of this.names) {
         if (prev.has(code) || code === mine) continue;
-        if (yours(code)) chat.notice([tag(name), ' joined your party'], 'roster', 'all');
+        if (yours(code)) chat.notice([tag(name), ' joined your party'], 'roster personal', 'all');
         else chat.notice([tag(name), ' joined the party'], 'roster', 'party');
       }
       for (const [code, name] of prev) if (!this.names.has(code) && code !== mine) chat.notice([tag(name), ' left the party'], 'roster', 'party');
     } else if (party.id) {
       const others = party.members.filter((m) => m.code !== mine), lead = !party.leading && party.name(party.lead);
-      if (others.length === 1 && yours(others[0].code)) chat.notice([tag(others[0].name), ' joined your party'], 'roster', 'all');
-      else chat.notice(lead ? ['You joined ', tag(lead), "'s party"] : ['You joined a party'], 'roster', 'all');
+      if (others.length === 1 && yours(others[0].code)) chat.notice([tag(others[0].name), ' joined your party'], 'roster personal', 'all');
+      else chat.notice(lead ? ['You joined ', tag(lead), "'s party"] : ['You joined a party'], 'roster personal', 'all');
       tips?.show('party');
-    } else if (was) chat.notice(['You left the party'], 'roster', 'all');
+    } else if (was) chat.notice(['You left the party'], 'roster personal', 'all');
     chat.drawTabs();
     this.draw();
     clearInterval(this.timer);

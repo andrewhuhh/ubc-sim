@@ -469,7 +469,7 @@ export class Farming {
       if (!crop || !peer || performance.now() - (this.remoteFinds.get(id) || 0) < 4000) return;
       this.remoteFinds.set(id, performance.now());
       const value = Math.max(crop.range[0], Math.min(crop.range[1], Number(data.value) || crop.range[0]));
-      this.ctx.chat?.system(peer.name + ' harvested ' + crop.name + ' (' + formatMeasure(crop, value) + ')!');
+      this.ctx.chat?.system(peer.name + ' harvested ' + crop.name + ' (' + formatMeasure(crop, value) + ')!', true);
     });
   }
 
