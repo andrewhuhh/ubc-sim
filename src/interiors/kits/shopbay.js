@@ -26,7 +26,7 @@ export function shopBay(room, level, front, out, W, D, it, { seed = 0, height = 
     const [s, t] = at(a, d);
     room.box(s, t, y0 + y, Math.max(w, 0.01), Math.max(h, 0.01), Math.max(dd, 0.01), color, { rot, solid: !!o.solid, mat: o.mat || 'paint' });
   };
-  const staff = { shirt: it.kind.tier === 3 ? '#3a4046' : it.look.fascia, pants: '#24282c' }, out0 = face(room, ns, nt);
+  const staff = { shirt: it.kind.tier === 3 ? '#3a4046' : it.look.fascia, pants: '#24282c', name: it.shop.n, room: TEMPLATES[it.kind.template].room }, out0 = face(room, ns, nt);
   let lights = 0;
   const put = {
     box,

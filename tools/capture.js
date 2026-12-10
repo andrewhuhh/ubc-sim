@@ -2723,6 +2723,31 @@ async function standVenues(room, scene, camera) {
 }
 
 /**
+ * Stands the shop staff (interiors/shopstaff.js) on the layout's tagged counters as a hub realm opens them, with talk on:
+ * the player stands at the camera, the staff in reach is talked to, and the prompt line, name tags and speech bubble are
+ * drawn over the shot ('&staff=1'). stats: the staffed counters and the prompt and line of the one in reach.
+ */
+async function standStaff(room, scene, camera) {
+  const [{ ShopStaff }, { stackPrompt }] = await Promise.all([import('../src/interiors/shopstaff.js'), import('../src/core/interact.js')]);
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+  const opened = [], player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z) };
+  const staff = new ShopStaff({ scene, camera, player, talk: () => true, state: () => 'play' }, { riders: [], on: (k, fn) => k === 'open' && opened.push(fn) });
+  const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
+  for (const fn of opened) fn(null, { spots });
+  for (let k = 0; k < 4; k++) staff.update(0.25);
+  const t = staff.target('<kbd>E</kbd>'), counters = spots.filter((sp) => sp.kind === 'counter' && sp.tag).map((sp) => [sp.tag.name || '', +sp.s.toFixed(1), +sp.t.toFixed(1), sp.level]);
+  if (t) t.act();
+  const stats = { staffed: counters.length, counters, prompt: t?.prompt ?? null, said: t?.key.bubble ?? null };
+  return {
+    stats,
+    say() {
+      staff.cast.hud(true);
+      if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + stackPrompt(t.prompt) + '</div>');
+    },
+  };
+}
+
+/**
  * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
  * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
  */
@@ -2907,11 +2932,13 @@ async function interior(spec) {
     }
   }
   if (q.has('venues')) await standVenues(room, scene, cam);
+  const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+  if (staff) staff.say();
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats };
 }
 
 /**
