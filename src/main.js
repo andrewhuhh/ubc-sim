@@ -1396,6 +1396,7 @@ held = new Held({
   release: (obj) => { tips.hide(); if (!obj.free) keys.clear(); unlockPointer(); },
   blocked: (obj) => (engaged.table() && !obj.free) || study.active || knockcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { clubGear.stowed = fight.stowed = fishing.stowed = on; },
+  posing: () => !!selfie,
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
