@@ -5,7 +5,7 @@
 // building id) and how many people were around. Per frame it only adds to fixed arrays: no allocation, no DOM reads.
 import { build } from './version.js';
 import { prof } from './diag.js';
-import { LEAN } from './quality.js';
+import { LEAN, CANVAS_ARM } from './quality.js';
 import { EDGES, bucket, histPct, resPct, crowdBucket } from './playhist.js';
 
 const SAMPLE = 0.25, SPAN_MS = 60000, MIN_MS = 10000, POST_MS = 300000, MAX_SAMPLES = 60, BATCH = 20, RETURN_MS = 3000;
@@ -57,7 +57,7 @@ export function playSampler({ renderer, gpuTime = null, playing, mode, where, cr
   const flush = () => {
     postedAt = performance.now();
     if (!queue.length) return;
-    const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), lean: LEAN ? 1 : 0, dev, gpu, samples: queue.splice(0, BATCH) });
+    const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), lean: LEAN ? 1 : 0, dev, gpu: (gpu + ' ' + CANVAS_ARM).trim(), samples: queue.splice(0, BATCH) });
     if (!navigator.sendBeacon?.('/api/play', new Blob([body], { type: 'application/json' }))) fetch('/api/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
   };
   const away = () => {

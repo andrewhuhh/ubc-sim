@@ -14,6 +14,21 @@ export const TOUCH = param != null ? param !== '0' : coarse && navigator.maxTouc
 const iosParam = query.get('ios');
 export const IOS_BOOT = iosParam != null ? iosParam !== '0' : /\b(iPhone|iPad|iPod)\b/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+/**
+ * The canvas-release trial (AGA-294): on the iOS boot profile half of browsers free static canvases after upload
+ * (core/perf.js) and half keep them, picked once per browser and kept in localStorage, so the load, crash and play
+ * rows can be read per arm. 'fc1' frees, 'fc0' keeps, '' off the profile; `?freecanvas=1|0` forces an arm. Boot
+ * reports and play samples carry it after the GPU's name, load failures at the end of their detail.
+ */
+const armParam = query.get('freecanvas');
+function canvasArm() {
+  if (armParam != null) return armParam !== '0' ? 'fc1' : 'fc0';
+  let arm = store.get('fc', null);
+  if (arm !== 'fc1' && arm !== 'fc0') store.set('fc', (arm = Math.random() < 0.5 ? 'fc1' : 'fc0'));
+  return arm;
+}
+export const CANVAS_ARM = IOS_BOOT ? canvasArm() : armParam != null && armParam !== '0' ? 'fc1' : '';
+
 export const TIERS = ['low', 'medium', 'high', 'ultra'];
 
 /**
