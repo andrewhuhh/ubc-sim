@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { FUNNEL } from '../../src/net/protocol.js';
-import { recordVisit, cleanArrival, serverMilestone, osOf, digestDay } from '../funnel.js';
+import { recordVisit, cleanArrival, serverMilestone, osOf, digestDay, DAY_OFFSET } from '../funnel.js';
 import { markPlay, playSpent, STANDING } from '../standing.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -159,9 +159,10 @@ describe('inbound funnel', () => {
     const tag = 'days' + Date.now();
     const a = await guest({ src: tag }), b = await guest({ src: tag }), idle = await guest({ src: tag });
     const rows = async (id) => (await env.DB.prepare('SELECT day, visits, ms FROM play_days WHERE account_id = ? ORDER BY day').bind(id).all()).results;
-    await age(a.id, 3 * DAY);
-    await age(b.id, 3 * DAY);
-    await age(idle.id, 3 * DAY);
+    const noon = 3 * DAY + (((await inbound(a.id)).created_at + DAY_OFFSET) % DAY) - DAY / 2;
+    await age(a.id, noon);
+    await age(b.id, noon);
+    await age(idle.id, noon);
     const t0 = (await inbound(a.id)).created_at + 60e3, d0 = digestDay(t0);
     await markPlay(env, [a.id, b.id], true, t0);
     await markPlay(env, [a.id], true, t0 + 60e3);
