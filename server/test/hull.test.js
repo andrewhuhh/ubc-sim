@@ -28,8 +28,8 @@ const conn = (r, p) => [...r.conns.values()].find((o) => o.tid === p.tid);
 const newRoom = () => 'hull-' + crypto.randomUUID().slice(0, 8);
 const WALK = 1;
 
-function stateMsg(x, z, mode = WALK) {
-  const a = [1234, x, 1, z, 0.5, mode, 3.2, 0], buf = new ArrayBuffer(1 + stateBytes(a)), dv = new DataView(buf);
+function stateMsg(x, z, mode = WALK, tp = 0) {
+  const a = [1234, x, 1, z, 0.5, mode, 3.2, tp], buf = new ArrayBuffer(1 + stateBytes(a)), dv = new DataView(buf);
   dv.setUint8(0, 1);
   writeState(dv, 1, a);
   return buf;
@@ -350,6 +350,11 @@ describe('coming back aboard after a reload (AGA-548)', () => {
     await inRegion(room, (r) => { r.hulls.recs[0] = null; const e = r.hulls.left.get(late.account); e.at -= BACK.ms + 1; });
     const [sx, sz] = shore(0), back = await player(room, sx, sz, 'Skipper', helm), gone = await player(room, sx, sz, 'Mate', late);
     expect(await until(() => aboard(back)[0])).toEqual([-1, Math.round(was.x * 10) / 10, Math.round(was.z * 10) / 10]);
+    const [lx, lz] = [sx + 276, sz];
+    back.send(['t', lx, lz]);
+    back.ws.send(stateMsg(lx, lz, WALK, 1));
+    const landed = await until(() => inRegion(room, (r) => { const c = conn(r, back); return c.pos?.x === Math.fround(lx) && { hops: c.hops?.length || 0, flags: Object.keys(c.flags) }; }));
+    expect(landed).toEqual({ hops: 1, flags: [] });
     await settle();
     expect(aboard(gone)).toEqual([]);
     for (const p of [back, gone]) p.ws.close(1000);
