@@ -126,7 +126,7 @@ export async function phonehome(arg = 'new', frames) {
   phone.badge('bank', transfers.waiting.length > 0);
   phone.balanceNote(bankLine(transfers));
   const { PhoneCamera } = await import('../src/ui/phone/camera.js');
-  const cam = new PhoneCamera({ canvas: document.createElement('canvas'), camera: null, drone: { start: noop, stop: noop, reset: noop, fov: 60, edge: 0, roll: 0, dist: 0 }, held: { close: noop }, sound: null, lock: noop, busy: () => false,
+  const cam = new PhoneCamera({ canvas: document.createElement('canvas'), camera: null, drone: { start: noop, stop: noop, reset: noop, portrait: noop, fov: 60, edge: 0, roll: 0, dist: 0 }, held: { close: noop }, sound: null, lock: noop, busy: () => false,
     where: () => ({ name: 'Main Mall', x: 0, z: 0 }), site: () => null, photos: () => { root.hidden = false; phone.openApp('photos'); } });
   window.__cam = cam;
   await cam.sync();

@@ -1104,6 +1104,8 @@ const UI = {
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
+  closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
@@ -1735,6 +1737,63 @@ const UI = {
       feed({ k: 'issue', n: 12 });
     }
     chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Private social lines (ui/sociallines.js, and ui/partyhud.js's joins) in Global with chat open, between room feed
+   * lines: a friend request and its acceptance, waves, a party invite and the join, a dorm room invite and a coin flip
+   * challenge, from Ann's side (the default) or '&arg=sam' from Sam's, each through the real modules fed the events
+   * that side's client gets. '&touch=1' for the touch layout.
+   */
+  async sociallines(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { Party }, { PartyHud }, { SocialLines }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/party.js'), import('../src/ui/partyhud.js'), import('../src/ui/sociallines.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#9fd0ff, #d6ebfb 50%, #6d7f5a 50%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div><div id="party-hud" hidden></div></div><style>#chat-log, body.touch #chat-log, body.touch #chat.open #chat-log { max-height: none; } #party-hud, #tip-stack { display: none !important; }</style>');
+    const noop = () => {};
+    const sam = arg === 'sam', me = sam ? ['SAM2345', 'Sam'] : ['ANN2345', 'Ann'], them = sam ? ['ANN2345', 'Ann'] : ['SAM2345', 'Sam'];
+    const safety = new ChatSafety();
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety, enabled: true, name: () => me[1], tips: new Tips(noop) });
+    const fns = new Map(), friend = { code: them[0], name: them[1] };
+    const social = {
+      code: me[0], loaded: true, friends: new Map(), incoming: [], outgoing: [],
+      listen: (t, fn) => fns.set(t, [...(fns.get(t) ?? []), fn]),
+      emit: (t, ...a) => { for (const fn of fns.get(t) ?? []) fn(...a); },
+      isFriend(c) { return this.friends.has(c); },
+      name(c) { return this.friends.get(c)?.name ?? null; },
+      relation(c) { return this.friends.has(c) ? 'friend' : null; },
+      apply(l) { Object.assign(this, { friends: new Map((l.friends ?? []).map((f) => [f.code, f])), incoming: l.incoming ?? [], outgoing: l.outgoing ?? [] }); this.emit('friends', []); },
+    };
+    const pnet = { on: (t, fn) => fns.set('net:' + t, [...(fns.get('net:' + t) ?? []), fn]), kind: 'relay', status: 'online', peers: new Map(), send: noop };
+    const party = new Party({ net: pnet, me: () => me[0] });
+    const toParty = (m) => { for (const fn of fns.get('net:party') ?? []) fn(m); };
+    new PartyHud({ party, call: { on: false }, chat, safety, toast: noop, invite: noop, root: document.getElementById('party-hud'), me: () => me[0], talking: () => false, open: noop });
+    const lines = new SocialLines({ chat, social, party, safety, visits: { on: true } });
+    const mp = { chat, me: () => me[0], players: { isFriend: () => false }, who: Multiplayer.prototype.who };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    chat.setScope('global');
+    chat.notice(['Kai and Mika joined'], 'roster');
+    feed({ k: 'fish', id: 'chinook', kg: 9.4, name: 'Rowan', code: 'ROWAN23' });
+    social.apply(sam ? { incoming: [friend] } : { outgoing: [friend] });
+    social.apply({ friends: [friend] });
+    feed({ k: 'win', game: 'Blackjack', c: 10200, name: 'Nathan', code: 'NATHAN2' });
+    social.emit(sam ? 'wave' : 'waved', them[0]);
+    social.emit(sam ? 'waved' : 'wave', them[0]);
+    if (sam) toParty({ t: 'invite', from: them });
+    else toParty({ t: 'note', why: 'sent', code: them[0] });
+    toParty({ t: 'state', id: 'P1', lead: 'ANN2345', members: [['ANN2345', 'Ann', 1], ['SAM2345', 'Sam', 1]] });
+    chat.notice(['Jun joined'], 'roster');
+    if (sam) social.emit('visit', 'invite', { id: 'v1', from: them });
+    else lines.visited('invite', them[0]);
+    social.emit('duel', sam ? { t: 'ask', id: 'd1', from: them[0], name: them[1], c: 500 } : { t: 'sent', id: 'd1', to: them[0], c: 500 });
+    if (!sam) social.emit('duel', { t: 'off', id: 'd1', to: them[0], why: 'declined' });
+    feed({ k: 'fish', id: 'mako', kg: 140, name: 'Priya', code: 'PRIYA23' });
+    chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
@@ -2520,7 +2579,8 @@ async function fpRun(shot, avatar, scene) {
  * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
  * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
- * blue not); &sit=<i>[,<j>…] sits a player on those seats.
+ * blue not); &sit=<i>[,<j>…] sits a player on those seats; &lift=<i>,<j>,<k> stands lift i's car (Room.lifts) at the j-th floor
+ * it serves (a fraction: that far on the way to the next) with its doors k open (0 shut, 1 open).
  */
 const PLACES = {
   ikb: {
@@ -2726,6 +2786,32 @@ async function standVenues(room, scene, camera) {
 }
 
 /**
+ * Stands the shop staff (interiors/shopstaff.js) on the layout's tagged counters as a hub realm opens them, with talk on:
+ * the player stands at the camera ('&staff=1') or that many metres less one in front of it ('&staff=<m>', a third-person view), the staff in reach is talked to, and the prompt line, name tags and speech bubble are
+ * drawn over the shot ('&staff=1'). stats: the staffed counters and the prompt and line of the one in reach.
+ */
+async function standStaff(room, scene, camera) {
+  const [{ ShopStaff }, { stackPrompt }] = await Promise.all([import('../src/interiors/shopstaff.js'), import('../src/core/interact.js')]);
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+  const ahead = Math.max(0, Number(q.get('staff')) - 1 || 0), dir = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  const opened = [], player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z).addScaledVector(dir, ahead) };
+  const staff = new ShopStaff({ scene, camera, player, talk: () => true, state: () => 'play' }, { riders: [], on: (k, fn) => k === 'open' && opened.push(fn) });
+  const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
+  for (const fn of opened) fn(null, { spots });
+  for (let k = 0; k < 4; k++) staff.update(0.25);
+  const t = staff.target('<kbd>E</kbd>'), counters = spots.filter((sp) => sp.kind === 'counter' && sp.tag).map((sp) => [sp.tag.name || '', +sp.s.toFixed(1), +sp.t.toFixed(1), sp.level]);
+  if (t) t.act();
+  const stats = { staffed: counters.length, counters, prompt: t?.prompt ?? null, said: t?.key.bubble ?? null };
+  return {
+    stats,
+    say() {
+      staff.cast.hud(true);
+      if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + stackPrompt(t.prompt) + '</div>');
+    },
+  };
+}
+
+/**
  * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
  * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
  */
@@ -2837,6 +2923,10 @@ async function interior(spec) {
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
+  if (q.has('lift')) {
+    const [i, j, k] = q.get('lift').split(',').map(Number);
+    (await import('../src/interiors/lifts.js')).LiftBank.of(room, group, 0).set(i, j, k);
+  }
   const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
@@ -2912,11 +3002,13 @@ async function interior(spec) {
   if (q.has('venues')) await standVenues(room, scene, cam);
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
+  const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+  if (staff) staff.say();
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats };
 }
 
 /**
@@ -3235,7 +3327,11 @@ function seatMarks(room, level) {
   return g;
 }
 
-/** &sit=<i>[,<j>…] on an interior: a player on each of those seats (Room.seats, the hub keys h<i>), posed as world/furniture.js Seats.hold poses them. */
+/**
+ * &sit=<i>[,<j>…] on an interior: a player on each of those seats (Room.seats, the hub keys h<i>), posed as world/furniture.js
+ * Seats.hold poses them; with &study=1 each one at a table studies there instead (activities/study/study.js at a desk),
+ * a laptop and a book in turn.
+ */
 async function seatRun(list, room, scene, renderer, cam) {
   const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
   const tops = ['#b8322a', '#2f62b0', '#e0a526', '#3f7a4a'], people = [];
@@ -3248,9 +3344,15 @@ async function seatRun(list, room, scene, renderer, cam) {
     scene.add(av.root);
     people.push(av);
   });
+  const study = q.has('study');
+  people.forEach((av, k) => {
+    const st = room.seats[list.split(',').map(Number)[k]];
+    if (study && st.table != null) av.studyProp(k % 2 ? 'book' : 'laptop', st.table - (st.y - 0.45));
+  });
   for (let f = 0; f < 40; f++) {
     for (const av of people) {
-      av.animate(1 / 30, 'sit', 0, { bench: true });
+      if (av.studyKind) av.animate(1 / 30, 'study');
+      else av.animate(1 / 30, 'sit', 0, { bench: true });
       av.root.updateMatrixWorld(true);
     }
     renderer.render(scene, cam);
@@ -4589,6 +4691,9 @@ try {
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
+  else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
+  else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
+  else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);

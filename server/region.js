@@ -58,7 +58,7 @@ const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
  * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
  * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
-export const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
+export const TOP = { idle: FOOT, stance: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
  * Movement checks: each connection holds a budget of seconds (mv.bank) that fills with the region's clock, up to SPAN,

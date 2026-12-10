@@ -64,7 +64,7 @@ function avatarShot(L, region) {
  * don't own is worn on it for you alone (wearLocal) until you pick something else. In the onboarding, before the
  * camera is yours, a portrait of the look stands in.
  */
-export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light }) {
+export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light, drop }) {
   let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
   let ctl = null, thumbs = null, big = null, portrait = null, open = false, onboard = false, base = null, peeked = null;
@@ -217,7 +217,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     big = new Thumbs({ size: 288, cap: 8 });
     grid = el.querySelector('.lk-grid');
     bar = el.querySelector('.lk-copies');
-    ctl = new LookControls({ device: el.closest('.ph-device'), light });
+    ctl = new LookControls({ device: el.closest('.ph-device'), light, drop });
     ctl.tag.addEventListener('click', () => {
       preview = null;
       sync();
