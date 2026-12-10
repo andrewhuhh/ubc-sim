@@ -5,12 +5,13 @@ import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
 import { QUALITY } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
 import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
-import { frontMaterials, frontTint, hubFronts } from './hubfront.js';
+import { frontCuts, frontMaterials, frontTint, hubFronts, swapGlass } from './hubfront.js';
 import { HubSeats } from './hubseats.js';
 import { facePoint } from './hubview.js';
 import { hubSky, skyMaterial } from './hubsky.js';
 import { hubExits } from './hubexit.js';
 import { roomShade, shadeMaterial } from '../../interiors/shade.js';
+import { FAUX } from '../../render/fauxroom.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
 // in place. At one of the building's doors E asks the room's Region to let the player into the hub's zone (the same
@@ -58,10 +59,10 @@ export function loadingScene() {
 }
 
 /** Hubs when residences (and so realms) are off: never on, never busy. */
-export const NO_HUBS = { on: false, busy: false, zone: null, materials: [], seating: null, hubOn: () => null, target: () => null, drop() {}, update() {} };
+export const NO_HUBS = { on: false, busy: false, zone: null, materials: [], seating: null, hubOn: () => null, target: () => null, prime() {}, drop() {}, update() {} };
 
 export class Hubs {
-  /** ctx: { interiors, realm, net, renderer, scene, camera, player, seats, toast, teleport(x, z), busy(), hour() } */
+  /** ctx: { interiors, realm, net, renderer, scene, camera, player, seats, glass, toast, teleport(x, z), busy(), hour() }; glass: the Nest's plain and faux glass (landmarks/nest.js) */
   constructor(ctx) {
     this.ctx = ctx;
     this.seating = new HubSeats(ctx);
@@ -76,6 +77,7 @@ export class Hubs {
     this.note = null;
     this.exit = -1;
     this.left = null;
+    this.fauxReady = false;
     this.mats = frontMaterials();
     this.fronts = hubFronts(this.mats);
     this.skyMat = skyMaterial();
@@ -236,7 +238,7 @@ export class Hubs {
         if (!run.compiling) {
           run.compiling = true;
           const done = () => { run.compiled = true; };
-          if (renderer.compileAsync) renderer.compileAsync(run.st.group, camera, scene).then(done, done);
+          if (renderer.compileAsync) Promise.all([renderer.compileAsync(run.st.group, camera, scene), this.fauxCompile()]).then(done, done);
           else done();
         }
         if (!run.compiled || run.view === undefined) return false;
@@ -330,6 +332,40 @@ export class Hubs {
     this.ctx.realm.leave();
   }
 
+  /**
+   * Shows the door stand-ins and holes the shell for them, and puts the shell's faux glass in place of the plain once
+   * its program has compiled (fauxReady: prime before warmLate, or the first hub load), or puts them all away.
+   */
+  shut(on) {
+    this.fronts.visible = on;
+    FAUX.uFaux.value = on ? 1 : 0;
+    for (const { key, c } of frontCuts()) this.ctx.interiors.cut(key, on ? c : null);
+    if (this.fauxReady) swapGlass(this.ctx.glass, on, this.ctx.interiors);
+  }
+
+  /**
+   * Before main.js's warmLate: with hubs already on (the welcome's cap arrived during the boot), puts the faux glass in
+   * the scene so warmLate draws, and so compiles, it behind the boot loading screen. Without hubs nothing changes, and
+   * nobody compiles the faux glass.
+   */
+  prime() {
+    if (!this.on || !this.ctx.glass || this.fauxReady) return;
+    this.fauxReady = true;
+    this.shut(true);
+  }
+
+  /** Compiles the faux glass behind a hub's loading scene when it wasn't primed at boot (the cap came later). */
+  fauxCompile() {
+    const { glass, renderer, camera, scene, interiors } = this.ctx;
+    if (this.fauxReady || !glass?.meshes.length || !renderer.compileAsync) return Promise.resolve();
+    interiors.holed(glass.faux);
+    glass.holed = true;
+    return renderer.compileAsync(new THREE.Mesh(glass.meshes[0].geometry, glass.faux), camera, scene).then(() => {
+      this.fauxReady = true;
+      if (this.fronts.visible) swapGlass(glass, true, interiors);
+    });
+  }
+
   loading(hub, f) {
     if (this.load.hidden) {
       this.title.textContent = upper(hub.name);
@@ -338,10 +374,11 @@ export class Hubs {
     this.bar.style.width = Math.round(f * 100) + '%';
   }
 
-  /** A frame: drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
+  /** A frame: shuts the hubs' buildings while hubs are on (shut), drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
   update(dt, glow) {
-    this.fronts.visible = this.on;
-    if (this.on) frontTint(this.mats, glow);
+    const on = this.on;
+    if (this.fronts.visible !== on) this.shut(on);
+    if (on) frontTint(this.mats, glow);
     if (this.asking && performance.now() - this.asking.t > ASK_MS) this.asking = null;
     if (this.inside && this.ctx.interiors.hub) this.ctx.interiors.hubUpdate(dt, this.ctx.player.pos, glow);
     this.seating.update();

@@ -1010,6 +1010,11 @@ export class Interiors {
     this.updatePrompt(pos);
   }
 
+  /** Lets a material that joins the world group after boot (the Nest's faux glass, activities/hubs/) be holed like the shell. */
+  holed(m) {
+    return cutMaterial(m);
+  }
+
   /** Holes the shell for a door that isn't an interior's own (a residence unit's entrance): c as a room cut, in world space. */
   cut(key, c) {
     if (c) this.extraCuts.set(key, c);

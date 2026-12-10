@@ -53,6 +53,11 @@ function send(quit) {
   if (!navigator.sendBeacon?.(API + BOOT.path, new Blob([body], { type: 'application/json' }))) fetch(API + BOOT.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
 }
 
+/** This load reports nothing: the shell is replacing it before it boots (a replaced release). */
+export function bootSkip() {
+  sent = true;
+}
+
 /** Starts the beacon. estimate(): the loader's first estimate; deviceNow(): the device facts (ui/loader.js deviceNow). */
 export function trackBoot({ estimate, deviceNow }) {
   est = estimate;

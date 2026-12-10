@@ -2733,14 +2733,18 @@ const OUTSIDE = {
 
 /**
  * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
- * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from 7 m out.
+ * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from &dist m out (7) at
+ * &eye m (1.7), &side m along the wall. &shell=1 (the Nest) stands the landmark's real facade (landmarks/nest.js) round
+ * the stand-ins on flat ground at the door level instead, holed at the doors as the game holes it while the hub is
+ * shut, with the glass's faux interior on; &hubs=0 shows the landmark as it stands with hubs off (no stand-ins).
  */
 async function hubFront(spec) {
   const [key, door = '0'] = spec.split('@');
-  const [{ HUBS }, { frontMaterials, frontTint, hubFronts }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const [{ HUBS }, front] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  const { frontMaterials, frontTint, hubFronts } = front;
   const hub = HUBS[key], d = hub?.doors[+door];
   if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
-  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE;
+  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
   const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
@@ -2748,25 +2752,85 @@ async function hubFront(spec) {
   sun.target.position.set(d.x, hub.y, d.z);
   scene.add(sun, sun.target, new THREE.HemisphereLight(night ? '#2a3550' : '#dfe9f2', night ? '#14161a' : '#8a8478', night ? 0.5 : 1.4));
   const ry = Math.atan2(d.nx, d.nz);
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
-  wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
-  wall.rotation.y = ry;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
+  if (shell) scene.add(await nestShell(hub, night, on ? (front.frontCuts?.() ?? []).map(({ c }) => c) : [], on));
+  else {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 9, 1), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.9 }));
+    wall.position.set(d.x - d.nx * 0.5, hub.y + 4.5, d.z - d.nz * 0.5);
+    wall.rotation.y = ry;
+    scene.add(wall);
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
   ground.position.set(d.x, hub.y - 0.01, d.z);
   const mats = frontMaterials();
   frontTint(mats, night ? 1 : 0);
-  scene.add(wall, ground, hubFronts(mats));
+  scene.add(ground);
+  if (on) scene.add(hubFronts(mats));
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
-  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 400), side = Number(q.get('side')) || 0;
-  cam.position.set(d.x + d.nx * 7 - d.nz * side, hub.y + 1.7, d.z + d.nz * 7 + d.nx * side);
-  cam.lookAt(d.x, hub.y + 1.5, d.z);
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.05, 600), side = Number(q.get('side')) || 0, dist = Number(q.get('dist')) || 7, eye = Number(q.get('eye')) || 1.7;
+  cam.position.set(d.x + d.nx * dist - d.nz * side, hub.y + eye, d.z + d.nz * dist + d.nx * side);
+  cam.lookAt(d.x, hub.y + (Number(q.get('look')) || 1.5), d.z);
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
   return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+}
+
+/**
+ * The Nest's exterior (landmarks/nest.js) on flat ground at the door level, in world coordinates: no world data, so its
+ * parts come from PLACES.nest (the main block, and the south-west block, the upper floors' strips and the Great Hall's
+ * box from its wings), and the main block's generic glass shell (buildings/buildings.js, needs the world) stands in as a
+ * plain dark prism. Every material is holed at cuts (hubfront.js frontCuts, as Interiors.cut holes the shell).
+ */
+async function nestShell(hub, night, cuts, on) {
+  const [{ addNest }, { Merge, T }, { paintMaterial }] = await Promise.all([import('../src/landmarks/nest.js'), import('../src/landmarks/shapes.js'), import('../src/render/paint.js')]);
+  const faux = await import('../src/render/fauxroom.js').catch(() => null);
+  if (faux) faux.FAUX.uFaux.value = on ? 1 : 0;
+  const P = PLACES.nest, [sw, upper, hall] = P.blocks, y = hub.y, base = y + hub.top - 22;
+  // Heights in world y over the door level; terrain reads 0 here, so what the landmark stands on the ground (columns,
+  // the curtain walls' foot) reaches down under the flat ground's plane.
+  const N = {
+    main: { p: P.p.slice(), y: base, H: 21.9 },
+    upper: { p: upper.p.slice(), y, m: upper.lo, H: upper.hi },
+    hall: { p: hall.p.slice(), y, m: hall.lo, H: hall.hi },
+    garden: { p: sw.p.slice(), y, H: 14.7 },
+    y: base, top: y + hub.top, gy: y + 14.7,
+  };
+  const group = new THREE.Group(), merges = new Map();
+  const M = (color, o = {}) => paintMaterial(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
+  const mats = {
+    glulam: M('#b98a55', { roughness: 0.8 }), concrete: M('#dcd8cf', { roughness: 0.9 }), metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
+    darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }), wood: M('#6d4d33'), hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
+    soil: M('#5b4636', { roughness: 1 }), glass: M('#7fb4b8', { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }),
+  };
+  const nest = addNest(N, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), box: (x, y, z) => new THREE.BoxGeometry(x, y, z), T, group });
+  nest.setGlow(night ? 1 : 0);
+  if (on) (await import('../src/activities/hubs/hubfront.js')).swapGlass?.(nest.glass, true, null);
+  for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
+  const shape = new THREE.Shape(P.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -P.p[i + 1])])));
+  group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 21.9, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, base, 0), M('#3a4650', { roughness: 0.4 })));
+  if (cuts.length) group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) worldCut(m, cuts); });
+  return group;
+}
+
+/** Holes a material at cuts ({ x, y, z, ux, uz, hs, hy, ht } in world space) the way interiors.js cutMaterial does. */
+function worldCut(m, cuts) {
+  if (m.userData.cut) return m;
+  m.userData.cut = true;
+  const A = cuts.map((c) => new THREE.Vector4(c.x, c.y, c.z, c.ux)), B = cuts.map((c) => new THREE.Vector4(c.hs, c.hy, c.ht, c.uz)), n = cuts.length;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    Object.assign(sh.uniforms, { uCutA: { value: A }, uCutB: { value: B } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <project_vertex>', '#include <project_vertex>\nvCutP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\nuniform vec4 uCutA[ ' + n + ' ];\nuniform vec4 uCutB[ ' + n + ' ];')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfor ( int i = 0; i < ' + n + '; i++ ) {\n  vec3 d = vCutP - uCutA[ i ].xyz;\n  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );\n  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;\n}');
+  };
+  m.customProgramCacheKey = () => key + '-wcut' + n;
+  return m;
 }
 
 /**

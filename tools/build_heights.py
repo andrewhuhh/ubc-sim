@@ -13,7 +13,8 @@ its measured elevation. The UBC Vancouver buildings dataset (UBC Geodata, PDDL 1
 occupancy date; Ella Zhang's survey (#851, data/building-survey.json there) gives UBC's own heights for 211 buildings.
 
 A measurement is not trusted when the footprint is under ~48 m2 after the inset, half of it reads bare ground (not
-standing in the 2016 flight), the building was occupied after the flight (Sep 2016) or isn't complete, or rough tree
+standing in the 2016 flight), the building was occupied after the flight (Sep 2016) or isn't complete, its levels tag
+would make the reading's storeys under SHORT m (a tower built since the flight that UBC's records miss, like Verve), or rough tree
 canopy covers the roof (when 40% of the roof is still smooth, the smooth part is measured instead). Per building:
   - landmark-owned records (a landmark module sets their height, shape or skips them) and parkades stay as they are;
   - a raised part (min_height) stays, unless it sits on a building that moves: then it moves with it;
@@ -63,6 +64,7 @@ TABLE = ROOT / "tools" / "data" / "heights.json"
 FLIGHT = "20160901"
 STOREY, CAP = 4.0, 6
 ROUGH = 2.0
+SHORT = 2.2
 INSTITUTIONAL = {"Academic", "Research", "Administrative", "Services", "Commons", "Athletics", "Other", "Operations", "Commercial"}
 LEVELS = {"institutional": (3.3, 5.7), "student_housing": (2.6, 3.4), "housing": (2.4, 6.1)}
 AREA = {"institutional": [(200, 4.5), (500, 7), (1000, 10), (2500, 13), (1e9, 16)], "student_housing": [(200, 7.5), (500, 10), (1e9, 10.5)],
@@ -310,6 +312,8 @@ def main():
         measured, stepped = None, False
         if r:
             measured = r["p90"]
+            if cur.get("l") and wm < 0.5 and measured / cur["l"] < SHORT:
+                flags.append("unbuilt")
             if r["tree"] >= 0.08 and r["treeShare"] >= 0.6:
                 if r["smooth"] >= 0.4 and not math.isnan(r["s90"]):
                     flags.append("trees_masked")
@@ -319,7 +323,7 @@ def main():
             elif r["p90"] - r["p50"] > max(4, 0.25 * r["p90"]):
                 stepped = True
                 flags.append("stepped")
-        blind = {"absent", "after_flight", "no_dsm"} & set(flags)
+        blind = {"absent", "after_flight", "unbuilt", "no_dsm"} & set(flags)
         trusted = not ({"small", "nodata", "trees"} | blind) & set(flags)
         e = ella.get(k)
         raised = wm >= 0.5
