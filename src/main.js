@@ -236,6 +236,7 @@ import { partyApp } from './ui/phone/party.js';
 import { VisitCrew } from './activities/residences/visitcrew.js';
 import { partyVisit } from './net/visit.js';
 import { PartyHud } from './ui/partyhud.js';
+import { SocialLines } from './ui/sociallines.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -1389,7 +1390,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 }, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => bagItemModel(e, fishing.models);
 const units = residencesOn ? new Units({ scene, player: P, physics, realm, seats, toast, claim: (key, go) => visits.claim(key, go), taken: (key, x, z) => visits.taken(key, x, z), model: itemModel, hour: hourSetting, ok: (x, z) => openGround(x, z), landed: () => recall?.landed(), decorate: () => decor.start(), paint: () => painter.start(), closetOpen: () => held.active === 'inventory', busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_UNITS;
-const visits = residencesOn ? new Visits({ net, social, units, realm, seats, tips, toast, post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
+const visits = residencesOn ? new Visits({ net, social, units, realm, seats, tips, toast, sent: (kind, code) => socialLines.visited(kind, code), post: (n) => notices.post(n.kind === 'invite' ? visitNote(visits, n.inv) : visitAskNote(visits, n.code, n.name)), busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'parcel', 'study', 'sport') }) : null;
 const decor = residencesOn ? new Decor({ units, camera, player: P, toast, sound, tips }) : NO_DECOR;
 if (residencesOn) painter = new Painter({ units, avatar, toast, release: () => { keys.clear(); unlockPointer(); }, lock: lockIfFree });
 units.resume(spawnAt);
@@ -1541,6 +1542,7 @@ const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => sta
 const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const socialLines = new SocialLines({ chat: mp.chat, social, party, safety: mp.safety, flip: coinFlip, visits });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
