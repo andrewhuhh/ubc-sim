@@ -2725,13 +2725,14 @@ async function standVenues(room, scene, camera) {
 
 /**
  * Stands the shop staff (interiors/shopstaff.js) on the layout's tagged counters as a hub realm opens them, with talk on:
- * the player stands at the camera, the staff in reach is talked to, and the prompt line, name tags and speech bubble are
+ * the player stands at the camera ('&staff=1') or that many metres less one in front of it ('&staff=<m>', a third-person view), the staff in reach is talked to, and the prompt line, name tags and speech bubble are
  * drawn over the shot ('&staff=1'). stats: the staffed counters and the prompt and line of the one in reach.
  */
 async function standStaff(room, scene, camera) {
   const [{ ShopStaff }, { stackPrompt }] = await Promise.all([import('../src/interiors/shopstaff.js'), import('../src/core/interact.js')]);
   if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
-  const opened = [], player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z) };
+  const ahead = Math.max(0, Number(q.get('staff')) - 1 || 0), dir = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  const opened = [], player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z).addScaledVector(dir, ahead) };
   const staff = new ShopStaff({ scene, camera, player, talk: () => true, state: () => 'play' }, { riders: [], on: (k, fn) => k === 'open' && opened.push(fn) });
   const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
   for (const fn of opened) fn(null, { spots });

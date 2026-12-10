@@ -8,6 +8,8 @@ import { staffLines } from './staffdata.js';
 // and can be talked to; elsewhere they stand silent.
 
 const POOL = 24;
+/** How high (m over the feet) a staff member's name tag sits: just over the head, below the menu boards behind the counter. */
+const TAG_Y = 1.9;
 const [OPEN, CLOSE] = ['open', 'close'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
@@ -17,7 +19,7 @@ export class ShopStaff {
     this.ctx = ctx;
     this.cast = new Cast(ctx, POOL);
     interiors.riders.push(this.cast.bodies.people, this.cast.bodies.umbrellas);
-    this.free = Array.from({ length: POOL }, () => this.cast.add({ name: '', x: 0, z: 0, shown: false }));
+    this.free = Array.from({ length: POOL }, () => this.cast.add({ name: '', x: 0, z: 0, shown: false, tagY: TAG_Y }));
     this.held = new Map();
     interiors.on(OPEN, (e, st) => {
       const mine = [], talk = !!ctx.talk?.();
