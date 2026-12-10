@@ -361,7 +361,7 @@ export class Traverse {
         P.vel.y = Math.max(0, P.vel.y) + (P.riding ? JUMP.bike : this.gait.jump);
         P.grounded = false;
         P.air = 1;
-        this.cut = !P.riding;
+        this.cut = !P.riding && !P.deck;
       } else if (this.free) {
         this.free = false;
         P.vel.y = Math.max(P.vel.y, P.riding ? JUMP.bike : this.gait.jump);

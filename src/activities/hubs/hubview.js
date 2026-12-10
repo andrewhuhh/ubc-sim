@@ -11,17 +11,36 @@ const SEASON = 1.6;
 // shows through it), one per time band, and drawn as the scene's background while the hub is shown.
 
 /**
- * Where a face of a hub's view is baked from, so none of the hub itself is in it: a side face from just past the
- * footprint's furthest corner in the direction it looks (every part of the hub then stands behind the camera), the top
- * from over the roof, the bottom from the middle.
+ * Where a hub's view is baked from: every face from one point, the footprint's middle at EYE over Level 1, so the realm
+ * can project the view back onto the ground from that same point (hubsky.js). The bake leaves the hub's own building out
+ * of the world (hubViewData), so nothing of it stands between that point and the campus.
  */
-export function facePoint(hub, face) {
-  const [x, z] = hubCentre(hub), [d] = FACES[face];
-  if (d[1] > 0) return new THREE.Vector3(x, hub.y + hub.top + 2, z);
-  if (d[1] < 0) return new THREE.Vector3(x, hub.y + EYE, z);
-  let far = -Infinity;
-  for (let i = 0; i < hub.ring.length; i += 2) far = Math.max(far, (hub.ring[i] - x) * d[0] + (hub.ring[i + 1] - z) * d[2]);
-  return new THREE.Vector3(x + d[0] * (far + 1), hub.y + EYE, z + d[2] * (far + 1));
+export function facePoint(hub) {
+  const [x, z] = hubCentre(hub);
+  return new THREE.Vector3(x, hub.y + EYE, z);
+}
+
+/** The hub a bake asks for (localhost, ?hubview=<key>), else null. */
+function baking() {
+  if (typeof location === 'undefined' || !['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+  return HUBS[new URLSearchParams(location.search).get('hubview')] ?? null;
+}
+
+/** Bake only: takes the hub's own building parts (those standing over its footprint) out of the world's data before it is built. */
+export function hubViewData(data) {
+  const hub = baking();
+  if (!hub) return;
+  data.buildings = data.buildings.filter((b) => {
+    let x = 0, z = 0;
+    for (let i = 0; i < b.p.length; i += 2) [x, z] = [x + b.p[i], z + b.p[i + 1]];
+    return !inRing(hub.ring, (x * 2) / b.p.length, (z * 2) / b.p.length);
+  });
+}
+
+function inRing(r, x, z) {
+  let s = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) s = !s;
+  return s;
 }
 
 /**
@@ -30,14 +49,13 @@ export function facePoint(hub, face) {
  * window.ubcHubShown() counts the frames placed on that face since.
  */
 export function hubViewHook(intro) {
-  if (typeof location === 'undefined' || !['localhost', '127.0.0.1'].includes(location.hostname)) return;
-  const q = new URLSearchParams(location.search), key = q.get('hubview'), hub = HUBS[key];
+  const hub = baking(), q = new URLSearchParams(location.search);
   if (!hub) return;
   const band = BANDS[q.get('band')] != null ? q.get('band') : 'day', hour = BANDS[band], [cx, cz] = hubCentre(hub);
   let face = 'px', shown = 0;
   const day = (SEASON / 4) * YEAR_DAYS;
   intro.fixed({ focus: new THREE.Vector3(cx, hub.y, cz), hour, day: day + hour / 24, weather: 'clear', season: SEASON, snow: 0 }, (camera) => {
-    const [d, up] = FACES[face], at = facePoint(hub, face);
+    const [d, up] = FACES[face], at = facePoint(hub);
     shown++;
     camera.position.copy(at);
     camera.up.set(...up);

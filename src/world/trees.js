@@ -896,6 +896,7 @@ export function addTrees(group, trees, renderer, fill = null) {
     const it = items[i];
     it.down = !on;
     far.setMatrixAt(i, on ? it.flat : zero);
+    far.instanceMatrix.addUpdateRange(i * 16, 16);
     far.instanceMatrix.needsUpdate = true;
     if (!on) {
       for (const m of meshes) {
@@ -920,6 +921,7 @@ export function addTrees(group, trees, renderer, fill = null) {
       m.setMatrixAt(0, new THREE.Matrix4());
       m.setColorAt(0, it.color);
       m.customDepthMaterial = depth;
+      m.castShadow = true;
       m.frustumCulled = false;
       return m;
     },
