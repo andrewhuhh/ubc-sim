@@ -59,7 +59,7 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !(target.startsWith('shell=') && SHELL_OK.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell)=|^fish=(line|birds)/.test(target) && !/[&?]staff=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell|avatarlight)=|^fish=(line|birds)/.test(target) && !/[&?]staff=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       if (result.stats?.trace) {
         fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');

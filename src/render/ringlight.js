@@ -1,19 +1,17 @@
 // A client-only ring light on the local avatar for the Closet app. It adds no light to the scene and no program: the
 // avatar's own material gets its own copies of paint's rim uniforms (uRim, uSkyTint), which feed the rim term every
-// paint material already has, and its colour uniform lifts the front. Off, the copies follow the shared values, so the
-// avatar draws as before. Peers never see it.
+// paint material already has, and its colour uniform lifts the front. Off, the copies follow the light kit every
+// player's avatar carries (render/avatarlight.js), so the avatar draws as peers do. Peers never see the ring.
 import * as THREE from 'three';
-import { PAINT } from './paint.js';
+import { KIT } from './avatarlight.js';
 
 /** Each preset: front lift (material colour, per channel), rim colour and how much rim it adds. */
 export const RING = {
   off: null,
-  ring: { lift: [1.28, 1.28, 1.28], rim: '#ffffff', amt: 0.9 },
-  warm: { lift: [1.38, 1.2, 1.0], rim: '#ffb46b', amt: 1.1 },
-  cool: { lift: [1.0, 1.14, 1.36], rim: '#8fb8ff', amt: 1.1 },
+  ring: { lift: [1.45, 1.45, 1.45], rim: '#ffffff', amt: 0.9 },
+  warm: { lift: [1.55, 1.35, 1.12], rim: '#ffb46b', amt: 1.1 },
+  cool: { lift: [1.12, 1.28, 1.52], rim: '#8fb8ff', amt: 1.1 },
 };
-
-const WHITE = new THREE.Color(1, 1, 1);
 
 export class RingLight {
   constructor() {
@@ -43,13 +41,14 @@ export class RingLight {
       shader.uniforms.uRim = u.uRim;
       shader.uniforms.uSkyTint = u.uSkyTint;
     };
+    m.color = new THREE.Color().copy(KIT.lift);
   }
 
   set(preset) {
     this.preset = RING[preset] ? preset : 'off';
   }
 
-  /** Eases toward the preset over the shared rim values; call once PAINT is set for the frame. */
+  /** Eases toward the preset over the light kit's values; call once the kit is set for the frame (updateKit). */
   update(dt) {
     this.patch();
     if (!this.mat) return;
@@ -62,8 +61,8 @@ export class RingLight {
     this.k += ((P ? 1 : 0) - this.k) * (1 - Math.exp(-8 * dt));
     if (this.k < 0.002) this.k = 0;
     const k = this.k, u = this.u;
-    u.uRim.value = PAINT.uRim.value + k * (this.amt || 0);
-    u.uSkyTint.value.copy(PAINT.uSkyTint.value).lerp(this.rim, k);
-    this.mat.color.copy(WHITE).lerp(this.lift, k);
+    u.uRim.value = KIT.uRim.value + k * (this.amt || 0);
+    u.uSkyTint.value.copy(KIT.uSkyTint.value).lerp(this.rim, k);
+    this.mat.color.copy(KIT.lift).lerp(this.lift, k);
   }
 }
