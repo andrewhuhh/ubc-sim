@@ -56,6 +56,7 @@ const SNAP_REEL = 3;
 const AIM_SIZE = 0.012;
 /** How long a Fabled's breach lasts, and how long it lies at the surface after it is landed, in s. */
 const LEAP_FULL = 1.5, RELEASE = 7;
+const JUMP_SAID = 1500;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
 /** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
 const TAP_HOLD = 0.2;
@@ -444,6 +445,13 @@ export class Fishing {
       case 'reel': return '';
       default: return '';
     }
+  }
+
+  /** A jump pressed with the line out (busy), which holds the player still: says so, at most every JUMP_SAID ms. */
+  refuseJump() {
+    if (this.state === 'charge' || performance.now() < (this.jumpSaid ?? 0)) return;
+    this.jumpSaid = performance.now() + JUMP_SAID;
+    this.ctx.toast(this.state === 'snag' ? 'Free the line first' : 'Reel in first', 1400);
   }
 
   /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), a rod with no deep-sea reach (depth.js seaOf) never in the deep sea. */

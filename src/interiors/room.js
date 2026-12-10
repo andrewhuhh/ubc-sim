@@ -449,6 +449,8 @@ export class Room {
     this.courts = [];
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
+    this.posts = [];
+    this.bases = [];
     this.warms = new Map();
     this.slabs = [];
     this.holes = [];
@@ -668,6 +670,7 @@ export class Room {
   /** A vertical cylinder (columns, posts) with its base at y; solid adds a round collider. */
   cyl(s, t, y, r, h, color, { solid = false, seg = 12, mat = 'paint' } = {}) {
     this.add(() => new THREE.CylinderGeometry(r, r, h, seg), color, s, y + h / 2, t, 0, mat);
+    if (mat === 'paint' && h > 1.5) this.posts.push({ s, t, y, r, h });
     if (solid && this.inside(s, t)) {
       const [x, z] = this.at(s, t);
       colliders.cyl(x, z, r, this.y + y, this.y + y + h, ARCH, this.cg);
@@ -727,6 +730,7 @@ export class Room {
       const um = (u0 + u1) / 2, ka = u0 <= lo + 1e-6 ? k0 ?? 0 : 0, kb = u1 >= hi - 1e-6 ? k1 ?? 0 : 0;
       if ((ka || kb) && u1 - u0 > (Math.abs(kb - ka) * thick) / 2 + 0.01) slanted.push([u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot, ka, kb]);
       else this.boxGeo(u1 - u0, b - a, thick, color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
+      if (a < 0.05 && b - a > 0.3) this.bases.push({ s: s0 + es * um, t: t0 + et * um, y: y0 + a, len: u1 - u0, thick, rot });
     };
     const cuts = gaps.map(([u, w, head = DOOR.h]) => [u - w / 2, u + w / 2, Math.max(DOOR.h, head)]).sort((a, b) => a[0] - b[0]);
     let u = lo;

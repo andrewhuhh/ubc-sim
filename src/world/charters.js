@@ -263,8 +263,9 @@ export class Charters {
 
   /**
    * physics.extra: keeps a body of radius r and height `height` at pos out of the charters' solid parts. Standing on the
-   * deck (feet within LAND of it and below the rail's top), the rails, transom and cabin hold it in; lower (on the swim
-   * platform or in the water), the hull and the platform push it out, except through the transom gate.
+   * deck (feet within LAND of it and below the rail's top), the rails, transom and cabin hold it in, unless its centre
+   * is past a side rail (jumped over it), which drops it clear of the hull; lower (on the swim platform or in the
+   * water), the hull and the platform push it out, except through the transom gate.
    */
   resolve(pos, r, height) {
     let hit = null;
@@ -275,7 +276,9 @@ export class Charters {
       const ly = pos.y - heightOn(p, lx0, 0, lz0, WATER_LEVEL), deck = deckAt(Math.max(-C.L / 2, Math.min(C.L / 2, lz)));
       if (ly >= deck - LAND && onHull(lx, lz, r)) {
         if (ly >= deck + C.rail) continue;
-        if (lz > -C.L / 2 - r) {
+        const side = halfWidth(Math.max(-C.L / 2, Math.min(C.L / 2, lz)));
+        if (lz > -C.L / 2 + C.inset && Math.abs(lx) > side - C.inset) lx = Math.sign(lx || 1) * (side + r);
+        else if (lz > -C.L / 2 - r) {
           const bow = bowLimit(r);
           if (lz > bow) lz = bow;
           const lim = Math.max(0, halfWidth(Math.max(-C.L / 2, lz)) - C.inset - r);

@@ -93,6 +93,8 @@ jobs:
         run: node tools/modconfirm-test.mjs
       - name: Marketplace buys take two presses and buy once
         run: node tools/marketbuy-test.mjs
+      - name: Phone map follows the player until panned
+        run: node tools/mapfollow-test.mjs
       - name: System chat lines hold AA over sky, water and night
         run: node tools/contrast-audit.mjs --fail chat-log sysmix 'sysmix&bg=water' 'sysmix&bg=night' 'sysmix&arg=more' 'sysmix&arg=more&bg=water' 'sysmix&arg=more&bg=night'
 

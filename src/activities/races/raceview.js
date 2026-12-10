@@ -35,7 +35,19 @@ export function runView(route, run, P, racing, stage) {
     const f = racing.field();
     if (f.n > 1) rows.push({ text: f.done + ' of ' + f.n + ' in', cls: 'split' });
   }
-  return { name: route.name, time: lapClock(run.time), rows };
+  return { name: route.name, time: lapClock(run.time), rows, to: run.phase === 'go' ? seq[run.k] || null : null };
+}
+
+/**
+ * What the screen calls out on crossing a gate, `k` being the gate now next (run.k after the pass): the finish, a new
+ * lap or pass (`big`), else the checkpoint just crossed.
+ */
+export function milestone(route, k) {
+  const { seq, per } = route.plan, n = seq.length / per, i = k / per;
+  if (k >= seq.length) return { text: 'Finish', big: true };
+  if (k % per) return { text: 'Checkpoint ' + (k % per) + '/' + per, big: false };
+  if (route.def?.passes) return { text: i === n - 1 ? 'Final pass' : 'Pass ' + (i + 1) + '/' + n, big: true };
+  return { text: i === n - 1 ? 'Final lap' : 'Lap ' + (i + 1) + '/' + n, big: true };
 }
 
 /** The result card: the time, the standings, the course's board (`word` names it) and the best. */
