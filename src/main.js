@@ -58,7 +58,7 @@ import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
 import { useStorefronts } from './interiors/types/shops.js';
 import { ShopStaff } from './interiors/shopstaff.js';
-import { CameraRig, nextView, startView, BASE_FOV, OLD_BASE_FOV } from './player/camera.js';
+import { CameraRig, nextView, startView, BASE_FOV, migrateFov } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
@@ -255,11 +255,7 @@ const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: BASE_FOV, aim: 'hold', volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || BASE_FOV));
-if (!settings.fov90) {
-  if (settings.fov === OLD_BASE_FOV) settings.fov = BASE_FOV;
-  settings.fov90 = true;
-  if (store.get('settings', null)) store.set('settings', settings);
-}
+if (migrateFov(settings) && store.get('settings', null)) store.set('settings', settings);
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.lookSens = sensitivity(settings.lookSens);
 settings.touchSens = sensitivity(settings.touchSens);

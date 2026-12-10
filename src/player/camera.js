@@ -7,8 +7,20 @@ import { drift } from '../render/noise.js';
 import { LEVEL } from '../render/speedfx.js';
 import { wrap } from './tumble.js';
 
-export const BASE_FOV = 90;
-export const OLD_BASE_FOV = 65;
+export const BASE_FOV = 77;
+/** The vertical fov the speed, sprint and slide kicks were tuned at: each widens the view by the zoom it gave there. */
+const KICK_FOV = 90;
+
+/**
+ * Moves a saved first-person fov left at an old default to BASE_FOV, once per default change (65 before the fov90 flag,
+ * 90 before fov77); a value the player picked stays. Returns whether the settings changed.
+ */
+export function migrateFov(s) {
+  if (s.fov77) return false;
+  if (s.fov === 90 || (!s.fov90 && s.fov === 65)) s.fov = BASE_FOV;
+  s.fov90 = s.fov77 = true;
+  return true;
+}
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
 const SHOULDER_TIME = 0.3;
@@ -52,11 +64,14 @@ const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 
  * than `far` m (a small free area widens the lens instead, as does a wall that stops the camera short); `mid` is the
  * body's middle below the head pivot, `time` the move in and out.
  */
-const CHAR = { fov: 30, far: 8, yaw: 0.3, pitch: 0.06, height: 1.85, fill: 0.7, mid: 0.72, time: 0.6 };
+const CHAR = { fov: 30, wide: 90, far: 8, yaw: 0.3, pitch: 0.06, height: 1.85, fill: 0.7, mid: 0.72, time: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
 const FLAT = new THREE.Quaternion();
 /** A first-person rider's share of a boat's tilt (vehicles.view): the Shake setting's strength, so Shake off keeps the horizon level while the hull still sways. Cars keep their whole tilt. */
 export const hullShare = (tilt, it, shake) => (it.T.spec.boat ? tilt.slerp(FLAT, 1 - shake) : tilt);
+const tanHalf = (deg) => Math.tan(THREE.MathUtils.degToRad(deg) / 2);
+/** fov widened by a kick of deg tuned at KICK_FOV: the same zoom out at any fov. */
+const widen = (fov, deg) => (deg ? 2 * THREE.MathUtils.radToDeg(Math.atan((tanHalf(fov) * tanHalf(KICK_FOV + deg)) / tanHalf(KICK_FOV))) : fov);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
@@ -411,7 +426,7 @@ export class CameraRig {
         dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
         side = 0;
       }
-      dist *= Math.tan(THREE.MathUtils.degToRad(fov) / 2) / Math.tan(THREE.MathUtils.degToRad(fov + kick) / 2);
+      dist *= tanHalf(fov) / tanHalf(widen(fov, kick));
       const pivotY = mode === 'char' ? headY - CHAR.mid : headY;
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
@@ -448,7 +463,7 @@ export class CameraRig {
       if (this.arm === null || room < this.arm) this.arm = room;
       else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
-      if (mode === 'char') fov = Math.min(Math.max(baseFov, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
+      if (mode === 'char') fov = Math.min(Math.max(CHAR.wide, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
       desired.y = Math.max(desired.y, this.ctx.physics.terrainAt(desired.x, desired.z, desired.y) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
       if (mode === 'char') this.aimBeside(fov);
@@ -477,8 +492,8 @@ export class CameraRig {
       }
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
-    fov += 7 * (P.slide || 0);
-    fov = Math.min(Math.max(fov, 120), fov + kick + (D || P.riding ? this.ctx.speedFov() * (1 - cam.ads) : 0));
+    fov = widen(fov, 7 * (P.slide || 0));
+    fov = Math.min(Math.max(fov, 120), widen(fov, kick + (D || P.riding ? this.ctx.speedFov() * (1 - cam.ads) : 0)));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
