@@ -34,6 +34,8 @@ export class Cast {
     ctx.scene.add(this.bodies.people, this.bodies.umbrellas);
     this.materials = [this.bodies.people.material, this.bodies.umbrellas.material];
     this.list = [];
+    /** Whether the cast stands inside a building (an NPC's own `indoor` overrides it): its bodies then take the indoor light (npcbody.js). */
+    this.indoor = false;
     this.time = 0;
     this.m4 = new THREE.Matrix4();
     this.q = new THREE.Quaternion();
@@ -135,7 +137,7 @@ export class Cast {
       this.q.setFromAxisAngle(this.up, n.heading);
       if (n.act === 'lie') this.q.multiply(FLAT);
       this.m4.compose(this.p, this.q, this.s.setScalar(n.scale));
-      this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint);
+      this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint, null, n.indoor ?? this.indoor);
     }
     this.bodies.end();
   }

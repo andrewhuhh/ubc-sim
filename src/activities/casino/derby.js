@@ -4,7 +4,7 @@
 // script for it (racedata.js), so everyone nearby watches the same race on the server's clock.
 import * as THREE from 'three';
 import { HORSES, KINDS, KIND_NAMES, RACE, RACE_MIN, RACE_REVEAL, odds, form, script, progress, seeded, chances, field } from './racedata.js';
-import { ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { ChipStacks, feltPad, padAt, lit, FELT_ART } from './kit.js';
 import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { merge, solid } from '../kit/clubkit.js';
@@ -13,7 +13,7 @@ import { castLook } from '../../npc/cast.js';
 import { now } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
 import { clock } from '../../core/realtime.js';
-import { liveCanvas } from '../../render/canvasart.js';
+import { liveCanvas, artCanvas } from '../../render/canvasart.js';
 
 /** The oval in the market's frame: its centre, half the straights, the lanes' radii and the rails. The line is at s. */
 const T = { s: 52, d: 3, half: 12, lane0: 9, lane: 0.55, inner: 8.4, outer: 13.6 };
@@ -98,14 +98,12 @@ function numberTex(h, i) {
 }
 
 /** A canvas texture that can be drawn again. */
-function board(w, h) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
+function board(w, h, scale = 1) {
+  const { cv, g } = artCanvas(w, h, scale);
   const tex = liveCanvas(new THREE.CanvasTexture(cv));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  return { cv, g: cv.getContext('2d'), tex, key: '' };
+  return { w, h, g, tex, key: '' };
 }
 
 export class Derby {
@@ -143,7 +141,7 @@ export class Derby {
       return o;
     });
     this.materials.push(this.horseMat);
-    this.pad = feltPad(fest.props, fest, b, 0, 0, 2.6, 0.86, (this.padTex = board(1300, 430)).tex);
+    this.pad = feltPad(fest.props, fest, b, 0, 0, 2.6, 0.86, (this.padTex = board(1300, 430, FELT_ART)).tex);
     this.pads = [this.pad];
     this.materials.push(this.pad.material);
     this.chips = new ChipStacks(fest.props, 140);
@@ -479,7 +477,7 @@ export class Derby {
   }
 
   drawPad(fm) {
-    const { g, cv, tex } = this.padTex, W = cv.width, H = cv.height, rh = H / ROWS, o = this.odds;
+    const { g, w: W, h: H, tex } = this.padTex, rh = H / ROWS, o = this.odds;
     g.fillStyle = '#1f6b45';
     g.fillRect(0, 0, W, H);
     g.textBaseline = 'middle';
@@ -517,7 +515,7 @@ export class Derby {
   }
 
   drawTote(fm, past) {
-    const { g, cv, tex } = this.tote, W = cv.width, H = cv.height, ph = this.round.phase, o = this.odds;
+    const { g, w: W, h: H, tex } = this.tote, ph = this.round.phase, o = this.odds;
     g.fillStyle = '#0d1117';
     g.fillRect(0, 0, W, H);
     g.textBaseline = 'middle';

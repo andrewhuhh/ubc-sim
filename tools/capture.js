@@ -3119,6 +3119,7 @@ async function standStaff(room, scene, camera) {
   const stats = { staffed: counters.length, counters, prompt: t?.prompt ?? null, said: t?.key.bubble ?? null };
   return {
     stats,
+    cast: staff.cast,
     say() {
       staff.cast.hud(true);
       if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + stackPrompt(t.prompt) + '</div>');
@@ -3158,10 +3159,109 @@ async function standFolk(room, scene, camera) {
   const people = folk.cast.bodies.people, bytes = Object.values(people.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (people.geometry.index?.array.byteLength || 0) + people.instanceMatrix.array.byteLength + people.instanceColor.array.byteLength + folk.size * 16 * 4 * 4;
   const out = folk.out.filter((p) => p.shown);
   return {
-    stats: { pool: folk.size, seated: out.filter((p) => p.act !== 'stand').length, lined: out.filter((p) => p.act === 'stand').length, onHeld: out.filter((p) => p.at >= 0 && held.has(p.at)).length, ...(taken && { stoodUp: taken.act === 'stand' && taken.at === -1 }), folkKB: Math.round(bytes / 1024), prompt: t?.prompt ?? null },
+    stats: { pool: folk.size, seated: out.filter((p) => p.act !== 'stand').length, lined: out.filter((p) => p.act === 'stand').length, onHeld: out.filter((p) => p.at >= 0 && held.has(p.at)).length, ...(q.has('where') && { where: out.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1), +p.y.toFixed(1), p.act]) }), ...(taken && { stoodUp: taken.act === 'stand' && taken.at === -1 }), folkKB: Math.round(bytes / 1024), prompt: t?.prompt ?? null },
+    cast: folk.cast,
     say() {
       folk.cast.hud(true);
       if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + t.prompt + '</div>');
+    },
+  };
+}
+
+/**
+ * '&lit=<game hour>[,<weather>]' on an interior: the room lit as a hub realm lights it (activities/hubs/hubs.js), in
+ * the game's own interior materials under the real sky's sun and hemisphere (render/sky.js, the Grounded look) with
+ * the interior casting shadows on the tiers that have them (&quality=), its ceiling lights' emitters in the real light
+ * pool (render/lightpool.js) and the indoor ambient set for the hour. '&me=<m>' stands a player's avatar with the
+ * light kit (render/avatarlight.js) m metres in front of the camera, facing it, '&me=<m>,<side>' that far to its right.
+ * '&shirt=<colour>' dresses the player's top and every cast member's shirt in it (and the cast in the player's skin), so the sampled chests compare light alone (a red such as %23c8102e: the sample keeps the pixels in a red hue). '&bare' leaves the prompt, tags and bubbles off. stats: the sun, sky and exposure, the indoor ambient, and the
+ * mean colour of each person's chest on screen (`npc`: the cast member nearest the view's middle, `me`: the player),
+ * of the nearest wall or floor at the view's middle (`room`), with `npcOverMe`, the two chests' luminance ratio.
+ */
+async function litInterior({ room, group, scene, cam, renderer, people }) {
+  const [{ Sky }, { PAINT }, { LOOKS, LOOK }, { LightPool }, { QUALITY }, { KIT, kitMaterial, updateKit, kitIndoors }, { bodyAxis }, { setIndoor }] = await Promise.all([
+    import('../src/render/sky.js'), import('../src/render/paint.js'), import('../src/render/looks.js'), import('../src/render/lightpool.js'), import('../src/core/quality.js'),
+    import('../src/render/avatarlight.js'), import('../src/core/interact.js'), import('../src/render/indoorlight.js'),
+  ]);
+  const [hour, weather = 'clear'] = q.get('lit').split(','), L = LOOKS.grounded;
+  LOOK.name = 'grounded';
+  LOOK.sky = L.sky;
+  PAINT.uBrush.value = L.paint.brush;
+  PAINT.uBand.value.set(...L.paint.band);
+  PAINT.uRim.value = L.paint.rim;
+  PAINT.uShadeTint.value.setRGB(...L.paint.shade);
+  PAINT.uTexOn.value = 0;
+  PAINT.uSurf.value = L.paint.surf;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = !!QUALITY.shadows;
+  if (QUALITY.shadows) for (const m of group.children) if (m.isMesh && !m.isInstancedMesh && m.receiveShadow) m.castShadow = true;
+  const sky = new Sky(scene), pool = new LightPool(scene), focus = cam.position.clone();
+  let me = null;
+  if (q.has('me')) {
+    const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
+    const [ahead = 2, side = 0] = q.get('me').split(',').map(Number), dir = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    me = new Avatar({ ...DEFAULT_LOOK, name: 'Me', topColor: q.get('shirt') || DEFAULT_LOOK.topColor });
+    kitMaterial(me.material);
+    kitIndoors?.(me.material, true);
+    me.tag.visible = false;
+    for (let k = 0; k < 72; k++) me.animate(1 / 60, 'idle', 0);
+    me.root.position.set(cam.position.x + dir.x * ahead - dir.z * side, cam.position.y - 1.6, cam.position.z + dir.z * ahead + dir.x * side);
+    me.root.rotation.y = Math.atan2(-dir.x, -dir.z);
+    scene.add(me.root);
+  }
+  if (q.has('shirt')) {
+    // Everyone in the player's colours, so a chest's colour on screen compares light alone.
+    const { DEFAULT_LOOK } = await import('../src/player/look.js');
+    for (const cast of people.filter(Boolean)) {
+      for (const n of cast.list) if (n.look) Object.assign(n.look, { shirt: new THREE.Color(q.get('shirt')), skin: new THREE.Color(DEFAULT_LOOK.skin) });
+      cast.update(0, true);
+    }
+  }
+  const opts = { hour: Number(hour), day: 200, weather: { [weather]: 1 }, shadows: !!QUALITY.shadows, storm: false };
+  let at = sky.update(1 / 60, cam, focus, renderer, opts);
+  at = sky.update(0, cam, focus, renderer, opts);
+  PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
+  PAINT.uCloud.value = at.cover;
+  updateKit(at.day);
+  setIndoor(at.glow);
+  for (let k = 0; k < 12; k++) pool.update(0.25, at.glow, focus, cam);
+  const gl = renderer.getContext(), v = new THREE.Vector3(), v2 = new THREE.Vector3(), key = q.has('shirt') ? new THREE.Color(q.get('shirt')) : null;
+  // The mean colour of a person's top on screen: the pixels round (x, y, z), a chest, that are in the shirt's hue (with &shirt), so an apron, an arm or the wall behind don't count.
+  const mean = (x, y, z) => {
+    v.set(x, y, z).project(cam);
+    v2.set(x, y + 0.3, z).project(cam);
+    if (Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98 || v.z > 1) return null;
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = Math.max(4, Math.round(((v2.y - v.y) / 2) * H)), x0 = Math.max(0, Math.round(((v.x + 1) / 2) * W) - r), y0 = Math.max(0, Math.round(((v.y + 1) / 2) * H) - r);
+    const n = Math.min(2 * r, W - x0), m = Math.min(2 * r, H - y0), px = new Uint8Array(4 * n * m), c = [0, 0, 0];
+    gl.readPixels(x0, y0, n, m, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let k = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (key && !(px[i] > 1.6 * Math.max(px[i + 1], px[i + 2]) + 6)) continue;
+      for (let ch = 0; ch < 3; ch++) c[ch] += px[i + ch];
+      k++;
+    }
+    return k > 8 ? c.map((t) => Math.round(t / k)) : null;
+  };
+  const lum = (c) => (c ? 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] : null);
+  const stats = { hour: Number(hour), tier: QUALITY.tier, shadows: !!QUALITY.shadows, sun: +sky.light.intensity.toFixed(2), sky: +sky.hemi.intensity.toFixed(2), glow: +at.glow.toFixed(2), exposure: +renderer.toneMappingExposure.toFixed(2), kitRim: +KIT.uRim.value.toFixed(2) };
+  return {
+    stats,
+    sample() {
+      // The cast member nearest the middle of the view, at chest height on its body axis.
+      let npc = null, best = Infinity;
+      for (const cast of people.filter(Boolean)) for (const n of cast.list ?? cast.npcs ?? []) {
+        if (n.shown === false) continue;
+        const b = bodyAxis(n);
+        v.set(b.x, b.y, b.z).project(cam);
+        const d = Math.hypot(v.x, v.y);
+        if (v.z < 1 && d < best && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9) [npc, best] = [[b.x, b.y + b.len * 0.18 * b.ay, b.z, n.look?.shirt?.getHexString?.()], d];
+      }
+      const a = npc && mean(npc[0], npc[1], npc[2]), b = me && mean(me.root.position.x, me.root.position.y + 1.25, me.root.position.z);
+      const px = new Uint8Array(4 * 81);
+      gl.readPixels(Math.round(gl.drawingBufferWidth * 0.5) - 4, Math.round(gl.drawingBufferHeight * 0.08) - 4, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const floor = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) floor[k] += px[i + k] / 81;
+      return { npc: a, npcShirt: npc?.[3] ?? null, me: b, floor: floor.map(Math.round), npcOverMe: a && b ? +(lum(a) / Math.max(1, lum(b))).toFixed(2) : null };
     },
   };
 }
@@ -3271,6 +3371,13 @@ async function interior(spec) {
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 });
   materials.propTex = new THREE.MeshLambertMaterial({ ...vc, map });
   if (q.has('skin')) materials.prop = materials.paint = (await import('../src/interiors/indoorskin.js')).skinDetail(materials.paint);
+  if (q.has('lit')) {
+    // The game's own interior materials (interiors.js), so the light on them is the game's.
+    const { indoorMaterial } = await import('../src/interiors/interiors.js');
+    Object.assign(materials, { paint: indoorMaterial(), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), glass: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false }) });
+    materials.prop = materials.paint;
+    materials.propTex = indoorMaterial(map);
+  }
   const room = new Room(entry, { materials, group: 'capture' });
   room.layout(build, entry);
   const rise = q.has('shell') ? Number(q.get('shell')) || 0 : null;
@@ -3318,7 +3425,8 @@ async function interior(spec) {
     exits.position.y += room.ly(room.levels.indexOf(0));
     scene.add(exits);
   }
-  scene.add(group, new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
+  scene.add(group);
+  if (!q.has('lit')) scene.add(new THREE.HemisphereLight('#ffffff', '#9a9488', 2.2), new THREE.DirectionalLight('#ffffff', 1.4).translateX(-0.4).translateY(1).translateZ(0.6));
   if (rise != null) scene.add(standInShell(room, P.roof - P.y, rise));
   if (q.has('colliders')) scene.add(await colliderBoxes(room));
   const wide = kind !== 'plan', w = wide ? Math.round((SIZE * 16) / 9) : Math.round(SIZE * Math.min(2.4, room.o.L / room.o.W)), h = SIZE;
@@ -3386,11 +3494,14 @@ async function interior(spec) {
   const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
   const folk = q.has('folk') ? await standFolk(room, scene, cam) : null;
   renderer.setSize(w, h, false);
+  const lit = q.has('lit') ? await litInterior({ room, group, scene, cam, renderer, people: [staff?.cast, folk?.cast] }) : null;
   renderer.render(scene, cam);
+  if (lit) Object.assign(lit.stats, lit.sample());
   stage.classList.add('model');
   stage.append(out);
-  if (staff) staff.say();
-  if (folk) folk.say();
+  if (staff && !q.has('bare')) staff.say();
+  if (folk && !q.has('bare')) folk.say();
+  if (lit) return { ...lit.stats, ...staff?.stats, ...folk?.stats, counters: undefined };
   return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats, ...folk?.stats };
 }
 

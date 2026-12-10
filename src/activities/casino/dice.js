@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rand } from './rules.js';
 import { DICE } from './house.js';
-import { FACES, PIPS, DIE_UP as UP, ChipStacks, feltPad, padAt, lit, dieMaterials } from './kit.js';
+import { FACES, PIPS, DIE_UP as UP, ChipStacks, feltPad, padAt, lit, dieMaterials, FELT_ART } from './kit.js';
 import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
@@ -58,7 +58,7 @@ export class Dice {
         g.fillStyle = k === 0 ? '#c8102e' : '#1a2a44';
         for (const [px, py] of PIPS[k + 1]) { g.beginPath(); g.arc(cx + px * s * 0.28, cy + py * s * 0.28, s * (k === 0 ? 0.12 : 0.085), 0, Math.PI * 2); g.fill(); }
       }
-    }));
+    }, FELT_ART));
     this.pads = [this.pad];
     this.chips = new ChipStacks(fest.props, 90);
     this.cage = this.buildCage();

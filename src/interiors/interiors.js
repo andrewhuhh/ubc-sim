@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { INDOOR, setIndoor } from '../render/indoorlight.js';
 import { QUALITY } from '../core/quality.js';
 import { fetchRelease } from '../core/loading.js';
 import { STEP } from '../world/physics.js';
@@ -45,9 +46,6 @@ const CUT_N = 16;
 export const HOLE = 0.8;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
-const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
-const INDOOR_DAY = new THREE.Vector3(0.38, 0.38, 0.39);
-const INDOOR_NIGHT = new THREE.Vector3(0.5, 0.44, 0.34);
 const CUT = {
   uCutA: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
   uCutB: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
@@ -106,7 +104,7 @@ function area(p) {
 const propTextureUrl = () => 'assets/gen/spines-' + (QUALITY.level === 0 ? 512 : 1024) + '.webp';
 
 /** The indoor paint material; with map, the instanced props whose geometry has uvs (interior-props.js books). */
-function indoorMaterial(map = null) {
+export function indoorMaterial(map = null) {
   const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map }), { snow: false });
   if (map) m.userData.instanced = true;
   const base = m.onBeforeCompile;
@@ -908,7 +906,7 @@ export class Interiors {
   update(dt, pos, glow) {
     if (!INTERIORS) return;
     this.player = pos;
-    INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
+    setIndoor(glow);
     this.tick -= dt;
     let opened = false;
     if (this.tick <= 0) {
@@ -1004,7 +1002,7 @@ export class Interiors {
     const st = this.hub;
     if (!st) return;
     this.player = pos;
-    INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
+    setIndoor(glow);
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     this.posePanels(st, dt);
     st.bank?.update(dt, pos);

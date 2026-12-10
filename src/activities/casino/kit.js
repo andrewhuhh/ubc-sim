@@ -5,7 +5,10 @@ import { paintMaterial } from '../../render/paint.js';
 import { icon, drawIcon } from '../../ui/kit/icons.js';
 import { money } from '../../economy/format.js';
 import { liveCanvas } from '../../render/canvasart.js';
+import { BOOT } from '../../core/quality.js';
 
+/** The stored resolution of the tables' felts, pads and wheels (clubkit canvasTex's scale): half on the iOS boot profile on Lean, where a phone's table view draws them at about half size anyway. */
+export const FELT_ART = BOOT.lite ? 0.5 : 1;
 export const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 export const FACES = [1, 2, 3, 4, 5, 6].map((n) => icon('dice-' + n, 'xl'));
 export const INK = '#1a2a44', RED_INK = '#c8102e';

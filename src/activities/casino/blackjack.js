@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bjTotal, bjValue } from './rules.js';
 import { BJ, spendable } from './house.js';
-import { CardRow, ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { CardRow, ChipStacks, feltPad, padAt, lit, FELT_ART } from './kit.js';
 import { balance, money } from '../../economy/wallet.js';
 import { Reveal } from '../../economy/reveal.js';
 import { join, now, online } from '../../net/casino.js';
@@ -66,7 +66,7 @@ export class Blackjack {
         g.arc(u * w, h * (1 - SPOT), 30, 0, Math.PI * 2);
         g.stroke();
       }
-    }));
+    }, FELT_ART));
     this.dealer = new CardRow(fest.props, Array.from({ length: CARDS }, (_, i) => [fest.at(b, (i - (CARDS - 1) / 2) * 0.13, -0.27, 1.033), b.f.h]));
     this.rows = SEAT_S.map(() => [0, 1].map(() => new CardRow(fest.props, Array.from({ length: CARDS }, () => [new THREE.Vector3(), b.f.h]))));
     this.chips = new ChipStacks(fest.props, 80);

@@ -47,7 +47,7 @@ import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRe
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { Backdrop } from './render/backdrop.js';
-import { updateKit } from './render/avatarlight.js';
+import { updateKit, kitIndoors } from './render/avatarlight.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
 import { tabIcon } from './ui/tabicon.js';
@@ -712,6 +712,7 @@ busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
+mp.players.indoors = (x, y, z) => !!interiors.stateAt(x, y, z);
 mp.players.carOf = (id) => drive.driven(id);
 mp.players.deskOf = (s) => hubs.seating?.deskAt(s.x, s.y, s.z) ?? null;
 net.on('seat', (d, from) => drive.claim(d, from));
@@ -2288,6 +2289,7 @@ function frame(now) {
   updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   updateKit(lit.day);
+  kitIndoors(avatar.material, !!interiors.inside, dt);
   ring.update(dt);
   backdrop.update(dt, camera, P.pos);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
