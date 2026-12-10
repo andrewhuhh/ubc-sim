@@ -263,7 +263,7 @@ describe('hub zones', () => {
     await a.conn((o, reg) => { reg.mirrorGot = []; reg.chatMirror.push = (kind, line) => reg.mirrorGot.push([kind, line]); });
     a.say('mirror me');
     await until(() => c.heard().includes('mirror me'));
-    expect(await a.conn((o, reg) => reg.mirrorGot)).toEqual([['chatplayer', expect.stringMatching(/^\[Nearby · hub.*nest\] .*: mirror me$/)]]);
+    expect(await a.conn((o, reg) => reg.mirrorGot)).toEqual([['chatplayer', { k: 'player', text: expect.stringMatching(/^\*\*.*\*\* \(\w+\) · hub.*nest: mirror me$/) }]]);
   });
 
   it('keeps a party together across the door: roster, chat and pings', async () => {
