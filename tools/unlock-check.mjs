@@ -12,18 +12,25 @@
 // staff compile it in the boot warm (Hubs.prime before warmLate).
 // GC aside means every collection the GC observer reports and the incremental-marking steps V8 runs on the main thread
 // between them, which it doesn't: while a marking cycle runs, V8 charges a share of it (up to 12 ms a step) to whatever
-// allocates, so a build step that costs 0.2 ms otherwise can read as 6. The steps are read from V8's own trace events
-// (`V8.GC_MC_INCREMENTAL*`, category disabled-by-default-v8.gc) written to a file in the run's temp folder. Its own
-// negative test closes each run: PROBES frames whose interiors.update first runs PROBE_MS of plain synchronous work,
-// read the same way as the walk's, must count over HARD_MS in VOTES of them.
+// allocates, so a build step that costs 0.2 ms otherwise can read as 6. Both are read from V8's own trace events (every
+// outermost `V8.GC*` phase on the main thread, category disabled-by-default-v8.gc) written to a file in the run's temp
+// folder, with the main thread's CPU time inside each (`tdur`): the CPU clock is less that, so a GC phase the runner was
+// descheduled in doesn't take its wall time off a frame's work (AGA-515: a probe read -0.5 ms).
+// Probes close each run, read the same way as the walk's frames, each in PROBE_TRIES tries of PROBES frames and passed
+// when one try is: PROBES frames whose interiors.update first loops until the thread's CPU clock has moved PROBE_MS, so
+// a runner that takes the CPU away stretches it without shrinking it, must count over HARD_MS in VOTES of them (the
+// accounting hides no real work); PROBES that run the loop after interiors.update returns, inside its clock reads, must
+// count over LIMIT_MS in fewer than VOTES (it charges the update nothing else).
 // The player's walk ends with a fresh-tile sweep, since a walk reaches only some tiles: hops (teleport RUN_IN m short,
 // drive in, stand until idle) until every streamed ground and paint tile (world/tilestream.js) has been made after unlock
 // and near cover (world/nearcover.js) has painted and uploaded every ground tile after unlock; tiles left over fail.
-// Then a second negative test: PROBES frames whose world.update first drapes the biggest ground tile whole (the
-// first-visit drape, world/groundtiles.js GROUND_TILES) must count over HARD_MS in VOTES of them.
+// Then a real-step probe, tried the same way: PROBES frames whose world.update first drapes the biggest ground tile whole
+// (the first-visit drape, world/groundtiles.js GROUND_TILES) must count over HARD_MS in VOTES of them.
 // Work on the CPU is read from the main thread's own CPU clock (`cpuClock`, Linux), so time the thread spends off the
 // CPU (another process or thread running, a wait) never fails a frame: such frames are listed as off the CPU, not
-// failed. Without a CPU clock it is wall time less GC, or the profiler samples' under the profiler.
+// failed. It is capped at the update's wall time less GC: the clock's reads also bracket its own naps, and CPU time
+// charged there (a host core stalled, an interrupt) read as up to 6 ms of an update that took 0.9 (AGA-515). Without a
+// CPU clock it is wall time less GC, or the profiler samples' under the profiler.
 // Each slow frame is listed with what else happened inside it: garbage collection, the main thread losing the CPU to
 // another thread or process (nonvoluntary context switches), the thread waiting (voluntary ones) and major page faults.
 // When only frame times fail, the tier is repeated and attributed: a second pass under V8's sampling profiler names the
@@ -40,7 +47,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_MS = 8;
+const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_TRIES = 3, PROBE_MS = 8;
 const HOPS = 80, RUN_IN = 120, SETTLE = 900;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
@@ -367,14 +374,16 @@ const cpuClock = () => {
   }
 };
 const compiledBy = new Map();
-const frame = () => {
+const frame = (outside) => {
   for (const k in lap) lap[k] = 0;
   touched.clear();
   const c0 = cpuClock(), a0 = napAt, s0 = sched(), w0 = performance.now();
   world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
   const w1 = performance.now(), s1 = sched(), c1 = cpuClock(), a1 = napAt, s2 = sched(), i0 = performance.now();
   interiors.update(1 / 60, focus, 0);
-  const w2 = performance.now(), s3 = sched(), c2 = cpuClock(), a2 = napAt;
+  const w2 = performance.now();
+  outside?.();
+  const s3 = sched(), c2 = cpuClock(), a2 = napAt;
   if (peers.size) Object.assign(peers.get('peer').state, { x: focus.x + 2, y: focus.y, z: focus.z + 2 });
   players.update(1 / 60, camera, focus, false, null);
   players.avatarOf('peer')?.holdBall(HELD_BALL);
@@ -414,6 +423,16 @@ const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
 const fauxBoot = renderer.info.programs.filter((p) => p.cacheKey.includes('-faux')).length;
 
+// The probes' loop: plain work until the thread's CPU clock has moved PROBE_MS (its wall time without one), so a runner
+// that takes the CPU away mid-loop stretches it without shrinking it.
+let sink = 0;
+const spin = () => {
+  const c0 = cpuClock(), t0 = performance.now(), clock = Number.isFinite(c0);
+  for (let x = 1; clock ? cpuClock() - c0 < PROBE_MS : performance.now() - t0 < PROBE_MS;) {
+    for (let i = 0; i < 1e4; i++) x = (x * 1103515245 + 12345) % 2147483648;
+    sink ^= x;
+  }
+};
 const session = PROFILE ? new (await import('node:inspector/promises')).Session() : null;
 if (session) {
   session.connect();
@@ -510,31 +529,34 @@ const drapeKey = [...GROUND_TILES].map(([key, make]) => {
   const geo = make();
   geo?.dispose();
   return [key, geo ? geo.attributes.position.count : 0];
-}).sort((a, b) => b[1] - a[1])[0][0], drapes = [], worldUpdate = world.update;
-for (let k = 0; k < PROBES; k++) {
-  world.update = function (...a) {
-    GROUND_TILES.get(drapeKey)()?.dispose();
-    return worldUpdate.apply(this, a);
-  };
-  drapes.push(frame());
-  world.update = worldUpdate;
-}
-const probes = [], update = interiors.update;
-for (let k = 0; k < PROBES; k++) {
-  interiors.update = function (...a) {
-    for (const t = performance.now(); performance.now() - t < PROBE_MS;);
-    return update.apply(this, a);
-  };
-  probes.push(frame());
-  interiors.update = update;
+}).sort((a, b) => b[1] - a[1])[0][0];
+const probe = (on, before, outside) => {
+  const update = on.update, run = [];
+  for (let k = 0; k < PROBES; k++) {
+    if (before) on.update = function (...a) {
+      before();
+      return update.apply(this, a);
+    };
+    run.push(frame(outside));
+    on.update = update;
+  }
+  return run;
+};
+const probes = { spin: [], drape: [], outside: [] };
+for (let t = 0; t < PROBE_TRIES; t++) {
+  probes.spin.push(probe(interiors, spin));
+  probes.drape.push(probe(world, () => GROUND_TILES.get(drapeKey)()?.dispose()));
+  probes.outside.push(probe(interiors, null, spin));
 }
 unlocked.on = false;
 marking?.disable();
 const profile = session && (await session.post('Profiler.stop')).profile;
 await new Promise((r) => setTimeout(r, 50));
-// The main thread's incremental-marking steps (trace timestamps are the monotonic clock in µs, as process.hrtime), merged
-// with the observer's collections so time in both counts once.
-const markSteps = [];
+// GC from V8's trace events (timestamps are the monotonic clock in µs, as process.hrtime): every outermost main-thread GC
+// phase, the incremental-marking steps the observer doesn't report among them. Its main-thread CPU time (tdur) is what
+// a frame's CPU clock is less; its wall time, merged with the observer's collections so time in both counts once, is
+// what a frame's wall time is less. Without the trace file both are the observer's wall time.
+const markSteps = [], gcCpu = [];
 if (traceFile) {
   let text = '';
   for (let k = 0, size = -1; k < 40 && (!fs.existsSync(traceFile) || fs.statSync(traceFile).size !== size); k++) {
@@ -544,10 +566,14 @@ if (traceFile) {
   if (fs.existsSync(traceFile)) text = fs.readFileSync(traceFile, 'utf8').replace(/,?\s*(\]\s*\})?\s*$/, '') + ']}';
   const zero = Number(process.hrtime.bigint()) / 1e3 - performance.now() * 1e3;
   const events = text.length > 2 ? JSON.parse(text).traceEvents : [];
-  for (const e of events) {
-    if (e.ph !== 'X' || e.tid !== process.pid || !e.name.startsWith('V8.GC_MC_INCREMENTAL')) continue;
-    gc.push([(e.ts - zero) / 1000, (e.ts + e.dur - zero) / 1000]);
+  const phases = events.filter((e) => e.ph === 'X' && e.tid === process.pid && e.name.startsWith('V8.GC') && e.cat.includes('v8.gc')).sort((a, b) => a.ts - b.ts || b.dur - a.dur);
+  for (let k = 0, end = -Infinity; k < phases.length; k++) {
+    const e = phases[k];
     if (e.name === 'V8.GC_MC_INCREMENTAL') markSteps.push(e.dur / 1000);
+    if (e.ts + e.dur <= end) continue;
+    end = e.ts + e.dur;
+    gc.push([(e.ts - zero) / 1000, (end - zero) / 1000]);
+    gcCpu.push([(e.ts - zero) / 1000, (end - zero) / 1000, (e.tdur ?? e.dur) / 1000]);
   }
   gc.sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < gc.length; i++) {
@@ -558,6 +584,7 @@ if (traceFile) {
 }
 
 const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0);
+const gcCpuIn = ([s, e]) => (gcCpu.length ? gcCpu.reduce((t, [a, b, c]) => t + (b > a ? (c * Math.max(0, Math.min(e, b) - Math.max(s, a))) / (b - a) : a >= s && a <= e ? c : 0), 0) : gcIn([s, e]));
 const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
 const compiled = renderer.info.programs.filter((p) => !warmed.has(p)).map((p) => 'a program for ' + (compiledBy.get(p) || p.name || 'an object no longer in the scene'));
 const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
@@ -621,16 +648,18 @@ const sampled = (() => {
     },
   };
 })();
-// Each frame's work on the CPU: the thread's CPU clock less the GC between its two reads; without a clock the profiler
-// samples', or wall time less GC.
+// Each frame's work on the CPU: the thread's CPU clock less the GC between its two reads, but never more than the update's
+// own wall time less GC (a thread can't run longer than it took); without a clock the profiler samples', or wall time
+// less GC.
 const clocked = clockFd !== null, cpu = { world: [], interiors: [] };
 const onCpu = (f, what, lessGc) => {
   const s = sampled ? sampled.at(f[what + 'At'], f[what + 'Sched']) : {};
   if (!clocked && !sampled) return { work: lessGc, text: '' };
   const [a, b] = clocked ? f[what + 'CpuAt'] : f[what + 'At'];
-  const ms = clocked ? f[what + 'Cpu'] : s.cpu, work = clocked ? ms - gcIn([a, b]) : s.cpu - s.gc;
+  const ms = clocked ? f[what + 'Cpu'] : s.cpu, read = clocked ? ms - gcCpuIn([a, b]) : s.cpu - s.gc, work = clocked ? Math.min(read, lessGc) : read;
   const by = clocked ? 'by its clock' : 'from samples every ' + (sampled.every * 1000).toFixed(0) + ' µs';
-  return { work, top: s.top, text: '; on the CPU ' + ms.toFixed(1) + ' ms ' + by + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
+  const past = read - work >= 0.1 ? ' (' + (read - work).toFixed(1) + ' ms of it outside the update, not counted)' : '';
+  return { work, top: s.top, text: '; on the CPU ' + ms.toFixed(1) + ' ms ' + by + past + ', off it ' + Math.max(0, b - a - ms).toFixed(1) + ' ms, work ' + Math.max(0, work).toFixed(1) + ' ms' + (s.top ? '; mostly in ' + s.top : '') };
 };
 frames.forEach((f, i) => {
   for (const what of ['world', 'interiors']) {
@@ -646,10 +675,21 @@ frames.forEach((f, i) => {
     else fails.push(line);
   }
 });
-const probed = probes.map((f) => onCpu(f, 'interiors', Math.max(0, f.interiors - gcIn(f.interiorsAt))).work), probeText = 'a ' + PROBE_MS + ' ms synchronous step read as ' + probed.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
-if (probed.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('negative test failed: ' + probeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the frame accounting would hide real work');
-const draped = drapes.map((f) => onCpu(f, 'world', Math.max(0, f.world - gcIn(f.worldAt))).work), drapeText = 'ground tile ' + drapeKey + ' draped whole in a frame read as ' + draped.map((w) => w.toFixed(1)).join(' / ') + ' ms of work';
-if (draped.filter((w) => w > HARD_MS).length < VOTES) fails.unshift('drape negative test failed: ' + drapeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + '; the walk would hide a first-visit drape');
+const probed = Object.fromEntries(Object.entries(probes).map(([k, tries]) => {
+  const what = k === 'drape' ? 'world' : 'interiors';
+  return [k, tries.map((run) => run.map((f) => onCpu(f, what, Math.max(0, f[what] - gcIn(f[what + 'At']))).work))];
+}));
+const held = (k) => (r) => (k === 'outside' ? r.filter((w) => w > LIMIT_MS).length < VOTES : r.filter((w) => w > HARD_MS).length >= VOTES);
+const tried = (k) => {
+  const upTo = probed[k].findIndex(held(k));
+  return probed[k].slice(0, upTo < 0 ? undefined : upTo + 1).map((r) => r.map((w) => w.toFixed(1)).join(' / ')).join(', then ') + ' ms';
+};
+const probeText = 'a ' + PROBE_MS + ' ms loop read as ' + tried('spin') + ' of work, run after the update inside its clock reads as ' + tried('outside');
+const drapeText = 'ground tile ' + drapeKey + ' draped whole in a frame read as ' + tried('drape') + ' of work';
+const missed = (k) => !probed[k].some(held(k));
+if (missed('spin')) fails.unshift('negative test failed: ' + probeText + '; the loop was not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in any of ' + PROBE_TRIES + ' tries, so the frame accounting would hide real work');
+if (missed('outside')) fails.unshift('positive test failed: ' + probeText + '; the loop after the update was over ' + LIMIT_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in every one of ' + PROBE_TRIES + ' tries, so the frame accounting charges the update with work outside it');
+if (missed('drape')) fails.unshift('drape negative test failed: ' + drapeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in any of ' + PROBE_TRIES + ' tries; the walk would hide a first-visit drape');
 if (unswept.length) fails.unshift('the fresh-tile sweep left ' + unswept.length + ' tile(s) not made after unlock in ' + hops + ' hops, e.g. ' + unswept.slice(0, 3).map((o) => o.what).join(', '));
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
