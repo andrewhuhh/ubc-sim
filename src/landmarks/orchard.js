@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseOf, heightAt } from '../world/terrain.js';
+import { baseOf, heightAt, GROUND } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
 import { reserve } from '../world/clear.js';
 import { skinnedMaterial } from '../buildings/materials.js';
@@ -17,9 +17,10 @@ import { inside, edges } from './shapes.js';
 // lawn court with stepped seating (photos: Perkins+Will, Brett Ryan Studios, Wikimedia Commons "Orchard Commons at the
 // University of British Columbia 2016"). The four OSM blocks are drawn here (shell) on the axes of Bartlett's longest
 // wall, which every one of them follows; heights stay measured (tools/data/heights.json): the podium's 20.1 m is the
-// Vantage block, and the rest of the podium stands at its three interior levels (places/orchard-commons.js).
+// Vantage block, and the rest of the podium stands at its interior's three levels (places/orchard-commons.js), which
+// open at grade at its Agronomy Road door (b.door) rather than over the highest ground under the footprint.
 
-const A = { storey: 2.9, sill: 0.55, lobby: 5.2, cap: 0.9, fin: 0.45, bay: 3.0, end: 3.2, core: 3.4, coreLen: 8, pod: 12.6, podCap: 0.6, wall: 0.6 };
+const A = { storey: 2.9, sill: 0.55, lobby: 5.2, cap: 0.9, fin: 0.45, bay: 3.0, end: 3.2, core: 3.4, coreLen: 8, pod: 12.2, podCap: 0.6, wall: 0.6 };
 const GROUP = 'landmark:orchard';
 const PODIUM = { id: 1060, at: [-470.8, 20.4] }, LINK = { id: 6054, at: [-515.7, -29.7] };
 // The Vantage College block in the frame of Bartlett's longest wall (u along it from its north end, v across, west):
@@ -100,15 +101,16 @@ function planTower(b, y, other, podTop, ground) {
 
 /** Levels and frames for the four records standing at base(b) on ground(x, z); recs: { braeburn, bartlett, podium, link }. */
 export function planOrchard(recs, ground = heightAt, base = baseOf) {
-  const { braeburn, bartlett, podium, link } = recs, o = frameOf(bartlett.p), yp = base(podium);
-  const podTop = yp + A.pod, vTop = yp + podium.H, all = [braeburn, bartlett, podium, link];
+  const { braeburn, bartlett, podium, link } = recs, o = frameOf(bartlett.p), yp = base(podium), d = paintedDoors(podium)?.[0];
+  const floor = d ? ground(d.x + d.nx * 0.7, d.z + d.nz * 0.7) + GROUND : yp + GROUND;
+  const podTop = floor + A.pod, vTop = yp + podium.H, all = [braeburn, bartlett, podium, link];
   const corners = [[VANTAGE.u[0], VANTAGE.v[0]], [VANTAGE.u[1], VANTAGE.v[0]], [VANTAGE.u[1], VANTAGE.v[1]], [VANTAGE.u[0], VANTAGE.v[1]]];
   const gV = Math.max(...corners.map(([u, v]) => ground(...o.W(u, v))));
   const tops = new Map([[podium, podTop], [link, base(link) + link.H], [bartlett, base(bartlett) + bartlett.H], [braeburn, base(braeburn) + braeburn.H]]);
   return {
     o, ground, podTop, vTop, all, topOf: (r) => tops.get(r),
     towers: [planTower(bartlett, base(bartlett), braeburn, podTop, ground), planTower(braeburn, base(braeburn), bartlett, null, ground)],
-    podium: { b: podium, y: yp, vG: Math.max(yp + VANTAGE.ground, gV + VANTAGE.soffit) },
+    podium: { b: podium, y: yp, floor, vG: Math.max(yp + VANTAGE.ground, gV + VANTAGE.soffit) },
     link: { b: link, y: base(link) },
   };
 }
@@ -119,9 +121,9 @@ export function prepareOrchard(data) {
   if (!recs.braeburn || !recs.bartlett || !recs.podium || !recs.link) return null;
   const vH = recs.podium.H, plan = planOrchard(recs);
   for (const b of Object.values(recs)) b.shell = true;
-  recs.podium.H = A.pod;
-  const { o } = plan, [u0, u1] = VANTAGE.u, [v0, v1] = VANTAGE.v;
-  recs.podium.roof = { top: vH, parts: [roofParts(o, [u0, u1, v0, v1], [[[u0, v0, vH], [u1, v0, vH], [u0, v1, vH]]], A.pod)] };
+  const { o, podium, podTop } = plan, [u0, u1] = VANTAGE.u, [v0, v1] = VANTAGE.v, H = podTop - podium.y;
+  Object.assign(recs.podium, { H, door: podium.floor, roof: { top: vH, parts: [roofParts(o, [u0, u1, v0, v1], [[[u0, v0, vH], [u1, v0, vH], [u0, v1, vH]]], H)] } });
+
   return plan;
 }
 
@@ -315,7 +317,7 @@ function addPodium(D, plan, ground) {
         D.box('white', w, s0, s1, -0.2, 0, g, podTop + A.podCap, 'ilrb');
         continue;
       }
-      const y = podium.y;
+      const y = podium.floor - 0.2;
       glazing(D, w, s0, s1, g, y + 4.2, { bay: 1.6, post: 'glulam', every: 2 });
       D.box('white', w, s0, s1, -0.2, 0.04, y + 4.2, y + 4.8, 'ilr');
       glazing(D, w, s0, s1, y + 4.8, podTop - 1.6, { bay: 1.6, post: 'glulam', every: 2 });
