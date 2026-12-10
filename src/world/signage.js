@@ -602,6 +602,8 @@ export function addSignage({ data, group, paint, lamps }) {
   let fx = Infinity, fz = Infinity;
   return {
     objects: own.objects, reserves: own.reserves, colliders: GROUP, count, banners: banners.count,
+    /** What the warm-up compiles (main.js warmMaterials): the pylon tiles' materials, which a knocked blade post falls on. */
+    materials: own.pylons.map((m) => m.material),
     update(focus) {
       banners.update(focus);
       if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10) return;
