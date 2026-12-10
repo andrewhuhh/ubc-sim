@@ -38,7 +38,7 @@ export class PhoneCamera {
     root.hidden = true;
     root.innerHTML = '<i class="vf-edge"></i><i class="vf-flash"></i><div class="vf-frame"><i class="vf-c vf-tl"></i><i class="vf-c vf-tr"></i><i class="vf-c vf-bl"></i><i class="vf-c vf-br"></i><i class="vf-dot"></i></div>'
       + '<div class="vf-zoom"><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
-      + '<div class="vf-poses">' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
+      + '<div class="vf-poses">' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div><button type="button" class="vf-portrait" data-act="portrait">Portrait</button>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
       + '<button type="button" class="vf-roll" aria-label="Photos" hidden><img alt=""><kbd data-act="photos"></kbd></button>'
       + '<div class="vf-btns"><button type="button" class="ui-x vf-close" aria-label="Put camera away">' + icon('x') + '</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
@@ -54,6 +54,7 @@ export class PhoneCamera {
       const b = e.target.closest('[data-pose]');
       if (b) this.setPose(b.dataset.pose);
     });
+    q('.vf-portrait').addEventListener('click', () => ctx.drone.portrait());
     const drag = (e) => {
       const r = this.el.zoom.getBoundingClientRect(), t = Math.max(0, Math.min(1, (r.bottom - e.clientY) / r.height));
       ctx.drone.fov = FOV.max * Math.pow(FOV.min / FOV.max, t);
@@ -121,6 +122,9 @@ export class PhoneCamera {
     } else if (K.is(e, 'droneHome')) {
       take();
       if (!e.repeat) this.ctx.drone.reset();
+    } else if (K.is(e, 'portrait')) {
+      take();
+      if (!e.repeat) this.ctx.drone.portrait();
     } else if (K.is(e, 'photos')) {
       take();
       if (!e.repeat) this.photos();
@@ -138,7 +142,7 @@ export class PhoneCamera {
     this.root.hidden = false;
     this.fade();
     document.body.classList.add('camera-mode');
-    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('droneHome') + ' reset ' + K.hint('photos') + ' photos <kbd>Esc</kbd> put away';
+    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('portrait') + ' portrait ' + K.hint('droneHome') + ' reset ' + K.hint('photos') + ' photos <kbd>Esc</kbd> put away';
     refreshKeys(this.root);
     this.readAt = 0;
     this.ctx.lock();
