@@ -3,7 +3,8 @@
 // a frame's GPU uploads stay under UPLOAD_MAX. Runs in Node (tools/browserish.mjs), no page and no full-map load: the
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
-// at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside) with each frame's world update, interiors update
+// at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside,
+// a parcel's piece and a photo card shown in front of the camera at the first stop) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
@@ -163,6 +164,10 @@ const { warmUp, warmLate } = await S('core/perf.js');
 const { Avatar } = await S('player/avatar.js');
 const { RemotePlayers } = await S('net/players.js');
 const { HELD_BALL } = await S('activities/ballfight/fightlook.js');
+const { pieceModel, displayMaterial } = await S('player/garments.js');
+const { fitPiece } = await S('ui/parcels/pieceshot.js');
+const { PIECE } = await S('player/cosmeticdata.js');
+const { heldModel, cardWarmMaterials } = await S('activities/carry/carrymodels.js');
 const { Beam } = await S('player/flashlight.js');
 const { paintSettled } = await S('world/painttiles.js');
 const { QUALITY } = await S('core/quality.js');
@@ -356,7 +361,7 @@ for (let i = 0; i < 3000 && !settled; i++) {
   await new Promise((r) => setTimeout(r, 0));
 }
 for (let i = 0; i < 60; i++) frame();
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL], pairs: () => players.fadePairs(avatar) });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
@@ -376,15 +381,24 @@ unlocked.on = true;
 Beam.dark(1);
 peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];
+// What Parcels and the item previews show in the world after unlock (AGA-525): a piece as the reveal shows it and a photo card.
+const previews = [fitPiece(pieceModel(PIECE[Object.keys(PIECE)[0]])), heldModel({ k: 'photo', id: 'coho' }).object];
 let nestOpen = false;
 const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST)), f);
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
+    const shown = previews.splice(0);
+    for (const [k, o] of shown.entries()) {
+      camera.getWorldDirection(o.position).multiplyScalar(1.6).add(camera.position);
+      o.position.x += (k - 0.5) * 0.6;
+      scene.add(o);
+    }
     for (let i = 0; i < STOP_S * 60; i++) {
       players.veil = i < STOP_S * 30;
       frames.push(seenNest(frame()));
     }
+    for (const o of shown) scene.remove(o);
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);

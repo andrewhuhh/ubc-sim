@@ -39,6 +39,7 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     room.doors = [];
     room.y = Math.max(...list.map((u) => u.y)) + GROUND;
   }
+  if (hall) room.doors = room.doors.filter((d) => !list.some(({ f, W }) => Math.abs((d.x - f.x) * f.ux + (d.z - f.z) * f.uz) < (W + d.w) / 2 + 0.3 && Math.abs((d.x - f.x) * f.nx + (d.z - f.z) * f.nz) < 1.5));
   const kiosks = hall ? yield* kioskUnits(INSIDE.get(entry.b), entry.b.p, room.doors, list) : [];
   const gaps = [], open = [];
   for (const u of [...list, ...kiosks]) {

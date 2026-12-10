@@ -58,7 +58,7 @@ import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
 import { useStorefronts } from './interiors/types/shops.js';
 import { ShopStaff } from './interiors/shopstaff.js';
-import { CameraRig, nextView, startView, BASE_FOV, OLD_BASE_FOV } from './player/camera.js';
+import { CameraRig, nextView, startView, BASE_FOV, migrateFov } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
 import { Held } from './player/held.js';
@@ -217,7 +217,7 @@ import { courierApp } from './ui/phone/courier.js';
 import { transcriptApp } from './ui/phone/transcript.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
-import { pieceModel } from './player/garments.js';
+import { pieceModel, displayMaterial } from './player/garments.js';
 import { fitPiece, pieceView } from './ui/parcels/pieceshot.js';
 import { bagItemModel } from './ui/inventory/itemmodel.js';
 import { PIECE } from './player/cosmeticdata.js';
@@ -240,6 +240,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
+import { boothApp } from './ui/phone/booth.js';
 import { modPanelApp } from './ui/phone/modpanel.js';
 import { flipApp } from './ui/phone/flip.js';
 import { bankApp, bankLine } from './ui/phone/bank.js';
@@ -255,11 +256,7 @@ const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
 const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: BASE_FOV, aim: 'hold', volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: false, shakeAmt: 50, lookSens: 1, touchSens: sensitivity(localStorage.getItem('ubcsim.touchLook')), invertY: false, ...store.get('settings', {}) };
 const raceMode = new RaceMode({ settings, save: (on) => setOption('fun', on), sync: () => syncMenu(), toast: (t, ms) => toast(t, ms) });
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || BASE_FOV));
-if (!settings.fov90) {
-  if (settings.fov === OLD_BASE_FOV) settings.fov = BASE_FOV;
-  settings.fov90 = true;
-  if (store.get('settings', null)) store.set('settings', settings);
-}
+if (migrateFov(settings) && store.get('settings', null)) store.set('settings', settings);
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.lookSens = sensitivity(settings.lookSens);
 settings.touchSens = sensitivity(settings.touchSens);
@@ -624,7 +621,7 @@ net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d)
 net.on('up', () => helm.reset());
 const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, avatarOf: (id) => mp.players.avatarOf(id) }) : null;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? []), ...(hubs.busy ? interiors.riders : [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
-const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, toast, teleport: (x, z) => teleport(x, z, true), hour: hourSetting, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
+const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, get seats() { return seats; }, toast, teleport: (x, z) => teleport(x, z, true), hour: hourSetting, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
 interiors.shut = (id) => !!hubs.hubOn(id);
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 fight.attachNet(net, mp.players);
@@ -1516,6 +1513,7 @@ phone.addApp(flipScreen);
 const profile = profileApp({ social, wave: social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id), me: () => avatar.look, transcript: () => (phone.shown('transcript') ? phone.apps.get('transcript').summary() : null) });
 phone.addApp(profile);
 phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+phone.addApp(boothApp({ look: () => avatar.look, toast, open: (id) => phone.openApp(id) }));
 phone.addApp(modPanelApp({ toast }));
 function openProfile(p, from = null) {
   profile.show(p.self ? { self: true } : { code: p.code, name: p.name, look: p.look, wager: p.wager }, from);
@@ -1981,7 +1979,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, displayMaterial()].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));

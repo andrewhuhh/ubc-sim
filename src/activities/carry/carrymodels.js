@@ -107,6 +107,22 @@ const cards = new Map();
 const cardGeo = new THREE.BoxGeometry(CARD.w, CARD.h, 0.004);
 
 /** A release photo's face: the catch's studio shot on a white card, with its name, size, grade and tier. */
+/** A photo card's printed face (map) and plain edge, both on a plain Mesh. */
+function cardMaterials(map) {
+  const face = paintMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.55 }), { snow: false });
+  const edge = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.7 }), { snow: false });
+  face.userData.plain = edge.userData.plain = true;
+  return [face, edge];
+}
+
+/** The photo card's materials for the boot warm-up, so a card in the hands, on a counter or in a locker compiles nothing in play. */
+export function cardWarmMaterials() {
+  const map = new THREE.DataTexture(new Uint8Array([247, 243, 234, 255]), 1, 1);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+  return cardMaterials(map);
+}
+
 function photoFace(fish, e, fishModels) {
   const key = [fish.id, e.shiny ? 1 : 0, e.q || 0, e.kg ?? ''].join(':');
   if (cards.has(key)) return cards.get(key);
@@ -130,8 +146,7 @@ function photoFace(fish, e, fishModels) {
   g.font = '500 18px system-ui, sans-serif';
   g.fillText([e.kg ? fmtKg(e.kg) : '', GRADES[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
   g.fillText(TIERS[fish.tier], 18, 282, 220);
-  const face = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), { snow: false });
-  const edge = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.7 }), { snow: false });
+  const [face, edge] = cardMaterials(tex);
   const out = [edge, edge, edge, edge, face, edge];
   cards.set(key, out);
   return out;

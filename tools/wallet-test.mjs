@@ -28,7 +28,7 @@ try {
   const browser = await chromium.launch();
   for (const touch of [false, true]) {
     const tag = touch ? 'touch' : 'desktop';
-    const ctx = await browser.newContext(touch ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -50,6 +50,15 @@ try {
       check(!bad.length, tag + ' ' + what + (bad.length ? ': server ' + s.server + ', ' + bad.map((k) => k + ' ' + s[k]).join(', ') : ' (' + s.server + ')'));
       if (shots) await page.screenshot({ path: path.join(shots, tag + '-' + what.replace(/\W+/g, '-') + '.png') });
     };
+    const profile = async (what, self) => {
+      await page.evaluate((self) => window.__wallet.openProfile(self), self);
+      const k = self ? 'profile' : 'flip';
+      await page.waitForFunction((k) => window.__wallet.shows()[k] !== null, k, { timeout: 5000 }).catch(() => {});
+      await page.waitForFunction((k) => { const s = window.__wallet.shows(); return s[k] === s.server; }, k, { timeout: 5000 }).catch(() => {});
+      const s = await shows();
+      check(s[k] === s.server, tag + ' ' + what + ', ' + (self ? 'Profile Wallet row' : 'coin-flip line') + ' (server ' + s.server + ', shows ' + s[k] + ')');
+      if (shots) await page.screenshot({ path: path.join(shots, tag + '-' + what.replace(/\W+/g, '-') + '-' + k + '.png') });
+    };
     const bank = async (what) => {
       await page.evaluate(() => window.__wallet.phone.openApp('bank'));
       await agree(what + ', Bank opened', true);
@@ -69,6 +78,32 @@ try {
     await page.evaluate(() => window.__wallet.phone.openApp('market'));
     await agree('after a market sale, Marketplace refreshed');
     await bank('after a market sale');
+
+    await load('home');
+    for (const self of [true, false]) {
+      await profile('Profile open', self);
+      await page.evaluate(() => window.__wallet.sale('m1'));
+      await page.evaluate(() => window.__wallet.sync());
+      await profile('after a market sale while it is open', self);
+    }
+
+    for (const self of [true, false]) {
+      const k = self ? 'profile' : 'flip', name = self ? 'Profile Wallet row' : 'coin-flip line';
+      await page.evaluate((self) => window.__wallet.openProfile(self), self);
+      await page.waitForFunction((k) => window.__wallet.shows()[k] !== null, k, { timeout: 5000 });
+      await page.evaluate(() => window.__wallet.hold());
+      const held = await shows();
+      await page.evaluate(() => window.__wallet.sale('m2'));
+      await page.evaluate(() => window.__wallet.sync());
+      await page.waitForFunction((s) => window.__wallet.shows().server !== s, held.server, { timeout: 5000 });
+      await new Promise((r) => setTimeout(r, 1300));
+      const mid = await shows();
+      check(mid[k] === mid.hud && mid[k] !== mid.server, tag + ' ' + name + ' holds with the HUD during a reveal (HUD ' + mid.hud + ', shows ' + mid[k] + ', server ' + mid.server + ')');
+      if (shots) await page.screenshot({ path: path.join(shots, tag + '-held-' + k + '.png') });
+      await page.evaluate(() => window.__wallet.release());
+      await profile('after the reveal releases', self);
+      await load('home');
+    }
 
     await load('bank');
     await agree('Bank open', true);

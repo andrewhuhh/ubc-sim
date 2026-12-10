@@ -1454,6 +1454,14 @@ body.touch #viewfinder .vf-btns { display: block; }
 .pr-cap { display: flex; flex-direction: column; gap: var(--ui-s0); margin: calc(var(--ui-s2) + var(--ui-s0)) var(--ui-s1); }
 .pr-cap small { color: var(--ph-ink-2); }
 .pr-nav, .pr-acts { display: flex; flex-wrap: wrap; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s2) 0; }
+.bo { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s3); padding-top: var(--ui-s2); }
+.bo-card { display: block; width: 100%; max-width: calc(44dvh * 0.8); aspect-ratio: 4 / 5; border-radius: var(--ui-r-xl); box-shadow: var(--ui-shadow); transition: opacity var(--ui-dur-2) var(--ui-ease-out); }
+.bo-card.wait { opacity: 0.6; }
+.bo-poses { display: flex; align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.bo-drops { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s3); }
+.bo-drops button { width: var(--ui-hit); height: var(--ui-hit); min-height: 0; padding: 0; border: var(--ui-bw-strong) solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--c); box-shadow: none; }
+.bo-drops button.on { outline: var(--ui-bw-strong) solid var(--ph-ink); outline-offset: var(--ui-s1); }
+.bo-save { align-self: stretch; }
 .pr-nav .ui-btn { flex: 1; }
 .pr-del { color: var(--ui-red); }
 

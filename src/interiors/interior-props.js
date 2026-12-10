@@ -226,9 +226,13 @@ export const FOOT = {
 };
 
 /** Add prop kinds from a kit: defs maps kind to a builder taking (list, { box, cyl, blob }), foot maps kind to [w, d, h]. */
-export function registerProps(defs, foot = {}) {
+/** Where a prop seats someone, by kind: y the seat's top over the prop's base, at the places [x, z] in the prop's own frame, facing its +z; or, for a table, top: its top's height (Room.tableSeats). */
+export const SITS = {};
+
+export function registerProps(defs, foot = {}, sits = {}) {
   for (const [kind, build] of Object.entries(defs)) DEFS[kind] = (L) => build(L, { box, cyl, blob, part, books });
   Object.assign(FOOT, foot);
+  Object.assign(SITS, sits);
 }
 
 const cache = new Map();

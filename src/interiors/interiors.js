@@ -432,7 +432,7 @@ export class Interiors {
     e.walled = (d) => this.walled(rec, d);
     const base = baseOf(b);
     e.H = b.H;
-    const n = Math.max(1, Math.floor((b.H - 0.5) / STOREY));
+    const n = Math.max(1, Math.floor((Math.min(b.H, b.ih ?? Infinity) - 0.5) / STOREY));
     e.levels = Array.from({ length: n }, (_, k) => k * STOREY);
     // Doors: UBC GIS's main and secondary entrances (buildings/doors.js), else OSM entrances, else the longest walls.
     const near = [];
@@ -472,7 +472,7 @@ export class Interiors {
     }
     // A landmark that lays the building out on its own plan sets its door level (b.door, landmarks/blvd.js: the Bookstore).
     e.y = b.door ?? top + GROUND;
-    e.H = Math.max(2.8, rec.H - e.y);
+    e.H = Math.max(2.8, Math.min(rec.H, b.ih != null ? base + b.ih : Infinity) - e.y);
     e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => (d.type ? { x: d.x, z: d.z, w: d.w, h: d.h, leaves: d.leaves, acc: d.acc } : { x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
     if (e.wings) e.blocks = [{ p: b.p, lo: -Infinity, hi: Infinity }, ...e.wings.map((w) => ({ p: w.src.p, lo: (w.src.m || 0) > 0.5 ? w.m - e.y : -Infinity, hi: w.top - e.y }))];
@@ -583,7 +583,7 @@ export class Interiors {
     this.frames(room);
     yield;
     const portals = this.portals(e, room);
-    Object.assign(st, { room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, y: room.y });
+    Object.assign(st, { room, doors: room.doors.map((d) => ({ ...d, k: 0 })), portals, cuts: [...room.cuts, ...portals.map((d) => d.cut).filter(Boolean)], spots: room.spots, seats: room.seats, y: room.y });
     if (st.kept) {
       room.settle();
       return st.kept;

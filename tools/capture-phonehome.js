@@ -2,10 +2,12 @@
 // players, friends, a party, transfers, Progress and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
 // fresh account), resident (a residence, a poster bought, Progress revealed, friends, a friend request, a party
 // invite, unread messages and a transfer waiting) or staff (a moderator with a residence and Progress). view: home
-// (default), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos or bank. window.__phone
+// (default), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos, bank,
+// booth (the Photobooth from My profile's button: booth[.<pose>[.<backdrop>[.<outfit piece id>]]], stats: programs compiled after the
+// profile's portrait, 0) or card (the same card alone at its own size). window.__phone
 // is the Phone and window.__cam the camera, for tools/phonehome-test.mjs.
 export async function phonehome(arg = 'new', frames) {
-  const [persona, view = 'home'] = String(arg).split('.');
+  const [persona, view = 'home', ...rest] = String(arg).split('.');
   const resident = persona !== 'new', staff = persona === 'staff', busy = persona === 'resident';
   localStorage.clear();
   const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
@@ -25,6 +27,7 @@ export async function phonehome(arg = 'new', frames) {
   const players = NAMES.map((name, i) => ({ code: 'CODE' + String(i).padStart(3, '0'), name, look: starterLook(name, rng), x: (i < 8 ? 6 : 140) + i * 9, z: 4, mode: ['walk', 'sit', 'ride', 'swim'][i % 4] }));
   const friendSet = new Set(resident ? players.slice(0, 3).map((p) => p.code) : []);
   const myName = staff ? 'Moe' : resident ? 'Andrew' : 'Sam', me = { ...starterLook(myName, rng), name: myName };
+  if (rest[2]) me.fit = { outfit: [rest.slice(2).join('.')] };
   const myCode = staff ? 'MOE2K4Q' : 'ME7Q4KX';
   const now = Date.UTC(2026, 11, 7, 20, 0, 0);
   const passed = tsd.COURSES.filter((c, i) => i % 4 === 0).slice(0, 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
@@ -93,6 +96,8 @@ export async function phonehome(arg = 'new', frames) {
   phone.addApp(stub('map', 'Map'));
   phone.addApp(profile);
   phone.addApp({ id: 'me', name: 'My profile', icon: ICONS.me, onOpen: () => { profile.show({ self: true }); phone.openApp('profile'); } });
+  const { boothApp } = await import('../src/ui/phone/booth.js');
+  phone.addApp(boothApp({ look: () => me, toast: noop, open: (id) => phone.openApp(id) }));
   phone.addApp(modPanelApp({ toast: noop }));
   const invite = Object.assign(() => {}, { warm: noop });
   phone.addApp(nearApp({ invite, mp, social, list, people, profile: profileOf, message: noop, toast: noop, me: () => me }));
@@ -134,6 +139,23 @@ export async function phonehome(arg = 'new', frames) {
   else if (view === 'me' || view === 'transcript') {
     phone.openApp('me');
     if (view === 'transcript') phone.openApp('transcript');
+  } else if (view === 'booth' || view === 'card') {
+    const { stage: room } = await import('../src/render/dressroom.js');
+    phone.openApp('me');
+    for (let i = 0; i < 40 && root.querySelector('canvas[data-face]:not([data-thumb])'); i++) await frames(4);
+    const warmed = room().renderer.info.programs.length;
+    root.querySelector('[data-act="booth"]').click();
+    const card = root.querySelector('.bo-card'), settle = async () => { for (let i = 0; i < 200 && card.classList.contains('wait'); i++) await frames(2); };
+    await settle();
+    if (rest[0]) { root.querySelector('[data-pose="' + rest[0] + '"]').click(); await settle(); }
+    if (rest[1]) root.querySelector('[data-drop="' + rest[1] + '"]').click();
+    if (view === 'card') {
+      root.hidden = true;
+      Object.assign(card.style, { width: 'auto', height: 'min(100vh, 900px)', maxWidth: 'none', borderRadius: '0' });
+      document.getElementById('stage').append(card);
+    }
+    await frames(4);
+    return { app: phone.app, up: phone.upLabel.textContent, card: card.width + 'x' + card.height, compiled: room().renderer.info.programs.length - warmed };
   } else if (view === 'online') {
     phone.openApp('settings');
     root.querySelector('[data-tab="online"]')?.click();
