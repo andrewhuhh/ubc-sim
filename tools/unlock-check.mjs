@@ -4,7 +4,7 @@
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
 // at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside,
-// a parcel's piece and a photo card shown in front of the camera at the first stop) with each frame's world update, interiors update
+// a parcel's piece and a photo card shown in front of the camera and one of every breakable prop knocked over at the first stop) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
@@ -177,6 +177,7 @@ const { heldModel, cardWarmMaterials } = await S('activities/carry/carrymodels.j
 const { Beam } = await S('player/flashlight.js');
 const { paintSettled } = await S('world/painttiles.js');
 const { QUALITY } = await S('core/quality.js');
+const { Props, breakables } = await S('world/props.js');
 
 const { gl, canvas, bytes } = stubGL();
 for (const k of ['compileShader', 'linkProgram']) wrapFn(gl, k, 'gl.' + k);
@@ -216,6 +217,9 @@ await interiors.loadTextures(renderer);
 // the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
 const avatar = new Avatar({}), peers = new Map(), players = new RemotePlayers(scene, { on() {}, peers }, document.body);
 scene.add(avatar.root);
+// At the first stop every breakable kind and pooled model is knocked over in view (world/props.js): a fallen prop must
+// draw on programs and buffers the warm-up made (Props.prime), never compile on the first hit.
+const props = new Props({ scene, camera, sound: null });
 
 // Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
@@ -422,14 +426,24 @@ const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...i
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
+    const knocked = r === ROUTE.indexOf('stop') ? breakables() : [], hold = Math.max(STOP_S * 60, knocked.length * 2 + 30);
     const shown = previews.splice(0);
     for (const [k, o] of shown.entries()) {
       camera.getWorldDirection(o.position).multiplyScalar(1.6).add(camera.position);
       o.position.x += (k - 0.5) * 0.6;
       scene.add(o);
     }
-    for (let i = 0; i < STOP_S * 60; i++) {
+    for (let i = 0; i < hold; i++) {
       players.veil = i < STOP_S * 30;
+      // One knock a frame, as play has them, then one respawn a frame.
+      const rec = knocked[i] ?? knocked[i - knocked.length - 30];
+      if (i < knocked.length) {
+        props.knock(rec, 1, 0, 12);
+        rec.fall?.obj.traverse((o) => { o.frustumCulled = false; });
+      } else if (rec) {
+        rec.fall?.obj.traverse((o) => { o.frustumCulled = true; });
+        props.restore(rec);
+      }
       frames.push(seenNest(frame()));
     }
     for (const o of shown) scene.remove(o);
