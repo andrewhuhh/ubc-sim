@@ -3,6 +3,7 @@
 // the gate by being added; MANUAL lists the slow ones run by hand), the changelog fragments (tools/changelog.mjs --check) and the API tests (vitest). Checks run in parallel, then the SOLO ones one at a time (they read data/world/, which world-check re-bakes as it runs, or time frames); the summary lists each with its time.
 // node tools/verify.mjs            everything
 // node tools/verify.mjs --no-api   skip the API tests (no node_modules needed)
+// node tools/verify.mjs --no-api --no-unlock   what CI's checks job runs: the API tests and each unlock-check walk are jobs of their own
 // node tools/verify.mjs rods ui    only the checks whose names contain one of the words (plus syntax)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const only = args.filter((a) => !a.startsWith('--'));
-const api = !args.includes('--no-api') && !only.length;
+const api = !args.includes('--no-api') && !only.length, unlock = !args.includes('--no-unlock');
 
 const MANUAL = new Set(['interiors-geometry-check.mjs']), SOLO = new Set(['near-cells-check.mjs', 'pin-check.mjs', 'unlock-check.mjs']);
 // Checks whose report is printed when they pass too: unlock-check's frame times on both passes.
@@ -30,6 +31,7 @@ const jobs = [], solo = [];
 for (const f of ['src', 'server', 'tools'].flatMap(walk)) jobs.push({ name: 'syntax ' + f, cmd: [process.execPath, '--check', f], quiet: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => f.endsWith('-check.mjs') && !MANUAL.has(f)).sort()) {
   if (only.length && !only.some((w) => f.includes(w))) continue;
+  if (!unlock && f === 'unlock-check.mjs') continue;
   (SOLO.has(f) ? solo : jobs).push({ name: f.replace('.mjs', ''), cmd: [process.execPath, 'tools/' + f], shown: SHOWN.has(f) });
 }
 jobs.push({ name: 'changelog', cmd: [process.execPath, 'tools/changelog.mjs', '--check'] });
@@ -64,7 +66,7 @@ for (const job of solo) done(await run(job));
 const syntax = results.filter((r) => r.quiet);
 const failed = results.filter((r) => r.code !== 0);
 console.log('\n' + syntax.filter((r) => r.code === 0).length + '/' + syntax.length + ' files pass the syntax check');
-console.log((results.length - syntax.length - failed.filter((r) => !r.quiet).length) + '/' + (results.length - syntax.length) + ' checks pass' + (api ? '' : ' (API tests skipped)'));
+console.log((results.length - syntax.length - failed.filter((r) => !r.quiet).length) + '/' + (results.length - syntax.length) + ' checks pass' + [!api && 'API tests', !unlock && 'unlock-check'].filter(Boolean).map((k) => ' (' + k + ' skipped)').join(''));
 if (failed.length) {
   console.log('failed: ' + failed.map((r) => r.name).join(', '));
   process.exit(1);
