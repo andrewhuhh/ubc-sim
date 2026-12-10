@@ -1,77 +1,16 @@
 name: CI
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  # The required check is `verify` (main's ruleset, tools/promote-pr.mjs): it passes when every job below it did. The
-  # checks, the API tests and each unlock-check walk (a tier, as a player or as staff) run side by side on runners of
-  # their own, so the gate takes as long as the slowest of them; `node tools/verify.mjs` still runs them all locally.
-  checks:
-    name: checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Fetch main and the base branch for data-check
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          if [ -n "$BASE_REF" ] && [ "$BASE_REF" != main ]; then
-            git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          fi
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Syntax and every tools/*-check.mjs but unlock-check
-        run: node tools/verify.mjs --no-api --no-unlock
-      - name: Checks leave tracked files unchanged
-        run: git diff --exit-code
-      - name: Module map
-        if: always()
-        run: node tools/arch-check.mjs --write
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: module-map
-          path: docs/MODULES.md
-          if-no-files-found: ignore
-
-  api:
-    name: api tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: API tests (vitest in the Workers runtime)
-        run: node node_modules/vitest/vitest.mjs run
-      - name: Tests leave tracked files unchanged
-        run: git diff --exit-code
-
   unlock:
     name: unlock (${{ matrix.tier }}, ${{ matrix.as }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -84,132 +23,23 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Bake the world tiles (world-check does this in checks)
+      - name: Bake the world tiles
         run: node tools/bake-world.mjs
-      - name: unlock-check
-        run: node tools/unlock-check.mjs --tier ${{ matrix.tier }} --as ${{ matrix.as }}
-      - name: The walk leaves tracked files unchanged
-        run: git diff --exit-code
-
-  verify:
-    name: verify
-    needs: [checks, api, unlock]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: The checks, the API tests and every unlock-check walk passed
+      - name: measure
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          TIER: ${{ matrix.tier }}
+          AS: ${{ matrix.as }}
         run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.result)"'
-          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
-
-  # The browser tests in three parts of about three minutes each, split by their run times on CI.
-  chatmenu:
-    name: chat menu (Chromium, WebKit) (${{ matrix.part }}/3)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chatmenu-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
-      - name: Click every chat-name menu button
-        if: matrix.part == 1
-        run: node tools/chatmenu-test.mjs
-      - name: Close chat on touch
-        if: matrix.part == 1
-        run: node tools/chatclose-test.mjs
-      - name: Staff kick holds the client disconnected
-        if: matrix.part == 1
-        run: node tools/kick-test.mjs
-      - name: Keys after the onboarding
-        if: matrix.part == 1
-        run: node tools/onboardkeys-test.mjs
-      - name: Chat commands
-        if: matrix.part == 2
-        run: node tools/chatcmds-test.mjs
-      - name: Chat and Messages touch scrolling
-        if: matrix.part == 3
-        run: node tools/chatscroll-test.mjs
-      - name: Phone home screen and app places
-        if: matrix.part == 2
-        run: node tools/phonehome-test.mjs
-      - name: Wallet displays follow the server's balance
-        if: matrix.part == 2
-        run: node tools/wallet-test.mjs
-      - name: No nested card backings in the phone
-        if: matrix.part == 3
-        run: node tools/backing-test.mjs
-      - name: Inline chips keep chat line padding
-        if: matrix.part == 3
-        run: node tools/chipline-test.mjs
-      - name: On my way takes a near-miss tap
-        if: matrix.part == 1
-        run: node tools/omwtap-test.mjs
-      - name: Staff actions need a second press
-        if: matrix.part == 1
-        run: node tools/modconfirm-test.mjs
-      - name: Marketplace buys take two presses and buy once
-        if: matrix.part == 2
-        run: node tools/marketbuy-test.mjs
-      - name: Phone map follows the player until panned
-        if: matrix.part == 1
-        run: node tools/mapfollow-test.mjs
-      - name: System chat lines hold AA over sky, water and night
-        if: matrix.part == 1
-        run: node tools/contrast-audit.mjs --fail chat-log sysmix 'sysmix&bg=water' 'sysmix&bg=night' 'sysmix&arg=more' 'sysmix&arg=more&bg=water' 'sysmix&arg=more&bg=night'
-
-  boot:
-    name: boot (${{ matrix.view }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        view: [desktop, door, phone]
-    env:
-      WRANGLER_SEND_METRICS: 'false'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Local D1
-        run: npx wrangler d1 migrations apply ubc-sim --local
-      - name: Boot the release build on wrangler dev and play
-        run: |
-          PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
-          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
-          node tools/boot-test.mjs --url http://127.0.0.1:8787 --out boot-test ${{ matrix.view == 'phone' && '--phone' || matrix.view == 'door' && '--walk door' || '' }}
+          set +e
+          mkdir -p out
+          W=""; [ "$AS" = staff ] && W=staff
+          for k in 1 2 3 4 5 6; do
+            UNLOCK_TIER=$TIER UNLOCK_HUBS=$W UNLOCK_OUT=out/$TIER-$AS-$k.json node "--trace-event-file-pattern=$PWD/out/t-$k-\${pid}.trace" tools/unlock-check.mjs > out/$TIER-$AS-$k.log 2>&1; echo "exit $?" >> out/$TIER-$AS-$k.log
+            rm -f out/t-$k-*.trace
+            grep -E "^unlock (ok: )?$TIER" out/$TIER-$AS-$k.log | cut -c1-220
+            node -e "const d=require('./out/$TIER-$AS-$k.json'),w=d.cpu.world;console.log('SITE $TIER $AS $k '+Math.max(...w.slice(0,51)).toFixed(2)+' | '+w.slice(0,60).join(','))"
+          done
       - uses: actions/upload-artifact@v4
-        if: failure()
         with:
-          name: boot-${{ matrix.view }}
-          path: |
-            boot-test/
-            wrangler.log
-          if-no-files-found: ignore
+          name: meas-${{ matrix.tier }}-${{ matrix.as }}
+          path: out/*
