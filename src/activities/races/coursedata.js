@@ -6,7 +6,7 @@
 // grace; `cap` and `grace` (ms) set them outright, and `max` sets the player limit (RACE.max by default). `rev` starts a
 // fresh leaderboard (racerules.js version) when the route changes without its gates moving. A loop comes
 // back through the start; `laps` repeats it; `passes` runs out and back, alternating, ending at the start on an odd
-// count. `kind` is what a racer races in: car (a club coupe), bike (their own bike) or foot. `fun` is the race's mode:
+// count. `kind` is what a racer races in: car (a coupe, a club loaner or their own), bike (their own bike) or foot. `fun` is the race's mode:
 // true races in Fun mode, anything else in Standard; the Race object tells every entrant at the countdown and the game
 // holds it until they finish or leave. `grid` ([x, z, heading in degrees]) places the start line the starting grid
 // (grid.js) lines up behind; without it the line is the start gate facing the next gate.

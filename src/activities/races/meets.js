@@ -2,14 +2,17 @@
 // bike racks, a trailhead, the Rose Garden lookout), dressed with its props (meetdress.js), and its organiser NPC is
 // who you talk to: E joins the course's lobby (activities/races/racing.js, the server's Race object online, a solo
 // lobby offline), and the ready key works once you are in what the course races in. RULES says what that is for each
-// kind: a club coupe for the car meets, your own bike for the rides, on foot for the runs. Leaving it, or the meetup
-// area before the go, takes you out. At the countdown each racer is put on their slot of the starting grid
+// kind: a coupe for the car meets (a club loaner or your own, in its own paint; the meets are coupe class), your own bike
+// for the rides, on foot for the runs. Leaving it, or the meetup area before the go, takes you out. From the countdown to
+// your finish a car racer is locked in: a tap of the interact key does nothing, holding it for LEAVE_HOLD quits the race
+// and gets out (seatTarget), and the seat switch is refused. At the countdown each racer is put on their slot of the starting grid
 // (gridplace.js) and held there until the go; every meet races in Standard mode (racemode.js holds it), and bike and
 // foot races are first person: the camera is held for the race and put back as it was after it. Checkpoints are markers in the course's `posts` style with
 // a marshal or volunteer, set out only during your race; the marshal waves at your next checkpoint and a beam of light
 // (beam.js) stands on it, so nothing of the course shows outside a race but the meetup. Gates count here (the
 // same crossing() the server runs) to drive the panel; online the server's time is the one that counts. While racing,
-// traffic is ghosted for this player (world/traffic.js ctx.ghost).
+// traffic is ghosted for this player (world/traffic.js ctx.ghost), and so is every vehicle and player outside the race
+// (clearcourse.js, from racers()).
 import * as THREE from 'three';
 import { COURSES } from './coursedata.js';
 import { course, crossing } from './racerules.js';
@@ -30,6 +33,7 @@ import { raceCue } from '../../audio/racecues.js';
 import { lobbyCard, runView, resultCard } from './raceview.js';
 import { Beam } from './beam.js';
 import { ground } from '../kit/clubkit.js';
+import { LEAVE_HOLD } from '../../ui/leave.js';
 
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3, RESULT_MS = 9000, JUMP = 60, WAVE = 250;
@@ -37,7 +41,7 @@ const SHORT = { grandloop: 'Grand Loop', hillclimb: 'Hillclimb', crit: 'Road Loo
 
 /** What each kind of course is raced in: whether the player is in it, the ready hint, why they're out, and whether the view is held. */
 const RULES = {
-  car: { in: (m) => !!m.coupe, word: 'meet', need: 'Take a club coupe', left: 'Left the coupe', none: 'No club coupe at the start', crew: 'Marshal', roads: (r) => r.t === 'road' },
+  car: { in: (m) => !!m.coupe, word: 'meet', need: 'Take a coupe', left: 'Left the coupe', none: 'No coupe at the start', wrong: (m) => !!m.ctx.player.driving?.it && !m.ctx.player.driving.idx && 'Races are coupe class', crew: 'Marshal', roads: (r) => r.t === 'road' },
   bike: { in: (m) => m.ctx.player.riding && !m.ctx.player.driving, word: 'ride', need: 'Get on your bike', left: 'Off the bike', none: 'No bike at the start', crew: 'Volunteer', roads: () => true, hold: true },
   foot: { in: (m) => !m.ctx.player.riding && !m.ctx.player.driving, word: 'run', need: 'Off the bike for the run', left: 'Runners stay on foot', none: 'On foot at the start', crew: 'Volunteer', roads: (r) => r.t !== 'road', hold: true },
 };
@@ -147,10 +151,36 @@ export class Meets {
     return this.racing.lobby;
   }
 
-  /** The club coupe this player drives, or null. */
+  /** The coupe this player drives, a club loaner or their own, or null. */
   get coupe() {
-    const D = this.ctx.player.driving;
-    return D?.it?.loan && !D.idx ? D.it : null;
+    const D = this.ctx.player.driving, it = D?.it;
+    return it && !D.idx && it.T.kind === 'coupe' && (it.loan || (it.own && it.mine)) ? it : null;
+  }
+
+  /** Whether this player is locked into their car for the race: from the countdown until they finish. */
+  get seatLocked() {
+    const run = this.run;
+    return !!run && run.phase !== 'wait' && run.route.def.kind === 'car' && !!this.coupe;
+  }
+
+  /** The vehicle's interact target while locked in: a tap does nothing, a hold quits the race and gets out. */
+  seatTarget() {
+    if (!this.seatLocked) return null;
+    return { key: this.run, prompt: 'Hold ' + K.hint('interact') + ' to exit vehicle and abandon race', act: () => {}, hold: { ms: LEAVE_HOLD, act: () => this.abandon() } };
+  }
+
+  /** The held interact key while locked in: out of the race, then out of the car. */
+  abandon() {
+    if (this.run) this.stop('Quit the ' + this.run.route.short);
+    this.ctx.player.driving?.exit();
+  }
+
+  /** The other racers' peer ids while this player's race counts down or runs, else null (clearcourse.js). */
+  racers() {
+    const run = this.run, race = this.racing.race;
+    if (!run || run.phase === 'wait') return null;
+    if (this.field?.race !== race) this.field = { race, ids: new Set([...(race?.racers.values() || [])].map((r) => r.pid).filter(Boolean)) };
+    return this.field.ids;
   }
 
   /** Whether the camera is held for a race (bike and foot races are first person). */
@@ -189,7 +219,7 @@ export class Meets {
     const lob = this.lobby;
     if (!lob) return false;
     if (!lob.route.rule.in(this) && !this.racing.ready) {
-      this.ctx.toast(lob.route.rule.need + ' first', 1800);
+      this.ctx.toast(lob.route.rule.wrong?.(this) || lob.route.rule.need + ' first', 1800);
       return true;
     }
     const was = this.racing.ready, ok = this.racing.toggleReady();

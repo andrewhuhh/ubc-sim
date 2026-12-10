@@ -679,7 +679,8 @@ export function addVehicles(data, group, paint, parking = {}) {
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
   const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), { snow: false });
   const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }), { snow: false });
-  glassMat.userData.plain = cabMat.userData.plain = true;
+  const ghostMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false }), { snow: false });
+  glassMat.userData.plain = cabMat.userData.plain = ghostMat.userData.plain = true;
   const cabins = new Map();
   let cab = null;
   const cabin = (T) => {
@@ -819,14 +820,20 @@ export function addVehicles(data, group, paint, parking = {}) {
   gmesh.perObjectFrustumCulled = gmesh.sortObjects = false;
   gmesh.name = 'vehicle-glass';
   gmesh.renderOrder = 2;
+  const fmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, ghostMat);
+  fmesh.frustumCulled = false;
+  fmesh.perObjectFrustumCulled = fmesh.sortObjects = false;
+  fmesh.name = 'vehicle-ghosts';
+  fmesh.renderOrder = 2;
   const show = (it, on) => {
     if (it.own) {
       it.own.visible = on;
       it.on = on;
       return;
     }
-    mesh.setVisibleAt(it.id, on);
-    if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on);
+    mesh.setVisibleAt(it.id, on && !it.ghost);
+    if (it.gid >= 0) gmesh.setVisibleAt(it.gid, on && !it.ghost);
+    fmesh.setVisibleAt(it.fid, on && !!it.ghost);
     it.on = on;
   };
   const rows = (bm) => {
@@ -835,7 +842,7 @@ export function addVehicles(data, group, paint, parking = {}) {
     t.onUpdate = () => (sent = true);
     return (id) => sent && t.addUpdateRange(id * 16, 16);
   };
-  const bodyRow = rows(mesh), glassRow = rows(gmesh);
+  const bodyRow = rows(mesh), glassRow = rows(gmesh), ghostRow = rows(fmesh);
   const put = (it) => {
     const m = matrix(it);
     it.drawn.copy(m);
@@ -846,6 +853,8 @@ export function addVehicles(data, group, paint, parking = {}) {
     }
     mesh.setMatrixAt(it.id, m);
     bodyRow(it.id);
+    fmesh.setMatrixAt(it.fid, m);
+    ghostRow(it.fid);
     if (it.gid < 0) return;
     gmesh.setMatrixAt(it.gid, m);
     glassRow(it.gid);
@@ -858,21 +867,23 @@ export function addVehicles(data, group, paint, parking = {}) {
   for (const g of geos) {
     g.id = mesh.addGeometry(g.geo);
     g.gid = g.glass ? gmesh.addGeometry(g.glass) : -1;
+    g.fid = fmesh.addGeometry(g.geo);
   }
   for (const it of list) {
     it.id = mesh.addInstance(it.g.id);
     it.gid = it.g.gid >= 0 ? gmesh.addInstance(it.g.gid) : -1;
+    it.fid = fmesh.addInstance(it.g.fid);
     put(it);
     show(it, false);
   }
-  group.add(mesh, gmesh);
+  group.add(mesh, gmesh, fmesh);
 
   let fx = Infinity, fz = Infinity;
   /** Personal vehicles (server/cars.js), by slot (-cid): each its own meshes, its geometry shared per kind and paint. */
   const own = new Map(), ownGeo = new Map();
   return {
     count: { car: V.car.length / 3, bus: V.bus.length / 3 },
-    materials: [mat, glassMat, cabMat],
+    materials: [mat, glassMat, cabMat, ghostMat],
     items: list,
     kinds: TYPES,
     own,
@@ -947,7 +958,21 @@ export function addVehicles(data, group, paint, parking = {}) {
       colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh && !s.d.veh.kinematic) fn(s.d.veh); }, ARCH);
     },
     solid(it, on) {
-      for (const shape of it.shapes) shape.f = on ? ARCH : 0;
+      for (const shape of it.shapes) shape.f = on && !it.ghost ? ARCH : 0;
+    },
+    /** Draws a vehicle faded with no colliders for this client alone (a clear course, activities/races/clearcourse.js), or puts it back. */
+    ghost(it, on) {
+      if (!!it.ghost === on) return;
+      it.ghost = on;
+      for (const shape of it.shapes) shape.f = on ? 0 : ARCH;
+      if (it.own) {
+        const [body, glass] = it.own.children;
+        body.material = on ? ghostMat : mat;
+        body.castShadow = !on;
+        if (glass) glass.visible = !on;
+        return;
+      }
+      if (it.on) show(it, true);
     },
     update(focus) {
       if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 8) return;

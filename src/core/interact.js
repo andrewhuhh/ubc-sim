@@ -60,7 +60,7 @@ export function pick(cands, from, dir, prev) {
   return kept && ks < Infinity && ks <= bs + HOLD ? kept : best;
 }
 
-/** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap. */
+/** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap, unless the hold names its own `ms`. */
 export const PRESS_HOLD = 800;
 /** How long a press lasts, in ms, before it counts as a hold: a release before this is a tap, after it a cancel. Touch taps on the action pill run longer than key taps. */
 export const PRESS_INTENT = 150, PRESS_INTENT_TOUCH = 200;
@@ -110,7 +110,7 @@ export class PressHold {
     this.intent = now - this.at >= this.intentMs;
     if (this.fired) return 1;
     if (!this.intent) return 0;
-    const k = Math.min(1, (now - this.at) / this.ms);
+    const k = Math.min(1, (now - this.at) / (target.hold.ms ?? this.ms));
     if (k >= 1) {
       this.fired = true;
       target.hold.act();
