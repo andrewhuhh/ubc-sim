@@ -43,8 +43,8 @@ export function mountPhotoGallery(root, focus, { fetch: get = (...a) => window.f
     const off = busy ? ' disabled' : '';
     if (rejecting === p.id) {
       return '<div class="mph-reasons">' + Object.entries(NEWSPHOTO.reasons).map(([why, label]) => '<button type="button" class="ui-btn sm ghost" data-why="' + why + '"' + off + '>' + esc(label) + '</button>').join('')
-        + '<input class="ui-input" data-note maxlength="' + NEWSPHOTO.noteMax + '" placeholder="Note (needed for Other)" aria-label="Note" value="' + esc(note) + '">'
-        + '<button type="button" class="ui-btn sm ghost" data-act="cancel">Cancel</button></div>';
+        + '<input class="ui-input" data-note maxlength="' + NEWSPHOTO.noteMax + '" placeholder="Note (needed for Other)" aria-label="Note" value="' + esc(note) + '"></div>'
+        + '<div class="mph-cancel"><button type="button" class="ui-btn sm ghost" data-act="cancel">Cancel</button></div>';
     }
     if (p.state === 'pending') {
       return '<div class="mph-acts"><button type="button" class="ui-btn sm ghost" data-act="reject"' + off + '>Reject</button>'

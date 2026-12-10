@@ -83,7 +83,7 @@ export function newsPanel({ save, redraw }) {
         + (open ? '<button type="button" class="ui-btn sm" data-act="nl-withdraw"' + (busy ? ' disabled' : '') + '>Withdraw</button>' : '') + err + '</div>';
     }
     if (form === rec.id) {
-      return '<div class="pr-nl pr-nl-form"><input class="ui-input" data-nl="caption" maxlength="' + NEWSPHOTO.caption + '" value="' + esc(draft) + '"' + (busy ? ' disabled' : '') + ' placeholder="Caption (optional)" autocomplete="off" aria-label="Caption">'
+      return '<div class="pr-nl pr-nl-form"><label class="ui-field">Caption<input class="ui-input" data-nl="caption" maxlength="' + NEWSPHOTO.caption + '" value="' + esc(draft) + '"' + (busy ? ' disabled' : '') + ' placeholder="Optional" autocomplete="off"></label>'
         + '<small class="pr-nl-consent">' + esc(NEWSPHOTO.consent) + '</small>'
         + '<div class="pr-nl-acts"><button type="button" class="ui-btn sm ghost" data-act="nl-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button>'
         + '<button type="button" class="ui-btn sm primary" data-act="nl-send"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Sending' : 'Submit') + '</button></div>' + err + '</div>';
