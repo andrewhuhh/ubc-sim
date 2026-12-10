@@ -1,5 +1,4 @@
-.ph-mk-filter { display: flex; gap: var(--ui-s3); overflow-x: auto; padding: 0 var(--ui-s1); border-bottom: var(--ui-bw) solid var(--ui-line-soft); scrollbar-width: none; }
-.ph-mk-filter::-webkit-scrollbar { display: none; }
+.ph-mk-filter { gap: var(--ui-s3); padding: 0 var(--ui-s1); border-bottom: var(--ui-bw) solid var(--ui-line-soft); }
 .ph-mk-filter button { flex: none; min-height: var(--ui-hit-touch); padding: 0; border: 0; border-bottom: var(--ui-s0) solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--ph-ink-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
 .ph-mk-filter button:hover { color: var(--ph-ink); }
 .ph-mk-filter button.on { border-bottom-color: var(--ui-gold); color: var(--ph-ink); }
@@ -16,9 +15,6 @@
 .ph-mk-sum b { color: var(--ph-ink); font-variant-numeric: tabular-nums; text-align: right; }
 .ph-mk-sum .net { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
 .ph-mk-price { font-variant-numeric: tabular-nums; }
-.ph-mk-filter.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ui-s5)), transparent); }
-.ph-mk-filter.more-l { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--ui-s5)), transparent); }
-.ph-mk-filter.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ui-s5), #000 calc(100% - var(--ui-s5)), transparent); }
 .ph-mk-cash { position: relative; display: block; }
 .ph-mk-cash::before { content: '$'; position: absolute; left: var(--ui-s4); top: 50%; transform: translateY(-50%); color: var(--ph-ink-2); font-size: var(--ui-t-h); font-weight: var(--ui-w-bold); pointer-events: none; }
 .ph-mk-cash .ph-mk-price { width: 100%; padding-left: calc(var(--ui-s4) + 1ch); }

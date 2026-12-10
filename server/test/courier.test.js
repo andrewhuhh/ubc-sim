@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
-import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, tierOf } from '../../src/activities/courier/courierdata.js';
+import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, tierOf, handOf } from '../../src/activities/courier/courierdata.js';
 import { COURIER, courierPay } from '../../src/economy/prices.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { getCourier, postCourier, boardOf, windowOf, FASTEST } from '../courier.js';
@@ -41,7 +41,7 @@ async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [conn
 const OPENED = Date.UTC(2026, 11, 7, 19, 0, 0);
 /** A region connection: tid, the fix, and anything else ({ opened, hops }). */
 const conn = (tid, fix, more = {}) => ({ tid, ...fix, ...more });
-const atStop = (id, now) => ({ x: STOPS[id].at[0] + 1, z: STOPS[id].at[1], at: now - 500 });
+const atStop = (id, now) => ({ x: handOf(id).x + 1, z: handOf(id).z, at: now - 500 });
 const T0 = Date.UTC(2026, 11, 7, 20, 0, 0);
 const nears = (c, now = T0) => boardOf(c.id, windowOf(now)).filter((b) => b.tier === 'near');
 const near = (c, now = T0) => nears(c, now)[0];
@@ -80,6 +80,23 @@ describe('courier data', () => {
     const now = (+job.id.split('.')[0]) * RULES.window + 1000;
     await call(c, postCourier, { body: { action: 'take', id: job.id }, now });
     expect((await call(c, postCourier, { body: { action: 'pick' }, now, fix: { x: -420.7, z: -992.5, at: now } })).data.job.state).toBe('picked');
+  });
+
+  it('gives every stop a sender or recipient to hand over to, near the place its pay is measured from', () => {
+    for (const s of [...PICKUPS, ...DROPOFFS]) {
+      expect(s.hand, s.id).toHaveLength(3);
+      expect(Math.hypot(s.hand[0] - s.at[0], s.hand[1] - s.at[1]), s.id).toBeLessThanOrEqual(25);
+    }
+  });
+
+  it('hands over only beside the sender and the recipient, not anywhere at the place', async () => {
+    const c = await player(), w = windowOf(T0);
+    const job = Array.from({ length: 2000 }, (_, k) => boardOf(c.id, w + k)).flat().find((b) => b.tier === 'near' && b.from === 'bookstore');
+    const now = (+job.id.split('.')[0]) * RULES.window + 1000, h = handOf('bookstore');
+    await call(c, postCourier, { body: { action: 'take', id: job.id }, now });
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now, fix: { x: STOPS.bookstore.at[0], z: STOPS.bookstore.at[1], at: now } })).data.error).toBe('far');
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now, fix: { x: h.x + RULES.reach + 1, z: h.z, at: now } })).data.error).toBe('far');
+    expect((await call(c, postCourier, { body: { action: 'pick' }, now, fix: { x: h.x + 1.5, z: h.z, at: now } })).data.job.state).toBe('picked');
   });
 
   it('rolls the same board for an account and window, and a new one next window', () => {

@@ -42,6 +42,7 @@
   Breakpoints  phone <= 600px wide, compact <= 900px wide, short <= 500px tall (media queries can't read
                variables, so use these literal values)
   Safe area    --ui-safe-t/-r/-b/-l, --ui-edge (HUD inset from the screen edge, safe-area aware)
+  Strip        --ui-strip-fade: the edge fade on a sideways-scrolling row (.ui-strip) where it has more to show
   Touch        --ui-hit (44 px on touch, 32 px with a mouse), --ui-hit-touch, --ui-hud-btn (40 px, 44 on touch),
                --ui-swatch (largest colour swatch, = --ui-hit), --ui-minimap-touch (the touch minimap; -short in landscape)
 */
@@ -296,6 +297,7 @@
   --ui-safe-b: max(env(safe-area-inset-bottom, 0px), var(--ui-safe-min-b));
   --ui-safe-l: max(env(safe-area-inset-left, 0px), var(--ui-safe-min-x));
   --ui-edge: var(--ui-s4);
+  --ui-strip-fade: var(--ui-s5);
   --ui-hit-touch: 44px;
   --ui-hit: 32px;
   --ui-hud-btn: 40px;

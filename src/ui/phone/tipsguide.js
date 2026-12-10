@@ -196,9 +196,9 @@ export const groups = [
       ['shift', 'Work a counter shift', 'cookie', 'Counter shift', 'Order · Cookie',
         'Stand behind the till at Blue Chip in the Nest or DaBao in IKB and use {interact} to start. Read the order on the ticket.',
         TOUCH ? 'Tap each item on the order before the customer gives up. Faster service earns bigger tips.' : 'Press each item\u2019s key, such as {weapon1}, before the customer gives up. Faster service earns bigger tips.'],
-      ['courier', 'Run a delivery', 'bike', 'Courier app', 'Pick up > Deliver',
-        'Take a job in Courier and go to the pin to pick up the order.',
-        'Deliver before the clock runs out for full pay. Late drops pay less. Longer routes open at Levels 3 and 5.'],
+      ['courierhand', 'Run a delivery', 'bike', 'Courier app', 'Pick up > Deliver',
+        'Take a job in Courier, find the sender at the pin and talk to them to collect the order.',
+        'Hand it to the recipient at the next pin before the clock runs out for full pay. Late drops pay less. Longer routes open at Levels 3 and 5.'],
     ],
   },
   {

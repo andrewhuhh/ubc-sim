@@ -93,7 +93,8 @@ if (pr) {
 }
 
 if (flag('--verify')) {
-  const runs = api(`${R}/commits/${head}/check-runs?check_name=verify&per_page=1`);
+  // A CI run on the head, not its verify check run: verify only starts when the checks and unlock walks it needs end.
+  const runs = api(`${R}/actions/workflows/ci.yml/runs?head_sha=${head}&per_page=1`);
   if (!runs.total_count) {
     api(`${R}/actions/workflows/ci.yml/dispatches`, { method: 'POST', body: { ref: HEAD } });
     console.log('started CI on staging (' + head.slice(0, 7) + ' had no verify run)');

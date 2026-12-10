@@ -88,6 +88,25 @@ describe('print listings', () => {
     expect(again.data.row.state).toBe('open');
   });
 
+  it('a packed print, your own or a bought one, never lists as furniture, and its poster keep is untouched', async () => {
+    const seller = await player('Framer'), buyer = await player('Hanger', { c: 100000 }), mod = await player('Mod0', { role: 'mod' });
+    const poster = await pin(seller), id = (await seller.listPrint(poster, 2000)).data.row.id;
+    await mod.review({ action: 'approve', id });
+    await buyer.post({ action: 'buy', id, c: 2000, nonce: nonce() });
+    expect((await seller.call('POST', '/api/home/prints', { body: { poster } })).data.ok).toBe(true);
+    expect(await keepOf(poster)).toBe(2);
+    const decorOf = async (p) => JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(p.id).first('data')).sections.home.keys.home.decor;
+    for (const p of [buyer, seller]) {
+      const before = await decorOf(p);
+      const r = await p.post({ action: 'list', decor: 0, c: 1200, nonce: nonce() });
+      expect(r.status).toBe(409);
+      expect(r.data.error).toBe('not_listable');
+      expect(await decorOf(p)).toEqual(before);
+    }
+    expect(await keepOf(poster)).toBe(2);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE k = 'decor' AND item_id = 'print'").first('n')).toBe(0);
+  });
+
   it('reject closes it with a reason, frees the keep, blocks the same image and three in a week start the cooldown', async () => {
     const seller = await player('Doodler'), mod = await player('Mod', { role: 'mod' });
     const reject = async (hex) => {

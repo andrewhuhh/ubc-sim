@@ -423,8 +423,11 @@ export class Decor {
   target() {
     const k = (id) => K.hint(id), e = this.hand(), name = (i) => DECOR_PIECE[this.list[i]?.id]?.name || '', held = DECOR_PIECE[e?.id]?.name || '';
     if (!e) {
-      if (this.hover >= 0) return { prompt: k('decorPlace') + ' Pick up ' + name(this.hover) + ' · ' + k('decorStore') + ' Pack away' };
-      if (this.stock >= 0) return { prompt: this.gone.includes(this.stock) ? (this.why ? WHY[this.why] : k('decorPlace') + ' Put the chair back') : k('decorStore') + ' Put the chair away' };
+      if (this.hover >= 0) return { prompt: k('decorPlace') + ' Pick up ' + name(this.hover) + ' · ' + k('decorStore') + ' Pack away', hl: this.ctx.units.outlineOf(this.hover) };
+      if (this.stock >= 0) {
+        const back = this.gone.includes(this.stock);
+        return { prompt: back ? (this.why ? WHY[this.why] : k('decorPlace') + ' Put the chair back') : k('decorStore') + ' Put the chair away', hl: back ? null : this.ctx.units.outlineOf(-1, this.stock) };
+      }
       return { prompt: this.list.some((x) => x.s == null) ? k('decorNext') + ' Take out a piece' : 'Pick a piece' };
     }
     if (TOUCH) return { prompt: this.why ? WHY[this.why] : held };
