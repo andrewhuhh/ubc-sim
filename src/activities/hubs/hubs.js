@@ -5,7 +5,8 @@ import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
 import { QUALITY } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
 import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
-import { frontMaterials, frontTint, hubFronts } from './hubfront.js';
+import { frontCuts, frontMaterials, frontTint, hubFronts } from './hubfront.js';
+import { FAUX } from '../../render/fauxroom.js';
 
 // Hub realms: the big public interiors in interiors/hubdata.js (the Nest first) open as a realm of their own rather than
 // in place. At one of the building's doors E asks the room's Region to let the player into the hub's zone (the same
@@ -299,6 +300,13 @@ export class Hubs {
     this.ctx.realm.leave();
   }
 
+  /** Shows the door stand-ins, holes the shell for them and turns the shell glass's faux interior on, or puts them away. */
+  shut(on) {
+    this.fronts.visible = on;
+    FAUX.uFaux.value = on ? 1 : 0;
+    for (const { key, c } of frontCuts()) this.ctx.interiors.cut(key, on ? c : null);
+  }
+
   loading(hub, f) {
     if (this.load.hidden) {
       this.title.textContent = upper(hub.name);
@@ -307,10 +315,11 @@ export class Hubs {
     this.bar.style.width = Math.round(f * 100) + '%';
   }
 
-  /** A frame: drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
+  /** A frame: shuts the hubs' buildings while hubs are on (shut), drops an unanswered ask, and runs the hub's interior (door panels, lifts, where the player is) while inside. */
   update(dt, glow) {
-    this.fronts.visible = this.on;
-    if (this.on) frontTint(this.mats, glow);
+    const on = this.on;
+    if (this.fronts.visible !== on) this.shut(on);
+    if (on) frontTint(this.mats, glow);
     if (this.asking && performance.now() - this.asking.t > ASK_MS) this.asking = null;
     if (this.inside && this.ctx.interiors.hub) this.ctx.interiors.hubUpdate(dt, this.ctx.player.pos, glow);
   }

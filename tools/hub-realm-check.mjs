@@ -4,7 +4,8 @@
 // floor under them, a program links once the loading scene is gone, a frame inside takes over 4 ms of work (this thread's CPU clock), the open
 // listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, or leaving doesn't land outside the door used.
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
-// its door stand-ins show, its doors offer the realm or anything is sent.
+// its door stand-ins show (or its shell is holed for them, or its glass shows the faux interior), its doors offer the
+// realm or anything is sent.
 // node tools/hub-realm-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,6 +51,7 @@ location.search = '?hubs';
 const { Realm } = await import('../src/activities/residences/realm.js');
 const { Hubs } = await import('../src/activities/hubs/hubs.js');
 const { HUB, HUBS } = await import('../src/interiors/hubdata.js');
+const { FAUX } = await import('../src/render/fauxroom.js');
 
 const { gl, canvas } = stubGL();
 const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
@@ -98,6 +100,7 @@ interiors.shut = (id) => !!hubs.hubOn(id);
   if (hubs.on) fail('player: hubs are on without the welcome\'s hubs cap');
   if (interiors.shut(hub.id)) fail('player: the in-world Nest is shut');
   if (hubs.fronts.visible) fail('player: the door stand-ins show');
+  if (FAUX.uFaux.value || interiors.extraCuts.size) fail('player: the Nest\'s glass shows its faux interior or its shell is holed for the stand-ins');
   if (hubs.target()) fail('player: the south door offers the hub realm');
   if (sent.length) fail('player: sent ' + JSON.stringify(sent));
 }
@@ -106,6 +109,7 @@ net.caps = { hubs: 1 };
 hubs.update(DT, 0);
 if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
 if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is not shut in place with its door stand-ins');
+if (!FAUX.uFaux.value || hub.doors.some((d, i) => !interiors.extraCuts.has('hub:nest:' + i))) fail('staff: the Nest\'s glass shows no faux interior or its shell is not holed at every door');
 
 const settle = () => new Promise((r) => setTimeout(r, 600));
 for (const visit of ['first', 'kept']) {
