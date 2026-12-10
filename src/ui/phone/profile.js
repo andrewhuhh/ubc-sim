@@ -164,7 +164,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       return head(self) + editor();
     }
     if (mine && social.ready) self.tool = '<button type="button" class="pf-tool" data-act="edit" aria-label="Edit profile">' + icon('pencil') + '</button>';
-    self.btns = btn('look', 'Edit look', ' primary') + (code ? btn('copy', 'Copy code') : '');
+    self.btns = btn('look', 'Edit look', ' primary') + btn('booth', 'Photobooth') + (code ? btn('copy', 'Copy code') : '');
     const c = mine;
     const recs = [
       ['Wallet', money(shownBalance())],
@@ -325,6 +325,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
         }
         if (act === 'save') return saveEdit().then(redraw);
         if (act === 'look') return open('look');
+        if (act === 'booth') return open('booth');
         if (act === 'transcript') return open('transcript');
         if (act === 'copy') return navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
         const code = who.code;

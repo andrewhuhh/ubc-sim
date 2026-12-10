@@ -27,3 +27,6 @@ export function client(origin = 'https://ubcsim.test', overrides = {}) {
   };
   return { jar, call };
 }
+
+/** A logs-channel alert (server/alerts.js payload) as one plain line: the headline without its class mark, then the embed's text. */
+export const logLine = (b) => String(b.content).replace(/^\S+ /, '') + (b.embeds?.[0]?.description?.replace(/\u200b/g, '') ? ' · ' + b.embeds[0].description : '');

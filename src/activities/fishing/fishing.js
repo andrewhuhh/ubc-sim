@@ -650,9 +650,12 @@ export class Fishing {
     const w = this.drop.slice();
     request({ t: 'drop', w }).then((r) => {
       if (this.bait?.line !== line) return;
-      if (r.ok) this.bait.line = r.line;
+      if (r.ok) this.bait.line = r.line ?? line;
       else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
-      else this.lineOut();
+      else {
+        if (r.err !== 'no_line') this.reelIn(this.out());
+        this.lineOut();
+      }
     });
   }
 
