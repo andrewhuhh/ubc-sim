@@ -112,7 +112,7 @@ function* pit(room, it) {
   room.box((sat[0] + sat[1]) / 2, 21.6, y, sat[1] - sat[0], 1.1, 0.7, '#5a3a2a', { solid: true });
   room.slab('pitStage', [X(34.5), X(40.5), 20.3, 23.6], { color: '#2f2b29', under: C.pit, y: y + 0.6 });
   room.box((X(34.5) + X(40.5)) / 2, 20.3, y, X(40.5) - X(34.5), 0.6, 0.08, '#1d1a1b', { solid: true });
-  if (it) room.spot('counter', (bar[0] + bar[1]) / 2, 22.4, LL, { heading: 0, tag: { shirt: it.look.fascia, pants: '#24282c' } });
+  if (it) room.spot('counter', (bar[0] + bar[1]) / 2, 22.4, LL, { heading: 0, tag: { shirt: it.look.fascia, pants: '#24282c', name: it.shop.n, room: 'pub' } });
   for (let k = 0; k < 4; k++) room.light(-38 + k * 9, 17, LL, { power: 0.25, color: '#ff9a5a', range: 8, w: 0.4, d: 0.4 });
   for (const [s, t] of [[-42, 15], [-42, 19], [-30, 21], [-27.5, 21]]) room.prop('nestBooth', s, t, LL, { color: C.red, rot: Math.PI });
   room.box(-13.4, 10.6, y, 1.2, 2.1, 0.9, C.charcoal, { solid: true });
