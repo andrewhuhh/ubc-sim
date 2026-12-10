@@ -1429,6 +1429,9 @@ body.camera-mode #touch .t-crouch { display: grid !important; }
 #viewfinder .vf-poses { position: absolute; left: 50%; bottom: calc(6.5% + var(--ui-s7) + var(--ui-s4)); transform: translateX(-50%); display: flex; gap: var(--ui-s1); padding: var(--ui-s1); border-radius: var(--ui-r-pill); background: rgba(0, 20, 45, 0.45); pointer-events: auto; }
 #viewfinder .vf-poses button { padding: var(--ui-s1) var(--ui-s3); border: 0; border-radius: var(--ui-r-pill); background: none; color: var(--ui-white); font: 600 var(--ui-t-sm)/1.2 system-ui, sans-serif; cursor: pointer; }
 #viewfinder .vf-poses button.on { background: var(--ui-white); color: #0b1a2c; }
+#viewfinder .vf-poses { max-width: calc(100% - var(--ui-s4)); overflow-x: auto; scrollbar-width: none; }
+#viewfinder .vf-poses button { flex: none; }
+#viewfinder .vf-portrait { position: absolute; left: 50%; bottom: calc(6.5% + var(--ui-s7) + var(--ui-s4) + var(--ui-s6) + var(--ui-s2)); transform: translateX(-50%); min-height: 0; padding: var(--ui-s1) var(--ui-s3); border: var(--ui-bw) solid var(--ui-glass-line); border-radius: var(--ui-r-pill); background: rgba(0, 20, 45, 0.45); box-shadow: none; color: var(--ui-white); font: 600 var(--ui-t-sm)/1.2 system-ui, sans-serif; pointer-events: auto; cursor: pointer; }
 #viewfinder .vf-read { position: absolute; left: 0; right: 0; bottom: calc(6.5% - var(--ui-s1)); text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 #viewfinder .vf-read p { display: flex; justify-content: center; align-items: center; gap: calc(var(--ui-s4) + var(--ui-s0)); margin: 0 0 var(--ui-s2); font-size: var(--ui-t-ml); }
 #viewfinder .vf-rec { width: var(--ui-s3); height: var(--ui-s3); border-radius: 50%; background: #e5383b; }
