@@ -1,7 +1,7 @@
 // Courier: the server rolls each account's board every RULES.window, holds the one job it takes, accepts the pickup
 // and the dropoff only where its own region places the player, and pays once per job through grantOnce()
 // (PAYOUTS.courier) by prices.js COURIER, with the day's caps counted across every account on the player's devices.
-import { TIERS, RULES, PAIRS, STOPS, distOf, parOf } from '../src/activities/courier/courierdata.js';
+import { TIERS, RULES, PAIRS, distOf, parOf, handOf } from '../src/activities/courier/courierdata.js';
 import { COURIER, courierPay } from '../src/economy/prices.js';
 import { BIKE, BOOST } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
@@ -133,7 +133,11 @@ async function locateDrop(env, accountId, job, now) {
 /** Whether the connection rode the bus during the leg: an accepted announced travel from one stop to another since `from`. */
 const rodeBus = (f, from) => f.hops.some((h) => h.at > from && atStop(h.fx, h.fz) && atStop(h.x, h.z) && Math.hypot(h.x - h.fx, h.z - h.fz) > 60);
 
-const near = (fix, id) => Math.hypot(fix.x - STOPS[id].at[0], fix.z - STOPS[id].at[1]) <= (STOPS[id].r ?? RULES.reach);
+/** Whether the fix stands at the stop's sender or recipient (courierdata.js `hand`), where the handoff happens. */
+const near = (fix, id) => {
+  const h = handOf(id);
+  return Math.hypot(fix.x - h.x, fix.z - h.z) <= RULES.reach;
+};
 const levelBoard = (request) => new URL(request.url).searchParams.get('v') === '2';
 const legacyYear = (level) => Math.min(4, Math.ceil(level / 2));
 
