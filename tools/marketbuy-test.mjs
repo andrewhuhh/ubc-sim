@@ -5,7 +5,10 @@
 // (a market poll) keeps it armed, and the second buys once. A double press on the armed button buys once; while a slow
 // answer is pending the button reads Buying…, is disabled and ignores presses; a refused answer shows its reason in
 // plain words and the button goes back to its price. Delist arms the same way. Esc disarms, and with the keyboard
-// Enter arms and a second Enter buys. Exits non-zero on a failure.
+// Enter arms and a second Enter buys, a redraw between them included. A double press on an unarmed button only arms it
+// (ARM_GUARD). A buy keeps the filter strip where it was and the list's scroll; back from an item page returns to the
+// same place in the list. An item page shows the balance and the shortfall; touch targets are 44 px on touch. Exits
+// non-zero on a failure.
 // node tools/marketbuy-test.mjs [--browser chromium|webkit]
 import fs from 'node:fs';
 import http from 'node:http';
@@ -48,7 +51,8 @@ async function run(type, launcher, touch) {
   });
   const raw = () => page.evaluate(() => /\b(buy|delist):|\b[lcsu]:[a-z0-9]+\b/.test(document.querySelector('#phone').innerText));
   const ping = () => page.evaluate(() => window.marketPing());
-  const settle = () => page.waitForTimeout(150);
+  const settle = () => page.waitForTimeout(400);
+  const body = () => page.evaluate(() => document.querySelector('#phone .ph-app-body').scrollTop);
 
   // Store furniture: two presses, armed across a redraw, bought once.
   await open('mixed');
@@ -78,6 +82,16 @@ async function run(type, launcher, touch) {
   await settle();
   s1 = await state();
   check(s1.decor === s0.decor + 1, tag + 'a double press on an armed button buys once (' + (s1.decor - s0.decor) + ')');
+
+  // A double press on an unarmed button only arms it.
+  s0 = await state();
+  await page.waitForTimeout(3200);
+  if (touch) { await page.locator(ARC).first().tap(); await page.locator(ARC).first().tap(); } else await page.locator(ARC).first().dblclick();
+  await settle();
+  s1 = await state();
+  check(s1.decor === s0.decor && /^Confirm/.test(await label(ARC)), tag + 'a double press on an unarmed button arms and buys nothing');
+  await page.keyboard.press('Escape');
+  await settle();
 
   // Esc disarms.
   await press(ARC);
@@ -115,16 +129,61 @@ async function run(type, launcher, touch) {
     check((await label(STUR)) === '$145.00', tag + 'refused ' + error + ': the button reads its price again');
   }
 
-  // Keyboard: Enter arms, a second Enter buys.
+  // Keyboard: Enter arms, a second Enter buys, a redraw between them included.
   if (!touch) {
     s0 = await state();
     await page.locator(ARC).first().focus();
     await page.keyboard.press('Enter');
     await settle();
     check(/^Confirm/.test(await label(ARC)) && (await state()).decor === s0.decor, tag + 'Enter arms');
+    await ping();
+    await settle();
+    check(await page.evaluate(() => document.activeElement?.dataset?.buy === 's:arcade'), tag + 'a redraw keeps the focus on the armed button');
     await page.keyboard.press('Enter');
     await settle();
     check((await state()).decor === s0.decor + 1, tag + 'a second Enter buys');
+  }
+
+  // A buy keeps the filter strip and the list where they were; back from a page returns to the same place.
+  await open('mixed');
+  await page.evaluate(() => document.querySelector('.ph-mk-filter').scrollLeft = 9999);
+  await settle();
+  await press('[data-filter="bed"]');
+  await settle();
+  const strip = () => page.evaluate(() => { const r = document.querySelector('.ph-mk-filter'), a = r.getBoundingClientRect(), b = r.querySelector('.on').getBoundingClientRect(); return { left: Math.round(r.scrollLeft), seen: b.left >= a.left - 1 && b.right <= a.right + 1, on: r.querySelector('.on').dataset.filter }; });
+  const f0 = await strip();
+  check(f0.on === 'bed' && f0.seen && f0.left > 0, tag + 'Bedding picked stays in view (' + JSON.stringify(f0) + ')');
+  s0 = await state();
+  await press('.ph-decor-row .ui-btn.sm');
+  await settle();
+  await ping();
+  await press('.ph-decor-row .ui-btn.sm');
+  await settle();
+  const f1 = await strip();
+  check((await state()).decor === s0.decor + 1 && f1.on === 'bed' && f1.seen && f1.left === f0.left, tag + 'a buy under Bedding keeps the strip where it was (' + JSON.stringify(f1) + ')');
+  await press('[data-filter="all"]');
+  await settle();
+  const visible = () => page.evaluate(() => { const box = document.querySelector('#phone .ph-app-body'), a = box.getBoundingClientRect(); return [...document.querySelectorAll('.ph-decor-row .ui-btn.sm:not([disabled])')].find((x) => { const r = x.getBoundingClientRect(); return r.top > a.top + 80 && r.bottom < a.bottom - 80; })?.dataset.buy; });
+  await page.evaluate(() => (document.querySelector('#phone .ph-app-body').scrollTop = 900));
+  await settle();
+  const t0 = await body(), key = await visible();
+  await press('[data-buy="' + key + '"]');
+  await settle();
+  await press('[data-buy="' + key + '"]');
+  await settle();
+  check(Math.abs((await body()) - t0) < 2, tag + 'a buy keeps the list where it was (' + t0 + ' → ' + (await body()) + ')');
+  await page.locator('[data-buy="' + key + '"]').first().evaluate((b) => b.closest('li').querySelector('.ph-decor-name').click());
+  await settle();
+  check((await body()) === 0, tag + 'an item page opens at its top');
+  check(/^You have \$[\d,]+\.\d\d$/.test(await page.locator('.ph-mk-bal').first().textContent()), tag + 'the page shows the balance ("' + (await page.locator('.ph-mk-bal').first().textContent()) + '")');
+  await page.locator('#phone .ph-up').click();
+  await settle();
+  check(Math.abs((await body()) - t0) < 2, tag + 'back returns to the same place in the list (' + (await body()) + ')');
+
+  // Touch targets.
+  if (touch) {
+    const h = await page.evaluate(() => ['.ph-decor-row .ui-btn.sm', '.ph-mk-modes button', '.ph-mk-filter button'].map((q) => document.querySelector(q).offsetHeight));
+    check(h.every((v) => v >= 44), tag + 'row price, Buy/Sell/Mine and filters are 44 CSS px tall (' + h.join(', ') + ')');
   }
 
   // A car on its page: one you can't afford says so; one you can arms, survives a redraw and is bought once.
@@ -136,6 +195,7 @@ async function run(type, launcher, touch) {
   await press(CAR);
   await settle();
   check((await state()).toasts.at(-1) === 'Not enough on your meal plan' && (await state()).cars === 0, tag + 'a car you can\'t afford says so');
+  check(/^You have \$[\d,]+\.\d\d · \$[\d,]+\.\d\d short$/.test(await page.locator('.ph-mk-bal').first().textContent()), tag + 'and its page shows the shortfall ("' + (await page.locator('.ph-mk-bal').first().textContent()) + '")');
   await car('motorcycle');
   s0 = await state();
   await press(CAR);
