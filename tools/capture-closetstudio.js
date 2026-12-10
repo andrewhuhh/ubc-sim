@@ -1,4 +1,5 @@
-// The Closet's backdrop and controls (render/backdrop.js, ui/phone/lookctl.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]].
+// The Closet's backdrop and controls (render/backdrop.js, ui/phone/lookctl.js): ui=closetstudio&arg=<backdrop id|none>[!][.<hour>[.<outfit piece id>]]
+// (! swaps the row back to the lights after the pick).
 // An avatar on an empty ground under the real sky's light in the Grounded look, seen through the Closet's lens
 // (30 degrees, three-quarter), with the real LookControls beside a stand-in phone and the backdrop picked through
 // them. stats: `compiled`, the programs the backdrop added over the ground-slam ring's material (0), `light` and
@@ -14,7 +15,7 @@ import { Backdrop } from '../src/render/backdrop.js';
 import { LookControls } from '../src/ui/phone/lookctl.js';
 
 export async function closetStudio(arg, frames) {
-  const [drop = 'none', hour = '13', ...fit] = String(arg || 'none').split('.'), stage = document.getElementById('stage');
+  const [pick = 'none', hour = '13', ...fit] = String(arg || 'none').split('.'), drop = pick.replace('!', ''), stage = document.getElementById('stage');
   const W = innerWidth, H = innerHeight, portrait = W / H < 0.8;
   const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
   Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100%', height: '100%' });
@@ -52,13 +53,20 @@ export async function closetStudio(arg, frames) {
   ctl.place();
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 7000), focus = new THREE.Vector3(), opts = { hour: Number(hour), day: 200, weather: { clear: 1 }, shadows: true, storm: false };
   sky.update(1 / 60, cam, focus, renderer, opts);
-  const d = sky.light.position.clone().normalize(), yaw = Math.atan2(d.x, d.z) - 0.75, dist = 6.2;
+  const d = sky.light.position.clone().normalize(), yaw = Math.atan2(d.x, d.z) - 0.75;
   av.root.rotation.y = yaw - 0.3;
-  cam.position.set(Math.sin(yaw) * dist, 1.3, Math.cos(yaw) * dist);
-  cam.lookAt(0, 1.0, 0);
-  cam.setViewOffset(W, H, (-ctl.frame.x * W) / 2, (ctl.frame.y * H) / 2, W, H);
-  cam.updateMatrixWorld(true);
+  /** Frames the avatar in the part of the screen the controls leave free, as the camera's char view does (player/camera.js CHAR). */
+  const aim = () => {
+    const span = 1.85 / (2 * 0.7 * (ctl.frame.h || 1)), dist = Math.min(8, span / Math.tan((15 * Math.PI) / 180));
+    cam.fov = (2 * Math.atan(span / dist) * 180) / Math.PI;
+    cam.position.set(Math.sin(yaw) * dist, 0.98 + Math.sin(0.06) * dist, Math.cos(yaw) * dist);
+    cam.lookAt(0, 0.98, 0);
+    cam.setViewOffset(W, H, (-ctl.frame.x * W) / 2, (ctl.frame.y * H) / 2, W, H);
+    cam.updateMatrixWorld(true);
+  };
   const step = () => {
+    ctl.place();
+    aim();
     sky.update(0, cam, focus, renderer, opts);
     Object.assign(sky.light.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
     sky.light.shadow.camera.updateProjectionMatrix();
@@ -71,7 +79,11 @@ export async function closetStudio(arg, frames) {
   };
   step();
   const warmed = renderer.info.programs.length;
-  if (drop !== 'none') ctl.root.querySelector('[data-drop="' + drop + '"]').click();
+  if (drop !== 'none') {
+    ctl.root.querySelector('.lc-swap').click();
+    ctl.root.querySelector('[data-drop="' + drop + '"]').click();
+    if (pick.endsWith('!')) ctl.root.querySelector('.lc-swap').click();
+  }
   step();
-  return { compiled: renderer.info.programs.length - warmed, light: ctl.lit, drop: ctl.root.querySelector('[data-drop].on')?.dataset.drop || 'none' };
+  return { compiled: renderer.info.programs.length - warmed, light: ctl.lit, drop: ctl.dropId || 'none', bar: Math.round(ctl.root.querySelector('.lc-bar').getBoundingClientRect().height) };
 }
