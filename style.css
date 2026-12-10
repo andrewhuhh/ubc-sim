@@ -925,7 +925,7 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .power-meter b { position: absolute; top: 0; bottom: 0; z-index: 1; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy), 1px 0 0 var(--ui-navy); }
 .power-meter.hot { color: #c46a12; }
 .power-meter.hot i { background: #e8743b; }
-.spool-meter span { min-width: 3.3em; font-variant-numeric: tabular-nums; }
+.spool-meter span { min-width: 3.3em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .spool-meter div { width: 173px; }
 .spool-meter s { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--ui-r-sm); background: rgba(255, 255, 255, 0.2); }
 .spool-meter u { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; margin-left: -1px; background: var(--ui-red-fill); box-shadow: -1px 0 0 var(--ui-navy), 1px 0 0 var(--ui-navy); }
