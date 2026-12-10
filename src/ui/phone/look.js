@@ -13,13 +13,14 @@ import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
 import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
+import { HAIR } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
 const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
-  hair: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly'], ['ponytail', 'Ponytail'], ['buzz', 'Buzz'], ['none', 'None']],
+  hair: Object.entries(HAIR).map(([id, h]) => [id, h.name]),
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
 const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
