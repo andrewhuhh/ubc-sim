@@ -186,6 +186,8 @@
           <div class="ui-tabs"><button class="on">Controls</button><button>Display</button><button class="is-hover">World</button><button>Online</button></div>
           <div class="ui-seg"><button class="on">Walk</button><button>Run</button><button class="is-hover">Bike</button></div>
           <div class="sc-cap">third tab and third segment shown in hover</div>
+          <div class="ui-tabs ui-strip" id="c-strip" style="max-width: 280px"><button class="on">All</button><button>Outfit</button><button>Top</button><button>Bottom</button><button>Shoes</button><button>Head</button><button>Eyes</button><button>Bag</button><button>Extras</button></div>
+          <div class="sc-cap">.ui-strip: a row too wide for its box scrolls sideways (wheel, drag, swipe) with a fade on the side with more</div>
         </div></article>
         <article class="sc-spec" data-id="C-10" data-title="Select"><div class="sc-body sc-row" style="align-items: flex-start; gap: var(--ui-gap-lg)" id="c-select"></div></article>
         <article class="sc-spec" data-id="C-11" data-title="Slider"><div class="sc-body sc-stack" id="c-slider"></div></article>
@@ -280,6 +282,7 @@
   <script type="application/json" id="sc-inline"></script>
   <script type="module">
     import { enter, exit } from './src/ui/kit/motion.js';
+    import { strip } from './src/ui/kit/strip.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
     import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
     import { fillToast, hl } from './src/ui/toast.js';
@@ -420,6 +423,7 @@
     refresh();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 300);
     mountIcons(document);
+    strip(document.getElementById('c-strip'));
     setInterval(() => { const t = $('c-auto'); t.removeAttribute('data-timed'); void t.offsetWidth; t.setAttribute('data-timed', ''); }, 5600);
   </script>
 </body>

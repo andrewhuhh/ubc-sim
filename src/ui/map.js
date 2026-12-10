@@ -390,11 +390,11 @@ export class Minimap {
 }
 
 /**
- * The Map app. While it follows (from open() until a pan, a pinch or a jump to a place) it centres on locate() every
- * draw and turns like the minimap: by yaw() unless northUp(); the re-centre button shows only while it doesn't.
+ * The Map app, always north-up. While it follows (from open() until a pan, a pinch or a jump to a place) it centres on
+ * locate() every draw, as far as fit() lets it; the re-centre button shows only while it doesn't.
  */
 export class FullMap {
-  constructor(root, img, { physics, places, onPick, onPing, snap, markers, locate, yaw, northUp }) {
+  constructor(root, img, { physics, places, onPick, onPing, snap, markers, locate }) {
     this.root = root;
     this.cv = root.querySelector('canvas');
     this.g = this.cv.getContext('2d');
@@ -407,10 +407,8 @@ export class FullMap {
     this.snapped = null;
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
-    this.view = { x: 0, z: 0, k: 1, r: 0 };
+    this.view = { x: 0, z: 0, k: 1 };
     this.locate = locate;
-    this.yaw = yaw;
-    this.northUp = northUp;
     this.follow = false;
     this.recenterBtn = root.querySelector('.map-recenter');
     if (this.recenterBtn) this.recenterBtn.innerHTML = icon('navigation');
@@ -511,7 +509,7 @@ export class FullMap {
   }
 
   open(center) {
-    this.view = { x: center.x, z: center.z, k: 1.1, r: 0 };
+    this.view = { x: center.x, z: center.z, k: 1.1 };
     this.follow = !!this.locate;
     this.draw();
   }
@@ -522,10 +520,9 @@ export class FullMap {
     this.draw();
   }
 
-  /** Stops following, keeping the view where it is (a pan or pinch) or for a jump to a place (`north`, which turns it north-up). */
-  unfollow(north = false) {
+  /** Stops following, keeping the view where it is (a pan or pinch) or for a jump to a place. */
+  unfollow() {
     this.follow = false;
-    if (north) this.view.r = 0;
   }
 
   zoom(f) {
@@ -534,7 +531,7 @@ export class FullMap {
   }
 
   center(x, z) {
-    this.unfollow(true);
+    this.unfollow();
     this.view.x = x;
     this.view.z = z;
     this.view.k = Math.max(this.view.k, 1.4);
@@ -548,7 +545,7 @@ export class FullMap {
   }
 
   focus(place) {
-    this.unfollow(true);
+    this.unfollow();
     this.pin = place;
     this.view.x = place.x;
     this.view.z = place.z;
@@ -562,16 +559,10 @@ export class FullMap {
     return Math.max(Math.min((W - 2 * FIT_PAD) / (x1 - x0), (H - 2 * FIT_PAD) / (z1 - z0)) || 0, Math.min(MAX_K, k));
   }
 
-  /** Keeps the view inside MAP_RECT, and all of MAP_SAFE in view along an axis the view is wide enough for: the canvas, not the baked map, is what crops the map. */
+  /** Keeps the view inside MAP_RECT, and all of MAP_SAFE in view along an axis the view is wide enough for, following or not: the canvas, not the baked map, is what crops the map. */
   fit() {
     const v = this.view;
     v.k = this.limit(v.k);
-    if (this.follow) return;
-    if (v.r) {
-      v.x = Math.max(MAP_RECT[0], Math.min(MAP_RECT[2], v.x));
-      v.z = Math.max(MAP_RECT[1], Math.min(MAP_RECT[3], v.z));
-      return;
-    }
     v.x = clampAxis(v.x, this.cv.clientWidth / 2 / v.k, MAP_RECT[0], MAP_RECT[2], MAP_SAFE[0], MAP_SAFE[2], FIT_PAD / v.k);
     v.z = clampAxis(v.z, this.cv.clientHeight / 2 / v.k, MAP_RECT[1], MAP_RECT[3], MAP_SAFE[1], MAP_SAFE[3], FIT_PAD / v.k);
   }
@@ -584,10 +575,9 @@ export class FullMap {
     });
   }
 
-  /** The world offset (m) of a screen offset (CSS px) at the view's zoom and turn. */
+  /** The world offset (m) of a screen offset (CSS px) at the view's zoom. */
   offset(dx, dy) {
-    const { k, r = 0 } = this.view, c = Math.cos(r), s = Math.sin(r);
-    return [(dx * c + dy * s) / k, (dy * c - dx * s) / k];
+    return [dx / this.view.k, dy / this.view.k];
   }
 
   /** Moves the view so world point wx, wz sits under screen point sx, sy. */
@@ -603,8 +593,8 @@ export class FullMap {
   }
 
   toScreen(x, z) {
-    const { k, r = 0 } = this.view, dx = (x - this.view.x) * k, dz = (z - this.view.z) * k, c = Math.cos(r), s = Math.sin(r);
-    return [dx * c - dz * s + this.cv.clientWidth / 2, dx * s + dz * c + this.cv.clientHeight / 2];
+    const { k } = this.view;
+    return [(x - this.view.x) * k + this.cv.clientWidth / 2, (z - this.view.z) * k + this.cv.clientHeight / 2];
   }
 
   hover(sx, sy) {
@@ -636,17 +626,15 @@ export class FullMap {
     }
     if (!W || !H) return;
     const g = this.g, img = this.img, v = this.view, m = this.markers(), fz = m.fight;
-    v.r ||= 0;
     if (this.follow) {
       const p = this.locate();
       v.x = p.x;
       v.z = p.z;
-      v.r = this.northUp?.() ? 0 : this.yaw?.() || 0;
     }
     this.fit();
     if (this.recenterBtn && this.recenterBtn.hidden !== (this.follow || !this.locate)) this.recenterBtn.hidden = this.follow || !this.locate;
     const zones = m.fightZones || [];
-    const key = [v.x, v.z, v.k, v.r, W, H, dpr, img.icons?.length, img.version, fz && [fz.x, fz.z, fz.r], zones.map((z) => [z.x, z.z, z.r, z.tint, z.name])].join();
+    const key = [v.x, v.z, v.k, W, H, dpr, img.icons?.length, img.version, fz && [fz.x, fz.z, fz.r], zones.map((z) => [z.x, z.z, z.r, z.tint, z.name])].join();
     if (key !== this.baseKey) {
       this.baseKey = key;
       const b = this.base.getContext('2d');
@@ -655,13 +643,10 @@ export class FullMap {
       b.fillRect(0, 0, W, H);
       b.save();
       b.translate(W / 2, H / 2);
-      b.rotate(v.r);
       b.scale(v.k, v.k);
       b.translate(-v.x, -v.z);
       b.imageSmoothingQuality = 'high';
-      const R = v.r ? Math.hypot(W, H) / 2 / v.k : 0, ahead = this.follow ? Math.min(W, H) / 2 / v.k : 0;
-      if (R) img.paint(b, v.x - R, v.z - R, v.x + R, v.z + R, v.k * dpr, ahead);
-      else img.paint(b, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr, ahead);
+      img.paint(b, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr, this.follow ? Math.min(W, H) / 2 / v.k : 0);
       b.restore();
       playArea(b, (x, z) => this.toScreen(x, z), W, H);
       for (const z of zones) fightZone(b, this.toScreen(z.x, z.z), z.r * v.k, z.tint, z.name);
@@ -744,17 +729,6 @@ export class FullMap {
     }
     if (this.snapped) snapRing(g, ...this.toScreen(this.snapped.x, this.snapped.z));
     const [px, py] = this.toScreen(m.player.x, m.player.z);
-    arrow(g, px, py, v.r + Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 11, '#002145');
-    if (v.r) {
-      const s = Math.sin(v.r), c = Math.cos(v.r), t = Math.min((W / 2 - 14) / Math.max(1e-3, Math.abs(s)), (H / 2 - 14) / Math.max(1e-3, Math.abs(c)));
-      g.font = '700 13px system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineWidth = 3;
-      g.strokeStyle = 'rgba(255,255,255,0.85)';
-      g.strokeText('N', W / 2 + s * t, H / 2 - c * t);
-      g.fillStyle = '#002145';
-      g.fillText('N', W / 2 + s * t, H / 2 - c * t);
-    }
+    arrow(g, px, py, Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 11, '#002145');
   }
 }

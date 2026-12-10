@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
+import { strip } from '../kit/strip.js';
 import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
 import { OUTFITS, perkLines } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
@@ -148,7 +149,10 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
   const fill = () => {
     if (f.owned === null) f.owned = owned().length > 0;
     el.querySelector('.lk-owned').classList.toggle('on', f.owned);
-    for (const b of el.querySelectorAll('.lk-slots button')) b.classList.toggle('on', b.dataset.slot === f.slot);
+    for (const b of el.querySelectorAll('.lk-slots button')) {
+      b.classList.toggle('on', b.dataset.slot === f.slot);
+      b.setAttribute('aria-selected', String(b.dataset.slot === f.slot));
+    }
     list = items();
     shown = 0;
     pager.disconnect();
@@ -231,7 +235,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     for (const [key, opts] of Object.entries(OPTIONS)) {
       el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
     }
-    el.querySelector('.lk-slots').innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
+    strip(el.querySelector('.lk-slots')).innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" role="tab" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
     const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
     el.querySelector('[data-f="band"]').innerHTML = opts(BANDS.map((b, i) => [i, b.name]), 'Rarity');
     el.querySelector('[data-f="box"]').innerHTML = opts(THEMES.map((t) => [t.id, t.name]), 'Box');

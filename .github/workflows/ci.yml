@@ -167,6 +167,9 @@ jobs:
       - name: Marketplace buys take two presses and buy once
         if: matrix.part == 2
         run: node tools/marketbuy-test.mjs
+      - name: Discord invite opens from Settings and the ban letter
+        if: matrix.part == 2
+        run: node tools/discord-test.mjs
       - name: Phone map follows the player until panned
         if: matrix.part == 1
         run: node tools/mapfollow-test.mjs

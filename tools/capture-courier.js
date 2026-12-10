@@ -1,0 +1,128 @@
+// Courier handoffs (activities/courier/courierfolk.js, courierbag.js): courier=<sender|recipient|bag>[&touch=1].
+// The real Courier on a stand-in lawn at the stop's handoff spot, with a stand-in job from Blue Chip Cafe to Totem Park:
+// sender: the job taken, the sender waiting with the bag and the player beside them, the handoff prompt and the name tag;
+// recipient: the order picked up, the player carrying the bag to the recipient, the prompt, tag and the line said on a
+// press; bag: the player and another player (through the 'cbag' message) walking with the bag, from the front and side.
+// The page carries the real prompt line (the touch action pill under touch). Materials are warmed first (Courier
+// .materials, the avatars'), and the shot fails if a frame afterwards compiles a program. stats: the prompt, the handoff
+// target's name, the line said and compiled (0).
+import * as THREE from 'three';
+
+const DT = 1 / 60;
+
+export async function courierShot(arg = 'sender', SIZE, stage, frames) {
+  if (!['sender', 'recipient', 'bag'].includes(arg)) throw new Error('courier=<sender|recipient|bag>');
+  const [{ Courier }, { handOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }] = await Promise.all([
+    import('../src/activities/courier/courier.js'), import('../src/activities/courier/courierdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
+    import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'),
+  ]);
+  const w = innerWidth * devicePixelRatio, h = innerHeight * devicePixelRatio;
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  const spot = handOf(arg === 'sender' ? 'bluechip' : 'totem');
+  sun.position.set(spot.x - 6, 12, spot.z + 8);
+  sun.target.position.set(spot.x, 0, spot.z);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1 }));
+  lawn.position.set(spot.x, 0, spot.z);
+  scene.add(lawn);
+
+  if (!document.getElementById('hud')) {
+    const html = await fetch('index.html').then((r) => r.text());
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+  }
+  const handlers = {}, net = { on: (k, fn) => (handlers[k] = fn), send() {} };
+  const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
+  const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Peer', topColor: '#1f8a8a', hair: 'long' });
+  for (const av of [me, peer]) {
+    av.setVisible(true);
+    scene.add(av.root);
+  }
+  const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
+  const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
+  const noop = () => {};
+  const courier = new Courier({
+    player, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
+    scene, camera: cam, avatar: me, net, players: { entries: new Map([['peer', { avatar: peer }]]) }, stowed: () => false, play: () => true,
+  });
+  const took = Date.now();
+  courier.job = { id: '1996304.near.0', tier: 'near', from: 'bluechip', to: 'totem', dist: 900, pay: 640, par: 240e3, state: arg === 'sender' ? 'taken' : 'picked', took, picked: arg === 'sender' ? null : took };
+
+  let heading = 0, walking = false;
+  if (arg === 'bag') {
+    handlers.cbag(1, 'peer');
+    const x = spot.x + 8, z = spot.z;
+    player.pos.set(x - 0.9, 0, z);
+    peer.root.position.set(x + 0.9, 0, z + 0.4);
+    walking = true;
+    cam.position.set(x - 2.4, 1.45, z + 3.6);
+    cam.lookAt(x, 0.9, z);
+  } else {
+    const ahead = 1.7;
+    player.pos.set(spot.x + Math.sin(spot.heading) * ahead, 0, spot.z + Math.cos(spot.heading) * ahead);
+    heading = spot.heading + Math.PI;
+    peer.root.position.set(spot.x, -50, spot.z);
+    const side = new THREE.Vector3(Math.cos(spot.heading), 0, -Math.sin(spot.heading));
+    const mid = new THREE.Vector3(spot.x, 0, spot.z).lerp(player.pos, 0.5);
+    cam.position.copy(mid).addScaledVector(side, -2.6).add(new THREE.Vector3(Math.sin(spot.heading) * 2.2, 1.7, Math.cos(spot.heading) * 2.2));
+    if (w < h) cam.position.lerp(mid, -0.9).setY(2.2);
+    cam.lookAt(mid.x, 1.05, mid.z);
+  }
+  me.root.position.copy(player.pos);
+  me.root.rotation.set(0, heading, 0);
+  peer.root.rotation.set(0, 0, 0);
+  cam.updateMatrixWorld(true);
+
+  const step = (n) => {
+    for (let i = 0; i < n; i++) {
+      for (const av of [me, peer]) av.animate(DT, walking ? 'walk' : 'idle', walking ? 1.4 : 0, { vel: new THREE.Vector3(0, 0, walking ? 1.4 : 0), vy: 0 });
+      courier.update(DT);
+    }
+    scene.updateMatrixWorld(true);
+  };
+  step(2);
+  courier.folk.cast.bodies.people.frustumCulled = false;
+  await warmUp(renderer, scene, cam, { shadows: false, materials: courier.materials });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  step(arg === 'bag' ? 38 : 30);
+  const t = courier.target('<kbd>E</kbd>');
+  if (arg !== 'bag' && !t) throw new Error('no handoff target beside the ' + arg);
+  let said = null;
+  if (arg === 'recipient') {
+    courier.folk.say(t.key, 'Is that my order?');
+    said = t.key.bubble;
+  }
+  step(1);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the handoff compiled ' + compiled + ' programs the warm-up missed');
+  stage.append(out);
+  courier.folk.cast.hud(true);
+  if (t) {
+    const p = document.getElementById('prompt');
+    p.innerHTML = stackPrompt(t.prompt);
+    p.hidden = false;
+  }
+  if (TOUCH) {
+    document.documentElement.classList.add('touch');
+    document.body.classList.add('touch');
+    const { TouchControls } = await import('../src/ui/touch.js');
+    const none = () => false;
+    const tc = new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    });
+    tc.update();
+  }
+  await frames(3);
+  return { prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
+}

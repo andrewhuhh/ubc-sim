@@ -873,6 +873,49 @@ const UI = {
     stage.append(el);
     await frames(4);
   },
+  /**
+   * A car meet's lock-in over the real race HUD (ui/racehud.js, raceview.js runView) on the Grand Loop: arg driver (the
+   * in-car prompt meets.seatTarget shows after an interact tap, hidden until then), hold (the same with the key held half
+   * way to quitting), passenger (the read-only run a rider sees, with the seat toast) or swap (the driver's seat-switch toast).
+   */
+  async racelock(arg) {
+    arg ||= 'driver';
+    let out;
+    localStorage.clear();
+    const [{ RaceHud }, { QuestTracker }, { runView }, { course }, { COURSES }, { bindings: K }, { fillToast }] = await Promise.all([
+      import('../src/ui/racehud.js'), import('../src/ui/tracker.js'), import('../src/activities/races/raceview.js'), import('../src/activities/races/racerules.js'),
+      import('../src/activities/races/coursedata.js'), import('../src/core/bindings.js'), import('../src/ui/toast.js')]);
+    stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="race-card" class="ui-card" hidden><div class="rc-head"><span id="rc-name"></span><b id="rc-time"></b></div><ol id="rc-list" class="ui-list"></ol><div id="rc-foot"></div><div id="rc-quit" class="race-quit"></div></div>'
+      + '<div id="prompt" class="ui-prompt bare" hidden></div><div id="toast" class="ui-toast" hidden></div>'
+      + '<div id="tracker" class="ui-hudtext" role="status" hidden><span id="tk-name"></span><span class="tk-row"><i id="tk-dir" hidden></i><b id="tk-value"></b></span><ol id="tk-list"></ol><div id="tk-foot" class="race-quit"></div></div></div>');
+    const def = COURSES.find((c) => c.id === 'grandloop'), plan = course(def.id), now = 1e6;
+    const route = { def, id: def.id, name: def.name, short: 'Grand Loop', plan };
+    const run = { route, at: now - 83400, phase: 'go', k: 3, splits: [24100, 51800, 79900], time: 83400, net: true };
+    const racing = { now: () => now, field: () => ({ n: 4, done: 0 }) };
+    const P = { x: plan.seq[3].x - 180, y: 0, z: plan.seq[3].z + 240 };
+    const hud = new RaceHud({ tracker: new QuestTracker() });
+    hud.show('meets', { run: runView(route, run, P, racing, 'Lap 1/2'), quit: arg === 'passenger' ? null : () => {} });
+    const toast = document.getElementById('toast'), prompt = document.getElementById('prompt');
+    if (arg === 'driver' || arg === 'hold') {
+      const [{ Meets }, { PressHold, stackPrompt }, { LEAVE_HOLD }] = await Promise.all([import('../src/activities/races/meets.js'), import('../src/core/interact.js'), import('../src/ui/leave.js')]);
+      const meets = Object.assign(Object.create(Meets.prototype), { ctx: { player: { driving: { it: { T: { kind: 'coupe' }, loan: true }, idx: 0 } } }, run: { ...run, route: { ...route, def } }, ride: { run: null }, racing: { race: null } });
+      const hidden = !meets.seatTarget().prompt, press = new PressHold(), t0 = performance.now();
+      press.down(meets.seatTarget(), t0);
+      if (arg === 'driver') press.up(meets.seatTarget(), t0 + 100)?.();
+      const target = meets.seatTarget();
+      prompt.innerHTML = stackPrompt(target.prompt, target.hold?.label);
+      prompt.classList.toggle('hold', !!target.hold);
+      prompt.style.setProperty('--hold', (arg === 'hold' ? press.step(target, t0 + LEAVE_HOLD / 2) : 0).toFixed(3));
+      prompt.hidden = !target.prompt;
+      out = { hiddenBefore: hidden, shownAfter: !!target.prompt };
+    } else {
+      fillToast(toast, arg === 'passenger' ? 'Riding until the finish' : 'Not during a race');
+      toast.hidden = false;
+    }
+    await frames(4);
+    return out;
+  },
   async racegrid(arg) {
     const [{ COURSES }, { gridSlots, startLine, GRID }] = await Promise.all([import('../src/activities/races/coursedata.js'), import('../src/activities/races/grid.js')]);
     const def = COURSES.find((c) => c.id === (arg || 'grandloop'));
@@ -1134,6 +1177,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
+  /** The Closet app in the real phone and its category strip (tools/capture-closet.js): ui=closet&arg=<start|end|last|reopen>. */
+  closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
   closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
@@ -1570,7 +1615,7 @@ const UI = {
     } else if (arg === 'hwaccel') {
       tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
       tips.tick(0.1);
-    } else tips.show(['bounds', 'cars', 'nocommons'].includes(arg) ? arg : 'cast');
+    } else tips.show(['bounds', 'cars', 'nocommons', 'courierhand'].includes(arg) ? arg : 'cast');
     for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
     const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
@@ -2070,15 +2115,16 @@ const UI = {
     const baked = await loadMap('data/map/ubc/', { overview: true }).catch(() => null);
     const tiles = baked ? new MapTiles({ baked }) : { paint: (g, x0, z0, x1, z1) => { g.fillStyle = '#e3e8d6'; g.fillRect(x0, z0, x1 - x0, z1 - z0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x, z1); g.stroke(); } }, wanted: [] };
     stage.innerHTML = '<div id="map" style="position:relative;width:min(var(--ui-phone-w), 100vw);height:min(var(--ui-phone-h), calc(100vh - 32px));overflow:hidden;border-radius:var(--ui-r-lg)"><div class="map-view"><canvas id="map-canvas" style="width:100%;height:100%"></canvas><div id="map-tip" class="ui-tip" hidden></div><div class="map-ctl"><button type="button" class="ui-btn icon map-recenter" aria-label="Re-centre" hidden></button><div class="map-zoom"><button type="button" data-zoom="1.6">+</button><button type="button" data-zoom="0.625">&minus;</button></div></div><p class="map-attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p></div></div>';
-    const player = { x: -603, z: -475, heading: 2.4 }, picks = [];
-    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player, yaw: () => player.heading + Math.PI, northUp: () => false });
+    const face = { n: 0, ne: 1, e: 2, se: 3, s: 4, sw: 5, w: 6, nw: 7 }[q.get('face')];
+    const player = { x: -603, z: -475, heading: face == null ? 2.4 : Math.PI - face * Math.PI / 4 }, picks = [];
+    const map = new FullMap(document.getElementById('map'), tiles, { physics: { buildingAt: () => null }, places: [], markers: () => ({ player, players: [] }), onPick: (x, z) => picks.push([x, z]), locate: () => player });
     const state = (window.mapfollow = { map, player, picks, drive: true, view: () => ({ ...map.view, follow: map.follow, button: !map.root.querySelector('.map-recenter').hidden }) });
     const ms = [];
     const tick = () => {
       if (state.drive) {
         player.x += Math.sin(player.heading) * 0.4;
         player.z += Math.cos(player.heading) * 0.4;
-        player.heading += 0.004;
+        if (face == null) player.heading += 0.004;
       }
       const t = performance.now();
       map.draw();
@@ -4700,7 +4746,7 @@ async function boatSway(spec) {
 
 /**
  * Vehicle lights (?lights=<kind|bike>[@night][&on=0|1][&touch=1]): one vehicle kind from world/vehicles.js (or the
- * player's bike) on a stand-in road, by day or at night, with the real Flashlight (player/flashlight.js) as its
+ * player's bike) on a stand-in road, by day or at night (&glow=1 on the bike: the pick's outline on it, render/highlight.js), with the real Flashlight (player/flashlight.js) as its
  * headlight spot and lamp glows, seen from the front and the back side by side. The scene is precompiled as main.js
  * does (core/perf.js), then drawn through the switch's states (automatic by day, toggled on, a new ride at night,
  * toggled off) ending on the asked one: automatic unless `on` is given. Fails if any of it compiles a program after
@@ -4728,8 +4774,11 @@ async function lightsShot(spec) {
   const bike = kind === 'bike', T = bike ? null : TYPES.find((t) => t.kind === kind);
   if (!bike && !T) throw new Error('lights=<' + ['bike', ...TYPES.map((t) => t.kind)].join('|') + '>[@night]');
   const L = bike ? BIKE_LAMPS : lampsOf(T);
-  if (bike) scene.add(makeBike());
-  else {
+  if (bike) {
+    const mesh = makeBike();
+    scene.add(mesh);
+    if (q.get('glow') === '1') new (await import('../src/render/highlight.js')).Highlight(scene).show({ object: mesh });
+  } else {
     const g = vehicleGeometry(T, T.paints[Math.min(1, T.paints.length - 1)]);
     const body = new THREE.Mesh(g.geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
     scene.add(body);
@@ -5004,6 +5053,7 @@ try {
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('courier')) stats = await (await import('./capture-courier.js')).courierShot(q.get('courier'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
