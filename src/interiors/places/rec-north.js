@@ -77,7 +77,7 @@ override({ name: 'Recreation Centre North' }, function* (room, entry) {
   room.stairs(0, [-6, -2, -W + 1, -W + 9], '+t');
   room.stairs(1, [-6, -2, W - 9, W - 1], '-t');
   room.stairs(2, [-6, -2, -W + 1, -W + 9], '+t');
-  room.lift(-L * 0.2, W - 1.5);
+  room.lift(-7.1, W - 1.5, { rot: Math.PI });
   strips(room, -L + 1, split - 1, -W + 1, W - 1, 4.6 - 0.3, 3);
 
   yield;

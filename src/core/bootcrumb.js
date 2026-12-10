@@ -76,6 +76,13 @@ export function crumbLost() {
   keep();
 }
 
+/** This load is being replaced before it booted anything (ui/shell.js, a replaced release): the previous load's crumb goes back for the next one to read. */
+export function crumbUndo() {
+  crumb = null;
+  if (prev) store.set(KEY, prev);
+  else store.del(KEY);
+}
+
 /** The last boot step this load finished, or null once play has unlocked. */
 export const crumbAt = () => crumb?.step ?? null;
 

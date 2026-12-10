@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { mergeParts, resolveFit, dressFit, topSleeve } from './garments.js';
+import { resolveFit, dressFit, topSleeve } from './garments.js';
+import { mergeIndexed } from './meshmerge.js';
+import { FACE } from './facedata.js';
 import { SWATCHES } from './swatches.js';
 
 export const DEFAULT_LOOK = {
@@ -146,10 +148,15 @@ export function buildBody(av, L) {
     if (O === 'web') {
       add(ball(0.04, 8, 6, 0, 0, 0).scale(1, 1.35, 0.4).rotateZ(sx * 0.55).translate(sx * 0.058, hy + 0.02, 0.13), av.head, '#141418');
       add(ball(0.031, 8, 6, 0, 0, 0).scale(1, 1.35, 0.4).rotateZ(sx * 0.55).translate(sx * 0.058, hy + 0.02, 0.136), av.head, '#f4f6fa');
-    } else add(box(0.032, 0.048, 0.03, sx * 0.05, hy + 0.012, O === 'bolt' ? 0.15 : 0.134), av.head, '#18181c');
+    } else add(box(0.032, 0.048, 0.03, sx * 0.05, hy + 0.012, O === 'bolt' ? 0.15 : 0.134), av.eyes, '#18181c');
     add(box(0.032, 0.062, 0.045, sx * 0.142, hy - 0.005, 0), av.head, face);
   }
   add(box(0.03, 0.042, 0.03, 0, hy - 0.022, 0.145), av.head, face);
+  if (!suit) {
+    const B = FACE.brow, M = FACE.mouth, ink = L.hair === 'none' ? FACE.ink : '#' + new THREE.Color(L.hairColor).multiplyScalar(0.6).getHexString();
+    for (const i of [0, 1]) add(box(B.w, B.h, B.d, (i ? 1 : -1) * B.at[0], B.at[1], B.at[2]), av.brows[i], ink);
+    add(new THREE.TorusGeometry(M.r, M.tube, 3, 6, M.arc).rotateZ(-Math.PI / 2 - M.arc / 2).scale(1, 1, M.flat).translate(M.at[0], M.at[1] + M.r, M.at[2]), av.mouth, FACE.ink);
+  }
 
   if (O === 'web') {
     const web = '#2a0a0c';
@@ -290,5 +297,5 @@ export function buildBody(av, L) {
     }
   }
   dressFit(av, F, L.skin, parts, pack);
-  return { geo: mergeParts(parts), pack: pack.length ? mergeParts(pack) : null };
+  return { geo: mergeIndexed(parts), pack: pack.length ? mergeIndexed(pack) : null };
 }
