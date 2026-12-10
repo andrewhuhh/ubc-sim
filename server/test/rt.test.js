@@ -22,8 +22,12 @@ import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
 import { FUNGI, RARITY } from '../../src/activities/foraging/fungiloot.js';
 
 const ORIGIN = 'https://ubcsim.test';
+// Several cases wait out real region timers (a census delta every RT.census.every, a roster or feed batch, a fight
+// round), 1.5 to 4 s on an idle machine, so the default 5 s case timeout and a 2 s poll fail on a busy CI runner. A
+// case that passes never waits longer for these; only a failure takes longer to report.
+vi.setConfig({ testTimeout: 30000 });
 /** Polls fn every 10 ms until it is truthy, for at least ms; counts its own waits, so a faked Date can't stall it. */
-const until = async (fn, ms = 2000) => {
+const until = async (fn, ms = 8000) => {
   for (let waited = 0; ; waited += 10) {
     const v = await fn();
     if (v) return v;
@@ -214,7 +218,7 @@ describe('realtime regions', () => {
     await new Promise((r) => setTimeout(r, 2200));
     a.text.length = 0;
     const others = [await player(room, 1000, 0, 'Bo'), await player(room, 2000, 0, 'Cy'), await player(room, -1000, 0, 'Di')];
-    const news = await until(() => roster(a)[0], 4000);
+    const news = await until(() => roster(a)[0]);
     expect(news.leave).toBeUndefined();
     expect(news.join.n).toBe(3);
     expect(news.join.names.map((w) => w[0])).toEqual(['Bo', 'Cy', 'Di']);
@@ -250,21 +254,33 @@ describe('realtime regions', () => {
       res.webSocket.send(JSON.stringify([0, ['h', 'id-Ro', 'Ro', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null, inPlay ? 1 : 0]]));
       return res.webSocket;
     };
+    // The region writes played_at after the hello or the close that caused it (ctx.waitUntil), so each step waits for
+    // that write itself: a fixed sleep let a late one land on top of the value the next step had just set.
+    const heard = () => until(() => runInDurableObject(region(room), (r) => r.conns.size === 1 && [...r.conns.values()][0].hello));
+    const stamped = async (act) => {
+      await env.DB.prepare('UPDATE accounts SET played_at = 1 WHERE id = ?').bind(account).run();
+      await act();
+      return until(async () => (await playOf(account)).p > 1);
+    };
+    const leave = (sock) => stamped(async () => {
+      sock.close(1000);
+      await until(() => runInDurableObject(region(room), (r) => r.conns.size === 0));
+    });
     let ws = await enter(false);
-    await new Promise((r) => setTimeout(r, 200));
+    await heard();
     expect(await playOf(account)).toEqual({ p: null, r: null });
     ws.send(JSON.stringify([0, ['h', 'id-Ro', 'Ro', { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null, 1]]));
     await until(async () => (await playOf(account)).p);
     await env.DB.prepare('UPDATE accounts SET played_at = 1 WHERE id = ?').bind(account).run();
     await runInDurableObject(region(room), async (r) => { r.beatAt = 0; await r.alarm(); });
     expect((await playOf(account)).p).toBeGreaterThan(Date.now() - 60e3);
-    ws.close(1000);
-    await new Promise((r) => setTimeout(r, 100));
+    await leave(ws);
+    const recent = Date.now() - 1000;
+    await env.DB.prepare('UPDATE accounts SET played_at = ? WHERE id = ?').bind(recent, account).run();
     ws = await enter(true);
-    await new Promise((r) => setTimeout(r, 200));
+    await until(async () => (await playOf(account)).p > recent);
     expect((await playOf(account)).r).toBe(null);
-    ws.close(1000);
-    await new Promise((r) => setTimeout(r, 100));
+    await leave(ws);
     await env.DB.prepare('UPDATE accounts SET played_at = ? WHERE id = ?').bind(Date.now() - STANDING.returnMs - 1000, account).run();
     ws = await enter(true);
     await until(async () => (await playOf(account)).r);
@@ -300,7 +316,7 @@ describe('realtime regions', () => {
       { kind: 'casino', account: acc, game: 'Dice', net: 1500 }, { kind: 'casino', account: acc, game: 'roulette', net: 9000 }, { kind: 'casino', name: 'Ann', game: 'Roulette', net: 2500 },
       { kind: 'casino', name: 'Nobody', game: 'Poker', net: 9000 }, { kind: 'ko', account: acc, who: 'Ann' },
     ]);
-    const first = await until(() => feed(b)[0], 4000);
+    const first = await until(() => feed(b)[0]);
     expect(first).toEqual([
       { k: 'fish', id: 'herring', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
       { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
@@ -308,7 +324,7 @@ describe('realtime regions', () => {
     expect(feed(a)).toEqual([first]);
 
     await announce(env, room, [{ kind: 'casino', account: acc, game: 'Blackjack', net: 3000 }]);
-    await until(() => feed(b)[1], 4000);
+    await until(() => feed(b)[1]);
     await announce(env, room, [{ kind: 'casino', account: acc, game: 'Poker', net: 9000 }]);
     await new Promise((r) => setTimeout(r, 2500));
     expect(feed(b)).toHaveLength(2);
@@ -334,7 +350,7 @@ describe('realtime regions', () => {
     const rare = (await forage(2, 'chanterelle')).data.results[0];
     expect(rare.ok).toBe(true);
     const finds = (p) => feed(p).flat().filter((it) => it.k === 'forage');
-    await until(() => finds(b).length && finds(a).length, 4000);
+    await until(() => finds(b).length && finds(a).length);
     expect(finds(b)).toEqual([{ k: 'forage', id: 'chanterelle', kg: rare.kg, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) }]);
     expect(finds(a)).toEqual(finds(b));
     for (const p of [a, b]) p.ws.close(1000);
@@ -346,10 +362,10 @@ describe('realtime regions', () => {
     const b = await player(room, 1000, 0, 'Bo');
     await greeted(room, a, b);
     await broadcast(env, { kind: 'issue', n: 4 });
-    await until(() => feed(b).flat().some((it) => it.k === 'issue'), 4000);
+    await until(() => feed(b).flat().some((it) => it.k === 'issue'));
     expect(feed(b).flat().filter((it) => it.k === 'issue')).toEqual([{ k: 'issue', n: 4 }]);
     await announce(env, room, [recordEvent(a.account, 'rich', 1_234_500), recordEvent(a.account, 'fish', 0, 'herring')]);
-    await until(() => feed(b).flat().some((it) => it.k === 'record'), 4000);
+    await until(() => feed(b).flat().some((it) => it.k === 'record'));
     expect(feed(b).flat().filter((it) => it.k === 'record')).toEqual([{ k: 'record', rec: 'rich', c: 1_234_500, name: 'Ann', code: expect.any(String) }]);
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
@@ -361,7 +377,7 @@ describe('realtime regions', () => {
     await greeted(room, a, b);
     await broadcast(env, { kind: 'fightwin', account: 'x', name: 'Maya', code: 'MAYA1', zone: 'nowhere', kos: 20, n: 6 });
     await broadcast(env, { kind: 'fightwin', account: 'x', name: 'Maya', code: 'MAYA1', zone: 'stadium', kos: 20, n: 6 });
-    await until(() => feed(b).flat().some((it) => it.k === 'fightwin'), 4000);
+    await until(() => feed(b).flat().some((it) => it.k === 'fightwin'));
     expect(feed(b).flat().filter((it) => it.k === 'fightwin')).toEqual([{ k: 'fightwin', name: 'Maya', code: 'MAYA1', z: ZONES.findIndex((z) => z.id === 'stadium'), kos: 20, n: 6 }]);
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
@@ -384,13 +400,13 @@ describe('realtime regions', () => {
       { kind: 'loss', account: acc, game: 'Slots', net: -50000 }, { kind: 'loss', account: acc, game: 'Blackjack', net: -24000 },
       { kind: 'casino', account: acc, game: 'Roulette', net: 2500 },
     ]);
-    const first = await until(() => feed(b)[0], 4000);
+    const first = await until(() => feed(b)[0]);
     expect(first).toEqual([
       { k: 'loss', game: 'Blackjack', c: 24000, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
       { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
     ]);
     await announce(env, room, [{ kind: 'loss', account: acc, game: 'Coin flip', net: -30000 }]);
-    await until(() => feed(b)[1], 4000);
+    await until(() => feed(b)[1]);
     await announce(env, room, [{ kind: 'loss', account: acc, game: 'Poker', net: -90000 }]);
     await new Promise((r) => setTimeout(r, 2500));
     expect(feed(b)).toHaveLength(2);
@@ -551,7 +567,7 @@ describe('realtime regions', () => {
     const b = await player(room, 10, 0, 'Bo');
     await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
     b.move(RT.viewLeave + 50, 0);
-    await until(() => a.text.find((m) => m[0] === '-' && m[1] === b.tid && m[2] === 0), 3000);
+    await until(() => a.text.find((m) => m[0] === '-' && m[1] === b.tid && m[2] === 0));
     for (const p of [a, b]) p.ws.close(1000);
   });
 
@@ -1084,7 +1100,7 @@ describe('realtime regions', () => {
       await wait(3500);
       expect(ev(b, 'bf').filter((d) => d.why === 'out')).toEqual([]);
       b.move(SPANISH.x + SPANISH.r + 20, SPANISH.z, 3);
-      const out = await until(() => ev(b, 'bf').find((d) => d.why === 'out'), 6000);
+      const out = await until(() => ev(b, 'bf').find((d) => d.why === 'out'));
       expect(out).toMatchObject({ on: 0 });
       expect(out.wait).toBeGreaterThan(4000);
       expect(await until(() => ev(a, 'bf').find((d) => d.from === 'id-Bo' && d.on === 0))).toBeTruthy();
