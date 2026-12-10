@@ -9,7 +9,7 @@
 //   allows it; car-kerb: one straddling a carriageway's edge.
 // The race courses on roads (activities/races/coursedata.js: the car courses and the road crit) are routed over the
 // road graph gate to gate and counted first.
-// Fails on anything in a street or on a race route; service roads are reported.
+// Fails on anything in a street or on a race route, or on a collider with no width or height; service roads are reported.
 // node tools/clearance-check.mjs [--list N] [--json out.json] [--near x,z,r] [--census] [--plan x,z,r,out.png]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,6 +118,13 @@ if (args.includes('--census')) {
   for (const [src, sh] of shapes) { const k = src + (sh.c?.kind ? ':' + sh.c.kind : '') + ((sh.f & SOLID) ? '' : ' (not solid)'); n[k] = (n[k] || 0) + 1; }
   console.log(Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join('\n'));
 }
+
+// A collider with no width, no height or a flag that is not a number blocks nothing it was placed to block (AGA-540:
+// furniture specs that shifted a column left bollards, bins, fountains and repair stands as zero-width slabs).
+const broken = shapes.filter(([, s]) => !(s.hx > 0 && s.hz > 0 && s.y1 > s.y0 && Number.isInteger(s.f)));
+const kinds = {};
+for (const [, s] of shapes) if (s.c?.kind) kinds[s.c.kind] = (kinds[s.c.kind] || 0) + 1;
+console.log('prop kinds: ' + Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join(', '));
 
 // Carriageway segments on a grid.
 const CELL = 16, grid = new Map(), segs = [];
@@ -325,9 +332,13 @@ if (planArg) {
 }
 
 const onRoute = (f) => routes.some((R) => R.on.has(f.seg.id));
+if (broken.length) {
+  console.error('clearance-check: ' + broken.length + ' degenerate colliders, e.g. ' + broken.slice(0, 5).map(([src, s]) => src + ' at ' + s.x.toFixed(1) + ', ' + s.z.toFixed(1) + ' (' + [s.hx, s.hz, s.y0, s.y1, s.f].map(String).join(' ') + ')').join('; '));
+  process.exitCode = 1;
+}
 const gate = findings.filter((f) => f.cls === 'street' || onRoute(f));
 if (gate.length) {
   console.error('clearance-check: ' + gate.length + ' in a street or on a race route, e.g. ' + gate.slice(0, 5).map((f) => f.type + ' ' + f.src + ' at ' + f.x.toFixed(1) + ', ' + f.z.toFixed(1)).join('; '));
   process.exit(1);
 }
-console.log('ok  streets and race routes clear');
+if (!broken.length) console.log('ok  streets and race routes clear');

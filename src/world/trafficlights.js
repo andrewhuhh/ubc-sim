@@ -10,11 +10,47 @@ import { box, prism } from './streetlights.js';
 import { controllers, axisOf, light, walk } from './signals.js';
 import { claimUpload } from '../core/framebudget.js';
 import { roadDepth } from './clear.js';
+import { tag } from './props.js';
 
 const TILE = 512, SLOTS = 12, ATTRS = { position: 3, normal: 3, color: 3, aSig: 3 };
 const POLE_H = KINDS.signal.h, POLE_R = 0.14, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
 const KIND = { red: 1, amber: 2, green: 3, walk: 4, hand: 5 };
 const GLOW = ['#38f0a8', '#ffb424', '#ff3a22'], WALK_GLOW = '#f2f4ff', HAND_GLOW = '#ff8a20';
+const _m = new THREE.Matrix4();
+
+/**
+ * A knocked-over signal leg (world/props.js, kind 'signal'): its pole, arm and heads, cut from its junction's mesh and
+ * drawn on its own from its base with the lenses dark. The methods are shared, so a leg's record holds only its own numbers.
+ */
+const LEG = {
+  make() {
+    const { P, a, b } = this.leg, n = b - a, pos = new Float32Array(n * 3), nrm = new Float32Array(P.nrm.slice(a * 3, b * 3)), col = new Float32Array(P.col.slice(a * 3, b * 3));
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = P.pos[(a + i) * 3] - this.x;
+      pos[i * 3 + 1] = P.pos[(a + i) * 3 + 1] - this.y;
+      pos[i * 3 + 2] = P.pos[(a + i) * 3 + 2] - this.z;
+      if (P.sig[(a + i) * 2 + 1] > 0) for (let k = 0; k < 3; k++) col[i * 3 + k] *= 0.18;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aSig', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    return new THREE.Mesh(g, this.leg.mat);
+  },
+  hide() {
+    this.m ??= new THREE.Matrix4().makeTranslation(this.x, this.y, this.z);
+    this.leg.down = true;
+    this.leg.draw();
+  },
+  show() {
+    this.leg.down = false;
+    this.leg.draw();
+  },
+  drop(obj) {
+    obj.geometry.dispose();
+  },
+};
 
 const SIG_VERT = 'attribute vec3 aSig;\nvarying vec3 vSig;';
 const SIG_FRAG = 'uniform vec4 uSig[' + SLOTS + '];\nvarying vec3 vSig;';
@@ -108,7 +144,7 @@ export function addTrafficLights({ data, group }) {
   const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), m = new THREE.Matrix4(), s = new THREE.Matrix4();
   const turn = (fx, fz) => Math.atan2(fx, fz);
   for (const J of list) {
-    const P = { J, pos: [], nrm: [], col: [], sig: [], heads: [] };
+    const P = { J, pos: [], nrm: [], col: [], sig: [], heads: [], legs: [], at: -1 };
     const put = (tpl, mat, channel) => {
       nm.getNormalMatrix(mat);
       const p = tpl.position, q = tpl.normal, c = tpl.color, g = tpl.aSig;
@@ -130,6 +166,7 @@ export function addTrafficLights({ data, group }) {
       legs.push(l);
     }
     for (const [ax, az, ux, uz, w] of legs) {
+      const leg = { P, a: P.pos.length / 3, b: 0, down: false, mat: null, draw: null };
       const one = J.legs.some((o) => !o[5] && o[2] * ux + o[3] * uz > 0.9), rx = uz, rz = -ux;
       const spot = poleSpot(ax, az, ux, uz, Math.max(J.ped ? 3 : 4, J.r - ((ax - J.x) * ux + (az - J.z) * uz)), w / 2 + 0.9);
       if (!spot) continue;
@@ -143,14 +180,16 @@ export function addTrafficLights({ data, group }) {
         put(T.head, m.makeRotationY(turn(ux, uz)).premultiply(s.makeTranslation(hx, base, hz)), axis);
         const e = addEmitter({ x: hx + ux * 0.3, y: base - 0.38, z: hz + uz * 0.3, color: GLOW[2], power: 0, halo: 0.7, rank: 0.4, on: 0 });
         emitters.push(e);
-        P.heads.push({ e, channel: axis, ped: false, base });
+        P.heads.push({ e, channel: axis, ped: false, base, leg });
       }
       const qx = px - rx * 0.25, qz = pz - rz * 0.25;
       put(T.ped, m.makeRotationY(turn(-rx, -rz)).premultiply(s.makeTranslation(qx, y + PED_Y, qz)), 2 + axis);
       const e = addEmitter({ x: qx - rx * 0.25, y: y + PED_Y, z: qz - rz * 0.25, color: HAND_GLOW, power: 0, halo: 0.4, rank: 0.3, on: 0 });
       emitters.push(e);
-      P.heads.push({ e, channel: 2 + axis, ped: true });
-      colliders.cyl(px, pz, POLE_R, y - 0.2, y + POLE_H, POST, grp);
+      P.heads.push({ e, channel: 2 + axis, ped: true, leg });
+      leg.b = P.pos.length / 3;
+      P.legs.push(leg);
+      tag([colliders.cyl(px, pz, POLE_R, y - 0.2, y + POLE_H, POST, grp)], 'signal', { x: px, y, z: pz, h: POLE_H, m: null, model: 'signal', leg, ...LEG });
       addAnchor('signal', px, y, pz);
     }
     parts.push(P);
@@ -163,12 +202,28 @@ export function addTrafficLights({ data, group }) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
+  for (const P of parts) {
+    for (const leg of P.legs) {
+      leg.mat = mesh.material;
+      leg.draw = () => {
+        if (P.at < 0) return;
+        const attr = mesh.geometry.attributes.position, o = (P.at + leg.a) * 3, n = (leg.b - leg.a) * 3;
+        if (leg.down) attr.array.fill(0, o, o + n);
+        else attr.array.set(P.pos.slice(leg.a * 3, leg.b * 3), o);
+        attr.addUpdateRange(o, n);
+        attr.needsUpdate = true;
+      };
+    }
+  }
   let near = [], key = '';
   const rebuild = () => {
     const size = near.reduce((a, P) => a + P.pos.length, 0), pos = new Float32Array(size), nrm = new Float32Array(size), col = new Float32Array(size), sig = new Float32Array(size);
     let o = 0;
+    for (const P of parts) P.at = -1;
     near.forEach((P, slot) => {
       pos.set(P.pos, o);
+      P.at = o / 3;
+      for (const leg of P.legs) if (leg.down) pos.fill(0, o + leg.a * 3, o + leg.b * 3);
       nrm.set(P.nrm, o);
       col.set(P.col, o);
       for (let i = 0, k = o; i < P.sig.length; i += 2, k += 3) sig.set([slot, P.sig[i], P.sig[i + 1]], k);
@@ -212,6 +267,10 @@ export function addTrafficLights({ data, group }) {
         const J = P.J, w0 = walk(J, 0, t), w1 = walk(J, 1, t), st = uSig.value[i];
         st.set(light(J, 0, t), light(J, 1, t), w0 === 1 && !blink ? 3 : w0, w1 === 1 && !blink ? 3 : w1);
         for (const h of P.heads) {
+          if (h.leg.down) {
+            h.e.on = 0;
+            continue;
+          }
           const c = st.getComponent(h.channel);
           if (h.ped) {
             h.e.on = c === 3 ? 0 : 1;

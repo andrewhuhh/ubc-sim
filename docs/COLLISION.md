@@ -11,7 +11,7 @@ Every solid prop is a shape in `world/colliders.js` (a vertical cylinder or an o
 
 Knocked props tip over around their base (fences around their bottom rail) with a dust puff, slide a little, and lie there. The hidden original comes back after a seeded 60–120 s once it is out of the camera's view or more than 45 m away. At most 32 are down at once; the oldest comes back first. Falling models come from per-model pools, and nothing has a physics body: a knocked prop is one scripted pose a frame until it settles.
 
-Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
+Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays; a knocked traffic light's lenses and glows go dark while the junction's other legs keep cycling. Signs and signals that share one merged mesh (`roadsigns.js`, `signage.js`, `trafficlights.js`) collapse the knocked prop's own vertices with one partial upload and draw its fallen copy from those vertices on the same material, so a knock compiles nothing. Their records share their methods, so a record holds only its own numbers. `node tools/clearance-check.mjs` also fails on a collider with no width, no height or a flag that is not a number.
 
 Everything you can stand on is solid from below too. Each step, `Physics.headroom` holds the head under the lowest ceiling it started below: interior slabs and ramps (stairs are solid to the floor), an open building's roof, a raised building's underside and the bottom of any walkable top (roofs, canopies, decks). A jump that meets one stops rising and falls back, and a crouched player can't stand up under one. `node tools/interiors-walk-check.mjs` jumps under every interior floor, raised building and overhead top, walks every staircase and ramp, and walks up every raised door's steps.
 
@@ -49,7 +49,14 @@ The other way round, a collider standing proud of the face drawn there holds a c
 | Saplings (deciduous trunks < 0.28 m) | same | Cylinder | Breakable | 5 / 8 |
 | Farm orchard trees | `activities/farm/farm.js` | Cylinder r 0.16 | Sturdy (tree) | – |
 | Lamp posts | `world/lamps.js` | Cylinder r 0.09, 4.6 m | Breakable | 7 / 11 |
-| Bollards | `world/furniture.js` | Cylinder r 0.11 | Breakable | 6 / 10 |
+| Bollards | `world/furniture.js`, `landmarks/nestplaza.js` | Cylinder r 0.11 (0.1 at the Nest) | Sturdy (bollard) | – |
+| Hydrants | `world/amenities.js` | Cylinder r 0.2 | Sturdy (hydrant) | – |
+| Bus shelters | `world/busstops.js` | OBBs (back and ends) | Sturdy (shelter) | – |
+| Utility poles (power and OSM poles) | `world/utilities.js` | Cylinder r 0.2 | Sturdy (pole) | – |
+| Traffic-light poles | `world/trafficlights.js` | Cylinder r 0.14 | Breakable (signal): the leg's pole, arm and heads fall, its lenses go dark | 10 / never |
+| Stop, yield and speed signs | `world/roadsigns.js` | Cylinder r 0.05 | Breakable (sign) | 4 / 6 |
+| Wayfinding blade posts | `world/signage.js` | OBB | Breakable (sign) | 4 / 6 |
+| Wayfinding monuments, building name plates, bus stop poles, lattice towers | `world/signage.js`, `world/busstops.js`, `world/utilities.js` | OBBs, cylinders | Hard | – |
 | Notice boards, SOS posts, payphones, bike repair stands | `world/furniture.js` | OBBs, cylinder | Breakable (sign) | 4 / 6 |
 | Bins | `world/furniture.js` | Cylinder r 0.29 | Breakable | 3 / 5 |
 | Benches, seats, picnic tables | `world/furniture.js` | OBBs (seat tops are walkable) | Hard | – |

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { clearNear, nearestPath, reserve } from './clear.js';
 import { colliders, ARCH, POST } from './colliders.js';
+import { tag } from './props.js';
 import { pointInRing } from './physics.js';
 import { bake } from './furniture.js';
 import { TOUCH } from '../core/quality.js';
@@ -46,7 +47,7 @@ function hydrant(parts, x, z, h) {
   put(cyl(0.03, 0.03, 0.05, 6), 0, 0.76, 0, C.cap);
   put(cyl(0.055, 0.055, 0.34, 8), 0, 0.42, 0, C.hydrant, 0, 0, Math.PI / 2);
   put(cyl(0.065, 0.065, 0.12, 8), 0, 0.4, 0.13, C.cap, Math.PI / 2);
-  colliders.cyl(x, z, 0.2, y - 0.1, y + 0.8, POST, GROUP);
+  tag([colliders.cyl(x, z, 0.2, y - 0.1, y + 0.8, POST, GROUP)], 'hydrant');
 }
 
 function mobi(parts, x, z, h, cap) {
