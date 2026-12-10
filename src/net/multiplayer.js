@@ -3,7 +3,7 @@ import { shareInvite, renewInvite } from './invite.js';
 import { armButton } from '../ui/kit/arm.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
-import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
+import { GAIT, STANCE_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { Chat, YOU, SHINY, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { BAN_LINES } from './banlines.js';
@@ -240,7 +240,7 @@ export class Multiplayer {
     const floor = G?.[0] === 'floorSit';
     const mode = floor ? 'sit' : G ? G[0] : P.study ? 'study' : P.driving ? 'drive' : P.seat ? 'sit' : P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
     const speed = G ? G[1] : P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs;
-    const pose = floor ? FLOOR_BYTE : mode === 'sit' ? (P.seat && !G ? 1 : 0) : G?.[2] ? HERO_BYTE : !G && P.wallrun ? (P.wallrun > 0 ? WALL_BYTE.right : WALL_BYTE.left) : P.study ? (P.study === 'book' ? 1 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0;
+    const pose = floor ? FLOOR_BYTE : mode === 'sit' ? (P.seat && !G ? 1 : 0) : G?.[2] ? STANCE_BYTE[G[2]] : !G && P.wallrun ? (P.wallrun > 0 ? WALL_BYTE.right : WALL_BYTE.left) : P.study ? (P.study === 'book' ? 1 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0;
     this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed, drive: P.driving ? P.driving.net : P.deck || null, pose, act, tilt, light });
     if (state !== 'play') this.chat.close();
     this.players.update(dt, camera, P.pos, state !== 'intro', P);

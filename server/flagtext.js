@@ -15,7 +15,7 @@ const WHY = {
   rate: 'too often', cap: 'over the wallet cap', not_owned: "on something they don't own", worn: 'while wearing it', closed: 'while closed', no_hook: 'with nothing hooked', snapped: 'after the line snapped',
 };
 /** Movement modes (protocol.js MODES) as words. */
-const MODE = { idle: 'standing', walk: 'walking', air: 'in the air', climb: 'climbing', ride: 'riding', swim: 'swimming', sit: 'sitting', drive: 'driving', study: 'studying', wallrun: 'wall running', ready: 'at a start line' };
+const MODE = { idle: 'standing', walk: 'walking', air: 'in the air', climb: 'climbing', ride: 'riding', swim: 'swimming', sit: 'sitting', drive: 'driving', study: 'studying', wallrun: 'wall running', ready: 'at a start line', stance: 'posing' };
 /** Offence kinds (server/offences.js): red automod lines, not grey flags. */
 export const OFFENCES = new Set(['name_evasion', 'chat_evasion']);
 

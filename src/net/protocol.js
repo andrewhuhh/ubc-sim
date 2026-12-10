@@ -405,7 +405,7 @@ export const NEWS = { minWin: 2000, minLoss: 10000, fishTier: 3, forageTier: 2, 
 export const CAR = { near: 30, park: 15, every: 5000, grace: 30000, idle: 900000, garage: 16, paints: 16 };
 
 /** Movement modes, by the index a packed state carries. */
-export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready'];
+export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun', 'ready', 'stance'];
 
 /** A visited unit's room as a guest names it: 'realm:unit:x' and the room's Durable Object id, never the owner's account. */
 const PASS = /^realm:unit:x[0-9a-f]{64}$/;

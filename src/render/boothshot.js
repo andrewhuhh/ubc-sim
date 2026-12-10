@@ -11,7 +11,7 @@ const BOX = new THREE.Box3(new THREE.Vector3(-0.5, 0.9, -0.3), new THREE.Vector3
 
 /** An avatar of look, held in pose (a player/boothdata.js BOOTH_POSES entry). */
 function posed(look, pose) {
-  const av = new Avatar(look), o = pose.hero ? { hero: true } : {};
+  const av = new Avatar(look), o = pose.stance ? { stance: pose.stance } : {};
   av.tag.visible = false;
   for (let i = 0; i < 30; i++) av.animate(STEP, 'idle', 0, o);
   if (pose.wave) av.wave();
