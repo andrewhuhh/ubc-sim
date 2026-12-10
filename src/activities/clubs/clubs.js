@@ -95,11 +95,11 @@ export class Clubs {
     const now = performance.now();
     if (now - (this.heard.get(id) || 0) < 5000) return;
     this.heard.set(id, now);
-    if (d.c === 'archery' && s <= 150) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' with ' + ARCHERY.name);
-    else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
+    if (d.c === 'archery' && s <= 150) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' with ' + ARCHERY.name, true);
+    else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points', true);
     else if (s < 100000) {
       const v = this.list.find((c) => c.V?.id === d.c);
-      if (v) this.ctx.chat?.system(v.heard(peer.name, s));
+      if (v) this.ctx.chat?.system(v.heard(peer.name, s), true);
     }
   }
 

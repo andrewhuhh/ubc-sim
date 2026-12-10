@@ -1754,6 +1754,48 @@ const UI = {
     await frames(4);
   },
   /**
+   * One line of every scope in a chat log: Global, Nearby, Party and DM lines (yours and theirs), global news, and
+   * personal system lines (italic), on one tab ('&arg=global|local|party') or, by default, all together (a test-only scope that filters nothing).
+   * '&touch=1' for the touch layout.
+   */
+  async chatscopes(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#9fd0ff, #d6ebfb 50%, #6d7f5a 50%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat-log, body.touch #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.setScope(['global', 'local', 'party'].includes(arg) ? arg : 'global');
+    const peers = new Map([[1, { code: 'NEAR234', state: { x: 12, y: 0, z: 5 } }], [2, { code: 'FAR2345', state: { x: 180, y: 0, z: 40 } }]]);
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who, nearTrigger: Multiplayer.prototype.nearTrigger, feedBody: Multiplayer.prototype.feedBody, safety: chat.safety, at: { x: 0, y: 0, z: 0 }, net: { peers } };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    chat.global(['MIKA234', 'Mika', 7], 'anyone near spanish banks?');
+    chat.receive('ladder is open, come play', 'p1', { code: 'ROWAN23', name: 'Rowan', level: 23 }, 0);
+    chat.partyLine('Ines', 'meet at the pier', 'INES234', false, false, 9);
+    chat.add('Sam', 'on my way', 'self', null, null, 'party');
+    chat.add('Sam', 'anyone selling a rod?', 'self', null, null, 'local');
+    chat.seen.set('WESLEY2', 41);
+    chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    feed({ k: 'win', game: 'Blackjack', c: 10200, name: 'Far', code: 'FAR2345' });
+    feed({ k: 'fish', id: 'chinook', kg: 9.4, name: 'Near', code: 'NEAR234' });
+    const near = chat.root.querySelectorAll('li.near');
+    if (near.length !== 1 || !near[0].textContent.includes('Near')) throw new Error('nearby shout: expected only the in-range one, got ' + near.length);
+    chat.system('Slow down a little, one message a second');
+    chat.notice(['You joined a party'], 'roster personal', 'all');
+    chat.root.classList.add('open');
+    if (!['global', 'local', 'party'].includes(arg)) chat.root.dataset.scope = 'mixed';
+    chat.root.style.setProperty('bottom', 'auto', 'important');
+    chat.root.style.top = '200px';
+    Object.assign(document.getElementById('chat-log').style, { maxHeight: 'none', overflow: 'visible' });
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
    * Private social lines (ui/sociallines.js, and ui/partyhud.js's joins) in Global with chat open, between room feed
    * lines: a friend request and its acceptance, waves, a party invite and the join, a dorm room invite and a coin flip
    * challenge, from Ann's side (the default) or '&arg=sam' from Sam's, each through the real modules fed the events
@@ -1806,6 +1848,8 @@ const UI = {
     social.emit('duel', sam ? { t: 'ask', id: 'd1', from: them[0], name: them[1], c: 500 } : { t: 'sent', id: 'd1', to: them[0], c: 500 });
     if (!sam) social.emit('duel', { t: 'off', id: 'd1', to: them[0], why: 'declined' });
     feed({ k: 'fish', id: 'mako', kg: 140, name: 'Priya', code: 'PRIYA23' });
+    chat.system('charlotte led a 27650 spin class at the ARC', true);
+    chat.system('Slow down a little, one message a second');
     chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);

@@ -5,7 +5,8 @@ import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, STANCE_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { Chat, YOU, SHINY, cleanText } from './chat.js';
-import { NEWS } from './protocol.js';
+import { NEWS, CHAT } from './protocol.js';
+import { HUB } from '../interiors/hubdata.js';
 import { BAN_LINES } from './banlines.js';
 import { account, onAccount } from './account.js';
 import { money } from '../economy/wallet.js';
@@ -110,6 +111,27 @@ export class Multiplayer {
 
   /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a Rare or better mushroom found, a casino win, a coin flip duel win, a frenzy, a race win, a ball fight round won, a newsletter out or an all-time record; a Fabled telegraph, a ball fight round won (fightwin) and a ban notice (net/banlines.js) are full system lines and show even with the feed off, and so does a rare sky event starting (sky; a forced one, f, is laid over the schedule too). */
   feedLine(it) {
+    const chat = this.chat, M = Multiplayer.prototype;
+    chat.nearby = !!it && M.nearTrigger.call(this, it.code);
+    try {
+      M.feedBody.call(this, it);
+    } finally {
+      chat.nearby = false;
+    }
+  }
+
+  /** Whether the player who triggered a feed item (friend code) is within Nearby chat range of you, you included, and not muted: the item then shows in Nearby too. */
+  nearTrigger(code) {
+    if (!code || !this.at || this.safety.isMuted(code)) return false;
+    if (code === this.me()) return true;
+    for (const p of this.net.peers.values()) {
+      const s = p.state;
+      if (p.code === code && s) return Math.hypot(s.x - this.at.x, s.z - this.at.z) <= CHAT.local && Math.abs(s.y - this.at.y) <= HUB.hear;
+    }
+    return false;
+  }
+
+  feedBody(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'fabled') {
       const parts = fabledNotice(it.st, this.who(it.name, it.code), it.id, ZONES[it.zone]?.name);
@@ -242,6 +264,7 @@ export class Multiplayer {
     const speed = G ? G[1] : P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs;
     const pose = floor ? FLOOR_BYTE : mode === 'sit' ? (P.seat && !G ? 1 : 0) : G?.[2] ? STANCE_BYTE[G[2]] : !G && P.wallrun ? (P.wallrun > 0 ? WALL_BYTE.right : WALL_BYTE.left) : P.study ? (P.study === 'book' ? 1 : 0) | (P.studyDesk ? 2 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0;
     this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed, drive: P.driving ? P.driving.net : P.deck || null, pose, act, tilt, light });
+    this.at = P.pos;
     if (state !== 'play') this.chat.close();
     this.players.update(dt, camera, P.pos, state !== 'intro', P);
     if (this.net.peers.size + 1 !== this.count) this.render();

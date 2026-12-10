@@ -477,7 +477,7 @@ export class Parcels {
     m.view.flip(i);
     if (big || p.band >= 3) this.fx.reveal(at, p.band, chroma);
     if (big) this.fx.burst(at, this.ground(av), p.band, { chroma, local: true });
-    if (p.band >= 3) this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, g.c) + '!');
+    if (p.band >= 3) this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, g.c) + '!', true);
   }
 
   /** Starts the strips once their thumbnails are drawn. */
@@ -684,7 +684,7 @@ export class Parcels {
     run.burst = this.fx.burst(at, this.ground(run.av), p.band, { chroma, local: run.local });
     if (!run.sounded) this.fx.reveal(at, p.band, chroma);
     if (run.local) {
-      if (p.band >= 3) run.gate.after(() => this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, run.got.c) + '!'));
+      if (p.band >= 3) run.gate.after(() => this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, run.got.c) + '!', true));
     }
     run.gate?.settle();
   }
@@ -786,7 +786,7 @@ export class Parcels {
       if (now - (this.from.get(id) || 0) < THROTTLE) return;
       this.from.set(id, now);
       const p = got.id && PIECE[got.id], gate = new Reveal().open(LANDS);
-      if (p.band >= 3) gate.after(() => this.ctx.chat?.system((peer.name || 'Player') + ' opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, got.c) + '!'));
+      if (p.band >= 3) gate.after(() => this.ctx.chat?.system((peer.name || 'Player') + ' opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, got.c) + '!', true));
       const av = this.ctx.players?.entries?.get(id)?.avatar;
       if (!av?.root?.visible) return;
       const old = this.remote.get(id);
