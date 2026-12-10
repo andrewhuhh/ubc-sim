@@ -12,7 +12,7 @@ import { seatTaken, TAKEN } from '../residences/seatheld.js';
 const REACH = 1.1, CLAIM_MS = 3000;
 
 export class HubSeats {
-  /** ctx: { net, seats (world/furniture.js Seats), player, toast } */
+  /** ctx: { net, seats (world/furniture.js Seats), player, toast, tips } */
   constructor(ctx) {
     this.ctx = ctx;
     this.list = null;
@@ -68,7 +68,14 @@ export class HubSeats {
       return;
     }
     this.mine = p.i;
-    this.ctx.seats.sit({ x: s.x, z: s.z, h: s.h, y: s.y, ground: s.ground, rise: p.rise, shape: null });
+    this.ctx.seats.sit({ x: s.x, z: s.z, h: s.h, y: s.y, ground: s.ground, rise: p.rise, shape: null, desk: s.table });
+    if (s.table != null) this.ctx.tips?.show('deskstudy');
+  }
+
+  /** The tabletop's height over the root of an avatar seated at (x, y, z) (root y: seat top less the hips), or null at no table. */
+  deskAt(x, y, z) {
+    for (const s of this.list || []) if (s.table != null && Math.abs(s.x - x) < 0.3 && Math.abs(s.z - z) < 0.3 && Math.abs(s.y - 0.45 - y) < 0.3) return s.table - y;
+    return null;
   }
 
   /** A frame: drops an unanswered claim, and frees the seat once the player is up. */

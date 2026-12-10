@@ -3233,7 +3233,11 @@ function seatMarks(room, level) {
   return g;
 }
 
-/** &sit=<i>[,<j>…] on an interior: a player on each of those seats (Room.seats, the hub keys h<i>), posed as world/furniture.js Seats.hold poses them. */
+/**
+ * &sit=<i>[,<j>…] on an interior: a player on each of those seats (Room.seats, the hub keys h<i>), posed as world/furniture.js
+ * Seats.hold poses them; with &study=1 each one at a table studies there instead (activities/study/study.js at a desk),
+ * a laptop and a book in turn.
+ */
 async function seatRun(list, room, scene, renderer, cam) {
   const [{ Avatar }, { DEFAULT_LOOK }] = await Promise.all([import('../src/player/avatar.js'), import('../src/player/look.js')]);
   const tops = ['#b8322a', '#2f62b0', '#e0a526', '#3f7a4a'], people = [];
@@ -3246,9 +3250,15 @@ async function seatRun(list, room, scene, renderer, cam) {
     scene.add(av.root);
     people.push(av);
   });
+  const study = q.has('study');
+  people.forEach((av, k) => {
+    const st = room.seats[list.split(',').map(Number)[k]];
+    if (study && st.table != null) av.studyProp(k % 2 ? 'book' : 'laptop', st.table - (st.y - 0.45));
+  });
   for (let f = 0; f < 40; f++) {
     for (const av of people) {
-      av.animate(1 / 30, 'sit', 0, { bench: true });
+      if (av.studyKind) av.animate(1 / 30, 'study');
+      else av.animate(1 / 30, 'sit', 0, { bench: true });
       av.root.updateMatrixWorld(true);
     }
     renderer.render(scene, cam);
