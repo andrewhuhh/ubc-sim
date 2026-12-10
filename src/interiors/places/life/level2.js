@@ -1,5 +1,6 @@
 import { bake } from '../../kits/place.js';
-import { U, C, EDGE, ROOF, ox, oy, orect, plate, brace, enclose } from './plan.js';
+import { U, C, EDGE, ROOF, SHAFT, LIFTS, ox, oy, orect, plate, brace, enclose } from './plan.js';
+import { LIFT } from '../../lifts.js';
 
 // Level 2 (rooms 2xxx), UBC general teaching and swing space, traced from UBC's room plan "UBC Life Building (790) -
 // Floor 2" (OSIS, printed 10 March 2025) in its pixels (plan.js ox/oy). Classrooms and seat counts from UBC Learning
@@ -151,7 +152,7 @@ export function* level2(room) {
   for (const t of [c0 + 6, (c0 + c1) / 2, c1 - 6]) room.light((b0 + b1) / 2, t, U, { power: 0.5, range: 14, w: 0.3, d: 0.3, drop: h - CEIL_2201 - 0.05 });
 
   // The central core: lifts (life-building.js), the multi-stall and all-gender washrooms 2004/2005/2007, service rooms.
-  enclose(room, U, CORE, [[ox(700), oy(390), 1.2], [ox(700), oy(612), 1.4]], { color: '#c79f6e' });
+  enclose(room, U, CORE, [[ox(700), oy(390), 1.2], [ox(700), oy(612), 1.4], ...LIFTS.map((t) => [SHAFT[0], t, LIFT.w, 99])], { color: '#c79f6e' });
   room.label(U, CORE, 'Services');
   yield;
   enclose(room, U, WASH, [[ox(735), oy(620), 1.2], [ox(735), oy(410), 1.2]], { color: '#f2f1ec' });

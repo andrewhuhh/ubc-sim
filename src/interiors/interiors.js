@@ -13,6 +13,7 @@ import { gisDoors } from '../buildings/doors.js';
 import { inRing } from './clip.js';
 import './index.js';
 import { skinDetail } from './indoorskin.js';
+import { LiftBank } from './lifts.js';
 
 const INTERIORS = true;
 
@@ -696,6 +697,7 @@ export class Interiors {
     st.knocked = new Set();
     this.clearDoors(st);
     e.spots = st.spots;
+    st.bank = st.room.lifts.length ? LiftBank.of(st.room, st.group, st.y) : null;
     this.open.set(e.rec, st);
     this.posePanels(st, 0);
     this.updateCuts();
@@ -917,7 +919,10 @@ export class Interiors {
       else this.pump(BUILD_MS);
     }
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
-    for (const st of this.open.values()) this.posePanels(st, dt);
+    for (const st of this.open.values()) {
+      this.posePanels(st, dt);
+      st.bank?.update(dt, pos);
+    }
     this.updatePrompt(pos);
   }
 
@@ -969,6 +974,7 @@ export class Interiors {
     st.group.add(st.panels);
     st.knocked = new Set();
     st.e.spots = st.spots;
+    st.bank = st.room.lifts.length ? LiftBank.of(st.room, st.group, st.y) : null;
     this.hub = st;
     this.inside = st.e;
     this.posePanels(st, 0);
@@ -1000,6 +1006,7 @@ export class Interiors {
     INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
     this.inside = this.stateAt(pos.x, pos.y, pos.z)?.[0].e || null;
     this.posePanels(st, dt);
+    st.bank?.update(dt, pos);
     this.updatePrompt(pos);
   }
 
@@ -1137,6 +1144,7 @@ export class Interiors {
           h = top;
         }
       }
+      if (st.bank) h = st.bank.ground(s, t, y, h, STEP);
       for (const r of R.ramps) {
         if (!inRect(r.rect, s, t)) continue;
         const [s0, s1, t0, t1] = r.rect, along = r.dir[1] === 's';
@@ -1164,6 +1172,7 @@ export class Interiors {
           c = under;
         }
       }
+      if (st.bank) c = st.bank.ceiling(s, t, y, c);
       for (const r of R.ramps) {
         if (!r.thick || !inRect(r.rect, s, t)) continue;
         const [s0, s1, t0, t1] = r.rect, along = r.dir[1] === 's';
@@ -1195,26 +1204,33 @@ export class Interiors {
     return false;
   }
 
+  /** The prompt line for the lifts (lifts.js LiftBank.target): Call elevator at a landing, the floor picked inside a car, Doors closing once it commits. */
   updatePrompt(pos) {
     this.prompt = '';
     this.action = null;
     const hit = this.inside && this.stateAt(pos.x, pos.y, pos.z);
-    if (!hit) return;
-    const [st, s, t] = hit, f = this.levelOf(st, pos.y);
-    const lift = st.room.lifts.find((l) => Math.hypot(s - l.s, t - l.t) < 1.4 && l.levels.includes(f));
-    if (!lift) return;
-    const next = lift.levels[(lift.levels.indexOf(f) + 1) % lift.levels.length];
-    this.action = { st, lift, next };
-    this.prompt = K.hint('interact') + ' Elevator to ' + esc(this.levelName(st, next).toLowerCase());
+    const st = hit?.[0], a = st?.bank?.target(pos, this.levelOf(st, pos.y));
+    if (!a) return;
+    const hint = K.hint('interact'), floor = a.f != null && esc(this.levelName(st, a.f));
+    this.action = a.kind === 'riding' || a.kind === 'closing' ? null : { st, a };
+    this.prompt = a.kind === 'call' ? hint + ' Call elevator' : a.kind === 'ride' ? hint + ' Ride to ' + floor : a.kind === 'armed' ? floor + ' · ' + hint + ' Next floor' : a.kind === 'closing' ? 'Doors closing' : 'Ride to ' + floor;
   }
 
-  act(P, cam, toast) {
+  act() {
     const a = this.action;
-    if (!a) return false;
-    P.pos.y = a.st.y + a.st.room.ly(a.next) + 0.02;
-    P.vel.set(0, 0, 0);
-    toast(this.levelName(a.st, a.next) + ' · ' + a.st.e.name, 1600);
-    return true;
+    return !!a && a.st.bank.act(a.a);
+  }
+
+  /** Whether the player rides a lift (they are held in its car until it arrives). */
+  get riding() {
+    for (const st of this.rooms()) if (st.bank?.ride) return true;
+    return false;
+  }
+
+  /** One physics step of a lift ride (main.js step): holds the player in the car; false when they ride none. */
+  hold(P, avatar, dt) {
+    for (const st of this.rooms()) if (st.bank?.hold(P, avatar, dt)) return true;
+    return false;
   }
 
   locate(pos) {
