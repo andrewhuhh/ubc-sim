@@ -353,4 +353,24 @@ describe('funnel hygiene', () => {
     expect((await inbound((await guest({ app: 'instagram', dev: 'phone', out: 'DROP TABLE inbound' })).id)).ho).toBeNull();
     expect((await inbound((await guest({ dev: 'phone', ho: 'short' })).id)).origin).toBeNull();
   });
+  it('keeps every failure as a load_fails row, for a returning account too, without the agent or an address, capped a day', async () => {
+    const fails = async (id) => (await env.DB.prepare('SELECT * FROM load_fails WHERE account_id = ? ORDER BY id').bind(id).all()).results;
+    const c = await guest({ dev: 'phone' }, { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Safari/604.1' });
+    const ua = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Safari/604.1' };
+    await c.call('POST', '/api/funnel', { headers: ua, body: { s: 1, ms: [], fail: ['crash', 'lean link d39/68 393x852@3'], f: { sha: 'abcdef0123456789', phase: 'load', dev: 'phone', app: 'instagram' } } });
+    expect(await fails(c.id)).toMatchObject([{ kind: 'crash', phase: 'load', sha: 'abcdef012345', dev: 'phone', os: 'ios', app: 'instagram', ret: 0, detail: 'lean link d39/68 393x852@3' }]);
+    await age(c.id, 3 * DAY);
+    await env.DB.prepare('UPDATE accounts SET played_at = ? WHERE id = ?').bind(Date.now() - DAY, c.id).run();
+    const r = await c.call('POST', '/api/funnel', { headers: ua, body: { s: 1, ms: [], fail: ['crash', 'play 340s 393x852@3'], f: { sha: 'nope', phase: 'elsewhere', dev: 'fridge', app: 'x' } } });
+    expect(r.data).toEqual({ closed: true });
+    const rows = await fails(c.id);
+    expect(rows[1]).toMatchObject({ kind: 'crash', phase: 'load', sha: null, dev: null, app: null, ret: 1, detail: 'play 340s 393x852@3' });
+    expect(Object.keys(rows[0]).sort()).toEqual(['account_id', 'app', 'at', 'detail', 'dev', 'id', 'kind', 'os', 'phase', 'ret', 'sha']);
+    await c.call('POST', '/api/funnel', { headers: ua, body: { s: 1, ms: [], fail: ['bogus', 'x'], f: { phase: 'play' } } });
+    for (let i = 0; i < FUNNEL.failsDay + 3; i++) await c.call('POST', '/api/funnel', { headers: ua, body: { s: 1, ms: [], fail: ['gl-lost', 'play'], f: { phase: 'play' } } });
+    expect(await fails(c.id)).toHaveLength(FUNNEL.failsDay);
+    await env.DB.prepare('UPDATE load_fails SET at = at - ? WHERE account_id = ?').bind(2 * DAY, c.id).run();
+    await c.call('POST', '/api/funnel', { headers: ua, body: { s: 1, ms: [], fail: ['gl-lost', 'play'], f: { phase: 'play' } } });
+    expect((await fails(c.id)).at(-1)).toMatchObject({ kind: 'gl-lost', phase: 'play' });
+  });
 });
