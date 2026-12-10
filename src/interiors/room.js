@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { colliders, ARCH, RIM, STEP_UP } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
-import { propGeometry, propBuilding, FOOT } from './interior-props.js';
+import { propGeometry, propBuilding, FOOT, SITS } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
 import { Clip, insetRing, crosses, joinRings } from './clip.js';
 import { settling } from './faces.js';
@@ -13,6 +13,8 @@ export const COLORS = {
 export const SLAB = 0.3;
 export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
+/** How far (m) from a seat the table it faces may stand (Room.tableSeats). */
+const TABLE_R = 1.1;
 const CLIP_IN = 0.04;
 // Floats of position bounding reads between yields: 2048 vertices.
 const BOUND_STEP = 3 << 11;
@@ -411,6 +413,8 @@ export class Room {
     this.ramps = [];
     this.labels = [];
     this.spots = [];
+    this.seats = [];
+    this.tables = [];
     this.lifts = [];
     this.emitters = [];
     this.cuts = [];
@@ -632,6 +636,9 @@ export class Room {
     this.props.get(kind).push({ s, t, y: this.ly(level) + y, rot, color });
     const f = FOOT[kind];
     if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
+    const sit = SITS[kind], c = Math.cos(rot), n = Math.sin(rot);
+    for (const [dx, dz] of sit?.at || []) this.seat(s + dx * c + dz * n, t - dx * n + dz * c, level, { heading: rot, y: y + sit.y });
+    if (sit?.top) this.tables.push({ x: this.at(s, t)[0], z: this.at(s, t)[1], y: this.y + this.ly(level) + y + sit.top, level });
   }
 
   /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint (poly: a ring) when rect is null; draw: false walks on a floor the shell already draws. */
@@ -797,6 +804,29 @@ export class Room {
   }
 
   /**
+   * A place to sit on level: (s, t) its middle, facing local heading (as a spot), y the seat's top and table the top of
+   * the table it faces (if any) over the floor. Kept in world terms: x, z, y, h (the sitter's heading), ground (the
+   * floor's height) and table (the tabletop's height, null without one; tableSeats finds it for a prop's seat).
+   */
+  seat(s, t, level = 0, { heading = 0, y = 0.45, table = null } = {}) {
+    const [x, z] = this.at(s, t), ground = this.y + this.ly(level);
+    this.seats.push({ x, z, y: ground + y, ground, h: heading - this.o.a, level, table: table == null ? null : ground + table });
+  }
+
+  /** Gives each seat with no table yet the top of the table prop it faces within TABLE_R m, if any. */
+  tableSeats() {
+    for (const st of this.seats) {
+      if (st.table != null) continue;
+      const fx = Math.sin(st.h), fz = Math.cos(st.h);
+      let bd = TABLE_R;
+      for (const tb of this.tables) {
+        const dx = tb.x - st.x, dz = tb.z - st.z, d = Math.hypot(dx, dz);
+        if (tb.level === st.level && d < bd && dx * fx + dz * fz > d * 0.6) [st.table, bd] = [tb.y, d];
+      }
+    }
+  }
+
+  /**
    * Add a door at the wall nearest (s, t). level puts it on another floor than the door level (an entrance on a lower
    * street, a basement at grade on a slope); steps: false leaves the stoop to whatever stands outside it (a landmark's);
    * canopy: a flat canopy that many metres deep over it.
@@ -874,6 +904,7 @@ export class Room {
     yield* this.placing();
     const it = build(this, entry);
     if (it && typeof it.next === 'function') yield* it;
+    this.tableSeats();
   }
 
   /** laying() at once. */

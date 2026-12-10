@@ -19,7 +19,7 @@ export const HUB = { near: 6, realmY: 500, slack: 1.5, hear: 2.5, cross: 15000, 
  * the zone holds (v1: one zone per parent room, no overflow; RT.viewMax, so everyone inside is in view); y: the world y
  * of Level 1's floor at the doors; levels: each floor's height over Level 1 (m); top: the roof over Level 1; ring: the
  * footprint, x and z pairs in world metres; doors: outside door centres in world x and z with the outward normal and the
- * width (the first is the one presence and pings point at); seats: its seat spots, keyed 'h<i>'.
+ * width (the first is the one presence and pings point at); seats: how many places to sit its layout lays (Room.seats, every chair, booth and armchair place and the shop bays' seats), keyed 'h<i>' in layout order.
  */
 export const HUBS = {
   nest: {
@@ -35,7 +35,7 @@ export const HUBS = {
       { x: -370.56, z: -636.33, nx: 0.475, nz: 0.88, w: 2.2 },
       { x: -423.68, z: -684.31, nx: -0.882, nz: 0.47, w: 2.2 },
     ],
-    seats: 220,
+    seats: 452,
   },
 };
 
