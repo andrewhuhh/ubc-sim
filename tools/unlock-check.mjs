@@ -4,11 +4,12 @@
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
 // at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside,
-// a parcel's piece and a photo card shown in front of the camera at the first stop) with each frame's world update, interiors update
+// a parcel's piece and a photo card shown in front of the camera and one of every breakable prop knocked over at the first stop) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
-// buffers and textures.
+// buffers and textures. A player's boot compiles no program of the Nest's faux glass (activities/hubs/, staff only);
+// staff compile it in the boot warm (Hubs.prime before warmLate).
 // GC aside means every collection the GC observer reports and the incremental-marking steps V8 runs on the main thread
 // between them, which it doesn't: while a marking cycle runs, V8 charges a share of it (up to 12 ms a step) to whatever
 // allocates, so a build step that costs 0.2 ms otherwise can read as 6. The steps are read from V8's own trace events
@@ -177,6 +178,7 @@ const { heldModel, cardWarmMaterials } = await S('activities/carry/carrymodels.j
 const { Beam } = await S('player/flashlight.js');
 const { paintSettled } = await S('world/painttiles.js');
 const { QUALITY } = await S('core/quality.js');
+const { Props, breakables } = await S('world/props.js');
 
 const { gl, canvas, bytes } = stubGL();
 for (const k of ['compileShader', 'linkProgram']) wrapFn(gl, k, 'gl.' + k);
@@ -216,6 +218,9 @@ await interiors.loadTextures(renderer);
 // the stop (net/players.js): the warm-up must cover its avatar, beam, fade and ball, as main.js warms them.
 const avatar = new Avatar({}), peers = new Map(), players = new RemotePlayers(scene, { on() {}, peers }, document.body);
 scene.add(avatar.root);
+// At the first stop every breakable kind and pooled model is knocked over in view (world/props.js): a fallen prop must
+// draw on programs and buffers the warm-up made (Props.prime), never compile on the first hit.
+const props = new Props({ scene, camera, sound: null });
 
 // Time inside the streaming entry points that can be reached from here, listed with a slow frame.
 const lap = {};
@@ -396,9 +401,18 @@ for (let i = 0; i < 3000 && !settled; i++) {
 }
 for (let i = 0; i < 60; i++) frame();
 await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
+// Staff with the welcome's cap in by the boot warm: Hubs.prime puts the Nest's faux glass in before warmLate, which
+// compiles it behind the loading screen. A player never has it in the scene and compiles no faux program at all.
+if (STAFF) {
+  const [{ swapGlass, frontCuts }, { FAUX }] = await Promise.all([S('activities/hubs/hubfront.js'), S('render/fauxroom.js')]);
+  FAUX.uFaux.value = 1;
+  for (const { key, c } of frontCuts()) interiors.cut(key, c);
+  swapGlass(world.nestGlass, true, interiors);
+}
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
+const fauxBoot = renderer.info.programs.filter((p) => p.cacheKey.includes('-faux')).length;
 
 const session = PROFILE ? new (await import('node:inspector/promises')).Session() : null;
 if (session) {
@@ -422,14 +436,24 @@ const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...i
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
   if (to === 'stop') {
+    const knocked = r === ROUTE.indexOf('stop') ? breakables() : [], hold = Math.max(STOP_S * 60, knocked.length * 2 + 30);
     const shown = previews.splice(0);
     for (const [k, o] of shown.entries()) {
       camera.getWorldDirection(o.position).multiplyScalar(1.6).add(camera.position);
       o.position.x += (k - 0.5) * 0.6;
       scene.add(o);
     }
-    for (let i = 0; i < STOP_S * 60; i++) {
+    for (let i = 0; i < hold; i++) {
       players.veil = i < STOP_S * 30;
+      // One knock a frame, as play has them, then one respawn a frame.
+      const rec = knocked[i] ?? knocked[i - knocked.length - 30];
+      if (i < knocked.length) {
+        props.knock(rec, 1, 0, 12);
+        rec.fall?.obj.traverse((o) => { o.frustumCulled = false; });
+      } else if (rec) {
+        rec.fall?.obj.traverse((o) => { o.frustumCulled = true; });
+        props.restore(rec);
+      }
       frames.push(seenNest(frame()));
     }
     for (const o of shown) scene.remove(o);
@@ -537,6 +561,8 @@ const gcIn = ([s, e]) => gc.reduce((t, [a, b]) => t + Math.max(0, Math.min(e, b)
 const spot = (f) => '(' + f.at.map((v) => v.toFixed(0)).join(', ') + ')';
 const compiled = renderer.info.programs.filter((p) => !warmed.has(p)).map((p) => 'a program for ' + (compiledBy.get(p) || p.name || 'an object no longer in the scene'));
 const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
+if (!STAFF && renderer.info.programs.some((p) => p.cacheKey.includes('-faux'))) fails.push('a player compiled the Nest\'s faux glass program (hubs are off for them)');
+if (STAFF && world.nestGlass && !fauxBoot) fails.push('staff: the Nest\'s faux glass did not compile in the boot warm');
 const hard = fails.length, slow = [], offCpu = [];
 // Why a slow world or interiors update was slow: what else happened inside it, and where the timed entry points spent it.
 const cause = (f, what, gcMs) => {
@@ -631,7 +657,7 @@ if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staf
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot; worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText;
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot (' + warmed.size + ' programs, ' + fauxBoot + ' faux); worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);

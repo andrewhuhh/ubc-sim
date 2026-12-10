@@ -179,14 +179,14 @@ export function chatCommands(ctx) {
 
   const helpLine = () => {
     const names = known().filter((c) => !c.alias).map((c) => '/' + c.name);
-    chat.notice([{ text: 'Commands', color: 'var(--ui-text-strong)' }, ' ' + names.join(' ')], 'system');
+    chat.notice([{ text: 'Commands', color: 'var(--ui-text-strong)' }, ' ' + names.join(' ')], 'system personal');
   };
 
   const COMMANDS = [
     { name: 'help', args: '[command]', label: 'Commands', run: (rest) => {
       const c = rest && known().find((x) => x.name === low(rest).replace(/^\//, ''));
       if (rest && !c) return 'Unknown command /' + rest.replace(/^\//, '');
-      if (c) return void chat.notice([{ text: '/' + c.name + ' ' + c.args, color: 'var(--ui-text-strong)' }, ' ' + c.label], 'system');
+      if (c) return void chat.notice([{ text: '/' + c.name + ' ' + c.args, color: 'var(--ui-text-strong)' }, ' ' + c.label], 'system personal');
       helpLine();
     } },
     { name: 'msg', args: '<player> [text]', label: 'Message', kinds: ['player', 'text'], run: (rest) => {
@@ -304,7 +304,7 @@ export function chatCommands(ctx) {
 
   /** /who: the players Nearby lists within view, then your online friends, by name only. */
   function who() {
-    const list = (title, names) => chat.notice([{ text: title + ' · ' + names.length, color: 'var(--ui-text-strong)' }, names.length ? ' ' + names.slice(0, NAMES_SHOWN).join(', ') + (names.length > NAMES_SHOWN ? ' +' + (names.length - NAMES_SHOWN) : '') : ''], 'system');
+    const list = (title, names) => chat.notice([{ text: title + ' · ' + names.length, color: 'var(--ui-text-strong)' }, names.length ? ' ' + names.slice(0, NAMES_SHOWN).join(', ') + (names.length > NAMES_SHOWN ? ' +' + (names.length - NAMES_SHOWN) : '') : ''], 'system personal');
     const near = [];
     if (net.status !== 'off') for (const p of net.peers.values()) {
       if (p.code && (p.code === social.code || social.relation(p.code) === 'blocked' || social.relation(p.code) === 'friend')) continue;

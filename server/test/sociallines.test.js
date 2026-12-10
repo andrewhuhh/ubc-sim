@@ -133,7 +133,7 @@ describe('private social lines', () => {
     await sleep(200);
     expect(texts(ann)).toEqual(['Friend request sent to Bo', 'You and Bo are now friends', 'You waved at Bo', 'Bo waved at you', 'You invited Bo to your party', 'Bo declined your party invite', 'You challenged Bo to a coin flip for $1.00', 'Bo declined your coin flip']);
     expect(texts(bo)).toEqual(['Ann sent you a friend request', 'You and Ann are now friends', 'Ann waved at you', 'You waved at Ann', 'Ann invited you to their party', 'Ann challenged you to a coin flip for $1.00']);
-    expect([...ann.lines, ...bo.lines].every((l) => l.ch === 'all' && l.kind === 'roster social')).toBe(true);
+    expect([...ann.lines, ...bo.lines].every((l) => l.ch === 'all' && l.kind === 'roster social personal')).toBe(true);
     expect(cy.lines).toEqual([]);
     expect(cy.heard.filter((h) => /"(wave|waved|invite|sent|ask|off|note)"/.test(h))).toEqual([]);
     for (const x of [ann, bo, cy]) x.close();

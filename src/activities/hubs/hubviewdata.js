@@ -1,7 +1,11 @@
 // A hub's window view (hubview.js): the baked cube map's bands, faces, sizes and files. Pure, so tools can load it.
 
-/** The eye height (m over Level 1) a view is baked from: about Level 2's, between the hub's lower and upper glass. */
-export const EYE = 7.5;
+/**
+ * The height (m over Level 1) a view is baked from, with the hub's own building left out (hubview.js hubViewData): high
+ * enough that the ground just outside its walls is seen from well above (hubsky.js projects it back onto the floor's
+ * plane), low enough that the skyline stays near eye height from every floor.
+ */
+export const EYE = 8;
 /** The time bands a view is baked for, with the hour each is baked at. */
 export const BANDS = { day: 13, night: 22.5 };
 /** A cube map's faces, each with the world direction it is baked looking along and its up. */

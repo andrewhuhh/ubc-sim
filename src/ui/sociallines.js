@@ -30,7 +30,7 @@ export class SocialLines {
   line(code, parts) {
     const { chat, social, safety } = this.ctx;
     if (typeof code !== 'string' || !code || safety.isMuted(code) || social.relation(code) === 'blocked') return;
-    const li = chat.notice(parts, 'roster social', 'all');
+    const li = chat.notice(parts, 'roster social personal', 'all');
     if (li) li.dataset.code = code;
   }
 

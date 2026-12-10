@@ -6,6 +6,8 @@ const G = 9.8;
 const DUST = { pool: 10, n: 18, life: 1.1 };
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _ax = new THREE.Vector3(), _rot = new THREE.Matrix4(), _base = new THREE.Matrix4();
 const sturdy = new Map();
+/** Per model key: the first breakable tagged with it and how many share it. Props.prime builds the shared ones. */
+const models = new Map();
 
 /**
  * Tags collider shapes as one prop of `kind` (see world/propdata.js). Sturdy and soft kinds need no `src`. A breakable
@@ -16,13 +18,34 @@ const sturdy = new Map();
 export function tag(shapes, kind, src = null) {
   let rec = src ? { kind, shapes, ...src, down: false, t: 0, fall: null } : sturdy.get(kind);
   if (!rec) sturdy.set(kind, (rec = { kind }));
+  if (src) {
+    const m = models.get(src.model);
+    if (m) m.n++;
+    else models.set(src.model, { rec, n: 1 });
+  }
   for (const s of shapes) s.c = rec;
   return rec;
 }
 
+/** Whether a model key is shared by several props and pooled: Props.prime builds one ahead. A one-off model (a tree, a farm fence panel) or one freed by `drop` is built on the knock from materials the warm-up already covers. */
+const pooled = ({ rec, n }) => n > 1 && rec.drop == null;
+
+/** One tagged breakable for each pooled model and each kind, as tagged so far (tools/unlock-check.mjs knocks them all). */
+export function breakables() {
+  const out = new Set(), kinds = new Set();
+  for (const m of models.values()) {
+    if (pooled(m) || !kinds.has(m.rec.kind)) out.add(m.rec);
+    kinds.add(m.rec.kind);
+  }
+  return [...out];
+}
+
 /**
  * Collision responses of tagged props and the knocked-over ones: a scripted tip-over with a dust puff, pooled models,
- * and a respawn once the prop is out of view. Knocks are client-local; peers keep their own props standing.
+ * and a respawn once the prop is out of view. Knocks are client-local; peers keep their own props standing. Each pooled
+ * model is built once at load (`prime`), hidden in the scene, so the warm-up compiles and uploads what a fallen prop
+ * draws (a plain mesh on its standing twin's material) and the first knock builds nothing. A fallen model casts a
+ * shadow only when its `make` says so, on a variant its standing twin already draws (a sapling), never a new one.
  */
 export class Props {
   constructor(ctx) {
@@ -36,6 +59,7 @@ export class Props {
     this.group.name = 'props';
     ctx.scene.add(this.group);
     this.puffs = [];
+    this.prime();
     const dir = [];
     for (let i = 0; i < DUST.n; i++) {
       const a = (i / DUST.n) * Math.PI * 2 + Math.sin(i * 7.3) * 0.4, up = 0.4 + ((i * 0.618) % 1) * 0.9;
@@ -59,6 +83,24 @@ export class Props {
       this.group.add(pts);
       this.puffs.push({ pts, t: DUST.life, x: 0, y: 0, z: 0, r: 1 });
     }
+  }
+
+  /** Builds one fallen model for every shared model key tagged so far that has none yet, hidden in the scene until a knock takes it. */
+  prime() {
+    for (const [key, m] of models) {
+      const { rec } = m;
+      if (!pooled(m) || this.pool.has(key)) continue;
+      const obj = this.build(rec);
+      obj.visible = false;
+      this.group.add(obj);
+      this.pool.set(key, [obj]);
+    }
+  }
+
+  build(rec) {
+    const obj = rec.make();
+    obj.matrixAutoUpdate = false;
+    return obj;
   }
 
   /**
@@ -136,12 +178,8 @@ export class Props {
       [fx, fz] = [-az * side, ax * side];
     }
     const l = Math.hypot(fx, fz) || 1;
-    let obj = this.pool.get(rec.model)?.pop();
-    if (!obj) {
-      obj = rec.make();
-      obj.matrixAutoUpdate = false;
-      obj.traverse((o) => { o.castShadow = true; });
-    }
+    const obj = this.pool.get(rec.model)?.pop() ?? this.build(rec);
+    obj.visible = true;
     this.group.add(obj);
     rec.fall = { obj, fx: fx / l, fz: fz / l, ang: 0, w: Math.min(3.5, 0.5 + (speed * 0.3) / Math.max(0.6, rec.h)), off: 0, sv: speed * 0.2, still: false };
     this.pose(rec);

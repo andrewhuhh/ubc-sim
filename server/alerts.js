@@ -12,10 +12,11 @@
 import { maskProfanity } from '../src/net/chatfilter.js';
 import { hiddenName } from '../src/net/namefilter.js';
 import { ALERTS } from './modconfig.js';
-import { REPORT, PRINTQ, MARKET_REV } from '../src/net/protocol.js';
+import { REPORT, PRINTQ, MARKET_REV, NEWSPHOTO } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
 import { flagText, flagWhat, OFFENCES, usd } from './flagtext.js';
+import { CLASSES } from './linestyle.js';
 
 const clip = (s, max = ALERTS.textMax) => {
   const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -30,17 +31,7 @@ export const who = (a) => {
 };
 const span = (ms) => (ms == null ? 'permanent' : ms % 86400e3 === 0 ? ms / 86400e3 + ' d' : ms % 3600e3 === 0 ? ms / 3600e3 + ' h' : Math.round(ms / 60e3) + ' min');
 
-/**
- * Line classes, told apart at a glance: each message leads with its class's mark and carries one embed in its colour.
- * needs: someone has to act (a print to review, a permanent ban to confirm, reports, a cap hit); staff: a staff or
- * admin action; automod: offences and autoban steps; flag: anomalies worth a look.
- */
-export const CLASSES = {
-  needs: { mark: '⚠', color: 0xf0a020 },
-  staff: { mark: '🛡', color: 0x3b82f6 },
-  automod: { mark: '⛔', color: 0xe03131 },
-  flag: { mark: '⚑', color: 0x8a8f98 },
-};
+export { CLASSES };
 
 /**
  * The webhook body for one alert, no pings: the content is the class's mark and the headline (what and who), short so a
@@ -155,7 +146,7 @@ export function detailText(detail) {
 const account = (env, id) => (id && id !== 'key' ? env.DB.prepare('SELECT id, name, code FROM accounts WHERE id = ?').bind(id).first() : null);
 /** Staff actions that already have their own alert (staffAlert, capAlert). */
 const TOLD = new Set(['ban', 'timeout', 'cap']);
-const ACTION = { print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', market_reverse: 'Market sale reversed', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', contributor: 'Contributor', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
+const ACTION = { photo_pick: 'Newsletter photo picked', photo_unpick: 'Newsletter photo unpicked', photo_reject: 'Newsletter photo rejected', print_approve: 'Print approved', print_reject: 'Print rejected', print_revoke: 'Print approval revoked', market_reverse: 'Market sale reversed', mute: 'Mute', unmute: 'Unmute', unban: 'Unban', kick: 'Kick', role: 'Role', contributor: 'Contributor', sky: 'Sky', locate: 'Locate', resolve: 'Reports resolved', dismiss: 'Reports dismissed', reverse: 'Autoban reversed', confirm: 'Autoban confirmed' };
 const stamp = (ms) => '<t:' + Math.floor(ms / 1000) + ':t>';
 function auditDetail(action, d) {
   if (action === 'mute') return [span(d.ms ?? null), d.reason ? safe(d.reason) : ''];
@@ -166,6 +157,7 @@ function auditDetail(action, d) {
   if (action === 'reverse') return [d.step ? safe(d.step) : ''];
   if (action === 'confirm') return ['permanent'];
   if (action === 'market_reverse') return reversed(d);
+  if (action.startsWith('photo_')) return [d.why ? safe(NEWSPHOTO.reasons[d.why] || d.why) : '', d.note ? '"' + safe(d.note) + '"' : '', d.asked ? 'the player withdrew it' : ''];
   if (action.startsWith('print_')) return [d.c ? usd(d.c) : '', d.why ? safe(PRINTQ.reasons[d.why] || d.why) : '', d.sold ? d.sold + ' sold' : ''];
   const text = detailText(d);
   return [text];
@@ -191,6 +183,25 @@ export async function printAlert(env, r, origin) {
       { title: 'Review print', url: origin + '/mod/print/' + r.id, image: { url: origin + '/api/posters/' + r.item_id } });
   } catch (err) {
     console.error('print alert', String(err));
+    return false;
+  }
+}
+
+const PHOTO = { new: 'Photo for the newsletter', unpick: 'Unpick asked', report: 'Newsletter photo reported' };
+/**
+ * A newsletter photo needing staff (server/newsphotos.js), to #ops: 'new' (the image, the caption and the gallery
+ * link), 'unpick' (its player withdrew it after a pick) or 'report' (a player reported the published photo, `reason`).
+ * Each links /mod/photos/<id>. Never rejects.
+ */
+export async function photoAlert(env, what, acct, { id, caption, reason }, origin) {
+  try {
+    if (!hookFor(env, 'ops')) return false;
+    const parts = what === 'new' ? [caption ? '"' + safe(caption) + '"' : 'no caption']
+      : what === 'unpick' ? ['the player withdrew a picked photo', 'unpick it in the gallery'] : [safe(REPORT.reasons[reason] || reason)];
+    return await send(env, 'needs', '**' + PHOTO[what] + '** ' + who(acct || {}), parts, 'ops',
+      { title: 'Open in the gallery', url: origin + '/mod/photos/' + id, ...(what === 'new' ? { image: { url: origin + '/api/photos/' + id } } : {}) });
+  } catch (err) {
+    console.error('photo alert', String(err));
     return false;
   }
 }

@@ -3,7 +3,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, noCommons, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
@@ -45,6 +45,8 @@ const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
 const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
+/** Perfect casts on a specialty rod that toast "no Commons" (fishloot.js noCommons) before it goes quiet. */
+const NO_COMMON_TOASTS = 3;
 const LINE_IN = 2;
 /** How near (m) a fishing sign must be to read it. */
 const SIGN_REACH = 2.5;
@@ -56,6 +58,7 @@ const SNAP_REEL = 3;
 const AIM_SIZE = 0.012;
 /** How long a Fabled's breach lasts, and how long it lies at the surface after it is landed, in s. */
 const LEAP_FULL = 1.5, RELEASE = 7;
+const JUMP_SAID = 1500;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
 /** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
 const TAP_HOLD = 0.2;
@@ -446,6 +449,13 @@ export class Fishing {
     }
   }
 
+  /** A jump pressed with the line out (busy), which holds the player still: says so, at most every JUMP_SAID ms. */
+  refuseJump() {
+    if (this.state === 'charge' || performance.now() < (this.jumpSaid ?? 0)) return;
+    this.jumpSaid = performance.now() + JUMP_SAID;
+    this.ctx.toast(this.state === 'snag' ? 'Free the line first' : 'Reel in first', 1400);
+  }
+
   /** Why the rod in hand can't cast here, or '': the deep-sea rod only from a boat far enough out (roddata.js deep), a rod with no deep-sea reach (depth.js seaOf) never in the deep sea. */
   shallow() {
     const D = this.rod?.deep, P = this.ctx.player.pos;
@@ -607,6 +617,14 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
+        if (noCommons(this.castRod, new Set(r.line.tags))) {
+          const seen = store.get('noCommons', 0);
+          if (seen < NO_COMMON_TOASTS) {
+            this.ctx.toast('Perfect cast · no Commons', 1200);
+            store.set('noCommons', seen + 1);
+          }
+          this.ctx.tips.show('nocommons');
+        }
       }
     });
     this.nibI = 0;

@@ -27,7 +27,7 @@ Object.assign(globalThis, {
 
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const THREE = await import(THREE_URL);
-const { AUTO_DARK, LightSwitch, lampsOf, controls, sharedLight, baseOf, BIKE_LAMPS } = await src('player/vehiclelights.js');
+const { AUTO_DARK, LightSwitch, lampsOf, controls, sharedLight, baseOf, drawnBase, BIKE_LAMPS } = await src('player/vehiclelights.js');
 const { Flashlight } = await src('player/flashlight.js');
 const { TYPES } = await src('world/vehicles.js');
 const { bindings: K, ACTIONS } = await src('core/bindings.js');
@@ -85,6 +85,13 @@ const m = new THREE.Matrix4().compose(new THREE.Vector3(it.x, it.y - 0.04, it.z)
 const at = new THREE.Vector3(seat.x, seat.y + 0.04, seat.z).applyMatrix4(m);
 const b = baseOf({ x: at.x, y: at.y, z: at.z, heading: it.a }, { x: seat.x, y: seat.y + 0.04, z: seat.z });
 for (const [k, v] of [['x', it.x], ['y', it.y - 0.04], ['z', it.z]]) assert.ok(Math.abs(b[k] - v) < 1e-6, 'base ' + k);
+
+// Lights follow the body as drawn (it.drawn, after render interpolation), heading and position, on a slope and banked.
+for (const [pitch, roll, a] of [[0, 0, 0.9], [0.11, -0.07, -2.6], [-0.12, 0.05, 3.1]]) {
+  const d = drawnBase(new THREE.Matrix4().compose(new THREE.Vector3(5, 2, -7), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, a, roll, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+  assert.ok(Math.abs(d.x - 5) + Math.abs(d.y - 2) + Math.abs(d.z + 7) < 1e-6, 'drawn base position');
+  assert.ok(Math.abs(Math.atan2(Math.sin(d.a - a), Math.cos(d.a - a))) < 1e-6, 'drawn base heading ' + a);
+}
 
 // The real Flashlight: pooled spot only (no new lights), glows built with it, lights follow the switch.
 const scene = new THREE.Scene();
