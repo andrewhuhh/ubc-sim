@@ -99,6 +99,8 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
  * client post: a first friendship, a first party joined or hosted, a first use of voice (talking to someone in
  * earshot, a seat in a party call, a friend call answered), a first dorm visit as its 'host' and as its 'guest'.
  * `paths` are the two ways through the onboarding, which the client reports once (client-claimed, like `who`).
+ * Every failure is also kept as a load_fails row, for any account at any time, with `f` beside it: { sha, phase (one of
+ * `phases`: while loading, or in play), dev, app }; at most `failsDay` rows an account a day, kept `failDays` days.
  */
 /**
  * Boot stages every load reports (core/bootclock.js, net/bootbeacon.js, server/boot.js), in order. A row is kept for
@@ -120,6 +122,9 @@ export const FUNNEL = {
   acts: ['fishing', 'foraging', 'farm', 'shops', 'boxes', 'casino', 'races', 'clubs', 'sports', 'ballfight', 'study', 'residences', 'posters', 'photo', 'bus', 'bike', 'drive', 'swim', 'indoors', 'courier'],
   quits: ['inapp', 'name', 'loader', 'title', 'onboard0', 'onboard1', 'onboard2', 'onboard3', 'onboard4', 'play', 'phone', 'menu', 'busy'],
   fails: ['crash', 'error', 'nogl', 'gl-lost'],
+  phases: ['load', 'play'],
+  failsDay: 6,
+  failDays: 60,
   maxAge: 15 * 60e3,
   firstMs: 3600e3,
   handoffMs: 30 * 60e3,
