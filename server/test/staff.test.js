@@ -253,6 +253,8 @@ describe('Discord alerts', () => {
     expect(p.line).toContain('· Harassment/bullying ·');
     expect(p.line).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
     expect(p.line).not.toMatch(/faggot|fucking/i);
+    expect(p.line).toMatch(/· open the Mod app → Reports for the lines$/);
+    expect(JSON.stringify(sent)).not.toMatch(/hello|more abuse|you f/);
     expect(p.line).not.toContain('example.com');
     expect(p.line).not.toMatch(/fd00:|\d+\.\d+\.\d+\.\d+/);
 

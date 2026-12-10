@@ -90,8 +90,7 @@ async function reportText(env, accountId, now) {
   const by = new Set(results.map((r) => r.account_id)).size;
   const reasons = reasonCounts(all.map((x) => x.reason));
   const note = all.find((x) => x.note)?.note;
-  const line = Array.isArray(d.lines) && d.lines.length ? '"' + safe(d.lines[d.lines.length - 1]) + '"' : '';
-  return { head: '**Report** ' + who(d), parts: [results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)', reasons, note ? 'note: "' + safe(note) + '"' : '', line] };
+  return { head: '**Report** ' + who(d), parts: [results.length + (results.length === 1 ? ' report' : ' reports') + ', ' + by + (by === 1 ? ' reporter' : ' reporters') + ' (24 h)', reasons, note ? 'note: "' + safe(note) + '"' : '', 'open the Mod app → Reports for the lines'] };
 }
 
 /** A new chat report about `accountId`: sent now, or summed into the next one when one went out within ALERTS.reportMs. */
