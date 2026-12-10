@@ -39,6 +39,8 @@ import { RideAlong } from './ridealong.js';
 
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3, RESULT_MS = 9000, JUMP = 60, WAVE = 250;
+/** How long the locked-in driver's exit prompt shows after the interact key goes down, in ms (it also stays while held). */
+export const PEEK = 2000;
 const SHORT = { grandloop: 'Grand Loop', hillclimb: 'Hillclimb', crit: 'Road Loop', gravel: 'Gravel', stairs: 'Stairs' };
 
 /** What each kind of course is raced in: whether the player is in it, the ready hint, why they're out, and whether the view is held. */
@@ -166,11 +168,18 @@ export class Meets {
     return (!!run && run.phase !== 'wait' && run.route.def.kind === 'car' && !!this.coupe) || !!this.ride.run;
   }
 
-  /** The vehicle's interact target while locked in: a tap does nothing, a hold quits the race and gets out. */
+  /**
+   * The vehicle's interact target while locked in: a tap does nothing, a hold quits the race and gets out. Its prompt
+   * stays hidden until the interact key goes down, then shows for PEEK ms or while the key is held.
+   */
   seatTarget() {
     if (!this.seatLocked) return null;
     if (!this.run) return { key: this.ride.run, prompt: '', act: () => this.ctx.toast('Riding until the finish', 1200) };
-    return { key: this.run, prompt: 'Hold ' + K.hint('interact') + ' to exit vehicle and abandon race', act: () => {}, hold: { ms: LEAVE_HOLD, act: () => this.abandon() } };
+    const peek = (this.peek ??= { held: false, until: 0 }), shown = peek.held || performance.now() < peek.until;
+    return {
+      key: this.run, prompt: shown ? 'Hold ' + K.hint('interact') + ' to exit vehicle and abandon race' : '', act: () => {},
+      hold: { ms: LEAVE_HOLD, act: () => this.abandon(), down: () => Object.assign(peek, { held: true, until: performance.now() + PEEK }), up: () => { peek.held = false; } },
+    };
   }
 
   /** The held interact key while locked in: out of the race, then out of the car. */
