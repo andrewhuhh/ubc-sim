@@ -121,10 +121,12 @@ function rng(seed) {
 export function addNest(N, { M, mats, merge, box, T, group }) {
   const side = THREE.DoubleSide;
   const solid = M('#ffffff', { vertexColors: true, roughness: 0.8, side });
-  // The door level: the curtain walls' transoms sit on the real storeys from it, and the glass's faux interior (shown
-  // while the Nest opens as a hub realm) on its floor plates.
+  // The door level: the curtain walls' transoms sit on the real storeys from it, and the glass's faux interior on its
+  // floor plates. The faux glass is its own material on clones of the glass meshes, kept out of the scene until the hubs
+  // swap it in (activities/hubs/hubs.js), so nobody without hubs compiles it.
   const fl = N.gy - L4;
-  const glaze = fauxRoom(M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side }), [fl - 4, fl, fl + L2, fl + L3, fl + L4], N.top);
+  const glazeOf = () => M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  const glaze = glazeOf(), faux = fauxRoom(glazeOf(), [fl - 4, fl, fl + L2, fl + L3, fl + L4], N.top);
   const clad = libraryMaterial('fibre-cement', { vertexColors: true });
   const paints = {
     panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
@@ -355,13 +357,27 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   for (const u of [MAIN.u0, MAIN.u1]) tri(m.sky, P(u, MAIN.v1, mt), P(u, EDGE_V, ty), P(u, MAIN.v1, ty));
   for (let u = MAIN.u0; u <= MAIN.u1 + 0.01; u += 2.5) quad(m.mullion, P(u - 0.06, MAIN.v1, mt + 0.04), P(u + 0.06, MAIN.v1, mt + 0.04), P(u + 0.06, EDGE_V, ty + 0.04), P(u - 0.06, EDGE_V, ty + 0.04));
 
+  const glass = [];
   for (const [mat, { pos, col }] of lists) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    for (const t of tiled(group, g, mat)) { t.castShadow = true; t.receiveShadow = true; }
+    for (const t of tiled(group, g, mat)) {
+      t.castShadow = true;
+      t.receiveShadow = true;
+      if (mat === glaze) glass.push(t);
+    }
   }
-  return { setGlow(v) { glaze.emissiveIntensity = v * 0.7; } };
+  const fauxes = glass.map((t) => {
+    const f = t.clone();
+    f.material = faux;
+    f.layers = t.layers;
+    return f;
+  });
+  return {
+    setGlow(v) { glaze.emissiveIntensity = faux.emissiveIntensity = v * 0.7; },
+    glass: { plain: glaze, faux, meshes: glass, fauxes },
+  };
 }

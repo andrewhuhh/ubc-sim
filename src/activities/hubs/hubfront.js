@@ -82,6 +82,24 @@ export function frontMaterials() {
   return { body, light };
 }
 
+/**
+ * Puts a hub building's faux glass in the scene in place of its plain glass (on), or back. glass: the landmark's
+ * { faux, meshes, fauxes } (landmarks/nest.js); interiors holes the faux material like the shell the first time.
+ */
+export function swapGlass(glass, on, interiors) {
+  if (!glass) return;
+  if (on && !glass.holed) {
+    interiors?.holed(glass.faux);
+    glass.holed = true;
+  }
+  glass.meshes.forEach((m, i) => {
+    const [out, into] = on ? [m, glass.fauxes[i]] : [glass.fauxes[i], m], parent = out.parent;
+    if (!parent) return;
+    parent.remove(out);
+    parent.add(into);
+  });
+}
+
 /** The holes in the shell the stand-ins fill, one per door of every hub, keyed: { key, c } with c as Interiors.cut takes it. */
 export function frontCuts() {
   const out = [];

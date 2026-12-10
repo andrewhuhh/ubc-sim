@@ -2807,6 +2807,7 @@ async function nestShell(hub, night, cuts, on) {
   };
   const nest = addNest(N, { M, mats, merge: (mat) => merges.get(mat) || merges.set(mat, new Merge()).get(mat), box: (x, y, z) => new THREE.BoxGeometry(x, y, z), T, group });
   nest.setGlow(night ? 1 : 0);
+  if (on) (await import('../src/activities/hubs/hubfront.js')).swapGlass?.(nest.glass, true, null);
   for (const [mat, m] of merges) group.add(new THREE.Mesh(m.geometry(), mat));
   const shape = new THREE.Shape(P.p.flatMap((v, i) => (i % 2 ? [] : [new THREE.Vector2(v, -P.p[i + 1])])));
   group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 21.9, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, base, 0), M('#3a4650', { roughness: 0.4 })));
