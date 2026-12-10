@@ -6,6 +6,7 @@
 import { STAGES, onStage, currentStage, stageTimes, hiddenMs } from '../core/bootclock.js';
 import { gpuFamily } from '../core/diag.js';
 import { store } from '../core/store.js';
+import { CANVAS_ARM } from '../core/quality.js';
 import { API, BOOT } from './protocol.js';
 
 const ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(16).padStart(8, '0')).join('');
@@ -42,7 +43,7 @@ export function bootReport(quit) {
   const d = device();
   return {
     id: ID, sha: sha(), dev: d.dev, tier: d.tier, cores: d.cores, mem: d.mem, ect: d.ect, dl: d.downlink,
-    sw: d.software ? 1 : 0, fill: d.fill, ret, named: named ? 1 : 0, ...bytes(), gpu: gpu(), st: stageTimes(), hid: hiddenMs(), est: est(), quit,
+    sw: d.software ? 1 : 0, fill: d.fill, ret, named: named ? 1 : 0, ...bytes(), gpu: (gpu() + ' ' + CANVAS_ARM).trim(), st: stageTimes(), hid: hiddenMs(), est: est(), quit,
   };
 }
 

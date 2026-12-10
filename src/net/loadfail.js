@@ -3,6 +3,7 @@
 // beacon so it survives the page going away. The server keeps a quit only for the page that made the account and a
 // failure on the funnel only until the account has loaded; every failure is also kept on its own (load_fails).
 import { API, FUNNEL } from './protocol.js';
+import { CANVAS_ARM } from '../core/quality.js';
 
 function send(body) {
   const text = JSON.stringify(body);
@@ -17,7 +18,7 @@ export const reportQuit = (state) => send({ s: 1, ms: [], quit: [state, 0] });
  * A load failed or the page was killed: `kind` from FUNNEL.fails, `detail` the boot step or the error's first line, `f`
  * what the server keeps beside it ({ sha, phase, dev, app }, FUNNEL.phases).
  */
-export const reportFail = (kind, detail, f = null) => send({ s: 1, ms: [], fail: [kind, String(detail || '').slice(0, 80)], f });
+export const reportFail = (kind, detail, f = null) => send({ s: 1, ms: [], fail: [kind, (String(detail || '').slice(0, 76) + ' ' + CANVAS_ARM).trim()], f });
 
 /** An error's first line and where it was thrown, without this site's origin. */
 export function errorLine(err) {
