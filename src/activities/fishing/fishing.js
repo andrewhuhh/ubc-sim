@@ -3,7 +3,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, namedLoss, noCommons, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
@@ -607,6 +607,10 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
+        if (noCommons(this.castRod, new Set(r.line.tags))) {
+          this.ctx.toast('Perfect cast · no Commons', 1200);
+          this.ctx.tips.show('nocommons');
+        }
       }
     });
     this.nibI = 0;

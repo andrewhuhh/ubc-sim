@@ -1512,7 +1512,7 @@ const UI = {
     }
     const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
     if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">Sold 3 fish for $12.40</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">' + (arg === 'nocommons' ? 'Perfect cast · no Commons' : 'Sold 3 fish for $12.40') + '</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
@@ -1528,7 +1528,7 @@ const UI = {
     } else if (arg === 'hwaccel') {
       tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
       tips.tick(0.1);
-    } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
+    } else tips.show(['bounds', 'cars', 'nocommons'].includes(arg) ? arg : 'cast');
     for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
     const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
