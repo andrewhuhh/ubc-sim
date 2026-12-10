@@ -30,11 +30,11 @@ export function tag(shapes, kind, src = null) {
 /** Whether a model key is shared by several props and pooled: Props.prime builds one ahead. A one-off model (a tree, a farm fence panel) or one freed by `drop` is built on the knock from materials the warm-up already covers. */
 const pooled = ({ rec, n }) => n > 1 && rec.drop == null;
 
-/** One tagged breakable for each pooled model and each kind, as tagged so far (tools/unlock-check.mjs knocks them all). */
+/** One tagged breakable for each kind and each model key several props share, pooled or freed by `drop`, as tagged so far (tools/unlock-check.mjs knocks them all). */
 export function breakables() {
   const out = new Set(), kinds = new Set();
   for (const m of models.values()) {
-    if (pooled(m) || !kinds.has(m.rec.kind)) out.add(m.rec);
+    if (m.n > 1 || !kinds.has(m.rec.kind)) out.add(m.rec);
     kinds.add(m.rec.kind);
   }
   return [...out];
