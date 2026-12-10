@@ -4,7 +4,7 @@
 // real boot chain and buildWorld, the interiors, three.js's WebGLRenderer on a context that draws nothing
 // (tools/stubgl.mjs), the first window settled and warmed as main.js does (warmUp, warmLate), then a scripted walk
 // at driving speed (two teleports, a stop at the Ladner Clock Tower and one at the Nest's south door and back, a peer alongside,
-// a parcel's piece, a photo card, a courier's bag and sender shown in front of the camera and one of every breakable prop knocked over at the first stop) with each frame's world update, interiors update
+// a parcel's piece, a photo card, a courier's bag and sender shown in front of the camera and one of every breakable prop knocked over at the first stop, then the parked cars near it and an owned car ghosted for a clear course and back) with each frame's world update, interiors update
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
@@ -406,6 +406,12 @@ const frame = (outside) => {
   return { n: ++n, at: [focus.x, focus.z], world: w1 - w0, worldAt: [w0, w1], worldSched: since(s0, s1), worldCpu: c1 - c0, worldCpuAt: [a0, a1], interiors: w2 - i0, interiorsAt: [i0, w2], interiorsSched: since(s2, s3), interiorsCpu: c2 - c1, interiorsCpuAt: [a1, a2], up: sent() - b0, laps: { ...lap }, who: REPORT ? [...touched] : null };
 };
 
+// A clear course (activities/races/clearcourse.js): after the knocks at the first stop, the parked cars nearest it and
+// an owned car beside them are ghosted in view and back. The ghost batch shares the body batch's vertices and the owned car swaps to the ghost
+// material, both warmed before unlock, so this must compile nothing and upload under UPLOAD_MAX.
+const firstStop = ROUTE[ROUTE.indexOf('stop') - 1], fromEnd = (it) => Math.hypot(it.x - firstStop[0], it.z - firstStop[1]);
+const ghostAt = world.vehicles.items.filter((it) => !it.T.spec.boat && !it.loan && it.T.kind !== 'scooter').sort((a, b) => fromEnd(a) - fromEnd(b))[0];
+const ghosted = [], ghostSteps = [], ownCar = world.vehicles.spawn('coupe', 1, ghostAt.x + Math.cos(ghostAt.a) * 4, ghostAt.z - Math.sin(ghostAt.a) * 4, ghostAt.a, -1);
 place(...ROUTE[0]);
 let settled = false;
 paintSettled().then(() => { settled = true; });
@@ -417,7 +423,7 @@ for (let i = 0; i < 60; i++) frame();
 // Courier's sender and recipient and the carried bag, built at boot as main.js builds them and warmed with them.
 const courierBag = bagMaterial(), courierEye = { pos: new THREE.Vector3(), riding: false, driving: null, swimming: false };
 const courierFolk = new CourierFolk({ scene, camera, player: courierEye, material: courierBag });
-await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...courierFolk.materials, courierBag, ...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
+await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...world.vehicles.materials, ...courierFolk.materials, courierBag, ...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
 // Staff with the welcome's cap in by the boot warm: Hubs.prime puts the Nest's faux glass in before warmLate, which
 // compiles it behind the loading screen. A player never has it in the scene and compiles no faux program at all.
 if (STAFF) {
@@ -498,6 +504,23 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
       courierEye.pos.set(1e5, 0, 1e5);
       courierFolk.update(1 / 60, false);
     }
+    if (knocked.length) {
+      place(ghostAt.x + Math.sin(ghostAt.a) * 12, ghostAt.z + Math.cos(ghostAt.a) * 12);
+      camera.lookAt(ghostAt.x, focus.y + 1, ghostAt.z);
+      frames.push({ ...seenNest(frame()), jump: true });
+      ghosted.push(ownCar, ...world.vehicles.items.filter((it) => it.on && Math.hypot(it.x - ghostAt.x, it.z - ghostAt.z) < 40).slice(0, 6));
+      for (const on of [true, false]) {
+        for (const it of ghosted) world.vehicles.ghost(it, on);
+        for (let i = 0; i < 30; i++) {
+          camera.lookAt(ghostAt.x, focus.y + 1, ghostAt.z);
+          const f = seenNest(frame());
+          frames.push(f);
+          ghostSteps.push(f.up);
+        }
+      }
+      place(...from);
+      frames.push({ ...seenNest(frame()), jump: true });
+    }
   } else if (to === null) {
     from = ROUTE[++r];
     place(...from);
@@ -512,6 +535,9 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   }
 }
 for (let i = 0; i < 120; i++) frames.push(frame());
+const batches = world.group.getObjectsByProperty('isBatchedMesh', true), ghostBatch = batches.find((b) => b.name === 'vehicle-ghosts'), bodyBatch = batches.find((b) => b.name === 'vehicles');
+const vertexBytes = (g) => Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, 0) + (g.index?.array.byteLength ?? 0);
+const ghostText = 'clear course: ghosted ' + ghosted.length + ' vehicles (1 owned) in view and back, worst upload ' + (Math.max(...ghostSteps) / 1024).toFixed(0) + ' KB; ghost batch ' + (ghostBatch.geometry === bodyBatch.geometry ? 'shares' : 'copies') + ' the body batch\'s ' + (vertexBytes(bodyBatch.geometry) / 1048576).toFixed(2) + ' MB of vertices (' + (ghostBatch.geometry === bodyBatch.geometry ? '+0' : '+' + (vertexBytes(ghostBatch.geometry) / 1048576).toFixed(2)) + ' MB)';
 // The fresh-tile sweep (players' walks don't reach every tile): until every streamed ground and paint tile has been
 // made after unlock and near cover has painted every ground tile after unlock, teleport RUN_IN m short of the nearest
 // tile still owed (a streamed tile made before unlock waits until it has been dropped), drive in at SPEED and stand
@@ -712,6 +738,8 @@ const missed = (k) => !probed[k].some(held(k));
 if (missed('spin')) fails.unshift('negative test failed: ' + probeText + '; the loop was not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in any of ' + PROBE_TRIES + ' tries, so the frame accounting would hide real work');
 if (missed('outside')) fails.unshift('positive test failed: ' + probeText + '; the loop after the update was over ' + LIMIT_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in every one of ' + PROBE_TRIES + ' tries, so the frame accounting charges the update with work outside it');
 if (missed('drape')) fails.unshift('drape negative test failed: ' + drapeText + ', not over ' + HARD_MS + ' ms in ' + VOTES + ' of ' + PROBES + ' frames in any of ' + PROBE_TRIES + ' tries; the walk would hide a first-visit drape');
+if (!ghostSteps.length) fails.unshift('the clear course step never ran');
+if (ghostBatch.geometry !== bodyBatch.geometry) fails.unshift('the clear course\'s ghost batch copies the vehicles\' vertices instead of sharing them');
 if (unswept.length) fails.unshift('the fresh-tile sweep left ' + unswept.length + ' tile(s) not made after unlock in ' + hops + ' hops, e.g. ' + unswept.slice(0, 3).map((o) => o.what).join(', '));
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
@@ -719,7 +747,7 @@ if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staf
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot (' + warmed.size + ' programs, ' + fauxBoot + ' faux); worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText;
+const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot (' + warmed.size + ' programs, ' + fauxBoot + ' faux); worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText + '; ' + ghostText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);

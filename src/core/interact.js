@@ -60,7 +60,7 @@ export function pick(cands, from, dir, prev) {
   return kept && ks < Infinity && ks <= bs + HOLD ? kept : best;
 }
 
-/** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap. */
+/** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap, unless the hold names its own `ms`. */
 export const PRESS_HOLD = 800;
 /** How long a press lasts, in ms, before it counts as a hold: a release before this is a tap, after it a cancel. Touch taps on the action pill run longer than key taps. */
 export const PRESS_INTENT = 150, PRESS_INTENT_TOUCH = 200;
@@ -69,7 +69,8 @@ export const PRESS_INTENT = 150, PRESS_INTENT_TOUCH = 200;
  * Tap or hold on the interact key for a target with a `hold` ({ act, label }). down() starts the press; up() returns
  * the tap to run when the key comes up within PRESS_INTENT, or PRESS_INTENT_TOUCH from the touch pill (a later release before PRESS_HOLD cancels). step()
  * returns the hold's progress (0 to 1, 0 until the press is a hold, `intent`) and runs the hold once it fills. A press
- * ends without acting if the target changes, loses its hold, or cancel() is called.
+ * ends without acting if the target changes, loses its hold, or cancel() is called. A hold may name `down` and `up`,
+ * called when the key goes down on its target and when that press ends (released, cancelled or replaced).
  */
 export class PressHold {
   constructor(ms = PRESS_HOLD, intentMs = PRESS_INTENT, touchMs = PRESS_INTENT_TOUCH) {
@@ -81,6 +82,8 @@ export class PressHold {
   }
 
   cancel() {
+    this.held?.up?.();
+    this.held = null;
     this.at = null;
     this.key = null;
     this.intent = false;
@@ -89,6 +92,9 @@ export class PressHold {
   /** Starts a press; `touch` when it came from the touch action pill (ui/touch.js), which takes PRESS_INTENT_TOUCH. */
   down(target, now, touch = false) {
     this.intentMs = touch ? this.touchMs : this.keyMs;
+    this.held?.up?.();
+    this.held = target.hold;
+    this.held?.down?.();
     this.at = now;
     this.key = target.key ?? target;
     this.fired = false;
@@ -110,7 +116,7 @@ export class PressHold {
     this.intent = now - this.at >= this.intentMs;
     if (this.fired) return 1;
     if (!this.intent) return 0;
-    const k = Math.min(1, (now - this.at) / this.ms);
+    const k = Math.min(1, (now - this.at) / (target.hold.ms ?? this.ms));
     if (k >= 1) {
       this.fired = true;
       target.hold.act();
