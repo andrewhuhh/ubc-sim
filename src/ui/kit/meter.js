@@ -50,6 +50,7 @@ export class SpoolMeter extends PowerMeter {
   paint({ v, tick = null, reach = null, mark = null, label, state = '' }) {
     this.show(v, mark);
     this.label.textContent = label;
+    this.el.classList.toggle('num', /\d/.test(label));
     this.tick.hidden = tick == null;
     if (tick != null) this.tick.style.left = (tick * 100).toFixed(1) + '%';
     this.reach.hidden = reach == null;
