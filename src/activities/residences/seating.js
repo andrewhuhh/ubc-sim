@@ -1,5 +1,5 @@
 import { DECOR_PIECE } from './decordata.js';
-import { bedOf, extent, goneBoxes } from './decorfit.js';
+import { bedOf, extent, goneBoxes, stockOf } from './decorfit.js';
 
 // Where you sit or lie in a residence room (units.js), as pure data over the plan (unitplan.js) and the decor that is
 // out (decordata.js `sit`): the plan's chairs (a 'seat' box, facing away from its 'chairback', or towards the counter
@@ -30,7 +30,7 @@ export function planSeats(P) {
     const [s, t, y, w, h, d] = b, long = w >= d, len = long ? w : d;
     const back = P.boxes.find((x) => x[8] === 'cushion' && dist(x, b) < Math.max(w, d) / 2 && (long ? x[3] : x[5]) > len * 0.8);
     const f = back ? axis(s - back[0], t - back[1]) : axis(W / 2 - s, D / 2 - t);
-    for (const [m, u] of [[0, -len / 4], [1, len / 4]]) out.push({ key: 'sofa:' + n + ':' + m, s: long ? s + u : s + f[0] * 0.1, t: long ? t + f[1] * 0.1 : t + u, y: y + h, f });
+    for (const [m, u] of [[0, -len / 4], [1, len / 4]]) out.push({ key: 'sofa:' + n + ':' + m, s: long ? s + u : s + f[0] * 0.1, t: long ? t + f[1] * 0.1 : t + u, y: y + h, f, sofa: P.boxes.indexOf(b) });
     n++;
   }
   plans.set(P, out);
@@ -47,6 +47,13 @@ export function seatsOf(P, decor = [], gone = []) {
     out.push({ key: 'decor:' + i, s: e.s, t: e.t, y: extent(piece, P, e)[4] + piece.sit, f: [n, -c] });
   });
   return out;
+}
+
+/** The plan boxes that make up plan seat `st` (planSeats): a chair's stock piece, or a sofa with its cushions. What the pick outlines. */
+export function seatBoxes(P, st) {
+  if (st.sofa == null) return (stockOf(P).find((x) => x.boxes.includes(st.box))?.boxes ?? [st.box]).map((j) => P.boxes[j]);
+  const b = P.boxes[st.sofa], reach = Math.max(b[3], b[5]) / 2 + 0.1;
+  return P.boxes.filter((x) => x === b || (x[8] === 'cushion' && Math.abs(x[0] - b[0]) < reach && Math.abs(x[1] - b[1]) < reach));
 }
 
 /** Where you rest on the bed: the head's spot by the pillow, the way to the feet `f`, the bed's length along it; null without a bed. */

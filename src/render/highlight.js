@@ -3,12 +3,19 @@ import { bodyAxis } from '../core/interact.js';
 
 const UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), body = {};
 
-const color = { value: new THREE.Color('#ffd86b') };
-const pulse = { value: 1 };
-const px = { value: 0.006 };
+/**
+ * The pick's outline: a gold line `px` wide at `alpha`, over a dark under-stroke `edge` px wider all round (`under`, the
+ * kit's --ui-navy, at `underAlpha`), so it reads on a light wall, on warm wood and on a dark frame alike.
+ */
+export const OUTLINE = { color: '#ffd86b', alpha: 0.9, px: 2.5, under: '#002145', underAlpha: 0.5, edge: 1 };
 
-const hullMat = new THREE.ShaderMaterial({
-  uniforms: { color, pulse, px },
+const color = { value: new THREE.Color(OUTLINE.color) };
+const pulse = { value: 1 };
+const px = { value: 0.006 }, pxUnder = { value: 0.008 };
+
+/** One hull program for both passes: each material has its own colour, strength and width. */
+const hull = (uniforms) => new THREE.ShaderMaterial({
+  uniforms: { ...uniforms, pulse },
   vertexShader: `
     #include <common>
     #include <logdepthbuf_pars_vertex>
@@ -23,15 +30,30 @@ const hullMat = new THREE.ShaderMaterial({
   fragmentShader: `
     #include <logdepthbuf_pars_fragment>
     uniform vec3 color;
+    uniform float alpha;
     uniform float pulse;
     void main() {
       #include <logdepthbuf_fragment>
-      gl_FragColor = vec4(color, 0.5 * pulse);
+      gl_FragColor = vec4(color, alpha * pulse);
     }`,
   side: THREE.BackSide,
   transparent: true,
   depthWrite: false,
 });
+const hullMat = hull({ color, alpha: { value: OUTLINE.alpha }, px });
+const underMat = hull({ color: { value: new THREE.Color(OUTLINE.under) }, alpha: { value: OUTLINE.underAlpha }, px: pxUnder });
+
+/** The two hull passes on mesh m as its children, the under-stroke drawn first: [under, line]. */
+function hullPair(m, visible = true) {
+  return [[underMat, 3], [hullMat, 4]].map(([mat, order]) => {
+    const h = new THREE.Mesh(m.geometry, mat);
+    h.userData.hull = true;
+    h.renderOrder = order;
+    h.visible = visible;
+    m.add(h);
+    return h;
+  });
+}
 
 const rimMat = new THREE.ShaderMaterial({
   uniforms: { color, pulse },
@@ -73,13 +95,7 @@ export function outline(object) {
     if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.isBatchedMesh || m.userData.hull || !m.geometry.attributes.normal) return;
     hulls.push(m);
   });
-  const list = hulls.map((m) => {
-    const h = new THREE.Mesh(m.geometry, hullMat);
-    h.userData.hull = true;
-    h.renderOrder = 3;
-    m.add(h);
-    return h;
-  });
+  const list = hulls.flatMap((m) => hullPair(m));
   return () => { for (const h of list) h.removeFromParent(); };
 }
 
@@ -96,12 +112,17 @@ export class Highlight {
       m.matrixAutoUpdate = false;
       scene.add(m);
     }
+    this.shape.renderOrder = 4;
+    this.under = new THREE.Mesh(this.shape.geometry, underMat);
+    this.under.frustumCulled = false;
+    this.under.renderOrder = 3;
+    this.shape.add(this.under);
     this.time = 0;
   }
 
   /** What the loader's warm-up compiles (main.js warmMaterials), so the first outline compiles nothing. */
   get materials() {
-    return [hullMat, rimMat];
+    return [hullMat, underMat, rimMat];
   }
 
   hullsOf(object) {
@@ -112,14 +133,7 @@ export class Highlight {
       if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.isBatchedMesh || m.userData.hull || !m.geometry.attributes.normal) return;
       list.push(m);
     });
-    list = list.map((m) => {
-      const h = new THREE.Mesh(m.geometry, hullMat);
-      h.userData.hull = true;
-      h.renderOrder = 3;
-      h.visible = false;
-      m.add(h);
-      return h;
-    });
+    list = list.flatMap((m) => hullPair(m, false));
     this.hulls.set(object, list);
     return list;
   }
@@ -127,13 +141,14 @@ export class Highlight {
   show(spec, dt = 0) {
     this.time += dt;
     pulse.value = 0.8 + 0.2 * Math.sin(this.time * 3);
-    px.value = 3 / Math.max(1, innerHeight);
+    px.value = (2 * OUTLINE.px) / Math.max(1, innerHeight);
+    pxUnder.value = (2 * (OUTLINE.px + OUTLINE.edge)) / Math.max(1, innerHeight);
     if (this.on && this.on !== spec?.object) for (const h of this.hullsOf(this.on)) h.visible = false;
     this.on = spec?.object ?? null;
     if (this.on) for (const h of this.hullsOf(this.on)) h.visible = true;
     this.shape.visible = !!spec?.geometry;
     if (spec?.geometry) {
-      this.shape.geometry = spec.geometry;
+      this.shape.geometry = this.under.geometry = spec.geometry;
       this.shape.matrix.copy(spec.matrix);
       this.shape.matrixWorldNeedsUpdate = true;
     }

@@ -646,6 +646,8 @@ export const STAFF = {
   badge: { helper: 'Helper', mod: 'Mod', admin: 'Dev' },
   page: 20,
 };
+/** The community Discord invite (Settings, the ban letter); empty hides every link to it. */
+export const COMMUNITY = { discord: 'https://discord.gg/pTsPVRr7gB' };
 /** The Contributor badge (accounts.contributor): recognition only, never a staff role; shown after a staff badge. */
 export const CONTRIBUTOR = { badge: 'Contributor', icon: 'heart' };
 /** A role's rank in STAFF.roles: -1 for a player. */
