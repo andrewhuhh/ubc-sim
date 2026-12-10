@@ -51,15 +51,19 @@ const UI = {
     if (award) bag.push(...AWARD_ITEMS.map((e, i) => ({ ...e, u: bag.length + i + 1, at: 10 + i })));
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
-    const home = arg && !award ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
+    const home = arg && !award && arg !== 'parcelnudge' ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
     store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home });
     const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
-    const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {} });
+    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
     else if (arg === 'graded') inv.pick(inv.groups.find((g) => g.list[0].id === 'coho'));
+    else if (nudged) {
+      inv.setTab('tools');
+      inv.root.querySelector('[data-tab="tools"]').scrollIntoView({ inline: 'center' });
+    }
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
@@ -980,6 +984,31 @@ const UI = {
     stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.append(hud);
     refresh(hud);
+    await frames(4);
+  },
+  /**
+   * The Parcels nudge (ui/parcels/unseen.js) over the real HUD markup from index.html: `on` (default) with a parcel the player hasn't seen, `off` once
+   * Parcels has been open. Desktop shows the K button; under &touch=1 the touch layout shows the Inventory button, where Parcels lives.
+   */
+  async parcelnudge(arg = 'on') {
+    localStorage.clear();
+    const [{ ParcelNudge, showDots }, { TOUCH }, { refresh }, html] = await Promise.all([import('../src/ui/parcels/unseen.js'), import('../src/core/quality.js'), import('../src/core/bindings.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    if (!TOUCH) for (const el of [...hud.children]) if (el.id !== 'hud-btns') el.remove();
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
+    document.body.append(hud);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+      const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+      new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
+    }
+    refresh(hud);
+    const bag = { next: 5, items: [{ k: 'box', id: 'tidewater.plain', u: 4, at: 1 }] }, save = { parcelseen: 3 };
+    const nudge = new ParcelNudge({ items: () => bag.items, next: () => bag.next, get: (k) => save[k], set: (k, v) => { save[k] = v; }, show: (on) => showDots(document, on) });
+    nudge.refresh();
+    if (arg === 'off') nudge.open(true), nudge.open(false);
     await frames(4);
   },
   /** The party card under the wallet (ui/partyhud.js) for a party of three, or (arg 'solo') just you with Share invite link. */

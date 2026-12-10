@@ -178,6 +178,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, needsOnboarding, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { trackFunnel, funnelLoaded, mark as funnelMark, onboardPath } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
+import { items, onBag } from './economy/inventory.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
 import { Visits } from './activities/residences/visits.js';
@@ -211,6 +212,7 @@ import { loadNewsletter } from './net/newsletter.js';
 import { NewsBoard } from './activities/newsletter/board.js';
 import { newsletterApp, newsNotes, bindHidden } from './ui/phone/newsletter.js';
 import { Parcels } from './ui/parcels/parcels.js';
+import { ParcelNudge, SEEN_KEY, showDots } from './ui/parcels/unseen.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
 import { wornOutfit } from './player/outfitdata.js';
@@ -1420,13 +1422,16 @@ parcels = new Parcels({
   endTryOn,
 });
 held.props.parcels = parcels.prop;
-held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
+const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
+onBag(() => parcelNudge.refresh());
+saves.onReplace(SEEN_KEY, () => parcelNudge.refresh());
+held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
-  sound, toast, tips,
+  sound, toast, tips, parcelNew: () => parcelNudge.on,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
@@ -1453,6 +1458,7 @@ const inventory = new Inventory({
   ],
 });
 held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
+parcelNudge.watch(() => inventory.dots());
 held.open("phone");
 onEconomy((s) => {
   if (trying) return;
@@ -1639,6 +1645,7 @@ const bounds = new Bounds({
   land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
 const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+parcelNudge.refresh();
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
