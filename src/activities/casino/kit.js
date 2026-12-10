@@ -4,6 +4,7 @@ import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { icon, drawIcon } from '../../ui/kit/icons.js';
 import { money } from '../../economy/format.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 export const FACES = [1, 2, 3, 4, 5, 6].map((n) => icon('dice-' + n, 'xl'));
@@ -267,7 +268,7 @@ export class Plaque {
     this.cv = document.createElement('canvas');
     this.cv.width = 256;
     this.cv.height = 96;
-    const map = new THREE.CanvasTexture(this.cv);
+    const map = liveCanvas(new THREE.CanvasTexture(this.cv));
     map.colorSpace = THREE.SRGBColorSpace;
     this.sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
     this.sp.scale.set(0.36, 0.135, 1);

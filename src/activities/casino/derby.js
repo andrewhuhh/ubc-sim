@@ -13,6 +13,7 @@ import { castLook } from '../../npc/cast.js';
 import { now } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
 import { clock } from '../../core/realtime.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 /** The oval in the market's frame: its centre, half the straights, the lanes' radii and the rails. The line is at s. */
 const T = { s: 52, d: 3, half: 12, lane0: 9, lane: 0.55, inner: 8.4, outer: 13.6 };
@@ -101,7 +102,7 @@ function board(w, h) {
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
-  const tex = new THREE.CanvasTexture(cv);
+  const tex = liveCanvas(new THREE.CanvasTexture(cv));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return { cv, g: cv.getContext('2d'), tex, key: '' };

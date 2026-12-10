@@ -14,6 +14,7 @@ import { stat } from '../../core/stats.js';
 import { drawIcon } from '../../ui/kit/icons.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { ITEMS, itemTile } from '../../ui/inventory/tiledata.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
 // pile up, a till that prints a receipt, an A-frame chalkboard with prices and rates, and a fish buyer's specialty
@@ -130,7 +131,7 @@ export class Stall {
   }
 
   paper(w, h, cw, ch, draw) {
-    const tex = canvasTex(cw, ch, draw, BOOT.art);
+    const tex = liveCanvas(canvasTex(cw, ch, draw, BOOT.art));
     const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, transparent: true, alphaTest: 0.5 })));
     this.materials.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../../player/avatar.js';
 import { ZONES, ROUND } from './fightdata.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 // The round's podium: when a round ends with a winner, a 1-2-3 podium stands at the zone's spot (fightzones.js
 // `podium`: [x, y, z, facing]) in the season's skin (snow blocks, leaf piles, crates, crates with petals), the top 3
@@ -128,7 +129,7 @@ export class Podium {
     this.builds = {};
     this.digits = canvas(128);
     this.digits.width = 384;
-    this.numTex = new THREE.CanvasTexture(this.digits);
+    this.numTex = liveCanvas(new THREE.CanvasTexture(this.digits));
     this.numTex.colorSpace = THREE.SRGBColorSpace;
     this.numMat = new THREE.MeshBasicMaterial({ map: this.numTex, transparent: true, depthWrite: false });
     for (const [id, k] of Object.entries(LOOKS)) this.mats[id] = new THREE.MeshStandardMaterial({ map: surface(k), roughness: k.rough });

@@ -13,6 +13,7 @@ import { nameOf } from '../../economy/prices.js';
 import { stat } from '../../core/stats.js';
 import { now as realNow, clock } from '../../core/realtime.js';
 import { SLOTS, orderAt, windowOf, endsAt, keyOf, pickFor, payOf } from './orders.js';
+import { liveCanvas } from '../../render/canvasart.js';
 
 // The farm market's order board in the world: a chalkboard with one paper slip per standing order, a basket to
 // pack picked produce into and a crate where handed-over items pile up. The player aims at a slip and presses
@@ -109,7 +110,7 @@ export class OrderBoard {
   }
 
   paper(w, h, cw, ch, draw) {
-    const tex = canvasTex(cw, ch, draw);
+    const tex = liveCanvas(canvasTex(cw, ch, draw));
     const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, transparent: true, alphaTest: 0.5 })));
     this.materials.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
