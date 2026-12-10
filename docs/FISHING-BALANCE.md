@@ -37,7 +37,9 @@ ambush or a Fabled rule, and put its before and after in the PR.
 `--hours` per rod and skill (600 for a release call), `--duels` per Fabled, `--rods` and `--skills` (comma lists,
 `starter` for the starter rod), `--streak <n>` to hold the streak at `n` every cast (sustained max-streak play),
 `--open` to cast every shore session from an open-water mark in that spot's zone (`OPEN`) instead of its shore,
-`--deep` to cast every rod from a stopped boat at a deep-sea mark off each spot (`DEEP`), and
+`--deep` to cast every rod from a stopped boat at a deep-sea mark off each spot (`DEEP`),
+`--perfect <share>` to make that share of casts perfect instead of the bot's power bar (the table's perfect column
+is the share each run threw), and
 `--json <file>` for the raw counts.
 
 Open water (a boat deck, the North Arm jetty, a rock offshore, a stopped boat) fishes as the nearest named coast spot

@@ -4,6 +4,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { icon } from '../ui/kit/icons.js';
 import { leadChip } from './levelrule.js';
 import { isContributor, contribChip } from '../ui/badges.js';
 import { replaced, hasLink, sameKey } from './chatfilter.js';
@@ -113,10 +114,24 @@ export function nameChip(level, role) {
   return s;
 }
 
+/** The tag a Party or Nearby line leads with, so it reads apart from Global in the merged view: "Party" in the party colour, a map pin for Nearby. Null for any other channel. */
+function scopeTag(ch) {
+  if (ch !== 'party' && ch !== 'local') return null;
+  const s = document.createElement('span');
+  s.className = 'ui-badge inline scope ' + ch;
+  if (ch === 'party') s.textContent = 'Party';
+  else {
+    s.innerHTML = icon('map-pin');
+    s.title = s.ariaLabel = 'Nearby';
+  }
+  return s;
+}
+
 export class Chat {
   constructor({ net, players, safety, enabled, name, onClose, tips }) {
     this.tips = tips;
     this.recent = [];
+    this.nearby = false;
     this.saidAt = -Infinity;
     this.scope = SCOPES.includes(store.get('chatscope')) ? store.get('chatscope') : 'global';
     this.unread = { local: 0, party: 0, global: 0 };
@@ -392,7 +407,7 @@ export class Chat {
     if (!self && !isDm(this.scope) && this.shows() && !shownTips()[REPLY_HINT]) {
       markShown(REPLY_HINT);
       const li = document.createElement('li');
-      li.className = 'system hint';
+      li.className = 'system personal hint';
       li.dataset.ch = this.scope;
       li.append('Type ', Object.assign(document.createElement('b'), { textContent: '/r' }), ' to reply');
       this.push(li);
@@ -793,9 +808,9 @@ export class Chat {
     if (n?.k === 'warn') this.system('Warning: keep chat respectful or you will be muted');
   }
 
-  /** A line for you alone (a limit, a mute, a big opening): shown in every channel. */
-  system(text) {
-    if (this.enabled) this.add(null, cleanText(text), 'system', null, null, 'all');
+  /** A system line in every channel: for you alone (a limit, a mute, command feedback) unless `shared`, a line other players get too. */
+  system(text, shared = false) {
+    if (this.enabled) this.add(null, cleanText(text), shared ? 'system' : 'system personal', null, null, 'all');
   }
 
   /**
@@ -817,7 +832,9 @@ export class Chat {
       if (code && level > 0) this.seen.set(code, level);
       const chip = nameChip(kind === 'self' ? this.net?.level : level, kind === 'self' ? account.role : code ? account.roles.get(code) : null);
       const ct = isContributor(code, kind === 'self');
-      if (chip || ct) li.classList.add('lv');
+      const tag = scopeTag(ch);
+      if (chip || ct || tag) li.classList.add('lv');
+      if (tag) li.append(tag);
       if (chip) li.append(chip);
       if (ct) li.append(contribChip());
       const b = document.createElement('b');
@@ -871,6 +888,10 @@ export class Chat {
     const li = document.createElement('li');
     li.className = kind;
     li.dataset.ch = ch;
+    if (this.nearby && ch === 'global') {
+      li.classList.add('near', 'lv');
+      li.append(scopeTag('local'));
+    }
     for (const p of parts) {
       if (typeof p === 'string') li.append(p);
       else {

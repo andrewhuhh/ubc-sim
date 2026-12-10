@@ -1138,6 +1138,10 @@ const UI = {
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
+  /** The staff newsletter photo gallery #ops links (tools/capture-newsphotos.js): ui=modphotos&arg=<week|focus|reject|picked|helper|signedout>. */
+  modphotos: async (arg) => (await import('./capture-newsphotos.js')).modPhotos(arg || 'week', frames),
+  /** The Photos app's Submit to newsletter panel (tools/capture-newsphotos.js): ui=newsphoto&arg=<submit|form|sent|picked|asked|closed>. */
+  newsphoto: async (arg) => (await import('./capture-newsphotos.js')).newsPhoto(arg || 'submit', frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
   /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother|staffcontrib|playercontrib> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
@@ -1320,12 +1324,14 @@ const UI = {
   /**
    * The Newsletter app (ui/phone/newsletter.js) against stand-in newsletter routes: issue (No. 12, ties on the boards,
    * the anonymous loss, new fish records, race bests), midweek, past (the list), live (the week so far), note (the
-   * publish notice on the phone's banner) or hud (the same on the HUD toast with the phone away).
+   * publish notice on the phone's banner), hud (the same on the HUD toast with the phone away) or photos (the issue with
+   * its Photos of the week, scrolled to them).
    */
   async news(arg = 'issue') {
     localStorage.clear();
-    const hud = arg === 'hud';
-    await fakeNewsletter();
+    const hud = arg === 'hud', photos = arg === 'photos';
+    if (photos) arg = 'issue';
+    await fakeNewsletter(photos);
     const [{ Phone }, { Notices }, { newsletterApp, issueNote }, { latest }, { fillToast }, { autoclose }, { TOUCH }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'),
       import('../src/ui/phone/newsletter.js'), import('../src/net/newsletter.js'), import('../src/ui/toast.js'), import('../src/ui/ui.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
@@ -1350,6 +1356,13 @@ const UI = {
       phone.home();
       new Notices({ phone, el, toast, out: () => !hud, open: noop }).post(issueNote(latest()));
     } else phone.openApp('news', arg);
+    if (photos) {
+      const { scene } = await import('./capture-newsphotos.js');
+      const imgs = [...root.querySelectorAll('.nl-photo img')];
+      imgs.forEach((img, i) => (img.loading = 'eager', img.closest('figure').hidden = false, img.src = scene(i + 1, 640, 360).toDataURL('image/jpeg', 0.85)));
+      await Promise.all(imgs.map((img) => img.decode().catch(() => {})));
+      root.querySelector('.nl-photos')?.scrollIntoView({ block: 'end' });
+    }
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
@@ -1541,7 +1554,7 @@ const UI = {
     }
     const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
     if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">Sold 3 fish for $12.40</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">' + (arg === 'nocommons' ? 'Perfect cast · no Commons' : 'Sold 3 fish for $12.40') + '</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
@@ -1557,7 +1570,7 @@ const UI = {
     } else if (arg === 'hwaccel') {
       tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
       tips.tick(0.1);
-    } else tips.show(arg === 'bounds' || arg === 'cars' ? arg : 'cast');
+    } else tips.show(['bounds', 'cars', 'nocommons'].includes(arg) ? arg : 'cast');
     for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
     const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
@@ -1770,6 +1783,48 @@ const UI = {
     await frames(4);
   },
   /**
+   * One line of every scope in a chat log: Global, Nearby, Party and DM lines (yours and theirs), global news, and
+   * personal system lines (italic), on one tab ('&arg=global|local|party') or, by default, all together (a test-only scope that filters nothing).
+   * '&touch=1' for the touch layout.
+   */
+  async chatscopes(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#9fd0ff, #d6ebfb 50%, #6d7f5a 50%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div></div><style>#chat-log, body.touch #chat-log { max-height: none; }</style>');
+    const noop = () => {};
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
+    chat.party = { has: () => true, open: noop };
+    chat.setScope(['global', 'local', 'party'].includes(arg) ? arg : 'global');
+    const peers = new Map([[1, { code: 'NEAR234', state: { x: 12, y: 0, z: 5 } }], [2, { code: 'FAR2345', state: { x: 180, y: 0, z: 40 } }]]);
+    const mp = { chat, me: () => 'MECODE2', players: { isFriend: () => false }, who: Multiplayer.prototype.who, nearTrigger: Multiplayer.prototype.nearTrigger, feedBody: Multiplayer.prototype.feedBody, safety: chat.safety, at: { x: 0, y: 0, z: 0 }, net: { peers } };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    chat.global(['MIKA234', 'Mika', 7], 'anyone near spanish banks?');
+    chat.receive('ladder is open, come play', 'p1', { code: 'ROWAN23', name: 'Rowan', level: 23 }, 0);
+    chat.partyLine('Ines', 'meet at the pier', 'INES234', false, false, 9);
+    chat.add('Sam', 'on my way', 'self', null, null, 'party');
+    chat.add('Sam', 'anyone selling a rod?', 'self', null, null, 'local');
+    chat.seen.set('WESLEY2', 41);
+    chat.dmLine('WESLEY2', 'Wes', 'where are you rn', false);
+    feed({ k: 'win', game: 'Blackjack', c: 10200, name: 'Far', code: 'FAR2345' });
+    feed({ k: 'fish', id: 'chinook', kg: 9.4, name: 'Near', code: 'NEAR234' });
+    const near = chat.root.querySelectorAll('li.near');
+    if (near.length !== 1 || !near[0].textContent.includes('Near')) throw new Error('nearby shout: expected only the in-range one, got ' + near.length);
+    chat.system('Slow down a little, one message a second');
+    chat.notice(['You joined a party'], 'roster personal', 'all');
+    chat.root.classList.add('open');
+    if (!['global', 'local', 'party'].includes(arg)) chat.root.dataset.scope = 'mixed';
+    chat.root.style.setProperty('bottom', 'auto', 'important');
+    chat.root.style.top = '200px';
+    Object.assign(document.getElementById('chat-log').style, { maxHeight: 'none', overflow: 'visible' });
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
    * Private social lines (ui/sociallines.js, and ui/partyhud.js's joins) in Global with chat open, between room feed
    * lines: a friend request and its acceptance, waves, a party invite and the join, a dorm room invite and a coin flip
    * challenge, from Ann's side (the default) or '&arg=sam' from Sam's, each through the real modules fed the events
@@ -1822,6 +1877,8 @@ const UI = {
     social.emit('duel', sam ? { t: 'ask', id: 'd1', from: them[0], name: them[1], c: 500 } : { t: 'sent', id: 'd1', to: them[0], c: 500 });
     if (!sam) social.emit('duel', { t: 'off', id: 'd1', to: them[0], why: 'declined' });
     feed({ k: 'fish', id: 'mako', kg: 140, name: 'Priya', code: 'PRIYA23' });
+    chat.system('charlotte led a 27650 spin class at the ARC', true);
+    chat.system('Slow down a little, one message a second');
     chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
@@ -2982,6 +3039,46 @@ async function standStaff(room, scene, camera) {
 }
 
 /**
+ * The hub's students (npc/hubfolk.js) as a hub realm opens them at game hour &folk=<h> (day 0): seated on free seats and
+ * in line at counters, the seats in &sit=<i,…> held by players (&take=1: then a player takes the first student's seat,
+ * who stands up beside it). The player stands at the camera; the student in reach,
+ * if any, is talked to. stats: how many sit and stand, the pool's size and the GPU buffer bytes its bodies hold.
+ */
+async function standFolk(room, scene, camera) {
+  const { HubFolk } = await import('../src/npc/hubfolk.js');
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+  const opened = [], hour = Number(q.get('folk')) || 12, held = new Set((q.get('sit') || '').split(',').filter(Boolean).map(Number));
+  const player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z) };
+  const st = {
+    seats: room.seats.map((s) => {
+      const [x, z] = room.local(s.x, s.z);
+      return { x, z, y: s.y - room.y, ground: s.ground - room.y, h: s.h + room.o.a, level: s.level, table: s.table == null ? null : s.table - room.y };
+    }),
+    spots: room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a })),
+  };
+  const interiors = { riders: [], hub: st, on: (k, fn) => k === 'open' && opened.push(fn) };
+  const folk = new HubFolk({ scene, camera, player, held: (i) => held.has(i), state: () => 'play', game: () => ({ hour, day: 0 }) }, interiors);
+  for (const fn of opened) fn(null, st);
+  for (let k = 0; k < 4; k++) folk.update(0.25);
+  const taken = q.has('take') ? folk.out.find((p) => p.at >= 0) : null;
+  if (taken) {
+    held.add(taken.at);
+    for (let k = 0; k < 4; k++) folk.update(0.25);
+  }
+  const t = folk.target('<kbd>E</kbd>');
+  if (t) t.act();
+  const people = folk.cast.bodies.people, bytes = Object.values(people.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (people.geometry.index?.array.byteLength || 0) + people.instanceMatrix.array.byteLength + people.instanceColor.array.byteLength + folk.size * 16 * 4 * 4;
+  const out = folk.out.filter((p) => p.shown);
+  return {
+    stats: { pool: folk.size, seated: out.filter((p) => p.act !== 'stand').length, lined: out.filter((p) => p.act === 'stand').length, onHeld: out.filter((p) => p.at >= 0 && held.has(p.at)).length, ...(taken && { stoodUp: taken.act === 'stand' && taken.at === -1 }), folkKB: Math.round(bytes / 1024), prompt: t?.prompt ?? null },
+    say() {
+      folk.cast.hud(true);
+      if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + t.prompt + '</div>');
+    },
+  };
+}
+
+/**
  * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
  * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
  */
@@ -3199,12 +3296,14 @@ async function interior(spec) {
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
   const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
+  const folk = q.has('folk') ? await standFolk(room, scene, cam) : null;
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
   if (staff) staff.say();
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats };
+  if (folk) folk.say();
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats, ...folk?.stats };
 }
 
 /**
@@ -3590,7 +3689,7 @@ const AWARD_ITEMS = [
 
 /** Answers the events routes (server/events.js) for a stand-in derby at phase (soon, live or over), on a server clock set to match, and loads the list. */
 /** Stand-in newsletter routes: issue No. 12 (ties, the anonymous loss, fresh records, race bests), this week's tally, eleven past issues and a Live view. */
-async function fakeNewsletter() {
+async function fakeNewsletter(photos = false) {
   const { weekStart, weekKey, after } = await import('../src/net/topsclock.js');
   const now = Date.UTC(2026, 6, 16, 4), start = weekStart(now), last = after(start, -7);
   const r = (rank, name, v, o = {}) => ({ rank, name, v, ...o });
@@ -3607,6 +3706,7 @@ async function fakeNewsletter() {
       { id: 'rare', rows: [{ rank: 1, name: 'maya.k', item: 'lingcod', kg: 11.2, shiny: 1, fresh: 1 }] },
       { id: 'race', routes: [{ route: 'grandloop', ms: 388_400, rows: [{ name: 'Jordan' }] }, { route: 'stairs', ms: 41_700, rows: [{ name: 'Priya' }, { name: 'Kai' }] }] },
       { id: 'grads', rows: [{ rank: 1, name: 'maya.k' }, { rank: 1, name: 'Koerner Ghost' }] },
+      ...(photos ? [{ id: 'photos', rows: [{ id: '00000000000000a1', name: 'Juniper', caption: 'Rose Garden at golden hour' }, { id: '00000000000000a2', name: 'Koerner Ghost' }, { id: '00000000000000a3', name: 'maya.k', caption: 'Wreck Beach stairs, all 473 of them' }] }] : []),
     ],
   };
   const tally = { ...issue, kind: 'tally', n: undefined, week: weekKey(start), from: start, to: after(start, 7), at: after(start, 3), sections: issue.sections.filter((s) => s.id !== 'peak') };

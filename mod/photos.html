@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>UBC Sim staff</title>
+  <link rel="stylesheet" href="/src/ui/kit/tokens.css">
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/src/ui/kit/kit.css">
+  <link rel="stylesheet" href="/src/ui/modphotos.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module">
+    import { mountPhotoGallery } from '/src/ui/modphotos.js';
+    const id = /^\/mod\/photos\/([0-9a-f]{16})$/.exec(location.pathname)?.[1] || null;
+    mountPhotoGallery(document.getElementById('app'), id);
+  </script>
+</body>
+</html>

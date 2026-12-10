@@ -4,7 +4,10 @@ import { money } from '../../economy/format.js';
 import { BY_ID as FISH, fmtKg } from '../fishing/fishloot.js';
 import { COURSES } from '../races/coursedata.js';
 
-/** Board ids in reading order, with titles. 'loss' is anonymous: a cents value and how many players are at it. */
+/**
+ * Board ids in reading order, with titles. 'loss' is anonymous: a cents value and how many players are at it. 'photos'
+ * is the week's picked newsletter photos ({ id, name, caption? }), shown in the app and never on the bulletin board.
+ */
 export const BOARDS = {
   rich: 'Richest now',
   peak: 'Richest ever',
@@ -16,6 +19,7 @@ export const BOARDS = {
   rare: 'Rarest fish',
   race: 'Race bests',
   grads: 'New grads',
+  photos: 'Photos of the week',
 };
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -62,7 +66,7 @@ export const shown = (snap) => (snap?.sections || []).filter((s) => BOARDS[s.id]
 
 /** The one-line headline of a snapshot for a notice or the board: its first board's leader. */
 export function headline(snap) {
-  const s = shown(snap).find((x) => x.rows?.length);
+  const s = shown(snap).find((x) => x.rows?.length && x.id !== 'photos');
   if (!s) return '';
   if (s.id === 'grads') return BOARDS.grads + ': ' + gradLine(s);
   const names = s.rows.filter((r) => r.rank === 1).map((r) => r.name);

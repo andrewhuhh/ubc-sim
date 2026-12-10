@@ -231,7 +231,7 @@ async function run(type, launcher, touch) {
   const shownLine = (text, more) => page.evaluate(([t, m]) => {
     window.on.chat(t, 7, { name: 'Zed', code: 'ZEDZED1' }, m);
     const li = document.querySelector('#chat-log li:last-child');
-    return { mention: li.classList.contains('mention'), marks: [...li.querySelectorAll('mark')].map((x) => x.textContent), tags: [...li.querySelectorAll('*')].map((x) => x.tagName).join(), text: li.textContent };
+    return { mention: li.classList.contains('mention'), marks: [...li.querySelectorAll('mark')].map((x) => x.textContent), tags: [...li.querySelectorAll(':scope > :not(.scope), :scope > :not(.scope) *')].map((x) => x.tagName).join(), text: li.textContent };
   }, [text, more]);
   let got = await shownLine('@me over here, @Me!', 1);
   check(got.mention && got.marks.join() === '@me,@Me', tag + ': a flagged line naming you is highlighted (' + JSON.stringify(got) + ')');

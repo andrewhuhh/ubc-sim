@@ -60,12 +60,12 @@ const lines = () => [...document.querySelectorAll('#chat-log li')].filter((li) =
   }
   const t0 = Math.min(...glyphs.map((q) => q.top)), b0 = Math.max(...glyphs.map((q) => q.bottom));
   const n = Math.round((r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth)) / lh);
-  const chips = [...li.querySelectorAll('.ui-badge')].map((c) => {
+  const chips = [...li.querySelectorAll('.ui-badge:not(.scope)')].map((c) => {
     const q = c.getBoundingClientRect(), line = Math.floor((q.top - top - parseFloat(cs.paddingTop)) / lh);
     const lineTop = top + parseFloat(cs.paddingTop) + line * lh;
     return { text: c.textContent || c.getAttribute('aria-label') || '', inline: c.classList.contains('inline'), above: q.top - lineTop, below: lineTop + lh - q.bottom };
   });
-  return { text: li.textContent, kind: li.className, lead: !!li.firstElementChild?.classList.contains('ui-badge'), name: !!li.querySelector('b.who, b:first-of-type'), h: r.height, n, lh, padT: t0 - top, padB: bot - b0, chips };
+  return { text: li.textContent, kind: li.className, lead: !![...li.children].find((e) => !e.classList.contains('scope'))?.classList.contains('ui-badge'), name: !!li.querySelector('b.who, b:first-of-type'), h: r.height, n, lh, padT: t0 - top, padB: bot - b0, chips };
 });
 
 for (const type of [chromium, webkit]) {
