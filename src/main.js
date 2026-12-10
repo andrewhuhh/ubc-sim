@@ -885,7 +885,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return openPhone('near');
   }
-  if (K.is(e, 'jump') && !fishing.busy) jumpPressed = true;
+  if (K.is(e, 'jump')) fishing.busy ? fishing.refuseJump() : (jumpPressed = true);
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
     if (engaged.lift()) return;
@@ -1115,7 +1115,7 @@ function step(dt) {
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (interiors.hold(P, avatar, dt)) return;
-  if (helm.hold(fwdIn, sideIn)) return;
+  if (helm.hold(fwdIn, sideIn, jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed)) {
     const car = drive.it;
     if (car && !drive.idx) {
