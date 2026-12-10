@@ -167,6 +167,8 @@ function nameStep(carried) {
       say(nameError(r));
       input.focus();
     });
+    /* A Continue pressed before this was listening (index.html marks the form) is taken now. */
+    if (form.dataset.early && input.value.trim()) form.requestSubmit();
   });
 }
 
