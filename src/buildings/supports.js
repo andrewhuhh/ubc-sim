@@ -1,6 +1,7 @@
 import { heightAt, baseOf } from '../world/terrain.js';
 import { pointInRing } from '../world/physics.js';
 import { colliders, POST } from '../world/colliders.js';
+import { roadDepth } from '../world/clear.js';
 import { tag } from '../world/props.js';
 import { obb, at } from '../landmarks/landmarks.js';
 
@@ -51,6 +52,7 @@ export function planSupports(data) {
   const cols = [];
   const stats = { columns: 0, piers: 0, grounded: 0, spans: 0, parts: [] };
   const add = (e, x, z, ux, uz, hl, hw, kind) => {
+    if (roadDepth(x, z, Math.hypot(hl, hw)).d > 0) return;
     const c = { x, z, ux, uz, hl, hw, g: heightAt(x, z), top: e.bot };
     e.b.sup.push(c);
     cols.push(c);

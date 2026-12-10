@@ -4,7 +4,7 @@ import { colliders, ARCH } from '../world/colliders.js';
 
 // The UBC letters at University Boulevard and Wesbrook Mall: three freestanding polished-chrome capitals about 3 m tall on a low plinth at the east end of the
 // University Boulevard median beside the MacIsaac Health Building, side on to the lanes and facing the junction down the boulevard.
-export const UBC_SIGN = { x: -107, z: -636.5, name: 'UBC Sign', face: [0.975, -0.223] };
+export const UBC_SIGN = { x: -105.5, z: -623.5, name: 'UBC Sign', face: [0.975, -0.223] };
 const GROUP = 'landmark:ubcsign';
 const H = 3, W = 1.9, S = 0.56, D = 0.5, GAP = 0.35, PLINTH_H = 0.25;
 

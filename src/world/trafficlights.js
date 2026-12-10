@@ -9,9 +9,10 @@ import { colliders, POST } from './colliders.js';
 import { box, prism } from './streetlights.js';
 import { controllers, axisOf, light, walk } from './signals.js';
 import { claimUpload } from '../core/framebudget.js';
+import { roadDepth } from './clear.js';
 
 const TILE = 512, SLOTS = 12, ATTRS = { position: 3, normal: 3, color: 3, aSig: 3 };
-const POLE_H = KINDS.signal.h, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
+const POLE_H = KINDS.signal.h, POLE_R = 0.14, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
 const KIND = { red: 1, amber: 2, green: 3, walk: 4, hand: 5 };
 const GLOW = ['#38f0a8', '#ffb424', '#ff3a22'], WALK_GLOW = '#f2f4ff', HAND_GLOW = '#ff8a20';
 
@@ -84,6 +85,17 @@ function templates() {
 }
 
 /**
+ * Where a leg's pole stands, as [along, kerb]: `along` m out along the leg (ux, uz) from (ax, az) and `kerb` m to the
+ * right of it, stepped back from the junction, then out from the kerb, until it is off every carriageway (world/clear.js
+ * roadDepth: a divided road's other half, a crossing road); null when nothing within reach is.
+ */
+function poleSpot(ax, az, ux, uz, along, kerb) {
+  const clear = (a, k) => roadDepth(ax + ux * a + uz * k, az + uz * a - ux * k, POLE_R).d <= 0;
+  for (let k = 0; k <= 3; k += 0.5) for (let a = 0; a <= 15; a += 0.5) if (clear(along + a, kerb + k)) return [along + a, kerb + k];
+  return null;
+}
+
+/**
  * Traffic lights at the signalled junctions and pedestrian signals in `data.ctl` (world/signals.js): a pole on the right kerb
  * of every incoming leg at its stop line, a mast arm over the incoming lanes with a head per lane facing the traffic, and
  * a pedestrian head facing across the road. The controllers nearest the player (up to SLOTS, within the lamp range) share
@@ -119,8 +131,9 @@ export function addTrafficLights({ data, group }) {
     }
     for (const [ax, az, ux, uz, w] of legs) {
       const one = J.legs.some((o) => !o[5] && o[2] * ux + o[3] * uz > 0.9), rx = uz, rz = -ux;
-      const along = Math.max(J.ped ? 3 : 4, J.r - ((ax - J.x) * ux + (az - J.z) * uz));
-      const kerb = w / 2 + 0.9, px = ax + ux * along + rx * kerb, pz = az + uz * along + rz * kerb, y = heightAt(px, pz);
+      const spot = poleSpot(ax, az, ux, uz, Math.max(J.ped ? 3 : 4, J.r - ((ax - J.x) * ux + (az - J.z) * uz)), w / 2 + 0.9);
+      if (!spot) continue;
+      const [along, kerb] = spot, px = ax + ux * along + rx * kerb, pz = az + uz * along + rz * kerb, y = heightAt(px, pz);
       const offs = one ? (w >= 9 ? [w / 4, -w / 4] : [0]) : w >= 11 ? [w / 8, (3 * w) / 8] : [w / 4];
       const reach = kerb - Math.min(...offs) + 0.4, axis = axisOf(J, ux, uz);
       put(T.pole, m.makeTranslation(px, y, pz), 0);
@@ -137,7 +150,7 @@ export function addTrafficLights({ data, group }) {
       const e = addEmitter({ x: qx - rx * 0.25, y: y + PED_Y, z: qz - rz * 0.25, color: HAND_GLOW, power: 0, halo: 0.4, rank: 0.3, on: 0 });
       emitters.push(e);
       P.heads.push({ e, channel: 2 + axis, ped: true });
-      colliders.cyl(px, pz, 0.14, y - 0.2, y + POLE_H, POST, grp);
+      colliders.cyl(px, pz, POLE_R, y - 0.2, y + POLE_H, POST, grp);
       addAnchor('signal', px, y, pz);
     }
     parts.push(P);

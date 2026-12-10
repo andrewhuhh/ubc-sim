@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
-import { isClear, clearNear, nearestPath } from './clear.js';
+import { isClear, clearNear, nearestPath, offRoad } from './clear.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
@@ -259,9 +259,12 @@ export function addFurniture(data, group, paint, extra = []) {
   };
   let total = 0;
   for (const it of list) {
+    const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
+    const at = offRoad(it.x, it.z, Math.max(CLEAR[it.k] ?? 0.5, staples * 0.445 + 0.1), 4);
+    if (!at) continue;
+    [it.x, it.z] = at;
     const T = types[it.k], y = heightAt(it.x, it.z), c = Math.cos(it.h), s = Math.sin(it.h);
     const W = (ox, oz) => [it.x + ox * c + oz * s, it.z - ox * s + oz * c];
-    const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
     for (let k = 0; k < staples; k++) {
       const [x, z] = W((k - (staples - 1) / 2) * 0.89, 0);
       const item = place(T, x, z, it.h, y), shapes = [];

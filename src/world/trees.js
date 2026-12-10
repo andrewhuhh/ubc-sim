@@ -5,7 +5,7 @@ import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
-import { isClear, clearNear } from './clear.js';
+import { isClear, clearNear, roadDepth, offRoad, isStreet, clearHeight, ROAD_CLEAR } from './clear.js';
 import { bakedTrees } from './chunks.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 import { uploadOnce } from '../render/canvasart.js';
@@ -39,12 +39,83 @@ export function treeSpec(t) {
   return { sp, s, sy: s * (0.9 + hash(t[0], t[1], 2) * 0.2), rot: hash(t[0], t[1], 3) * Math.PI * 2 };
 }
 
+/**
+ * A tree's crown and trunk at ground height g: a cone (conifers) or an ellipsoid, as wide as the model is drawn (its
+ * stretch, and t[5], the crown width plantCampus gives a tree beside a street).
+ */
 export function treeShape(t, g) {
   const { sp, s, sy } = treeSpec(t);
-  const S = SPECIES[sp];
-  if (S.conifer) return { x: t[0], z: t[1], cone: true, y0: g + S.base * sy, y1: g + S.H * sy, r: S.R * s, trunk: 0.4 * s };
+  const S = SPECIES[sp], stretch = 0.92 + hash(t[0], t[1], 15) * 0.16, w = s * Math.max(stretch, 1 / stretch) * (t[5] ?? 1);
+  if (S.conifer) return { x: t[0], z: t[1], cone: true, y0: g + S.base * sy, y1: g + S.H * sy, r: S.R * w, trunk: 0.4 * s };
   const ry = (S.H - S.base) * 0.5 * sy;
-  return { x: t[0], z: t[1], cone: false, cy: g + S.base * sy + ry, rx: S.R * 0.92 * s, ry, trunk: 0.32 * s };
+  return { x: t[0], z: t[1], cone: false, cy: g + S.base * sy + ry, rx: S.R * 0.92 * w, ry, trunk: 0.32 * s };
+}
+
+/** How far (m) the crown of treeShape `sh` reaches from its trunk anywhere below height `top`. */
+export function crownReach(sh, top) {
+  if (sh.cone) return top > sh.y0 ? sh.r : 0;
+  return top >= sh.cy ? sh.rx : top <= sh.cy - sh.ry ? 0 : sh.rx * Math.sqrt(1 - ((sh.cy - top) / sh.ry) ** 2);
+}
+
+/**
+ * Keeps trunks off every carriageway and crowns clear of street lanes below their clearance (world/clear.js clearHeight): a tree
+ * whose crown reaches over a street takes a high-crowned species if its species was `picked` here (a fir for a
+ * conifer; an oak, a maple, then a taller oak), else is moved back up to MOVE m, then given a narrower crown (t[5], down to NARROW of its width); a tree that
+ * still reaches over, or whose trunk stands in a road with nowhere clear near, is dropped. A tree whose crown would
+ * reach over once world/treefill.js widened it (up to WIDEST) keeps its t[5], which the filler leaves alone.
+ */
+const MOVE = 2, NARROW = 0.6, WIDEST = 1.45;
+function clearRoads(trees, picked) {
+  const out = [];
+  for (const t of trees) {
+    const g = heightAt(t[0], t[1]), sh = treeShape(t, g), trunk = sh.trunk;
+    if (roadDepth(t[0], t[1], (sh.cone ? sh.r : sh.rx) * WIDEST, isStreet).d <= 0 && roadDepth(t[0], t[1], trunk).d <= 0) {
+      out.push(t);
+      continue;
+    }
+    if (roadDepth(t[0], t[1], trunk).d > 0) {
+      const at = offRoad(t[0], t[1], trunk, 3);
+      if (!at) continue;
+      [t[0], t[1]] = [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10];
+    }
+    const over = () => {
+      const g = heightAt(t[0], t[1]), sh = treeShape(t, g);
+      let o = { d: -Infinity, reach: 1, seg: null };
+      for (const h of [ROAD_CLEAR.street, ROAD_CLEAR.local]) {
+        const reach = crownReach(sh, g + h), q = reach > 0 ? roadDepth(t[0], t[1], reach, (r) => isStreet(r) && clearHeight(r) === h) : null;
+        if (q && q.d > o.d) o = { reach, ...q };
+      }
+      return o;
+    };
+    let o = over();
+    for (const [sp, k] of picked.has(t) && o.d > 0 ? (t[3] === 1 ? [[FIR, t[2]]] : [[OAK, t[2]], [MAPLE, t[2]], [OAK, 1.15], [OAK, 1.3]]) : []) {
+      const was = [t[4], t[2]];
+      [t[4], t[2]] = [sp, Math.max(k, t[2])];
+      if ((o = over()).d <= 0) break;
+      [t[4], t[2]] = was;
+      o = over();
+    }
+    if (o.d > 0 && o.seg) {
+      const { ax, az, bx, bz } = o.seg, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((t[0] - ax) * dx + (t[1] - az) * dz) / l2));
+      const nx = t[0] - ax - dx * u, nz = t[1] - az - dz * u, n = Math.hypot(nx, nz) || 1, k = Math.min(MOVE, o.d + 0.05);
+      const x = Math.round((t[0] + (nx / n) * k) * 10) / 10, z = Math.round((t[1] + (nz / n) * k) * 10) / 10;
+      if (isClear(x, z, 0.4) && roadDepth(x, z, trunk).d <= 0) {
+        [t[0], t[1]] = [x, z];
+        o = over();
+      }
+    }
+    if (o.d > 0) {
+      const f = Math.floor(((o.reach - o.d) / o.reach) * 100) / 100;
+      if (f < NARROW) continue;
+      t[5] = Math.round((t[5] ?? 1) * f * 100) / 100;
+    } else if (t[5] == null) {
+      t[5] = WIDEST;
+      if (over().d > 0) t[5] = 1;
+      else t.length = 5;
+    }
+    out.push(t);
+  }
+  return out;
 }
 
 function grid(cell) {
@@ -133,6 +204,7 @@ export function plantCampus(data) {
   const put = (t) => { trees.add(t[0], t[1], t[0], t[1], t); return t; };
   const ok = (x, z, margin, gap, spacing) => heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
 
+  const picked = new Set();
   for (const t of data.trees) {
     const spot = clearNear(t[0], t[1], 0.4, 3);
     if (spot) [t[0], t[1]] = spot;
@@ -143,6 +215,7 @@ export function plantCampus(data) {
     }
     if (areaAt(t[0], t[1], (k) => k === 'wood')) t[4] = t[3] === 1 ? (h < 0.6 ? FIR : CEDAR) : MAPLE;
     else t[4] = t[3] === 1 ? (h < 0.62 ? CEDAR : FIR) : h < 0.45 ? MAPLE : h < 0.8 ? ORNAMENTAL : OAK;
+    picked.add(t);
     put(t);
   }
   const added = [];
@@ -187,6 +260,9 @@ export function plantCampus(data) {
     }
   }
   for (const t of added) data.trees.push(t);
+  const kept = clearRoads(data.trees, picked);
+  data.trees.length = 0;
+  data.trees.push(...kept);
   return added.length;
 }
 
@@ -769,7 +845,7 @@ export function addTrees(group, trees, renderer, fill = null) {
   const coastal = (x, z) => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).some((a) => sea(x + Math.cos(a) * 70, z + Math.sin(a) * 70));
   const all = fill?.trees.length ? trees.concat(fill.trees) : trees;
   const items = all.map((t, i) => {
-    const spec = treeSpec(t), crown = i < trees.length ? fill?.crown[i] ?? 1 : 1;
+    const spec = treeSpec(t), crown = i < trees.length ? (fill?.crown[i] ?? 1) * (t[5] ?? 1) : 1;
     const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp === FIR && hash(t[0], t[1], 17) < 0.4 ? HEMLOCK : spec.sp;
     const stretch = 0.92 + hash(t[0], t[1], 15) * 0.16;
     p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);

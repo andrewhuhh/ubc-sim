@@ -4,8 +4,9 @@ import { paintMaterial, readable } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { claimUpload } from '../core/framebudget.js';
+import { roadDepth } from './clear.js';
 
-const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40;
+const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40, POST_R = 0.05;
 // Atlas regions (u0, v0, u1, v1): the stop face, the yield face, the "ALL WAY" tab and a plain grey patch for posts and backs.
 const STOP = [0, 0.5, 0.5, 1], YIELD = [0.5, 0.5, 1, 1], TAB = [0, 0.34375, 0.5, 0.5], GREY = [0.6, 0.36, 0.64, 0.4];
 // Speed limit faces (MAXIMUM, the number, km/h), 64 by 80 px each in two rows of four under the grey patch.
@@ -120,6 +121,18 @@ function sign(out, kind, all) {
 }
 
 /**
+ * A sign's post for traffic heading (hx, hz) at (x, z): `off` m to the right, stepped back up the approach, then out from
+ * the kerb, until it is off every carriageway (world/clear.js roadDepth); null when nothing within reach is.
+ */
+function postSpot(x, z, hx, hz, off) {
+  for (let k = 0; k <= 3; k += 0.5) for (let b = 0; b <= 15; b += 0.5) {
+    const px = x - hx * b - hz * (off + k), pz = z - hz * b + hx * (off + k);
+    if (roadDepth(px, pz, POST_R).d <= 0) return [px, pz];
+  }
+  return null;
+}
+
+/**
  * Stop, yield and speed limit signs at the OSM stop, give-way and maxspeed sign nodes in `data.ctl`: a post on the right
  * kerb of the controlled approach, facing the traffic it stops, with an "ALL WAY" tab on all-way stops. The signs nearest the player (up to MAX,
  * within the lamp range) share one mesh rebuilt when that set changes, so they cost one draw. Post colliders are grouped
@@ -144,10 +157,12 @@ export function addRoadSigns({ data, group }) {
     return best;
   };
   const place = (x, z, hx, hz, kind, all) => {
-    const off = widthAt(x, z) / 2 + 0.7, sx = x - hz * off, sz = z + hx * off, y = heightAt(sx, sz);
+    const spot = postSpot(x, z, hx, hz, widthAt(x, z) / 2 + 0.7);
+    if (!spot) return;
+    const [sx, sz] = spot, y = heightAt(sx, sz);
     const grp = 'roadsign:' + Math.floor(sx / TILE) + ',' + Math.floor(sz / TILE);
     groups.add(grp);
-    colliders.cyl(sx, sz, 0.05, y - 0.2, y + FACE_Y + 0.2, POST, grp);
+    colliders.cyl(sx, sz, POST_R, y - 0.2, y + FACE_Y + 0.2, POST, grp);
     const out = { pos: [], nrm: [], uv: [] };
     sign(out, kind, all);
     const m = new THREE.Matrix4().makeRotationY(Math.atan2(-hx, -hz)).setPosition(sx, y, sz), nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3();
