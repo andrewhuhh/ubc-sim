@@ -1105,6 +1105,8 @@ const UI = {
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
+  /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
+  modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
   campusidentity: async (arg) => (await import('./capture-campusidentity.js')).campusIdentity(arg, frames),
   /** A stranger's profile card head, its level chip on the avatar and its tag row: ui=profile&arg=<staff|staffbare|player|playerbare|staffnolv|staffpronouns|playerother|staffcontrib|playercontrib> (tools/capture-campusidentity.js), or an admin's staff actions on a player: arg=staffview[.menu|.mod][.armed|.ban] (tools/capture-staffacts.js). */
   profile: async (arg) => arg?.startsWith('staffview') ? (await import('./capture-staffacts.js')).staffView(arg, frames) : (await import('./capture-campusidentity.js')).profileCard(arg || 'staff', frames),
@@ -1733,6 +1735,63 @@ const UI = {
       feed({ k: 'issue', n: 12 });
     }
     chat.root.dataset.scope = 'mixed';
+    await new Promise((done) => setTimeout(done, 300));
+    await frames(4);
+  },
+  /**
+   * Private social lines (ui/sociallines.js, and ui/partyhud.js's joins) in Global with chat open, between room feed
+   * lines: a friend request and its acceptance, waves, a party invite and the join, a dorm room invite and a coin flip
+   * challenge, from Ann's side (the default) or '&arg=sam' from Sam's, each through the real modules fed the events
+   * that side's client gets. '&touch=1' for the touch layout.
+   */
+  async sociallines(arg) {
+    localStorage.clear();
+    const [{ Chat }, { ChatSafety }, { Tips }, { TOUCH }, { Multiplayer }, { Party }, { PartyHud }, { SocialLines }] = await Promise.all([import('../src/net/chat.js'), import('../src/net/chatsafety.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), import('../src/net/multiplayer.js'), import('../src/net/party.js'), import('../src/ui/partyhud.js'), import('../src/ui/sociallines.js')]);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    stage.style.background = 'linear-gradient(#9fd0ff, #d6ebfb 50%, #6d7f5a 50%, #3e5a35)';
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false"></div><div id="corner"><div id="tip-stack" aria-live="polite"></div></div><div id="party-hud" hidden></div></div><style>#chat-log, body.touch #chat-log, body.touch #chat.open #chat-log { max-height: none; } #party-hud, #tip-stack { display: none !important; }</style>');
+    const noop = () => {};
+    const sam = arg === 'sam', me = sam ? ['SAM2345', 'Sam'] : ['ANN2345', 'Ann'], them = sam ? ['ANN2345', 'Ann'] : ['SAM2345', 'Sam'];
+    const safety = new ChatSafety();
+    const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay', level: 12 }, players: { say: noop, clearBubbles: noop }, safety, enabled: true, name: () => me[1], tips: new Tips(noop) });
+    const fns = new Map(), friend = { code: them[0], name: them[1] };
+    const social = {
+      code: me[0], loaded: true, friends: new Map(), incoming: [], outgoing: [],
+      listen: (t, fn) => fns.set(t, [...(fns.get(t) ?? []), fn]),
+      emit: (t, ...a) => { for (const fn of fns.get(t) ?? []) fn(...a); },
+      isFriend(c) { return this.friends.has(c); },
+      name(c) { return this.friends.get(c)?.name ?? null; },
+      relation(c) { return this.friends.has(c) ? 'friend' : null; },
+      apply(l) { Object.assign(this, { friends: new Map((l.friends ?? []).map((f) => [f.code, f])), incoming: l.incoming ?? [], outgoing: l.outgoing ?? [] }); this.emit('friends', []); },
+    };
+    const pnet = { on: (t, fn) => fns.set('net:' + t, [...(fns.get('net:' + t) ?? []), fn]), kind: 'relay', status: 'online', peers: new Map(), send: noop };
+    const party = new Party({ net: pnet, me: () => me[0] });
+    const toParty = (m) => { for (const fn of fns.get('net:party') ?? []) fn(m); };
+    new PartyHud({ party, call: { on: false }, chat, safety, toast: noop, invite: noop, root: document.getElementById('party-hud'), me: () => me[0], talking: () => false, open: noop });
+    const lines = new SocialLines({ chat, social, party, safety, visits: { on: true } });
+    const mp = { chat, me: () => me[0], players: { isFriend: () => false }, who: Multiplayer.prototype.who };
+    const feed = (it) => Multiplayer.prototype.feedLine.call(mp, it);
+    chat.setScope('global');
+    chat.notice(['Kai and Mika joined'], 'roster');
+    feed({ k: 'fish', id: 'chinook', kg: 9.4, name: 'Rowan', code: 'ROWAN23' });
+    social.apply(sam ? { incoming: [friend] } : { outgoing: [friend] });
+    social.apply({ friends: [friend] });
+    feed({ k: 'win', game: 'Blackjack', c: 10200, name: 'Nathan', code: 'NATHAN2' });
+    social.emit(sam ? 'wave' : 'waved', them[0]);
+    social.emit(sam ? 'waved' : 'wave', them[0]);
+    if (sam) toParty({ t: 'invite', from: them });
+    else toParty({ t: 'note', why: 'sent', code: them[0] });
+    toParty({ t: 'state', id: 'P1', lead: 'ANN2345', members: [['ANN2345', 'Ann', 1], ['SAM2345', 'Sam', 1]] });
+    chat.notice(['Jun joined'], 'roster');
+    if (sam) social.emit('visit', 'invite', { id: 'v1', from: them });
+    else lines.visited('invite', them[0]);
+    social.emit('duel', sam ? { t: 'ask', id: 'd1', from: them[0], name: them[1], c: 500 } : { t: 'sent', id: 'd1', to: them[0], c: 500 });
+    if (!sam) social.emit('duel', { t: 'off', id: 'd1', to: them[0], why: 'declined' });
+    feed({ k: 'fish', id: 'mako', kg: 140, name: 'Priya', code: 'PRIYA23' });
+    chat.open();
     await new Promise((done) => setTimeout(done, 300));
     await frames(4);
   },
@@ -4597,6 +4656,7 @@ try {
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
+  else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
