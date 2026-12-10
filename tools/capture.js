@@ -2966,6 +2966,46 @@ async function standStaff(room, scene, camera) {
 }
 
 /**
+ * The hub's students (npc/hubfolk.js) as a hub realm opens them at game hour &folk=<h> (day 0): seated on free seats and
+ * in line at counters, the seats in &sit=<i,…> held by players (&take=1: then a player takes the first student's seat,
+ * who stands up beside it). The player stands at the camera; the student in reach,
+ * if any, is talked to. stats: how many sit and stand, the pool's size and the GPU buffer bytes its bodies hold.
+ */
+async function standFolk(room, scene, camera) {
+  const { HubFolk } = await import('../src/npc/hubfolk.js');
+  if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"></div>');
+  const opened = [], hour = Number(q.get('folk')) || 12, held = new Set((q.get('sit') || '').split(',').filter(Boolean).map(Number));
+  const player = { pos: new THREE.Vector3(camera.position.x, camera.position.y - 1.6, camera.position.z) };
+  const st = {
+    seats: room.seats.map((s) => {
+      const [x, z] = room.local(s.x, s.z);
+      return { x, z, y: s.y - room.y, ground: s.ground - room.y, h: s.h + room.o.a, level: s.level, table: s.table == null ? null : s.table - room.y };
+    }),
+    spots: room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a })),
+  };
+  const interiors = { riders: [], hub: st, on: (k, fn) => k === 'open' && opened.push(fn) };
+  const folk = new HubFolk({ scene, camera, player, held: (i) => held.has(i), state: () => 'play', game: () => ({ hour, day: 0 }) }, interiors);
+  for (const fn of opened) fn(null, st);
+  for (let k = 0; k < 4; k++) folk.update(0.25);
+  const taken = q.has('take') ? folk.out.find((p) => p.at >= 0) : null;
+  if (taken) {
+    held.add(taken.at);
+    for (let k = 0; k < 4; k++) folk.update(0.25);
+  }
+  const t = folk.target('<kbd>E</kbd>');
+  if (t) t.act();
+  const people = folk.cast.bodies.people, bytes = Object.values(people.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (people.geometry.index?.array.byteLength || 0) + people.instanceMatrix.array.byteLength + people.instanceColor.array.byteLength + folk.size * 16 * 4 * 4;
+  const out = folk.out.filter((p) => p.shown);
+  return {
+    stats: { pool: folk.size, seated: out.filter((p) => p.act !== 'stand').length, lined: out.filter((p) => p.act === 'stand').length, onHeld: out.filter((p) => p.at >= 0 && held.has(p.at)).length, ...(taken && { stoodUp: taken.act === 'stand' && taken.at === -1 }), folkKB: Math.round(bytes / 1024), prompt: t?.prompt ?? null },
+    say() {
+      folk.cast.hud(true);
+      if (t) document.getElementById('hud').insertAdjacentHTML('beforeend', '<div id="prompt" class="ui-prompt bare">' + t.prompt + '</div>');
+    },
+  };
+}
+
+/**
  * A material holed at the room's doors and cuts the way an open interior holes the shell and landmarks round it
  * (interiors.js cutMaterial), in the capture's frame (the interior's s, height over the door level, t).
  */
@@ -3183,12 +3223,14 @@ async function interior(spec) {
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
   const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
+  const folk = q.has('folk') ? await standFolk(room, scene, cam) : null;
   renderer.setSize(w, h, false);
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
   if (staff) staff.say();
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats };
+  if (folk) folk.say();
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats, ...folk?.stats };
 }
 
 /**

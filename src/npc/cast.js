@@ -149,7 +149,7 @@ export class Cast {
       const d = Math.hypot(n.x - P.x, n.z - P.z);
       const y = n.y + (n.act === 'type' ? 1.45 : n.act === 'sit' ? 1.2 : n.act === 'lie' ? 0.6 : n.tagY ?? 2.05) * n.scale + (n.act === 'sit' ? n.seat : 0);
       if (n.bubble && now < n.until && d < 30) items.push({ x: n.x, y: y + 0.32, z: n.z, html: n.bubble, kind: 'say' });
-      if (d < 12) items.push({ x: n.x, y, z: n.z, html: n.name, kind: 'name', opacity: Math.max(0.35, 1 - d / 12) });
+      if (d < 12 && n.name) items.push({ x: n.x, y, z: n.z, html: n.name, kind: 'name', opacity: Math.max(0.35, 1 - d / 12) });
     }
     this.npcHud.render(items, this.ctx.camera, show);
   }
