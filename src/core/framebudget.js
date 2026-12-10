@@ -3,8 +3,17 @@
  * own budget don't add up past the frame: main-thread time, and bytes sent to the GPU by rebuilds that can wait a frame
  * (near-set geometry swaps, pool growth). The world starts each frame with `startFrame` before its systems update.
  */
-const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024, JUMP = 60;
-let end = Infinity, spent = 0, turned = false, landing = false, fx = NaN, fz = NaN;
+const FRAME_MS = 1.5, MIN_MS = 0.15, FRAME_BYTES = 512 * 1024, JUMP = 60, RAMP = 90;
+let end = Infinity, spent = 0, turned = false, landing = false, fx = NaN, fz = NaN, ramp = 0, min = MIN_MS;
+
+/**
+ * Play unlocked (main.js, after loaded): the first frames after it are the heaviest of a walk (AGA-550), so the time
+ * allowance and each step's floor start at none and grow to FRAME_MS and MIN_MS over RAMP frames. The world settled
+ * before unlock and the title screen holds the player longer than that, so nothing a player sees comes later.
+ */
+export function rampUp() {
+  ramp = RAMP;
+}
 
 /**
  * Starts a frame's allowance. The frame the focus lands in after a jump of more than JUMP m (a teleport) has no time
@@ -14,19 +23,22 @@ let end = Infinity, spent = 0, turned = false, landing = false, fx = NaN, fz = N
 export function startFrame(focus) {
   landing = !!focus && Math.abs(focus.x - fx) + Math.abs(focus.z - fz) > JUMP;
   if (focus) [fx, fz] = [focus.x, focus.z];
-  end = landing ? performance.now() : performance.now() + FRAME_MS;
+  const share = ramp ? (RAMP - ramp--) / RAMP : 1;
+  min = MIN_MS * share;
+  end = landing ? performance.now() : performance.now() + FRAME_MS * share;
   spent = 0;
   turned = false;
 }
 
 /**
  * When a step that may take `ms` this frame must stop (a performance.now time): its own budget, cut to what is left of
- * the frame's but never below MIN_MS, so a system late in the update order still moves; none (now) on a landing frame.
+ * the frame's but never below MIN_MS (less while it ramps up after unlock), so a system late in the update order still
+ * moves; none (now) on a landing frame.
  */
 export function until(ms) {
   const now = performance.now();
   if (landing) return now;
-  return Math.min(now + ms, Math.max(end, now + MIN_MS));
+  return Math.min(now + ms, Math.max(end, now + min));
 }
 
 /** Milliseconds left of this frame's time allowance (Infinity before the first frame). */

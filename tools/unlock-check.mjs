@@ -178,6 +178,7 @@ const { Interiors } = await S('interiors/interiors.js');
 const { drawnColliders } = await S('world/drawn.js');
 const { useStorefronts } = await S('interiors/types/shops.js');
 const { warmUp, warmLate } = await S('core/perf.js');
+const { rampUp } = await S('core/framebudget.js');
 const { Avatar } = await S('player/avatar.js');
 const { RemotePlayers } = await S('net/players.js');
 const { HELD_BALL } = await S('activities/ballfight/fightlook.js');
@@ -448,6 +449,8 @@ const marking = traceFile ? (await import('node:trace_events')).createTracing({ 
 marking?.enable();
 new PerformanceObserver((list) => gc.push(...list.getEntries().map((e) => [e.startTime, e.startTime + e.duration]))).observe({ entryTypes: ['gc'] });
 unlocked.on = true;
+// As main.js does once play unlocks: the streaming allowance grows over the first frames (core/framebudget.js).
+rampUp();
 Beam.dark(1);
 peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: focus.y, z: focus.z, heading: 0, mode: 'walk', speed: 3, act: 0, light: true } });
 const frames = [];

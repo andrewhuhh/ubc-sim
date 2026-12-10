@@ -115,6 +115,7 @@ import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
 import { loaded, reveal, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { rampUp } from './core/framebudget.js';
 import { bootMark, bootStep, breathe, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { loadWorldData } from './world/tileload.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
@@ -2358,6 +2359,7 @@ post.render(scene, camera);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
+rampUp();
 booting = false;
 funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
