@@ -109,7 +109,7 @@ if (!TIER) {
   // round the spawn, settled before unlock), then the title and SPAWN_S of play at the spawn, for a new player and a
   // returning one saved far from the title shot. Each must paint and upload no near cover; its planted repaint must.
   for (const t of ways.includes('') ? only : []) {
-    for (const at of Object.keys(SPAWNS)) {
+    for (const at of Object.keys(SPAWNS).flatMap((k) => [k, k + ' live'])) {
       try {
         execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: t, UNLOCK_SPAWN: at } });
       } catch {
@@ -449,7 +449,9 @@ const ghostAt = world.vehicles.items.filter((it) => !it.T.spec.boat && !it.loan 
 const ghosted = [], ghostSteps = [], ownCar = world.vehicles.spawn('coupe', 1, ghostAt.x + Math.cos(ghostAt.a) * 4, ghostAt.z - Math.sin(ghostAt.a) * 4, ghostAt.a, -1);
 // A spawn start loads under the title shot with near cover on the spawn, as main.js does; UNLOCK_WIRING=old loads it as
 // main.js did before AGA-562 (near cover on the title shot too, nothing settled), the fault the start must catch.
-const SPAWN = process.env.UNLOCK_SPAWN, OLD_WIRING = process.env.UNLOCK_WIRING === 'old';
+// A live title (\`first live\`) keeps near cover on the shot through the load and the title, and main.js hands it to the spawn
+// at the cut to play (start(): world.near.settle); the hand-over's time is printed, and play after it must paint nothing.
+const [SPAWN, LIVE] = (process.env.UNLOCK_SPAWN || '').split(' '), OLD_WIRING = process.env.UNLOCK_WIRING === 'old';
 let spawnAt = null;
 if (SPAWN) {
   const { SHOTS } = await S('render/introcam.js'), { placeIndex, addMapPlaces, FIRST_SPAWN } = await S('world/places.js');
@@ -458,7 +460,7 @@ if (SPAWN) {
   const [x, z] = SPAWNS[SPAWN] || (([p]) => [p.x, p.z])(places.resolve(FIRST_SPAWN));
   spawnAt = new THREE.Vector3(x, heightAt(x, z), z);
   place(SHOTS[TITLE_SHOT].at[0], SHOTS[TITLE_SHOT].at[2]);
-  if (!OLD_WIRING) near = spawnAt;
+  if (!OLD_WIRING && !LIVE) near = spawnAt;
 } else place(...ROUTE[0]);
 let settled = false;
 paintSettled().then(() => { settled = true; });
@@ -486,13 +488,21 @@ const fauxBoot = renderer.info.programs.filter((p) => p.cacheKey.includes('-faux
 
 if (SPAWN) {
   // main.js before loaded(): world.near.settle(the spawn), then the last draw behind the loading screen.
-  if (!OLD_WIRING) world.near.settle(spawnAt);
+  if (!OLD_WIRING) world.near.settle(near || focus);
   renderer.render(scene, camera);
   unlocked.on = true;
   zeroWork();
   for (let i = 0; i < TITLE_FRAMES; i++) frame();
   near = null;
   place(spawnAt.x, spawnAt.z);
+  let cut = '';
+  if (LIVE && !OLD_WIRING) {
+    const t0 = performance.now();
+    world.near.settle(spawnAt);
+    const ms = performance.now() - t0, w = coverWork();
+    cut = '; hand-over at the cut ' + ms.toFixed(1) + ' ms (' + w.map((c) => c.cover + ' ' + c.tiles.length + ' tiles').join(', ') + ')';
+    zeroWork();
+  }
   for (let i = 0; i < SPAWN_S * 60; i++) frame();
   const start = coverWork();
   // The planted repaint: the spawn's tile dropped from each cover, as if it were never painted there.
@@ -505,7 +515,7 @@ if (SPAWN) {
   for (let i = 0; i < 120; i++) frame();
   const planted = coverWork();
   const text = (list) => list.map((w) => w.cover + ' ' + w.paints + ' paint calls (' + (w.tiles.join(', ') || 'no tiles') + '), ' + w.strips + ' strips, ' + (w.bytes / 1024).toFixed(0) + ' KB').join('; ');
-  const label = TIER + ' ' + SPAWN + ' spawn (' + spawnAt.x.toFixed(0) + ', ' + spawnAt.z.toFixed(0) + ', tile ' + si + '_' + sj + ') after a ' + (bootMs / 1000).toFixed(1) + ' s load under the ' + TITLE_SHOT + ' title shot' + (OLD_WIRING ? ', old wiring' : '');
+  const label = TIER + ' ' + SPAWN + ' spawn (' + spawnAt.x.toFixed(0) + ', ' + spawnAt.z.toFixed(0) + ', tile ' + si + '_' + sj + ') after a ' + (bootMs / 1000).toFixed(1) + ' s load under the ' + TITLE_SHOT + ' title shot' + (LIVE ? ', live' : '') + (OLD_WIRING ? ', old wiring' : '') + cut;
   const dirty = start.some((w) => w.paints || w.strips), caught = planted.length === 2 && planted.every((w) => w.paints && w.strips);
   console.log('unlock spawn ' + (dirty || !caught ? 'failed' : 'ok') + ': ' + label + '; the title (' + TITLE_FRAMES + ' frames) and ' + SPAWN_S + ' s of play: ' + text(start) + '; planted repaint: ' + text(planted));
   if (dirty) console.log('  near cover painted or uploaded in the first ' + SPAWN_S + ' s of play at the spawn: it must be filled there before unlock (main.js world.near.settle)');

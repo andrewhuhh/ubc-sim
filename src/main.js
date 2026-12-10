@@ -766,6 +766,7 @@ function start(onboarded = false) {
   touch?.fullscreen();
   held.close();
   if (phone.screen === 'onboard') phone.lockscreen();
+  world.near.settle(P.pos);
   setState('play');
   fitView();
   $('backdrop').classList.add('gone');
@@ -2372,7 +2373,7 @@ funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
   probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
 });
-intro.ready(QUALITY.level > 0, world.near);
+intro.ready(QUALITY.level > 0);
 if (state === 'intro' && !phone.risen) phone.rise();
 greetDerby((n) => notices.post(n));
 newsNotes((n) => notices.post(n));

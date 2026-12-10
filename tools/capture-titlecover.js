@@ -5,7 +5,7 @@
 // resolution, as the ground shader picks them (world.js coverMaterial). The ground is a stand-in pattern (a 4 m
 // checker, paths every 32 m, tile edges in red), so what reads is resolution, not the campus. Speckles mark the
 // grass ring round the landmark (grass.js: 45 m) where the grass mask is in the window; outside it no grass grows.
-// Stats: the window, and whether IntroCam.ready lets the live view replace the still (the landmark within REACH of it).
+// Stats: the window.
 import * as THREE from 'three';
 import '../src/render/instancecolor.js';
 
@@ -30,7 +30,7 @@ function pattern(g, tx, tz, scale, [x0, z0, x1, z1]) {
 export async function titleCoverShot(spec, size, stage) {
   const [shotId, at = 'shot'] = spec.split('@');
   document.documentElement.dataset.shot = shotId;
-  const [{ IntroCam, SHOTS, REACH }, { NearCover }, { TILE }] = await Promise.all([import('../src/render/introcam.js'), import('../src/world/nearcover.js'), import('../src/world/tiledata.js')]);
+  const [{ IntroCam, SHOTS }, { NearCover }, { TILE }] = await Promise.all([import('../src/render/introcam.js'), import('../src/world/nearcover.js'), import('../src/world/tiledata.js')]);
   if (!SHOTS[shotId] || !(at === 'shot' || SPAWNS[at])) throw new Error('titlecover=<' + Object.keys(SHOTS).join('|') + '>@<shot|first|far>');
   const w = size, ht = Math.round((size * 9) / 16);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: ht, className: 'shot wide' });
@@ -69,5 +69,5 @@ export async function titleCoverShot(spec, size, stage) {
   intro.update(0, 0, cam, true);
   renderer.render(scene, cam);
   const win = near.uniforms.uNearWin.value;
-  return { shot: shotId, near: at, centre: [focus.x, focus.z], window: [win.x, win.y, win.z, win.w], landmark: [lx, lz], liveTitle: near.holds(lx, lz, REACH) };
+  return { shot: shotId, near: at, centre: [focus.x, focus.z], window: [win.x, win.y, win.z, win.w], landmark: [lx, lz] };
 }

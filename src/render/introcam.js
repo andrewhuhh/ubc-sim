@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sunDirection } from './sky.js';
 import { YEAR_DAYS } from '../core/gametime.js';
 import { heightAt } from '../world/terrain.js';
-import { TOUCH } from '../core/quality.js';
+import { QUALITY, TOUCH } from '../core/quality.js';
 
 /**
  * The title-screen shots: a slow eased orbit around a landmark at golden hour. `at` is the point the camera looks at
@@ -19,8 +19,6 @@ export const SHOTS = {
 };
 
 const PERIOD = 90, TRIAL = 1.5, SLOW_MS = 40, GOLDEN = 0.075, SEASON = 2.3, SHIFT = 0.18;
-/** The ground round a shot's landmark (m) the live view shows at full resolution: its orbit (up to 80 m) and the grass ring past it. */
-export const REACH = 128;
 const UP = new THREE.Vector3(0, 1, 0);
 const mode = new URLSearchParams(location.search).get('backdrop');
 const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -49,6 +47,7 @@ export class IntroCam {
     this.t = 0;
     this.trial = null;
     this.live = false;
+    this.on = true;
     if (!this.shot) return;
     const [x, y, z] = this.shot.at;
     this.focus = new THREE.Vector3(x, heightAt(x, z) + y, z);
@@ -68,20 +67,21 @@ export class IntroCam {
     this.view = view;
   }
 
-  /**
-   * Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view
-   * and the still. Phones keep the still, and so does a shot whose landmark is outside `near`'s full-resolution cover
-   * (world/nearcover.js), which is filled round the player's spawn, not the shot, so play starts with nothing to paint.
-   */
-  ready(capable, near) {
+  /** Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view and the still. Phones keep the still. */
+  ready(capable) {
     if (!this.shot) return;
     if (mode === 'live' || this.shot.place) this.show();
-    else if (capable && !TOUCH && near.holds(this.ground.x, this.ground.z, REACH)) this.trial = { left: TRIAL, times: [] };
+    else if (capable && !TOUCH) this.trial = { left: TRIAL, times: [] };
   }
 
-  /** Where the near ground cover centres while the title is up: a fixed view's focus (a bake), else the player. */
+  /**
+   * Where the near ground cover centres (world/nearcover.js): while the title is up and may show live (a bake, ?backdrop=
+   * live, or a capable preset off a phone), the shot's landmark, and main.js hands it to the player at the cut to play
+   * (world.near.settle); otherwise the player from the first frame of the load, so a phone starts play with nothing to paint.
+   */
   near(player) {
-    return this.shot?.place ? this.view.focus : player;
+    if (!this.on || !this.shot) return player;
+    return this.shot.place || mode === 'live' || (QUALITY.level > 0 && !TOUCH) ? this.view.focus : player;
   }
 
   /** Whether the frame loop may idle at the background rate: the still covers the world, or the shot has ended. */
@@ -98,6 +98,7 @@ export class IntroCam {
 
   /** Places `camera` on the shot while `on`; returns the view override, or null once the player takes over. */
   update(dt, ms, camera, on) {
+    this.on = on;
     if (!this.shot || !on) {
       this.trial = null;
       this.live = false;
