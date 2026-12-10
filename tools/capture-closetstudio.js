@@ -11,6 +11,7 @@ import { PAINT } from '../src/render/paint.js';
 import { Sky } from '../src/render/sky.js';
 import { LOOKS, LOOK } from '../src/render/looks.js';
 import { RingLight } from '../src/render/ringlight.js';
+import { updateKit } from '../src/render/avatarlight.js';
 import { Backdrop } from '../src/render/backdrop.js';
 import { LookControls } from '../src/ui/phone/lookctl.js';
 
@@ -67,7 +68,7 @@ export async function closetStudio(arg, frames) {
   const step = () => {
     ctl.place();
     aim();
-    sky.update(0, cam, focus, renderer, opts);
+    updateKit(sky.update(0, cam, focus, renderer, opts).day);
     Object.assign(sky.light.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
     sky.light.shadow.camera.updateProjectionMatrix();
     PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
