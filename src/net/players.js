@@ -4,7 +4,7 @@ import { unpackTumble, wrap } from '../player/tumble.js';
 import { FLOOR_BYTE, peerPose } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 import { Beam, BEAM_MATERIALS } from '../player/flashlight.js';
-import { baseOf } from '../player/vehiclelights.js';
+import { baseOf, drawnBase } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { kitMaterial } from '../render/avatarlight.js';
 import { BIKE } from '../player/movedata.js';
@@ -58,6 +58,7 @@ export class RemotePlayers {
     this.isFriend = () => false;
     this.muted = () => false;
     this.seatOf = null;
+    this.carOf = null;
     this.deskOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
@@ -229,7 +230,10 @@ export class RemotePlayers {
         e.vel.set(0, 0, 0);
       }
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
-      if (seat?.lamps) e.beam.car(s.light && !peer.away && e.fade > 0.5, baseOf(s, seat.at), seat.lamps);
+      if (seat?.lamps) {
+        const car = this.carOf?.(id);
+        e.beam.car(s.light && !peer.away && e.fade > 0.5, car ? drawnBase(car.drawn) : baseOf(s, seat.at), seat.lamps);
+      }
       else e.beam.show(s.light && !peer.away && s.mode !== 'drive' && e.fade > 0.5, s.x, s.y, s.z, s.heading, s.mode === 'swim');
       const ease = 1 - Math.exp(-12 * dt);
       const body = peerPose(s.mode, s.pose);

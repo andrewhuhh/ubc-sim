@@ -170,9 +170,13 @@ export class Helm {
     if (this.s) this.release();
   }
 
-  /** In the fixed step: while holding, takes the throttle and rudder and keeps the player at the console. Returns whether it held them. */
-  hold(fwd, side) {
+  /** In the fixed step: while holding, takes the throttle and rudder and keeps the player at the console; a jump lets go. Returns whether it held them. */
+  hold(fwd, side, jump) {
     if (!this.s) return false;
+    if (jump) {
+      this.release();
+      return false;
+    }
     this.fwd = fwd;
     this.side = side;
     const { player: P, avatar, charters } = this.ctx, a = charters.poses[this.s.i].a;

@@ -9,7 +9,7 @@ import { stat } from '../core/stats.js';
 import { waterDrag, spray } from './wading.js';
 import { GRAVITY as FALL, JUMP } from './movedata.js';
 import { score, HOLD as KEEP } from '../core/interact.js';
-import { lampsOf } from './vehiclelights.js';
+import { lampsOf, drawnBase } from './vehiclelights.js';
 import { HARD } from '../world/bounddata.js';
 
 const MAX_MOVE = 0.25;
@@ -128,12 +128,17 @@ export class Driving {
     return { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean, foot: !(d[5] | 0) && !!T.spec.lean, lamps, at: lamps && { x: seat.x, y: seat.y + 0.04, z: seat.z } };
   }
 
+  /** The vehicle remote player `id` drives, as this client draws it, or null. */
+  driven(id) {
+    return this.remote.get(id) ?? null;
+  }
+
   /** The vehicle the local player sits in, as a ride for the lights (player/flashlight.js), or null on foot. */
   lamps() {
     const it = this.it;
     if (!it) return null;
-    const driver = this.idx ? it.driver : null;
-    return { key: it, x: it.x, y: it.y - 0.04, z: it.z, a: it.a, lamps: lampsOf(it.T), mine: !this.idx, driverLit: driver && driver !== 'self' ? !!this.peers?.get(driver)?.state?.light : null };
+    const driver = this.idx ? it.driver : null, at = drawnBase(it.drawn);
+    return { key: it, x: at.x, y: at.y, z: at.z, a: at.a, lamps: lampsOf(it.T), mine: !this.idx, driverLit: driver && driver !== 'self' ? !!this.peers?.get(driver)?.state?.light : null };
   }
 
   holder(it, i) {

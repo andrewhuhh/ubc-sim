@@ -31,7 +31,7 @@ import { account } from '../../net/account.js';
 import { lapClock } from '../../core/realtime.js';
 import { mapIcon } from '../../ui/maptiles.js';
 import { raceCue } from '../../audio/racecues.js';
-import { lobbyCard, runView, resultCard } from './raceview.js';
+import { lobbyCard, runView, resultCard, milestone } from './raceview.js';
 import { Beam } from './beam.js';
 import { ground } from '../kit/clubkit.js';
 import { LEAVE_HOLD } from '../../ui/leave.js';
@@ -278,6 +278,7 @@ export class Meets {
   pass(run) {
     run.splits.push(run.time);
     run.k++;
+    this.ctx.raceHud.mark(milestone(run.route, run.k));
     const n = run.route.plan.seq.length;
     if (run.k < n) this.beam.flash();
     else this.beam.end();
