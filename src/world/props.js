@@ -224,7 +224,7 @@ export class Props {
   snap(rec, speed) {
     const { sound } = this.ctx;
     if (!sound?.live?.()) return;
-    const t = sound.ctx.currentTime, v = Math.min(1, speed / 15), metal = rec.kind === 'lamp' || rec.kind === 'bollard' || rec.kind === 'sign';
+    const t = sound.ctx.currentTime, v = Math.min(1, speed / 15), metal = rec.kind === 'lamp' || rec.kind === 'signal' || rec.kind === 'sign';
     sound.thump(t, metal ? 160 : 95, 0.12 + v * 0.25, metal ? 0.35 : 0.2, sound.out(0));
     sound.step(rec.kind === 'sapling' || rec.kind === 'fence' ? 'grass' : 'dirt', 2 + v * 3);
   }

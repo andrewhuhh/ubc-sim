@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
+import { tag } from './props.js';
 import { offRoad } from './clear.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { TOUCH } from '../core/quality.js';
@@ -44,7 +45,7 @@ function pole(parts, x, z, ax, az, trafo) {
   put(parts, new THREE.BoxGeometry(2.4, 0.12, 0.12), x, y + POLE_H - 0.5, z, yaw, C.wood);
   for (const p of arms(x, y + POLE_H - 0.3, z, ax, az, 1)) put(parts, new THREE.CylinderGeometry(0.05, 0.07, 0.3, 6), p.x, p.y - 0.15, p.z, 0, C.glass);
   if (trafo) put(parts, new THREE.CylinderGeometry(0.32, 0.32, 0.95, 10), x + az * 0.45, y + POLE_H - 2.6, z - ax * 0.45, 0, C.can);
-  colliders.cyl(x, z, 0.2, y - 0.2, y + POLE_H, POST, GROUP);
+  tag([colliders.cyl(x, z, 0.2, y - 0.2, y + POLE_H, POST, GROUP)], 'pole');
   return [y + POLE_H - 0.3, addAnchor('pole', x, y, z)];
 }
 

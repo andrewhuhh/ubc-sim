@@ -93,6 +93,18 @@ check('soft: pass through and slow down, never block', () => {
   assert.equal(softKeep('tree', 'car', 1), 1);
 });
 
+check('roadside matrix (AGA-540): bollards, hydrants, shelters and utility poles rebound; a signal falls to a car at 10 m/s, never to a bike; a sign at 4 and 6', () => {
+  for (const kind of ['bollard', 'hydrant', 'shelter', 'pole']) for (const mover of ['car', 'bike']) for (const v of [...SPEEDS, 40]) assert.equal(respond(kind, mover, v, 0).act, 'bounce', kind + ' ' + mover + ' ' + v);
+  assert.equal(respond('signal', 'car', 9.9, 0).act, 'bounce');
+  assert.equal(respond('signal', 'car', 10, 0).act, 'snap');
+  for (const v of [...SPEEDS, 40]) assert.equal(respond('signal', 'bike', v, 0).act, 'bounce', 'bike ' + v);
+  assert.equal(respond('sign', 'car', 3.9, 0).act, 'bounce');
+  assert.equal(respond('sign', 'car', 4, 0).act, 'snap');
+  assert.equal(respond('sign', 'bike', 5.9, 0).act, 'bounce');
+  assert.equal(respond('sign', 'bike', 6, 0).act, 'snap');
+  for (const kind of ['bollard', 'hydrant', 'shelter', 'pole', 'signal', 'sign']) assert.equal(respond(kind, 'foot', 20, 0).act, 'block', kind);
+});
+
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
 camera.position.set(0, 50, -200);
 camera.lookAt(0, 50, -300);
