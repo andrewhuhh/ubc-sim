@@ -11,6 +11,7 @@ import { TriBVH } from '../render/raymesh.js';
 import { NearPool } from './nearpool.js';
 import { NEAR_CAP } from './nearcap.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
+import { storeyGrid, RESIDENTIAL } from './storeys.js';
 import { materialFor, skinFlag, skinnedMaterial } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, GROUND, PLINTH as FOOTING } from '../world/terrain.js';
@@ -61,7 +62,6 @@ const STYLE_RULES = [
 const MATERIAL_STYLES = { glass: 'glass', concrete: 'modern', wood: 'timber', timber_framing: 'timber', stone: 'gothic', brick: 'standard', plaster: 'standard' };
 const PITCHED = new Set(['gabled', 'hipped', 'pyramidal', 'half-hipped', 'gambrel', 'mansard', 'saltbox']);
 const SHEDS = new Set(['garage', 'garages', 'shed', 'carport', 'hut']);
-const RESIDENTIAL = new Set(['apartments', 'dormitory', 'residential', 'hotel', 'house', 'detached', 'terrace', 'semidetached_house']);
 const PLINTH = {
   standard: ['#8d8a83', 0.6, 0.1],
   modern: ['#b8b4ab', 0.35, 0.06],
@@ -705,19 +705,7 @@ function facadeSpec(rec, r) {
   const { b, style, kind, wall } = rec;
   const m = b.m || 0, H = b.H;
   const res = RESIDENTIAL.has(kind);
-  const typ = res ? 3.0 : 3.9;
-  const floors = Math.max(1, Math.round(b.l || (H - m) / typ));
-  let gh, fh;
-  if (m < 0.5 && floors > 1) {
-    const avg = H / floors;
-    gh = res ? avg : Math.min(5.2, Math.max(avg, Math.min(avg * 1.25, H - (floors - 1) * 2.8)));
-    fh = (H - gh) / (floors - 1);
-  } else if (m < 0.5) {
-    gh = fh = H;
-  } else {
-    gh = m;
-    fh = (H - m) / floors;
-  }
+  const { floors, gh, fh } = storeyGrid(b, res);
   const plain = H - m < 2.4 || H < 3 || isDeck(b);
   const brick = style === 'standard' && (/9c624f|cdbfa6/.test(wall.getHexString()) || b.mt === 'brick');
   const store = !res && m < 0.5 && floors > 1 && gh >= 3.4 && style !== 'gothic' && r() < 0.75;
