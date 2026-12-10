@@ -11,7 +11,7 @@ import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
 import { drawnColliders, pumpDrawn } from './world/drawn.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
-import { groundQueries, pickSpawn } from './world/ground.js';
+import { groundQueries, pickSpawn, nearestOpen } from './world/ground.js';
 import { Bounds } from './world/bounds.js';
 import { HARD, SAFE, RETURN, within, clampInto } from './world/bounddata.js';
 import { BoundsHud } from './ui/boundshud.js';
@@ -133,6 +133,7 @@ import { Charters } from './world/charters.js';
 import { MOOR } from './world/charterdata.js';
 import { Aboard } from './player/aboard.js';
 import { Helm } from './player/helm.js';
+import { Restore } from './player/restore.js';
 import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
@@ -489,7 +490,7 @@ const residencesOn = RESIDENCES_OPEN || devQuery.has('residences');
 const postersOn = POSTERS_OPEN || devQuery.has('posters');
 const fightZone = () => fight.area;
 setPosters(postersOn);
-const spawnAt = (residencesOn && homeSpawn(recovered)) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
+const spawnAt = (residencesOn && homeSpawn(recovered)) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : (resumeAt && inWater(resumeAt.x, resumeAt.z) && nearestOpen(resumeAt.x, resumeAt.z, openGround)) || spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
@@ -643,6 +644,8 @@ mp.me = () => social.code;
 setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => (aboard.on ? { speed: charters.speed[aboard.on.i] } : null), avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
+const restore = new Restore({ charters, fishing, teleport, openGround, face: (h) => { P.heading = h; cam.yaw = h + Math.PI; } });
+net.on('aboard', (d, from) => { if (!from) restore.heard(d); });
 await breathe();
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -2098,6 +2101,7 @@ function frame(now) {
   drive.syncRemote(mp.net.peers);
   helm.frame(serverClock.now());
   charters.update(serverClock.now(), P.pos, realm.inside);
+  restore.frame(state === 'play', dt);
   aboard.carry();
   aboard.sync(mp.net);
   prof.lap('charters');

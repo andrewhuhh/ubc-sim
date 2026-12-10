@@ -20,7 +20,7 @@ import { ZONES as FIGHT_ZONES } from '../src/activities/ballfight/fightzones.js'
 import { Parties } from './party.js';
 import { SharedRoom } from './sharedroom.js';
 import { Fights } from './fight.js';
-import { Hulls } from './hulls.js';
+import { Hulls, BACK } from './hulls.js';
 import { Cars } from './cars.js';
 import { HubZones } from './hubzone.js';
 import { offend } from './autoban.js';
@@ -150,6 +150,7 @@ export class Region extends DurableObject {
       this.conc = (await ctx.storage.get('conc')) ?? null;
       this.fights.stats = (await ctx.storage.get('fightStats')) ?? null;
       this.hulls.load(await ctx.storage.get('hulls'));
+      this.hulls.loadLeft?.(await ctx.storage.get(BACK.key));
       this.cars.load(await ctx.storage.get('cars'));
     });
     for (const ws of ctx.getWebSockets()) {
@@ -330,7 +331,7 @@ export class Region extends DurableObject {
         c.travel = { x: msg[1], z: msg[2], at: this.clock() };
         this.hubs.travelled(c, c.travel.at);
       }
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'aboard' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
       return;
     } else if (kind === 'e' && (msg[1] === 'hub' || msg[1] === 'hubno')) {
       if (!to && msg[1] === 'hub') this.hubs.message(c, msg[2], this.clock());

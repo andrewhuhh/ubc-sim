@@ -340,7 +340,9 @@ export function cleanSave(blob) {
 // Clients may not send 'everyone' to anyone else; the region keeps it.
 // Charter hulls (server/hulls.js, world/charterdata.js HELM): a client sends ['e', 'helm', [i, 1]] to claim charter i's helm, ['e', 'helm', [i, 0]] to let it go and, holding it,
 // ['e', 'hull', [i, x, z, a, vx, vz, w]]. The region answers and reports with [0, ['e', 'hull', record]] and, after a hello while any charter is away from home,
-// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. Clients may not send these to anyone else; the region keeps them.
+// [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. A hello from an account whose socket closed on a charter's deck within
+// BACK.ms (server/hulls.js) is followed once by [0, ['e', 'aboard', [i]]] (come back on charter i's deck) or [0, ['e', 'aboard', [-1, x, z]]] (she is gone: the
+// nearest shore to x, z). Clients may not send these to anyone else; the region keeps them.
 // Personal vehicles (server/cars.js, CAR): a client sends ['e', 'car', [1, id, x, z, a]] to call the car `id` it owns (with keys) to (x, z) facing a,
 // ['e', 'car', [0]] to dismiss its car and, as its owner, ['e', 'car', [2, x, z, a]] to report where it now stands (on leaving the seat). The region answers a
 // refused call or dismiss, to the caller alone, with [0, ['e', 'carno', [why]]]: 'realm' (a realm room), 'own' (not in the garage with keys), 'aboard' (another
