@@ -51,6 +51,10 @@ export function spoolOf(h, upto = Infinity) {
   for (const [down, up] of h.slice(0, SPOOL.holds)) {
     const t0 = Math.max(down, free);
     if (t0 >= end) break;
+    if (up != null && up <= t0) {
+      free = Math.max(free, up + SPOOL.regrip);
+      continue;
+    }
     const lim = overrunAt(depth), snap = t0 + lim;
     if ((up ?? Infinity) > snap && snap < DROP_END && snap <= upto) {
       depth += SPOOL.gain * lim * lim;

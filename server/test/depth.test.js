@@ -36,6 +36,8 @@ describe('the Deep-Sea drop', () => {
     expect(spoolOf([[700, null]], 1200)).toMatchObject({ on: 700, tangle: false });
     expect(spoolOf([[700, null]], 1200).depth).toBeCloseTo(SPOOL.gain * 500 ** 2);
     expect([0, 119, 120, 299, 300].map(bandAt)).toEqual([0, 0, 1, 3, 4]);
+    expect(spoolOf([[0, 1], [2, 3], [10, 690]]).depth).toBe(0);
+    expect(spoolOf([[700, 1000], [1050, 1150]]).depth).toBeCloseTo(SPOOL.gain * 300 ** 2);
   });
 
   it('cleans the holds it is sent: in order, apart, and none past the server clock', () => {
