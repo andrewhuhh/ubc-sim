@@ -1572,7 +1572,7 @@ const UI = {
     } else if (arg === 'hwaccel') {
       tips.watch({ playing: () => true, quiet: () => false, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings: {}, now: { software: () => true }, host: () => document.getElementById('tip-stack') });
       tips.tick(0.1);
-    } else tips.show(['bounds', 'cars', 'nocommons'].includes(arg) ? arg : 'cast');
+    } else tips.show(['bounds', 'cars', 'nocommons', 'courierhand'].includes(arg) ? arg : 'cast');
     for (let i = 0; i < 20 && !document.querySelector('.ui-nudge'); i++) await frames(2);
     await frames(4);
     const at = document.getElementById('tip-stack'), r = at.getBoundingClientRect();
@@ -5010,6 +5010,7 @@ try {
   else if (q.has('fungi')) stats = await fungiTarget(q.get('fungi'));
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
+  else if (q.has('courier')) stats = await (await import('./capture-courier.js')).courierShot(q.get('courier'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
