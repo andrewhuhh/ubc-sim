@@ -48,6 +48,8 @@ export class PhoneCamera {
     q('.vf-shoot').addEventListener('click', () => this.shutter());
     q('.vf-roll').addEventListener('click', () => this.photos());
     q('.vf-close').addEventListener('click', () => this.close());
+    this.fade = () => { const r = this.el.poses; r.classList.toggle('more-l', r.scrollLeft > 1); r.classList.toggle('more-r', r.scrollLeft + r.clientWidth < r.scrollWidth - 1); };
+    this.el.poses.addEventListener('scroll', this.fade, { passive: true });
     this.el.poses.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pose]');
       if (b) this.setPose(b.dataset.pose);
@@ -138,6 +140,7 @@ export class PhoneCamera {
     this.ctx.drone.start(this.ctx.camera);
     this.setPose('idle');
     this.root.hidden = false;
+    this.fade();
     document.body.classList.add('camera-mode');
     this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('portrait') + ' portrait ' + K.hint('droneHome') + ' reset ' + K.hint('photos') + ' photos <kbd>Esc</kbd> put away';
     refreshKeys(this.root);

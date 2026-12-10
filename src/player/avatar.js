@@ -5,7 +5,7 @@ import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
 import { makeStudyProp } from './studyprop.js';
 import { makeBenchProp } from './benchprops.js';
-import { HERO } from './posedata.js';
+import { STANCE } from './posedata.js';
 import { EMOTE } from './emotedata.js';
 
 const HM = new THREE.Matrix4();
@@ -1226,7 +1226,7 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
-    if (o.hero) Object.assign(p, HERO);
+    if (o.stance) Object.assign(p, STANCE[o.stance]);
     this.dozeW += ((o.doze ? 1 : 0) - this.dozeW) * (1 - Math.exp(-DOZE.ease * dt));
     if (this.dozeW > 0.002) this.dozing(p, smooth(0, 1, this.dozeW));
     const T = o.tumble;
