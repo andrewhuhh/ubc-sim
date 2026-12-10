@@ -29,8 +29,8 @@ export async function modPrint(arg = 'staff', frames) {
     g.fill();
   }
   const now = Date.now();
-  const print = { id: '9affe1c8fd7b4918', poster: 'p1', c: 500, state: 'pending', why: null, created_at: now - 42 * 60e3, reviewed_at: null, code: 'NGFYSSX', name: 'Juniper', role: null, reports: 1, rejected: 0, others: { pending: 1 }, by: null };
-  const listing = arg === 'decided' ? { ...print, state: 'open', reviewed_at: now - 3 * 60e3, by: { name: 'Andrew', code: 'TUHRHC9' } } : print;
+  const print = { id: '9affe1c8fd7b4918', poster: 'p1', c: 500, state: 'pending', why: null, created_at: now - 42 * 60e3, reviewed_at: null, code: 'JUNI4K2', name: 'Juniper', role: null, reports: 1, rejected: 0, others: { pending: 1 }, by: null };
+  const listing = arg === 'decided' ? { ...print, state: 'open', reviewed_at: now - 3 * 60e3, by: { name: 'Sam Mod', code: 'MODR8K1' } } : print;
   const fetch = async () => (arg === 'signedout'
     ? new Response(JSON.stringify({ error: 'not_found' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
     : new Response(JSON.stringify({ print: listing }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
