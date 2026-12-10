@@ -1,6 +1,7 @@
 import { ICONS } from './icons.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
+import { COMMUNITY } from '../../net/protocol.js';
 
 /** onOpen('account') opens the Online tab at the Account block's email form. */
 export const settingsApp = ({ sync }) => {
@@ -22,6 +23,12 @@ export const settingsApp = ({ sync }) => {
       more = document.createElement('div');
       more.className = 'ph-set-more';
       more.innerHTML = '<button type="button" class="ui-btn sm" data-open="about">' + icon('info', 'sm') + 'About</button><button type="button" class="ui-btn sm" data-open="mod" hidden>' + icon('shield', 'sm') + 'Moderation</button>';
+      if (COMMUNITY.discord) {
+        const a = Object.assign(document.createElement('a'), { className: 'ui-btn sm', href: COMMUNITY.discord, target: '_blank', rel: 'noopener noreferrer' });
+        a.dataset.act = 'discord';
+        a.innerHTML = icon('message-square', 'sm') + 'Discord';
+        more.append(a);
+      }
       more.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) phone.openApp(b.dataset.open); });
       el.querySelector('.ph-feedback')?.after(more);
       syncMore();
