@@ -474,7 +474,7 @@ export async function buildWorld(data, renderer) {
     nestGlass: landmarks.nestGlass,
     pools: pools.physics,
     poolMaterials: pools.materials,
-    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
+    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...signage.materials, ...calming.materials],
     supports,
     storefronts,
     drawn,
