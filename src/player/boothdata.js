@@ -14,15 +14,15 @@ export const BACKDROPS = [
 ];
 
 /**
- * Each pose: `hero` lays the hero keys over the idle, `wave` starts a wave, `emote` plays that emote
+ * Each pose: `stance` lays that stance's keys (player/posedata.js STANCE) over the idle, `wave` starts a wave, `emote` plays that emote
  * (player/emotedata.js); `t` is how many seconds in the shot is taken and `yaw` where the camera stands (0 is the front), `pad` how
  * loosely it frames a pose that reaches out.
  */
 export const BOOTH_POSES = [
-  { id: 'hero', name: 'Hero', hero: true, t: 1.2, yaw: 0.35 },
+  { id: 'hero', name: 'Hero', stance: 'hero', t: 1.2, yaw: 0.35 },
+  { id: 'relaxed', name: 'Relax', stance: 'relaxed', t: 1.2, yaw: 0.4 },
+  { id: 'crossed', name: 'Cross', stance: 'crossed', t: 1.2, yaw: 0.35 },
   { id: 'wave', name: 'Wave', wave: true, t: 0.75, yaw: 0.35 },
   { id: 'cheer', name: 'Cheer', emote: 'cheer', t: 0.75, yaw: 0.3, pad: 0.98 },
   { id: 'point', name: 'Point', emote: 'point', t: 0.9, yaw: 1, pad: 1.02 },
-  { id: 'shrug', name: 'Shrug', emote: 'shrug', t: 0.8, yaw: 0.3 },
-  { id: 'idle', name: 'Idle', t: 1.2, yaw: 0.45 },
 ];

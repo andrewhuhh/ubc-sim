@@ -3,7 +3,9 @@
 // first visit kept. Fails if a frame of the load stalls the loading scene (over 80 ms), the player lands with no
 // floor under them, a program links once the loading scene is gone, a frame inside takes over 4 ms of work (this thread's CPU clock), the open
 // listeners (venues, shop staff) don't see the interior or its shop staff aren't drawn, a Level 1 seat can't be sat on and
-// freed, or leaving doesn't land outside the door used.
+// freed, a lift can't be called and ridden from Level 1 to Level 2 and called back down (its doors open, the ride holds
+// the player in the car on states the region's hub gate takes, they land on Level 2's floor, no program links and no
+// frame of it passes 4 ms in both visits), or leaving doesn't land outside the door used.
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
 // its door stand-ins show (or its shell is holed for them, or its glass shows the faux interior), its doors offer the
 // realm or anything is sent.
@@ -51,7 +53,9 @@ const interiors = new Interiors(data, world, physics, scene);
 location.search = '?hubs';
 const { Realm } = await import('../src/activities/residences/realm.js');
 const { Hubs } = await import('../src/activities/hubs/hubs.js');
-const { HUB, HUBS } = await import('../src/interiors/hubdata.js');
+const { HUB, HUBS, inHub } = await import('../src/interiors/hubdata.js');
+const { liftAt, LIFT } = await import('../src/interiors/lifts.js');
+const { TERMINAL } = await import('../src/player/movedata.js');
 const { FAUX } = await import('../src/render/fauxroom.js');
 
 const { gl, canvas } = stubGL();
@@ -115,6 +119,8 @@ if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is no
 if (!FAUX.uFaux.value || hub.doors.some((d, i) => !interiors.extraCuts.has('hub:nest:' + i))) fail('staff: the Nest\'s glass shows no faux interior or its shell is not holed at every door');
 
 const settle = () => new Promise((r) => setTimeout(r, 600));
+// Each visit's lift frames (the same ride frame for frame): one slow in one visit only lost the CPU to something else.
+const liftMs = [];
 for (const visit of ['first', 'kept']) {
   if (visit === 'kept') await settle();
   const door = hub.doors[0];
@@ -172,6 +178,68 @@ for (const visit of ['first', 'kept']) {
       hubs.update(DT, 0);
       if (sent.at(-1)?.[0] !== 'seat' || sent.at(-1)[1] !== null || hubs.seating.held(si)) fail(visit + ': the seat was not freed on standing up');
     }
+  }
+  // Call Elevator 3 on Level 1, ride it to Level 2, then call it back down from Level 1 (as main.js drives it: E through
+  // Interiors.act, Interiors.hold in each physics step, Hubs.update each frame), drawing every frame.
+  {
+    const bank = interiors.hub?.bank, car = bank?.list[1], room = interiors.hub?.room, avatar = { queue() {}, root: { position: new THREE.Vector3(), rotation: { set() {} } } };
+    const L1 = 1, L2 = 2, at = (u, v, level) => {
+      const [x, z] = room.at(...liftAt(car.l, u, v));
+      return P.pos.set(x, HUB.realmY + room.ly(level), z);
+    };
+    const prompt = () => {
+      hubs.update(DT, 0);
+      return interiors.prompt;
+    };
+    const ms = [], back = P.pos.clone();
+    const frame = (n, until = () => false) => {
+      for (let i = 0; i < n && !until(); i++) {
+        const s0 = performance.now(), y0 = P.pos.y;
+        interiors.hold(P, avatar, DT);
+        hubs.update(DT, 0);
+        ms.push(performance.now() - s0);
+        if (Math.abs(P.pos.y - y0) / DT > TERMINAL) fail(visit + ': the ride moved the player ' + (P.pos.y - y0).toFixed(2) + ' m in a frame');
+        if (!inHub(hub, P.pos.x, P.pos.y, P.pos.z)) fail(visit + ': a state during the ride is outside the hub (' + P.pos.toArray().map((v) => v.toFixed(1)) + ')');
+        camera.position.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+        renderer.render(scene, camera);
+      }
+    };
+    if (!bank?.cars || !bank.parts || bank.cars.parent !== interiors.hub.group) fail(visit + ': the lifts have no cars or doors drawn');
+    if (!car || car.l.levels.indexOf(L1) < 0 || car.l.levels.indexOf(L2) < 0) fail(visit + ': no Nest lift serving Levels 1 and 2');
+    else {
+      at(0, 1.0, L1);
+      if (!/Call elevator/.test(prompt())) fail(visit + ': no Call elevator at the Level 1 landing (' + interiors.prompt + ')');
+      interiors.act();
+      frame(120, () => car.mode === 'open');
+      if (car.mode !== 'open' || !car.gate) fail(visit + ': the doors did not open on the call (' + car.mode + ')');
+      at(0, -LIFT.depth / 2, L1);
+      if (!/Ride to Level 2/.test(prompt())) fail(visit + ': no Ride to Level 2 in the car (' + interiors.prompt + ')');
+      interiors.act();
+      const armed = prompt();
+      if (!/^Level 2 · .*Next floor$/.test(armed) || /Ride to/.test(armed)) fail(visit + ': the prompt does not hold the floor picked (' + armed + ')');
+      frame(400, () => car.mode === 'closing');
+      if (car.mode !== 'closing' || prompt() !== 'Doors closing' || interiors.action) fail(visit + ': no Doors closing as the ride commits (' + car.mode + ', ' + interiors.prompt + ')');
+      frame(400, () => interiors.riding);
+      if (!interiors.riding) fail(visit + ': the ride did not start once the doors closed');
+      if (interiors.action) fail(visit + ': E acts during the ride');
+      frame(600, () => !interiors.riding);
+      const floor = physics.groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5, -1e4), want = HUB.realmY + room.ly(L2);
+      if (interiors.riding || Math.abs(P.pos.y - want) > 0.05 || Math.abs(floor - want) > 0.05) fail(visit + ': not on Level 2 after the ride (at ' + P.pos.y.toFixed(2) + ', floor ' + floor.toFixed(2) + ')');
+      frame(120, () => car.mode === 'open');
+      if (car.mode !== 'open' || !car.gate) fail(visit + ': the doors did not open on Level 2');
+      at(0, 1.2, L2);
+      frame(600, () => car.mode === 'shut');
+      if (car.mode !== 'shut' || car.gate) fail(visit + ': the doors did not close behind the player (' + car.mode + ')');
+      at(0, 1.0, L1);
+      if (!/Call elevator/.test(prompt())) fail(visit + ': no Call elevator on Level 1 with the car on Level 2');
+      interiors.act();
+      frame(600, () => car.mode === 'open');
+      if (car.mode !== 'open' || car.y !== room.ly(L1)) fail(visit + ': the car did not come down to Level 1 on the call');
+      const worst = [...ms].sort((a, b) => b - a);
+      liftMs.push(ms);
+      console.log('hub realm ' + visit + ' lift: ' + ms.length + ' frames, worst ' + worst[0].toFixed(2) + ' ms');
+    }
+    P.pos.copy(back);
   }
   // Three laps of the Agora, looking about; no program may link, and no frame's work may pass 4 ms in every lap (a
   // frame slow in one lap only lost the CPU to something else: verify runs checks side by side).
@@ -284,4 +352,8 @@ if (realm.inside || hubs.inside || realm.fading) fail('fade drop: still in the h
 if (sent.slice(before).filter(([t, m]) => t === 'hub' && m[0] === 0).length !== 1) fail('fade drop: the region was not told exactly once');
 if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('fade drop: the fade-out put the player back at the door');
 if (sent.some(([t]) => t !== 'hub' && t !== 'seat')) fail('sent something other than hub and seat messages: ' + JSON.stringify(sent));
+if (liftMs.length === 2) {
+  const both = liftMs[0].slice(0, liftMs[1].length).map((v, i) => Math.min(v, liftMs[1][i])).sort((a, b) => b - a);
+  if (both[0] > 4) fail('lift frames took ' + both.slice(0, 3).map((v) => v.toFixed(2)).join(', ') + ' ms in both visits');
+}
 process.exit(failed ? 1 : 0);

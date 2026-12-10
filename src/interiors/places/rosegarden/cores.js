@@ -1,6 +1,6 @@
-import { POST } from '../../../world/colliders.js';
+import { LIFT as CAR } from '../../lifts.js';
 import { C, wallRun, switchback, guard, words, textWidth } from './kit.js';
-import { L, LEVELS, LOBBY, LIFT, LIFT_AT, NE_STAIR, KIOSK, L5_DOOR, W_CORE, W_FLOOR } from './plan.js';
+import { L, LEVELS, LOBBY, LIFT, NE_STAIR, KIOSK, KIOSK_TOP, L5_DOOR, W_CORE, W_FLOOR } from './plan.js';
 
 // The Rose Garden Parkade's cores. The NE core by the Chan Centre (UBC GIS main accessible entrance; OSM elevator
 // 14317033091): a lobby on every level with the Dover hydraulic lift (stops 1 to 6, the sixth the glass kiosk on
@@ -66,24 +66,11 @@ export function* cores(room) {
       sign(room, i, door, west - 0.4, 0, 1, 'EXIT', { both: false });
     }
   }
-  // The lift: a stainless-doored shaft in the lobby's east bay, a stop on every level and in the plaza kiosk. Below the
-  // plaza its front and side walls run into the perimeter walls behind it (LIFT's far edges sit 2.5 cm inside them).
-  const [ls, ls1, lt0, lt1b] = LIFT, levels = [L.L1, L.L2, L.L3, L.L4, L.L5, L.PLAZA];
-  for (const i of levels) {
-    yield;
-    const y = room.ly(i), top = i === L.PLAZA ? 2.2 : ceil(room, i) - y;
-    if (i === L.PLAZA) room.box((ls + ls1) / 2, (lt0 + lt1b) / 2, y, ls1 - ls, top, lt1b - lt0, C.core, { solid: true });
-    else {
-      const core = { y1: top, color: C.core, finish: null };
-      wallRun(room, i, ls + 0.1, lt1b - 0.1, ls + 0.1, lt0 + 0.1, core);
-      wallRun(room, i, ls + 0.3, lt1b - 0.1, ls1 - 0.1, lt1b - 0.1, core);
-      room.solid((ls + ls1) / 2 + 0.1, (lt0 + lt1b) / 2 - 0.1, y, y + top, ls1 - ls - 0.2, lt1b - lt0 - 0.2, 0, POST);
-    }
-    room.box(ls - 0.02, (lt0 + lt1b) / 2, y, 0.04, 2.1, 1.1, C.steel);
-    room.box(ls - 0.025, (lt0 + lt1b) / 2, y + 2.1, 0.05, 0.08, 1.3, C.frame);
-    room.box(ls - 0.015, lt1b - 0.18, y + 1.1, 0.03, 0.18, 0.1, C.black);
-  }
-  room.lifts.push({ s: LIFT_AT[0], t: LIFT_AT[1], levels });
+  // The lift: a stainless-doored shaft in the lobby's east bay (Room.lift), a stop on every level and in the plaza kiosk,
+  // its doors on the shaft's -s face. Its back and far side stand against the perimeter walls behind it.
+  const [, ls1, lt0, lt1] = LIFT;
+  yield;
+  room.lift(ls1 - CAR.depth, (lt0 + lt1) / 2, { rot: -Math.PI / 2, levels: [L.L1, L.L2, L.L3, L.L4, L.L5, L.PLAZA], clad: C.core, head: KIOSK_TOP - LEVELS[L.PLAZA] - 0.1 });
   // The kiosk's floor, a step over the plaza inside the glass (the landmark draws the glass, the posts and the roof).
   room.slab(L.PLAZA, [KIOSK[0] + 0.2, KIOSK[1] - 0.2, KIOSK[2] + 0.2, KIOSK[3] - 0.2], { color: C.concrete, under: C.concrete });
 
