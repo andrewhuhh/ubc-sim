@@ -2518,7 +2518,8 @@ async function fpRun(shot, avatar, scene) {
  * `node tools/place-dump.mjs <campus id> [name]` prints an entry from the isolated world. A door is [x, z] (2.2 × 2.6 m) or
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
  * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
- * blue not); &sit=<i>[,<j>…] sits a player on those seats.
+ * blue not); &sit=<i>[,<j>…] sits a player on those seats; &lift=<i>,<j>,<k> stands lift i's car (Room.lifts) at the j-th floor
+ * it serves with its doors k open (0 shut, 1 open).
  */
 const PLACES = {
   ikb: {
@@ -2835,6 +2836,10 @@ async function interior(spec) {
   const group = room.finish();
   group.position.set(0, 0, 0);
   group.rotation.set(0, 0, 0);
+  if (q.has('lift')) {
+    const [i, j, k] = q.get('lift').split(',').map(Number);
+    (await import('../src/interiors/lifts.js')).LiftBank.of(room, group, 0).set(i, j, k);
+  }
   const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');

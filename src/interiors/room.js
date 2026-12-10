@@ -5,6 +5,7 @@ import { propGeometry, propBuilding, FOOT, SITS } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
 import { Clip, insetRing, crosses, joinRings } from './clip.js';
 import { settling } from './faces.js';
+import { liftShaft, liftMeshes } from './lifts.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -765,14 +766,13 @@ export class Room {
     this.parts.paint.push(geo);
   }
 
-  /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */
-  lift(s, t, { rot = 0, levels = null } = {}) {
-    const list = levels ?? this.levels.map((_, i) => i);
-    for (const i of list) {
-      this.box(s, t, this.ly(i), 1.6, 2.3, 0.08, COLORS.steel, { rot });
-      this.box(s, t, this.ly(i) + 2.3, 1.9, 0.25, 0.1, COLORS.trim, { rot });
-    }
-    this.lifts.push({ s, t, levels: list });
+  /**
+   * A lift (lifts.js) serving levels (every level by default): its landing fronts' middle at (s, t), the landing toward
+   * local +z turned rot (as a box's d runs) and its shaft, LIFT.w wide and LIFT.depth deep, behind them; clad colours
+   * the shaft and the fronts' walls; head: how high the shaft rises over its top floor (to that floor's ceiling by default).
+   */
+  lift(s, t, { rot = 0, levels = null, clad, head } = {}) {
+    this.lifts.push(liftShaft(this, s, t, rot, levels ?? this.levels.map((_, i) => i), { clad, head }));
   }
 
   /** A ceiling light: a glowing panel plus one emitter (no real light). power 0 is glow-only. */
@@ -1023,6 +1023,7 @@ export class Room {
       group.add(im);
       yield;
     }
+    if (this.lifts.length) group.add(...liftMeshes(this));
     return group;
   }
 }

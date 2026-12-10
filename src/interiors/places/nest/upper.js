@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { L2, L3, L4, C, X, Y, UP, enclose, onShell, guard, sign, wall } from './plan.js';
+import { CORES } from './cores.js';
 import { face } from '../../kits/shopbay.js';
 
 // Levels 2-4 from the permit plans A202-A204, checked against the AMS building directory (2022), the AMS room-booking
@@ -246,7 +247,7 @@ function* level4(room) {
   yield;
 
   // North-west: the Gallery Patio & Lounge (4101, the former Perch) with its bar, then the patio along the west glass.
-  enclose(room, L4, [UP.n, X(25), Y(28), Y(52)], [[X(25), Y(36), 2.4], [X(18), Y(52), 2.4]], { glass: true, color: C.woodDark });
+  enclose(room, L4, [UP.n, X(25), Y(28), Y(52)], [[X(25), Y(36), 2.4], [X(18), Y(52), 2.4], ...CORES[0].lifts.map(([s]) => [s, Y(28), 1.6])], { glass: true, color: C.woodDark });
   room.box(X(15), Y(31), room.ly(L4), 7, 1.1, 0.8, C.woodDark, { solid: true });
   room.spot('counter', X(15), Y(30.2), L4, { heading: Math.PI, tag: { name: 'The Gallery', shirt: C.pit, pants: '#24282c' } });
   tables(room, L4, [[-40, 2], [-35, 2], [-30, 2], [-40, 7], [-35, 7], [-30, 7], [-35, 11]]);

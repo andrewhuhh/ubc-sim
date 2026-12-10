@@ -172,18 +172,18 @@ export function wall(room, level, s0, t0, s1, t1, opts = {}) {
     if (q - p < 0.05) continue;
     const from = flip ? ub - q : p - ua, to = flip ? ub - p : q - ua;
     const ds = (s1 - s0) / len, dt = (t1 - t0) / len;
-    const gaps = (opts.gaps ?? []).filter(([g, w]) => g + w / 2 > from && g - w / 2 < to).map(([g, w]) => [g - from, w]);
+    const gaps = (opts.gaps ?? []).filter(([g, w]) => g + w / 2 > from && g - w / 2 < to).map(([g, w, head]) => [g - from, w, head]);
     room.wall(level, s0 + ds * from, t0 + dt * from, s0 + ds * to, t0 + dt * to, { ...opts, gaps, t: opts.t ?? thick });
   }
 }
 
-/** Walls round rect on a level with door gaps [s, t, w], leaving sides along the outer wall to it; glass: a glazed band. */
+/** Walls round rect on a level with door gaps [s, t, w, head?], leaving sides along the outer wall to it; glass: a glazed band. */
 export function enclose(room, level, [s0, s1, t0, t1], doors = [], { color = C.wall, glass = false, h = null, y = 0 } = {}) {
   const sides = [[s0, t0, s1, t0], [s1, t0, s1, t1], [s1, t1, s0, t1], [s0, t1, s0, t0]];
   for (const [a, b, c, d] of sides) {
     if (onShell(room, level, a, b, c, d)) continue;
     const len = Math.hypot(c - a, d - b), es = (c - a) / len, et = (d - b) / len;
-    const gaps = doors.filter(([s, t]) => Math.abs((s - a) * et - (t - b) * es) < 0.3).map(([s, t, w]) => [(s - a) * es + (t - b) * et, w]);
+    const gaps = doors.filter(([s, t]) => Math.abs((s - a) * et - (t - b) * es) < 0.3).map(([s, t, w, head]) => [(s - a) * es + (t - b) * et, w, head]);
     wall(room, level, a, b, c, d, { color, gaps, h, y, windows: glass ? [0.1, Math.min(2.9, (h ?? room.top(level) - room.ly(level)) - 0.1)] : null });
   }
 }
