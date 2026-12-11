@@ -4,6 +4,7 @@ import { seeded, AMBUSH, BY_ID } from '../../src/activities/fishing/fishloot.js'
 import { DEEP_FRENZY, deepFrenzies } from '../../src/activities/fishing/deepfrenzy.js';
 import { SCHOOL, seedOf, schoolsAt, schoolAt, schoolPos, sonarAt } from '../../src/activities/fishing/schools.js';
 import { deepSea, offshoreZone } from '../../src/activities/fishing/offshore.js';
+import { DEEP_FRENZY_AT } from '../../src/activities/fishing/deepwater.js';
 import { Hulls } from '../hulls.js';
 
 // Hidden schools (fishing/schools.js): a schedule only the Worker's SCHOOL_SEED derives, a sonar reading for the helm
@@ -57,6 +58,14 @@ describe('hidden schools', () => {
       expect(s.end - s.start).toBeGreaterThanOrEqual(SCHOOL.min * MIN);
       expect(s.end - s.start).toBeLessThanOrEqual(SCHOOL.max * MIN);
     }
+  });
+
+  it('circle spots off the public deep-sea points, so the points alone don\u2019t give them away', () => {
+    const pts = Object.values(DEEP_FRENZY_AT).flat(), off = [];
+    for (let t = T0; t < T0 + 2 * 24 * 60 * MIN; t += 30 * MIN) for (const s of schoolsAt(SEED, t)) off.push(Math.min(...pts.map(([x, z]) => Math.hypot(s.cx - x, s.cz - z))));
+    off.sort((a, b) => a - b);
+    expect(off[off.length >> 1]).toBeGreaterThan(50);
+    expect(off.at(-1)).toBeLessThanOrEqual(SCHOOL.spread + 0.01);
   });
 
   it('drift at about drift m/s', () => {

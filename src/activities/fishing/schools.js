@@ -9,12 +9,12 @@ import { deepSea } from './offshore.js';
 
 /**
  * `lanes` lanes of schools, each lane slot / lanes behind the one before; each lane has one school per `slot` min,
- * starting with it and lasting `min` to `max` min. A school circles one of the deep-sea points (DEEP_FRENZY_AT)
- * `orbit` m out at `drift` m/s, and never comes within `gap` m (edge to edge) of a frenzy live in its time. A cast
+ * starting with it and lasting `min` to `max` min. A school circles a spot up to `spread` m from one of the deep-sea
+ * points (DEEP_FRENZY_AT), so the points alone don't give it away, `orbit` m out at `drift` m/s, its whole circle in the deep sea, and never comes within `gap` m (edge to edge) of a frenzy live in its time. A cast
  * landing within `r` m of a live one, outside any frenzy, multiplies its tier weights by `tiers` and its shiny odds by
  * `shiny`. Sonar reads one out to `range` m, every `ping` ms at most.
  */
-export const SCHOOL = { r: 60, orbit: 60, drift: 0.3, lanes: 3, slot: 60, min: 45, max: 90, gap: 200, range: 400, ping: 1000, tiers: [1, 1, 1.15, 1.25, 1.15], shiny: 1.25 };
+export const SCHOOL = { r: 60, orbit: 60, drift: 0.3, spread: 300, lanes: 3, slot: 60, min: 45, max: 90, gap: 200, range: 400, ping: 1000, tiers: [1, 1, 1.15, 1.25, 1.15], shiny: 1.25 };
 
 const SLOT = SCHOOL.slot * 60000;
 const POINTS = Object.entries(DEEP_FRENZY_AT).flatMap(([zone, pts]) => pts.map(([x, z]) => ({ zone, x, z })));
@@ -44,6 +44,18 @@ function frenzySpots(start, end) {
   return out;
 }
 
+/** A spot within `spread` m of point p whose whole swept circle is deep sea and clear of the point's frenzy circle, else p. */
+function spotNear(p, rand) {
+  const reach = SCHOOL.orbit + SCHOOL.r;
+  for (let k = 0; k < 12; k++) {
+    const a = rand() * Math.PI * 2, d = rand() * SCHOOL.spread, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+    let ok = true;
+    for (let j = 0; j < 16 && ok; j++) ok = deepSea(x + Math.cos((j * Math.PI) / 8) * reach, z + Math.sin((j * Math.PI) / 8) * reach);
+    if (ok) return { x, z };
+  }
+  return { x: p.x, z: p.z };
+}
+
 const lanes = new Map();
 /** Lane `lane`'s school in slot `s` for `seed`, or null when every point is too near a frenzy. */
 function laneOf(seed, lane, s) {
@@ -51,9 +63,14 @@ function laneOf(seed, lane, s) {
   if (lanes.has(key)) return lanes.get(key);
   const rand = seeded(mix(seed, lane, s));
   const start = s * SLOT + (lane * SLOT) / SCHOOL.lanes, end = start + Math.round((SCHOOL.min + rand() * (SCHOOL.max - SCHOOL.min)) * 60000);
-  const busy = frenzySpots(start, end), free = POINTS.filter((p) => busy.every((f) => Math.hypot(p.x - f.x, p.z - f.z) >= CLEAR + f.r));
-  const p = free.length ? free[Math.floor(rand() * free.length)] : null;
-  const sc = p && { id: 's' + lane + '.' + s, zone: p.zone, cx: p.x, cz: p.z, phase: rand() * Math.PI * 2, turn: rand() < 0.5 ? -1 : 1, start, end };
+  const busy = frenzySpots(start, end), first = Math.floor(rand() * POINTS.length);
+  let p = null, c = null;
+  for (let k = 0; k < POINTS.length && !c; k++) {
+    p = POINTS[(first + k) % POINTS.length];
+    const at = spotNear(p, rand);
+    if (busy.every((f) => Math.hypot(at.x - f.x, at.z - f.z) >= CLEAR + f.r)) c = at;
+  }
+  const sc = c && { id: 's' + lane + '.' + s, zone: p.zone, cx: c.x, cz: c.z, phase: rand() * Math.PI * 2, turn: rand() < 0.5 ? -1 : 1, start, end };
   if (lanes.size > 64) lanes.clear();
   lanes.set(key, sc);
   return sc;
