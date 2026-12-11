@@ -23,7 +23,7 @@ import { BirdPiles } from './birdpile.js';
 import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
-import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA, commonsToast } from './offshore.js';
+import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -621,7 +621,7 @@ export class Fishing {
         cast.line = r.line;
         for (const p of this.holds) for (const i of [0, 1]) if (p[i] != null) p[i] += Math.round(this.castAt - r.line.at);
         this.castAt = r.line.at;
-        this.noCommons(r.line, boat);
+        this.noCommons(r.line);
       }
     });
     this.nibI = 0;
@@ -636,14 +636,9 @@ export class Fishing {
     this.sendRod();
   }
 
-  /** The 'Perfect cast · no Commons' toast, the first few times on a shore cast, and its tip, when `line`'s tags keep Commons off it. */
-  noCommons(line, boat) {
-    const tags = new Set(line.tags), seen = store.get('noCommons', 0);
-    if (commonsToast(this.castRod, tags, boat, this.thrownFrom, seen)) {
-      this.ctx.toast('Perfect cast · no Commons', 1200);
-      store.set('noCommons', seen + 1);
-    }
-    if (noCommons(this.castRod, tags)) this.ctx.tips.show('nocommons');
+  /** The one-time 'nocommons' tip, when `line`'s tags keep Commons off it (fishloot.js noCommons). */
+  noCommons(line) {
+    if (noCommons(this.castRod, new Set(line.tags))) this.ctx.tips.show('nocommons');
   }
 
   /** Whether a Deep-Sea drop is still running on the line out: its holds count until it sets. */
@@ -692,7 +687,7 @@ export class Fishing {
       if (this.bait?.line !== line) return;
       if (r.ok) {
         this.bait.line = r.line ?? line;
-        if (r.line?.tags?.includes('perfect')) this.ctx.tips.show('perfect'), this.noCommons(r.line, !!this.boat());
+        if (r.line?.tags?.includes('perfect')) this.ctx.tips.show('perfect'), this.noCommons(r.line);
       } else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
       else {
         if (r.err !== 'no_line') this.reelIn(this.out());

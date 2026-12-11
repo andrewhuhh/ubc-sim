@@ -1718,7 +1718,7 @@ const UI = {
     }
     const tips = new Tips(() => {}), sky = !['paper', 'phone', 'decor'].includes(arg);
     if (sky) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
-    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">' + (arg === 'nocommons' ? 'Perfect cast · no Commons' : 'Sold 3 fish for $12.40') + '</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud">' + (sky ? '<div id="toast" class="ui-toast">' + 'Sold 3 fish for $12.40' + '</div>' : '') + '<div id="corner"></div></div><div id="tip-stack" aria-live="polite"></div>');
     if (arg === 'paper') {
       const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
       const inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, tips });
