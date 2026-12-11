@@ -157,7 +157,7 @@ function depth(pts, r, x0, z0, x1, z1, only = null) {
     }
   return { d: best, seg };
 }
-const cls = (seg) => (seg.r.w < SERVICE_W ? 'service' : 'street');
+const cls = (seg) => ((seg.r.cw || seg.r.w) < SERVICE_W ? 'service' : 'street');
 const findings = [];
 
 for (const [src, s] of shapes) {
@@ -247,7 +247,7 @@ function route(a, b) {
     done.add(u);
     if (u === b) break;
     for (const [v, w, s] of adj.get(u) || []) {
-      const nd = d + w * (s.r.w < SERVICE_W ? 3 : 1);
+      const nd = d + w * ((s.r.cw || s.r.w) < SERVICE_W ? 3 : 1);
       if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, [u, s]); q.push([nd, v]); }
     }
   }
@@ -304,7 +304,7 @@ if (planArg) {
   c.lineCap = 'round';
   for (const s of segs) {
     if (!inWin(s.ax, s.az, 60) && !inWin(s.bx, s.bz, 60)) continue;
-    c.strokeStyle = s.r.w < SERVICE_W ? '#b9b9b4' : '#8d8f93';
+    c.strokeStyle = (s.r.cw || s.r.w) < SERVICE_W ? '#b9b9b4' : '#8d8f93';
     c.lineWidth = s.r.w * S;
     c.beginPath(); c.moveTo(X(s.ax), Z(s.az)); c.lineTo(X(s.bx), Z(s.bz)); c.stroke();
   }

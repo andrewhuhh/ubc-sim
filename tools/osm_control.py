@@ -3,7 +3,10 @@
 
 - road_attrs(tags): o (1 one-way along the line, -1 against it), l lanes, v maxspeed in km/h, c cycle lanes [left, right]
   of the line (1 painted lane, 2 shared lane), tf and tb turn arrows per lane from the left (1 left, 2 through, 4 right,
-  summed) forward and backward, bl [lane count, bus lane indices from the left] on one-ways.
+  summed) forward and backward, bl [lane count, bus lane indices from the left] on one-ways, pk the sides of a one-way
+  with a parking lane (1 or 2).
+- carriageway(class_w, attrs): the width a road is drawn: its class width, narrowed on a one-way to what its lanes,
+  painted bike lanes and parking lanes take.
 - road_control(elements, project, inside, widths): signal junctions with their legs, pedestrian signals, stops,
   give-ways and crossings, in world metres and headed by the direction of the traffic they control.
 """
@@ -19,6 +22,11 @@ SIGN_REACH = 30
 CYCLE = {"lane": 1, "shared_lane": 2}
 TURN = {"left": 1, "slight_left": 1, "sharp_left": 1, "through": 2, "right": 4, "slight_right": 4, "sharp_right": 4}
 CALMING = {"hump": 1, "bump": 1, "cushion": 1, "table": 2}
+PARKING_LANE = {"lane", "street_side", "on_kerb", "half_on_kerb", "parallel", "diagonal", "perpendicular", "marked", "yes", "painted_area_only"}
+# A one-way's carriageway: LANE m a lane (bus lanes among them), GUTTER m of gutters and kerb margin, BIKE m a painted
+# bike lane and PARK m a parking lane. OSM maps a divided road as two one-way ways, so the class width (a two-way road's)
+# drawn on each half covered the median and the sidewalks.
+LANE, GUTTER, BIKE, PARK = 3.4, 1.0, 1.8, 2.4
 MARKINGS = {"no": 0, "zebra": 1, "lines": 2, "yes": 2, "ladder": 3, "ladder:skewed": 3, "surface": 4}
 
 
@@ -29,6 +37,10 @@ def road_attrs(tags):
         out["o"] = 1
     elif one == "-1":
         out["o"] = -1
+    if out.get("o"):
+        sides = {s for s in ("left", "right") for k in (s, "both") if (tags.get(f"parking:{k}") or tags.get(f"parking:lane:{k}")) in PARKING_LANE}
+        if sides:
+            out["pk"] = len(sides)
     try:
         lanes = int(float((tags.get("lanes") or "").split(";")[0]))
         if 0 < lanes < 9:
@@ -54,6 +66,15 @@ def road_attrs(tags):
     if "designated" in bus:
         out["bl"] = [len(bus.split("|"))] + [i for i, v in enumerate(bus.split("|")) if v == "designated"]
     return out
+
+
+def carriageway(class_w, attrs):
+    """(w, cw): the drawn width and, when it is narrower, the class width it replaces (None when unchanged)."""
+    if not attrs.get("o"):
+        return class_w, None
+    lanes = max(attrs.get("l") or 1, (attrs.get("bl") or [0])[0])
+    w = round(lanes * LANE + GUTTER + BIKE * sum(k == 1 for k in attrs.get("c", [])) + PARK * attrs.get("pk", 0), 1)
+    return (w, class_w) if w < class_w - 0.5 else (class_w, None)
 
 
 def markings(tags):
@@ -93,7 +114,8 @@ def road_control(elements, project, inside, widths):
         if t.get("tunnel") in ("yes", "building_passage") or t.get("area") == "yes":
             continue
         pts = [project(g["lat"], g["lon"]) for g in el["geometry"]]
-        ways.append({"n": el["nodes"], "p": pts, "w": widths[t["highway"]], "o": road_attrs(t).get("o", 0)})
+        attrs = road_attrs(t)
+        ways.append({"n": el["nodes"], "p": pts, "w": carriageway(widths[t["highway"]], attrs)[0], "o": attrs.get("o", 0)})
         for n, p in zip(el["nodes"], pts):
             pos[n] = p
 

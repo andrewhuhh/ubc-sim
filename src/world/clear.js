@@ -111,16 +111,16 @@ export function clearNear(x, z, r, reach = 8, skip = null) {
  * holds to and tools/clearance-check.mjs checks: nothing more than `tol` m past the edge (the kerb and gutter), and
  * nothing over a lane below the tallest vehicle that uses it plus headroom (clearHeight): `street` m on arterials (a
  * bus: `arterialW` m wide or more, or with a bus lane), `local` m on other streets (a box truck), `service` m on service
- * roads narrower than `serviceW` m (lanes, driveways, aisles). A parked car may stand in a street's carriageway only
+ * roads narrower than `serviceW` m (lanes, driveways, aisles); these classes go by a narrowed one-way's class width, `cw`. A parked car may stand in a street's carriageway only
  * flush to the kerb, where the travel lanes (`lane` m each, a bike lane `bike` m) leave a strip of at least `strip` m.
  */
 export const ROAD_CLEAR = { tol: 0.3, street: 3.6, local: 3.0, service: 2.4, arterialW: 9, serviceW: 5, lane: 3, bike: 1.5, strip: 2.2 };
 
 /** Streets: the car roads that are not service roads. */
-export const isStreet = (road) => road.w >= ROAD_CLEAR.serviceW;
+export const isStreet = (road) => (road.cw || road.w) >= ROAD_CLEAR.serviceW;
 
 /** The height (m) a road keeps clear over its lanes. */
-export const clearHeight = (road) => (!isStreet(road) ? ROAD_CLEAR.service : road.w >= ROAD_CLEAR.arterialW || road.bl ? ROAD_CLEAR.street : ROAD_CLEAR.local);
+export const clearHeight = (road) => (!isStreet(road) ? ROAD_CLEAR.service : (road.cw || road.w) >= ROAD_CLEAR.arterialW || road.bl ? ROAD_CLEAR.street : ROAD_CLEAR.local);
 
 /** The car roads' segments near (x, z) within `reach`, each { ax, az, bx, bz, hw, owner } once. */
 function roadsNear(x, z, reach, fn) {
