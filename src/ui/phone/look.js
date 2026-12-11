@@ -14,14 +14,14 @@ import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
 import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
-import { HAIR } from '../../player/hairdata.js';
+import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
 const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
-  hair: Object.entries(HAIR).map(([id, h]) => [id, h.name]),
+  hair: HAIR_LIST.map((id) => [id, HAIR[id].name]),
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
 const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
@@ -29,8 +29,8 @@ const PAGE = LOOK_PAGE;
 let firstKeys = null;
 /** A closet cell's sheet: the new-player first page's own sheet when it has the cell (first wear band), else its theme's. */
 const cellOf = ([sheet, key]) => ((firstKeys ??= new Set(lookFirstKeys())).has(key) && sheet.endsWith('.0') ? [sheets(LOOK_FIRST.index), 'first', key] : [sheets(CLOTHES.index, 4), sheet, key]);
-/** The part of the body each picker's thumbnail frames: y range in metres and whether it looks from behind. */
-const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.4, 1.98, false], bag: [0.95, 1.62, true] };
+/** The part of the body each picker's thumbnail frames: y range in metres, whether it looks from behind and its half width (0.34). */
+const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.5, 1.92, false, 0.19], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const entryOf = (x) => [x.id, x.c ?? null, x.w, x.s, x.u];
 const isWorn = (fit, x) => fit?.[PIECE[x.id].slot]?.[4] === x.u;
@@ -47,7 +47,7 @@ function pieceShot(id, c, w, s) {
 }
 
 function avatarShot(L, region) {
-  const av = new Avatar(L), [y0, y1, back] = REGION[region];
+  const av = new Avatar(L), [y0, y1, back, hw = 0.34] = REGION[region];
   av.tag.visible = false;
   av.animate(0.016, 'idle', 0);
   av.root.userData.dispose = () => {
@@ -58,7 +58,7 @@ function avatarShot(L, region) {
     av.tag.material.map.dispose();
     av.tag.material.dispose();
   };
-  return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
+  return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-hw, y0, -Math.min(hw, 0.24)), new THREE.Vector3(hw, y1, Math.min(hw, 0.24))), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
 }
 
 /**
@@ -190,14 +190,15 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     }
     for (const b of grid.querySelectorAll('.lk-tile.ghost')) b.classList.toggle('peek', preview?.[0] === b.dataset.id);
     const base = { ...L, fit: null, outfit: 'none' };
-    const tone = [L.build, L.skin, L.hairColor, L.hair, L.topColor, L.pantsColor, L.top, L.bag].join();
+    const tone = [L.build, L.skin, L.hairColor, L.hair, L.topColor, L.pantsColor, L.top, L.bag].join(), headTone = [L.build, L.skin, L.hairColor, L.topColor, L.top].join();
+    el.querySelector('.lk-hair-name').textContent = HAIR[L.hair]?.name || '';
     el.querySelector('.outfits').innerHTML = OUTFITS.map((o) => {
       if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '"' + (fit.outfit ? ' class="covered"' : '') + '><canvas width="144" height="144"></canvas><span>' + o.name + '</span>' + perkLines(o.id).map((l) => '<small>' + l + '</small>').join('') + '</button>';
       return '<button type="button" class="locked" disabled data-v="' + o.id + '" style="--p:' + wardrobe.progress(o).toFixed(3) + '"><canvas width="144" height="144"></canvas><span>' + LOCK + ' ' + o.name + '</span><small>' + o.unlock.label + '</small></button>';
     }).join('');
     for (const b of el.querySelectorAll('.outfits button')) put(b.querySelector('canvas'), 'outfit:' + b.dataset.v + '|' + tone, () => avatarShot({ ...base, outfit: b.dataset.v }, 'outfit'));
     for (const [key, opts] of Object.entries(OPTIONS)) {
-      for (const [v] of opts) put(el.querySelector('.lk-opts[data-key="' + key + '"] [data-v="' + v + '"] canvas'), key + ':' + v + '|' + tone, () => avatarShot({ ...base, [key]: v }, key));
+      for (const [v] of opts) if (!warming || key !== 'hair' || v === L.hair) put(el.querySelector('.lk-opts[data-key="' + key + '"] [data-v="' + v + '"] canvas'), key + ':' + v + '|' + (key === 'hair' ? headTone : tone), () => avatarShot({ ...base, [key]: v }, key));
     }
     for (const row of el.querySelectorAll('[data-covers]')) {
       const c = cover(fit, row.dataset.covers), chip = row.querySelector('.cover');
@@ -233,7 +234,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
     }
     for (const [key, opts] of Object.entries(OPTIONS)) {
-      el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
+      el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"' + (key === 'hair' ? ' title="' + n + '" aria-label="' + n + '"' : '') + '><canvas width="144" height="144"></canvas>' + (key === 'hair' ? '' : '<span>' + n + '</span>') + '</button>').join('');
     }
     strip(el.querySelector('.lk-slots')).innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" role="tab" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
     const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');

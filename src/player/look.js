@@ -200,7 +200,7 @@ export function buildBody(av, L) {
 
   const hat = F.head || F.extra.some(([n]) => n === 'toque') || suit ? null : L.hat;
   const worn = [F.head?.base, ...F.extra.map(([n]) => 'extra:' + n), hat && 'hat:' + hat].filter(Boolean);
-  for (const g of buildHair(hair, coverOf(worn))) add(g, av.head, L.hairColor);
+  for (const [g, tone] of buildHair(hair, coverOf(worn))) add(g, av.head, typeof tone === 'string' ? tone : tone ? '#' + new THREE.Color(L.hairColor).lerp(new THREE.Color(L.skin), tone).getHexString() : L.hairColor);
 
   if (T && kind === 'hoodie') {
     add(new THREE.TorusGeometry(0.105, 0.045, 5, 9, Math.PI).rotateX(-Math.PI / 2).scale(1.05, 1, 0.95).translate(0, 1.475, -0.035), av.chest, dark);

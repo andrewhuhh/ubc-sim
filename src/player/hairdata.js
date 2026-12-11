@@ -5,16 +5,45 @@
 /** The head's centre in body space (m): the height every hair and headwear builder measures from. */
 export const HEAD_Y = 1.68;
 
-/** Hair styles by id, in the order the Closet lists them. A new style needs an entry here and a builder in player/hair.js. */
+/**
+ * Hair styles by id. A look names its style by id on the wire and in saved looks (net/net.js), so an id is never
+ * renamed or removed. A new style needs an entry here, a place in HAIR_LIST and a builder in player/hair.js. `under` names the shape (hair.js UNDER_BUILD) a style takes under covering headwear when tucking
+ * it would lose what makes it that style (a bun becomes a low bun at the nape).
+ */
 export const HAIR = {
-  short: { name: 'Short' },
+  short: { name: 'Crop' },
   long: { name: 'Long' },
-  bun: { name: 'Bun' },
+  bun: { name: 'Low bun' },
   curly: { name: 'Curly' },
   ponytail: { name: 'Ponytail' },
   buzz: { name: 'Buzz' },
-  none: { name: 'None' },
+  none: { name: 'Bald' },
+  twoblock: { name: 'Two-block' },
+  comma: { name: 'Comma' },
+  curtains: { name: 'Curtains' },
+  downperm: { name: 'Straight fringe' },
+  shadowperm: { name: 'Perm' },
+  wolf: { name: 'Wolf cut' },
+  hime: { name: 'Hime' },
+  bob: { name: 'Bob' },
+  ccurl: { name: 'C-curl' },
+  clawclip: { name: 'Claw clip' },
+  twintails: { name: 'Twin tails' },
+  twinbraids: { name: 'Twin braids' },
+  fade: { name: 'Fade' },
+  cornrows: { name: 'Cornrows' },
+  twists: { name: 'Twists' },
+  braids: { name: 'Box braids' },
+  afro: { name: 'Afro' },
+  locs: { name: 'Locs' },
+  coils: { name: 'Coils' },
 };
+
+/** The order the Closet shows the styles in: shortest to longest, then the tied-up ones. */
+export const HAIR_LIST = [
+  'none', 'buzz', 'fade', 'short', 'twoblock', 'comma', 'curtains', 'downperm', 'shadowperm', 'curly', 'afro', 'coils', 'cornrows',
+  'twists', 'bob', 'wolf', 'ccurl', 'hime', 'long', 'locs', 'braids', 'bun', 'clawclip', 'ponytail', 'twintails', 'twinbraids',
+];
 
 /**
  * What each piece of headwear covers, by key: a head-slot base (player/cosmeticdata.js BASES), `extra:<name>` for a
