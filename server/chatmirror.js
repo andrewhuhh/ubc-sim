@@ -17,7 +17,7 @@ import { hiddenName } from '../src/net/namefilter.js';
 import { generatedName } from '../src/net/autoname.js';
 import { CHATMIRROR } from './modconfig.js';
 import { escapeDiscord, hookFor, postDiscord } from './discord.js';
-import { CHAT_KINDS, tierColor } from './linestyle.js';
+import { CHAT_KINDS, UNMIRRORED, tierColor } from './linestyle.js';
 import { BY_ID as FISH, TIERS, SIZE_ROLL } from '../src/activities/fishing/fishloot.js';
 
 const flat = (s, max) => [...String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
@@ -203,6 +203,7 @@ export class ChatMirror {
    * system one (PLAYER_MESSAGES_WEBHOOK_URL unset) shares the system queue. Never throws, never waits.
    */
   push(kind, line) {
+    if (UNMIRRORED.has(line?.k)) return;
     try {
       const to = hookFor(this.env, kind);
       if (!to) return;

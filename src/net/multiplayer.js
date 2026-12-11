@@ -69,13 +69,16 @@ export class Multiplayer {
     this.announce = announce;
     /** The local player's friend code, which feed lines about them carry (main.js wires it to social). */
     this.me = () => null;
+    /** Called when the Region's room-wide Discord invite item arrives (ui/discordshout.js). */
+    this.onInvite = null;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });
     this.joined = joined;
     this.net.on('roster', (news, id) => { if (!id && news) this.rosterNews(news); });
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'sky') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (it?.k === 'invite') this.onInvite?.();
+      else if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'sky') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';

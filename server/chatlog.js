@@ -5,6 +5,7 @@
 // CHATLOG.days, and GET /api/admin/chat reads a player's lines for staff (helper and up). Nothing here reaches players
 // or Discord (the chat mirror, server/chatmirror.js, is a separate copy of what went out).
 import { CHAT, CHATLOG, cleanCode } from '../src/net/protocol.js';
+import { UNMIRRORED } from './linestyle.js';
 import { hasSlur, maskProfanity } from '../src/net/chatfilter.js';
 import { HttpError, json } from './http.js';
 import { requireRole } from './staff.js';
@@ -26,7 +27,8 @@ export class ChatLog {
   }
 
   /** Queues one line from c in `room` (a channel: the room, 'global' or 'party:<id>'); `sent` is what went out instead, when replaced. */
-  add(c, room, text, verdict, sent = null, now = Date.now()) {
+  add(c, room, text, verdict, sent = null, now = Date.now(), k = 'player') {
+    if (UNMIRRORED.has(k)) return;
     if (!c?.account || !room) return;
     try {
       this.rows.push([now, room, c.account, clip(c.name, 40), clip(text), sent == null ? null : clip(sent), verdict]);
