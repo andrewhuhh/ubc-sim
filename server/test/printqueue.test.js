@@ -245,6 +245,20 @@ describe('print editions', () => {
     expect(await cents(a.buyer)).toBe(100000);
   });
 
+  it('never pays a sale twice: a sale staff reversed, and a revoke followed by the poster removal, each refund once', async () => {
+    const seller = await player('Twice'), mod = await player('ModE6', { role: 'mod' }), admin = await player('AdminE6', { role: 'admin' }), poster = await pin(seller);
+    const a = await sell(seller, mod, poster, 6000), b = await sell(seller, mod, poster, 6000);
+    expect((await mod.call('POST', '/api/admin/market/reverse', { body: { id: a.id, why: 'mistake' } })).status).toBe(200);
+    expect(await cents(a.buyer)).toBe(100000);
+    const img = (await mod.queue('approved')).images.find((x) => x.poster_id === poster);
+    expect((await mod.review({ action: 'revoke', hash: img.hash })).data).toMatchObject({ ok: true, refunded: 1 });
+    expect((await mod.review({ action: 'revoke', hash: img.hash })).data.error).toBe('not_open');
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).status).toBe(404);
+    expect([await cents(a.buyer), await cents(b.buyer), await cents(seller)]).toEqual([100000, 100000, 0]);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n, SUM(refund) AS refund, SUM(clawed) AS clawed FROM market_reversals WHERE seller_id = ?').bind(seller.id).first()).toEqual({ n: 2, refund: 12000, clawed: 10800 });
+  });
+
   it('an admin removing the poster refunds its prints; a seller who spent the money leaves the buyer whole and a debt logged; a hidden poster refunds nothing', async () => {
     const seller = await player('Removed'), mod = await player('ModE5', { role: 'mod' }), admin = await player('AdminE5', { role: 'admin' }), poster = await pin(seller);
     const a = await sell(seller, mod, poster, 20000);
