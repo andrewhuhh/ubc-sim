@@ -1,5 +1,5 @@
 // The Closet app (ui/phone/look.js) in the real phone with its category strip (kit .ui-strip, ui/kit/strip.js):
-// ui=closet&arg=<start|end|last|reopen>. start: as it opens on All; end: wheeled (vertical wheel events) to the strip's
+// ui=closet&arg=<start|end|last|reopen|hair[.<style id>]>. hair: the Basics tab with that style picked in the hair picker and scrolled to. start: as it opens on All; end: wheeled (vertical wheel events) to the strip's
 // end; last: the last category picked from the start; reopen: the Closet left at the strip's start, the last category
 // picked while it is closed, and the Closet opened again. stats: the strip's scroll, its fades and where the selected tab sits.
 import { DEFAULT_LOOK } from '../src/player/look.js';
@@ -18,8 +18,22 @@ export async function closetShot(arg = 'start', frames) {
   const noop = () => {};
   const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
   let look = { ...DEFAULT_LOOK, name: 'Sam' };
-  phone.addApp(lookApp({ look: () => look, update: (p) => { look = { ...look, ...p }; }, rename: async () => true, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: [] }), wearLocal: noop, light: noop, drop: noop }));
+  const app = lookApp({ look: () => look, update: (p) => { look = { ...look, ...p }; }, rename: async () => true, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: [] }), wearLocal: noop, light: noop, drop: noop });
+  phone.addApp(app);
   phone.openApp('look');
+  if (arg.startsWith('hair')) {
+    root.querySelector('.lk-tabs [data-tab="basics"]').click();
+    const grid = root.querySelector('.lk-opts[data-key="hair"]');
+    grid.querySelector('[data-v="' + (arg.split('.')[1] || 'wolf') + '"]').click();
+    app.sync();
+    grid.querySelector('.on').scrollIntoView({ block: 'center' });
+    for (let i = 0; i < 12; i++) {
+      await new Promise((done) => setTimeout(done, 250));
+      await frames(2);
+    }
+    const tiles = [...grid.children], t = tiles[0].getBoundingClientRect(), g = grid.getBoundingClientRect();
+    return { tiles: tiles.length, tile: [Math.round(t.width), Math.round(t.height)], grid: [Math.round(g.width), Math.round(g.height)], on: grid.querySelector('.on')?.title, label: root.querySelector('.lk-hair-name').textContent, drawn: tiles.filter((b) => b.querySelector('canvas').dataset.thumb).length };
+  }
   root.querySelector('.lk-tabs [data-tab="closet"]').click();
   const row = root.querySelector('.lk-slots'), settle = () => new Promise((done) => setTimeout(done, 600));
   await settle();

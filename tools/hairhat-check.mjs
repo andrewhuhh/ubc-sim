@@ -1,6 +1,7 @@
 // Hair under headwear (player/hairdata.js, player/hair.js): walks every hair style against every piece of headwear in
 // the registries and fails if hair shows through a covering crown.
-// - Every style in HAIR has a builder and every builder a style.
+// - Every style in HAIR has a builder and every builder a style, HAIR_LIST (the Closet order) holds each id once, the
+//   ids saved looks already use are still there, and no style is over the triangle cap.
 // - Every head-slot base, every legendary extra and every look hat that reaches the top of the head has a HEADWEAR entry.
 // - Under a covering piece no hair vertex sits above the cut (TUCK.tol), and the hair gathered at the cut lies under
 //   the piece's own mesh: a ray straight up and a ray outward (rising a little) from each gathered vertex both hit the headwear.
@@ -30,13 +31,20 @@ Object.assign(globalThis, {
 try { globalThis.navigator ??= { userAgent: '', maxTouchPoints: 0 }; } catch { /* Node's own navigator */ }
 
 const THREE = await import('three');
-const { HAIR, HEADWEAR, HEAD_Y, TUCK, coverOf } = await import('../src/player/hairdata.js');
+const { HAIR, HAIR_LIST, HEADWEAR, HEAD_Y, TUCK, coverOf } = await import('../src/player/hairdata.js');
 const { HAIR_BUILD, buildHair } = await import('../src/player/hair.js');
 const { buildBody, DEFAULT_LOOK } = await import('../src/player/look.js');
 const { CATALOG, BASES } = await import('../src/player/cosmeticdata.js');
 const { resolveFit, dressFit } = await import('../src/player/garments.js');
 
 assert.deepEqual(Object.keys(HAIR_BUILD).sort(), Object.keys(HAIR).sort(), 'every hair style has a builder and every builder a style');
+assert.deepEqual([...HAIR_LIST].sort(), Object.keys(HAIR).sort(), 'HAIR_LIST holds every hair style once');
+for (const id of ['short', 'long', 'bun', 'curly', 'ponytail', 'buzz', 'none']) assert.ok(HAIR[id], 'saved looks use the hair id ' + id);
+const TRI_CAP = 450, trisOf = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+for (const id of Object.keys(HAIR)) {
+  const tris = HAIR_BUILD[id]().reduce((n, p) => n + trisOf(Array.isArray(p) ? p[0] : p), 0);
+  assert.ok(tris <= TRI_CAP, id + ' is ' + tris + ' triangles, over the cap of ' + TRI_CAP);
+}
 
 function rig() {
   const av = { dims: { sh: 0.215, hip: 0.1, chest: 0.215, waist: 0.168 }, bones: [] };
@@ -109,7 +117,7 @@ for (const [key, src] of sources) {
   }
   for (const hair of Object.keys(HAIR)) {
     pairs++;
-    const whole = HAIR_BUILD[hair](), worn = buildHair(hair, cover);
+    const whole = HAIR_BUILD[hair]().map((p) => (Array.isArray(p) ? p[0] : p)), worn = buildHair(hair, cover).map(([g]) => g);
     const count = (list) => list.reduce((s, g) => s + g.attributes.position.count, 0);
     if (!cover) {
       if (count(worn) !== count(whole)) fail.push(hair + ' under ' + key + ': an open piece changed the hair');

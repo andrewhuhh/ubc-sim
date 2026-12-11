@@ -23,9 +23,10 @@ export function wearing(key) {
 const VIEWS = [[0, 0.06, 1.7], [1.05, 0.62, 1.25]];
 
 export async function hairHatShot(spec, SIZE, stage) {
-  const [what, mark = ''] = String(spec || 'grid').split('@'), one = what !== 'grid' && what.split(/\.(.*)/s);
-  const hairs = one ? [one[0]] : Object.keys(HAIR).filter((h) => h !== 'none'), keys = one ? [one[1]] : Object.keys(HEADWEAR);
-  const w = SIZE, h = SIZE, pad = one ? 0 : Math.round(SIZE * 0.22), cw = w * 2, left = one ? 0 : Math.round(SIZE * 0.7);
+  const [what, mark = ''] = String(spec || 'grid').split('@'), one = !/^grid[12]?$/.test(what) && what.split(/\.(.*)/s);
+  const half = /^grid[12]$/.test(what) ? Number(what[4]) : 0, every = Object.keys(HAIR).filter((h) => h !== 'none'), mid = Math.ceil(every.length / 2);
+  const hairs = one && !half ? [one[0]] : half === 1 ? every.slice(0, mid) : half === 2 ? every.slice(mid) : every, keys = one && !half ? [one[1]] : Object.keys(HEADWEAR);
+  const w = SIZE, h = SIZE, pad = one && !half ? 0 : Math.round(SIZE * 0.22), cw = w * 2, left = one ? 0 : Math.round(SIZE * 0.7);
   const out = Object.assign(document.createElement('canvas'), { width: left + cw * keys.length, height: pad + h * hairs.length, className: 'shot wide' });
   Object.assign(out.style, { width: '100vw', height: 'auto', background: '#f4efe2' });
   stage.append(out);
