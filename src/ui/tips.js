@@ -77,6 +77,7 @@ export const nudges = {
   cars: () => (TOUCH ? 'Hold the bike button to pick a vehicle. Tap it to call the last one.' : 'Hold ' + K.hint('bike') + ' to pick a vehicle. Tap it to call the last one.'),
   homedoor: () => 'The glowing door is yours. ' + (TOUCH ? 'Tap Enter your room there.' : 'Press ' + K.hint('interact') + ' there to go in.'),
   helm: () => (TOUCH ? 'Push the stick forward for throttle and back to slow her. Side to side steers.' : 'Hold ' + K.hint('forward') + ' for throttle, ' + K.hint('back') + ' to slow her, ' + K.hint('left') + ' and ' + K.hint('right') + ' to steer.'),
+  sonar: () => 'Sonar shows fish below. Steer toward the arrow.',
   fightzone: () => 'The fight is in colour. Step out and you have ' + FIGHT.outside + ' s to get back.',
   bounds: () => 'Past the campus edge, you have ' + OUT.count + ' seconds to turn back.',
 };

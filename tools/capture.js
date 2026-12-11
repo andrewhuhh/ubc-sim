@@ -826,6 +826,38 @@ const UI = {
     const overlaps = TOUCH ? [...document.querySelectorAll('#touch .t-btn')].filter((b) => getComputedStyle(b).display !== 'none' && hits(b.getBoundingClientRect())).map((b) => b.dataset.act) : undefined;
     return { shown: !el.hidden, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), box: [r.left, r.top, r.right, r.bottom].map(Math.round), dist: el.lastChild.textContent, tone: getComputedStyle(el).getPropertyValue('--c').trim(), overlaps };
   },
+  /**
+   * The helm fishfinder tile (activities/fishing/sonar.js) in the corner stack of the real HUD markup over open water:
+   * arg 'off' (no return, nothing shows), 'cold' (a faint return off the port bow), 'warm' (to starboard), 'hot' (over
+   * the school, dead ahead), 'bearing' (a warm return astern), 'lost' (the signal just dropped, before the fade) or 'tip'
+   * (warm with its first-time tip). Under --touch the touch layout (ui/touch.js) shows, and the result names any touch
+   * button the tile overlaps.
+   */
+  async sonar(arg) {
+    arg ||= 'warm';
+    localStorage.clear();
+    const [{ Sonar }, { Tips }, { TOUCH }, html] = await Promise.all([import('../src/activities/fishing/sonar.js'), import('../src/ui/tips.js'), import('../src/core/quality.js'), fetch('index.html').then((r) => r.text())]);
+    const doc = new DOMParser().parseFromString(html, 'text/html'), hudEl = doc.getElementById('hud');
+    hudEl.hidden = false;
+    document.body.append(hudEl, doc.getElementById('tip-stack'));
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 46%, #2f5a78 46%, #1f415a)';
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+      const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+      new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
+    }
+    const tips = new Tips(() => {}), sonar = new Sonar({ corner: document.getElementById('corner'), holding: () => true, tips: arg === 'tip' ? tips : null });
+    const read = { off: [0, 0], cold: [0.2, 7], warm: [0.55, 2], hot: [0.94, 0], bearing: [0.5, 4], lost: [0.6, 1], tip: [0.55, 2] }[arg];
+    sonar.heard(read);
+    if (arg === 'lost') sonar.heard([0, 0]);
+    sonar.frame();
+    await frames(6);
+    const el = sonar.el, r = el.getBoundingClientRect(), tile = sonar.tile.getBoundingClientRect(), dir = sonar.tile.querySelector('.sn-dir').getBoundingClientRect();
+    const hits = (b) => b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    const overlaps = TOUCH ? [...document.querySelectorAll('#touch .t-btn')].filter((b) => getComputedStyle(b).display !== 'none' && hits(b.getBoundingClientRect())).map((b) => b.dataset.act) : undefined;
+    return { shown: !el.hidden, cls: sonar.tile.className, box: [r.left, r.top, r.right, r.bottom].map(Math.round), tile: [tile.width, tile.height], arrow: [Math.round(dir.width), Math.round(dir.height)], clearRight: Math.round(innerWidth - r.right), overlaps, tip: document.querySelector('#tip-stack .ui-nudge')?.textContent };
+  },
   async deepsea() {
     localStorage.clear();
     const [{ Locator }, { DEEP_SEA }, { TOUCH }, { fillToast }, html] = await Promise.all([import('../src/ui/location.js'), import('../src/activities/fishing/offshore.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), fetch('index.html').then((r) => r.text())]);
