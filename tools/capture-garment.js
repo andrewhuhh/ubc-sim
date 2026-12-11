@@ -15,6 +15,7 @@ const MERCH_TOPS = { ...T0, ...HOMECOMING_TOPS }, MERCH_EXTRAS = { ...X0, ...HOM
 const SETS = {
   hcscarf: { acc: 'hcscarf', c: ['#f2a900', '#0c2344'] },
   bird: { top: 'birdsuit', extra: 'birdhood', c: ['#1f5fa8', '#d6e6f7'], bald: true },
+  birdhead: { top: 'birdsuit', extra: 'birdhood', c: ['#1f5fa8', '#d6e6f7'], bald: true, close: true },
   varsity: { top: 'varsity', c: ['#0c2344', '#f2a900'] },
   halfzip: { top: 'halfzip', c: ['#e9e4d6', '#0c2344'] },
   gown: { top: 'gown', extra: 'mortarboard', c: ['#16171c', '#f2a900'] },
@@ -52,15 +53,15 @@ export async function garmentShot(spec, SIZE, stage) {
   scene.add(rig.group);
   const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 50), tile = Object.assign(document.createElement('canvas'), { width: w, height: h }), stats = {};
   for (const [r, [name, c]] of rows.entries()) {
-    const set = SETS[name], headOnly = !set.top && !set.acc;
+    const set = SETS[name], headOnly = set.close || (!set.top && !set.acc);
     for (const [b, build] of ['broad', 'slim'].entries()) {
-      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: set.bald ? 'none' : headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: set.bald ? '#f2a900' : '#3b4252', ...(set.bald ? { top: 'tee' } : set.acc ? { topColor: '#8d939c' } : {}), fit: set.top ? { top: ['dev.top'] } : {} });
+      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: set.bald ? 'none' : headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: '#3b4252', ...(set.bald ? { top: 'tee' } : set.acc ? { topColor: '#8d939c' } : {}), fit: set.top ? { top: ['dev.top'] } : {} });
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
       stats[name] = dress(av, set, c);
       scene.add(av.root);
       av.root.updateMatrixWorld(true);
-      const y = headOnly ? 1.72 : set.extra ? 1.05 : 1.25, d = headOnly ? 2.2 : set.bald ? 5 : set.extra ? 6.2 : 3.6;
+      const y = set.close ? 1.78 : headOnly ? 1.72 : set.extra ? 1.05 : 1.25, d = set.close ? 2.6 : headOnly ? 2.2 : set.bald ? 5 : set.extra ? 6.2 : 3.6;
       for (const [v, yaw] of VIEWS.entries()) {
         cam.position.set(Math.sin(yaw) * d, y + 0.25, Math.cos(yaw) * d);
         cam.lookAt(0, y, 0);

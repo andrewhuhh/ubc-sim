@@ -125,37 +125,37 @@ export const HOMECOMING_ACCS = {
 };
 
 export const HOMECOMING_TOPS = {
-  /** Campus bird suit: a round feathered body with a pale belly, wing sleeves with three feather tips, and a fan tail. An original bird: no logo, not the mascot. */
+  /** Campus bird suit: a round feathered body with a pale belly, wing sleeves stepping down to three feather tips at the wrist, and a wide fan tail. An original bird: no logo, not the mascot. */
   birdsuit: (k) => {
-    const { B, add, front, D } = k, w = D.waist + 0.03;
+    const { B, add, D } = k, w = D.waist + 0.03;
     add(cyl(w + 0.012, w + 0.004, 0.25, 8, 0, 1.1, 0, 0.82), B.spine);
     add(cyl(D.chest + 0.02, w + 0.012, 0.28, 8, 0, 1.35, 0, 0.76), B.chest);
     add(cyl(w + 0.004, w - 0.03, 0.1, 8, 0, 0.93, 0, 0.82), B.hips);
     add(new THREE.SphereGeometry(0.13, 8, 6).scale(1, 1.45, 0.4).translate(0, 1.2, w * 0.8 - 0.012), B.spine, C2);
     k.sleeve = { kind: 'long' };
     for (let i = 0; i < 2; i++) {
-      const sx = i ? 1 : -1, ax = sx * D.sh;
+      const sx = i ? 1 : -1, ax = sx * D.sh, x = ax + sx * 0.03;
       add(ball(0.072, 7, 5, ax, 1.42, 0), B.arms[i]);
       add(cyl(0.062, 0.056, 0.28, 7, ax, 1.28, 0), B.uppers[i]);
       add(ball(0.056, 6, 4, ax, 1.14, 0), B.elbows[i]);
       add(cyl(0.056, 0.05, 0.25, 7, ax, 1.015, 0), B.elbows[i]);
-      add(box(0.016, 0.3, 0.2, ax + sx * 0.03, 1.27, -0.1), B.uppers[i], { col: 'dark' });
-      for (let f = 0; f < 3; f++) add(box(0.016, 0.3 - f * 0.05, 0.075, ax + sx * 0.03, 0.99 - f * 0.012, -0.03 - f * 0.078), B.elbows[i], f % 2 ? C2 : { col: 'dark' });
+      for (const [h, d, y, z] of [[0.26, 0.07, 1.29, -0.075], [0.2, 0.07, 1.31, -0.14]]) add(box(0.016, h, d, x, y, z), B.uppers[i], { col: 'dark' });
+      for (const [h, d, y, z, c] of [[0.27, 0.06, 1.0, -0.05, 0], [0.2, 0.06, 1.03, -0.105, 1], [0.13, 0.055, 1.06, -0.155, 0]]) add(box(0.016, h, d, x, y, z), B.elbows[i], c ? C2 : { col: 'dark' });
     }
-    for (const a of [-0.5, 0, 0.5]) add(box(0.1, 0.02, 0.36, 0, 0, -0.18).rotateX(0.6).rotateY(a).translate(0, 0.98, -w * 0.7), B.hips, a ? { col: 'dark' } : C2);
+    for (const [a, c] of [[-0.9, 0], [-0.45, 1], [0, 0], [0.45, 1], [0.9, 0]]) add(box(0.1, 0.014, 0.34, 0, 0, -0.17).rotateX(0.5).rotateY(a).translate(0, 0.99, -w * 0.68), B.hips, c ? C2 : { col: 'dark' });
   },
 };
 
 export const HOMECOMING_EXTRAS = {
-  /** Campus bird hood: a feathered hood round the face, a short gold beak as its peak, a three-feather crest and round eyes. Covers hair like a toque. */
+  /** Campus bird hood: a feathered hood round the face, a big gold beak out over the brow, two large costume eyes above the face, and a tall three-feather crest. Covers hair like a toque. */
   birdhood: ({ add, B, hy }) => {
-    add(new THREE.SphereGeometry(0.168, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(1, 1.1, 1.08).rotateX(-0.5).translate(0, hy + 0.005, -0.004), B.head);
-    add(new THREE.ConeGeometry(0.075, 0.17, 4, 1).scale(1.15, 1, 0.6).rotateX(Math.PI / 2 + 0.25).translate(0, hy + 0.095, 0.185), B.head, { col: '#f2a900' });
+    add(new THREE.SphereGeometry(0.172, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(1, 1.14, 1.08).rotateX(-0.5).translate(0, hy + 0.01, -0.004), B.head);
+    add(new THREE.ConeGeometry(0.085, 0.24, 4, 1).scale(1.25, 1, 0.55).rotateX(Math.PI / 2 + 0.12).translate(0, hy + 0.125, 0.235), B.head, { col: '#f2a900' });
     for (const sx of [-1, 1]) {
-      add(ball(0.03, 6, 4, sx * 0.075, hy + 0.135, 0.125), B.head, { col: '#f6f1e3' });
-      add(ball(0.014, 5, 3, sx * 0.078, hy + 0.138, 0.15), B.head, { col: '#16171c' });
+      add(new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.1, 0.6).translate(sx * 0.082, hy + 0.185, 0.118), B.head, { col: '#f6f1e3' });
+      add(new THREE.SphereGeometry(0.024, 6, 5).scale(1, 1.1, 0.6).translate(sx * 0.078, hy + 0.18, 0.146), B.head, { col: '#16171c' });
     }
-    for (const [dz, h, r] of [[0.03, 0.15, -0.25], [-0.04, 0.19, -0.6], [-0.11, 0.15, -0.95]]) add(box(0.028, h, 0.07, 0, 0, 0).rotateX(r).translate(0, hy + 0.2 + h * 0.2, dz), B.head, C2);
+    for (const [dx, h, rz] of [[0, 0.24, 0], [-0.07, 0.19, 0.38], [0.07, 0.19, -0.38]]) add(box(0.075, h, 0.03, 0, h / 2, 0).rotateZ(rz).rotateX(-0.25).translate(dx, hy + 0.17, -0.03), B.head, { col: 'dark' });
     add(new THREE.TorusGeometry(0.105, 0.03, 4, 10, Math.PI).rotateX(-Math.PI / 2).translate(0, 1.5, -0.02), B.chest, { col: 'dark' });
   },
 };
