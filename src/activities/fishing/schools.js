@@ -14,7 +14,7 @@ import { deepSea } from './offshore.js';
  * landing within `r` m of a live one, outside any frenzy, multiplies its tier weights by `tiers` and its shiny odds by
  * `shiny`. Sonar reads one out to `range` m, every `ping` ms at most.
  */
-export const SCHOOL = { r: 60, orbit: 60, drift: 0.3, spread: 300, lanes: 3, slot: 60, min: 45, max: 90, gap: 200, range: 400, ping: 1000, tiers: [1, 1, 1.15, 1.25, 1.15], shiny: 1.25 };
+export const SCHOOL = { r: 60, orbit: 60, drift: 0.3, spread: 300, lanes: 3, slot: 60, min: 90, max: 180, gap: 200, range: 800, ping: 1000, tiers: [1, 1, 1.3, 1.6, 1.3], shiny: 1.5 };
 
 const SLOT = SCHOOL.slot * 60000;
 const POINTS = Object.entries(DEEP_FRENZY_AT).flatMap(([zone, pts]) => pts.map(([x, z]) => ({ zone, x, z })));

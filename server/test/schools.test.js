@@ -42,7 +42,7 @@ describe('hidden schools', () => {
     expect(where(seedOf('another'))).not.toEqual(where(SEED));
   });
 
-  it('keep at least one live, in the deep sea, never near a live frenzy, each 45 to 90 min long', () => {
+  it('keep at least one live, in the deep sea, never near a live frenzy, each min to max min long', () => {
     const seen = new Map();
     for (let t = T0; t < T0 + 3 * 24 * 60 * MIN; t += 2 * MIN) {
       const now = schoolsAt(SEED, t);
@@ -88,6 +88,19 @@ describe('hidden schools', () => {
     const near = sonarAt(SEED, t, p.x + 100, p.z, 0), far = sonarAt(SEED, t, p.x + 300, p.z, 0);
     if (near && far) expect(near[0]).toBeGreaterThan(far[0]);
     expect(sonarAt(0, t, p.x, p.z, 0)).toBeNull();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const at = (d) => [p.x + dx * d, p.z + dz * d];
+      if (!deepSea(...at(SCHOOL.range - 100)) || !deepSea(...at(SCHOOL.range + 100))) continue;
+      const others = schoolsAt(SEED, t).filter((o) => Math.hypot(schoolPos(o, t).x - at(SCHOOL.range + 100)[0], schoolPos(o, t).z - at(SCHOOL.range + 100)[1]) < SCHOOL.range);
+      expect(sonarAt(SEED, t, ...at(SCHOOL.range - 100), 0)?.[0]).toBeGreaterThan(0);
+      if (others.length === 0) expect(sonarAt(SEED, t, ...at(SCHOOL.range + 100), 0)).toBeNull();
+    }
+  });
+
+  it('pay a modest bonus, with lower shiny odds than a deep-sea frenzy', () => {
+    expect(SCHOOL.tiers.slice(0, 2)).toEqual([1, 1]);
+    SCHOOL.tiers.forEach((m) => expect(m).toBeLessThanOrEqual(1.6));
+    expect(SCHOOL.shiny).toBeLessThan(DEEP_FRENZY.shiny);
   });
 
   it('raise Rare, Epic and Legendary bites and the shiny odds a little for a cast over one, and only on the server', () => {
@@ -99,7 +112,7 @@ describe('hidden schools', () => {
     expect(client.sc).toBe(0);
     const share = (o, k) => o.tier[k] / o.tier.reduce((a, b) => a + b, 0);
     expect(share(over, 3)).toBeGreaterThan(share(client, 3) * 1.1);
-    expect(share(over, 3)).toBeLessThan(share(client, 3) * DEEP_FRENZY.tiers[3]);
+    expect(share(over, 3)).toBeLessThan(share(client, 3) * SCHOOL.tiers[3]);
     expect(over.shiny).toBeGreaterThan(client.shiny);
   }, 60000);
 
