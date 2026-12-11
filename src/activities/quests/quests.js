@@ -1,0 +1,126 @@
+import { Cast, castLook } from '../../npc/cast.js';
+import { bodyAxis } from '../../core/interact.js';
+import { store } from '../../core/store.js';
+import { fetchQuests, questAct } from '../../net/quests.js';
+import { QUEST, giverAt, placeOf } from './questdata.js';
+import { SPOTS } from './spots.js';
+
+// The Thunderbird Homecoming quest in the world (questdata.js, server/quests.js). Two cast bodies are built at boot and
+// stay hidden until the server says the quest is open to this account: one outside (nest-door), one in the Nest's realm
+// (nest-in), and the giver shows at the spot its current step names. Talking says the step's line and asks the server
+// to settle it; while a fact or place step is current the server is asked again now and then. The server alone
+// decides; a passed step is one toast, with a Track chip where the next step has a place.
+
+const Q = QUEST.homecoming;
+/** Seconds between checks while a fact step is current, and while near a place step's point. */
+const FACT_S = 30, PLACE_S = 4;
+/** How high (m over the feet) the giver's name tag sits. */
+const TAG_Y = 1.9;
+/** The device's note that the quest was offered (store key 'quests'). */
+const OFFERED = 'quests';
+
+export class Quests {
+  /** ctx: { scene, camera, player, toast(text, ms, intent, track), tips, inside: () => boolean, state: () => string }, interiors: the Interiors system. */
+  constructor(ctx, interiors) {
+    this.ctx = ctx;
+    this.out = new Cast(ctx, 1);
+    this.in = new Cast(ctx, 1);
+    this.in.indoor = true;
+    interiors.riders.push(this.in.bodies.people, this.in.bodies.umbrellas);
+    const look = castLook(7, Q.giver.shirt, Q.giver.pants);
+    const stand = (cast, key) => {
+      const s = SPOTS[key];
+      const n = cast.add({ name: Q.giver.name, x: s.x, z: s.z, heading: s.face, shown: false, tagY: TAG_Y, look });
+      if (s.y != null) n.y = s.y;
+      n.target.name = n.name;
+      return n;
+    };
+    this.npcs = { 'nest-door': [this.out, stand(this.out, 'nest-door')], 'nest-in': [this.in, stand(this.in, 'nest-in')] };
+    this.step = null;
+    this.busy = false;
+    this.t = 0;
+  }
+
+  get materials() {
+    return [...this.out.materials, ...this.in.materials];
+  }
+
+  /** Fetches the account's state; nothing shows while the quest is shut. */
+  async load() {
+    const r = await fetchQuests();
+    const q = r?.quests?.find((x) => x.id === Q.id);
+    if (!q) return;
+    this.set(q.step);
+    if (q.step === 0 && !store.get(OFFERED, null)) {
+      store.set(OFFERED, 1);
+      this.ctx.toast('Someone at the Nest needs a hand.', 6000, null, this.trackOf(0));
+    }
+  }
+
+  set(step) {
+    this.step = step;
+    const at = giverAt(Q, step), line = step < Q.steps.length ? Q.steps[step].say : Q.done;
+    for (const [key, [, n]] of Object.entries(this.npcs)) {
+      n.shown = key === at;
+      n.lines = n.shown ? [line] : null;
+    }
+  }
+
+  /** Where the Track chip points for step i: its own track, else its spot, else nothing. */
+  trackOf(i) {
+    const s = Q.steps[i];
+    if (!s) return null;
+    if (s.track) return s.track;
+    const p = placeOf(s);
+    return p ? { name: Q.giver.name, x: p.x, z: p.z } : null;
+  }
+
+  /** Asks the server to settle the current step; `by` is the [cast, npc] talked to, which says the next step's line. */
+  async ask(op, by = null) {
+    if (this.busy || this.step == null || this.step >= Q.steps.length) return;
+    this.busy = true;
+    const r = await questAct(Q.id, op);
+    this.busy = false;
+    if (!r || r.step === this.step) return;
+    this.set(r.step);
+    const next = r.step < Q.steps.length ? Q.steps[r.step].say : Q.done;
+    if (by) by[0].say(by[1], next);
+    if (r.done) this.ctx.toast(Q.name + ' complete. Badge added to your backpack.', 5000, 'good');
+    else if (r.passed != null) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
+  }
+
+  /** The [cast, npc] showing now, if any. */
+  shown() {
+    return Object.values(this.npcs).find(([, n]) => n.shown) || null;
+  }
+
+  /** The giver in reach, as a target for the E pick. */
+  target(hint) {
+    const s = this.shown();
+    if (!s) return null;
+    const [cast] = s, n = cast.nearest;
+    if (!n) return null;
+    this.ctx.tips?.show('quest');
+    const b = bodyAxis(n);
+    return { key: n, x: b.x, z: b.z, prompt: hint + ' Talk to ' + n.name, act: () => (cast.talk(n), this.ask('talk', [cast, n]), true), hl: { person: n } };
+  }
+
+  update(dt) {
+    const inside = !!this.ctx.inside(), play = this.ctx.state() === 'play';
+    this.out.update(dt, !inside && this.npcs['nest-door'][1].shown);
+    this.out.hud(!inside && play && this.npcs['nest-door'][1].shown);
+    this.in.update(dt, inside && this.npcs['nest-in'][1].shown);
+    this.in.hud(inside && play && this.npcs['nest-in'][1].shown);
+    const s = this.step != null && Q.steps[this.step];
+    if (!s || !play || (this.t += dt) < PLACE_S) return;
+    const p = this.ctx.player.pos;
+    const at = s.kind === 'reach' && placeOf(s);
+    if (at && Math.hypot(p.x - at.x, p.z - at.z) <= at.r && p.y >= (s.floor ?? -Infinity)) {
+      this.t = 0;
+      this.ask('check');
+    } else if (s.kind === 'fact' && this.t >= FACT_S && !document.hidden) {
+      this.t = 0;
+      this.ask('check');
+    }
+  }
+}

@@ -1,0 +1,109 @@
+// The Thunderbird Homecoming giver (activities/quests/quests.js): quest=<meet|next>[&touch=1].
+// The real Quests with a stand-in quest state on a stand-in floor at the nest-door spot: meet, the giver with its name
+// tag, the E prompt and the first step's line; next, the line said after the first step passes and the toast naming the
+// next step. Materials are warmed first, and the shot
+// fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
+import * as THREE from 'three';
+
+const DT = 1 / 60;
+
+export async function questShot(arg = 'meet', SIZE, stage, frames) {
+  if (!['meet', 'next'].includes(arg)) throw new Error('quest=<meet|next>');
+  const [{ Quests }, { QUEST }, { SPOTS }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { fillToast }, { TrackOffer }] = await Promise.all([
+    import('../src/activities/quests/quests.js'), import('../src/activities/quests/questdata.js'), import('../src/activities/quests/spots.js'), import('../src/player/avatar.js'),
+    import('../src/player/look.js'), import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), import('../src/ui/marks/track.js'),
+  ]);
+  const Q = QUEST.homecoming;
+  const w = innerWidth * devicePixelRatio, h = innerHeight * devicePixelRatio;
+  const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh' });
+  const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9fbcd8');
+  const spot = SPOTS['nest-door'];
+  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  sun.position.set(spot.x - 6, 12, spot.z + 8);
+  sun.target.position.set(spot.x, 0, spot.z);
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(30, 0.1, 30).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1 }));
+  floor.position.set(spot.x, 0, spot.z);
+  scene.add(floor);
+
+  if (!document.getElementById('hud')) {
+    const html = await fetch('index.html').then((r) => r.text());
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+  }
+  const step = 0;
+  const real = fetch;
+  window.fetch = (url, o) => {
+    const path = new URL(url, location.href).pathname;
+    if (path.startsWith('/api/quests')) return Promise.resolve(new Response(JSON.stringify(o?.method === 'POST' ? { id: Q.id, step: step + 1, done: step + 1 >= Q.steps.length, passed: step } : { quests: [{ id: Q.id, step, done: false }] }), { headers: { 'Content-Type': 'application/json' } }));
+    return real(url, o);
+  };
+  const toastEl = document.getElementById('toast');
+  const marks = { ctx: { can: () => true }, tracked: null, untrack() {}, track() {} };
+  const offer = new TrackOffer({ marks, resolve: (t) => t, ready: () => true });
+  let toasted = null;
+  const toast = (text, ms, intent, track) => {
+    toasted = text;
+    fillToast(toastEl, text, intent);
+    if (track) offer.attach(toastEl, track, () => {});
+    toastEl.hidden = false;
+  };
+  const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
+  me.setVisible(true);
+  scene.add(me.root);
+  const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
+  const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
+  const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, inside: () => false, state: () => 'play' }, { riders: [] });
+  quests.set(0);
+
+  const ahead = 1.7, face = spot.face;
+  player.pos.set(spot.x + Math.sin(face) * ahead, 0, spot.z + Math.cos(face) * ahead);
+  me.root.position.copy(player.pos);
+  me.root.rotation.set(0, face + Math.PI, 0);
+  const side = new THREE.Vector3(Math.cos(face), 0, -Math.sin(face));
+  const mid = new THREE.Vector3(spot.x, 0, spot.z).lerp(player.pos, 0.5);
+  cam.position.copy(mid).addScaledVector(side, -2.6).add(new THREE.Vector3(Math.sin(face) * 2.2, 1.7, Math.cos(face) * 2.2));
+  if (w < h) cam.position.lerp(mid, -0.9).setY(2.2);
+  cam.lookAt(mid.x, 1.05, mid.z);
+  cam.updateMatrixWorld(true);
+
+  const tick = (n) => {
+    for (let i = 0; i < n; i++) {
+      me.animate(DT, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
+      quests.update(DT);
+    }
+    scene.updateMatrixWorld(true);
+  };
+  tick(2);
+  quests.out.bodies.people.frustumCulled = false;
+  await warmUp(renderer, scene, cam, { shadows: false, materials: quests.materials });
+  renderer.render(scene, cam);
+  const warmed = renderer.info.programs.length;
+  tick(30);
+  const t = quests.target('<kbd>E</kbd>');
+  if (!t) throw new Error('no giver target at nest-door');
+  if (arg === 'meet') quests.out.talk(t.key);
+  else await t.act();
+  for (let i = 0; i < 20 && quests.busy; i++) await new Promise((r) => setTimeout(r, 20));
+  tick(1);
+  renderer.render(scene, cam);
+  const compiled = renderer.info.programs.length - warmed;
+  if (compiled) throw new Error('the giver compiled ' + compiled + ' programs the warm-up missed');
+  stage.append(out);
+  quests.out.hud(true);
+  const p = document.getElementById('prompt');
+  p.innerHTML = stackPrompt(t.prompt);
+  p.hidden = false;
+  if (TOUCH) {
+    document.documentElement.classList.add('touch');
+    document.body.classList.add('touch');
+  }
+  await frames(3);
+  return { prompt: t.prompt, said: t.key.bubble, toast: toasted, compiled };
+}
