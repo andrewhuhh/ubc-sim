@@ -26,6 +26,7 @@ import { prepareBeaty, addBeaty } from './beaty.js';
 import { prepareAsianCentre, addAsianCentre } from './asian.js';
 import { prepareLonghouse, addLonghouse } from './longhouse.js';
 import { preparePharm, addPharm } from './pharm.js';
+import { prepareGateway, addGateway } from './gateway.js';
 import { prepareBuchanan, addBuchanan } from './buchanan.js';
 import { prepareForestry, addForestry } from './forestry.js';
 import { prepareOrchard, addOrchard } from './orchard.js';
@@ -158,6 +159,7 @@ addLandmarks.prepare = (data) => {
   plan.asian = prepareAsianCentre(data);
   plan.longhouse = prepareLonghouse(data);
   plan.pharm = preparePharm(data);
+  plan.gateway = prepareGateway(data);
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
   plan.orchard = prepareOrchard(data);
@@ -767,6 +769,7 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.asian) addAsianCentre(plan.asian, { merge, M, mats });
   if (plan.longhouse) addLonghouse(plan.longhouse, { merge, M });
   if (plan.pharm) addPharm(plan.pharm, { merge, M, mats });
+  if (plan.gateway) addGateway(plan.gateway, { merge, M, mats });
   if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
   addForestry(plan.forestry, { group, merge, M, mats, paint });
   const orchard = plan.orchard ? addOrchard(plan.orchard, { group, M }) : null;
