@@ -7,12 +7,12 @@ import { onBag } from '../../economy/inventory.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
+import { worthHtml } from '../kit/worth.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
 import { VENUES_OPEN } from '../../activities/venues/venuedata.js';
 import { saves } from '../../net/saves.js';
 import { netWorth } from '../../net/worth.js';
-import { money } from '../../economy/format.js';
 import { store } from '../../core/store.js';
 import { hand as kitHand, dressHand } from '../kit/hand.js';
 
@@ -246,7 +246,7 @@ export class Notebook {
 
   worthLine() {
     const w = this.worth;
-    return w ? 'Net worth <b>' + money(w.worth) + '</b> · Highest <b>' + money(w.peak) + '</b>' : '';
+    return w ? 'Net worth <b>' + worthHtml(w.worth) + '</b> · Highest <b>' + worthHtml(w.peak) + '</b>' : '';
   }
 
   stamp(s, a) {

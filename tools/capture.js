@@ -1412,10 +1412,12 @@ const UI = {
    * The Newsletter app (ui/phone/newsletter.js) against stand-in newsletter routes: issue (No. 12, ties on the boards,
    * the anonymous loss, new fish records, race bests), midweek, past (the list), live (the week so far), note (the
    * publish notice on the phone's banner), hud (the same on the HUD toast with the phone away) or photos (the issue with
-   * its Photos of the week, scrolled to them).
+   * its Photos of the week, scrolled to them). A board id after a dot (issue.casino) scrolls that board to the top.
    */
   async news(arg = 'issue') {
     localStorage.clear();
+    let board;
+    [arg, board] = (arg || 'issue').split('.');
     const hud = arg === 'hud', photos = arg === 'photos';
     if (photos) arg = 'issue';
     await fakeNewsletter(photos);
@@ -1449,6 +1451,11 @@ const UI = {
       imgs.forEach((img, i) => (img.loading = 'eager', img.closest('figure').hidden = false, img.src = scene(i + 1, 640, 360).toDataURL('image/jpeg', 0.85)));
       await Promise.all(imgs.map((img) => img.decode().catch(() => {})));
       root.querySelector('.nl-photos')?.scrollIntoView({ block: 'end' });
+    }
+    if (board) {
+      const { BOARDS } = await import('../src/activities/newsletter/newsdata.js');
+      const h = [...root.querySelectorAll('.nl-pane .ui-h')].find((x) => x.textContent === BOARDS[board]);
+      if (h) (h.style.scrollMarginTop = 'var(--ui-s6)'), h.scrollIntoView({ block: 'start' });
     }
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
@@ -2358,6 +2365,7 @@ const UI = {
       { k: 'ko', who: 'Theo', wc: 'FRIEND2', z: 3, ...mina },
       { k: 'flip', c: 4000, who: 'Ann', wc: 'MECODE2', ...mina },
       { k: 'win', game: 'Blackjack', c: 25000, ...theo },
+      { k: 'record', rec: 'rich', c: 1_402_000, ...mina },
       { k: 'fish', id: 'sturgeon', amb: 1, ...me },
       { k: 'fish', id: 'coho', kg: 3.4, ...mina },
       { k: 'fish', id: 'chinook', shiny: true, kg: 11.2, ...me },

@@ -880,7 +880,7 @@ export class Chat {
   /**
    * A system-style line (class `kind`) whose parts are text, SHINY, { friend: name } (bold in the friend colour), { who: name, code }
    * (a name that opens onName's menu, like a peer's), YOU (the
-   * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
+   * local player: "You", or "you" mid-line) or { text, color?, cls? } (bold in that colour, or that class), in channel `ch`: room news and
    * joins ('roster') in Global, the rest in every channel. Answers the line.
    */
   notice(parts, kind = 'system', ch = kind === 'roster' ? 'global' : 'all') {
@@ -912,6 +912,7 @@ export class Chat {
         } else {
           b.textContent = p.text;
           b.style.color = p.color;
+          if (p.cls) b.className = p.cls;
         }
         li.append(b);
       }
