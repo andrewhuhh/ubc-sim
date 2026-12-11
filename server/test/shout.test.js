@@ -1,8 +1,8 @@
-import { env } from 'cloudflare:test';
+import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
-import { SESSION_COOKIE, RT, SHOUT, COMMUNITY, LINK_HOSTS, safeLink } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, RT, SHOUT, regionName, COMMUNITY, LINK_HOSTS, safeLink } from '../../src/net/protocol.js';
 import { ChatMirror } from '../chatmirror.js';
 import { ChatLog } from '../chatlog.js';
 import { UNMIRRORED } from '../linestyle.js';
@@ -49,6 +49,46 @@ describe('a client cannot forge a server line', () => {
     for (const m of feeds) expect(m[0]).toBe(a.tid);
     expect(feeds.some((m) => m[0] === 0)).toBe(false);
     expect(a.tid).toBeGreaterThan(0);
+  });
+});
+
+describe('the room cadence', () => {
+  const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
+  const invites = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').flatMap((m) => m[1][2]).filter((it) => it.k === 'invite');
+
+  it('sends a quiet room one invite item after SHOUT.roomMs, from the alarm, with no chat', async () => {
+    const t0 = Date.now() + 3600e6;
+    vi.useFakeTimers({ toFake: ['Date'], now: t0 });
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const room = 'shout-' + crypto.randomUUID().slice(0, 8);
+      const a = await player(room, 'Ann', 0);
+      const stub = region(room);
+      await sleep(100);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(invites(a)).toEqual([]);
+      vi.setSystemTime(t0 + SHOUT.roomMs - 1000);
+      a.send([0, ['a', 0]]);
+      await sleep(50);
+      await runDurableObjectAlarm(stub);
+      await sleep(50);
+      expect(invites(a)).toEqual([]);
+      vi.setSystemTime(t0 + SHOUT.roomMs + 1000);
+      a.send([0, ['a', 0]]);
+      await sleep(50);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      await until(() => invites(a).length);
+      await runDurableObjectAlarm(stub);
+      await sleep(50);
+      expect(invites(a)).toEqual([{ k: 'invite' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20000);
+
+  it('schedules nothing for a room with no players', async () => {
+    const stub = region('shout-empty-' + crypto.randomUUID().slice(0, 8));
+    expect(await runDurableObjectAlarm(stub)).toBe(false);
   });
 });
 

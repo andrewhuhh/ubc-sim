@@ -524,7 +524,6 @@ export class Region extends DurableObject {
   /** Counts one chat line, sent or dropped, in the current hour, writing the last hour's counts first when it has turned. */
   countChat(now, sent) {
     const hour = Math.floor(now / HOUR) * HOUR;
-    this.invite(now);
     if (this.chatCount && this.chatCount.hour !== hour) this.flushChat();
     const n = (this.chatCount ||= { hour, sent: 0, dropped: 0 });
     if (sent) n.sent++;
@@ -845,6 +844,7 @@ export class Region extends DurableObject {
     const skyLast = Math.max((await this.ctx.storage.get('skyAt')) ?? 0, now - FRENZY_LATE), sky = skyStarting(skyLast, now);
     if (sky.length) await this.ctx.storage.put('skyAt', sky.at(-1).start);
     for (const w of sky) this.announce({ kind: 'sky', id: w.id, start: w.start });
+    this.invite(now);
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();
