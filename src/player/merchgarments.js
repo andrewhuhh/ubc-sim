@@ -43,23 +43,22 @@ export const MERCH_TOPS = {
     for (let i = 0; i < 2; i++) for (let s = 0; s < 2; s++) add(cyl(0.0495, 0.0495, 0.008, 7, (i ? 1 : -1) * D.sh, 0.902 + s * 0.018, 0, 1, true), B.elbows[i], { col: 'dark' });
     add(cyl(0.07, 0.082, 0.045, 8, 0, 1.502, 0, 0.95, true), B.chest, { col: 'dark' });
     for (const y of [1.492, 1.512]) add(cyl(0.0765 + (1.502 - y) * 0.27, 0.0765 + (1.502 - y) * 0.27, 0.008, 8, 0, y, 0, 0.95, true), B.chest, C2);
-    for (let j = 0; j < 5; j++) add(cyl(0.009, 0.009, 0.006, 6, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 1.45 - j * 0.1, (j < 3 ? front + (j === 2 ? -0.012 : 0) : D.waist * 0.72 + 0.012) + 0.012), j < 3 ? B.chest : B.spine, { col: SNAP });
+    for (let j = 0; j < 5; j++) add(box(0.016, 0.016, 0.006, 0, 0, 0).translate(0, 1.45 - j * 0.1, (j < 3 ? front + (j === 2 ? -0.012 : 0) : D.waist * 0.72 + 0.012) + 0.012), j < 3 ? B.chest : B.spine, { col: SNAP });
     add(box(0.004, 0.5, 0.004, 0, 1.25, front + 0.001), B.chest, { col: 'dark' });
     const z = front + 0.01, x = -0.092, y = 1.375;
     for (const [w, h, dx, dy] of [[0.02, 0.07, -0.027, 0.008], [0.02, 0.07, 0.027, 0.008], [0.074, 0.02, 0, -0.035]]) {
-      add(box(w + 0.012, h + 0.012, 0.01, x + dx, y + dy, z - 0.003), B.chest, { col: '#f6f1e3' });
       add(box(w, h, 0.014, x + dx, y + dy, z), B.chest, C2);
     }
     for (const sx of [-1, 1]) add(box(0.012, 0.075, 0.014, sx * 0.105, 1.09, D.waist * 0.7 + 0.004).rotateZ(sx * -0.0), B.spine, C2);
   },
-  /** Rowing half-zip: a fleece pullover with a tall stand collar, a zip to mid-chest, a second-colour yoke and a chest pocket. */
+  /** Rowing half-zip: a fleece pullover with a tall stand collar, a zip to mid-chest, second-colour shoulders and a chest pocket. */
   halfzip: (k) => {
     const { B, add, front, D } = k;
     body(k, { grow: 0.004, band: 0.045 });
     arms(k, {}, { r: 1.02 });
     add(cyl(0.074, 0.084, 0.075, 8, 0, 1.515, 0, 0.95, true), B.chest);
     add(cyl(0.0745, 0.0745, 0.012, 8, 0, 1.549, 0, 0.95, true), B.chest, C2);
-    add(new THREE.CylinderGeometry(D.chest * 0.94, D.chest + 0.006, 0.085, 8, 1, true).scale(1, 1, 0.66).translate(0, 1.452, 0), B.chest, C2);
+    for (const sx of [-1, 1]) add(box(0.09, 0.012, 0.15, sx * (D.chest * 0.62), 1.488, 0).rotateZ(0), B.chest, C2);
     for (let i = 0; i < 2; i++) add(ball(0.0705, 7, 5, (i ? 1 : -1) * D.sh, 1.425, 0), B.arms[i], C2);
     add(box(0.014, 0.2, 0.012, 0, 1.44, front + 0.008), B.chest, { col: '#d9d6cf' });
     add(box(0.02, 0.03, 0.016, 0, 1.335, front + 0.004), B.chest, { col: '#d9d6cf' });

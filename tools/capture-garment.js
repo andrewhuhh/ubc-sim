@@ -2,12 +2,12 @@
 // name: varsity, halfzip, gown (with its mortarboard), pompom. A row per garment: front, three-quarter, side and back
 // in the Hero stance under the dressing room's day rig, on the broad and the slim build. The avatar wears a stand-in
 // catalog piece with no geometry in the garment's slot, so the body draws nothing there, and the garment is a second
-// skinned mesh on the same skeleton and material. stats: triangles and buffer KB per garment.
+// skinned mesh on the same skeleton and material. stats: triangles and buffer KB per garment, and `existing`: the triangles of some of today's bases for comparison.
 import * as THREE from 'three';
 import { Avatar } from '../src/player/avatar.js';
 import { DEFAULT_LOOK } from '../src/player/look.js';
-import { PIECE } from '../src/player/cosmeticdata.js';
-import { mergeParts } from '../src/player/garments.js';
+import { PIECE, CATALOG } from '../src/player/cosmeticdata.js';
+import { mergeParts, pieceModel } from '../src/player/garments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS } from '../src/player/merchgarments.js';
 import { LIGHTS, LightRig, draw } from '../src/render/dressroom.js';
 
@@ -71,5 +71,11 @@ export async function garmentShot(spec, SIZE, stage) {
     g.fillText(name + '  ' + stats[name].tris + ' tris  ' + stats[name].kb + ' KB', w * 0.06, r * (h + label) + h + label * 0.62);
   }
   delete PIECE['dev.top'];
+  stats.existing = {};
+  for (const base of ['tee', 'hoodie', 'zip', 'windbreaker', 'vest', 'flannel', 'beanie', 'cap', 'sunhat']) {
+    const m = pieceModel(CATALOG.find((p) => p.base === base && !p.trim));
+    stats.existing[base] = m.children[0].geometry.attributes.position.count / 3;
+    m.userData.dispose();
+  }
   return stats;
 }
