@@ -54,13 +54,13 @@ export async function garmentShot(spec, SIZE, stage) {
   for (const [r, [name, c]] of rows.entries()) {
     const set = SETS[name], headOnly = !set.top && !set.acc;
     for (const [b, build] of ['broad', 'slim'].entries()) {
-      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: set.bald ? 'none' : headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: set.bald ? '#f2a900' : '#3b4252', ...(set.bald ? { top: 'tee' } : {}), fit: set.top ? { top: ['dev.top'] } : {} });
+      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: set.bald ? 'none' : headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: set.bald ? '#f2a900' : '#3b4252', ...(set.bald ? { top: 'tee' } : set.acc ? { topColor: '#8d939c' } : {}), fit: set.top ? { top: ['dev.top'] } : {} });
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
       stats[name] = dress(av, set, c);
       scene.add(av.root);
       av.root.updateMatrixWorld(true);
-      const y = headOnly ? 1.72 : set.extra ? 1.05 : 1.25, d = headOnly ? 2.2 : set.extra ? 6.2 : 3.6;
+      const y = headOnly ? 1.72 : set.extra ? 1.05 : 1.25, d = headOnly ? 2.2 : set.bald ? 5 : set.extra ? 6.2 : 3.6;
       for (const [v, yaw] of VIEWS.entries()) {
         cam.position.set(Math.sin(yaw) * d, y + 0.25, Math.cos(yaw) * d);
         cam.lookAt(0, y, 0);
