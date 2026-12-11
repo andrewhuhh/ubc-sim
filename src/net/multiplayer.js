@@ -1,6 +1,7 @@
 import { createNet, roomFromUrl } from './net.js';
 import { shareInvite, renewInvite } from './invite.js';
 import { armButton } from '../ui/kit/arm.js';
+import { NW_PART } from '../ui/kit/worth.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, STANCE_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
@@ -172,7 +173,7 @@ export class Multiplayer {
     }
     const who = this.who(it.name, it.code);
     if (it.k === 'record' && it.rec === 'rich' && Number.isSafeInteger(it.c)) {
-      this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c)], 'roster');
+      this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c), NW_PART], 'roster');
     } else if (it.k === 'record' && it.rec === 'fish' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
       this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_INK[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');

@@ -2,7 +2,7 @@
 // all snapshots the server froze (server/tops.js, net/newsletter.js). Photos of the week (the picked newsletter photos,
 // server/newsphotos.js) load their images as the board scrolls into view, and each can be reported. Also owns the notice posted when an issue or tally
 // comes out (once per snapshot per device) and the Settings switch that keeps the player off the boards.
-import { BOARDS, weekLabel, raceTime, courseName, fishName, fishTier, valueOf, lossLine, shown, headline } from '../../activities/newsletter/newsdata.js';
+import { BOARDS, weekLabel, raceTime, courseName, fishName, fishTier, valueOf, lossWho, shown, headline } from '../../activities/newsletter/newsdata.js';
 import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
 import { weekStart, weekEnd } from '../../net/topsclock.js';
 import { newsletter, latest, onNewsletter, fetchIssue, fetchLive, fetchHidden, saveHidden } from '../../net/newsletter.js';
@@ -10,6 +10,7 @@ import { serverNow, onAccount, account } from '../../net/account.js';
 import { store } from '../../core/store.js';
 import { openNote } from '../notices.js';
 import { icon } from '../kit/icons.js';
+import { NW } from '../kit/worth.js';
 import { ICONS } from './icons.js';
 import { photoUrl, reportPhoto } from '../../net/newsphotos.js';
 import { reportDialog } from './reportpick.js';
@@ -23,11 +24,14 @@ const TABS = [['issue', 'Issue'], ['midweek', 'Midweek'], ['past', 'Past'], ['li
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
+/** A board value (newsdata valueOf) as HTML: in its intent colour when signed, then its NW mark or icon. */
+const valueHtml = (v) => (v.tone ? '<span class="ui-int ' + v.tone + '">' + esc(v.text) + '</span>' : esc(v.text)) + (v.mark === 'nw' ? NW : v.mark ? icon(v.mark, 'sm') : '');
+
 function rowsHtml(s) {
   const fish = s.id === 'big' || s.id === 'small' || s.id === 'rare';
   const rows = s.rows.map((r) => '<li class="ui-row"><span>' + (s.id === 'grads' ? '' : '<i>' + r.rank + '</i>') + esc(r.name)
     + (fish ? ' <small style="--tier: ' + TIER_COLORS[fishTier(r.item)] + '">' + esc(fishName(r.item)) + (r.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</small>' : '')
-    + (r.fresh ? ' <em class="nl-new">New</em>' : '') + '</span><b>' + esc(fish ? valueOf('big', r) : valueOf(s.id, r)) + '</b></li>').join('');
+    + (r.fresh ? ' <em class="nl-new">New</em>' : '') + '</span><b>' + valueHtml(valueOf(fish ? 'big' : s.id, r)) + '</b></li>').join('');
   return rows + (s.more ? '<li class="ui-row nl-more"><span>+' + s.more + ' tied</span></li>' : '');
 }
 
@@ -42,7 +46,7 @@ const photosHtml = (s) => '<div class="nl-photos">' + s.rows.map((r) => '<figure
 function boardHtml(s) {
   const h = '<h3 class="ui-h">' + BOARDS[s.id] + '</h3>';
   if (s.id === 'photos') return h + photosHtml(s);
-  if (s.id === 'loss') return h + '<div class="ui-group"><div class="ui-row nl-loss"><span>' + (s.n > 1 ? s.n + ' players' : 'One player') + '</span><b>' + esc(lossLine({ c: s.c, n: 1 })) + '</b></div></div>';
+  if (s.id === 'loss') return h + '<div class="ui-group"><div class="ui-row nl-loss"><span>' + lossWho(s) + '</span><b>' + valueHtml(valueOf('loss', s)) + '</b></div></div>';
   if (s.id === 'race') {
     return h + '<ol class="ui-group nl-rows">' + s.routes.map((r) => '<li class="ui-row nl-race"><span>' + esc(courseName(r.route)) + '<small>' + esc(r.rows.map((x) => x.name).join(', ')) + '</small></span><b>' + raceTime(r.ms) + '</b></li>').join('') + '</ol>';
   }

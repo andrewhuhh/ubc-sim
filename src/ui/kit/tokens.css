@@ -24,7 +24,7 @@
                --ui-accent-edge (1 px gold ring, any radius), --ui-accent-top (2 px gold top edge, square corners only), --ui-halo (night rim, none by day)
                .ui-print scopes a printed in-world material (notebook, guidebook) back to light paper.
   Materials    in-world stock that keeps its colour in every scope: --ui-paper, -2, -3, --ui-paper-edge (notebook,
-               inventory book, table cards); --ui-ink, --ui-ink-blue, -green, -red (pen and stamp ink); --ui-brass, -soft;
+               inventory book, table cards); --ui-ink, --ui-ink-blue, -green, -red, -gold (pen and stamp ink); --ui-brass, -soft;
                --ui-wood, -2, -3 (casino rail); --ui-poster-black (poster editor ink). The table felt is a 3D material, not CSS.
   Apps         --ui-app-<id>: each phone app's tile colour, white glyph (4:1 or better) unless --ui-app-<id>-ink is set
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
@@ -169,6 +169,7 @@
   --ui-ink-blue: #2f6fb5;
   --ui-ink-green: #2e7d4f;
   --ui-ink-red: #b23a3a;
+  --ui-ink-gold: #8a5d00;
   --ui-brass: #f2d27a;
   --ui-brass-soft: rgba(242, 210, 122, 0.35);
   --ui-wood: #2a1a10;

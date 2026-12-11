@@ -887,7 +887,7 @@ export class Chat {
   /**
    * A system-style line (class `kind`) whose parts are text, SHINY, { friend: name } (bold in the friend colour), { who: name, code }
    * (a name that opens onName's menu, like a peer's), YOU (the
-   * local player: "You", or "you" mid-line), { text, color } (bold in that colour) or { link, text } (an anchor when `link` is an
+   * local player: "You", or "you" mid-line), { text, color?, cls? } (bold in that colour, or that class) or { link, text } (an anchor when `link` is an
    * https URL on LINK_HOSTS (net/protocol.js safeLink), else plain text; only code and server items build these, never player text), in channel `ch`: room news and
    * joins ('roster') in Global, the rest in every channel. Answers the line.
    */
@@ -928,6 +928,7 @@ export class Chat {
         } else {
           b.textContent = p.text;
           b.style.color = p.color;
+          if (p.cls) b.className = p.cls;
         }
         li.append(b);
       }

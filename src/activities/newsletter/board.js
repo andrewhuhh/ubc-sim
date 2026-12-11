@@ -7,8 +7,9 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { colliders, POST } from '../../world/colliders.js';
 import { latest, onNewsletter } from '../../net/newsletter.js';
 import { standSpot } from '../events/derbyprops.js';
-import { BOARDS, gradLine, weekLabel, shown, valueOf, lossLine, raceTime, courseName } from './newsdata.js';
+import { BOARDS, gradLine, weekLabel, shown, valueOf, lossWho, raceTime, courseName } from './newsdata.js';
 import { liveCanvas } from '../../render/canvasart.js';
+import { drawIcon } from '../../ui/kit/icons.js';
 
 const W = 512, FACE_H = 384, SWATCH_H = 16, H = FACE_H + SWATCH_H;
 const V = (y) => 1 - y / H;
@@ -18,6 +19,9 @@ const BOARD = { w: 1.32, h: 0.99, y: 1.38, post: 1.95, gap: 0.6, d: 0.06 };
 const REACH = 2.6;
 const INK = '#1d1b18', INK2 = '#5c574e', PAPER = '#f4efe2', CORKC = '#b5895a', WOODC = '#5a3d27';
 const LINES = 6;
+/** A value's tone and the NW mark in the kit's paper inks (tokens.css), read as the face is drawn. */
+const TONE = { pos: '--ui-ink-green', neg: '--ui-ink-red', nw: '--ui-ink-gold' };
+const ink = (key) => getComputedStyle(document.documentElement).getPropertyValue(TONE[key]).trim() || INK;
 /** Where it stands near: the paver band of the plaza between the Nest and the Life Building (landmarks/nestplaza.js). */
 export const SPOT = { x: -371, z: -738, size: 128 };
 
@@ -27,16 +31,49 @@ const hash = (i) => {
   return x - Math.floor(x);
 };
 
-/** The lines a snapshot puts on the board: [title, text] per board with something on it. */
+/** The lines a snapshot puts on the board: [title, text, value?] per board with something on it (value: newsdata valueOf). */
 export function boardLines(snap) {
   return shown(snap).filter((s) => s.id !== 'photos').slice(0, LINES).map((s) => {
-    if (s.id === 'loss') return [BOARDS.loss, lossLine(s)];
+    if (s.id === 'loss') return [BOARDS.loss, lossWho(s), valueOf('loss', s)];
     if (s.id === 'race') return [BOARDS.race, courseName(s.routes[0].route) + ' ' + raceTime(s.routes[0].ms)];
     if (s.id === 'grads') return [BOARDS.grads, gradLine(s)];
     const first = s.rows.filter((r) => r.rank === 1);
     const who = first.length > 2 ? first.length + ' tied' : first.map((r) => r.name).join(', ');
-    return [BOARDS[s.id], who + ' · ' + valueOf(s.id, first[0])];
+    return [BOARDS[s.id], who, valueOf(s.id, first[0])];
   });
+}
+
+/** One board's line at (x, y), squeezed to fit max: its text, then its value in its tone and the value's NW mark or icon. */
+function drawLine(g, text, value, x, y, max) {
+  const body = '600 20px system-ui, sans-serif', strong = '700 20px system-ui, sans-serif', small = '700 14px system-ui, sans-serif';
+  const lead = value ? text + ' · ' : text;
+  g.font = body;
+  const wLead = g.measureText(lead).width;
+  const valFont = value?.tone ? strong : body;
+  g.font = valFont;
+  const wVal = value ? g.measureText(value.text).width : 0;
+  g.font = small;
+  const wMark = value?.mark === 'nw' ? 5 + g.measureText('NW').width : value?.mark ? 30 : 0;
+  g.save();
+  g.translate(x, y);
+  g.scale(Math.min(1, max / (wLead + wVal + wMark)), 1);
+  g.fillStyle = INK;
+  g.font = body;
+  g.fillText(lead, 0, 0);
+  if (value) {
+    g.fillStyle = value.tone ? ink(value.tone) : INK;
+    g.font = valFont;
+    g.fillText(value.text, wLead, 0);
+    if (value.mark === 'nw') {
+      g.fillStyle = ink('nw');
+      g.font = small;
+      g.fillText('NW', wLead + wVal + 5, 0);
+    } else if (value.mark) {
+      g.strokeStyle = INK;
+      drawIcon(g, value.mark, wLead + wVal + 5, -19, 24);
+    }
+  }
+  g.restore();
 }
 
 function drawFace(g, snap) {
@@ -67,13 +104,11 @@ function drawFace(g, snap) {
   g.fillText(label, 0, -ph / 2 + 90, pw - 30);
   g.textAlign = 'left';
   let y = -ph / 2 + 124;
-  for (const [title, text] of boardLines(snap)) {
+  for (const [title, text, value] of boardLines(snap)) {
     g.fillStyle = INK2;
     g.font = '700 14px system-ui, sans-serif';
     g.fillText(title.toUpperCase(), -pw / 2 + 22, y, pw - 44);
-    g.fillStyle = INK;
-    g.font = '600 20px system-ui, sans-serif';
-    g.fillText(text, -pw / 2 + 22, y + 21, pw - 44);
+    drawLine(g, text, value, -pw / 2 + 22, y + 21, pw - 44);
     y += 39;
   }
   g.restore();
