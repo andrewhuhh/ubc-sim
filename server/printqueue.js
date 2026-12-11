@@ -12,7 +12,8 @@ import { requireRole, guard, audit, target } from './staff.js';
 import { linkedOf } from './courier.js';
 import { logAnomaly } from './save.js';
 import { printQueueAlert, printReportAlert } from './alerts.js';
-import { marketOpen, letGo, pullPrint } from './market.js';
+import { marketOpen, letGo, pullPrint, EDITION_COLS } from './market.js';
+import { refundPrints } from './marketreverse.js';
 
 const ID = /^[0-9a-f]{16}$/, HASH = /^[0-9a-f]{64}$/;
 const page = (request) => Math.max(0, Math.min(1000, Math.floor(Number(new URL(request.url).searchParams.get('page')) || 0)));
@@ -84,7 +85,8 @@ async function unlinked(env, actor, sellerId, now) {
  * POST /api/admin/market/prints: { action: 'approve', id } opens a pending listing for PRINTQ's listing time and
  * approves its image; { action: 'reject', id, why } (a PRINTQ.reasons key) closes it, gives back the poster's keep and
  * marks the image rejected; { action: 'revoke', hash } (printsRevoke) takes an approved image off the market and blanks
- * every print of it sold (server/posters.js image route, asked with the print's listing).
+ * every print of it sold (server/posters.js image route, asked with the print's listing), each refunded to its buyer
+ * (server/marketreverse.js refundPrints).
  */
 export async function adminPrintsAct(request, env, now = Date.now()) {
   const body = await readJson(request);
@@ -135,18 +137,21 @@ async function revoke(env, actor, body, now) {
   const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE hash = ? AND state IN ('pending', 'open')").bind(body.hash).all();
   for (const r of results) await pullPrint(env, r, 'revoked', now);
   const sold = await env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE hash = ? AND state IN ('sold', 'paid')").bind(body.hash).first('n');
-  await audit(env, actor, 'print_revoke', acct.id, { sold }, now);
-  return json({ ok: true, hash: body.hash, sold });
+  const { refunded } = await refundPrints(env, actor, { hash: body.hash }, now);
+  await audit(env, actor, 'print_revoke', acct.id, { sold, refunded }, now);
+  return json({ ok: true, hash: body.hash, sold, refunded });
 }
 
 /**
- * Whether a print bought from listing m may still show its poster: false once staff revoked the image it sold
- * (server/posters.js image route, asked with ?m=). A listing that isn't a print of that poster shows nothing.
+ * A print bought from listing m of that poster, while it may still show it: { no, of, by } (its number in the edition,
+ * the edition's size and the artist's name), or null once staff revoked the image it sold or when the listing isn't a
+ * sold print of that poster (server/posters.js image route, asked with ?m=).
  */
-export async function printShows(env, poster, m) {
-  if (typeof m !== 'string' || !ID.test(m)) return false;
-  const r = await env.DB.prepare("SELECT i.state FROM market_listings m LEFT JOIN print_images i ON i.hash = m.hash WHERE m.id = ? AND m.k = 'print' AND m.item_id = ?").bind(m, poster).first();
-  return !!r && r.state !== 'revoked';
+export async function printOf(env, poster, m) {
+  if (typeof m !== 'string' || !ID.test(m)) return null;
+  const r = await env.DB.prepare("SELECT i.state, m.sold_at, a.name, a.code, " + EDITION_COLS + " FROM market_listings m LEFT JOIN print_images i ON i.hash = m.hash LEFT JOIN accounts a ON a.id = m.seller_id WHERE m.id = ? AND m.k = 'print' AND m.item_id = ?").bind(m, poster).first();
+  if (!r || r.state === 'revoked') return null;
+  return { no: r.sold_at ? r.ed_no : 0, of: PRINTQ.edition, by: r.name || r.code || '' };
 }
 
 /**

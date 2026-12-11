@@ -7,7 +7,8 @@ import { adminAlert } from './alerts.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { whereIs } from './news.js';
 import { postersOf } from '../src/economy/actions.js';
-import { printShows } from './printqueue.js';
+import { printOf } from './printqueue.js';
+import { refundPrints } from './marketreverse.js';
 
 const TRIES = 4, HOUR = 3600e3, DAY = 24 * HOUR;
 /** How old the region's last sight of the placer may be, in ms. */
@@ -179,16 +180,18 @@ const KEPT_AGE = 600;
 /**
  * GET /api/posters/:id[?m=listing]: a live poster's image, while it is on campus or a print of it hangs in a home
  * (`keep`). A print bought on the Marketplace asks with its listing (m), and gets nothing once staff revoke that image
- * (server/printqueue.js). It never changes, so it caches until the poster expires (or KEPT_AGE for one only in homes or asked with m).
+ * (server/printqueue.js), and carries its number in the edition and the artist's name (X-Print-No, X-Print-Of, X-Print-By,
+ * URI-encoded). It never changes, so it caches until the poster expires (or KEPT_AGE for one only in homes or asked with m).
  */
 async function posterImage(request, env, id, now = Date.now()) {
   const r = await env.DB.prepare("SELECT image, mime, expires_at, keep FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(id).first();
   if (!r || (r.expires_at <= now && !(r.keep > 0))) throw new HttpError(404, 'not_found');
   const m = new URL(request.url).searchParams.get('m');
-  if (m != null && !(await printShows(env, id, m))) throw new HttpError(404, 'not_found');
+  const print = m == null ? null : await printOf(env, id, m);
+  if (m != null && !print) throw new HttpError(404, 'not_found');
   const etag = '"' + id + '"', age = r.expires_at > now && m == null ? Math.min(Math.max(60, Math.floor((r.expires_at - now) / 1000)), r.keep > 0 ? KEPT_AGE : Infinity) : KEPT_AGE;
   if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
-  return picture(r, { 'Cache-Control': 'public, max-age=' + age, ETag: etag });
+  return picture(r, { 'Cache-Control': 'public, max-age=' + age, ETag: etag, ...(print?.no ? { 'X-Print-No': String(print.no), 'X-Print-Of': String(print.of), 'X-Print-By': encodeURIComponent(print.by) } : {}) });
 }
 
 /**
@@ -246,7 +249,7 @@ async function adminImage(request, env, id) {
   return picture(r, { 'Cache-Control': 'no-store' });
 }
 
-/** POST /api/admin/posters/:id { action: 'remove' | 'restore' }: removes a poster for good, or puts a hidden one back with its report count cleared (past reporters can't report it again). */
+/** POST /api/admin/posters/:id { action: 'remove' | 'restore' }: removes a poster for good and refunds every print of it sold (server/marketreverse.js refundPrints), or puts a hidden one back with its report count cleared (past reporters can't report it again). */
 async function adminAct(request, env, id) {
   const actor = await requireAdmin(request, env);
   const { action } = await readJson(request);
@@ -256,7 +259,8 @@ async function adminAct(request, env, id) {
   const r = await env.DB.prepare(sql).bind(id).run();
   if (!r.meta.changes) throw new HttpError(404, 'not_found');
   console.log('admin poster', action, id, 'by', actor);
-  await adminAlert(env, actor, 'Poster ' + (action === 'remove' ? 'removed' : 'restored'), { poster: id });
+  const { refunded } = action === 'remove' ? await refundPrints(env, { id: actor, role: 'admin' }, { poster: id }) : { refunded: 0 };
+  await adminAlert(env, actor, 'Poster ' + (action === 'remove' ? 'removed' : 'restored'), { poster: id, ...(refunded ? { refunded } : {}) });
   return json({ ok: true });
 }
 

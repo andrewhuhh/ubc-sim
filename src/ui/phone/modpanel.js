@@ -129,7 +129,7 @@ export function modPanelApp({ toast }) {
     const v = t.reversal, id = ' data-tid="' + esc(t.id) + '"', premium = t.holds === 'gone';
     const may = !v && t.holds && staffCan(account.role, 'marketReverse') && !(premium && t.c <= t.ref);
     const can = may && (t.c <= MARKET_REV.adminOver || account.role === 'admin');
-    const status = v ? '<small class="mp-why">Reversed · ' + esc(MARKET_REV.reasons[v.why] || v.why) + (v.mode === 'premium' ? ', premium' : '') + ' · ' + (MOVED[v.item] || '') + ' · refund ' + money(v.refund) + ', took ' + money(v.clawed) + (v.short ? ', short ' + money(v.short) : '') + '</small><small>' + esc(v.by) + ' · ' + ago(v.at) + '</small>'
+    const status = v ? '<small class="mp-why">Reversed · ' + esc(MARKET_REV.reasons[v.why] || MARKET_REV.auto[v.why] || v.why) + (v.mode === 'premium' ? ', premium' : '') + ' · ' + (MOVED[v.item] || '') + ' · refund ' + money(v.refund) + ', took ' + money(v.clawed) + (v.short ? ', short ' + money(v.short) : '') + '</small><small>' + esc(v.by) + ' · ' + ago(v.at) + '</small>'
       : t.holds ? '<small' + (premium ? ' class="mp-why"' : '') + '>' + HOLDS[t.holds] + '</small>' : '';
     let acts = '';
     if (can && reversing?.id === t.id) {

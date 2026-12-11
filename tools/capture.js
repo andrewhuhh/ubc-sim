@@ -1369,7 +1369,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number).
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
@@ -1387,11 +1387,11 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'printpage', 'printlist'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
-        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : [])],
+        ...(arg === 'printbuy' || arg === 'printpage' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints', ed: { sold: 7, of: 25 } }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws', ed: { sold: 24, of: 25 } })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
@@ -1402,8 +1402,9 @@ const UI = {
         { ...row('q2', { print: 'p2' }, 6000, 500, 120), mine: true, fee: 600 },
         { ...row('q3', { print: 'p3' }, 1500, 500, 0), mine: true, state: 'rejected', why: 'text' },
         { ...row('q4', { print: 'p4' }, 1500, 500, 0), mine: true, state: 'returned', why: 'stale' },
+        { ...row('q6', { print: 'p2' }, 6000, 500, 0, { ed: { sold: 3, of: 25 }, no: 3 }), mine: true, state: 'paid', fee: 600, buyer: 'Kelpie', sold: at - 3 * H },
       ] : [],
-      bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints' }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
+      bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
       listen: (fn) => (window.marketPing = fn), refresh: noop,
       buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
@@ -1423,6 +1424,12 @@ const UI = {
     if (arg === 'mine') click('[data-mode="mine"]');
     if (arg === 'printmine') click('[data-mode="mine"]');
     if (arg === 'printbuy') click('[data-filter="print"]');
+    if (arg === 'printpage') click('[data-open="l:a4"] .ph-decor-name');
+    if (arg === 'printlist') {
+      window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: posterAt(1), at, sold: 7, of: 25 }, { id: posterAt(2), at, sold: 25, of: 25 }] }), { headers: { 'Content-Type': 'application/json' } });
+      click('[data-mode="sell"]');
+      await new Promise((done) => setTimeout(done, 100));
+    }
     if (arg === 'printsell') {
       window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: '00000000-0000-4000-8000-000000000001', at }] }), { headers: { 'Content-Type': 'application/json' } });
       click('[data-mode="sell"]');
@@ -3804,7 +3811,7 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
  * home in that unit and draws the result as units.js furnish does: the room without its stock chairs, the chairs not put
  * away and the decor out, through decorfit.js. Returns each act's answer (ok or its err).
  */
-/** Test poster ids for prints (posterAt(n)) and a fetch stub that answers GET /api/posters/<id> with a drawn design. */
+/** Test poster ids for prints (posterAt(n)) and a fetch stub that answers GET /api/posters/<id> with a drawn design; asked with ?m=<listing>, as a bought print asks, it adds the print's number of 25 and an artist as the server does. */
 const posterAt = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 function stubPosters() {
   const real = window.fetch, hues = [0, 205, 25, 140];
@@ -3822,7 +3829,8 @@ function stubPosters() {
     g.font = 'bold 64px sans-serif';
     g.textAlign = 'center';
     g.fillText('UBC', 192, 450);
-    return new Response(await new Promise((res) => cv.toBlob(res, 'image/webp')), { headers: { 'Content-Type': 'image/webp' } });
+    const sale = new URL(url, location.href).searchParams.get('m');
+    return new Response(await new Promise((res) => cv.toBlob(res, 'image/webp')), { headers: { 'Content-Type': 'image/webp', ...(sale ? { 'X-Print-No': String(parseInt(sale, 16) % 25 + 1), 'X-Print-Of': '25', 'X-Print-By': encodeURIComponent(sale.endsWith('f') ? 'a_very_long_artist_name_here' : 'june_paints') } : {}) } });
   };
 }
 
@@ -3830,6 +3838,9 @@ const ARRANGE = {
   /** Brock Commons' desk wall: a poster print, a framed print and the sunset and Clock Tower prints ({ t: 'own', id } puts a Marketplace piece in the home as a purchase does) between the hooks, and a beanbag. */
   wallart: [{ t: 'printadd', poster: posterAt(2) }, { t: 'decorplace', i: 0, at: [0, 4.75, 1, 1, 1.25] }, { t: 'decorbuyplace', id: 'art', at: [0, 5.5, 1, 1, 1.35] },
     { t: 'own', id: 'sunsetprint' }, { t: 'decorplace', i: 2, at: [0, 6.25, 1, 0.8, 1.95] }, { t: 'own', id: 'clockprint' }, { t: 'decorplace', i: 3, at: [0, 6.2, 1, 0.8, 1.3] }, { t: 'decorbuyplace', id: 'beanbag', at: [1.6, 6.6, 0] }],
+  /** Brock Commons' desk wall: a print of your own poster beside two bought on the Marketplace ({ t: 'own', id: 'print', poster, m }), numbered and signed, the second by a long name. */
+  editions: [{ t: 'printadd', poster: posterAt(1) }, { t: 'decorplace', i: 0, at: [0, 4.7, 1, 1, 1.3] }, { t: 'own', id: 'print', poster: posterAt(2), m: '0000000000000006' }, { t: 'decorplace', i: 1, at: [0, 5.5, 1, 1, 1.3] },
+    { t: 'own', id: 'print', poster: posterAt(3), m: '000000000000002f' }, { t: 'decorplace', i: 2, at: [0, 6.3, 1, 1, 1.3] }],
   /** Brock Commons with two prints of your posters on the walls, one scaled up and one down, and one packed away. */
   prints: [{ t: 'printadd', poster: posterAt(1) }, { t: 'printadd', poster: posterAt(2) }, { t: 'printadd', poster: posterAt(3) }, { t: 'decorplace', i: 0, at: [0, 5.6, 1, 1.2, 1.25] },
     { t: 'decorplace', i: 1, at: [0, 4.7, 1, 0.8, 1.4] }],
@@ -3846,7 +3857,7 @@ async function actsRun(q, { id, P, W, group, renderer, scene, cam, hl }) {
   st.home = { v: 1, unit: id, items: [], own: true };
   const v = q.get('acts'), acts = v.startsWith('[') ? JSON.parse(v) : ARRANGE[v];
   if (!acts) throw new Error('acts: a JSON list or one of ' + Object.keys(ARRANGE).join(', '));
-  const own = (a) => ((st.home.decor ||= []).push({ id: a.id }), { ok: true });
+  const own = ({ t, ...e }) => ((st.home.decor ||= []).push(e), { ok: true });
   const out = acts.map((a) => (a.t === 'own' ? own(a) : apply(st, a, { now: Date.now(), server: true, trusted: true }))).map((r) => r.ok || r.err);
   const h = st.home, boxes = [...stockBoxes(P, h.gone), ...(h.decor || []).flatMap((e) => (e.s != null ? pieceBoxes(DECOR_PIECE[e.id], P, e) : []))];
   group.add(decorMesh(P, merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c]))));
