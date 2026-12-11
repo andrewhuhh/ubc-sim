@@ -1,9 +1,9 @@
-import { reportAlert } from './alerts.js';
+import { reportAlert, staffChatAlert } from './alerts.js';
 import { profileIdentity } from './identity.js';
 import { SOCIAL, CHAT, REPORT, HOME_ROOM, unitRoom, regionName, cleanCode, cleanMessage, safeText, staffCan } from '../src/net/protocol.js';
 import { regionOf } from './rt.js';
 import { visitBlocked } from './visit.js';
-import { maskProfanity } from '../src/net/chatfilter.js';
+import { maskProfanity, hasSlur } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
@@ -209,19 +209,23 @@ export async function postMessage(request, env) {
   const myCode = await ensureCode(env, me);
   const them = await byCode(env, body.to);
   if (them.id === me) throw new HttpError(400, 'self');
-  const caught = chatOffence(env, {}, me, 'dm', text, [them.name]);
+  const role = await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(me).first('role');
+  const bypass = staffCan(role, 'chatBypass');
+  const slur = bypass && hasSlur(text);
+  const caught = bypass ? slur : chatOffence(env, {}, me, 'dm', text, [them.name]);
   if (caught) {
-    await caught;
+    if (slur) await staffChatAlert(env, { ...(await env.DB.prepare('SELECT name, code FROM accounts WHERE id = ?').bind(me).first()), role }, text, 'dm');
+    else await caught;
     text = sillyLine(await env.DB.prepare('SELECT body FROM messages WHERE from_id = ? ORDER BY id DESC LIMIT 1').bind(me).first('body'));
   }
   if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
   const now = Date.now();
-  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) {
+  if (!bypass && (await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) {
     await offend(env, me, 'flood', { detail: { where: 'dm' } }, now);
     throw new HttpError(429, 'rate_limited');
   }
   const friends = !!(await areFriends(env, me, them.id));
-  await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now).catch(async (err) => {
+  if (!bypass) await guardMessage(env, me, them.id, text, { friends, near: (r) => presence(env).near(me, them.id, r), vpn: vpn || isVpn(request) }, now).catch(async (err) => {
     if (err.message === 'duplicate') await offend(env, me, 'dup', { detail: { where: 'dm' } }, now);
     throw err;
   });

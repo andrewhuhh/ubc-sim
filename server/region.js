@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM, COMMUNITY, SHOUT } from '../src/net/protocol.js';
-import { hasLink, sameKey, repeatKey, nearSame } from '../src/net/chatfilter.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM, COMMUNITY, SHOUT, staffRank, staffCan } from '../src/net/protocol.js';
+import { hasLink, hasSlur, replaced, maskProfanity, sameKey, repeatKey, nearSame } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
@@ -25,6 +25,7 @@ import { Cars } from './cars.js';
 import { HubZones } from './hubzone.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
+import { staffChatAlert } from './alerts.js';
 import { ChatLog, verdictOf } from './chatlog.js';
 import { ChatMirror } from './chatmirror.js';
 import { presence } from './social.js';
@@ -168,7 +169,7 @@ export class Region extends DurableObject {
     const refused = this.shared.admit(account, visit);
     if (refused) return new Response(refused, { status: 403 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, level: cleanLevel(request.headers.get('X-Level')), ...(request.headers.get('X-Hub-Grant') === '1' ? { hubs: 1 } : {}) };
+    const att = { tid: this.allocTid(), account, code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: visit ? this.room : cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null, open: Number(request.headers.get('X-Chat-Open')) || 0, mute: Number(request.headers.get('X-Mute')) || 0, first: request.headers.get('X-First') === '1' ? 1 : 0, role: staffRank(request.headers.get('X-Role')) >= 0 ? request.headers.get('X-Role') : '', level: cleanLevel(request.headers.get('X-Level')), ...(request.headers.get('X-Hub-Grant') === '1' ? { hubs: 1 } : {}) };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -194,7 +195,7 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, open: a.open || 0, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, bf: null, flags: {},
-      mute: a.mute || 0, level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, heard: a.at || 0, seat: a.seat || null, hubs: a.hubs || 0 };
+      mute: a.mute || 0, role: staffRank(a.role) >= 0 ? a.role : '', level: cleanLevel(a.level), first: a.first || 0, announced: a.announced || 0, played: a.played || 0, saw: a.saw || 0, away: 0, listing: false, asks: { at: now, left: RT.census.asks }, heard: a.at || 0, seat: a.seat || null, hubs: a.hubs || 0 };
     if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
@@ -233,7 +234,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}), ...(c.zone ? { zone: c.zone } : {}), ...(c.hubs ? { hubs: 1 } : {}) }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello, open: c.open, mute: c.mute, role: c.role, level: c.level, saw: c.saw, first: c.first, announced: c.announced, played: c.played, ...(c.seat ? { seat: c.seat } : {}), ...(c.zone ? { zone: c.zone } : {}), ...(c.hubs ? { hubs: 1 } : {}) }); } catch {}
   }
 
   /**
@@ -384,6 +385,24 @@ export class Region extends DurableObject {
    * @mentions (cleanMentions); a replaced line mentions nobody.
    */
   chat(c, msg, now) {
+    if (!staffCan(c.role, 'chatBypass')) return this.chatLine(c, msg, now, false);
+    return this.staffNow(c).then((bypass) => this.chatLine(c, msg, now, bypass));
+  }
+
+  /**
+   * Whether the connection's account holds a role that may bypass chat limits (STAFF.can chatBypass), read from its
+   * account row now (the source requireRole reads), so a demotion takes effect on the next line. The role cached from
+   * the Worker's header is replaced by what the row says; never throws (a failed read means no bypass).
+   */
+  async staffNow(c) {
+    const role = await this.env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(c.account).first('role').catch(() => null);
+    c.role = staffRank(role) >= 0 ? role : '';
+    try { c.ws.serializeAttachment({ ...c.ws.deserializeAttachment(), role: c.role }); } catch {}
+    return staffCan(c.role, 'chatBypass');
+  }
+
+  /** The chat line itself. `bypass` (a mod or admin, checked by staffNow): the limits and the harass and solicit replacements are measured but not applied, and a line they would have stopped goes to the log as 'ok:staff'; slurs, length, mutes and the sanitizer still apply to staff. */
+  chatLine(c, msg, now, bypass) {
     if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
     const text = safeText(msg[2]);
     if (!text) return this.countChat(now, false);
@@ -393,35 +412,47 @@ export class Region extends DurableObject {
       this.logChat(c, scope, text, 'dropped:muted', null, now);
       return this.countChat(now, false);
     }
-    const shut = scope === 'party' ? !this.parties.of.get(c.account) : scope === 'global' && now < c.open;
+    const shut = scope === 'party' ? !this.parties.of.get(c.account) : scope === 'global' && now < c.open && !bypass;
     if (shut) {
       this.text(c, [0, ['e', 'limit', { why: scope }]]);
       return this.countChat(now, false);
     }
+    let used = false;
     const t = this.talker(c, now);
     if (!draw(t.bucket, CHAT_BURST, CHAT_MS, now)) {
-      this.flag(c, 'chat', { burst: CHAT_BURST });
-      this.offend(c, 'flood', { where: 'room' });
-      this.logChat(c, scope, text, 'dropped:flood', null, now);
-      return this.countChat(now, false);
+      if (!bypass) {
+        this.flag(c, 'chat', { burst: CHAT_BURST });
+        this.offend(c, 'flood', { where: 'room' });
+        this.logChat(c, scope, text, 'dropped:flood', null, now);
+        return this.countChat(now, false);
+      }
+      used = true;
     }
-    const caught = chatOffence(this.env, c, c.account, 'room', text, [...this.conns.values()].filter((o) => o !== c && o.hello).map((o) => o.name), now);
-    if (caught) this.ctx.waitUntil?.(caught);
+    const names = [...this.conns.values()].filter((o) => o !== c && o.hello).map((o) => o.name);
+    const slur = bypass && hasSlur(text);
+    const caught = bypass ? slur : chatOffence(this.env, c, c.account, 'room', text, names, now);
+    if (bypass) used ||= !slur && replaced(text, names);
+    if (caught && !bypass) this.ctx.waitUntil?.(caught);
     const why = this.limit(c, t, text, now, scope);
     if (why) {
-      this.text(c, [0, ['e', 'limit', why]]);
-      if (why.why === 'dup') this.offend(c, 'dup', { where: 'room' });
-      else if (why.why === 'repeat') this.offend(c, 'flood', { where: 'global' });
-      return this.countChat(now, false);
+      if (!bypass) {
+        this.text(c, [0, ['e', 'limit', why]]);
+        if (why.why === 'dup') this.offend(c, 'dup', { where: 'room' });
+        else if (why.why === 'repeat') this.offend(c, 'flood', { where: 'global' });
+        return this.countChat(now, false);
+      }
+      used = true;
     }
     t.said = [...t.said.filter((s) => now - s.at < DUP.ms), { key: sameKey(text), at: now }].slice(-DUP.lines);
     t.at = now;
     this.countChat(now, !caught);
     const line = caught ? (t.silly = sillyLine(t.silly)) : text;
     if (caught) this.text(c, [0, ['e', 'said', line]]);
-    const verdict = verdictOf(text, caught), sent = caught ? line : null;
+    let verdict = bypass ? (slur ? 'replaced:slur:staff' : maskProfanity(text) !== text ? 'masked' : used ? 'ok:staff' : 'ok') : verdictOf(text, caught);
+    const sent = caught ? line : null;
+    if (slur) this.ctx.waitUntil?.(staffChatAlert(this.env, c, text, scope));
     if (scope !== 'global') this.logChat(c, scope, text, verdict, sent, now);
-    const out = this.deliver(c, scope, line, this.hubs.ear(c, c.pos && { x: c.pos.x, z: c.pos.z }), caught ? [] : cleanMentions(msg[4], c.code, line));
+    const out = this.deliver(c, scope, line, this.hubs.ear(c, c.pos && { x: c.pos.x, z: c.pos.z }), caught ? [] : cleanMentions(msg[4], c.code, line), bypass);
     if (scope === 'global') out.then((wait) => this.logChat(c, scope, text, wait ? 'dropped:flood' : verdict, sent, now));
   }
 
@@ -470,9 +501,9 @@ export class Region extends DurableObject {
    * that wait for a global line, else undefined. A recipient whose code is in `mentions` gets its copy flagged (1 after
    * the line, m: 1 on a party say); nobody else learns who was mentioned.
    */
-  async deliver(c, scope, line, at, mentions = []) {
+  async deliver(c, scope, line, at, mentions = [], bypass = false) {
     if (scope === 'global') {
-      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, level: c.level, text: line, mentions }).catch((err) => (console.error('global chat', err), null));
+      const r = await presence(this.env).global({ account: c.account, code: c.code, name: c.name, level: c.level, text: line, mentions, bypass }).catch((err) => (console.error('global chat', err), null));
       if (r?.wait) this.text(c, [0, ['e', 'limit', { why: 'global', wait: r.wait }]]);
       return r?.wait;
     }
