@@ -8,6 +8,12 @@ const SPAN = 3;
 const PAINT_MS = 0.75, UPLOAD_BYTES = 256 << 10;
 const slot = (i) => ((i % SPAN) + SPAN) % SPAN;
 
+/** Several NearCovers (the ground cover and the grass mask) settled and asked together. */
+export const nearCovers = (list) => ({
+  settle: (focus) => list.forEach((c) => c.settle(focus)),
+  holds: (x, z, r) => list.every((c) => c.holds(x, z, r)),
+});
+
 /**
  * A full-resolution map texture (ground cover) for the 3x3 tiles around the player. Each tile paints into slot (i mod 3,
  * j mod 3) of one canvas, so the texture repeats every 3 tiles and moving one tile repaints only the tiles that entered.
@@ -92,6 +98,29 @@ export class NearCover {
       if (!this.live) this.slots[slot(t.i) * SPAN + slot(t.j)] = key;
       else for (let y = 0; y < px; y += rows) this.strips.push([t.x0, t.z0 + y, Math.min(rows, px - y), key, y + rows >= px]);
     } while (performance.now() <= end);
+  }
+
+  /**
+   * Before unlock (main.js): centres on `focus` and finishes its painting and uploading now, so play starts there with
+   * nothing to paint or upload. Pending tiles are painted whole and the texture goes up whole (initTexture), mipmaps
+   * included; a cover already settled there does nothing.
+   */
+  settle(focus) {
+    this.update(focus);
+    if (this.live && !this.todo.length && !this.tile && !this.strips.length) return;
+    while (this.todo.length || this.tile) this.paint(Infinity);
+    for (const [, , , key, last] of this.strips) if (last) this.slots[slot(+key.split('_')[0]) * SPAN + slot(+key.split('_')[1])] = key;
+    this.strips = [];
+    const [ci, cj] = this.center, map = this.uniforms.uNearMap.value;
+    this.uniforms.uNearWin.value.set((ci - 1) * TILE, (cj - 1) * TILE, (ci + 2) * TILE, (cj + 2) * TILE);
+    map.needsUpdate = true;
+    this.renderer.initTexture(map);
+  }
+
+  /** Whether the disc of radius `r` around (x, z) is all inside the full-resolution window. */
+  holds(x, z, r) {
+    const w = this.uniforms.uNearWin.value;
+    return x - r >= w.x && x + r <= w.z && z - r >= w.y && z + r <= w.w;
   }
 
   /** Ends the tile being painted (its clip). */

@@ -50,6 +50,9 @@ import { fileURLToPath } from 'node:url';
 
 const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_TRIES = 3, PROBE_MS = 8;
 const HOPS = 80, RUN_IN = 120, SETTLE = 900;
+// Spawn starts: the title shot the load runs under, where each player spawns (null: the first spawn, world/places.js),
+// the title's frames after unlock and the seconds of play after them that must paint and upload no near cover.
+const TITLE_SHOT = 'clock', SPAWNS = { first: null, far: [1100, 1400] }, TITLE_FRAMES = 60, SPAWN_S = 10;
 const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
@@ -101,6 +104,18 @@ if (!TIER) {
       console.log('unlock ' + tier + ': ' + (code ? 'failed' : 'passed') + ' after ' + passes.length + ' passes (' + (failing.length ? failing.length + ' site(s) over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one' : 'no site over ' + LIMIT_MS + ' ms in ' + VOTES + ' passes or over ' + HARD_MS + ' ms in one') + ')');
     }
     if (code) failed++;
+  }
+  // The spawn starts, with the player's walk: a load as main.js runs it (the title shot's focus for the world, near cover
+  // round the spawn, settled before unlock), then the title and SPAWN_S of play at the spawn, for a new player and a
+  // returning one saved far from the title shot. Each must paint and upload no near cover; its planted repaint must.
+  for (const t of ways.includes('') ? only : []) {
+    for (const at of Object.keys(SPAWNS).flatMap((k) => [k, k + ' live'])) {
+      try {
+        execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit', env: { ...process.env, UNLOCK_TIER: t, UNLOCK_SPAWN: at } });
+      } catch {
+        failed++;
+      }
+    }
   }
   fs.rmSync(dir, { recursive: true, force: true });
   process.exit(failed ? 1 : 0);
@@ -283,6 +298,12 @@ timed(world.buildings, 'update', 'near buildings');
 const { TileStream } = await S('world/tilestream.js'), { GROUND_TILES } = await S('world/groundtiles.js'), { TILE } = await S('world/tiledata.js');
 const streamed = new Map(), queuedAfter = new Set(), madeAfter = new Set(), coveredAfter = new Set();
 let cover = null;
+// The spawn starts' record (UNLOCK_SPAWN): each NearCover (0.75 px/m the ground cover, 0.5 the grass mask) and the paint
+// calls, tiles painted, strips uploaded and their bytes after unlock.
+const covers = new Map(), coverWork = () => [...covers.values()].map((w) => ({ ...w, tiles: [...w.tiles] }));
+const zeroWork = () => {
+  for (const w of covers.values()) Object.assign(w, { paints: 0, tiles: new Set(), strips: 0, bytes: 0 });
+};
 {
   const { show, want } = TileStream.prototype;
   TileStream.prototype.show = function (e, on) {
@@ -295,14 +316,24 @@ let cover = null;
   };
 }
 {
-  const { NearCover } = await S('world/nearcover.js'), up = NearCover.prototype.upload, nu = NearCover.prototype.update;
+  const { NearCover } = await S('world/nearcover.js'), up = NearCover.prototype.upload, nu = NearCover.prototype.update, pa = NearCover.prototype.paint;
   NearCover.prototype.upload = function () {
-    const [, , , key, last] = this.strips[0];
+    const [, , , key, last] = this.strips[0], h = this.strips[0][2];
     if (unlocked.on && last) coveredAfter.add(key);
+    if (unlocked.on) Object.assign(covers.get(this), { strips: covers.get(this).strips + 1, bytes: covers.get(this).bytes + h * this.px * 4 });
     return up.call(this);
+  };
+  NearCover.prototype.paint = function (end) {
+    if (unlocked.on && (this.tile || this.todo.length)) {
+      const w = covers.get(this);
+      w.paints++;
+      for (const [i, j] of [...(this.tile ? [[this.tile.i, this.tile.j]] : []), ...this.todo]) w.tiles.add(i + '_' + j);
+    }
+    return pa.call(this, end);
   };
   NearCover.prototype.update = function (...a) {
     cover = this;
+    if (!covers.has(this)) covers.set(this, { cover: this.scale + ' px/m', paints: 0, tiles: new Set(), strips: 0, bytes: 0 });
     return nu.apply(this, a);
   };
 }
@@ -312,6 +343,8 @@ for (const k of ['refresh', 'pump', 'openEntry']) timed(interiors, k, 'interiors
 const ROUTE = [[0, 0], [700, -300], [300, -1200], null, [-900, -1500], [-668.8, -778.4], 'stop', [-366.5, -688.8], 'stop', [-668.8, -778.4], [-200, 400], null, [1100, 1400], [600, 900]];
 const SPEED = 24, STOP_S = 4;
 const focus = new THREE.Vector3();
+// Where near cover centres when it isn't on focus: the spawn while a spawn start's title runs (main.js, IntroCam.near).
+let near = null;
 let yaw = 0, n = 0;
 const place = (x, z) => {
   focus.set(x, heightAt(x, z), z);
@@ -385,7 +418,7 @@ const frame = (outside) => {
   for (const k in lap) lap[k] = 0;
   touched.clear();
   const c0 = cpuClock(), a0 = napAt, s0 = sched(), w0 = performance.now();
-  world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear');
+  world.update(1 / 60, w0 / 1000, 12, focus, 'clear', 'clear', near || focus);
   const w1 = performance.now(), s1 = sched(), c1 = cpuClock(), a1 = napAt, s2 = sched(), i0 = performance.now();
   interiors.update(1 / 60, focus, 0);
   const w2 = performance.now();
@@ -414,7 +447,21 @@ const frame = (outside) => {
 const firstStop = ROUTE[ROUTE.indexOf('stop') - 1], fromEnd = (it) => Math.hypot(it.x - firstStop[0], it.z - firstStop[1]);
 const ghostAt = world.vehicles.items.filter((it) => !it.T.spec.boat && !it.loan && it.T.kind !== 'scooter').sort((a, b) => fromEnd(a) - fromEnd(b))[0];
 const ghosted = [], ghostSteps = [], ownCar = world.vehicles.spawn('coupe', 1, ghostAt.x + Math.cos(ghostAt.a) * 4, ghostAt.z - Math.sin(ghostAt.a) * 4, ghostAt.a, -1);
-place(...ROUTE[0]);
+// A spawn start loads under the title shot with near cover on the spawn, as main.js does; UNLOCK_WIRING=old loads it as
+// main.js did before AGA-562 (near cover on the title shot too, nothing settled), the fault the start must catch.
+// A live title (\`first live\`) keeps near cover on the shot through the load and the title, and main.js hands it to the spawn
+// at the cut to play (start(): world.near.settle); the hand-over's time is printed, and play after it must paint nothing.
+const [SPAWN, LIVE] = (process.env.UNLOCK_SPAWN || '').split(' '), OLD_WIRING = process.env.UNLOCK_WIRING === 'old';
+let spawnAt = null;
+if (SPAWN) {
+  const { SHOTS } = await S('render/introcam.js'), { placeIndex, addMapPlaces, FIRST_SPAWN } = await S('world/places.js');
+  const places = placeIndex();
+  addMapPlaces(places, data, world);
+  const [x, z] = SPAWNS[SPAWN] || (([p]) => [p.x, p.z])(places.resolve(FIRST_SPAWN));
+  spawnAt = new THREE.Vector3(x, heightAt(x, z), z);
+  place(SHOTS[TITLE_SHOT].at[0], SHOTS[TITLE_SHOT].at[2]);
+  if (!OLD_WIRING && !LIVE) near = spawnAt;
+} else place(...ROUTE[0]);
 let settled = false;
 paintSettled().then(() => { settled = true; });
 for (let i = 0; i < 3000 && !settled; i++) {
@@ -438,6 +485,43 @@ await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows });
 const bootMs = performance.now() - t0;
 const warmed = new Set(renderer.info.programs);
 const fauxBoot = renderer.info.programs.filter((p) => p.cacheKey.includes('-faux')).length;
+
+if (SPAWN) {
+  // main.js before loaded(): world.near.settle(the spawn), then the last draw behind the loading screen.
+  if (!OLD_WIRING) world.near.settle(near || focus);
+  renderer.render(scene, camera);
+  unlocked.on = true;
+  zeroWork();
+  for (let i = 0; i < TITLE_FRAMES; i++) frame();
+  near = null;
+  place(spawnAt.x, spawnAt.z);
+  let cut = '';
+  if (LIVE && !OLD_WIRING) {
+    const t0 = performance.now();
+    world.near.settle(spawnAt);
+    const ms = performance.now() - t0, w = coverWork();
+    cut = '; hand-over at the cut ' + ms.toFixed(1) + ' ms (' + w.map((c) => c.cover + ' ' + c.tiles.length + ' tiles').join(', ') + ')';
+    zeroWork();
+  }
+  for (let i = 0; i < SPAWN_S * 60; i++) frame();
+  const start = coverWork();
+  // The planted repaint: the spawn's tile dropped from each cover, as if it were never painted there.
+  zeroWork();
+  const si = Math.floor(spawnAt.x / TILE), sj = Math.floor(spawnAt.z / TILE), slot = (v) => ((v % 3) + 3) % 3;
+  for (const c of covers.keys()) {
+    c.slots[slot(si) * 3 + slot(sj)] = null;
+    c.center = null;
+  }
+  for (let i = 0; i < 120; i++) frame();
+  const planted = coverWork();
+  const text = (list) => list.map((w) => w.cover + ' ' + w.paints + ' paint calls (' + (w.tiles.join(', ') || 'no tiles') + '), ' + w.strips + ' strips, ' + (w.bytes / 1024).toFixed(0) + ' KB').join('; ');
+  const label = TIER + ' ' + SPAWN + ' spawn (' + spawnAt.x.toFixed(0) + ', ' + spawnAt.z.toFixed(0) + ', tile ' + si + '_' + sj + ') after a ' + (bootMs / 1000).toFixed(1) + ' s load under the ' + TITLE_SHOT + ' title shot' + (LIVE ? ', live' : '') + (OLD_WIRING ? ', old wiring' : '') + cut;
+  const dirty = start.some((w) => w.paints || w.strips), caught = planted.length === 2 && planted.every((w) => w.paints && w.strips);
+  console.log('unlock spawn ' + (dirty || !caught ? 'failed' : 'ok') + ': ' + label + '; the title (' + TITLE_FRAMES + ' frames) and ' + SPAWN_S + ' s of play: ' + text(start) + '; planted repaint: ' + text(planted));
+  if (dirty) console.log('  near cover painted or uploaded in the first ' + SPAWN_S + ' s of play at the spawn: it must be filled there before unlock (main.js world.near.settle)');
+  if (!caught) console.log('  negative test failed: a repaint planted at the spawn tile after unlock was not seen on both covers');
+  process.exit(dirty || !caught ? 1 : 0);
+}
 
 // The probes' loop: plain work until the thread's CPU clock has moved PROBE_MS (its wall time without one), so a runner
 // that takes the CPU away mid-loop stretches it without shrinking it.
