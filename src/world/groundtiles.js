@@ -27,7 +27,8 @@ export const GROUND_TILES = new Map();
  * shows them at range); areas and roads are both meshed and painted. draw(areas, roads, win, later) drapes them and
  * returns the builder (world.js Builder); with later (an array) it leaves the clipping there as steps (terrain.js drape),
  * which a streamed tile runs between yields. cover is the terrain's cover material (its whole-map canvas in
- * userData.cover), near its NearCover. Returns { update(focus) }.
+ * userData.cover), near its NearCover. Returns { update(focus, at) }: tiles round focus, near cover round at (main.js:
+ * the player, also under the title shot).
  */
 export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, roadColor, draw, mat, radius }) {
   const flat = areas;
@@ -101,9 +102,9 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
   });
   holdPaint(layer.ready);
   return {
-    update(focus) {
+    update(focus, at = focus) {
       layer.update(focus);
-      near.update(focus);
+      near.update(at);
     },
   };
 
@@ -179,7 +180,7 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
     }
     let fx = Infinity, fz = Infinity;
     return {
-      update(focus) {
+      update(focus, at = focus) {
         if (Math.abs(focus.x - fx) + Math.abs(focus.z - fz) >= 8) {
           fx = focus.x;
           fz = focus.z;
@@ -192,7 +193,7 @@ export function addGroundTiles({ group, cover, near, coverAreas, areas, roads, r
           }
           stream.asked = true;
         }
-        near.update(focus);
+        near.update(at);
       },
     };
   }

@@ -54,7 +54,7 @@ import { bootStep } from '../core/bootperf.js';
 import { addGroundTiles } from './groundtiles.js';
 import { pumpPaint } from './painttiles.js';
 import { streamTo } from './tilestream.js';
-import { NearCover } from './nearcover.js';
+import { NearCover, nearCovers } from './nearcover.js';
 import { AREA_STYLE, ROAD_STYLE, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
 import { startFrame } from '../core/framebudget.js';
@@ -464,6 +464,7 @@ export async function buildWorld(data, renderer) {
   return {
     group,
     drape: terrain.drape,
+    near: nearCovers([nearCover, grass.near]),
     crowd,
     furniture,
     vehicles,
@@ -482,15 +483,15 @@ export async function buildWorld(data, renderer) {
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
-    update(dt, time, hour, focus, weather, look = weather) {
+    update(dt, time, hour, focus, weather, look = weather, near = focus) {
       startFrame(focus);
       updateWind(dt, look);
       contact.update(focus);
-      ground.update(focus);
+      ground.update(focus, near);
       PAINT.uVary.value = QUALITY.level > 0 ? 1 : 0;
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
-      grass.update(focus);
+      grass.update(focus, near);
       plants.update(focus);
       forest.update(focus);
       lamps.update(focus);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sunDirection } from './sky.js';
 import { YEAR_DAYS } from '../core/gametime.js';
 import { heightAt } from '../world/terrain.js';
-import { TOUCH } from '../core/quality.js';
+import { QUALITY, TOUCH } from '../core/quality.js';
 
 /**
  * The title-screen shots: a slow eased orbit around a landmark at golden hour. `at` is the point the camera looks at
@@ -47,6 +47,7 @@ export class IntroCam {
     this.t = 0;
     this.trial = null;
     this.live = false;
+    this.on = true;
     if (!this.shot) return;
     const [x, y, z] = this.shot.at;
     this.focus = new THREE.Vector3(x, heightAt(x, z) + y, z);
@@ -73,6 +74,16 @@ export class IntroCam {
     else if (capable && !TOUCH) this.trial = { left: TRIAL, times: [] };
   }
 
+  /**
+   * Where the near ground cover centres (world/nearcover.js): while the title is up and may show live (a bake, ?backdrop=
+   * live, or a capable preset off a phone), the shot's landmark, and main.js hands it to the player at the cut to play
+   * (world.near.settle); otherwise the player from the first frame of the load, so a phone starts play with nothing to paint.
+   */
+  near(player) {
+    if (!this.on || !this.shot) return player;
+    return this.shot.place || mode === 'live' || (QUALITY.level > 0 && !TOUCH) ? this.view.focus : player;
+  }
+
   /** Whether the frame loop may idle at the background rate: the still covers the world, or the shot has ended. */
   get idle() {
     return !this.live && !this.trial;
@@ -87,6 +98,7 @@ export class IntroCam {
 
   /** Places `camera` on the shot while `on`; returns the view override, or null once the player takes over. */
   update(dt, ms, camera, on) {
+    this.on = on;
     if (!this.shot || !on) {
       this.trial = null;
       this.live = false;
