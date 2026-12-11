@@ -711,7 +711,7 @@ export class Inventory {
       draw: (row, x) => {
         const on = this.worn(fit, x);
         row.classList.toggle('on', on);
-        row.innerHTML = '<span class="inv-cw">' + esc(pieceName(p, x.c)) + '</span>'
+        row.innerHTML = '<span class="inv-cw">Copy ' + (g.list.indexOf(x) + 1) + '</span>'
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
           + (m && !x.lk ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.c)) + '</span>')
           + '<button type="button" class="inv-lkb' + (x.lk ? ' on' : '') + '" data-act="lockpc" data-u="' + x.u + '" aria-label="' + (x.lk ? 'Unlock' : 'Lock') + '">' + icon(x.lk ? 'lock' : 'lock-open', 'sm') + '</button>';
