@@ -30,7 +30,7 @@ const HOLDS = { held: 'Buyer has it', relisted: 'Buyer relisted it', gone: 'Item
 const MOVED = { back: 'item back to seller', waiting: 'item waiting for seller', destroyed: 'item removed', removed: 'print taken down', kept: 'item kept' };
 const KIND = { mute: 'Mute', ban: 'Ban', timeout: 'Timeout' };
 const AUTO = { warn: 'Warning', mute: 'Mute', ban: 'Ban', review: 'Review' };
-const VERDICT = { 'replaced:slur': 'slur, shown as', 'replaced:harass': 'harassment, shown as', 'dropped:muted': 'muted, not sent', 'dropped:flood': 'flood, not sent' };
+const VERDICT = { 'replaced:slur': 'slur, shown as', 'replaced:harass': 'harassment, shown as', 'replaced:solicit': 'solicitation, shown as', 'dropped:muted': 'muted, not sent', 'dropped:flood': 'flood, not sent' };
 const logged = (l) => '<li>' + (l.room === 'global' ? '<span class="mp-code">Global</span> ' : l.room?.startsWith('party:') ? '<span class="mp-code">Party</span> ' : '') + esc(l.text) +
   (VERDICT[l.verdict] ? ' <small class="mp-code">' + VERDICT[l.verdict] + (l.sent ? ' "' + esc(l.sent) + '"' : '') + '</small>' : '') + '</li>';
 

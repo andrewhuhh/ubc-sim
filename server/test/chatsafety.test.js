@@ -4,7 +4,7 @@ import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { liftBan, muteAccount } from '../bans.js';
 import { SESSION_COOKIE, RT, CHAT, REPORT, regionName, safeText } from '../../src/net/protocol.js';
-import { hasSlur, maskProfanity, slurEvasion, hasLink, harass, harassEvasion } from '../../src/net/chatfilter.js';
+import { hasSlur, maskProfanity, slurEvasion, hasLink, harass, harassEvasion, solicit, solicitEvasion, replaced, repeatKey, nearSame } from '../../src/net/chatfilter.js';
 import { sillyLine, sillyLines, SILLY_WORDS } from '../../src/net/silly.js';
 import { nameVerdict } from '../../src/net/namefilter.js';
 
@@ -117,6 +117,38 @@ describe('emoticons', () => {
   });
 });
 
+describe('sexual solicitation', () => {
+  it('catches the Dec 10 lines and the usual phrasings, plainly and in disguise', () => {
+    for (const t of ['who horny posting in da chat', 'ay yo who wanna fuk', "who's horny", 'who is horny', 'anyone horny', 'who horny', 'wanna fuck', 'wanna fuk', 'wanna f*ck', 'wanna bang', 'wanna hook up',
+      'wanna nut', 'who wanna fuck', 'who wanna bang', 'anyone wanna hook up tonight', 'dtf', 'DTF?', 'anyone dtf', 'send nudes', 'send pics', 'send me nudes pls', 'horny posting', 'horny chat',
+      'horny girls', 'horny boys', 'show me ur tits', 'show your ass', 'show me your pussy', "who's h0rny", 'who w4nna f u k', 'wanna fuuuck', 'who wanna phuck', 'd.t.f'])
+      expect(solicit(t), t).toBe(true);
+    for (const t of ['who horny posting in da chat', 'ay yo who wanna fuk']) expect(replaced(t), t).toBe(true);
+  });
+
+  it('leaves jokes, hobbies and real words alone', () => {
+    for (const t of ["I'm so horny for pizza", 'horny', 'who wants to play fuk', 'wanna bang the drum', 'wanna hook up the router', 'wanna hook up the console to the tv', 'nut allergy', 'who wants a nut',
+      'dtfx', 'adtf', 'send pics of the bug', 'show me the map', 'who is hungry', 'anyone want to trade', 'who wanna trade', 'wanna play', 'Assam tea', 'Cassidy', 'Bassman', 'Hassan', 'Massman', 'Assmann',
+      'the horny toad', 'anyone want a nut roll'])
+      expect(solicit(t), t).toBe(false);
+  });
+
+  it('tells a disguised line from a plain one', () => {
+    expect(solicitEvasion('who wanna fuk')).toBe(false);
+    expect(solicitEvasion('who wanna f u k')).toBe(true);
+    expect(solicitEvasion('wh0 h0rny')).toBe(true);
+    expect(solicitEvasion('hello')).toBe(false);
+  });
+
+  it('reads repeats after case, punctuation and small edits', () => {
+    const a = repeatKey('who horny posting in da chat');
+    for (const t of ['WHO HORNY posting in da chat!!!', 'who  horny, posting in da chat', 'who hornyyy posting in da chat', 'who horny posting in the chat']) expect(nearSame(a, repeatKey(t)), t).toBe(true);
+    for (const t of ['who wants to trade rods', 'hi', '']) expect(nearSame(a, repeatKey(t)), t).toBe(false);
+    expect(nearSame('hi', 'hi')).toBe(true);
+    expect(nearSame('', '')).toBe(false);
+  });
+});
+
 describe('harassment and generated lines', () => {
   const cases = {
     selfharm: ['kys', 'k y s', 'just kill yourself', 'kill urself', 'neck yourself', 'go die', 'unalive yourself', 'drink bleach', 'hope u die'],
@@ -142,7 +174,7 @@ describe('harassment and generated lines', () => {
     const all = [...SILLY];
     expect(all.length).toBeGreaterThan(500);
     for (const l of all) {
-      expect(hasSlur(l) || !!harass(l, ['Ann']) || hasLink(l), l).toBe(false);
+      expect(hasSlur(l) || !!harass(l, ['Ann']) || solicit(l) || hasLink(l), l).toBe(false);
       expect(maskProfanity(l), l).toBe(l);
       expect([...l].length).toBeLessThanOrEqual(CHAT.max);
     }
