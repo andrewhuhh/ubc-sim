@@ -6,7 +6,7 @@ import { AMBUSH, TREASURE_ODDS, SHINY_ODDS, SIZE_ROLL, rangeOf } from './fishloo
 import { FABLED_ODDS } from './fableddata.js';
 import { ZONES } from './fishzones.js';
 import { lineOf } from './fabled.js';
-import { RODS } from './roddata.js';
+import { RODS, paceOf } from './roddata.js';
 import { DEPTH } from './depth.js';
 import { LINE, STREAK } from '../../economy/actions.js';
 import { sizePay } from '../../economy/prices.js';
@@ -60,7 +60,7 @@ const STATS = [
   { k: 'legendShiny', label: 'Shiny Legendaries', of: (rod) => { const S = rod?.streak, top = S?.peak?.at(-1) ?? S?.legend; return top && gain(top / SHINY_ODDS); } },
   { k: 'luck', label: 'Streak luck', of: (rod) => { const S = rod?.streak; return gain(S ? (S.step * S.max) / (STREAK.step * STREAK.max) : 1); } },
   { k: 'bite', label: 'Bite speed', of: (rod) => gain(1 / (rod?.bite?.wait ?? 1)) },
-  { k: 'fight', label: 'Fight speed', of: (rod) => { const F = rod?.fight; return gain(((F?.red ? F.gain : 1) * (F?.pace ?? 1)) / (1 - (rod?.fast?.prog ?? 0))); } },
+  { k: 'fight', label: 'Fight speed', of: (rod) => { const F = rod?.fight; return gain(((F?.red ? F.gain : 1) * paceOf(rod, 2)) / (1 - (rod?.fast?.prog ?? 0))); } },
   { k: 'range', label: 'Range', of: (rod) => { const d = (rod?.cast?.far ?? LINE.far) * (rod?.reach ?? 1); return gain(d / LINE.far, Math.round(d) + ' m'); } },
   { k: 'window', label: 'Hook window', of: (rod) => gain(rod?.bite?.win ?? 1) },
 ];
@@ -125,7 +125,7 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (rod.sea === false) con.push('No use in the deep sea');
   if (rod.deep) con.push('Boat only, ' + rod.deep.off + ' m+ offshore');
   else if (rod.salt) con.push('Sea only');
-  if (F?.pace < 1) con.push('Fights last ' + times(1 / F.pace) + ' as long');
+  if (paceOf(rod, 4) < 1) con.push((Array.isArray(F.pace) ? 'Legendary fights last ' : 'Fights last ') + times(1 / paceOf(rod, 4)) + ' as long');
   if (rod.reach < 1) con.push('Casts ' + pct(rod.reach) + ' shorter');
   if (B?.wait > 1) con.push('Bites ' + pct(B.wait) + ' slower');
   if (C?.speed > 1) con.push('Power bar ' + times(C.speed) + ' faster');

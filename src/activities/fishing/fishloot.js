@@ -3,6 +3,7 @@ import { SKY } from '../../core/skydata.js';
 import { FABLED } from './fableddata.js';
 import { EVENT_FISH, SKY_TAGS, skyShiny } from './eventfish.js';
 import { tiersAt, growAt, paceAt, REACH_CAP } from './depth.js';
+import { paceOf } from './roddata.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
@@ -496,7 +497,7 @@ export const startOf = (tier, hot = false) => (hot ? HOT_START : tier >= 3 ? 0.4
  */
 export function newFight(c, rand = Math.random, { rod = null, fast = false, ambush = false, hot = false, depth = 0 } = {}) {
   const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier], R = rod?.fight || null, A = ambush ? rod?.ambush : null, runs = A?.runs ?? 1, head = fast && rod?.fast;
-  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, pace: (R?.pace ?? 1) * paceAt(depth), runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: startOf(tier, hot) + (head ? head.prog : 0), hot: !!hot, hs: HOT_START - startOf(tier), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
+  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, pace: paceOf(rod, tier) * paceAt(depth), runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: startOf(tier, hot) + (head ? head.prog : 0), hot: !!hot, hs: HOT_START - startOf(tier), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
 }
 
 /** Moves the catch bar: holding lifts it, letting go drops it, and it bounces off the bottom. */
