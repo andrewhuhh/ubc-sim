@@ -27,7 +27,7 @@ export function netWorth(s) {
   let c = s.wallet?.cents || 0;
   for (const e of s.backpack?.items || []) c += itemWorth(e);
   for (const e of s.home?.items || []) c += itemWorth(e);
-  for (const p of s.closet?.pieces || []) if (PIECE[p.id]) c += piecePrice(PIECE[p.id], p.w, p.c);
+  for (const p of s.closet?.pieces || []) if (PIECE[p.id]) c += piecePrice(PIECE[p.id], p.c);
   if (s.home?.own) c += homeResale(s.home.unit);
   return c;
 }

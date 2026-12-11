@@ -8,7 +8,7 @@
 // through ctx (pieceModel, tryOn, endTryOn); without them a piece shows as a swatch card and try-on is off.
 // After a reveal, "Open another" (jump key or tap) readies the next parcel of that kind.
 import * as THREE from 'three';
-import { BANDS, BOX, PIECE, POOLS, WEAR, TIERS, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { BANDS, BOX, PIECE, POOLS, TIERS, THEMES, pieceName } from '../../player/cosmeticdata.js';
 import { items, onBag } from '../../economy/inventory.js';
 import { economy, request } from '../../net/ledger.js';
 import { Reveal } from '../../economy/reveal.js';
@@ -30,7 +30,6 @@ const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.3
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const smooth = THREE.MathUtils.smoothstep;
-const wearName = (w) => WEAR[wearBand(w)].name;
 const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -70,7 +69,7 @@ function nameplate(p, got) {
     g.fillText(pieceName(p, got.c), w / 2, 52, w - 30);
     g.fillStyle = band.color;
     g.font = '600 28px system-ui, sans-serif';
-    g.fillText([band.name, wearName(got.w), got.copies > 1 ? 'x' + got.copies : ''].filter(Boolean).join(' · '), w / 2, 98, w - 30);
+    g.fillText([band.name, got.copies > 1 ? 'x' + got.copies : ''].filter(Boolean).join(' · '), w / 2, 98, w - 30);
   }, 0.8);
 }
 
@@ -457,14 +456,14 @@ export class Parcels {
     this.primeFor(id);
     Promise.all(list.map((e) => request({ t: 'open', u: e.u }))).then((rs) => {
       if (this.many !== m) return;
-      const got = rs.filter((r) => r.ok).map(({ out: { piece, copies } }) => ({ id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies }));
+      const got = rs.filter((r) => r.ok).map(({ out: { piece, copies } }) => ({ id: piece.id, c: piece.c, s: piece.s, u: piece.u, copies }));
       const err = rs.find((r) => !r.ok)?.err;
       if (err) this.ctx.toast?.(err === 'offline' ? 'Opening needs a connection' : err === 'full' ? 'Your closet is full' : 'Could not open every parcel', 2200);
       if (!got.length) return this.closeMany();
       m.got = bestLast(got);
       this.primeFor(id);
       const best = m.got[m.got.length - 1];
-      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: best.id, c: best.c, w: best.w, s: best.s, won: true, roll: Math.floor(Math.random() * 2 ** 31) });
+      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: best.id, c: best.c, s: best.s, won: true, roll: Math.floor(Math.random() * 2 ** 31) });
       if (m.skip) this.skipMany();
     });
     this.render();
@@ -597,9 +596,9 @@ export class Parcels {
       if (this.local !== run) return;
       if (!r.ok) return this.fail(run, r.err === 'offline' ? 'Opening needs a connection' : r.err === 'full' ? 'Your closet is full' : 'Could not open that parcel');
       const { piece, copies } = r.out;
-      run.got = { id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies };
+      run.got = { id: piece.id, c: piece.c, s: piece.s, u: piece.u, copies };
       if (run.flat) this.primeFor(id);
-      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: piece.w, s: piece.s, won: true, roll: run.seed });
+      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, s: piece.s, won: true, roll: run.seed });
     });
   }
 
@@ -689,12 +688,12 @@ export class Parcels {
     run.gate?.settle();
   }
 
-  /** The flat roll's result: the piece's card with its name, band, wear and copies, in place of the strip. */
+  /** The flat roll's result: the piece's card with its name, band and copies, in place of the strip. */
   flatResult(p, got) {
     const band = BANDS[p.band];
     this.flatReel.el.hidden = true;
     this.gotEl.style.setProperty('--band', band.color);
-    this.gotEl.innerHTML = '<canvas width="144" height="144"></canvas><b>' + esc(pieceName(p, got.c)) + '</b><span><i>' + band.name + '</i>' + esc(wearName(got.w)) + (got.copies > 1 ? ' · x' + got.copies : '') + '</span>';
+    this.gotEl.innerHTML = '<canvas width="144" height="144"></canvas><b>' + esc(pieceName(p, got.c)) + '</b><span><i>' + band.name + '</i>' + (got.copies > 1 ? ' · x' + got.copies : '') + '</span>';
     this.thumb(this.gotEl.firstChild, p, got.c);
     this.gotEl.hidden = false;
   }
@@ -802,8 +801,8 @@ export class Parcels {
     const box = BOX[d.box], p = PIECE[d.id];
     if (roll == null || !box || !p || p.box !== (box.theme ?? box.id)) return null;
     const c = p.chroma ? (Number.isInteger(d.c) && d.c >= 0 && d.c < p.chroma.length ? d.c : 0) : undefined;
-    const w = Number.isFinite(d.w) ? Math.min(1, Math.max(0, d.w)) : 0.5, s = Number.isInteger(d.s) ? Math.min(999, Math.max(0, d.s)) : 0;
-    return { piece: { id: p.id, c, w, s }, roll, id: p.id, c };
+    const s = Number.isInteger(d.s) ? Math.min(999, Math.max(0, d.s)) : 0;
+    return { piece: { id: p.id, c, s }, roll, id: p.id, c };
   }
 
   update(dt) {

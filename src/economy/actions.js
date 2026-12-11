@@ -821,10 +821,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const us = Array.isArray(a.us) ? a.us : [];
       if (!SHOP[a.shop]) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
-      if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
+      if (!list.length || new Set(us).size < us.length || list.some((x) => !x || !PIECE[x.id])) return { ok: false, err: 'bad_item' };
       if (list.some((x) => x.lk)) return { ok: false, err: 'locked' };
       if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
-      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0), WALLET_MAX - w.cents);
+      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0), WALLET_MAX - w.cents);
       s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
       w.cents += c;
       return { ok: true, c, n: list.length };

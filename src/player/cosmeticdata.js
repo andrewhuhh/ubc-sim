@@ -1,4 +1,4 @@
-// The cosmetics catalog: base garments, patterns, rarity bands, wear bands and the box pools each shopkeeper
+// The cosmetics catalog: base garments, patterns, rarity bands and the box pools each shopkeeper
 // sells. Pure data: the economy (economy/closet.js, prices.js), the Worker and tools all load it. Commons and
 // uncommons are generated from each box's bases, colourways and patterns; rares from its bases and trims;
 // epics, exotics and legendary outfits are authored. Ids are stable: <box>.<base>.<pattern>.<colour>[.<trim>]
@@ -38,16 +38,6 @@ export const BANDS = [
   { id: 'legendary', name: 'Legendary', color: '#ffc21a', rate: 0.002 },
 ];
 
-/** Wear bands: the top of each range and its price multiplier. */
-export const WEAR = [
-  { name: 'Pristine', max: 0.07, mult: 1.15 },
-  { name: 'Lightly worn', max: 0.15, mult: 1 },
-  { name: 'Worn', max: 0.38, mult: 0.85 },
-  { name: 'Well-worn', max: 0.45, mult: 0.7 },
-  { name: 'Battle-scarred', max: 1, mult: 0.55 },
-];
-export const wearBand = (w) => WEAR.findIndex((b) => w <= b.max);
-
 /** Chromatic legendaries come in five colourways with these weights (the last is the rare Prismatic one). */
 export const CHROMA_WEIGHTS = [40, 25, 20, 12, 3];
 
@@ -79,7 +69,7 @@ export const PIECE = Object.fromEntries(CATALOG.map((p) => [p.id, p]));
 /** Pieces of each theme by band (a piece's box is its theme). */
 export const POOLS = Object.fromEntries(THEMES.map((t) => [t.id, BANDS.map((_, i) => CATALOG.filter((p) => p.box === t.id && p.band === i))]));
 /** Every box on sale: each theme in each tier. */
-export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, intro: k.intro, rates: k.rates, pity: k.pity ?? null, wearMax: t.wearMax, paper: t.paper, string: t.string })));
+export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, intro: k.intro, rates: k.rates, pity: k.pity ?? null, paper: t.paper, string: t.string })));
 export const BOX = Object.fromEntries(BOXES.map((b) => [b.id, b]));
 
 /** A piece's name with its chromatic variant, when it has one. */

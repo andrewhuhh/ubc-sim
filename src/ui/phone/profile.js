@@ -52,7 +52,7 @@ function showInfo(s) {
   if (s.k === 'race') return { name: COURSES.find((r) => r.id === s.id)?.name || '', sub: lapClock(s.ms), icon: 'timer' };
   if (s.k === 'award') return { name: (s.t ? s.t + ' ' : '') + (AWARD[s.id] || '').toLowerCase(), sub: s.sp ? [FISH[s.sp]?.name, s.kg ? fmtKg(s.kg) : ''].filter(Boolean).join(', ') : s.d ? dateFmt.format(s.d) : '', icon: s.id === 'trophy' ? 'trophy' : 'star', label: AWARD[s.id], award: true };
   if (s.k === 'piece') {
-    const p = PIECE[s.id], t = clothesTile(s.id, s.c, s.w);
+    const p = PIECE[s.id], t = clothesTile(s.id, s.c);
     return { name: pieceName(p, s.c), sub: BANDS[p.band].name, cell: t && [CLOTHES.index, ...t] };
   }
   const id = s.k === 'spot' ? s.item : s.id, f = FISH[id], t = itemTile({ k: 'catch', id, shiny: s.shiny });
@@ -120,7 +120,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     for (const [id] of have.races || []) out.push({ k: 'race', id });
     for (const [zone, kind] of have.fish || []) out.push({ k: 'spot', zone, kind });
     const seen = new Set();
-    for (const x of [...e.closet.pieces].filter((x) => PIECE[x.id]).sort((a, b) => PIECE[b.id].band - PIECE[a.id].band || a.w - b.w)) {
+    for (const x of [...e.closet.pieces].filter((x) => PIECE[x.id]).sort((a, b) => PIECE[b.id].band - PIECE[a.id].band || a.at - b.at)) {
       if (seen.size >= PICK_PIECES || seen.has(x.id + '|' + (x.c ?? ''))) continue;
       seen.add(x.id + '|' + (x.c ?? ''));
       out.push({ k: 'piece', u: x.u });

@@ -1,16 +1,16 @@
 // The closet's rules: rolling a box and keeping every roll as its own piece. Each piece is an instance with its own
-// id, wear, pattern seed and chromatic variant, so copies of one catalog item sit side by side. Only the server
+// id, pattern seed and chromatic variant, so copies of one catalog item sit side by side. Clothes don't wear: a `w`
+// saved before wear was retired is dropped on read, and a fit entry's wear slot is always 0. Only the server
 // rolls and mints ids (actions.js passes its crypto random source); the browser never predicts these. Pure: it
 // imports only the cosmetics registry.
 import { BANDS, CHROMA_WEIGHTS, INTRO, PIECE, POOLS, SLOTS, TIERS } from '../player/cosmeticdata.js';
 
 export const PIECES_MAX = 1200;
 /** Instance ids: ID_LEN random base-36 characters. A piece from before ids (a number) keeps a 7-character id derived from it. */
-const ID_LEN = 8, ID_RE = /^[0-9a-z]{7,8}$/;
+const ID_LEN = 8, ID_RE = /^[0-9a-z]{7,8}$/, ITEM_RE = /^[a-z0-9][a-z0-9.-]{0,79}$/;
 
 export const freshCloset = () => ({ v: 2, pieces: [] });
 
-const round = (w) => Math.round(Math.min(1, Math.max(0, w)) * 1e6) / 1e6;
 const pick = (list, weights, rand) => {
   let r = rand() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < list.length; i++) if ((r -= weights[i]) < 0) return list[i];
@@ -59,14 +59,14 @@ function count(cl, box, band) {
 
 /**
  * Rolls one piece from a box: band (by the box's tier rates, after the closet's pity for that tier when cl is given,
- * which the open then counts into), piece from its theme, chromatic variant, wear and pattern seed.
+ * which the open then counts into), piece from its theme, chromatic variant and pattern seed.
  */
 export function rollBox(box, rand, cl = null) {
   const band = pick(BANDS.map((_, i) => i), cl ? pityRates(box.rates, box.pity, cl.pity?.[box.tier]) : box.rates, rand);
   if (cl) count(cl, box, band);
   const pool = POOLS[box.theme][band], p = pool[Math.floor(rand() * pool.length)];
   const c = variant(p, rand);
-  return { id: p.id, ...(c !== undefined ? { c } : {}), w: round(rand() * box.wearMax), s: Math.floor(rand() * 1000) };
+  return { id: p.id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) };
 }
 
 /** Puts a rolled piece in the closet as a new instance. Returns { piece, copies } with how many of that item and variant it now holds. */
@@ -79,7 +79,7 @@ export function receive(cl, got, now, rand) {
 /** Whether the closet can take another roll. */
 export const roomFor = (cl) => cl.pieces.length < PIECES_MAX;
 
-/** Owned pieces grouped by catalog item and chromatic variant, each group's copies cleanest first. */
+/** Owned pieces grouped by catalog item and chromatic variant, each group's copies oldest first. */
 export function grouped(pieces) {
   const out = new Map();
   for (const x of pieces) {
@@ -87,11 +87,15 @@ export function grouped(pieces) {
     const key = x.id + '|' + (x.c ?? '');
     (out.get(key) || out.set(key, []).get(key)).push(x);
   }
-  for (const list of out.values()) list.sort((a, b) => a.w - b.w || (a.u < b.u ? -1 : 1));
+  for (const list of out.values()) list.sort((a, b) => a.at - b.at || (a.u < b.u ? -1 : 1));
   return out;
 }
 
-/** Sorts a saved closet into one the rules can run on: unknown pieces and bad or repeated ids are dropped, numeric ids become legacyId. */
+/**
+ * Sorts a saved closet into one the rules can run on: bad or repeated ids are dropped and numeric ids become legacyId.
+ * A piece whose item the catalog no longer has is kept as it was saved (id, seed, time, lock), inert, so a catalog
+ * change never deletes what a player owns (tools/catalog-check.mjs keeps shipped ids from disappearing).
+ */
 export function cleanCloset(src) {
   const cl = freshCloset();
   const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -99,10 +103,10 @@ export function cleanCloset(src) {
   for (const x of Array.isArray(src?.pieces) ? src.pieces.slice(0, PIECES_MAX) : []) {
     const p = PIECE[x?.id];
     const u = typeof x?.u === 'string' && ID_RE.test(x.u) ? x.u : Number.isInteger(x?.u) && x.u > 0 ? legacyId(x.u) : null;
-    if (!p || !u || seen.has(u)) continue;
-    const c = p.chroma && Number.isInteger(x.c) && x.c >= 0 && x.c < p.chroma.length ? x.c : p.chroma ? 0 : undefined;
+    if (!u || seen.has(u) || !(p || (typeof x.id === 'string' && ITEM_RE.test(x.id)))) continue;
+    const c = p ? (p.chroma && Number.isInteger(x.c) && x.c >= 0 && x.c < p.chroma.length ? x.c : p.chroma ? 0 : undefined) : Number.isInteger(x.c) && x.c >= 0 && x.c < 16 ? x.c : undefined;
     seen.add(u);
-    cl.pieces.push({ u, id: p.id, ...(c !== undefined ? { c } : {}), w: round(num(x.w)), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at), ...(x.lk ? { lk: 1 } : {}) });
+    cl.pieces.push({ u, id: x.id, ...(c !== undefined ? { c } : {}), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at), ...(x.lk ? { lk: 1 } : {}) });
   }
   const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(num(v))));
   for (const t of TIERS) {
@@ -113,13 +117,13 @@ export function cleanCloset(src) {
   return cl;
 }
 
-/** The look's fit: one resolved [id, c, w, s, u] per slot, and a worn legendary in 'outfit'. */
+/** The look's fit: one resolved [id, c, w, s, u] per slot (w always 0), and a worn legendary in 'outfit'. */
 export const FIT_SLOTS = [...SLOTS, 'outfit'];
 
 /**
  * Rewrites a fit from the closet's own copies: an entry naming an instance (u) keeps it only while the closet holds
- * it; an entry from before ids takes the cleanest copy of its item and variant. Each takes that copy's wear, seed
- * and id. The server runs it on every profile write and region hello, so peers see the real wear; the browser runs
+ * it; an entry from before ids takes the oldest copy of its item and variant. Each takes that copy's seed and id,
+ * with wear 0. The server runs it on every profile write and region hello; the browser runs
  * it when its closet changes.
  */
 export function fitFromCloset(fit, cl) {
@@ -131,7 +135,7 @@ export function fitFromCloset(fit, cl) {
     const own = typeof e[4] === 'string'
       ? mine.find((x) => x.u === e[4] && x.id === p.id)
       : grouped(mine).get(p.id + '|' + (p.chroma ? (Number.isInteger(e[1]) ? e[1] : 0) : ''))?.[0];
-    if (own) out[slot] = [own.id, own.c ?? null, own.w, own.s, own.u];
+    if (own) out[slot] = [own.id, own.c ?? null, 0, own.s, own.u];
   }
   return out;
 }
