@@ -1,5 +1,5 @@
 // New garments on an avatar before they are in the catalog (player/merchgarments.js): garment=<name>[.<c1>.<c2>],...
-// name: varsity, halfzip, gown (with its mortarboard), pompom. A row per garment: front, three-quarter, side and back
+// name: varsity, halfzip, gown (with its mortarboard), pompom, hcscarf, bird (suit and hood). A row per garment: front, three-quarter, side and back
 // in the Hero stance under the dressing room's day rig, on the broad and the slim build. The avatar wears a stand-in
 // catalog piece with no geometry in the garment's slot, so the body draws nothing there, and the garment is a second
 // skinned mesh on the same skeleton and material. stats: triangles and buffer KB per garment, and `existing`: the triangles of some of today's bases for comparison.
@@ -8,10 +8,13 @@ import { Avatar } from '../src/player/avatar.js';
 import { DEFAULT_LOOK } from '../src/player/look.js';
 import { PIECE, CATALOG } from '../src/player/cosmeticdata.js';
 import { mergeParts, pieceModel } from '../src/player/garments.js';
-import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS } from '../src/player/merchgarments.js';
+import { MERCH_TOPS as T0, MERCH_HEADS, MERCH_EXTRAS as X0, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from '../src/player/merchgarments.js';
 import { LIGHTS, LightRig, draw } from '../src/render/dressroom.js';
 
+const MERCH_TOPS = { ...T0, ...HOMECOMING_TOPS }, MERCH_EXTRAS = { ...X0, ...HOMECOMING_EXTRAS };
 const SETS = {
+  hcscarf: { acc: 'hcscarf', c: ['#f2a900', '#0c2344'] },
+  bird: { top: 'birdsuit', extra: 'birdhood', c: ['#1f5fa8', '#d6e6f7'], bald: true },
   varsity: { top: 'varsity', c: ['#0c2344', '#f2a900'] },
   halfzip: { top: 'halfzip', c: ['#e9e4d6', '#0c2344'] },
   gown: { top: 'gown', extra: 'mortarboard', c: ['#16171c', '#f2a900'] },
@@ -26,6 +29,7 @@ function dress(av, set, c) {
   const k = { D: av.dims, B: av, st, add, flesh: () => {}, hy: 1.68, front: av.dims.chest * 0.62 };
   if (set.top) MERCH_TOPS[set.top](k);
   if (set.head) MERCH_HEADS[set.head](k);
+  if (set.acc) HOMECOMING_ACCS[set.acc](k);
   if (set.extra) MERCH_EXTRAS[set.extra](k);
   const geo = mergeParts(list), mesh = new THREE.SkinnedMesh(geo, av.mesh.material);
   mesh.frustumCulled = false;
@@ -48,9 +52,9 @@ export async function garmentShot(spec, SIZE, stage) {
   scene.add(rig.group);
   const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 50), tile = Object.assign(document.createElement('canvas'), { width: w, height: h }), stats = {};
   for (const [r, [name, c]] of rows.entries()) {
-    const set = SETS[name], headOnly = !set.top;
+    const set = SETS[name], headOnly = !set.top && !set.acc;
     for (const [b, build] of ['broad', 'slim'].entries()) {
-      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: '#3b4252', fit: set.top ? { top: ['dev.top'] } : {} });
+      const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', build, hair: set.bald ? 'none' : headOnly ? 'buzz' : b ? 'long' : 'short', bag: 'none', pantsColor: set.bald ? '#f2a900' : '#3b4252', ...(set.bald ? { top: 'tee' } : {}), fit: set.top ? { top: ['dev.top'] } : {} });
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
       stats[name] = dress(av, set, c);
