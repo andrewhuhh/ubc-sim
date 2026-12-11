@@ -1,46 +1,88 @@
 /**
- * Depth control: the Deep-Sea Rod's drop in the deep sea (roddata.js deep). After the splash the sinker free-falls and
- * the metered braid's colour marks run off the spool, `gap` ms apart and quickening; a thumb on the spool within `tol`
- * ms of each mark lets it run one band deeper. The first mark missed, or a thumb off a mark, stops the drop there.
- * Pure data and rules: the client (fishing.js) and the server (economy/actions.js 'drop') both run depthOf on the same
- * taps, and the server counts only taps it could have seen by the time the drop reaches it.
+ * Depth control: the Deep-Sea Rod's drop in the deep sea (roddata.js deep), a free spool. From the splash the player
+ * holds to let the spool run and lets go to thumb it, as often as they like until the boat's drift sets the drop. A
+ * hold spins the spool up, so the line it lets out grows with its square; a hold past the overrun limit, which comes
+ * earlier the more line is out, tangles the line there and sets the drop one band shallower.
+ * Pure data and rules: the client (fishing.js) and the server (economy/actions.js 'drop') both run spoolOf on the same
+ * holds, and the server counts only holds it could have seen by the time the drop reaches it.
  *
- * `splash` ms after the cast the first mark's gap starts; `m` the depth (m) each band shows. From band 0 to the deepest,
- * each step goes an equal share of the way to `deep`: `tiers` multiplies the tier weights (Common up to Legendary),
- * `grow` the size's log-tailed growth (growAt), `pace` the catch bar's fill (par stretches by 1 / pace) and `wait` the
- * bite wait. The wait runs from the cast, but
- * nothing nibbles or bites before the drop stops or within `settle` ms of it, so the taps that worked the drop can't strike.
+ * `splash` ms after the cast the spool can run; `m` the depth (m) each band starts at (band 0 above `m[1]`). From band 0
+ * to the deepest, each step goes an equal share of the way to `deep`: `tiers` multiplies the tier weights (Common up
+ * to Legendary), `grow` the size's log-tailed growth (growAt), `pace` the catch bar's fill (par stretches by 1 / pace)
+ * and `wait` the bite wait. The wait runs from the cast, but nothing nibbles or bites before the drop stops or within
+ * `settle` ms of it, so the holds that worked the drop can't strike.
  */
 export const DEPTH = {
   splash: 700,
-  gap: [900, 800, 720, 650],
-  tol: 170,
   settle: 1200,
   m: [60, 120, 180, 240, 300],
   deep: { tiers: [0.9, 1, 1.05, 1.1, 1], grow: 0.5, pace: 0.8, wait: 1.15 },
 };
 
+/**
+ * The free spool's feel, all of it: a hold of h ms lets out `gain` × h² m; a hold overruns (tangles) past `limit` −
+ * `slope` × the depth already out (ms); after a release the thumb needs `regrip` ms before the next hold counts; the
+ * boat's drift sets the drop `drift` ms after the splash. The meter spans 0 to `max` m. A drop that reaches band
+ * `perfect` counts as a perfect cast (fishloot.js). At most `holds` holds count.
+ */
+export const SPOOL = { gain: 0.00022, limit: 900, slope: 1.27, regrip: 180, drift: 2800, max: 320, perfect: 4, holds: 16 };
+
 /** The deepest band. */
-export const BANDS = DEPTH.gap.length;
+export const BANDS = DEPTH.m.length - 1;
 
-/** When mark `i` (0-based) runs off the spool, in ms after the cast. */
-export const markAt = (i) => DEPTH.splash + DEPTH.gap.slice(0, i + 1).reduce((a, b) => a + b, 0);
+/** The last moment (ms after the cast) the drop can still be running: the drift sets it. */
+export const DROP_END = DEPTH.splash + SPOOL.drift;
 
-/** The last moment (ms after the cast) the drop can still be running. */
-export const DROP_END = markAt(BANDS - 1) + DEPTH.tol;
+/** How long (ms) a hold can run with `depth` m of line out before it overruns. */
+export const overrunAt = (depth) => Math.max(0, SPOOL.limit - SPOOL.slope * depth);
 
-/** The band a drop's thumb taps `w` (cleaned, ms after the cast, tackle.js workOf) reach: marks hit in a row from the first. */
-export function depthOf(w) {
-  let band = 0;
-  for (const t of w) {
-    if (band >= BANDS || Math.abs(t - markAt(band)) > DEPTH.tol) break;
-    band++;
+/** The band a depth (m) is in. */
+export const bandAt = (depth) => DEPTH.m.slice(1).filter((m) => depth >= m).length;
+
+/**
+ * Plays a drop's holds `h` ([down, up] ms after the cast, in order; an `up` of null is still held) up to `upto` ms
+ * after the cast: { depth (m), band, stop (ms after the cast the drop sets), tangle, on (when the hold still running
+ * began counting, or null) }. A hold counts from the splash and from `regrip` after the last release, and stops at
+ * the drift.
+ */
+export function spoolOf(h, upto = Infinity) {
+  const end = Math.min(upto, DROP_END);
+  let depth = 0, free = DEPTH.splash, on = null;
+  for (const [down, up] of h.slice(0, SPOOL.holds)) {
+    const t0 = Math.max(down, free);
+    if (t0 >= end) break;
+    if (up != null && up <= t0) {
+      free = Math.max(free, up + SPOOL.regrip);
+      continue;
+    }
+    const lim = overrunAt(depth), snap = t0 + lim;
+    if ((up ?? Infinity) > snap && snap < DROP_END && snap <= upto) {
+      depth += SPOOL.gain * lim * lim;
+      return { depth, band: Math.max(0, bandAt(depth) - 1), stop: snap, tangle: true, on: null };
+    }
+    const t1 = Math.min(up ?? Infinity, end);
+    depth += SPOOL.gain * (t1 - t0) ** 2;
+    if (up == null || up > end) {
+      on = t0;
+      break;
+    }
+    free = up + SPOOL.regrip;
   }
-  return band;
+  return { depth, band: bandAt(depth), stop: DROP_END, tangle: false, on };
 }
 
-/** When (ms after the cast) a drop that reached `band` with taps `w` stops: on the last mark, or once the next one has passed. */
-export const stopAt = (band, w) => (band >= BANDS ? w[band - 1] : Math.min(markAt(band) + DEPTH.tol, w.find((t) => t > (band ? w[band - 1] : -1)) ?? Infinity));
+/** A drop's holds as sent (`h`), cleaned: [down, up] pairs of whole ms, 0 ≤ down < up ≤ `upto`, in order and apart, at most SPOOL.holds. */
+export function holdsOf(h, upto) {
+  const out = [];
+  if (!Array.isArray(h)) return out;
+  for (const p of h) {
+    if (out.length >= SPOOL.holds || !Array.isArray(p)) break;
+    const [down, up] = p.map((v) => Math.round(Number(v)));
+    if (!(down >= 0 && up > down && up <= upto) || (out.length && down < out.at(-1)[1])) break;
+    out.push([down, up]);
+  }
+  return out;
+}
 
 const step = (k, band) => 1 + ((DEPTH.deep[k] - 1) * Math.min(BANDS, Math.max(0, band | 0))) / BANDS;
 

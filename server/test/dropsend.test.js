@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { apply, fresh } from '../../src/economy/actions.js';
 import { seeded } from '../../src/activities/fishing/fishloot.js';
-import { BANDS, markAt } from '../../src/activities/fishing/depth.js';
+import { DROP_END } from '../../src/activities/fishing/depth.js';
 import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, FROM = [-1620, -1180];
-const HITS = Array.from({ length: BANDS }, (_, i) => markAt(i) + 20);
+const DEEP4 = [[700, 1540], [1720, 2360], [2540, 3070]];
 const ctx = (meter, now, seed = 1) => ({ now, meter, rand: seeded(seed), server: true, fix: { mode: 'drive', at: now, x: FROM[0], z: FROM[1] } });
 const CAST = { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1 };
 
@@ -18,7 +18,7 @@ describe('the Deep-Sea drop from a boat', () => {
     const s = fresh(), meter = {};
     s.wallet.owned = ['deep'];
     expect(apply(s, CAST, ctx(meter, T0)).line.dp).toBe(1);
-    const at = T0 + HITS.at(-1) + 30, w = { t: 'drop', w: HITS };
+    const at = T0 + DROP_END + 30, w = { t: 'drop', h: DEEP4 };
     expect(posts(s, w, at)).toBe(true);
     const d = apply(s, w, ctx(meter, at, 2));
     expect(d.ok).toBe(true);
