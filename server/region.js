@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM, COMMUNITY, SHOUT } from '../src/net/protocol.js';
 import { hasLink, sameKey } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
@@ -818,6 +818,22 @@ export class Region extends DurableObject {
     if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
   }
 
+  /**
+   * The Discord invite (SHOUT in net/protocol.js): while anyone is connected, a { k: 'invite' } feed item, with no URL,
+   * goes to every player here about every SHOUT.roomMs (+-SHOUT.jitter), first one a period after the alarm first sees the
+   * room. Each client holds it while busy and enforces its own once-an-hour cap (ui/discordshout.js). Sent from
+   * the server alone (tid 0), never mirrored or logged. Nothing is sent without COMMUNITY.discord; the schedule is memory only, so a hibernated room starts a fresh period.
+   */
+  invite(now) {
+    if (!COMMUNITY.discord || !this.conns.size) return void (this.inviteAt = 0);
+    const wait = () => SHOUT.roomMs * (1 + SHOUT.jitter * (Math.random() * 2 - 1));
+    if (!this.inviteAt) this.inviteAt = now + wait();
+    if (now < this.inviteAt) return;
+    this.inviteAt = now + wait();
+    const out = JSON.stringify([0, ['e', 'feed', [{ k: 'invite' }]]]);
+    for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+  }
+
   async alarm() {
     const now = Date.now();
     await this.shared.alarm();
@@ -828,6 +844,7 @@ export class Region extends DurableObject {
     const skyLast = Math.max((await this.ctx.storage.get('skyAt')) ?? 0, now - FRENZY_LATE), sky = skyStarting(skyLast, now);
     if (sky.length) await this.ctx.storage.put('skyAt', sky.at(-1).start);
     for (const w of sky) this.announce({ kind: 'sky', id: w.id, start: w.start });
+    this.invite(now);
     if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     if (this.fights.stats && this.fights.stats.hour !== Math.floor(now / HOUR) * HOUR) await this.fights.flush();
     else await this.fights.save();

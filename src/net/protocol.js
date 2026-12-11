@@ -648,6 +648,24 @@ export const STAFF = {
 };
 /** The community Discord invite (Settings, the ban letter); empty hides every link to it. */
 export const COMMUNITY = { discord: 'https://discord.gg/pTsPVRr7gB' };
+/** Hosts a server-authored chat line may link to, https only; any other URL stays plain text. */
+export const LINK_HOSTS = ['discord.gg', 'discord.com', 'ubcsim.ca'];
+/** The URL when it is an https link to an allowed host (or a subdomain of one), else null. */
+export const safeLink = (url) => {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === 'https:' && !u.username && !u.password && LINK_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h)) ? u.href : null;
+  } catch {
+    return null;
+  }
+};
+/**
+ * The Discord invite line (ui/discordshout.js, the Region's alarm, server/region.js). The Region sends a room-wide
+ * { k: 'invite' } feed item about every `roomMs` (jittered by +-`jitter`) while the room has players; a client also
+ * shows it once, `firstMs` into a session's play. A client holds the line while busy, shows at most one per `playerMs`
+ * across rooms, and none for `clickMs` after the player clicked it (store key `clickKey`; `lastKey` is the last shown).
+ */
+export const SHOUT = { firstMs: 300e3, roomMs: 3600e3, jitter: 0.25, playerMs: 3600e3, clickMs: 7 * 86400e3, clickKey: 'discordclick', lastKey: 'discordshown', tickMs: 2000 };
 /** The Contributor badge (accounts.contributor): recognition only, never a staff role; shown after a staff badge. */
 export const CONTRIBUTOR = { badge: 'Contributor', icon: 'heart' };
 /** A role's rank in STAFF.roles: -1 for a player. */

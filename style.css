@@ -263,6 +263,11 @@ body.podium #tip-stack { visibility: hidden; }
 #chat-log li.first b.who { color: var(--ui-newcomer); }
 #chat-log li.old { opacity: 0; }
 #chat.open #chat-log li b.go, body.touch #chat-log li:not(.old) b.go { cursor: pointer; pointer-events: auto; }
+#chat-log li a.sys-link { color: inherit; font-weight: 750; text-decoration: underline; text-underline-offset: 2px; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+body.touch #chat-log li:has(a.sys-link) { padding-block: max(var(--ui-s0), calc((var(--ui-hit) - 1lh) / 2)); }
+body.touch #chat-log li a.sys-link { position: relative; }
+body.touch #chat-log li a.sys-link::after { content: ''; position: absolute; inset: calc((1lh - var(--ui-hit)) / 2) 0; }
+#chat.open #chat-log li a.sys-link, body.touch #chat-log li:not(.old) a.sys-link { cursor: pointer; pointer-events: auto; }
 #chat-log li b.go { text-decoration: underline; text-underline-offset: var(--ui-s0); }
 #chat-log li b.go.at { color: var(--ui-gold-hi); }
 #chat-log li.system.call { border-color: var(--ui-line-soft); background: var(--ui-surface-hud); text-shadow: none; -webkit-line-clamp: none; line-clamp: none; max-height: none; }

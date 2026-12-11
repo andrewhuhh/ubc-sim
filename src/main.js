@@ -55,6 +55,7 @@ import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { ClubGear } from './activities/clubs/clubgear.js';
 import { BallFight } from './activities/ballfight/ballfight.js';
+import { DiscordShout } from './ui/discordshout.js';
 import { Multiplayer } from './net/multiplayer.js';
 import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
@@ -1570,6 +1571,8 @@ const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => sta
 const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const discordShout = new DiscordShout({ chat: mp.chat, store, playing: () => state === 'play' && phone.screen !== 'onboard' && !document.hidden, busy: () => state !== 'play' || phone.screen === 'onboard' || focused() || raceHud.live || raceHud.racing || meets.lobby || lines.lobby || !!clubs.competitive || busyWith('club', 'gear', 'fight', 'table', 'study', 'sport', 'held', 'hub')() });
+mp.onInvite = () => discordShout.offer();
 const socialLines = new SocialLines({ chat: mp.chat, social, party, safety: mp.safety, flip: coinFlip, visits });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from) && !mp.chat.shows()) notices.post(messageNote(m.from, m.name, mp.safety.show(m.body))); });
@@ -2179,6 +2182,7 @@ function frame(now) {
   veilPaint(dt, veil);
   mp.players.veil = veil || (clubs.playing && !knockcam.active);
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack(), flashlight.shining(P));
+  discordShout.update(dt);
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');

@@ -31,3 +31,6 @@ export const CHAT_KINDS = {
 
 /** A notable catch's colour: its tier's (Legendary gold, Fabled red), else the notable gold. */
 export const tierColor = (tier) => (tier >= 4 && TIER_COLORS[tier] ? hex(TIER_COLORS[tier]) : CHAT_KINDS.notable.color);
+
+/** Server line kinds that never reach the Discord chat mirror or D1's chat_log: the invite would echo its own link into the server it invites to. */
+export const UNMIRRORED = new Set(['invite']);
