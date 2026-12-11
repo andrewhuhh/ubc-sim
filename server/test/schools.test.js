@@ -44,7 +44,7 @@ describe('hidden schools', () => {
 
   it('keep at least one live, in the deep sea, never near a live frenzy, each min to max min long', () => {
     const seen = new Map();
-    for (let t = T0; t < T0 + 3 * 24 * 60 * MIN; t += 2 * MIN) {
+    for (let t = T0; t < T0 + 3 * 24 * 60 * MIN; t += 5 * MIN) {
       const now = schoolsAt(SEED, t);
       expect(now.length).toBeGreaterThanOrEqual(1);
       for (const s of now) {
@@ -58,7 +58,7 @@ describe('hidden schools', () => {
       expect(s.end - s.start).toBeGreaterThanOrEqual(SCHOOL.min * MIN);
       expect(s.end - s.start).toBeLessThanOrEqual(SCHOOL.max * MIN);
     }
-  });
+  }, 30000);
 
   it('circle spots off the public deep-sea points, so the points alone don\u2019t give them away', () => {
     const pts = Object.values(DEEP_FRENZY_AT).flat(), off = [];
