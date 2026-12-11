@@ -23,16 +23,18 @@ import { BY_ID as FISH, TIERS, SIZE_ROLL } from '../src/activities/fishing/fishl
 const flat = (s, max) => [...String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 /** Player text as it may appear in the channel: one line, swears masked, markdown and mentions inert, links unlinked. */
 export const mirrorText = (s, max = 200) => escapeDiscord(maskProfanity(flat(s, max))).replace(/:\/\//g, ':\u200b//');
+/** A friend code as shown: never masked, since its random letters can read as a word and then name no one (net/protocol.js codeAlphabet). */
+const mirrorCode = (code) => escapeDiscord(flat(code, 12));
 /** "Name (CODE)", with a name the filter hides cut to its first letter. */
 export const mirrorWho = (name, code) => {
   const n = flat(name, 40) || generatedName(code || 'player');
-  return (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + (code ? ' (' + mirrorText(code, 12) + ')' : '');
+  return (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + (code ? ' (' + mirrorCode(code) + ')' : '');
 };
 
 /** "**Name** (CODE)": the bold name of a player's line. */
 const boldWho = (name, code) => {
   const n = flat(name, 40) || generatedName(code || 'player');
-  return '**' + (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + '**' + (code ? ' (' + mirrorText(code, 12) + ')' : '');
+  return '**' + (hiddenName(n) ? [...n][0] + '\\*\\*\\*' : mirrorText(n, 40)) + '**' + (code ? ' (' + mirrorCode(code) + ')' : '');
 };
 /** "Name CODE" as plain text for an embed footer, which renders no markdown and pings no one. */
 const plainWho = (name, code) => {

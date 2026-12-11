@@ -879,6 +879,9 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-device .lk-opts button.on { border-color: var(--ui-gold); box-shadow: 0 0 0 2px var(--ui-gold); }
 .lk-opts button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outfits.lk-opts { grid-template-columns: repeat(3, 1fr); margin: 0; }
+.lk-opts[data-key="hair"] { grid-template-columns: repeat(5, 1fr); }
+.ph-device .lk-opts[data-key="hair"] button { padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 45%, var(--ui-blue) 25%, var(--ui-raised-hover) 90%); }
+.lk-hair-name { margin-left: var(--ui-s1); color: var(--ph-ink); font-weight: 650; }
 .outfits.lk-opts button.locked canvas { opacity: 0.4; filter: grayscale(1); }
 .lk-outfits { margin: 0 0 var(--ui-s3); }
 .lk-outfits > span { font-weight: 600; }
