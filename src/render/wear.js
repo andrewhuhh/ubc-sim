@@ -1,7 +1,7 @@
-// The wear shader: cloth patterns, fading, scuffs, frayed hems and exotic effects on cosmetic pieces, chained
-// onto the avatar material after render/bodypaint.js (it reuses its rest position, vBodyRest). Garment parts carry
-// aCol2 (secondary colour), aPat (pattern id from PATTERNS in player/cosmeticdata.js, scale) and aWear (wear, pattern
-// seed, hem flag, fx); everything else has zeros and skips the whole block, so free looks cost nothing extra.
+// The wear shader: cloth patterns and exotic effects on cosmetic pieces, chained onto the avatar material after
+// render/bodypaint.js (it reuses its rest position, vBodyRest). Garment parts carry aCol2 (secondary colour), aPat
+// (pattern id from PATTERNS in player/cosmeticdata.js, scale) and aWear (x unused since clothes stopped wearing,
+// pattern seed, hem flag, fx); everything else has zeros and skips the whole block, so free looks cost nothing extra.
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { bodyPaintMaterial, hidePartsMaterial } from './bodypaint.js';
@@ -45,18 +45,7 @@ const FRAG = [
 ].join('\n');
 
 const APPLY = [
-  'if ( vPat.x > 0.5 || vWear.x > 0.0 || vWear.z > 0.5 ) {',
-  '  vec3 wrP = vBodyRest + vWear.y * vec3( 0.0371, 0.0193, 0.0297 );',
-  '  if ( vPat.x > 0.5 ) diffuseColor.rgb = wrPattern( diffuseColor.rgb, vCol2, vPat.x, vPat.y, wrP, vWear.z );',
-  '  float wr = vWear.x;',
-  '  if ( wr > 0.0 ) {',
-  '    if ( vWear.z > 0.5 && wrNoise( wrP * 55.0 ) > 1.05 - 0.65 * wr ) discard;',
-  '    float wl = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );',
-  '    diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( wl ), vec3( 0.72 ), 0.45 ), 0.55 * wr );',
-  '    float wn = wrFbm( wrP * 9.0 );',
-  '    diffuseColor.rgb *= 1.0 - 0.28 * ( 1.0 - smoothstep( 0.55 * wr - 0.05, 0.55 * wr, wn ) );',
-  '  }',
-  '}',
+  'if ( vPat.x > 0.5 ) diffuseColor.rgb = wrPattern( diffuseColor.rgb, vCol2, vPat.x, vPat.y, vBodyRest + vWear.y * vec3( 0.0371, 0.0193, 0.0297 ), vWear.z );',
 ].join('\n');
 
 const FX = [

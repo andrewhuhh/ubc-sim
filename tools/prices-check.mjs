@@ -5,7 +5,7 @@ import { PRODUCE } from '../src/activities/farm/farmproduce.js';
 import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
 import { DRIVE, PAINTS } from '../src/world/vehicledata.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
-import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
+import { BANDS, BOXES, THEMES, CATALOG, POOLS } from '../src/player/cosmeticdata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 import { VENUES } from '../src/activities/venues/venuedata.js';
 
@@ -55,16 +55,15 @@ if (Math.abs(BANDS.reduce((s, b) => s + b.rate, 0) - 1) > 1e-9) bad.push('band r
 if (new Set(CATALOG.map((p) => p.id)).size !== CATALOG.length) bad.push('duplicate cosmetic ids');
 for (const b of BOXES) {
   const sum = b.rates.reduce((x, y) => x + y, 0);
-  const top = b.rates.reduce((s, r, i) => s + (r / sum) * POOLS[b.theme][i].reduce((m, p) => Math.max(m, piecePrice(p, 0, p.chroma ? 0 : undefined)), 0), 0);
+  const top = b.rates.reduce((s, r, i) => s + (r / sum) * POOLS[b.theme][i].reduce((m, p) => Math.max(m, piecePrice(p, p.chroma ? 0 : undefined)), 0), 0);
   if (!(top < b.price / 2)) bad.push('box ' + b.id + ' can resell for ' + top + ' cents on average, not well under its price');
   if (!(Number.isInteger(b.intro) && b.intro > 0 && b.intro <= b.price)) bad.push('box ' + b.id + ' has a bad intro price');
-  const wear = WEAR.reduce((s, x, i) => s + (Math.max(0, Math.min(x.max, b.wearMax) - (WEAR[i - 1]?.max ?? 0)) / b.wearMax) * x.mult, 0);
-  const mean = b.rates.reduce((s, r, i) => s + (r / sum) * (POOLS[b.theme][i].reduce((m, p) => m + PIECE_BAND[i] * (p.chroma ? 1.5 : 1), 0) / (POOLS[b.theme][i].length || 1)) * wear * 100, 0);
+  const mean = b.rates.reduce((s, r, i) => s + (r / sum) * (POOLS[b.theme][i].reduce((m, p) => m + PIECE_BAND[i] * (p.chroma ? 1.5 : 1), 0) / (POOLS[b.theme][i].length || 1)) * 100, 0);
   if (!(mean < b.intro)) bad.push('box ' + b.id + ' resells for ' + Math.round(mean) + ' cents on average, not under its intro price');
   const p = b.pity;
   if (p && !(Number.isInteger(p.epic) && p.epic > 1 && Number.isInteger(p.soft) && Number.isInteger(p.hard) && p.soft > 0 && p.soft < p.hard && b.rates[5] > 0)) bad.push('box ' + b.id + ' has a bad pity rule');
 }
-for (const p of CATALOG) for (const w of [0, 0.5, 1]) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, w, c) > 0)) bad.push(p.id + ' has no worth');
+for (const p of CATALOG) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, c) > 0)) bad.push(p.id + ' has no worth');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);
