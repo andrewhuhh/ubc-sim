@@ -23,7 +23,7 @@ import { BirdPiles } from './birdpile.js';
 import { DEPTH, BANDS, markAt, depthOf, stopAt, seaOf } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
-import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA, commonsToast } from './offshore.js';
+import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -615,12 +615,7 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
-        const tags = new Set(r.line.tags), seen = store.get('noCommons', 0);
-        if (commonsToast(this.castRod, tags, boat, this.thrownFrom, seen)) {
-          this.ctx.toast('Perfect cast · no Commons', 1200);
-          store.set('noCommons', seen + 1);
-        }
-        if (noCommons(this.castRod, tags)) this.ctx.tips.show('nocommons');
+        if (noCommons(this.castRod, new Set(r.line.tags))) this.ctx.tips.show('nocommons');
       }
     });
     this.nibI = 0;
