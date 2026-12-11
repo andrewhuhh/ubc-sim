@@ -10,20 +10,20 @@ import { edges, place } from './shapes.js';
 // precast panels whose punched windows, narrow or doubled, step across the panel grid floor by floor, either side of a
 // glazed atrium slot on University Boulevard with a glass bay hung in it over a wood soffit; a glazed ground floor with
 // terracotta piers under a white fascia. The levels are DP20037's: the main parapet 30.4 m over University Boulevard and
-// an 8 m ground floor (the 36 m in UBC's records is the elevator overrun). The floors between keep the proportions read
-// off UBC's January 2026 photo from the Wesbrook crossing (news.ubc.ca, Paul Joseph) with a camera solved from the
-// footprint's corners: a tall second floor, then even floors to the roof. The shell keeps the glass behind the panels (and the interior and doors inside); this draws the panel screen just clear
+// an 8 m ground floor, Level 3 at 13.6 m, then 4 m floors to the roof at 30 m (the 36 m in UBC's records is the elevator
+// overrun). UBC's January 2026 photo from the Wesbrook crossing (news.ubc.ca, Paul Joseph) gives the window rhythm; its
+// camera solve, scaled to the parapet, puts Levels 3 to 6 within about 0.1 m of these. The shell keeps the glass behind the panels (and the interior and doors inside); this draws the panel screen just clear
 // of it. The north and west faces have no reference photo and take the south faces' panel pattern; the first stretch
 // of the Wesbrook face is blank, as the photo shows.
 
 const NAME = 'MacIsaac Health Building';
 const KEY = 'landmark:gateway';
 /** Heights over the University Boulevard sidewalk: parapet, ground-floor soffit, floor levels of Levels 2 to 6 and the roof slab. */
-export const GATEWAY = { parapet: 30.4, soffit: 7.2, floors: [8, 14.6, 18.4, 22.2, 26, 29.8], sill: 0.35, head: 0.45 };
+export const GATEWAY = { parapet: 30.4, soffit: 7.2, floors: [8, 13.6, 17.6, 21.6, 25.6, 30], sill: 0.35, head: 0.45 };
 const PANEL = { module: 1.7, narrow: 0.8, wide: 1.35, depth: 0.22, off: 0.14, corner: 0.6 };
 // The atrium slot's back wall (its midpoint), the glass bay hung in it (heights over the sidewalk, depth into the slot,
 // how far it stands proud of the mouth) and the blank first run of the Wesbrook face.
-const ATRIUM = { at: [-135, -665.4], y0: 17.2, y1: 25.9, depth: 2.6, proud: 0.3 };
+const ATRIUM = { at: [-135, -665.4], y0: 16.4, y1: 25.5, depth: 2.6, proud: 0.3 };
 const BLANK = 14;
 const PIER = { every: 12, w: 0.9, d: 0.45, door: 2.6 };
 
