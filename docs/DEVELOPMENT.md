@@ -10,7 +10,7 @@ npm run db:migrate:local   # applies server/migrations to the local D1 in .wrang
 npm run dev                # wrangler dev: the game and /api on http://localhost:8787
 ```
 
-`wrangler dev` runs the Worker (`server/`) with its D1 database and Durable Objects, so accounts, saves, multiplayer, the casino and races all work. Sign-in emails aren't sent: each is logged, with its link, under `.wrangler/tmp/email/`. `TURN_KEY_ID` and `TURN_KEY_TOKEN` in `.dev.vars` give voice chat TURN relays; without them it uses STUN only.
+`wrangler dev` runs the Worker (`server/`) with its D1 database and Durable Objects, so accounts, saves, multiplayer, the casino and races all work. Sign-in emails aren't sent: each is logged, with its link, under `.wrangler/tmp/email/`. `TURN_KEY_ID` and `TURN_KEY_TOKEN` in `.dev.vars` give voice chat TURN relays; without them it uses STUN only. `SCHOOL_SEED` (any string) turns on the deep sea's hidden fish schools and the helm's sonar (`src/activities/fishing/schools.js`); without it there are none.
 
 A plain static server (`python3 -m http.server 8000`) runs the game without the API, after `node tools/bake-world.mjs` has cut the map into the tiles the client loads (`data/world/`, gitignored; rerun it after rebuilding the map data). `wrangler dev` bakes them itself. Every API call fails soft, so the game saves to the browser and multiplayer stays offline; `?net=local` connects tabs of the same browser instead.
 

@@ -18,6 +18,7 @@
 import { RT } from '../src/net/protocol.js';
 import { ANCHORAGES, SWING, HELM, ANCHORED, HELMED, COASTING, homeHull, hullPose, hullAt, coastLeft, toLocal, onHull } from '../src/world/charterdata.js';
 import { seaAt } from '../src/activities/fishing/offshore.js';
+import { SCHOOL, seedOf, sonarAt } from '../src/activities/fishing/schools.js';
 
 const KEY = 'hulls';
 const BOUND = 1e5;
@@ -235,7 +236,7 @@ export class Hulls {
     if (r[1] === HELMED || this.recs.some((o) => o && o[1] === HELMED && o[9] === c.tid) || !this.aboard(c, hullPose(r, now, _p), HELM.pad)) return this.tell(c, i);
     const k = r[1] === COASTING ? coastLeft((now - r[8]) / 1000) : 0;
     this.recs[i] = [i, HELMED, _p.x, _p.z, _p.a, r[5] * k, r[6] * k, r[7] * k, now, c.tid];
-    Object.assign(m, { at: now, bank: 0, seen: now });
+    Object.assign(m, { at: now, bank: 0, seen: now, ping: 0, sonar: false });
     this.all(i);
   }
 
@@ -269,8 +270,23 @@ export class Hulls {
     if (!seaAt(x, z) || !this.aboard(c, _p, HELM.reach)) return this.refuse(c, i, now);
     this.recs[i] = [i, HELMED, x, z, a, vx, vz, w, now, c.tid];
     Object.assign(m, { at: now, bank: bank - need, seen: now, dirty: true });
+    this.sonar(c, m, x, z, a, now);
     if (Date.now() - m.saved >= SAVE) this.save();
     this.region.schedule();
+  }
+
+  /**
+   * The holder's sonar (fishing/schools.js sonarAt), at most every SCHOOL.ping ms: ['e', 'sonar', [s, b]] to them alone
+   * while a hidden school is in range, then [0, 0] once when it is lost. Off while the SCHOOL_SEED secret is unset.
+   */
+  sonar(c, m, x, z, a, now) {
+    if (now - (m.ping || 0) < SCHOOL.ping) return;
+    const seed = seedOf(this.region.env?.SCHOOL_SEED);
+    if (!seed) return;
+    m.ping = now;
+    const v = sonarAt(seed, now, x, z, a);
+    if (v || m.sonar) this.region.text(c, [0, ['e', 'sonar', v || [0, 0]]]);
+    m.sonar = !!v;
   }
 
   /** The tick's share: each hull steered since the last one goes to those in view of it, and every FAR ms to those in range. Returns whether any went out. */
