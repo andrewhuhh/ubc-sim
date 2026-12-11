@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { apply, fresh, LINE } from '../../src/economy/actions.js';
 import { AMBUSH, DEEP_BITE, BY_ID, TEMPERS, bitePlan, catchOf, parOf, gradeParts, newFight, stepFight, seeded } from '../../src/activities/fishing/fishloot.js';
 import { offshoreZone } from '../../src/activities/fishing/offshore.js';
-import { ROD } from '../../src/activities/fishing/roddata.js';
+import { ROD, paceOf } from '../../src/activities/fishing/roddata.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, BITE = 9000;
@@ -55,15 +55,16 @@ describe('deep-sea bites', () => {
 });
 
 describe('the Deep-Sea Rod\u2019s slower fights', () => {
-  const c = catchOf('albacore', 30), par = parOf(c) / ROD.deep.fight.pace;
+  const c = catchOf('albacore', 30), pace = paceOf(ROD.deep, c.item.tier), par = parOf(c) / pace;
 
-  it('fill the catch bar at half pace', () => {
-    expect(ROD.deep.fight.pace).toBe(0.5);
+  it('fill the catch bar at the rod\u2019s pace for the fish\u2019s tier: quick for a Rare, slowest for a Legendary', () => {
+    expect(ROD.deep.fight.pace).toEqual([1, 1, 0.7, 0.55, 0.5]);
+    expect(pace).toBeLessThan(1);
     const slow = newFight(c, seeded(1), { rod: ROD.deep }), fast = newFight(c, seeded(1));
     const a = slow.prog, b = fast.prog;
     stepFight(slow, 0.1, true, seeded(2));
     stepFight(fast, 0.1, true, seeded(2));
-    expect(slow.prog - a).toBeCloseTo((fast.prog - b) * 0.5, 5);
+    expect(slow.prog - a).toBeCloseTo((fast.prog - b) * pace, 5);
   });
 
   it('stretch par with the pace: a landing under its share of the longer par is refused', () => {

@@ -25,7 +25,7 @@ import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { DEEP_FRENZY, deepFrenzyAt } from '../activities/fishing/deepfrenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
 import { charterAt } from '../world/charterdata.js';
-import { ROD, RODS } from '../activities/fishing/roddata.js';
+import { ROD, RODS, paceOf } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
 import { DROP_END, SPOOL, spoolOf, holdsOf, waitAt, stretchAt, afterDrop, seaOf, snapMs } from '../activities/fishing/depth.js';
@@ -79,7 +79,7 @@ const STASH = new Set(['produce', 'seed']);
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. A hook may come `lag` ms before the bite the server rolled
  * (clock and network error) and up to `slow` ms after its window; a catch can't be landed in under `par` of its par
- * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace). */
+ * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace for the fish's tier). */
 export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
 
 /** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
@@ -958,7 +958,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / (rod?.fight?.pace ?? 1)) * stretchAt(line.dd);
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / paceOf(rod, c.item.kind === 'junk' ? 0 : c.item.tier)) * stretchAt(line.dd);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       if (meter && line.hk && line.ls != null && reel * 1000 > line.ls) {
         meter.sk = 0;
