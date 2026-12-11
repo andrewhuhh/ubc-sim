@@ -259,6 +259,17 @@ export async function adminAlert(env, actorId, what, detail = {}) {
   }
 }
 
+/** One logs-channel line for a slur from a staff account (replaced as for a player, no offence scored): who, where and the masked text. Never rejects. */
+export function staffChatAlert(env, c, text, where) {
+  try {
+    if (!hookFor(env, 'mod')) return Promise.resolve(false);
+    return send(env, 'staff', '**Staff slur replaced**', [safe(c.name, 40) + ' (' + safe(c.code, 12) + ', ' + safe(c.role, 10) + ')', where, safe(text, 200)]);
+  } catch (err) {
+    console.error('staff chat alert', String(err));
+    return Promise.resolve(false);
+  }
+}
+
 /** The headline and parts of a flag line: the sentence from server/flagtext.js, or the detail as text for a shape it doesn't know. */
 function flagLine(kind, detail) {
   const f = flagText(kind, detail);

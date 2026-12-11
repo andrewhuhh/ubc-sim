@@ -630,6 +630,7 @@ export const BAN = {
  * A role acts only on players ranked below it. `caps[role]`: moderation actions per hour (null: no cap); past it,
  * actions are refused and the alert channel told. `kick`: the close code a kick's sockets get (the client holds them
  * closed on one screen until the player presses Reconnect, never the ban screen) and how long one staff member waits to kick the same player again.
+ * `chatBypass`: the role skips the chat flood, slow, duplicate, link and harass/solicit limits (server/region.js chatLine); never the slur filter, length cap, sanitizer or a mute.
  * `locate`: how often a staff tracker asks again (each ask checks the role) and how long one start's audit row covers
  * the asks after it. `badge[role]`: the badge by a staff name.
  */
@@ -637,8 +638,8 @@ export const STAFF = {
   roles: ['helper', 'mod', 'admin'],
   can: {
     helper: { mute: 3600000, reports: true, kick: true, prints: true, market: true, newsletterReview: true },
-    mod: { mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, newsletterReview: true },
-    admin: { mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true, newsletterReview: true, newsletterPick: true },
+    mod: { chatBypass: true, mute: 604800000, timeout: 604800000, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, newsletterReview: true },
+    admin: { chatBypass: true, mute: true, timeout: true, reports: true, resolve: true, prints: true, printsRevoke: true, market: true, marketReverse: true, lift: true, reverse: true, active: true, audit: true, kick: true, locate: true, ids: true, ban: true, unban: true, confirm: true, roles: true, admin: true, newsletterReview: true, newsletterPick: true },
   },
   caps: { helper: 20, mod: 40, admin: null },
   kick: { close: 4004, cooldown: 60000 },
