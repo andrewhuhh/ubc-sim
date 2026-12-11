@@ -28,7 +28,7 @@ import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
-import { DROP_END, depthOf, stopAt, waitAt, stretchAt, afterDrop, seaOf, snapMs } from '../activities/fishing/depth.js';
+import { DROP_END, SPOOL, spoolOf, holdsOf, waitAt, stretchAt, afterDrop, seaOf, snapMs } from '../activities/fishing/depth.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -861,9 +861,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const br = thrown && !fz && !rod?.scrap ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
       const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0;
-      if (a.perfect) tags.add('perfect');
+      const perfect = !!a.perfect && !(rod?.deep && deep);
+      if (perfect) tags.add('perfect');
       if (rod?.deep) tags.add('deep');
-      const far = a.perfect ? d : Math.min(d, (LINE.near + LINE.bar) * k), range = rangeOf(Math.min(far / Math.max(1, k), ZONES[a.zone].fresh || rod?.deep ? LINE.far : Infinity));
+      const far = perfect ? d : Math.min(d, (LINE.near + LINE.bar) * k), range = rangeOf(Math.min(far / Math.max(1, k), ZONES[a.zone].fresh || rod?.deep ? LINE.far : Infinity));
       const dp = rod?.deep && deep && !fz && !br && a.dr ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
       const sea = deep && !rod?.deep ? seaOf(rod) : null, dd = sea?.band || 0;
@@ -877,11 +878,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const line = meter ? meter.line : a.line;
       if (!meter && !line) return { ok: true };
       if (!line?.dp || line.hk || line.dd != null) return { ok: false, err: 'no_line' };
-      const el = now - line.at, w = workOf(a.w, el), depth = el > DROP_END + LINE.lag ? null : depthOf(w), stop = depth == null ? el : stopAt(depth, w);
+      const el = now - line.at, sp = el > DROP_END + LINE.lag ? null : spoolOf(holdsOf(a.h, el), el), stop = sp ? sp.stop : el;
       if (meter && stop > el + LINE.lag) return { ok: false, err: 'early' };
-      line.dd = depth ?? 0;
-      if (depth != null) {
-        fillLine(line, s, ROD[line.rod], ZONES[line.zone], new Set(line.dp.t), new Set(line.dp.q), rand, { sk: line.sk || 0, range: line.dp.r, deep: true, gear, dev: !!line.fx, depth, at: Math.max(0, Math.min(el, stop)), dz: !!line.dz });
+      line.dd = sp?.band ?? 0;
+      if (sp) {
+        const tags = new Set(line.dp.t), perfect = sp.band >= SPOOL.perfect;
+        if (perfect) {
+          tags.add('perfect');
+          if (!line.tags.includes('perfect')) line.tags.push('perfect');
+        }
+        fillLine(line, s, ROD[line.rod], ZONES[line.zone], tags, new Set(line.dp.q), rand, { sk: line.sk || 0, range: perfect ? rangeOf(LINE.far) : line.dp.r, deep: true, gear, dev: !!line.fx, depth: sp.band, at: Math.max(0, Math.min(el, stop)), dz: !!line.dz });
       }
       return { ok: true, line };
     }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { apply, fresh } from '../../src/economy/actions.js';
 import { AMBUSH, LOOT, ambushers, pool, roll, seeded } from '../../src/activities/fishing/fishloot.js';
-import { BANDS, DEPTH, markAt } from '../../src/activities/fishing/depth.js';
+import { BANDS, DROP_END } from '../../src/activities/fishing/depth.js';
 import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { RODS, ROD } from '../../src/activities/fishing/roddata.js';
@@ -11,7 +11,6 @@ const DEEP = { thornyhead: 2, grenadier: 2, prowfish: 3, humboldt: 3, frilled: 4
 const IDS = new Set(Object.keys(DEEP));
 const ALL_TAGS = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'summer', 'winter', 'lowTide', 'highTide', 'sand', 'rock', 'perfect', 'deep', 'sea', 'fresh'];
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, FROM = [-1620, -1180];
-const HITS = Array.from({ length: BANDS }, (_, i) => markAt(i) + 20);
 const ctx = (meter, now, seed) => ({ now, meter, rand: seeded(seed), server: true, fix: { mode: 'sit', at: now, x: FROM[0], z: FROM[1] } });
 
 describe('the deep-only species', () => {
@@ -73,7 +72,7 @@ describe('the deep-only species', () => {
       const r = apply(s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, depth: BANDS, dd: BANDS }, ctx(meter, T0, seed));
       expect(r.ok).toBe(true);
       expect(IDS.has(meter.line.id)).toBe(false);
-      const d = apply(s, { t: 'drop', w: HITS, depth: BANDS, dd: BANDS }, ctx(meter, T0 + markAt(0) + DEPTH.tol + 30, seed + 500));
+      const d = apply(s, { t: 'drop', h: [], depth: BANDS, dd: BANDS }, ctx(meter, T0 + DROP_END + 30, seed + 500));
       expect(d.line.dd).toBe(0);
       expect(IDS.has(d.line.id)).toBe(false);
     }
