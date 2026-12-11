@@ -11,7 +11,9 @@
 // party; you is the receiving tab's tid; a seat on the SFU is [code, tid, 1]), { t: 'invite', from: [code, name], n } and { t: 'drop', from } when it lapses, { t: 'note', why, code? }
 // ('sent', 'busy', 'full', 'gone', 'declined', 'kicked', 'muted'), { t: 'say', from: [code, name], text } and
 // { t: 'sig', from: tid, s }, { t: 'sfu', ... } (server/sfu.js) and { t: 'ping', from: code, p: [x, y, z], k: type }.
-import { PARTY, CHAT, cleanCode, safeText } from '../src/net/protocol.js';
+import { PARTY, CHAT, cleanCode, safeText, staffCan } from '../src/net/protocol.js';
+import { hasSlur, replaced, maskProfanity } from '../src/net/chatfilter.js';
+import { staffChatAlert } from './alerts.js';
 import { sillyLine } from '../src/net/silly.js';
 import { chatOffence } from './offences.js';
 import { verdictOf } from './chatlog.js';
@@ -371,17 +373,31 @@ export class Parties {
    * dropped for a mute or a flood.
    */
   say(c, p, text, now) {
+    if (!staffCan(c.role, 'chatBypass')) return this.sayLine(c, p, text, now, false);
+    return this.host.staffNow(c).then((bypass) => this.sayLine(c, p, text, now, bypass));
+  }
+
+  /** The party line itself; `bypass` (a mod or admin) measures the flood, harass and solicit rules without applying them (see Region chatLine). */
+  sayLine(c, p, text, now, bypass) {
     if (typeof text !== 'string' || [...text].length > CHAT.max || !(text = safeText(text))) return;
     const log = (verdict, sent = null) => this.host.chatLog?.add(c, 'party:' + p.id, text, verdict, sent, now);
-    if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) return log('dropped:flood');
+    let used = false;
+    if (!draw((c.partyChat ||= { at: now, left: CHAT_BURST }), CHAT_BURST, CHAT_MS, now)) {
+      if (!bypass) return log('dropped:flood');
+      used = true;
+    }
     if (muted(c, now)) {
       log('dropped:muted');
       return this.note(c, 'muted');
     }
-    const caught = chatOffence(this.host.env, c, c.account, 'party', text, p.members.filter((m) => m.account !== c.account).map((m) => m.name), now);
+    const names = p.members.filter((m) => m.account !== c.account).map((m) => m.name);
+    const slur = bypass && hasSlur(text);
+    const caught = bypass ? slur : chatOffence(this.host.env, c, c.account, 'party', text, names, now);
+    if (bypass) used ||= !slur && replaced(text, names);
     const said = caught ? (c.silly = sillyLine(c.silly)) : text;
-    if (caught) this.host.ctx.waitUntil?.(caught);
-    log(verdictOf(text, caught), caught ? said : null);
+    if (caught && !bypass) this.host.ctx.waitUntil?.(caught);
+    if (slur) this.host.ctx.waitUntil?.(staffChatAlert(this.host.env, c, text, 'party'));
+    log(bypass ? (slur ? 'replaced:slur:staff' : maskProfanity(text) !== text ? 'masked' : used ? 'ok:staff' : 'ok') : verdictOf(text, caught), caught ? said : null);
     text = said;
     const out = { t: 'say', from: [c.code, c.name, ...(c.level > 0 ? [c.level] : [])], text };
     for (const m of p.members) this.tell(m.account, out, caught ? null : c);
