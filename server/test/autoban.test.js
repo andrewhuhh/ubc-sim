@@ -138,6 +138,22 @@ describe('chat offences', () => {
   });
 });
 
+describe('solicit offences', () => {
+  it('scores a solicitation in a direct message 3 points, replaces the line, and records it as evasion when disguised', async () => {
+    const a = await account('Ann'), b = await account('Bo'), e = await account('Eve');
+    const r = await a.call('POST', '/api/messages', { body: { to: b.code, body: 'who wanna fuk' } });
+    expect(r.status).toBe(201);
+    expect(r.data.message?.body ?? r.data.body).not.toMatch(/fuk/);
+    const row = await env.DB.prepare("SELECT points, detail FROM offences WHERE account_id = ? AND kind = 'solicit'").bind(a.id).first();
+    expect(row.points).toBe(3);
+    expect(JSON.parse(row.detail).where).toBe('dm');
+    expect((await actions(a.id)).map((m) => m.action)).toEqual(['warn']);
+    await e.call('POST', '/api/messages', { body: { to: b.code, body: 'wh0 w4nna f u k' } });
+    const ev = await env.DB.prepare("SELECT points, detail FROM offences WHERE account_id = ? AND kind = 'chat_evasion'").bind(e.id).first();
+    expect([ev.points, JSON.parse(ev.detail).rule]).toEqual([3, 'solicit']);
+  });
+});
+
 describe('mod-admin', () => {
   it('lists automatic actions, reverses a ban and starts the ladder over, and confirms a review as permanent', async () => {
     const a = await account('Ann'), b = await account('Bo');

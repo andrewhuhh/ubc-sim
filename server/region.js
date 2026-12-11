@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom, cleanMentions, SFU, HOME_ROOM, COMMUNITY, SHOUT } from '../src/net/protocol.js';
-import { hasLink, sameKey } from '../src/net/chatfilter.js';
+import { hasLink, sameKey, repeatKey, nearSame } from '../src/net/chatfilter.js';
 import { sillyLine } from '../src/net/silly.js';
 import { BALLFIGHT_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
@@ -107,7 +107,7 @@ const MINUTE = 60000;
 /** Room chat: CHAT.burst lines, then CHAT.rate a second, with CHAT.slack for jitter; a line over CHAT.max is dropped. */
 const CHAT_BURST = CHAT.burst + 1;
 const CHAT_MS = 1000 / (CHAT.rate * CHAT.slack);
-const { fresh: FRESH_CHAT, dup: DUP } = CHAT_GUARD;
+const { fresh: FRESH_CHAT, dup: DUP, repeat: REPEAT } = CHAT_GUARD;
 /** Movement modes that mark a player busy in the room's player list. */
 const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
@@ -407,10 +407,11 @@ export class Region extends DurableObject {
     }
     const caught = chatOffence(this.env, c, c.account, 'room', text, [...this.conns.values()].filter((o) => o !== c && o.hello).map((o) => o.name), now);
     if (caught) this.ctx.waitUntil?.(caught);
-    const why = this.limit(c, t, text, now);
+    const why = this.limit(c, t, text, now, scope);
     if (why) {
       this.text(c, [0, ['e', 'limit', why]]);
       if (why.why === 'dup') this.offend(c, 'dup', { where: 'room' });
+      else if (why.why === 'repeat') this.offend(c, 'flood', { where: 'global' });
       return this.countChat(now, false);
     }
     t.said = [...t.said.filter((s) => now - s.at < DUP.ms), { key: sameKey(text), at: now }].slice(-DUP.lines);
@@ -510,10 +511,17 @@ export class Region extends DurableObject {
     return t;
   }
 
-  /** Why a line that passed the flood bucket and the slur filter is held back, or null: { why: 'dup' | 'slow' | 'long' | 'link', wait? (ms) }. */
-  limit(c, t, text, now) {
+  /** Why a line that passed the flood bucket and the slur filter is held back, or null: { why: 'dup' | 'repeat' | 'slow' | 'long' | 'link', wait? (ms) }. A Global line that is the same as, or near-identical to, REPEAT.n - 1 of the account's lines within REPEAT.ms is 'repeat' (dropped lines count too). */
+  limit(c, t, text, now, scope) {
     const key = sameKey(text);
     if (key && t.said.some((s) => s.key === key && now - s.at < DUP.ms)) return { why: 'dup' };
+    if (scope === 'global') {
+      const rk = repeatKey(text);
+      t.repeats = (t.repeats || []).filter((s) => now - s.at < REPEAT.ms);
+      const n = t.repeats.filter((s) => nearSame(s.key, rk)).length;
+      t.repeats.push({ key: rk, at: now });
+      if (n >= REPEAT.n - 1) return { why: 'repeat' };
+    }
     if (now >= c.open) return null;
     if (now - t.at < FRESH_CHAT.slow) return { why: 'slow', wait: Math.ceil(FRESH_CHAT.slow - (now - t.at)) };
     if ([...text].length > FRESH_CHAT.max) return { why: 'long', max: FRESH_CHAT.max };

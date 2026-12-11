@@ -25,6 +25,7 @@ const RULES = {
     form: [NAZI],
   },
   sexual: {
+    form: [loose('ass') + loose('ma') + 'n', loose('ass') + loose('me') + 'n'],
     any: ['porn', 'blowjob', 'handjob', 'jizz', 'penis', 'vagina', 'dildo', 'pedo', 'paedo', 'clit', 'queef', 'jackoff', 'jerkoff', 'hentai', 'orgasm', 'onlyfans',
       'cumshot', 'molest', 'incest', 'pussy', 'horny', 'bukkake', 'creampie', 'deepthroat', 'rimjob', 'fingerbang', 'gangbang', 'masturbat', 'ejaculat', 'erection', 'testicle', 'deeznuts'],
     whole: ['sex', 'sexy', 'anal', 'anus', 'rape', 'raped', 'rapes', 'rapist', 'rapey', 'cum', 'cums', 'milf', 'dilf', 'boner', 'boob', 'boobs', 'boobies', 'tit', 'tits',
@@ -93,8 +94,12 @@ function readings(name, ell) {
   return { words: out, joined: parts.map((p) => (UNJOINED.test(p) ? p + ' ' : p)).join(''), spaced: parts.join(' ') };
 }
 
+// "Ass man" as two words (Assman, a55man and a-s-s-m-a-n read as one word already); Hassan, Bassman, Massman, Assmann and Assam pass.
+const ASSMAN = new RegExp('(?:^| )' + [loose('ass'), loose('ma') + 'n'].join(' ') + '(?= |$)|(?:^| )' + loose('ass') + ' ' + loose('me') + 'n(?= |$)');
+
 /** The rule the name's readings break, or null. A plain reading is never joined across its words for slurs and hate phrases. */
 function judge({ words, joined, spaced }, staff, plain = false) {
+  if (ASSMAN.test(spaced)) return 'sexual';
   for (const [rule, re] of LISTS) {
     if (words.some((w) => re.whole.test(w) || re.any.test(w.replace(ALLOWED_RE, ' ')))) return rule;
     if (!plain && re.joined?.test(joined.replace(ALLOWED_RE, ' '))) return rule;
