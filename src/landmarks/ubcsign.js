@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 
 // The UBC letters at University Boulevard and Wesbrook Mall: three freestanding polished-chrome capitals about 3 m tall on a low plinth at the east end of the
 // University Boulevard median beside the MacIsaac Health Building, side on to the lanes and facing the junction down the boulevard.
@@ -66,5 +67,6 @@ export function addUbcSign({ M, merge, T }) {
     Ch.add(g, T(cx, base + PLINTH_H, cz, yaw));
     St.add(new THREE.BoxGeometry(W + 0.3, PLINTH_H + 0.1, D + 0.5), T(cx, base + (PLINTH_H - 0.1) / 2 + 0.05, cz, yaw));
     colliders.obb(cx, cz, ux, uz, W / 2 + 0.15, D / 2 + 0.25, base - 0.3, base + PLINTH_H + H, ARCH, GROUP);
+    reserve(cx, cz, W / 2 + 0.8, LANDMARK);
   });
 }

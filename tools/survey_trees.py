@@ -10,6 +10,9 @@ map's crowns land 5 to 12 m off and miss 44% of the surveyed trees over 8 m), so
 - at runtime, the canopy-map trees, street trees, avenue trees and lawn scatter that would stand in it: veg.survey is the
   area as a bitmap the client reads (world/vegetation.js surveyed()).
 
+A surveyed tree inside a building footprint or within INDOOR m of one is left out (drop_indoor): the survey's points sit
+up to a few metres off, and a building's shell can't hold a tree.
+
 The surveyed area is every CELL m cell within REACH m of a surveyed tree, less the game's woods (the survey leaves the
 forest out, and the woods keep their trees until something measures them). Each surveyed tree is
 [x, z, scale, conifer, species, crown, 1]: species is world/trees.js SPECIES by genus (GENUS), scale its measured height
@@ -27,7 +30,8 @@ from pathlib import Path
 from statistics import median
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
+from shapely.strtree import STRtree
 from shapely import contains_xy
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +39,8 @@ TREES_URL = ("https://raw.githubusercontent.com/UBCGeodata/ubc-geospatial-openda
              "ubcv/landscape/geojson/ubcv_campus_trees.geojson")
 TREES = ROOT / "tools" / "ubc-campus-trees.geojson"
 CELL, REACH = 10, 20
+# A surveyed tree this close to a building footprint (m), or inside it, is dropped (drop_indoor).
+INDOOR = 1
 OAK, MAPLE, ORNAMENTAL, FIR, CEDAR = range(5)
 # world/trees.js SPECIES: height, crown radius, conifer.
 SPECIES = [(17, 7.6, 0), (11.5, 4.8, 0), (6.6, 3.8, 0), (30, 4.8, 1), (21, 4.9, 1)]
@@ -124,5 +130,19 @@ def apply_survey(data, project):
         kept.append([round(t["x"], 1), round(t["z"], 1), round(scale, 2), conifer, t["sp"], round(width, 2), 1])
         added += 1
     data["trees"] = kept
+    indoors = drop_indoor(data)
     data.setdefault("veg", {})["survey"] = bitmap
-    return f"{added} surveyed trees in place of {before - (len(kept) - added)} generated or OSM ones over {int(grid.sum()) * CELL * CELL / 1e4:.0f} ha"
+    return (f"{added - indoors} surveyed trees in place of {before - (len(kept) - added)} generated or OSM ones over "
+            f"{int(grid.sum()) * CELL * CELL / 1e4:.0f} ha ({indoors} inside a building footprint dropped)")
+
+
+def drop_indoor(data):
+    """Drops the surveyed trees standing inside a building footprint or within INDOOR m of one (the survey's points sit up
+    to a few metres off, and a shell can't hold a tree); returns how many."""
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    shapes = [Polygon(pairs(b["p"]), [pairs(r) for r in b.get("h", [])]).buffer(INDOOR) for b in data["buildings"] if len(b["p"]) >= 6]
+    tree = STRtree(shapes)
+    keep = [t for t in data["trees"] if not (len(t) > 6 and t[6] and len(tree.query(Point(t[0], t[1]), predicate="within")))]
+    dropped = len(data["trees"]) - len(keep)
+    data["trees"] = keep
+    return dropped

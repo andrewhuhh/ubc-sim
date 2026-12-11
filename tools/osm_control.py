@@ -115,7 +115,7 @@ def road_control(elements, project, inside, widths):
             continue
         pts = [project(g["lat"], g["lon"]) for g in el["geometry"]]
         attrs = road_attrs(t)
-        ways.append({"n": el["nodes"], "p": pts, "w": carriageway(widths[t["highway"]], attrs)[0], "o": attrs.get("o", 0)})
+        ways.append({"n": el["nodes"], "p": pts, "w": carriageway(widths[t["highway"]], attrs)[0], "cw": widths[t["highway"]], "o": attrs.get("o", 0)})
         for n, p in zip(el["nodes"], pts):
             pos[n] = p
 
@@ -172,7 +172,8 @@ def road_control(elements, project, inside, widths):
         return t
 
     def legs(js):
-        """Roads leaving a group of junction nodes: anchor x, z, outward direction, width, 1 if traffic comes in on it."""
+        """Roads leaving a group of junction nodes: anchor x, z, outward direction, width, 1 if traffic comes in on it, and
+        the road's class width where it is drawn narrower."""
         out = []
         for j in js:
             for m, d0, wi, sense in nbr[j]:
@@ -186,7 +187,7 @@ def road_control(elements, project, inside, widths):
                     continue
                 w = ways[wi]
                 u = unit(pos[cur][0] - pos[j][0], pos[cur][1] - pos[j][1])
-                out.append([r1(pos[j][0]), r1(pos[j][1]), r2(u[0]), r2(u[1]), w["w"], 0 if w["o"] == sense else 1])
+                out.append([r1(pos[j][0]), r1(pos[j][1]), r2(u[0]), r2(u[1]), w["w"], 0 if w["o"] == sense else 1] + ([w["cw"]] if w["cw"] > w["w"] else []))
         return out
 
     sig_j, peds, stops, gives, walks, calm = [], [], [], [], [], []
@@ -212,7 +213,7 @@ def road_control(elements, project, inside, widths):
         if hw in ("stop", "give_way"):
             dest, extra = (stops, [1 if t.get("stop") == "all" else 0]) if hw == "stop" else (gives, [])
             if n in junction and not t.get("direction"):
-                for ax, az, ux, uz, w, inbound in legs({n}):
+                for ax, az, ux, uz, w, inbound, *_ in legs({n}):
                     if inbound:
                         dest.append([r1(ax + ux * 6), r1(az + uz * 6), -ux, -uz] + extra)
                 continue

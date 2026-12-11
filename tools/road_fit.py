@@ -247,7 +247,9 @@ def _fit_pass(data, outline, cars):
 
 def sync_ctl_widths(data):
     """Every control node's w is the drawn width of the road it sits on: the nearest whose direction matches the node's
-    (a leg's: the road it leaves along, sampled 4 m out)."""
+    (a leg's: the road it leaves along, sampled 4 m out). A signal leg on a road drawn narrower than its class also carries
+    the class width as leg[6], which decides which legs get lights and which road is a junction's main one
+    (world/trafficlights.js, world/signals.js), as before the roads were narrowed and fitted."""
     roads = [r for r in data["roads"] if r["t"] == "road" and len(r["p"]) >= 4]
     lines = [LineString(pairs(r["p"])) for r in roads]
     tree = STRtree(lines)
@@ -261,15 +263,21 @@ def sync_ctl_widths(data):
             a, b = line.interpolate(max(0.0, s - 1)), line.interpolate(min(line.length, s + 1))
             tx, tz = _unit(a.x, a.y, b.x, b.y)
             if d < 2 and abs(tx * ux + tz * uz) > 0.7 and (best is None or d < best[0]):
-                best = (d, roads[i]["w"])
-        return best[1] if best else w
+                best = (d, roads[i])
+        return (best[1]["w"], best[1].get("cw", best[1]["w"])) if best else (w, None)
 
     ctl = data.get("ctl") or {}
     for key, stride in (("ped", 5), ("walk", 6), ("calm", 6)):
         a = ctl.get(key, [])
         for k in range(0, len(a) - stride + 1, stride):
             # ped, walk and calm carry the road's tangent (ux, uz) at the node.
-            a[k + 4] = width(a[k], a[k + 1], a[k + 2], a[k + 3], a[k + 4])
+            a[k + 4] = width(a[k], a[k + 1], a[k + 2], a[k + 3], a[k + 4])[0]
     for sig in ctl.get("sig", []):
         for leg in sig["legs"]:
-            leg[4] = width(leg[0] + leg[2] * 4, leg[1] + leg[3] * 4, leg[2], leg[3], leg[4])
+            class_w = leg[6] if len(leg) > 6 else leg[4]
+            w, cw = width(leg[0] + leg[2] * 4, leg[1] + leg[3] * 4, leg[2], leg[3], leg[4])
+            cw = cw or class_w
+            del leg[6:]
+            leg[4] = w
+            if cw - w >= 0.05:
+                leg.append(cw)

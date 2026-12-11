@@ -5,7 +5,7 @@ import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
-import { isClear, clearNear, roadDepth, offRoad, isStreet, clearHeight, ROAD_CLEAR } from './clear.js';
+import { isClear, clearNear, inLandmark, roadDepth, offRoad, isStreet, clearHeight, ROAD_CLEAR } from './clear.js';
 import { bakedTrees } from './chunks.js';
 import { surveyed } from './survey.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
@@ -163,6 +163,11 @@ const BLOCKED = new Set(['water', 'pool', 'pitch', 'track', 'parking', 'plaza', 
 const LAWN = new Set(['grass', 'park', 'garden']);
 
 export function plantCampus(data) {
+  // A surveyed tree stays where UBC measured it, so one standing on ground a landmark reserved (its letters, walls,
+  // steps) is left out rather than moved; the generated trees step off that ground below (clearNear).
+  let left = 0;
+  for (const t of data.trees) if (!(t[6] && inLandmark(t[0], t[1], 0.4))) data.trees[left++] = t;
+  data.trees.length = left;
   const baked = bakedTrees(), n = data.trees.length;
   if (baked && baked.length >= n) {
     for (let i = 0; i < baked.length; i++) {
