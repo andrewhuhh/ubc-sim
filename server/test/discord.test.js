@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../index.js';
 import { client, established, logLine } from './helpers.js';
 import { HOOKS, KINDS, hookFor, postDiscord } from '../discord.js';
-import { ChatMirror, mirrorText } from '../chatmirror.js';
+import { ChatMirror, mirrorText, mirrorWho } from '../chatmirror.js';
 import { CHATMIRROR, ALERTS } from '../modconfig.js';
 import { CHAT_KINDS } from '../linestyle.js';
 import { logAnomaly } from '../save.js';
@@ -233,6 +233,15 @@ describe('chat mirror batching', () => {
     ]);
     expect(body.content).not.toMatch(/@everyone|@here|<@/);
     expect(mirrorText('a'.repeat(500)).length).toBe(200);
+  });
+
+  it('never masks a friend code, whatever letters it holds', () => {
+    for (const code of ['NGGRX4G', 'TN6GR3N', '5N69RR7', '47WAA7R']) {
+      expect(mirrorWho('Ann', code)).toBe('Ann (' + code + ')');
+      const { m } = mirror();
+      m.chat({ name: 'Ann', code }, 'global', 'world', 'hi');
+      expect([...m.players.lines, ...m.system.lines][0].text).toBe('**Ann** (' + code + '): hi');
+    }
   });
 
   it('flushes at once past CHATMIRROR.lines and keeps every message within the Discord limit', async () => {
