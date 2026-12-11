@@ -3,7 +3,8 @@
 // Matching is per word: a word counts only as a whole (the WHOLE lists) or, for a few stems that never sit inside an
 // ordinary word, anywhere in it once the ALLOWED words are taken out. So class, assess, cocktail and Scunthorpe pass.
 // Words are read through net/textfold.js, the folding the name filter uses too. The harass rule reads whole phrases
-// (bullying and harassment aimed at someone); a line with a slur or a harass hit is replaced on the server.
+// (bullying and harassment aimed at someone); the solicit rule reads sexual solicitation aimed at the room ("who wanna fuk", "dtf");
+// a line with a slur, a harass or a solicit hit is replaced on the server.
 import { foldChar, foldWord, plainWords, loose, squeeze, swapSlur, swapPlain, NAMES } from './textfold.js';
 
 /** Hate terms. A message carrying one is dropped and never reaches anyone. */
@@ -149,6 +150,21 @@ const HARASS = {
     '(?:^| )sit on (?:my|your|ur) face' + END,
   ],
 };
+const WHO = '(?:who|whos|who is|anyone|anybody|any one|someone|somebody|anyone else|who else|ne1|any1)(?: here)?';
+const HORNY = '(?:horny|hornay|hrny)';
+const ROOM = '(?: (?:here|rn|now|tonight|today|too|af|posting|in|the|da|chat|global|lol|ladies|girls|boys|guys|dms?|out|there|me|us|for me|for us))*';
+const TAIL_SEX = '(?: (?:me|us|tonight|rn|now|later|today|someone|anyone|here|ya|u|you|lol|ngl|pls|plz|please))*';
+const ACT = '(?:fuck|fuk|fck|phuck|fcuk|fking|bang|hook up|nut)';
+/** Sexual solicitation aimed at the room or at someone, by phrase. A bare "horny", "wanna bang the drum" and "wanna hook up the router" are not solicitation. */
+const SOLICIT = [
+  '(?:^| )' + WHO + ' (?:is |r |are )?' + HORNY + ROOM + '$',
+  '(?:^| )' + HORNY + ' (?:posting|chat|girls|boys|ladies|guys|singles)' + ROOM + END,
+  '(?:^| )' + WHO + ' (?:(?:wants? to|wanna|want to|want 2|down to|tryna|trying to|dtf|up to) )?' + ACT + '(?: with)?' + TAIL_SEX + '$',
+  '(?:^| )(?:u |you |ya |do you |do u )?(?:wanna|want to|wana) ' + ACT + '(?: with)?' + TAIL_SEX + '$',
+  '(?:^| )dtf' + END,
+  '(?:^| )send (?:me |us )?(?:some |ur |your )?(?:nudes|noods|nudies|nude pics|nude|pics|pic|titty pics|tit pics|feet pics)' + TAIL_SEX + '$',
+  '(?:^| )(?:show|lemme see|let me see|gimme)(?: me)? (?:ur|your|those|ya|dem) (?:tits|boobs|ass|pussy|titties|butt)' + TAIL_SEX + '$',
+];
 /** How a name aims an insult: "<name> is so ugly". */
 const NAMED = '^ (?:is|s) ' + FILL + INSULT + END;
 
@@ -156,6 +172,7 @@ const NAMED = '^ (?:is|s) ' + FILL + INSULT + END;
 const squeezed = (src) => src.replace(/[a-z]+/g, squeeze);
 const HARASS_RE = Object.entries(HARASS).flatMap(([kind, list]) => list.map((src) => [kind, new RegExp(squeezed(src))]));
 const NAMED_RE = new RegExp(squeezed(NAMED));
+const SOLICIT_RE = SOLICIT.map((src) => new RegExp(squeezed(src)));
 
 /** The readings of a line, word by word and squeezed: folded both ways (and with runs of single letters read together), or plain. */
 function readings(text, plain) {
@@ -202,5 +219,30 @@ export function harass(text, names = []) {
 /** True when the line is harassment only in disguise: the plain reading (no folding) carries none. */
 export const harassEvasion = (text, names = []) => !!harass(text, names) && !harassIn(readings(text, true), nameKeys(names));
 
-/** Whether the server replaces this line with a generated one (server/region.js chat): a slur or harassment. */
-export const replaced = (text, names) => hasSlur(text) || !!harass(text, names);
+/** True when the line solicits sex from the room or from someone, in any spelling the folding catches. */
+export const solicit = (text) => typeof text === 'string' && !!text && readings(text).some((line) => SOLICIT_RE.some((re) => re.test(line)));
+
+/** True when the line solicits only in disguise: the plain reading (no folding) carries none. */
+export const solicitEvasion = (text) => solicit(text) && !readings(text, true).some((line) => SOLICIT_RE.some((re) => re.test(line)));
+
+/** Whether the server replaces this line with a generated one (server/region.js chat): a slur, harassment or solicitation. */
+export const replaced = (text, names) => hasSlur(text) || !!harass(text, names) || solicit(text);
+
+/** A line reduced for repeat checks: letters and digits only, repeated letters squeezed, so "who horny!!" and "Who  hornyyy" compare equal. */
+export const repeatKey = (text) => sameKey(text).replace(/(.)\1+/gu, '$1');
+
+/** Whether two repeatKeys are the same line or near-identical (a few characters apart, at most a sixth of the longer). */
+export function nearSame(a, b) {
+  if (a === b) return !!a;
+  const max = Math.max(a.length, b.length);
+  if (max < 12 || Math.abs(a.length - b.length) > max / 6) return false;
+  const limit = Math.floor(max / 6);
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...next) > limit) return false;
+    row = next;
+  }
+  return row[b.length] <= limit;
+}

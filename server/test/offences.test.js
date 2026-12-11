@@ -73,6 +73,14 @@ describe('display-name rules', () => {
       expect(rule(n), n).toBe(null);
   });
 
+  it('refuses Assman as a sexual name, whole word only', () => {
+    for (const n of ['Assman', 'assman', 'ASSMAN', 'ass man', 'Ass-Man', 'a55man', '455man', 'Assmaan', 'ass men']) expect(rule(n), n).toBe('sexual');
+    for (const n of ['Hassan', 'Bassman', 'Cassidy', 'Massman', 'Assmann', 'Assam', 'Assam Tea', 'Cass Man', 'Mass Man', 'Hass Man', 'Bass Man', 'Assad', 'Hasan'])
+      expect(rule(n), n).toBe(null);
+    expect(nameVerdict('a55man').evasion).toBe(true);
+    expect(nameVerdict('Assman').evasion).toBe(false);
+  });
+
   it('leaves real names that hold a listed word alone', () => {
     for (const n of ['Yamashita', 'Kinoshita', 'Matsushita', 'Ishita', 'Kshitij', 'Shital', 'Dikshit', 'Shitole', 'Wankhede', 'Pornchai', 'Porntip', 'Siriporn', 'Supaporn',
       'Tran Ny', 'Chan Fuk Wing', 'Shitao']) expect(rule(n), n).toBe(null);

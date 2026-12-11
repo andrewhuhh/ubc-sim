@@ -6,7 +6,7 @@
 // or Discord (the chat mirror, server/chatmirror.js, is a separate copy of what went out).
 import { CHAT, CHATLOG, cleanCode } from '../src/net/protocol.js';
 import { UNMIRRORED } from './linestyle.js';
-import { hasSlur, maskProfanity } from '../src/net/chatfilter.js';
+import { hasSlur, maskProfanity, harass, solicit } from '../src/net/chatfilter.js';
 import { HttpError, json } from './http.js';
 import { requireRole } from './staff.js';
 
@@ -15,7 +15,7 @@ const INSERT = 'INSERT INTO chat_log (at, room, account_id, name, text, sent, ve
 const clip = (s, n = CHAT.max) => [...String(s ?? '')].slice(0, n).join('');
 
 /** The verdict of a line that goes out: replaced (by the rule that caught it), masked (swears the reader's client masks) or ok. */
-export const verdictOf = (text, replaced) => (replaced ? (hasSlur(text) ? 'replaced:slur' : 'replaced:harass') : maskProfanity(text) !== text ? 'masked' : 'ok');
+export const verdictOf = (text, replaced) => (replaced ? (hasSlur(text) ? 'replaced:slur' : solicit(text) && !harass(text) ? 'replaced:solicit' : 'replaced:harass') : maskProfanity(text) !== text ? 'masked' : 'ok');
 
 /** A Region's pending chat lines, written to D1 together every CHATLOG.flushMs (or at once past CHATLOG.batch). */
 export class ChatLog {

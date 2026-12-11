@@ -159,6 +159,23 @@ describe('room chat limits', () => {
     expect(a.limits()).toEqual([{ why: 'dup' }]);
   });
 
+  it('drops a Global line from the 4th near-identical one in 10 minutes, as a flood offence', async () => {
+    const [a, , name] = await room('old');
+    const { repeat } = CHAT_GUARD;
+    const lines = ['who horny posting in da chat', 'Who horny posting in da chat!', 'who horny posting in the chat', 'WHO HORNY posting in da chat', 'who horny posting in da chat'];
+    const seen = await runInDurableObject(region(name), (r) => {
+      const c = [...r.conns.values()].find((o) => o.account === a.c.id), t = r.talker(c, 0);
+      return lines.map((l, i) => r.limit(c, t, l, i * 100e3, 'global')?.why ?? null).concat(r.limit(c, t, lines[0], 700e3, 'global')?.why ?? null, r.limit(c, t, lines[0], 2000e3, 'global')?.why ?? null);
+    });
+    expect(seen).toEqual([null, null, null, 'repeat', 'repeat', 'repeat', null]);
+    expect(repeat.n).toBe(4);
+    const local = await runInDurableObject(region(name), (r) => {
+      const c = [...r.conns.values()].find((o) => o.account === a.c.id), t = r.talker(c, 0);
+      return [0, 1, 2, 3, 4].map((i) => r.limit(c, t, 'same line again', i * 100e3, 'local')?.why ?? null);
+    });
+    expect(local).not.toContain('repeat');
+  });
+
   it('shares the flood bucket between an account\'s tabs', async () => {
     const [a, b, name] = await room('old');
     const a2 = await player(name, 'Ann', a.c);

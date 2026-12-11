@@ -2,7 +2,7 @@
 // separators; src/net/textfold.js), and accounts that keep trying refused names. Detection lives here; every offence
 // goes through recordOffence, which logs it to anomalies for tools/mod-admin.mjs until the autoban ladder scores it.
 import { logAnomaly } from './save.js';
-import { hasSlur, slurEvasion, harass, harassEvasion } from '../src/net/chatfilter.js';
+import { hasSlur, slurEvasion, harass, harassEvasion, solicit, solicitEvasion } from '../src/net/chatfilter.js';
 import { json } from './http.js';
 import { requireAdmin } from './staff.js';
 import { offend } from './autoban.js';
@@ -43,7 +43,7 @@ export async function nameRefused(env, accountId, name, verdict, now = Date.now(
   }
 }
 
-const EVADES = { slur: (text) => slurEvasion(text), harass: (text, names) => harassEvasion(text, names) };
+const EVADES = { slur: (text) => slurEvasion(text), harass: (text, names) => harassEvasion(text, names), solicit: (text) => solicitEvasion(text) };
 
 /**
  * Checks a chat line the filter caught for a disguised slur (or, with rule 'harass', disguised harassment) and records
@@ -63,14 +63,15 @@ export function chatEvaded(env, holder, accountId, where, text, now = Date.now()
 
 /**
  * A chat line the server replaces with a generated one (net/chatfilter.js replaced): records its offence, a slur or a
- * 'harass' one (detail.cat, and the clipped text for review), or the evasion of either. names are the players who can
+ * 'harass' one (detail.cat, and the clipped text for review), a 'solicit' one, or the evasion of any. names are the players who can
  * read the line (a harass insult can aim at one). Returns the logging promise, or null for a line that stays.
  */
 export function chatOffence(env, holder, accountId, where, text, names = [], now = Date.now()) {
   if (hasSlur(text)) return chatEvaded(env, holder, accountId, where, text, now) ?? offend(env, accountId, 'slur', { detail: { where } }, now);
   const cat = harass(text, names);
-  if (!cat) return null;
-  return chatEvaded(env, holder, accountId, where, text, now, 'harass', names) ?? offend(env, accountId, 'harass', { detail: { where, cat, text: clip(text) } }, now);
+  if (cat) return chatEvaded(env, holder, accountId, where, text, now, 'harass', names) ?? offend(env, accountId, 'harass', { detail: { where, cat, text: clip(text) } }, now);
+  if (!solicit(text)) return null;
+  return chatEvaded(env, holder, accountId, where, text, now, 'solicit') ?? offend(env, accountId, 'solicit', { detail: { where, text: clip(text) } }, now);
 }
 
 /** GET /api/admin/offences?days=7: evasion offences, newest first, with the player's current name and code. */

@@ -7,7 +7,7 @@ import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage, safeLink } from './pr
 import { icon } from '../ui/kit/icons.js';
 import { leadChip } from './levelrule.js';
 import { isContributor, contribChip } from '../ui/badges.js';
-import { replaced, hasLink, sameKey } from './chatfilter.js';
+import { replaced, hasLink, sameKey, repeatKey, nearSame } from './chatfilter.js';
 import { sillyLine } from './silly.js';
 import { account, serverNow } from './account.js';
 import { shownTips, markShown } from '../ui/tipshown.js';
@@ -38,9 +38,10 @@ const BURST = CHAT.burst;
 const RATE = CHAT.rate;
 const MUTE = 60000;
 const STRIKES = 3;
-const { fresh: FRESH, dup: DUP } = CHAT_GUARD;
+const { fresh: FRESH, dup: DUP, repeat: REPEAT } = CHAT_GUARD;
 const LIMITS = {
   dup: () => 'Already sent',
+  repeat: () => 'Already sent',
   slow: (l) => 'Slow mode: wait ' + Math.max(1, Math.ceil((l.wait || FRESH.slow) / 1000)) + ' s',
   long: () => 'New players: ' + FRESH.max + ' characters max',
   link: () => 'Links unlock soon',
@@ -667,6 +668,13 @@ export class Chat {
     const fresh = account.chatOpenAt > serverNow();
     if (scope === 'global' && fresh) return { why: 'global' };
     if (scope === 'global' && !peek(this.globalBucket, CHAT.global.burst, CHAT.global.ms)) return { why: 'global', wait: (1 - this.globalBucket.left) * CHAT.global.ms };
+    if (scope === 'global') {
+      const rk = repeatKey(text);
+      this.repeats = (this.repeats || []).filter((s) => now - s.at < REPEAT.ms);
+      const n = this.repeats.filter((s) => nearSame(s.key, rk)).length;
+      this.repeats.push({ key: rk, at: now });
+      if (n >= REPEAT.n - 1) return { why: 'repeat' };
+    }
     if (!fresh) return null;
     if (now - this.saidAt < FRESH.slow) return { why: 'slow', wait: FRESH.slow - (now - this.saidAt) };
     if ([...text].length > FRESH.max) return { why: 'long' };
