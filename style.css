@@ -961,6 +961,7 @@ body.touch #sonar { margin: var(--ui-gap-lg) 0 0; }
 .sn-band { position: absolute; inset: auto 0 0; height: calc(var(--v) * 100%); background: var(--sn-band); transition: height var(--ui-dur-5) var(--ui-ease-out), background-color var(--ui-dur-5); }
 .sn-dir { position: relative; z-index: 1; width: 0; height: 0; border-inline: var(--ui-s2) solid transparent; border-bottom: var(--ui-s5) solid var(--ui-hud-ink); filter: var(--ui-hud-drop); transform: rotate(calc(var(--b) * 45deg)); transition: transform var(--ui-dur-4) var(--ui-ease-in-out); }
 .sn-tile.lost .sn-dir { opacity: var(--ui-hud-rest); }
+.sn-tile.hot .sn-dir { border-bottom-color: var(--ui-navy); filter: none; }
 .sn-tile.snap :is(.sn-band, .sn-dir) { transition: none; }
 #fish-tackle.jig .ft-bar { display: none; }
 .ft-col { display: none; position: absolute; left: calc(var(--ui-s5) * -1); top: calc(var(--ui-s6) * -1); width: var(--ui-s2); height: calc(var(--ui-s7) + var(--ui-s4)); border-radius: var(--ui-r-pill); background: linear-gradient(var(--ui-green) 0 calc(var(--g, 0.4) * 100%), var(--ui-scrim-2) 0 70%, var(--ui-red) 0); box-shadow: 0 0 0 var(--ui-bw) var(--fr-edge); opacity: 0.9; }
