@@ -99,6 +99,7 @@ export function rodTraits(rod, shown = rodStats(rod).map((s) => s.k)) {
   if (rod.twin) add('pairs', Math.round(rod.twin.p * 100) + '% of fish come in pairs');
   if (rod.deep) add('size', 'Fish up to ' + Math.round((rod.deep.over - 1) * 100) + '% over record size');
   if (rod.deep) add('deep', 'Deep-water fish without a perfect cast');
+  if (rod.deep && !rod.deep.tiers[0] && !rod.deep.tiers[1]) pro.push('No fish below Rare');
   if (F?.rise < 1) add('line', 'Line takes ' + times(1 / F.rise) + ' the strain');
   if (A) pro.push(Math.round((1 - (A.epic ?? AMBUSH.epic)) * 100) + '% of ambushers are Legendary');
   if (rod.legend > 1) add('legend', 'Legendaries bite ' + times(rod.legend) + ' as often');
