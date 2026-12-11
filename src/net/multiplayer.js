@@ -1,6 +1,7 @@
 import { createNet, roomFromUrl } from './net.js';
 import { shareInvite, renewInvite } from './invite.js';
 import { armButton } from '../ui/kit/arm.js';
+import { NW_PART } from '../ui/kit/worth.js';
 import { RemotePlayers } from './players.js';
 import { ChatSafety } from './chatsafety.js';
 import { GAIT, STANCE_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
@@ -69,13 +70,16 @@ export class Multiplayer {
     this.announce = announce;
     /** The local player's friend code, which feed lines about them carry (main.js wires it to social). */
     this.me = () => null;
+    /** Called when the Region's room-wide Discord invite item arrives (ui/discordshout.js). */
+    this.onInvite = null;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });
     this.joined = joined;
     this.net.on('roster', (news, id) => { if (!id && news) this.rosterNews(news); });
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
       if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'sky') this.feedLine(it);
+      for (const it of items.slice(0, 8)) if (it?.k === 'invite') this.onInvite?.();
+      else if (this.feedOn || it?.k === 'fabled' || it?.k === 'fightwin' || it?.k === 'ban' || it?.k === 'sky') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -169,7 +173,7 @@ export class Multiplayer {
     }
     const who = this.who(it.name, it.code);
     if (it.k === 'record' && it.rec === 'rich' && Number.isSafeInteger(it.c)) {
-      this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c)], 'roster');
+      this.chat.notice([who, (who === YOU ? ' are' : ' is') + ' the richest ever: ' + money(it.c), NW_PART], 'roster');
     } else if (it.k === 'record' && it.rec === 'fish' && FISH[it.id] && it.kg > 0 && it.kg < 1000) {
       const f = FISH[it.id];
       this.chat.notice([who, ' landed the biggest fish ever: ', { text: f.name, color: TIER_INK[f.tier] }, ' · ' + fmtKg(it.kg)], 'roster');

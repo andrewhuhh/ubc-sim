@@ -20,10 +20,10 @@ import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, CAST_LEAD, castHeld, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { BirdPiles } from './birdpile.js';
-import { DEPTH, BANDS, markAt, depthOf, stopAt, seaOf } from './depth.js';
+import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
-import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA, commonsToast } from './offshore.js';
+import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
 import { YOU } from '../../net/chat.js';
@@ -36,7 +36,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
-import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
+import { PowerMeter, SpoolMeter, pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
 import { selfAngler, peerAngler, peerLine } from './anglerpose.js';
 
@@ -349,6 +349,7 @@ export class Fishing {
   buildHud() {
     const hud = document.getElementById('hud');
     this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
+    this.spool = new SpoolMeter(hud, 'fish-drop', 'Drop');
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
     this.card = new FindCard(hud, 'fish-card');
     this.el = { ...fishHud(hud, document.getElementById('corner') || hud), card: this.card.el };
@@ -431,11 +432,12 @@ export class Fishing {
   get prompt() {
     if (!this.equipped) return this.zone ? K.hint('rod') + ' Fish' : '';
     switch (this.state) {
-      case 'idle': return TOUCH ? '' : 'Hold ' + castKeys() + ' to cast';
+      case 'idle': return TOUCH ? '' : (this.rod?.deep ? 'Press ' : 'Hold ') + castKeys() + ' to cast';
       case 'charge': return 'Release to cast';
       case 'wait': {
         const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
         if (TOUCH) return '';
+        if (this.dropping) return 'Hold ' + castKeys() + ' to let line run';
         if (work) return 'Tap ' + castKeys() + work + ' · hold to reel in';
         return 'Hold ' + castKeys() + ' to reel in';
       }
@@ -545,6 +547,7 @@ export class Fishing {
     this.shade.visible = false;
     this.aim.visible = false;
     this.meter.hide();
+    this.spool.hide();
     this.view.hide();
     for (const k of ['bite', 'reel', 'tackle', 'dead', 'streak']) this.el[k].hidden = true;
     this.skKey = null;
@@ -563,7 +566,8 @@ export class Fishing {
 
   cast() {
     const { cam, player: P } = this.ctx, rod = (this.castRod = this.rod);
-    this.perfect = this.power >= (rod?.cast?.perfect ?? PERFECT);
+    this.perfect = !rod?.deep && this.power >= (rod?.cast?.perfect ?? PERFECT);
+    this.spoolOn = !!rod?.deep;
     this.reelK = !this.perfect && rod?.cast ? rod.cast.miss : 1;
     const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (rod?.reach ?? 1));
     this.thrownFrom = [P.pos.x, P.pos.z];
@@ -615,62 +619,98 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
-        const tags = new Set(r.line.tags), seen = store.get('noCommons', 0);
-        if (commonsToast(this.castRod, tags, boat, this.thrownFrom, seen)) {
-          this.ctx.toast('Perfect cast · no Commons', 1200);
-          store.set('noCommons', seen + 1);
-        }
-        if (noCommons(this.castRod, tags)) this.ctx.tips.show('nocommons');
+        for (const p of this.holds) for (const i of [0, 1]) if (p[i] != null) p[i] += Math.round(this.castAt - r.line.at);
+        this.castAt = r.line.at;
+        this.noCommons(r.line);
       }
     });
     this.nibI = 0;
     this.nibAt = -Infinity;
     this.work = [];
-    this.drop = [];
+    this.holds = this.castRod?.deep && this.reeling ? [[0, null]] : [];
+    this.castAt = serverNow();
+    this.dropSet = null;
     this.dropStop = 0;
-    this.dropMiss = 0;
     this.hop = 0;
     this.setState('wait');
     this.sendRod();
   }
 
+  /** The one-time 'nocommons' tip, when `line`'s tags keep Commons off it (fishloot.js noCommons). */
+  noCommons(line) {
+    if (noCommons(this.castRod, new Set(line.tags))) this.ctx.tips.show('nocommons');
+  }
+
+  /** Whether a Deep-Sea drop is still running on the line out: its holds count until it sets. */
+  get dropping() {
+    return this.state === 'wait' && !!this.castRod?.deep && !!this.bait && !this.dropSet && !this.bait.line?.b;
+  }
+
+  /** Keeps the drop's holds ([down, up], ms after the cast) from presses made while it runs. */
+  spoolHolds(pressed, hold) {
+    const last = this.holds.at(-1), now = Math.round(serverNow() - (this.bait.line?.at ?? this.castAt));
+    if (pressed && (!last || last[1] != null) && this.holds.length < SPOOL.holds) this.holds.push([now, null]);
+    else if (!hold && last && last[1] == null) last[1] = Math.max(now, last[0] + 1);
+  }
+
+
   /**
-   * Plays a Deep-Sea drop (depth.js): a tap on a colour mark as it passes takes the bait a band deeper, a missed mark or
-   * an off tap stops it, and then the server rolls the catch at that depth from the taps.
+   * Plays a Deep-Sea drop (depth.js spoolOf): holds let the spool run, an overrun tangles it and sets the drop shallower,
+   * and the drift sets it; then the server rolls the catch at that depth from the holds.
    */
-  dropStep(pressed) {
+  dropStep() {
     const line = this.bait.line, since = serverNow() - line.at;
-    if (line.sent) return;
+    if (this.dropSet) return;
     if (!line.tipped && since >= DEPTH.splash) this.ctx.tips.show('drop'), (line.tipped = 1);
-    if (pressed && this.drop.length < BANDS && !(since - (this.drop.at(-1) ?? -Infinity) < SNAG.gap)) {
-      const before = depthOf(this.drop);
-      this.drop.push(Math.round(since));
-      if (depthOf(this.drop) > before) {
-        this.dropHit = performance.now() + 250;
-        this.tone('triangle', 880 - before * 110, 880 - before * 110, 0.06, 0.04);
-      } else this.tone('square', 220, 160, 0.12, 0.04);
-    }
-    const stop = stopAt(depthOf(this.drop), this.drop);
-    if (since < stop) return;
-    line.sent = 1;
-    this.dropStop = stop;
-    if (depthOf(this.drop) < BANDS) this.dropMiss = performance.now() + 600;
+    const sp = spoolOf(this.holds, since);
+    if (!sp.tangle && since < DROP_END) return;
+    const last = this.holds.at(-1);
+    if (last && last[1] == null) last[1] = Math.max(Math.round(since), Math.ceil(sp.stop) + 1);
+    this.dropSet = sp;
+    this.dropStop = sp.stop;
     this.ctx.tips.hide('drop');
+    if (sp.tangle) {
+      this.ctx.toast('Tangled · Drop set shallower', 1600);
+      this.tone('square', 220, 140, 0.2, 0.05);
+    } else if (sp.band >= SPOOL.perfect) {
+      this.ring(this.land, 1.4);
+      this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
+      this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
+    } else this.tone('triangle', 660, 660, 0.08, 0.04);
     this.sendDrop(line, 0);
   }
 
-  /** Sends the drop's taps for `line`; a drop the server reads as still running (clock skew) goes again shortly. */
+  /** Sends the drop's holds for `line`; a drop the server reads as still running (clock skew) goes again shortly. */
   sendDrop(line, tries) {
-    const w = this.drop.slice();
-    request({ t: 'drop', w }).then((r) => {
+    const h = this.holds.filter(([, u]) => u != null).map((p) => p.slice());
+    request({ t: 'drop', h }).then((r) => {
       if (this.bait?.line !== line) return;
-      if (r.ok) this.bait.line = r.line ?? line;
-      else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
+      if (r.ok) {
+        this.bait.line = r.line ?? line;
+        if (r.line?.tags?.includes('perfect')) this.ctx.tips.show('perfect'), this.noCommons(r.line);
+      } else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
       else {
         if (r.err !== 'no_line') this.reelIn(this.out());
         this.lineOut();
       }
     });
+  }
+
+  /**
+   * The drop meter (ui/kit/meter.js SpoolMeter) while a Deep-Sea drop runs and once it sets: the depth out, the overrun
+   * tick for this hold (or the next), how deep the drift still lets the line go, and the band-4 mark.
+   */
+  spoolHud() {
+    if (this.state !== 'wait' || !this.castRod?.deep || !this.bait || !this.wet) return null;
+    const since = serverNow() - (this.bait.line?.at ?? this.castAt), h = this.holds;
+    const sp = this.dropSet ?? spoolOf(h, since), scale = (m) => Math.min(1, m / SPOOL.max);
+    const mark = { at: (DEPTH.m[SPOOL.perfect] + SPOOL.max) / 2 / SPOOL.max, tol: (SPOOL.max - DEPTH.m[SPOOL.perfect]) / 2 / SPOOL.max };
+    const label = sp.depth < 1 && !this.dropSet ? 'Drop' : Math.round(sp.depth) + ' m';
+    if (this.dropSet) return { v: scale(sp.depth), mark, label, state: sp.tangle ? 'bad' : sp.band >= SPOOL.perfect ? 'set' : '' };
+    const from = sp.on != null ? spoolOf(h.slice(0, -1), since).depth : sp.depth, lim = overrunAt(from), start = sp.on ?? Math.max(since, DEPTH.splash);
+    const left = Math.max(0, DROP_END - start), tick = from + SPOOL.gain * lim * lim, reach = from + SPOOL.gain * Math.min(lim, left) ** 2;
+    const hot = sp.on != null && start + lim - since < 120;
+    return { v: scale(sp.depth), tick: scale(tick), reach: scale(reach), mark, label, state: hot ? 'hot' : '' };
   }
 
   /** Plays the bite the server rolled for the line: its nibbles, then the bite itself, unless the lure snags first (tackle.js). */
@@ -1247,7 +1287,6 @@ export class Fishing {
   tackleHud() {
     if (this.state === 'snag' && this.snagged) return { k: this.castRod.tackle.rip ? 'snag rip' : 'snag', name: 'Snagged', v: this.snagged.prog, ten: this.snagged.ten };
     const line = this.bait?.line, rod = this.castRod, tk = rod?.tackle;
-    if (this.state === 'wait' && line?.dp && this.wet) return this.depthHud(line);
     if (this.state !== 'wait' || !line || !this.wet || !(tk?.sit || tk?.beat)) return null;
     if (tk.beat) {
       const hot = rhythmOf(rod, ZONES[line.zone], this.work).hot;
@@ -1259,18 +1298,6 @@ export class Fishing {
       return { k: 'jig' + (v < g ? ' drop' : v > 0.7 ? ' warn' : '') + (since - this.nibAt < NIB_TELL ? ' nib' : ''), name: 'Jig', v, g };
     }
     return { k: 'slack' + (v > 0.7 ? ' warn' : ''), name: 'Slack', v };
-  }
-
-  /** The line counter on a Deep-Sea drop: the sinker running down the braid's colour bands to the next mark, then the depth it reached. */
-  depthHud(line) {
-    const now = performance.now(), miss = now < (this.dropMiss || 0) ? ' miss' : '';
-    if (line.dd != null || line.sent) {
-      const band = line.dd ?? depthOf(this.drop);
-      return { k: 'depth set' + miss, name: DEPTH.m[band] + ' m', v: band / BANDS };
-    }
-    const band = depthOf(this.drop), since = serverNow() - line.at, from = band ? markAt(band - 1) : DEPTH.splash, to = markAt(Math.min(band, BANDS - 1));
-    const u = band >= BANDS ? 0 : Math.min(1, Math.max(0, (since - from) / (to - from))), open = band < BANDS && Math.abs(since - markAt(band)) <= DEPTH.tol;
-    return { k: 'depth' + (now < (this.dropHit || 0) ? ' hit' : '') + (open ? ' now' : ''), name: DEPTH.m[band] + ' m', v: (band + u) / BANDS, g: Math.min(band + 1, BANDS) / BANDS };
   }
 
   /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
@@ -1374,7 +1401,10 @@ export class Fishing {
             this.tone('triangle', 2000, 2000, 0.03, 0.025, 0.06);
             this.sendRod();
           }
-          this.setState('charge');
+          if (this.rod?.deep) {
+            this.power = 1;
+            this.cast();
+          } else this.setState('charge');
         }
         break;
       case 'charge':
@@ -1405,8 +1435,13 @@ export class Fishing {
       case 'wait': {
         const tk = this.bait && this.castRod?.tackle, taps = !!(tk?.sit || tk?.beat);
         tilt = 1.1 + Math.sin(this.time * 0.8) * 0.03 - (this.hop || 0) * 0.25;
+        if (this.dropping) {
+          if (pressed) this.spoolOn = true;
+          this.spoolHolds(pressed, hold);
+        }
+        if (!hold) this.spoolOn = false;
         this.holdT = hold ? (this.holdT || 0) + run : 0;
-        this.winding = hold && run > 0 && (!taps || this.holdT > TAP_HOLD);
+        this.winding = hold && run > 0 && !this.spoolOn && (!taps || this.holdT > TAP_HOLD);
         if (this.winding) {
           tilt = 0.95;
           rate = 12;
@@ -1419,8 +1454,8 @@ export class Fishing {
         }
         this.hop = Math.max(0, (this.hop || 0) - run * 2.5);
         if (!this.bait?.line || !this.wet || !playing) break;
-        if (!this.bait.line.b) {
-          this.dropStep(pressed);
+        if (this.bait.line.dp && !this.bait.line.b) {
+          this.dropStep();
           break;
         }
         this.waitBite(pressed);
@@ -1699,6 +1734,9 @@ export class Fishing {
     const perfect = this.rod?.cast?.perfect ?? PERFECT;
     if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
     else this.meter.hide();
+    const sp = this.spoolHud();
+    if (sp) this.spool.paint(sp);
+    else this.spool.hide();
     const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg, dead = this.deadLine();
     const at = tk || biting || m || dead ? this.anchor(camera) : null;
     el.tackle.hidden = !tk || !at;

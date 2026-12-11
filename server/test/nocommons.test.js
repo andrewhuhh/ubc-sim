@@ -4,7 +4,6 @@ import { AMBUSH, BY_ID, noCommons, roll, tierWeights, seeded } from '../../src/a
 import { RODS, ROD } from '../../src/activities/fishing/roddata.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
 import { DAY_MS } from '../../src/core/gametime.js';
-import { commonsToast, deepSea, NO_COMMON_TOASTS } from '../../src/activities/fishing/offshore.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS;
 const tiersOf = (zone, tags, rod, n = 4000) => {
@@ -62,17 +61,5 @@ describe('perfect casts on specialty rods (AGA-546)', () => {
     }
     expect(commons.rod).toBe(0);
     expect(commons.starter).toBeGreaterThan(40);
-  });
-
-  it('toasts only from shore, never from a boat or the deep sea, and only the first few times (AGA-552)', () => {
-    const perfect = new Set(['day', 'perfect']), DEEP = [-1620, -1180];
-    expect(deepSea(...DEEP)).toBe(true);
-    expect(commonsToast(ROD.surf, perfect, false, null, 0)).toBe(true);
-    expect(commonsToast(ROD.surf, perfect, true, null, 0)).toBe(false);
-    expect(commonsToast(ROD.deep, perfect, true, DEEP, 0)).toBe(false);
-    expect(commonsToast(ROD.predator, perfect, false, DEEP, 0)).toBe(false);
-    expect(commonsToast(ROD.surf, perfect, false, null, NO_COMMON_TOASTS)).toBe(false);
-    expect(commonsToast(ROD.surf, new Set(['day']), false, null, 0)).toBe(false);
-    expect(commonsToast(null, perfect, false, null, 0)).toBe(false);
   });
 });

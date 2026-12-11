@@ -3,7 +3,7 @@ import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
-import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage } from './protocol.js';
+import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage, safeLink } from './protocol.js';
 import { icon } from '../ui/kit/icons.js';
 import { leadChip } from './levelrule.js';
 import { isContributor, contribChip } from '../ui/badges.js';
@@ -176,7 +176,7 @@ export class Chat {
       }
     });
     this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
-    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who, [data-go]') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who, [data-go], a.sys-link') || (e.pointerType === 'touch' && this.isOpen)) e.preventDefault(); });
     this.pinned = true;
     this.stuck = 0;
     this.log.addEventListener('scroll', () => {
@@ -193,6 +193,13 @@ export class Chat {
       }, true);
     }
     this.log.addEventListener('click', (e) => {
+      const link = e.target.closest('a.sys-link');
+      if (link) {
+        e.stopPropagation();
+        unlockPointer();
+        this.onLink?.(link.href);
+        return;
+      }
       const who = e.target.closest('.who');
       if (who) this.onName?.(who.dataset.code, who.textContent, who);
       const go = e.target.closest('[data-go]');
@@ -880,7 +887,8 @@ export class Chat {
   /**
    * A system-style line (class `kind`) whose parts are text, SHINY, { friend: name } (bold in the friend colour), { who: name, code }
    * (a name that opens onName's menu, like a peer's), YOU (the
-   * local player: "You", or "you" mid-line) or { text, color } (bold in that colour), in channel `ch`: room news and
+   * local player: "You", or "you" mid-line), { text, color?, cls? } (bold in that colour, or that class) or { link, text } (an anchor when `link` is an
+   * https URL on LINK_HOSTS (net/protocol.js safeLink), else plain text; only code and server items build these, never player text), in channel `ch`: room news and
    * joins ('roster') in Global, the rest in every channel. Answers the line.
    */
   notice(parts, kind = 'system', ch = kind === 'roster' ? 'global' : 'all') {
@@ -895,8 +903,16 @@ export class Chat {
     for (const p of parts) {
       if (typeof p === 'string') li.append(p);
       else {
-        const b = document.createElement('b');
-        if (p.friend) {
+        const b = document.createElement(p.link && safeLink(p.link) ? 'a' : 'b');
+        if (p.link && b.tagName === 'A') {
+          b.className = 'sys-link';
+          b.href = safeLink(p.link);
+          b.target = '_blank';
+          b.rel = 'noopener noreferrer';
+          b.textContent = p.text ?? p.link;
+        } else if (p.link) {
+          b.textContent = p.text ?? p.link;
+        } else if (p.friend) {
           b.className = 'friend';
           b.textContent = p.friend;
         } else if (p.who) {
@@ -912,6 +928,7 @@ export class Chat {
         } else {
           b.textContent = p.text;
           b.style.color = p.color;
+          if (p.cls) b.className = p.cls;
         }
         li.append(b);
       }

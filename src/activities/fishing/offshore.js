@@ -3,7 +3,6 @@
 import { SEA } from './fishsea.js';
 import { FRENZY_AT, BREACH_AT } from './fishwater.js';
 import { ZONES } from './fishzones.js';
-import { noCommons } from './fishloot.js';
 
 /**
  * A boat fishes while it drifts slower than `drift` m/s. The server takes a boat cast thrown from the sea (within one
@@ -71,15 +70,6 @@ export const DEEP_SEA = { off: 250, note: 'Deep sea · no junk out here' };
 
 /** True when (x, z) is in the deep sea. */
 export const deepSea = (x, z) => seaAt(x, z) && coastDist(x, z, DEEP_SEA.off) >= DEEP_SEA.off;
-
-/** Perfect casts on a specialty rod that toast "no Commons" (fishloot.js noCommons) before it goes quiet. */
-export const NO_COMMON_TOASTS = 3;
-
-/**
- * Whether a cast's line (`tags`, on `rod`) toasts "no Commons": only from shore, never from a boat (its deck too) or
- * from the deep sea (`from`, [x, z]), and only while `seen` such toasts are under NO_COMMON_TOASTS.
- */
-export const commonsToast = (rod, tags, boat, from, seen) => noCommons(rod, tags) && !boat && !(from && deepSea(...from)) && seen < NO_COMMON_TOASTS;
 
 export const SALT_CAST = { inland: 44, slack: 40 };
 

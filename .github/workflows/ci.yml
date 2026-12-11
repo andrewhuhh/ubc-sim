@@ -154,6 +154,9 @@ jobs:
       - name: Chat commands
         if: matrix.part == 2
         run: node tools/chatcmds-test.mjs
+      - name: Links in server lines
+        if: matrix.part == 2
+        run: node tools/syslink-test.mjs
       - name: Chat and Messages touch scrolling
         if: matrix.part == 3
         run: node tools/chatscroll-test.mjs

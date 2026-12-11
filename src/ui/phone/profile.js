@@ -24,6 +24,7 @@ import { COURSES } from '../../activities/races/coursedata.js';
 import { ZONES } from '../../activities/fishing/fishzones.js';
 import { BY_ID as FISH, TIERS as FISH_TIERS } from '../../activities/fishing/fishloot.js';
 import { icon } from '../kit/icons.js';
+import { worthHtml } from '../kit/worth.js';
 import { AWARDS } from '../../activities/events/eventdata.js';
 import { economy } from '../../net/ledger.js';
 import { saveCard } from '../../net/account.js';
@@ -148,7 +149,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     social.cards?.delete(social.code);
     edit = null;
   };
-  const recList = (recs) => (recs.length ? '<h3 class="ui-h">Records</h3><ul class="ui-group pf-recs">' + recs.slice(0, RECORDS_MAX).map(([k, v]) => '<li class="ui-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></li>').join('') + '</ul>' : '');
+  const recList = (recs) => (recs.length ? '<h3 class="ui-h">Records</h3><ul class="ui-group pf-recs">' + recs.slice(0, RECORDS_MAX).map(([k, v]) => '<li class="ui-row"><span>' + esc(k) + '</span><b>' + (v.html ?? esc(v)) + '</b></li>').join('') + '</ul>' : '');
   const played = (c) => !c ? [] : [
     ...(c.races || []).map(([route, ms]) => [COURSES.find((r) => r.id === route)?.name, lapClock(ms)]),
     ...(c.fish || []).map(([zone, kind, item, kg, shiny]) => [(RECORD[kind] || '') + ' · ' + (ZONES[zone]?.name || ''), (shiny ? 'Shiny ' : '') + (FISH[item]?.name || '') + ', ' + fmtKg(kg)]),
@@ -168,8 +169,8 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     const c = mine;
     const recs = [
       ['Wallet', money(shownBalance())],
-      c && Number.isFinite(c.worth) ? ['Net worth', money(c.worth)] : null,
-      c?.peak > 0 ? ['Highest net worth', money(c.peak)] : null,
+      c && Number.isFinite(c.worth) ? ['Net worth', { html: worthHtml(c.worth) }] : null,
+      c?.peak > 0 ? ['Highest net worth', { html: worthHtml(c.peak) }] : null,
       c?.flip > 0 ? ['Best coin flip', '+' + money(c.flip)] : null,
       ...played(c),
     ].filter((r) => r && r[0]);
@@ -206,8 +207,8 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       '<small class="pf-note">' + esc(note || 'You have ' + money(shownBalance())) + '</small></div>';
     const recs = !card ? [] : [
       friend && Number.isFinite(card.wallet) ? ['Wallet', money(card.wallet)] : null,
-      friend && Number.isFinite(card.worth) ? ['Net worth', money(card.worth)] : null,
-      card.peak > 0 ? ['Highest net worth', money(card.peak)] : null,
+      friend && Number.isFinite(card.worth) ? ['Net worth', { html: worthHtml(card.worth) }] : null,
+      card.peak > 0 ? ['Highest net worth', { html: worthHtml(card.peak) }] : null,
       friend && card.flip > 0 ? ['Best coin flip', '+' + money(card.flip)] : null,
       ...played(card),
     ].filter((r) => r && r[0]);

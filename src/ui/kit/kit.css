@@ -26,6 +26,7 @@
   List         .ui-items > .ui-item: .ui-item-icon, .ui-item-text (b + small), trailing control
   Field        .ui-field: label, .ui-input (.lg), small hint, .bad for an error
   Stat         .ui-stat: small label, b value, .up/.down delta
+  Net worth    .ui-nw: the small gold NW mark after every net worth value (worthHtml in ui/kit/worth.js)
   Empty        .ui-empty: icon, b title, small line, optional action
   Icon         .ui-icon (.sm, .lg, .xl, .xxl): an SVG from ui/kit/icons.js; never a glyph or emoji
   Count        .ui-count > span (alert word), b (the big number, .tick as each second lands), small (action line): a countdown drawn
@@ -173,6 +174,7 @@
 
 .ui-icon { flex: none; width: var(--ui-icon); height: var(--ui-icon); fill: none; stroke: currentColor; stroke-width: var(--ui-icon-stroke); stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
 .ui-icon.sm { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
+.ui-nw { margin-inline-start: var(--ui-s1); color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-decoration: none; text-transform: uppercase; }
 .ui-icon.lg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
 .ui-icon.xl { width: var(--ui-icon-xl); height: var(--ui-icon-xl); }
 .ui-icon.xxl { width: var(--ui-icon-2xl); height: var(--ui-icon-2xl); }
