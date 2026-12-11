@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
 import { FAUX } from '../../render/fauxroom.js';
-import { HUBS } from '../../interiors/hubdata.js';
+import { HUBS, doorHeight } from '../../interiors/hubdata.js';
 
 // The outside of a hub's doors while the hub opens as a realm (hubs.js): the building never opens in place, so the
 // shell is holed at each door the way an open interior holes it (frontCuts, Interiors.cut), and a stand-in fills the
@@ -17,16 +17,12 @@ const C = {
 };
 /** The lobby's tint by day; at night (glow 1) it shows warm. */
 const DAY = new THREE.Color('#8e979c'), NIGHT = new THREE.Color('#ffe2b4');
-/** Door heights (m): the wide doors (over 3 m) and the rest. */
-const TALL = 3.0, SHORT = 2.6;
 /** The lobby behind the leaves: how deep (m), how far it reaches past either jamb, and its ceiling over the door head. */
 const DEEP = 5, WIDE = 2.2, CEIL = 0.9;
 /** The frame's depth (m), from FRONT behind the door's plane to in front of the facade's glass and mullions. */
 const FRAME = 0.42, FRONT = -0.1;
 /** How far either side of a door's plane its hole in the shell reaches (interiors.js HOLE): past the facade's fins. */
 const HOLE = 0.8;
-
-const heightOf = (d) => (d.w > 3 ? TALL : SHORT);
 
 /** Puts geometry g (door frame: x along the wall, y up, z out) at (x, y, z) turned ry, out m along the door's normal, of
  *  colour, or [near, far] shaded along its depth. */
@@ -105,7 +101,7 @@ export function frontCuts() {
   const out = [];
   for (const [k, hub] of Object.entries(HUBS)) {
     hub.doors.forEach((d, i) => {
-      const H = heightOf(d), lo = hub.y - 0.03, hi = hub.y + H + 0.12;
+      const H = doorHeight(d), lo = hub.y - 0.03, hi = hub.y + H + 0.12;
       out.push({ key: 'hub:' + k + ':' + i, c: { x: d.x, y: (lo + hi) / 2, z: d.z, ux: d.nz, uz: -d.nx, hs: d.w / 2 + 0.1, hy: (hi - lo) / 2, ht: HOLE } });
     });
   }
@@ -117,7 +113,7 @@ export function hubFronts(mats) {
   const body = [], light = [];
   for (const hub of Object.values(HUBS)) {
     for (const d of hub.doors) {
-      const H = heightOf(d), y = hub.y, ry = Math.atan2(d.nx, d.nz), leaves = d.w > 3 ? 4 : 2, fz = FRONT + FRAME / 2;
+      const H = doorHeight(d), y = hub.y, ry = Math.atan2(d.nx, d.nz), leaves = d.w > 3 ? 4 : 2, fz = FRONT + FRAME / 2;
       const at = (u) => [d.x + Math.cos(ry) * u, d.z - Math.sin(ry) * u];
       const W = d.w + WIDE * 2, R = H + CEIL, mid = -DEEP / 2 - 0.05;
       pane(light, [C.floor, C.back], 'up', W, DEEP, d.x, y, d.z, ry, mid);
