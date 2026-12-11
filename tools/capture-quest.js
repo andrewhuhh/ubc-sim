@@ -103,6 +103,13 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   if (TOUCH) {
     document.documentElement.classList.add('touch');
     document.body.classList.add('touch');
+    const { TouchControls } = await import('../src/ui/touch.js');
+    const none = () => false;
+    const tc = new TouchControls({
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    });
+    tc.update();
   }
   await frames(3);
   return { prompt: t.prompt, said: t.key.bubble, toast: toasted, compiled };
