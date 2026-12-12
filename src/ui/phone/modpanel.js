@@ -51,6 +51,13 @@ export function modPanelApp({ toast }) {
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
   const sync = () => {
     phone?.showApp('mod', isStaff());
+    if (phone && isStaff() && new URLSearchParams(location.search).get('mod') === 'reports') {
+      const q = new URLSearchParams(location.search);
+      q.delete('mod');
+      history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+      tab = 'reports';
+      phone.openApp('mod');
+    }
     if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
   };
 
