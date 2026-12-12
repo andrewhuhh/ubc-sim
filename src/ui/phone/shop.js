@@ -81,7 +81,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     : !sale ? '<button type="button" class="ph-go" disabled>Not on sale</button>'
     : price > wallet() ? '<button type="button" class="ph-go" disabled>Need ' + money(price - wallet()) + '</button>'
     : '<button type="button" class="ph-go" data-act="' + act + '"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>' + label + ' · ' + money(price) + '</button>');
-  const tryBtn = (key) => '<button type="button" class="ui-btn ph-shop-try" data-act="try" aria-pressed="' + (trying === key) + '">' + (trying === key ? 'Take off' : 'Try on') + '</button>';
+  const tryBtn = (key) => '<button type="button" class="ph-shop-try" data-act="try" aria-pressed="' + (trying === key) + '">' + (trying === key ? 'Take off' : 'Try on') + '</button>';
 
   const page = (p) => {
     const c = cOf(p, way), sale = onSale(p.id, now()), outfit = bundlesOf(p.id, now())[0];

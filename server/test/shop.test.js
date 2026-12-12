@@ -106,7 +106,7 @@ describe('outfitbuy', () => {
     const full = b.pieces.filter(([id]) => id !== 'campus.ball-cap').reduce((n, [id]) => n + pieceShopPrice(PIECE[id]), 0);
     const r = apply(s, { t: 'outfitbuy', id: 'gameday' }, ctx);
     expect(r).toMatchObject({ ok: true, c: Math.round(full * OUTFIT_SHARE) });
-    expect(r.out.pieces.map((x) => [x.id, x.c])).toEqual([['campus.wordmark-hoodie', 0], ['campus.sweatpants', 1], ['campus.knit-scarf', undefined]]);
+    expect(r.out.pieces.map((x) => [x.id, x.c])).toEqual([['campus.wordmark-hoodie', 0], ['campus.sweatpants', 1], ['campus.knit-scarf', 0]]);
     expect(s.closet.pieces.length).toBe(4);
     expect(apply(s, { t: 'outfitbuy', id: 'gameday' }, ctx)).toEqual({ ok: false, err: 'owned' });
   });

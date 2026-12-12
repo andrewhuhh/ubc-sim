@@ -3,7 +3,7 @@
 export const OUTFIT_SHARE = 0.8;
 
 export const BUNDLES = [
-  { id: 'gameday', name: 'Game Day', pieces: [['campus.wordmark-hoodie', 0], ['campus.sweatpants', 1], ['campus.ball-cap', 0], ['campus.knit-scarf']] },
+  { id: 'gameday', name: 'Game Day', pieces: [['campus.wordmark-hoodie', 0], ['campus.sweatpants', 1], ['campus.ball-cap', 0], ['campus.knit-scarf', 0]] },
   { id: 'rowing', name: 'Early Row', pieces: [['campus.rowing-halfzip', 0], ['campus.sweatpants', 0], ['campus.pompom-beanie', 1], ['campus.backpack', 1]] },
   { id: 'library', name: 'Koerner Night', pieces: [['campus.faculty-hoodie', 0], ['campus.sweatpants', 2], ['campus.koerner-tote', 0]] },
 ];
