@@ -5413,6 +5413,7 @@ try {
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
+  else if (q.has('garmentperf')) stats = await (await import('./capture-garmentperf.js')).garmentPerf(q.get('garmentperf'), stage);
   else if (q.has('garment')) stats = await (await import('./capture-garment.js')).garmentShot(q.get('garment'), SIZE, stage);
   else if (q.has('hairsheet')) stats = await (await import('./capture-hairsheet.js')).hairSheet(q.get('hairsheet'), SIZE, stage, (await import('../src/player/hairdata.js').catch(() => ({}))).HAIR);
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);
