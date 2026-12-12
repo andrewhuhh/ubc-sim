@@ -112,7 +112,7 @@ export class Marks {
     for (const [x, z, name] of ctx.load || []) this.add(x, z, { name, quiet: true });
     ctx.party.listen('ping', (code, p, k, h) => {
       const pin = h && h !== ctx.zone?.() ? hubPin(h) : null;
-      this.show(code, pin ? [pin.x, pin.y, pin.z] : p, PINGS[k]?.id || 'go', null);
+      this.show(code, pin ? [pin.x, pin.y - LIFT, pin.z] : p, PINGS[k]?.id || 'go', null);
     });
     ctx.party.listen('change', () => { if (!ctx.party.id) this.clear(true); });
   }
