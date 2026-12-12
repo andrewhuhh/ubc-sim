@@ -1,6 +1,6 @@
 import { DECOR_PIECES, DECOR_PIECE, DECOR_THUMBS, DECOR_THUMBS_BIG } from '../../activities/residences/decordata.js';
 import { decorPrice, nameOf, gradeName, listable, marketBand, marketFee, MARKET, VEHICLES, CAR_PAINTS, pieceBound } from '../../economy/prices.js';
-import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
+import { PIECE, BANDS } from '../../player/cosmeticdata.js';
 import { cars, buyCar, CAR_NAME } from '../../economy/garage.js';
 import { DRIVE, PAINT, PAINTS } from '../../world/vehicledata.js';
 import { PARKADES } from '../../world/parkingdata.js';
@@ -51,8 +51,8 @@ const groupOf = (it) => (it.piece ? 'piece' : it.print ? 'print' : it.car ? 'car
 const sizeOf = (p) => !p.size ? 'Fits your bed' : p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m';
 const kg = (v) => (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' kg';
 /** A backpack item's facts as plain text, grades and shinies marked as terms after render (markTerms). */
-const factsOf = (it) => (it.piece ? BANDS[PIECE[it.piece]?.band]?.name || '' : it.print ? '' : it.car ? 'Top ' + Math.round(DRIVE[it.car].top * 3.6) + ' km/h' : it.decor ? sizeOf(DECOR_PIECE[it.decor]) : [gradeName(it), it.shiny ? 'Shiny' : '', Number.isFinite(it.kg) ? kg(it.kg) : ''].filter(Boolean).join(' · '));
-const nameOfItem = (it) => (it.piece ? (PIECE[it.piece] ? pieceName(PIECE[it.piece], it.c) : it.piece) : it.print ? 'Poster print' : it.car ? CAR_NAME[it.car] || it.car : it.decor ? DECOR_PIECE[it.decor]?.name || it.decor : nameOf(it));
+const factsOf = (it) => (it.piece ? [(PIECE[it.piece]?.ways || PIECE[it.piece]?.chroma)?.[it.c]?.[0], BANDS[PIECE[it.piece]?.band]?.name].filter(Boolean).join(' · ') : it.print ? '' : it.car ? 'Top ' + Math.round(DRIVE[it.car].top * 3.6) + ' km/h' : it.decor ? sizeOf(DECOR_PIECE[it.decor]) : [gradeName(it), it.shiny ? 'Shiny' : '', Number.isFinite(it.kg) ? kg(it.kg) : ''].filter(Boolean).join(' · '));
+const nameOfItem = (it) => (it.piece ? PIECE[it.piece]?.name || it.piece : it.print ? 'Poster print' : it.car ? CAR_NAME[it.car] || it.car : it.decor ? DECOR_PIECE[it.decor]?.name || it.decor : nameOf(it));
 const left = (until) => {
   const ms = until - serverClock.now();
   if (ms <= 0) return 'Ending';
@@ -120,7 +120,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const n = it.decor ? owned(it.decor) : it.car && carOf(it.car) ? 1 : 0;
     return n ? '<span class="ph-decor-tag">Owned' + (n > 1 ? ' ×' + n : '') + '</span>' : '';
   };
-  const lineOf = (x) => '<span>' + (x.item.car ? (filter === 'car' ? '' : WORD.car + ' · ') + factsOf(x.item) : WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '')) + '</span>';
+  const lineOf = (x) => '<span>' + (x.item.car || x.item.piece ? (filter === groupOf(x.item) ? '' : WORD[groupOf(x.item)] + ' · ') + factsOf(x.item) : WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '')) + '</span>';
   const noLease = () => (keyOpens() ? '' : '<p class="ph-decor-line">' + (home().unit ? 'Renew your lease to buy furniture' : 'Rent a room to buy furniture') + '</p>');
   const canBuy = (x) => (x.item.decor || x.item.print ? keyOpens() : x.car ? !carOf(x.car) : true);
 
