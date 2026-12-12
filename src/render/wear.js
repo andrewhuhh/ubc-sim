@@ -55,6 +55,7 @@ const FRAG = [
   '  else if ( id < 10.5 ) return c1 * ( 0.8 + 0.2 * abs( fract( u * 1.7 ) - 0.5 ) * 2.0 ) * ( 0.94 + 0.06 * step( 0.5, fract( v * 1.7 ) ) );',
   '  else if ( id < 11.5 ) return c1 * ( 0.9 + 0.2 * wrNoise( q * 2.4 ) );',
   '  else if ( id < 12.5 ) return c1 * ( 0.9 + 0.38 * pow( abs( sin( u * 0.3 + v * 0.16 ) ), 8.0 ) );',
+  '  if ( id < 12.5 ) return mix( c1, c2, clamp( m, 0.0, 1.0 ) );',
   '  vec2 g = vec2( u, v ), ci, cf;',
   '  float h, d;',
   '  if ( id < 13.5 ) {',
