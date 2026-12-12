@@ -529,9 +529,11 @@ function audit(st) {
     }
     if (drawn >= 0.2 || walk >= 0.2) out.covered.push({ level: h.level, rect: h.rect.map((x) => +x.toFixed(2)), drawn: +drawn.toFixed(2), walkable: +walk.toFixed(2), by: [...by.keys()].join(', '), at });
   }
-  // invisible walls: collider sides with nothing drawn within a few centimetres.
+  // invisible walls: collider sides with nothing drawn within a few centimetres. A lift's gates stand for its landing
+  // leaves, drawn by the lift's own instanced meshes (lifts.js liftMeshes), which this audit doesn't raster.
+  const gates = new Set(R.lifts.flatMap((l) => Object.values(l.gates)));
   for (const c of ownShapes) {
-    if (!(c.f & SOLID) || R.free?.has(c)) continue;
+    if (!(c.f & SOLID) || R.free?.has(c) || gates.has(c)) continue;
     const [cs, ct] = R.local(c.x, c.z), y0 = c.y0 - Y0, y1 = Math.min(c.y1 - Y0, c.y0 - Y0 + 2.6);
     const faces = [];
     if (c.k === 1) {

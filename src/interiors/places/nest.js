@@ -8,6 +8,7 @@ import { atrium } from './nest/atrium.js';
 import { cores } from './nest/cores.js';
 import { lowerLevel } from './nest/lower.js';
 import { level1 } from './nest/level1.js';
+import { vestibule } from './nest/vestibule.js';
 import { upperLevels, HALL } from './nest/upper.js';
 
 // The AMS Student Nest (DIALOG with B+H, 2015) from the 2012 permit drawings, B+H's as-built plans and the AMS's
@@ -77,7 +78,8 @@ override({ id: 426 }, function* (room, entry) {
   const [main, garden, strips, hall] = room.blocks;
   if (hall) {
     room.slab(L3, null, { color: C.floor, under: C.soffit, poly: joinRings(withoutHall(main.ring, hall.ring), garden.ring, strips.ring) });
-    for (const r of [[45, 76, -31, 3], [UP.hall, 45, -31, -23.85]]) room.slab('hallRoof', r, { color: C.soffit, under: C.soffit, y: room.ly(L4) });
+    const h0 = Math.min(...hall.ring.filter((_, i) => i % 2 === 0));
+    for (const r of [[45, 76, -31, 3], [h0, 45, -31, -23.85]]) room.slab('hallRoof', r, { color: C.soffit, under: C.soffit, y: room.ly(L4) });
   } else room.slab(L3, null, { color: C.floor, under: C.soffit });
   yield;
   const top = room.printAt(room.ly(L4));
@@ -96,5 +98,6 @@ override({ id: 426 }, function* (room, entry) {
   yield* cores(room);
   yield* lowerLevel(room, shops, entry.seed);
   yield* level1(room, shops, entry.seed + 20);
+  yield* vestibule(room);
   yield* upperLevels(room);
 });
