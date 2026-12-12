@@ -1390,7 +1390,7 @@ const UI = {
    * The Shop app (ui/phone/shop.js) with the stock as shipped (the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
    * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
    * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
-   * page with its cap owned), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
+   * page with its cap owned), y2k (the Y2K Errand outfit page), bottoms (the Catalogue, Bottom picked), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
    * pity under way and the intro price) or boxbuy (the same, scrolled to its Buy and odds).
    */
   async shop(arg = 'today') {
@@ -1413,6 +1413,7 @@ const UI = {
     if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
     else if (['boxes', 'box', 'boxbuy'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
     else if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'bottoms') document.querySelector('[data-slot="bottom"]').click();
     if (arg === 'box' || arg === 'boxbuy') document.querySelector('[data-open="b:tidewater"]').click();
     if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
     if (['item', 'owned', 'short', 'tryon'].includes(arg)) {
@@ -1423,6 +1424,10 @@ const UI = {
     if (arg === 'outfit') {
       document.querySelector('[data-open="campus.wordmark-hoodie"]').click();
       document.querySelector('[data-open="o:gameday"]').click();
+    }
+    if (arg === 'y2k') {
+      document.querySelector('[data-open="street.leopard-babytee"]').click();
+      document.querySelector('[data-open="o:y2k"]').click();
     }
     if (arg === 'boxbuy') document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
     await new Promise((done) => setTimeout(done, 1200));

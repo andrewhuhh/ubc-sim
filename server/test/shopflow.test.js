@@ -10,6 +10,7 @@ import { PIECE } from '../../src/player/cosmeticdata.js';
 import { SHOP_OPEN, MARKET_OPEN } from '../../src/core/flags.js';
 import { catalogue, todayDrop, onSale } from '../../src/economy/shopdrop.js';
 import { pieceShopPrice, boxPrice } from '../../src/economy/prices.js';
+import { BUNDLE, BUNDLES, OUTFIT_SHARE } from '../../src/economy/bundledata.js';
 import { wearPiece } from '../../src/economy/closet.js';
 import { BOX } from '../../src/player/cosmeticdata.js';
 import { grantPiece } from '../econ.js';
@@ -47,13 +48,15 @@ async function player(name, c) {
 }
 
 describe('Shop activation, end to end', () => {
-  it('ships with the Shop and the Marketplace on, Campus in stock and the scarf bound', async () => {
+  it('ships with the Shop and the Marketplace on, Campus and Street in stock and the scarf bound', async () => {
     expect(SHOP_OPEN).toBe(true);
     expect(MARKET_OPEN).toBe(true);
     const shelf = catalogue().map((p) => p.id), now = Date.now(), today = todayDrop(now).ids;
     expect(shelf).toContain(BEANIE);
-    expect(shelf.every((id) => PIECE[id].box === 'campus' && PIECE[id].band <= 1)).toBe(true);
-    expect(today).toEqual(expect.arrayContaining(['campus.varsity', 'campus.arch-crewneck', 'campus.track-jacket', 'campus.rowing-halfzip', 'campus.grad']));
+    expect(shelf).toContain('street.leopard-babytee');
+    expect(shelf.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band <= 1)).toBe(true);
+    expect(today).toHaveLength(8);
+    expect(today.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band >= 2 && PIECE[id].band <= 3)).toBe(true);
     expect(onSale('campus.prismatic-varsity', now)).toBe(false);
     expect(onSale(SCARF, now)).toBe(false);
 
@@ -97,5 +100,37 @@ describe('Shop activation, end to end', () => {
     expect((await closet(a.id)).some((x) => x.u === scarf.u && x.id === SCARF)).toBe(true);
     trace.scarf = { granted: scarf, list: 'not_listable', sell: 'bound', buy: 'bad_item' };
     console.log('shopflow trace', JSON.stringify(trace));
+  });
+
+  it('sells a Street piece in a colourway and a Street outfit, worn and kept through a reload', async () => {
+    const TEE = 'street.leopard-babytee', c = PIECE[TEE].ways.length - 1, a = await player('Cal', 40000);
+    const trace = {};
+    const tee = await a.act({ t: 'piecebuy', id: TEE, c });
+    expect(tee).toMatchObject({ ok: true, c: pieceShopPrice(PIECE[TEE]), out: { piece: { id: TEE, c } } });
+
+    for (const o of BUNDLES) {
+      const on = o.pieces.reduce((f, [id, k]) => wearPiece(f, [id, k, 0, 0, null]), {});
+      expect([o.id, Object.values(on).map((e) => e[0]).sort()]).toEqual([o.id, o.pieces.map(([id]) => id).sort()]);
+    }
+    const b = BUNDLE.downtown, full = b.pieces.reduce((n, [id]) => n + pieceShopPrice(PIECE[id]), 0);
+    const fit = await a.act({ t: 'outfitbuy', id: 'downtown' });
+    expect(fit).toMatchObject({ ok: true, c: Math.round(full * OUTFIT_SHARE) });
+    expect(fit.out.pieces.map((x) => [x.id, x.c])).toEqual(b.pieces);
+    expect((await a.act({ t: 'outfitbuy', id: 'downtown' })).err).toBe('owned');
+    const owned = await closet(a.id);
+    expect(owned.map(({ id, c }) => [id, c])).toEqual([[TEE, c], ...b.pieces]);
+    expect((await save(a.id)).sections.wallet.keys.wallet.cents).toBe(40000 - tee.c - fit.c);
+
+    const worn = fit.out.pieces.reduce((f, x) => wearPiece(f, [x.id, x.c, 0, x.s, x.u]), {});
+    expect((await a.call('PUT', '/api/profile', { body: { look: { fit: worn } } })).status).toBe(200);
+    const reload = (await a.call('POST', '/api/session')).data.account;
+    expect(reload.look.fit).toEqual(worn);
+    expect(Object.values(reload.look.fit).map((e) => e[0]).sort()).toEqual(b.pieces.map(([id]) => id).sort());
+    const after = await closet(a.id);
+    expect(after.map(({ id, c, u }) => [id, c, u])).toEqual(owned.map(({ id, c, u }) => [id, c, u]));
+    trace.street = { piece: tee.out.piece, paid: tee.c };
+    trace.outfit = { id: 'downtown', paid: fit.c, full, pieces: fit.out.pieces.map(({ id, c, u }) => [id, c, u]) };
+    trace.reloaded = reload.look.fit;
+    console.log('streetflow trace', JSON.stringify(trace));
   });
 });
