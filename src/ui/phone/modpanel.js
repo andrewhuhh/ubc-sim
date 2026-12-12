@@ -130,7 +130,7 @@ export function modPanelApp({ toast }) {
   /** What a reversal of t for `why` would move, at most: "Buyer +$112 · seller −$100.80 · item to seller". */
   const moves = (t, why, premium) => {
     const back = premium ? t.c - t.ref : t.c, owed = premium ? t.c - t.ref : t.c - t.fee;
-    return ['Buyer ' + (why === MARKET_REV.burn ? 'no refund' : '+' + money(back)), 'seller −' + money(owed), premium ? 'item stays' : t.item.print ? 'print taken down' : why === 'dupe' ? 'item removed' : 'item to seller'].join(' · ');
+    return ['Buyer ' + (why === MARKET_REV.burn ? 'no refund' : '+' + money(back)), 'seller −' + money(owed), premium ? 'item stays' : t.item.print && !t.item.m ? 'print taken down' : why === 'dupe' ? 'item removed' : 'item to seller'].join(' · ');
   };
   const trade = (t) => {
     const v = t.reversal, id = ' data-tid="' + esc(t.id) + '"', premium = t.holds === 'gone';

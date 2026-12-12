@@ -1463,7 +1463,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
+   * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number); resalebuy (a resold print among the Prints: its artist and number), resalepage (its page: number and seller), resalelist (Sell with a bought print) or resalesell (pricing it: fee, artist royalty and what you get); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
@@ -1476,17 +1476,18 @@ const UI = {
     s.backpack.next = 3;
     if (arg.startsWith('clothes')) s.closet = { v: 2, pieces: [{ u: 'capmk001', id: 'campus.pompom-beanie', c: 1, s: 0, at }, { u: 'capmk002', id: 'tidewater.e.oilskin', s: 0, at }] };
     if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
-    store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
+    store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }, ...(arg.startsWith('resale') ? [{ id: 'print', poster: posterAt(2), m: '00000000000000b1' }] : [])] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'printpage', 'printlist', 'clothes', 'clothessell', 'clotheslist'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'printpage', 'printlist', 'resalebuy', 'resalepage', 'resalelist', 'resalesell', 'clothes', 'clothessell', 'clotheslist'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
-        ...(arg === 'printbuy' || arg === 'printpage' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints', ed: { sold: 7, of: 25 } }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws', ed: { sold: 24, of: 25 } })] : []),
+        ...(arg === 'resalebuy' || arg === 'resalepage' ? [row('a8', { print: 'p3', m: '00000000000000b1', roy: 800 }, 8000, 500, 90, { name: 'kelpie', by: { code: 'KJ', name: 'june_paints' }, ed: { sold: 12, of: 25 }, no: 7 })] : []),
+        ...(arg === 'printbuy' || arg === 'printpage' || arg === 'resalebuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints', ed: { sold: 7, of: 25 } }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws', ed: { sold: 24, of: 25 } })] : []),
         ...(arg === 'clothes' ? [row('a6', { piece: 'campus.pompom-beanie', c: 1, s: 0 }, 2500, 1000, 140, { name: 'june_paints' }), row('a7', { piece: 'tidewater.e.oilskin', s: 0 }, 9000, 6000, 60, { name: 'tbird_angler' })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
@@ -1500,7 +1501,7 @@ const UI = {
         { ...row('q4', { print: 'p4' }, 1500, 500, 0), mine: true, state: 'returned', why: 'stale' },
         { ...row('q6', { print: 'p2' }, 6000, 500, 0, { ed: { sold: 3, of: 25 }, no: 3 }), mine: true, state: 'paid', fee: 600, buyer: 'Kelpie', sold: at - 3 * H },
       ] : [],
-      bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
+      bought: arg.startsWith('resale') ? [{ ...row('00000000000000b1', { print: posterAt(2) }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
       listen: (fn) => (window.marketPing = fn), refresh: noop,
       buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
@@ -1521,6 +1522,19 @@ const UI = {
     if (arg === 'printmine') click('[data-mode="mine"]');
     if (arg === 'printbuy') click('[data-filter="print"]');
     if (arg === 'printpage') click('[data-open="l:a4"] .ph-decor-name');
+    if (arg === 'resalebuy') click('[data-filter="print"]');
+    if (arg === 'resalepage') click('[data-open="l:a8"] .ph-decor-name');
+    if (arg === 'resalelist' || arg === 'resalesell') {
+      window.fetch = async () => new Response(JSON.stringify({ posters: [] }), { headers: { 'Content-Type': 'application/json' } });
+      click('[data-mode="sell"]');
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    if (arg === 'resalesell') {
+      click('[data-sell="d:1"] .ph-decor-name');
+      const input = document.querySelector('.ph-mk-price');
+      input.value = '80';
+      input.dispatchEvent(new Event('input'));
+    }
     if (arg === 'printlist') {
       window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: posterAt(1), at, sold: 7, of: 25 }, { id: posterAt(2), at, sold: 25, of: 25 }] }), { headers: { 'Content-Type': 'application/json' } });
       click('[data-mode="sell"]');

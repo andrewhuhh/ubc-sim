@@ -26,7 +26,7 @@ import { requireSession } from './session.js';
 import { requireRole, guard, audit, target } from './staff.js';
 import { linkedOf } from './courier.js';
 import { putEconomy, logAnomaly } from './save.js';
-import { load, room, deliver, payOut, itemOfRow, isConstraint, guard as moved, EDITION_COLS } from './market.js';
+import { load, room, deliver, payOut, itemOfRow, isConstraint, guard as moved, EDITION_COLS, RESALE, royaltyOf } from './market.js';
 import { presence } from './social.js';
 
 const TRIES = 4, HOUR = 3600e3;
@@ -52,7 +52,7 @@ function held(s, r, item) {
     return i < 0 ? null : { closet: i };
   }
   if (item.print) {
-    const i = decor.findIndex((e) => e.id === 'print' && e.m === r.id);
+    const i = decor.findIndex((e) => e.id === 'print' && e.m === (item.m || r.id));
     return i < 0 ? null : { decor: i };
   }
   if (item.decor) {
@@ -68,12 +68,21 @@ function held(s, r, item) {
 
 /** The buyer's own listing of the item sale r gave them that still holds it (open, in review or on its way back), or null. */
 async function relistOf(env, r, item) {
-  if (item.print) return null;
+  if (item.print) {
+    const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE seller_id = ? AND k = ? AND item_id = ? AND created_at >= ? AND state IN ('open', 'pending', 'returning') ORDER BY created_at ASC LIMIT 10")
+      .bind(r.buyer_id, RESALE, item.print, r.sold_at).all();
+    return results.find((x) => itemOfRow(x).m === (item.m || r.id)) || null;
+  }
   const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE seller_id = ? AND k = ? AND item_id = ? AND created_at >= ? AND state IN ('open', 'pending', 'returning') ORDER BY created_at ASC LIMIT 10")
     .bind(r.buyer_id, r.k, r.item_id, r.sold_at).all();
   const want = item.decor ? null : canon(item);
   return results.find((x) => (item.decor ? itemOfRow(x).decor === item.decor : canon(itemOfRow(x)) === want)) || null;
 }
+
+/** Whether the buyer of print sale r has since sold that print on in a sale that stands. */
+const soldOn = (env, r, item) => !item.print ? null : env.DB.prepare(
+  "SELECT 1 AS y FROM market_listings WHERE seller_id = ? AND k = ? AND item_id = ? AND buyer_id IS NOT NULL AND state IN ('sold', 'paid') AND sold_at >= ? AND json_extract(item, '$.m') = ? LIMIT 1",
+).bind(r.buyer_id, RESALE, item.print, r.sold_at, item.m || r.id).first('y');
 
 /** The save UPDATE for sv at its version (server/save.js writeSave's statement, without running it). */
 function saveWrite(env, id, sv, now) {
@@ -107,8 +116,10 @@ const reversalOf = (env, id) => env.DB.prepare('SELECT v.*, a.name AS by_name FR
 
 /**
  * Plans and writes the reversal of sale r; resolves with the market_reversals row. Throws 409 item_gone, reversed.
- * auto (refundPrints): the print's number `no` goes in the notes, a print the buyer threw away is refunded all the same,
- * and a seller who is short still leaves an unlinked buyer refunded in full.
+ * auto (refundPrints): the print's number `no` goes in the notes, a print the buyer threw away is refunded all the same
+ * (but one they sold on is refused, 409 moved), and a seller who is short still leaves an unlinked buyer refunded in full.
+ * A resold print (RESALE) goes back to its reseller on a staff reversal and is removed on an automatic one; its reseller
+ * gives back what the sale paid them and its artist the royalty (in `clawed` together, each down to $0), in the same batch.
  */
 async function undo(env, actor, r, { why, note, premium, linked, auto = false, no = 0 }, now) {
   const item = itemOfRow(r), name = itemName(item);
@@ -121,15 +132,18 @@ async function undo(env, actor, r, { why, note, premium, linked, auto = false, n
     }
     const [sb, ss] = await Promise.all([load(env, r.buyer_id), load(env, r.seller_id)]);
     if (!sb || !ss) throw new HttpError(409, 'gone');
+    const roy = premium ? null : await royaltyOf(env, r);
+    const sa = !roy ? null : roy.to === r.buyer_id ? sb : roy.to === r.seller_id ? ss : await load(env, roy.to);
     let where = premium ? null : held(sb.s, r, item), relist = null;
     if (!premium && !where) relist = await relistOf(env, r, item);
     if (!premium && !where && !relist && !auto) throw new HttpError(409, 'item_gone');
-    let buyerTouched = false, sellerTouched = false;
+    if (auto && !where && !relist && (await soldOn(env, r, item))) throw new HttpError(409, 'moved');
+    let buyerTouched = false, sellerTouched = false, artistTouched = false;
     if (where?.bag != null) sb.s.backpack.items.splice(where.bag, 1);
     if (where?.decor != null) sb.s.home.decor.splice(where.decor, 1);
     if (where?.closet != null) sb.s.closet.pieces.splice(where.closet, 1);
     if (where) buyerTouched = true;
-    let outcome = premium ? 'kept' : item.print ? 'removed' : 'back';
+    let outcome = premium ? 'kept' : item.print && (auto || !item.m) ? 'removed' : 'back';
     if (outcome === 'back') {
       const full = room(ss.s, item, now);
       if (why === 'dupe' || (full && why === MARKET_REV.burn)) outcome = 'destroyed';
@@ -139,20 +153,28 @@ async function undo(env, actor, r, { why, note, premium, linked, auto = false, n
         sellerTouched = true;
       }
     }
-    const owed = premium ? r.c - r.ref : r.c - r.fee, back = premium ? r.c - r.ref : r.c;
-    const clawed = Math.min(owed, Math.max(0, ss.s.wallet.cents)), short = owed - clawed;
+    const owed = premium ? r.c - r.ref : r.c - r.fee - (roy?.c || 0), back = premium ? r.c - r.ref : r.c;
+    const paid = Math.min(owed, Math.max(0, ss.s.wallet.cents));
+    if (paid) {
+      ss.s.wallet.cents -= paid;
+      sellerTouched = true;
+    }
+    const royalty = roy && sa ? Math.min(roy.c, Math.max(0, sa.s.wallet.cents)) : 0;
+    if (royalty) {
+      sa.s.wallet.cents -= royalty;
+      if (sa === sb) buyerTouched = true;
+      else if (sa === ss) sellerTouched = true;
+      else artistTouched = true;
+    }
+    const clawed = paid + royalty, short = owed + (roy?.c || 0) - clawed;
     const rule = why === MARKET_REV.burn ? 'burn' : short && (linked || !(auto || MARKET_REV.refund.includes(why))) ? 'recovered' : 'refund';
     const due = rule === 'burn' ? 0 : rule === 'recovered' ? back - short : back;
     const refund = Math.max(0, Math.min(due, WALLET_MAX - sb.s.wallet.cents));
-    if (clawed) {
-      ss.s.wallet.cents -= clawed;
-      sellerTouched = true;
-    }
     if (refund) {
       sb.s.wallet.cents += refund;
       buyerTouched = true;
     }
-    const x = { why, item: outcome, refund, clawed, auto, no };
+    const x = { why, item: outcome, refund, clawed: paid, auto, no };
     const told = notes(x, name);
     const row = {
       listing_id: r.id, seller_id: r.seller_id, buyer_id: r.buyer_id, actor: actor.id, role: actor.role, why, note: note || null, mode: auto ? 'auto' : premium ? 'premium' : 'full', rule, item: outcome,
@@ -169,8 +191,9 @@ async function undo(env, actor, r, { why, note, premium, linked, auto = false, n
       moved(env, r.buyer_id, 'mkt:' + relist.id + ':rev', 0, now),
     );
     if (buyerTouched) batch.push(saveWrite(env, r.buyer_id, sb, now), moved(env, r.buyer_id, 'mkt:' + r.id + ':rb-buyer', refund, now));
-    if (sellerTouched) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rb-seller', -clawed, now));
-    if (outcome === 'removed' && where) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
+    if (sellerTouched) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rb-seller', -paid, now));
+    if (artistTouched) batch.push(saveWrite(env, roy.to, sa, now), moved(env, roy.to, 'mkt:' + r.id + ':rb-artist', -royalty, now));
+    if (item.print && (outcome === 'removed' || outcome === 'destroyed') && (where || relist)) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
     try {
       await env.DB.batch(batch);
       return row;
@@ -192,39 +215,60 @@ async function ping(env, ids) {
 }
 
 /**
- * Refunds every sale of a print that staff took away for good: by { poster } when its poster was removed
- * (server/posters.js), by { hash } when its image was revoked (server/printqueue.js). Each sale not yet reversed is
- * reversed once (market_reversals mode auto, why removed, the actor who removed it): the buyer gets the price back and
- * the print leaves their home, the seller gives back what the sale paid them, down to $0. A buyer who shares a device
- * with a short seller gets back only what was recovered; any other shortfall is logged as a market_debt anomaly. Both
- * are told by a market note. Never throws: resolves with { refunded, failed } so the removal stands either way.
+ * Refunds each print that staff took away for good to whoever holds it: by { poster } when its poster was removed
+ * (server/posters.js), by { hash } when its image was revoked (server/printqueue.js). For each print first sold, the
+ * latest sale that still stands is reversed once (market_reversals mode auto, why removed, the actor who removed it):
+ * its buyer, the holder, gets back the price they paid and the print leaves their home or their open listing; that
+ * sale's seller gives back what it paid them and, on a resale, the artist the royalty, each down to $0. Earlier owners
+ * keep what they sold it for. A latest sale staff reversed in full hands the print back, so the sale before it is the
+ * one that stands; one reversed for its premium only, or whose print was destroyed, ends the walk with no refund. A
+ * buyer who shares a device with a short seller gets back only what was recovered; any other shortfall is logged as a
+ * market_debt anomaly. Both are told by a market note. Never throws: resolves with { refunded, failed }.
  */
 export async function refundPrints(env, actor, by, now = Date.now()) {
   const out = { refunded: 0, failed: 0 };
-  let rows;
+  let firsts;
   try {
-    rows = (await env.DB.prepare(
-      'SELECT m.*, ' + EDITION_COLS + " FROM market_listings m WHERE m.k = 'print' AND m.state IN ('sold', 'paid') AND m.buyer_id IS NOT NULL AND " + (by.poster ? 'm.item_id = ?' : 'm.hash = ?') +
-        ' AND NOT EXISTS (SELECT 1 FROM market_reversals v WHERE v.listing_id = m.id) ORDER BY m.sold_at ASC LIMIT 200',
+    firsts = (await env.DB.prepare(
+      'SELECT m.*, ' + EDITION_COLS + " FROM market_listings m WHERE m.k = 'print' AND m.buyer_id IS NOT NULL AND " + (by.poster ? 'm.item_id = ?' : 'm.hash = ?') + ' ORDER BY m.sold_at ASC LIMIT 200',
     ).bind(by.poster || by.hash).all()).results;
   } catch (err) {
     console.error('print refunds', String(err));
     return out;
   }
-  for (const r of rows) {
-    try {
-      if (r.state === 'sold' && (await payOut(env, r, now))) throw new Error('unpaid');
-      const linked = (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
-      const v = await undo(env, actor, r, { why: 'removed', linked, auto: true, no: r.ed_no }, now);
-      if (v.short && v.rule === 'refund') await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short: v.short, why: v.why } }, now);
-      await ping(env, [r.seller_id, r.buyer_id]);
-      out.refunded++;
-    } catch (err) {
-      console.error('print refund', r.id, String(err));
-      out.failed++;
+  for (const first of firsts) {
+    for (let t = 0; t < TRIES; t++) {
+      try {
+        const r = await standing(env, first);
+        if (!r) break;
+        if (r.state === 'sold' && (await payOut(env, r, now))) throw new Error('unpaid');
+        const linked = (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
+        const v = await undo(env, actor, r, { why: 'removed', linked, auto: true, no: first.ed_no }, now);
+        if (v.short && v.rule === 'refund') await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short: v.short, why: v.why } }, now);
+        const roy = await royaltyOf(env, r);
+        await ping(env, [r.seller_id, r.buyer_id, ...(roy ? [roy.to] : [])]);
+        out.refunded++;
+        break;
+      } catch (err) {
+        if (err?.message === 'moved' && t < TRIES - 1) continue;
+        console.error('print refund', first.id, String(err));
+        out.failed++;
+        break;
+      }
     }
   }
   return out;
+}
+
+/** The latest sale of the print first sold in `first` that still stands (sold or paid, never reversed), or null when nothing is left to refund. */
+async function standing(env, first) {
+  const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE k = ? AND item_id = ? AND buyer_id IS NOT NULL AND json_extract(item, '$.m') = ? ORDER BY sold_at ASC").bind(RESALE, first.item_id, first.id).all();
+  for (const r of [first, ...results].reverse()) {
+    const v = await env.DB.prepare('SELECT mode, item FROM market_reversals WHERE listing_id = ?').bind(r.id).first();
+    if (!v) return ['sold', 'paid'].includes(r.state) ? r : null;
+    if (v.mode === 'premium' || !['back', 'waiting'].includes(v.item)) return null;
+  }
+  return null;
 }
 
 /**
