@@ -577,8 +577,8 @@ Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
 const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS, acc: ACCS };
 
 /**
- * A piece's graphic (render/gfxdata.js GFX) as a quad just off the cloth, in the piece's colour with the mask in its
- * second: across the chest (folded down the middle, where the torso has its ridge), on the cap's front, down the left
+ * A piece's graphic (render/gfxdata.js GFX) as a quad just off the cloth that draws only the mask's ink, in the piece's
+ * second colour: across the chest (folded down the middle, where the torso has its ridge), on the cap's front, down the left
  * thigh, on a tote's or a backpack's face, or on the sleeves.
  */
 function decal(k) {
@@ -589,11 +589,11 @@ function decal(k) {
   const quad = (x, y, z, ry = 0, rx = 0) => new THREE.PlaneGeometry(w, h).rotateX(rx).rotateY(ry).translate(x, y, z);
   if (g.on === 'chest') {
     const r = D.chest * 0.62 + (D.waist + 0.012) * 0.38, z0 = r * 0.66 + 0.005, slope = (0.66 * r * (1 - Math.SQRT1_2)) / (r * Math.SQRT1_2), geo = new THREE.PlaneGeometry(w, h, 2, 1), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) + 1.31, z0 - Math.abs(p.getX(i)) * slope);
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) + (st.base === 'hoodie' ? 1.27 : 1.31), z0 - Math.abs(p.getX(i)) * slope);
     geo.computeVertexNormals();
     put(geo, B.chest);
   } else if (g.on === 'cap') put(quad(0, hy + 0.1, 0.166, 0, -0.42), B.head);
-  else if (g.on === 'thigh') put(quad(D.hip, 0.68, 0.093), B.legs[1]);
+  else if (g.on === 'thigh') put(quad(D.hip, 0.66, 0.108), B.legs[1]);
   else if (g.on === 'tote') put(quad(D.chest + 0.077, 0.97, -0.02, Math.PI / 2), B.chest);
   else if (g.on === 'pack') put(quad(0, 1.33, -0.267, Math.PI), B.chest);
   else if (g.on === 'sleeve') put(quad(D.sh + 0.066, 1.3, 0, Math.PI / 2), B.uppers[1]);
