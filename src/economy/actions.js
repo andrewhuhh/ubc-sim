@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound } from './prices.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../activities/residences/decordata.js';
@@ -823,6 +823,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x || !PIECE[x.id])) return { ok: false, err: 'bad_item' };
       if (list.some((x) => x.lk)) return { ok: false, err: 'locked' };
+      if (list.some((x) => pieceBound(PIECE[x.id]))) return { ok: false, err: 'bound' };
       if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
       const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0), WALLET_MAX - w.cents);
       s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
