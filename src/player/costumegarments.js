@@ -125,12 +125,13 @@ export const COSTUME_BOTTOMS = {
   },
 };
 
-/** A hood up over the head: a dome on the head bone that hair tucks under (HEADWEAR, cut 0.045) and a drape round the back of the neck. */
+/** A hood up over the head: a dome on the head bone that hair tucks under (HEADWEAR, cut 0.045) and a drape round the back of the neck. Drawn with no body (a thumbnail), the hood is filled with a dark head shape so it does not read as a dome on a post. */
 function hood(k, o = {}) {
   const { add, B, hy } = k;
   add(new THREE.SphereGeometry(0.176, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.02, 1.08).translate(0, hy + 0.045, -0.005), B.head, o);
   add(new THREE.CylinderGeometry(0.2, 0.19, 0.27, 10, 1, true, Math.PI * 0.4, Math.PI * 1.2).scale(1, 1, 1.12).translate(0, hy - 0.085, -0.012), B.neck, o);
   add(new THREE.TorusGeometry(0.11, 0.035, 4, 10).rotateX(Math.PI / 2).translate(0, 1.51, -0.01), B.chest, o);
+  if (k.solo) add(new THREE.SphereGeometry(0.15, 10, 7).scale(1, 1.08, 1.04).translate(0, hy, 0), B.head, { col: 'dark', fx: 0 });
 }
 /** A tail off the back of the hips: n segments from r0 to r1, dropping at `pitch`, coloured by `col(i)`. */
 function tail(k, n, len, r0, r1, pitch, col) {

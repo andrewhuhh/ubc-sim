@@ -2,7 +2,7 @@
 // are frozen once shipped (tools/catalog-check.mjs). Pure data: player/cosmeticdata.js appends them to CATALOG and
 // PIECE and keeps them out of the box POOLS. A piece's band, cat, src and retired belong to Gameplay; base, pattern,
 // gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'shop' sells in the Shop
-// app (economy/shopdrop.js; Campus does); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
+// app (economy/shopdrop.js; Campus and Street do); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
 // is granted by the server only. ways[i] is a colourway [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant
 // index (a fifth entry swaps the pattern for that colourway). fills lists the other slots a piece covers (a dress fills
 // 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
@@ -107,7 +107,7 @@ const STREET = [
     c: [BLACK, METAL], ways: [['Quilted Black', BLACK, METAL], ['Quilted Cream', S_CREAM, METAL], ['Croc Brown', BROWN, METAL, null, 'croc'], ['Croc Green', '#2f4a3a', METAL, null, 'croc']] },
   { id: 'street.hoops-chain', band: 2, slot: 'acc', cut: 'f', name: 'Gold Hoops & Layered Chain', base: 'hoopchain', pattern: 'metal',
     c: [METAL, METAL], ways: [['Gold', METAL, METAL], ['Silver', SILVER, SILVER]] },
-].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'shop', retired: false, ...p }));
 
 /** Eyewear (drop 3): c[0] is the frame and c[1] the lens tint; the round and square frames have open lenses. */
 const TORT = '#6a3d22', CLEAR = '#c9d6de', SMOKE = '#3a3f44', LENS_GREEN = '#2f3f36', AMBER = '#c8782a', BLUSH = '#e7c3c8', PALE = '#dfe8ec', TEAL = '#2a7f86';
@@ -117,7 +117,7 @@ const EYEWEAR = [
     c: [METAL, PALE], ways: [['Gold', METAL, PALE], ['Silver', SILVER, PALE], ['Black', BLACK, PALE]] },
   // 38: the existing square mesh; "Clear" is the translucent-look frame (frame and bridge #c9d6de).
   { id: 'eyewear.square-frames', band: 1, slot: 'eyes', cut: 'u', name: 'Square Frames', base: 'squareglasses', pattern: 'solid',
-    c: [CLEAR, PALE], ways: [['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE], ['Black', BLACK, PALE]] },
+    c: [BLACK, PALE], ways: [['Black', BLACK, PALE], ['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE]] },
   // 39: upswept silhouette.
   { id: 'eyewear.cat-eye', band: 0, slot: 'eyes', cut: 'f', name: 'Cat-eye Frames', base: 'cateye', pattern: 'solid',
     c: [BLACK, SMOKE], ways: [['Black', BLACK, SMOKE], ['Tortoise', TORT, SMOKE], ['Cream', S_CREAM, SMOKE], ['Red', S_RED, SMOKE]] },
@@ -133,12 +133,12 @@ const EYEWEAR = [
   // 43: novelty silhouette, Epic (contract §4: a silhouette used only at Epic and up).
   { id: 'eyewear.heart-shades', band: 3, slot: 'eyes', cut: 'f', name: 'Heart Shades', base: 'heartshades', pattern: 'solid',
     c: [PINK, ROSE], ways: [['Pink', PINK, ROSE], ['Red', S_RED, SMOKE], ['White', WHITE, BLUSH]] },
-].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'shop', retired: false, ...p }));
 
 /** Costumes and effect pieces (drop 4). A glowing piece lights its second colour, except where its builder says otherwise. */
 const C_RED = '#c8102e', ORANGE = '#ef7d22', YELLOW = '#f2d33a', PURPLE = '#7a4fc0', CYAN = '#3ad4e0', MINT = '#9fd9c0', ACID = '#a6d36a', C_GREY = '#8a8f96', DINO = '#5d9b4a', C_GREEN = '#3c8a4a', C_BLUE = '#2f6fd6', CARDINAL = '#b8242c', TEALBIRD = '#1f8a8a', CHAR = '#2b2b30';
 const COSTUMES = [
-  { id: 'costume.cat-ears', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
+  { id: 'costume.cat-ears', src: 'shop', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
     c: [BLACK, PINK], ways: [['Black', BLACK, PINK], ['White', WHITE, PINK], ['Ginger', ORANGE, S_CREAM], ['Lilac', LILAC, WHITE]] },
   { id: 'costume.glow-halo', band: 4, slot: 'head', cut: 'u', name: 'Glow Halo', base: 'halo', pattern: 'solid', fx: 'glow',
     c: [YELLOW, WHITE], ways: [['Gold', YELLOW, WHITE], ['Ice', SKY, WHITE], ['Rose', PINK, WHITE]] },
@@ -150,9 +150,9 @@ const COSTUMES = [
     c: [WHITE, CYAN], ways: [['White', WHITE, CYAN], ['Black', BLACK, ROSE]] },
   { id: 'costume.holo-puffer', band: 4, slot: 'top', cut: 'u', name: 'Holo Puffer', base: 'puffercrop', pattern: 'quilt', fx: 'iris',
     c: [SKY, LILAC], ways: [['Opal', SKY, LILAC], ['Mint', MINT, PINK], ['Night', INK, CYAN]] },
-  { id: 'costume.raccoon-onesie', fills: ['head'], band: 3, slot: 'outfit', cut: 'u', name: 'Raccoon Onesie', base: null, pattern: null, c: null,
+  { id: 'costume.raccoon-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'u', name: 'Raccoon Onesie', base: null, pattern: null, c: null,
     parts: { top: ['onesie', 'solid', C_GREY, BLACK], bottom: ['onesie', 'solid', C_GREY, BLACK], shoes: ['sneakers', 'solid', BLACK, C_GREY], extra: ['raccoonhood', 'raccoontail'] } },
-  { id: 'costume.bunny-onesie', fills: ['head'], band: 3, slot: 'outfit', cut: 'f', name: 'Bunny Onesie', base: null, pattern: null, c: null,
+  { id: 'costume.bunny-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'f', name: 'Bunny Onesie', base: null, pattern: null, c: null,
     parts: { top: ['onesie', 'solid', WHITE, PINK], bottom: ['onesie', 'solid', WHITE, PINK], shoes: ['sneakers', 'solid', WHITE, PINK], extra: ['bunnyhood', 'bunnytail'] },
     chroma: [['Snow', WHITE, PINK], ['Cocoa', BROWN, S_CREAM], ['Lilac', LILAC, WHITE]] },
   { id: 'costume.dino-day', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Dino Day', base: null, pattern: null, c: null,

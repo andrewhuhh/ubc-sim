@@ -16,12 +16,28 @@ await import('./browserish.mjs');
 location.search = '?quality=' + tier;
 const THREE = await import('three');
 const { prepareShrum, addShrum } = await import('../src/landmarks/shrum.js');
+const { shopPlan } = await import('../src/landmarks/shrumshop.js');
 const { Physics } = await import('../src/world/physics.js');
 const { drawnColliders } = await import('../src/world/drawn.js');
 const { heightAt, loadTerrain, GROUND } = await import('../src/world/terrain.js');
 await loadTerrain();
 const b = JSON.parse(readFileSync(new URL('../data/campus.json', import.meta.url))).buildings.find(b => b.n === 'Gordon B. Shrum Building');
 const ring = b.p.slice(), data = { buildings: [b] }, plan = prepareShrum(data), group = new THREE.Group();
+assert(plan && plan.shop, 'SHRM plan missing for the current campus data');
+
+const untouched = (r) => assert(!('shell' in r) && !('tower' in r) && !('recess' in r), 'fallback marked the record');
+const corner = plan.front.P(0, 0, 0), n = ring.length / 2;
+const k = [...Array(n).keys()].find((i) => Math.hypot(ring[i * 2] - corner[0], ring[i * 2 + 1] - corner[2]) < 0.01);
+const prev = ((k + n - 1) % n) * 2, turn = 1, dx = ring[prev] - corner[0], dz = ring[prev + 1] - corner[2];
+const skew = { ...b, p: ring.slice() };
+delete skew.shell; delete skew.tower; delete skew.recess;
+skew.p[prev] = corner[0] + dx * Math.cos(turn) - dz * Math.sin(turn);
+skew.p[prev + 1] = corner[2] + dx * Math.sin(turn) + dz * Math.cos(turn);
+assert.equal(prepareShrum({ buildings: [skew] }), null, 'a skewed courtyard wall should fall back');
+untouched(skew);
+const moved = { p: ring.map((v) => v + 1) };
+assert.equal(shopPlan(moved, plan.front, plan.walls, plan.grade), null, 'a missing storefront corner should fall back');
+untouched(moved);
 addShrum(plan, { group, M: (color, opts) => new THREE.MeshStandardMaterial({ color, ...opts }) });
 const physics = new Physics(data);
 for (const _ of drawnColliders([group], physics)) { /* drain */ }
