@@ -7,6 +7,7 @@
 // players nearby as 'parcelopen', who replay the same roll on your avatar. The garment builder and try-on come in
 // through ctx (pieceModel, tryOn, endTryOn); without them a piece shows as a swatch card and try-on is off.
 // After a reveal, "Open another" (jump key or tap) readies the next parcel of that kind.
+// With ctx.shop (the Shop app is on), no parcel or none selected offers Shop boxes, its Boxes tab.
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS, TIERS, THEMES, pieceName } from '../../player/cosmeticdata.js';
 import { items, onBag } from '../../economy/inventory.js';
@@ -192,6 +193,7 @@ export class Parcels {
     this.preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-act="open"]') && this.sel) this.prepare(this.sel);
       if (e.target.closest('[data-act="many"]') && this.sel) this.openMany(this.sel);
+      if (e.target.closest('[data-act="shop"]')) this.ctx.shop();
     });
     this.over.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -294,8 +296,9 @@ export class Parcels {
       return '<button type="button" class="pc-box" data-tier="' + esc(box.tier) + '" data-box="' + esc(id) + '" aria-pressed="' + (id === this.sel) + '" title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small><em>x' + n + '</em></span></button>';
     }).join('');
     this.shelf.classList.toggle('empty', !list.length);
-    this.preview.innerHTML = !list.length ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>No parcels</b><span>Buy from shopkeepers or earn in study sessions.</span></div>'
-      : !this.sel ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>Select a parcel</b></div>'
+    const shop = this.ctx.shop ? '<button type="button" class="pc-open" data-act="shop">Shop boxes</button>' : '';
+    this.preview.innerHTML = !list.length ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>No parcels</b><span>' + (shop ? 'Buy in the Shop or earn in study sessions.' : 'Buy from shopkeepers or earn in study sessions.') + '</span>' + shop + '</div>'
+      : !this.sel ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>Select a parcel</b>' + shop + '</div>'
       : this.odds(this.sel);
     this.shoot();
     this.root.classList.toggle('busy', !!this.local || !!this.ready || !!this.many);

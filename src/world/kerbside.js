@@ -106,7 +106,7 @@ export function addKerbside({ data, lots, group }) {
       }
     }
     const road = lot.road != null && data.roads[lot.road];
-    if (!lot.front || !road || road.t !== 'road' || road.w < 6 || road.w > 9) continue;
+    if (!lot.front || !road || road.t !== 'road' || (road.cw || road.w) < 6 || (road.cw || road.w) > 9) continue;
     const [ax, az, bx, bz] = lot.front, flen = Math.hypot(bx - ax, bz - az);
     if (flen < 7 || hash(seed, 3) > CAR.kerb) continue;
     const mx = (ax + bx) / 2, mz = (az + bz) / 2, s = segNear(road.p, mx, mz);

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 
 // The UBC letters at University Boulevard and Wesbrook Mall: three freestanding polished-chrome capitals about 3 m tall on a low plinth at the east end of the
 // University Boulevard median beside the MacIsaac Health Building, side on to the lanes and facing the junction down the boulevard.
-export const UBC_SIGN = { x: -105.5, z: -623.5, name: 'UBC Sign', face: [0.975, -0.223] };
+// Where the median's lawn meets its paved east nose, centred across the median between UBC's measured road outlines (UBC Geodata
+// landscape, z -642.0 to -633.5 here); a geotagged photo (Dec 2023, from about (-82.5, -637), facing 292 degrees) puts the
+// letters 14 to 17 m off at about 282 degrees, within its GPS error of this.
+export const UBC_SIGN = { x: -99, z: -637.8, name: 'UBC Sign', face: [0.975, -0.223] };
 const GROUP = 'landmark:ubcsign';
 const H = 3, W = 1.9, S = 0.56, D = 0.5, GAP = 0.35, PLINTH_H = 0.25;
 
@@ -63,5 +67,6 @@ export function addUbcSign({ M, merge, T }) {
     Ch.add(g, T(cx, base + PLINTH_H, cz, yaw));
     St.add(new THREE.BoxGeometry(W + 0.3, PLINTH_H + 0.1, D + 0.5), T(cx, base + (PLINTH_H - 0.1) / 2 + 0.05, cz, yaw));
     colliders.obb(cx, cz, ux, uz, W / 2 + 0.15, D / 2 + 0.25, base - 0.3, base + PLINTH_H + H, ARCH, GROUP);
+    reserve(cx, cz, W / 2 + 0.8, LANDMARK);
   });
 }

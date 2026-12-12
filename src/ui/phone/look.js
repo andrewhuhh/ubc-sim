@@ -16,7 +16,7 @@ import { nameField } from './namefield.js';
 import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
-const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
+const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras' };
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
   hair: HAIR_LIST.map((id) => [id, HAIR[id].name]),

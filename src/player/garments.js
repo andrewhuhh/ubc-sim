@@ -9,14 +9,18 @@
 // - main.js tryOn(entry) / endTryOn(keep) wear a resolved fit entry on the local avatar for a while.
 import * as THREE from 'three';
 import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
+import { FASHION_TOPS, FASHION_BOTTOMS, FASHION_SHOES, FASHION_BAGS, FASHION_ACCS } from './fashiongarments.js';
+import { EYEWEAR_EYES, arms as frameArms } from './eyeweargarments.js';
+import { COSTUME_HEADS, COSTUME_EYES, COSTUME_BAGS, COSTUME_TOPS, COSTUME_BOTTOMS, COSTUME_EXTRAS } from './costumegarments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
+import { GFX } from '../render/gfxdata.js';
 
 export const BONE_GROUP = [0, 0, 0, 0, 1, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 3, 3, 3, 3];
 
 /**
  * Merges [geometry, bone index, colour, style?] parts into one skinned geometry. style (garments only):
- * { c2, pat, sc, w, s, hem, fx } fills the wear attributes; parts without it get zeros, which the wear shader skips.
+ * { c2, pat, sc, w, s, hem, fx, gfx } fills the wear attributes (gfx: a graphic's atlas cell, on a quad whose uv spans it); parts without it get zeros, which the wear shader skips.
  */
 export function mergeParts(parts) {
   const pos = [], nor = [], col = [], idx = [], wgt = [], part = [], col2 = [], pat = [], wear = [];
@@ -27,14 +31,16 @@ export function mergeParts(parts) {
     c2.set(st?.c2 ?? 0);
     pos.push(...g.attributes.position.array);
     nor.push(...g.attributes.normal.array);
+    const cell = st?.gfx ?? -1, uv = cell >= 0 ? g.attributes.uv : null;
     for (let i = 0; i < g.attributes.position.count; i++) {
       col.push(c.r, c.g, c.b);
       idx.push(bone, 0, 0, 0);
       wgt.push(1, 0, 0, 0);
       part.push(BONE_GROUP[bone] ?? 0);
       col2.push(c2.r, c2.g, c2.b);
-      pat.push(st?.pat ?? 0, st?.sc ?? 1);
-      wear.push(st?.w ?? 0, st?.s ?? 0, st?.hem ? 1 : 0, st?.fx ?? 0);
+      if (uv) pat.push(uv.getX(i), 1 - uv.getY(i));
+      else pat.push(st?.pat ?? 0, st?.sc ?? 1);
+      wear.push(uv ? cell + 1 : 0, st?.s ?? 0, st?.hem ? 1 : 0, st?.fx ?? 0);
     }
   }
   const out = new THREE.BufferGeometry();
@@ -69,8 +75,8 @@ function bar(x0, y0, z0, x1, y1, z1, t) {
 }
 
 /** A piece's style: its colours, pattern, trim and effect, plus the copy's wear and seed. */
-function style(slot, base, pattern, c1, c2, trim, fx, w, s) {
-  return { slot, base, c1, c2, pat: PATTERNS[pattern]?.[0] ?? 0, ringer: pattern === 'ringer', sc: SCALE[slot] ?? 1, trim: trim || null, fx: WEAR_FX[fx] || 0, w, s };
+function style(slot, base, pattern, c1, c2, trim, fx, w, s, gfx = null) {
+  return { slot, base, gfx, c1, c2, pat: PATTERNS[pattern]?.[0] ?? 0, ringer: pattern === 'ringer', sc: SCALE[slot] ?? 1, trim: trim || null, fx: WEAR_FX[fx] || 0, w, s };
 }
 
 const num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -87,13 +93,13 @@ function chromaColour(p, c, hex) {
  * its parts list and brings its extras; other slots take their own piece. Unknown or misplaced entries are skipped.
  */
 export function resolveFit(fit) {
-  const out = { extra: [], outfit: null };
+  const out = { extra: [], outfit: null, covers: [] };
   if (!fit || typeof fit !== 'object') return out;
   const entry = (e) => (Array.isArray(e) ? [PIECE[e[0]], Number.isInteger(e[1]) ? e[1] : null, num(e[2], 0, 1, 0), Math.round(num(e[3], 0, 999, 0))] : [null]);
   const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
   if (lp?.slot === 'outfit') {
     out.outfit = lp;
-    const prism = lp.chroma && lc === lp.chroma.length - 1 ? 'prism' : null;
+    const prism = lp.chroma && lc === lp.chroma.length - 1 && lp.chroma[lc][0] === 'Prismatic' ? 'prism' : null;
     for (const [slot, part] of Object.entries(lp.parts)) {
       if (slot === 'extra' || !SLOTS.includes(slot)) continue;
       const [base, pattern, c1, c2, trim] = part;
@@ -105,15 +111,19 @@ export function resolveFit(fit) {
   for (const slot of SLOTS) {
     if (out[slot]) continue;
     const [p, c, w, s] = entry(fit[slot]), way = p?.ways?.[c];
-    if (p?.slot === slot) out[slot] = style(slot, p.base, p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s);
+    if (p?.slot !== slot) continue;
+    out[slot] = style(slot, p.base, way?.[4] || p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
+    for (const f of p.fills || []) if (SLOTS.includes(f) && !out.covers.includes(f)) out.covers.push(f);
   }
+  for (const f of out.covers) delete out[f];
   return out;
 }
 
 /**
  * The builder kit for one piece: add() places a cloth part with the piece's wear attributes. Part options:
  * col (a colour, 'c2' or 'dark'), hem (a hem strip: frays, takes ringer and contrast-hem colours), plain (no pattern),
- * fx (an effect for this part only). Skin parts are drawn only on the body (pieceModel has no skin).
+ * fx (an effect for this part only). Skin parts are drawn only on the body (pieceModel has no skin, and its kit says
+ * so as k.solo: a hood fills its empty head there).
  */
 function kit(av, st, list, skin) {
   const D = av.dims, B = av.B ?? av;
@@ -127,7 +137,7 @@ function kit(av, st, list, skin) {
     list.push([g, av.bones.indexOf(bone), hex, { c2: st.c2, pat: o.hem ? (st.ringer ? PATTERNS.ringer[0] : 0) : o.plain || o.col ? 0 : st.pat, sc: st.sc, w: st.w, s: st.s, hem: !!o.hem, fx }]);
   };
   const flesh = (g, bone) => skin && list.push([g, av.bones.indexOf(bone), skin]);
-  return { D, B, st, add, flesh, hy: 1.68, front: D.chest * 0.62 };
+  return { D, B, st, add, flesh, list, av, hy: 1.68, front: D.chest * 0.62, solo: !skin };
 }
 
 const side = (D, i) => [i ? 1 : -1, (i ? 1 : -1) * D.sh, (i ? 1 : -1) * D.hip];
@@ -356,27 +366,26 @@ const HEADS = {
 
 /** Glasses and goggles, on the head bone in front of the eyes. */
 const EYES = {
-  roundglasses: ({ add, B, hy }) => {
-    for (const sx of [-1, 1]) {
-      add(new THREE.TorusGeometry(0.032, 0.006, 4, 14).translate(sx * 0.052, hy + 0.012, 0.152), B.head);
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.02, 0.085), B.head);
-    }
+  roundglasses: (k) => {
+    const { add, B, hy } = k;
+    for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.032, 0.006, 4, 14).translate(sx * 0.052, hy + 0.012, 0.152), B.head);
+    frameArms(k, {}, 0.02, 0.088);
     add(box(0.04, 0.007, 0.007, 0, hy + 0.02, 0.152), B.head, { col: 'c2' });
   },
-  squareglasses: ({ add, B, hy }) => {
+  squareglasses: (k) => {
+    const { add, B, hy } = k;
     for (const sx of [-1, 1]) {
       const x = sx * 0.052;
       for (const dy of [-0.024, 0.024]) add(box(0.07, 0.009, 0.008, x, hy + 0.012 + dy, 0.152), B.head);
       for (const dx of [-0.031, 0.031]) add(box(0.009, 0.05, 0.008, x + dx, hy + 0.012, 0.152), B.head);
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.025, 0.085), B.head);
     }
+    frameArms(k, {}, 0.025, 0.087);
     add(box(0.03, 0.008, 0.008, 0, hy + 0.02, 0.152), B.head, { col: 'c2' });
   },
-  sunglasses: ({ add, B, hy }) => {
-    for (const sx of [-1, 1]) {
-      add(box(0.066, 0.042, 0.01, sx * 0.052, hy + 0.01, 0.152), B.head, { plain: true });
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.025, 0.085), B.head, { col: 'c2' });
-    }
+  sunglasses: (k) => {
+    const { add, B, hy } = k;
+    for (const sx of [-1, 1]) add(box(0.066, 0.042, 0.01, sx * 0.052, hy + 0.01, 0.152), B.head, { plain: true });
+    frameArms(k, { col: 'c2' }, 0.033, 0.085);
     add(box(0.17, 0.01, 0.012, 0, hy + 0.033, 0.153), B.head, { col: 'c2' });
   },
   goggles: ({ add, B, hy }) => {
@@ -467,11 +476,11 @@ function anchor(slot, k, i = 0) {
   }
 }
 
-/** Trims on rares and up: piping, chest patch, contrast hem (colour only), embroidered logo, reflective strip. */
+/** Trims on rares and up: piping, chest patch, contrast hem (colour only), embroidered logo, reflective strip. A builder that lights its own parts sets k.lit and takes none. */
 function trims(k, slot) {
   const { st, add } = k;
   const t = st.fx === WEAR_FX.glow && !st.trim ? 'piping' : st.trim;
-  if (!t || t === 'hem') return;
+  if (!t || t === 'hem' || k.lit) return;
   const pair = slot === 'shoes' || slot === 'bottom';
   for (let i = 0; i < (pair ? 2 : 1); i++) {
     const a = anchor(slot, k, i), [x, y, z] = a.at, nz = a.back ? -1 : 1;
@@ -567,13 +576,41 @@ const EXTRAS = {
   },
 };
 
-Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS);
-Object.assign(HEADS, MERCH_HEADS);
-Object.assign(ACCS, HOMECOMING_ACCS);
-Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
+Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS, FASHION_TOPS, COSTUME_TOPS);
+Object.assign(BOTTOMS, FASHION_BOTTOMS, COSTUME_BOTTOMS);
+Object.assign(SHOES, FASHION_SHOES);
+Object.assign(BAGS, FASHION_BAGS, COSTUME_BAGS);
+Object.assign(HEADS, MERCH_HEADS, COSTUME_HEADS);
+Object.assign(EYES, EYEWEAR_EYES, COSTUME_EYES);
+Object.assign(ACCS, HOMECOMING_ACCS, FASHION_ACCS);
+Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS, COSTUME_EXTRAS);
 const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS, acc: ACCS };
 
-/** Draws one slot's piece (and its trims) into list. */
+/**
+ * A piece's graphic (render/gfxdata.js GFX) as a quad just off the cloth that draws only the mask's ink, in the piece's
+ * second colour: across the chest (folded down the middle, where the torso has its ridge; a wider cut says how much wider with k.grow and how deep with k.deep), on the cap's front, down the left
+ * thigh, on a tote's or a backpack's face, or on the sleeves.
+ */
+function decal(k) {
+  const g = GFX[k.st.gfx];
+  if (!g) return;
+  const { D, B, hy, st, list, av } = k, [w, h] = g.size, o = { c2: st.c2, pat: 0, sc: 1, w: 0, s: st.s, hem: false, fx: 0, gfx: g.cell };
+  const put = (geo, bone) => list.push([geo, av.bones.indexOf(bone), st.c1, o]);
+  const quad = (x, y, z, ry = 0, rx = 0) => new THREE.PlaneGeometry(w, h).rotateX(rx).rotateY(ry).translate(x, y, z);
+  if (g.on === 'chest') {
+    const r = D.chest * 0.62 + (D.waist + 0.012) * 0.38 + (k.grow || 0), z0 = r * (k.deep || 0.66) + 0.005, slope = (0.66 * r * (1 - Math.SQRT1_2)) / (r * Math.SQRT1_2), geo = new THREE.PlaneGeometry(w, h, 2, 1), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) + (st.base === 'hoodie' ? 1.27 : 1.31), z0 - Math.abs(p.getX(i)) * slope);
+    geo.computeVertexNormals();
+    put(geo, B.chest);
+  } else if (g.on === 'cap') put(quad(0, hy + 0.1, 0.166, 0, -0.42), B.head);
+  else if (g.on === 'thigh') put(quad(D.hip, 0.66, 0.108), B.legs[1]);
+  else if (g.on === 'tote') put(quad(D.chest + 0.077, 0.97, -0.02, Math.PI / 2), B.chest);
+  else if (g.on === 'pack') put(quad(0, 1.33, -0.267, Math.PI), B.chest);
+  else if (g.on === 'sleeve') put(quad(D.sh + 0.066, 1.3, 0, Math.PI / 2), B.uppers[1]);
+  else if (g.on === 'sleeves') for (let i = 0; i < 2; i++) { const sx = i ? 1 : -1; put(new THREE.PlaneGeometry(w, 0.26).rotateY(sx * Math.PI / 2).translate(sx * (D.sh + 0.062), 1.29, 0), B.uppers[i]); put(new THREE.PlaneGeometry(w, 0.22).rotateY(sx * Math.PI / 2).translate(sx * (D.sh + 0.054), 1.02, 0), B.elbows[i]); }
+}
+
+/** Draws one slot's piece (its trims and its graphic) into list. */
 function drawSlot(av, slot, st, list, skin) {
   const k = kit(av, st, list, skin);
   if (slot === 'shoes') {
@@ -581,6 +618,7 @@ function drawSlot(av, slot, st, list, skin) {
     for (let i = 0; i < 2; i++) SHOES[st.base](k, side(av.dims, i)[2], i);
   } else BUILDS[slot]?.[st.base]?.(k);
   trims(k, slot);
+  decal(k);
 }
 
 /** A worn top's sleeves for first-person hands (look.js armLook): sleeve and cuff colours and sleeve length. */
