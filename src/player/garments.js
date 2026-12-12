@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
 import { FASHION_TOPS, FASHION_BOTTOMS, FASHION_SHOES, FASHION_BAGS, FASHION_ACCS } from './fashiongarments.js';
-import { EYEWEAR_EYES } from './eyeweargarments.js';
+import { EYEWEAR_EYES, arms as frameArms } from './eyeweargarments.js';
 import { COSTUME_HEADS, COSTUME_EYES, COSTUME_BAGS, COSTUME_TOPS, COSTUME_BOTTOMS, COSTUME_EXTRAS } from './costumegarments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
@@ -365,27 +365,26 @@ const HEADS = {
 
 /** Glasses and goggles, on the head bone in front of the eyes. */
 const EYES = {
-  roundglasses: ({ add, B, hy }) => {
-    for (const sx of [-1, 1]) {
-      add(new THREE.TorusGeometry(0.032, 0.006, 4, 14).translate(sx * 0.052, hy + 0.012, 0.152), B.head);
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.02, 0.085), B.head);
-    }
+  roundglasses: (k) => {
+    const { add, B, hy } = k;
+    for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.032, 0.006, 4, 14).translate(sx * 0.052, hy + 0.012, 0.152), B.head);
+    frameArms(k, {}, 0.02, 0.088);
     add(box(0.04, 0.007, 0.007, 0, hy + 0.02, 0.152), B.head, { col: 'c2' });
   },
-  squareglasses: ({ add, B, hy }) => {
+  squareglasses: (k) => {
+    const { add, B, hy } = k;
     for (const sx of [-1, 1]) {
       const x = sx * 0.052;
       for (const dy of [-0.024, 0.024]) add(box(0.07, 0.009, 0.008, x, hy + 0.012 + dy, 0.152), B.head);
       for (const dx of [-0.031, 0.031]) add(box(0.009, 0.05, 0.008, x + dx, hy + 0.012, 0.152), B.head);
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.025, 0.085), B.head);
     }
+    frameArms(k, {}, 0.025, 0.087);
     add(box(0.03, 0.008, 0.008, 0, hy + 0.02, 0.152), B.head, { col: 'c2' });
   },
-  sunglasses: ({ add, B, hy }) => {
-    for (const sx of [-1, 1]) {
-      add(box(0.066, 0.042, 0.01, sx * 0.052, hy + 0.01, 0.152), B.head, { plain: true });
-      add(box(0.006, 0.008, 0.14, sx * 0.146, hy + 0.025, 0.085), B.head, { col: 'c2' });
-    }
+  sunglasses: (k) => {
+    const { add, B, hy } = k;
+    for (const sx of [-1, 1]) add(box(0.066, 0.042, 0.01, sx * 0.052, hy + 0.01, 0.152), B.head, { plain: true });
+    frameArms(k, { col: 'c2' }, 0.033, 0.085);
     add(box(0.17, 0.01, 0.012, 0, hy + 0.033, 0.153), B.head, { col: 'c2' });
   },
   goggles: ({ add, B, hy }) => {
