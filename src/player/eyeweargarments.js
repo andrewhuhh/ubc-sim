@@ -38,8 +38,8 @@ export const EYEWEAR_EYES = {
   sportwraps: (k) => {
     const { add, B, hy } = k, arc = (r, h, y, o) => add(new THREE.CylinderGeometry(r, r * 0.97, h, 10, 1, true, -1.25, 2.5).scale(1, 1, 1.04).translate(0, y, 0.002), B.head, o);
     arc(0.153, 0.046, hy + 0.01, { col: 'c2', fx: k.st.fx || 0 });
-    arc(0.155, 0.012, hy + 0.037, {});
-    add(box(0.022, 0.016, 0.01, 0, hy - 0.012, 0.158), B.head);
+    arc(0.155, 0.012, hy + 0.037, { fx: 0 });
+    add(box(0.022, 0.016, 0.01, 0, hy - 0.012, 0.158), B.head, { fx: 0 });
   },
   /** Heart shades: two heart lenses. */
   heartshades: (k) => pair(k, HEART, { rim: 1.2, y: 0.01, bridge: 0.008, arm: 0.014 }),
