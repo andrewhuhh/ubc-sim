@@ -1834,4 +1834,16 @@
 ["eyewear.oval-shades",1,"eyes"],
 ["eyewear.aviators",2,"eyes"],
 ["eyewear.sport-wraps",2,"eyes"],
-["eyewear.heart-shades",3,"eyes"]]
+["eyewear.heart-shades",3,"eyes"],
+["costume.cat-ears",2,"head"],
+["costume.glow-halo",4,"head"],
+["costume.neon-horns",4,"head"],
+["costume.light-wings",4,"bag"],
+["costume.vr-headset",4,"eyes"],
+["costume.holo-puffer",4,"top"],
+["costume.raccoon-onesie",3,"outfit"],
+["costume.bunny-onesie",3,"outfit"],
+["costume.dino-day",5,"outfit"],
+["costume.orbit-suit",5,"outfit"],
+["costume.lab-coat-holo",4,"outfit"],
+["costume.bird-suit",5,"outfit"]]

@@ -162,7 +162,7 @@ const COSTUMES = [
     chroma: [['Orange', ORANGE, WHITE], ['Red', C_RED, WHITE], ['Blue', C_BLUE, WHITE], ['Green', C_GREEN, WHITE], ['Yellow', YELLOW, WHITE], ['Pink', PINK, WHITE], ['Purple', PURPLE, WHITE], ['Cyan', CYAN, WHITE]] },
   { id: 'costume.lab-coat-holo', band: 4, slot: 'outfit', cut: 'u', name: 'Lab Coat, Holo', base: null, pattern: null, c: null, fx: 'glow',
     parts: { top: ['longsleeve', 'pinstripe', '#f6f4ee', CYAN], bottom: ['chinos', 'solid', '#2b3a55', '#f6f4ee'], shoes: ['sneakers', 'solid', '#2b2f36', '#f6f4ee'], eyes: ['goggles', 'solid', '#cfe8f0', CYAN], extra: ['labcoat'] } },
-  { id: 'costume.bird-suit', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Mascot Bird Suit', base: null, pattern: null, c: null,
+  { id: 'costume.bird-suit', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Songbird Suit', base: null, pattern: null, c: null,
     parts: { top: ['plumesuit', 'solid', CARDINAL, S_CREAM], bottom: ['joggers', 'solid', CHAR, CHAR], shoes: ['boots', 'solid', ORANGE, CHAR], extra: ['crestedhood', 'wingcape'] },
     chroma: [['Cardinal', CARDINAL, S_CREAM], ['Kingfisher', TEALBIRD, ORANGE], ['Finch', YELLOW, CHAR], ['Raven', CHAR, PURPLE], ['Prismatic', '#ffffff', '#ffffff']] },
 ].map((p) => ({ box: 'costume', gfx: null, trim: null, fx: null, parts: null, fills: null, ways: null, cat: 'costume', src: 'held', retired: false, ...p }));
