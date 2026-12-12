@@ -2,7 +2,9 @@
 // from where its regions place the player, never from what the client says it did. A quest's state is three
 // player_stats rows (questdata.js statKeys): steps done, the current step's fact when it began, and when it began.
 // A step advances with a conditional upsert (steps done must still be the step's index), so retries, two tabs and
-// concurrent requests advance it once. The last step gives the reward (an award item, bound) before it is marked done.
+// concurrent requests advance it once. The last step gives the reward (an award item and a quest piece, both bound)
+// before it is marked done; a done quest whose piece wasn't in the catalog yet gets it on a later GET (grantPiece is once
+// per key).
 //
 // GET /api/quests answers { off: true } while the quest is shut, else { quests: [{ id, step, done }] }.
 // POST /api/quests { id, op: 'check' } settles the current step (a talk counts only with op 'talk').
@@ -16,6 +18,8 @@ import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave } from './save.js';
 import { locate } from './courier.js';
 import { syncCredits } from './transcript.js';
+import { grantPiece } from './econ.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
 
 const TRIES = 4;
 const OPS = new Set(['check', 'talk']);
@@ -65,6 +69,14 @@ async function advance(env, accountId, q, from, now) {
   return moved.meta.changes === 1;
 }
 
+/** Grants the quest's piece (server/econ.js grantPiece, once per key) while it is a quest piece in the catalog; answers whether it is held. */
+async function givePiece(env, accountId, q, now) {
+  const r = q.reward?.piece;
+  if (!r || PIECE[r.id]?.src !== 'quest') return false;
+  for (let i = 0; i < TRIES; i++) if (await grantPiece(env, accountId, r.key, r.id, {}, now)) return true;
+  throw new HttpError(409, 'busy');
+}
+
 /** Puts the quest's reward award in the backpack (giveAward refuses a second copy), with the save's optimistic retries. */
 async function reward(env, accountId, q, now) {
   const item = q.reward?.award;
@@ -99,10 +111,10 @@ async function crewOf(env, accountId, fix, since) {
 }
 
 /** Whether the current step passes now. Throws the placement errors (no_fix, ambiguous) for a step that needs a place. */
-async function passes(env, accountId, step, st, op) {
+async function passes(env, accountId, step, st, op, now) {
   if (step.kind === 'fact') return (await factOf(env, accountId, step.fact)) - (st.base ?? Infinity) >= step.n;
   if ((step.kind === 'talk' || step.kind === 'crew') && op !== 'talk') return false;
-  const fix = await locate(env, accountId, Date.now());
+  const fix = await locate(env, accountId, now);
   if (!near(fix, placeOf(step), step.floor)) return false;
   return step.kind !== 'crew' || crewOf(env, accountId, fix, st.at);
 }
@@ -110,11 +122,15 @@ async function passes(env, accountId, step, st, op) {
 const view = (q, st) => ({ id: q.id, step: st.step, done: st.step >= q.steps.length });
 
 /** GET /api/quests. */
-export async function getQuests(request, env) {
+export async function getQuests(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
   if (!(await questsOpen(env, accountId))) return json({ off: true }, 200, { 'Cache-Control': 'no-store' });
   const out = [];
-  for (const q of QUESTS) out.push(view(q, await stateOf(env, accountId, q.id)));
+  for (const q of QUESTS) {
+    const st = await stateOf(env, accountId, q.id);
+    if (st.step >= q.steps.length) await givePiece(env, accountId, q, now).catch(() => false);
+    out.push(view(q, st));
+  }
   return json({ quests: out }, 200, { 'Cache-Control': 'no-store' });
 }
 
@@ -127,8 +143,11 @@ export async function postQuests(request, env, now = Date.now()) {
   if (!(await questsOpen(env, accountId))) throw new HttpError(403, 'off');
   const st = await stateOf(env, accountId, q.id);
   const step = q.steps[st.step];
-  if (!step || !(await passes(env, accountId, step, st, body.op))) return json(view(q, st));
-  if (st.step === q.steps.length - 1) await reward(env, accountId, q, now);
+  if (!step || !(await passes(env, accountId, step, st, body.op, now))) return json(view(q, st));
+  if (st.step === q.steps.length - 1) {
+    await reward(env, accountId, q, now);
+    await givePiece(env, accountId, q, now);
+  }
   if (!(await advance(env, accountId, q, st.step, now))) return json(view(q, await stateOf(env, accountId, q.id)));
   const out = { ...view(q, { step: st.step + 1 }), passed: st.step };
   if (out.done) {
