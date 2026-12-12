@@ -94,7 +94,7 @@ export class FriendMarks {
         }
         if (tag.firstChild.textContent !== f.name) tag.firstChild.textContent = f.name;
         tag.lastChild.textContent = f.home || fmtDist(d);
-        tag.style.display = 'block';
+        tag.style.display = '';
         tag.style.transform = 'translate(' + ((ndcX + 1) * W / 2).toFixed(1) + 'px,' + ((1 - ndcY) * H / 2).toFixed(1) + 'px) translate(-50%,-100%)';
       } else if (tag) tag.style.display = 'none';
       this.arrow(f, d, onScreen, ndcX, ndcY, W, H);
