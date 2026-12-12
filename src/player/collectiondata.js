@@ -9,7 +9,7 @@
 const NAVY = '#002145', GOLD = '#f2a900', WHITE = '#f4f2ec', HEATHER = '#9aa3ad', BLACK = '#1d1d1f', FOREST = '#2f5d3a', RED = '#a6192e';
 
 /** Collections by id, in the order they shipped. */
-export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }, { id: 'eyewear', name: 'Eyewear' }];
+export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }, { id: 'eyewear', name: 'Eyewear' }, { id: 'costume', name: 'Costumes' }];
 
 const CAMPUS = [
   { id: 'campus.wordmark-hoodie', band: 1, slot: 'top', name: 'UBC Wordmark Hoodie', base: 'hoodie', pattern: 'solid', gfx: 'ubc-wordmark',
@@ -134,8 +134,25 @@ const EYEWEAR = [
     c: [PINK, ROSE], ways: [['Pink', PINK, ROSE], ['Red', S_RED, SMOKE], ['White', WHITE, BLUSH]] },
 ].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'held', retired: false, ...p }));
 
+/** Costumes and effect pieces (drop 4). A glowing piece lights its second colour, except where its builder says otherwise. */
+const C_RED = '#c8102e', ORANGE = '#ef7d22', YELLOW = '#f2d33a', PURPLE = '#7a4fc0', CYAN = '#3ad4e0', MINT = '#9fd9c0', ACID = '#a6d36a';
+const COSTUMES = [
+  { id: 'costume.cat-ears', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
+    c: [BLACK, PINK], ways: [['Black', BLACK, PINK], ['White', WHITE, PINK], ['Ginger', ORANGE, S_CREAM], ['Lilac', LILAC, WHITE]] },
+  { id: 'costume.glow-halo', band: 4, slot: 'head', cut: 'u', name: 'Glow Halo', base: 'halo', pattern: 'solid', fx: 'glow',
+    c: [YELLOW, WHITE], ways: [['Gold', YELLOW, WHITE], ['Ice', SKY, WHITE], ['Rose', PINK, WHITE]] },
+  { id: 'costume.neon-horns', band: 4, slot: 'head', cut: 'u', name: 'Neon Horns', base: 'horns', pattern: 'solid', fx: 'glow',
+    c: [C_RED, ORANGE], ways: [['Red', C_RED, ORANGE], ['Violet', PURPLE, PINK], ['Acid', ACID, YELLOW]] },
+  { id: 'costume.light-wings', band: 4, slot: 'bag', cut: 'u', name: 'Light-up Wings', base: 'lightwings', pattern: 'solid', fx: 'glow',
+    c: [WHITE, CYAN], ways: [['Cyan', WHITE, CYAN], ['Magenta', WHITE, ROSE], ['Gold', S_CREAM, YELLOW]] },
+  { id: 'costume.vr-headset', band: 4, slot: 'eyes', cut: 'u', name: 'VR Headset', base: 'vrheadset', pattern: 'solid', fx: 'glow',
+    c: [WHITE, CYAN], ways: [['White', WHITE, CYAN], ['Black', BLACK, ROSE]] },
+  { id: 'costume.holo-puffer', band: 4, slot: 'top', cut: 'u', name: 'Holo Puffer', base: 'puffercrop', pattern: 'quilt', fx: 'iris',
+    c: [SKY, LILAC], ways: [['Opal', SKY, LILAC], ['Mint', MINT, PINK], ['Night', INK, CYAN]] },
+].map((p) => ({ box: 'costume', gfx: null, trim: null, fx: null, parts: null, fills: null, ways: null, cat: 'costume', src: 'held', retired: false, ...p }));
+
 /** Every collection piece, in shipping order. */
-export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET, ...EYEWEAR];
+export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET, ...EYEWEAR, ...COSTUMES];
 
 /**
  * Costumes only the cast wears: outfits a locally built avatar can name in its fit (fit.outfit: ['cast.bird']) that
