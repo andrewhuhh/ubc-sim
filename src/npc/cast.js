@@ -9,7 +9,9 @@ import { ambient, REST } from './chatter.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#7a2f1d'];
-const TALK = 2.4, BARK = 5, LIE = 0.15;
+/** How near (m) a player stands to talk to a cast NPC. */
+export const TALK = 2.4;
+const BARK = 5, LIE = 0.15;
 /** Turns a standing body onto its back, feet at its position and head behind it. */
 const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
