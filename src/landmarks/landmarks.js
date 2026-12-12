@@ -29,6 +29,7 @@ import { preparePharm, addPharm } from './pharm.js';
 import { prepareBuchanan, addBuchanan } from './buchanan.js';
 import { prepareForestry, addForestry } from './forestry.js';
 import { prepareOrchard, addOrchard } from './orchard.js';
+import { prepareShrum, addShrum } from './shrum.js';
 
 export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
@@ -161,6 +162,7 @@ addLandmarks.prepare = (data) => {
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
   plan.orchard = prepareOrchard(data);
+  plan.shrum = prepareShrum(data);
 
   plan.chan = prepareChan(data, add);
 
@@ -770,6 +772,7 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
   addForestry(plan.forestry, { group, merge, M, mats, paint });
   const orchard = plan.orchard ? addOrchard(plan.orchard, { group, M }) : null;
+  const shrum = plan.shrum ? addShrum(plan.shrum, { group, M }) : null;
 
   const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   const rec = plan.rec ? addRecCentre(plan.rec, { M, group }) : null;
@@ -793,6 +796,7 @@ export function addLandmarks({ data, group, paint }) {
       thea?.setGlow(v);
       brock?.setGlow(v);
       orchard?.setGlow(v);
+      shrum?.setGlow(v);
 
     },
     fountain: fountain && fountain.physics,
