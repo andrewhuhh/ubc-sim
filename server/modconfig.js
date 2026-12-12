@@ -25,6 +25,7 @@ export const SAFE_ASNS = new Map([
  * per account and kind per `flagMs`, and at most one flag of any kind goes out per `flagGapMs`.
  */
 export const ALERTS = {
+  origin: 'https://ubcsim.ca', reportsQuery: 'mod=reports',
   reportMs: 10 * 60e3, capMs: 60 * 60e3, sendMs: 5000, textMax: 80, detailMax: 300, flagMs: 10 * 60e3, flagGapMs: 5000,
   flags: ['rt_speed', 'rt_teleport', 'rt_jumps', 'far_coast', 'econ', 'owned_put', 'courier', 'name_rejected', 'name_evasion', 'chat_evasion'],
 };

@@ -65,6 +65,9 @@ async function claim(env, key, ms, now) {
   return false;
 }
 
+/** The link staff open from a Discord line: the game on the Mod app's Reports tab (src/ui/phone/modpanel.js reads ?mod=reports once signed in as staff). */
+const reportsLink = () => ({ title: 'Open Reports', url: ALERTS.origin + '/?' + ALERTS.reportsQuery });
+
 /** "Harassment/bullying ×2, Spam": the reasons given, most given first. */
 function reasonCounts(reasons) {
   const n = new Map();
@@ -89,7 +92,7 @@ export async function reportAlert(env, accountId, now = Date.now()) {
   try {
     if (!hookFor(env, 'ops') || !(await claim(env, 'report:' + accountId, ALERTS.reportMs, now))) return false;
     const text = await reportText(env, accountId, now);
-    return text ? send(env, 'needs', text.head, text.parts) : false;
+    return text ? send(env, 'needs', text.head, text.parts, 'mod', reportsLink()) : false;
   } catch (err) {
     console.error('report alert', String(err));
     return false;
@@ -107,7 +110,7 @@ export async function flushAlerts(env, now = Date.now()) {
   for (const { key } of results) {
     await env.DB.prepare('UPDATE mod_alerts SET sent_at = ?, held = 0 WHERE key = ?').bind(now, key).run();
     const text = await reportText(env, key.slice(7), now);
-    if (text) await send(env, 'needs', text.head, text.parts);
+    if (text) await send(env, 'needs', text.head, text.parts, 'mod', reportsLink());
   }
   return results.length + flags;
 }
@@ -236,7 +239,7 @@ export async function auditAlert(env, actor, action, targetId, detail = {}) {
   try {
     if (TOLD.has(action) || !hookFor(env, 'mod')) return false;
     const acct = await account(env, targetId);
-    return await send(env, 'staff', '**' + (ACTION[action] || safe(action)) + '**' + (acct ? ' ' + who(acct) : ''), [...auditDetail(action, detail || {}), 'by ' + safe(actor?.label || 'staff')]);
+    return await send(env, 'staff', '**' + (ACTION[action] || safe(action)) + '**' + (acct ? ' ' + who(acct) : ''), [...auditDetail(action, detail || {}), 'by ' + safe(actor?.label || 'staff')], 'mod', action === 'resolve' || action === 'dismiss' ? reportsLink() : undefined);
   } catch (err) {
     console.error('audit alert', String(err));
     return false;
