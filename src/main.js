@@ -137,6 +137,7 @@ import { Charters } from './world/charters.js';
 import { MOOR } from './world/charterdata.js';
 import { Aboard } from './player/aboard.js';
 import { Helm } from './player/helm.js';
+import { Sonar } from './activities/fishing/sonar.js';
 import { Restore } from './player/restore.js';
 import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
@@ -633,6 +634,8 @@ const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null,
 const net = mp.net;
 const helm = new Helm({ charters, aboard, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact') });
 net.on('hull', (d, from) => { if (!from) helm.heard(d, serverClock.now()); });
+const sonar = new Sonar({ corner: $('corner'), holding: () => helm.on != null, tips });
+net.on('sonar', (d, from) => { if (!from) sonar.heard(d); });
 net.on('wall', (at, from) => { if (!from && Array.isArray(at)) teleport(at[0], at[2], true); });
 net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) helm.heard(r, serverClock.now()); });
 net.on('up', () => helm.reset());
@@ -2333,6 +2336,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    sonar.frame();
     inviteLanding.update(state === 'play' && !interiors.inside && !realm.inside);
     tips.tick(dt);
     saveNudge.tick(dt);
