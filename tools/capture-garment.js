@@ -3,7 +3,7 @@
 // catalog yet as dev:<slot>.<base>[.<c1>.<c2>[.<gfx>[.<pattern>]]], colours as six hex digits): front, three-quarter,
 // side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
 // A head piece is framed on the head, shoes on the feet, an outfit on the whole body; @head or @body after an id frames
-// the head or the whole body instead, and !<piece id>[~<colourway>] after a row wears another piece with it.
+// the head or the whole body instead, night: before the rows draws them under the night rig on a dark ground (glow), and !<piece id>[~<colourway>] after a row wears another piece with it.
 // stats: triangles and buffer KB each piece adds over the same avatar without it.
 import * as THREE from 'three';
 import { Avatar } from '../src/player/avatar.js';
@@ -45,6 +45,8 @@ async function tiles(ids, stage) {
 
 export async function garmentShot(spec, SIZE, stage) {
   if (String(spec).startsWith('tiles:')) return tiles(String(spec).slice(6).split(','), stage);
+  const night = String(spec).startsWith('night:'), L = night ? LIGHTS.night : LIGHTS.day, BG = night ? '#0c1430' : '#f4efe2';
+  if (night) spec = String(spec).slice(6);
   const rows = String(spec).split(',').map((all) => {
     const [s, ...more] = all.split('!');
     const [, id, way, at, hair] = s.match(/^([^~@^]+)(?:~(\d+))?(@head|@body)?(?:\^([a-z]+))?$/), head = at === '@head';
@@ -56,12 +58,12 @@ export async function garmentShot(spec, SIZE, stage) {
   });
   const w = SIZE, h = Math.round(SIZE * 1.25), cols = VIEWS.length * 2, label = Math.round(SIZE * 0.14);
   const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: (h + label) * rows.length, className: 'shot wide' });
-  Object.assign(out.style, { width: 'min(100vw, 160vh)', height: 'auto', background: '#f4efe2' });
+  Object.assign(out.style, { width: 'min(100vw, 160vh)', height: 'auto', background: BG });
   stage.append(out);
   const g = out.getContext('2d'), scene = new THREE.Scene(), rig = new LightRig();
-  g.fillStyle = '#f4efe2';
+  g.fillStyle = BG;
   g.fillRect(0, 0, out.width, out.height);
-  rig.set(LIGHTS.day);
+  rig.set(L);
   scene.add(rig.group);
   const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 50), tile = Object.assign(document.createElement('canvas'), { width: w, height: h }), stats = {};
   for (const [r, row] of rows.entries()) {
@@ -79,13 +81,13 @@ export async function garmentShot(spec, SIZE, stage) {
         cam.position.set(Math.sin(yaw) * d, y + 0.25, Math.cos(yaw) * d);
         cam.lookAt(0, y, 0);
         rig.aim(yaw + 0.5);
-        await draw(tile, scene, cam, LIGHTS.day);
+        await draw(tile, scene, cam, L);
         g.drawImage(tile, (b * VIEWS.length + v) * w, r * (h + label));
       }
       scene.remove(av.root);
     }
     const st = stats[row.id];
-    g.fillStyle = '#1c1c1e';
+    g.fillStyle = (night ? '#f4efe2' : '#1c1c1e');
     g.font = '700 ' + Math.round(label * 0.5) + 'px sans-serif';
     g.fillText(p.name + (p.ways?.[c] ? ' · ' + p.ways[c][0] : '') + row.also.map(([, e]) => ' + ' + PIECE[e[0]].name).join('') + '   ' + (st.tris >= 0 ? '+' : '') + st.tris + ' tris  ' + st.kb + ' KB', w * 0.06, r * (h + label) + h + label * 0.62);
   }
