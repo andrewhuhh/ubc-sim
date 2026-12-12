@@ -19,9 +19,10 @@ export const BASES = {
   jeans: ['bottom', 'Jeans'], chinos: ['bottom', 'Chinos'], shorts: ['bottom', 'Shorts'], joggers: ['bottom', 'Joggers'], cargo: ['bottom', 'Cargos'], skirt: ['bottom', 'Skirt'], overalls: ['bottom', 'Overalls'],
   pleatskirt: ['bottom', 'Pleated Skirt'], wideleg: ['bottom', 'Wide-leg Jeans'], flares: ['bottom', 'Flares'], parachute: ['bottom', 'Parachute Pants'],
   sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'], platforms: ['shoes', 'Platform Sneakers'], maryjanes: ['shoes', 'Mary Janes'], loafers: ['shoes', 'Loafers'], kneeboots: ['shoes', 'Knee Boots'],
-  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'], pompom: ['head', 'Pompom Beanie'],
+  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'], pompom: ['head', 'Pompom Beanie'], catears: ['head', 'Cat Ears'], halo: ['head', 'Halo'], horns: ['head', 'Horns'],
   roundglasses: ['eyes', 'Round Glasses'], squareglasses: ['eyes', 'Square Glasses'], sunglasses: ['eyes', 'Sunglasses'], goggles: ['eyes', 'Goggles'],
-  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'], baguette: ['bag', 'Baguette Bag'],
+  cateye: ['eyes', 'Cat-eye Frames'], ovalshades: ['eyes', 'Oval Shades'], aviators: ['eyes', 'Aviators'], sportwraps: ['eyes', 'Sport Wraps'], heartshades: ['eyes', 'Heart Shades'], vrheadset: ['eyes', 'VR Headset'],
+  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'], baguette: ['bag', 'Baguette Bag'], lightwings: ['bag', 'Light-up Wings'],
   scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'], hcscarf: ['acc', 'Striped Scarf'], hoopchain: ['acc', 'Hoops & Chain'],
 };
 

@@ -11,8 +11,12 @@ const COMMON = 'tidewater.windbreaker.solid.kelp';
 const RARES = CATALOG.filter((p) => p.band === 2 && !p.chroma).slice(0, 12).map((p) => p.id);
 const WAYS = [['Navy', '#002145', '#f2a900'], ['Gold', '#f2a900', '#002145']];
 const saved = {};
+// The rules run against stand-in stock only: the shipped stock (Campus) is held for this file and restored after.
+
+const STOCK = CATALOG.filter((p) => p.src === 'shop').map((p) => p.id);
 
 beforeAll(() => {
+  for (const id of STOCK) PIECE[id].src = 'held';
   for (const id of [COMMON, ...RARES]) saved[id] = { ...PIECE[id] };
   Object.assign(PIECE[COMMON], { src: 'shop', ways: WAYS });
   for (const id of RARES) PIECE[id].src = 'shop';
@@ -22,6 +26,7 @@ afterAll(() => {
     for (const k of Object.keys(PIECE[id])) delete PIECE[id][k];
     Object.assign(PIECE[id], p);
   }
+  for (const id of STOCK) PIECE[id].src = 'shop';
 });
 
 const state = (cents = 10000, pieces = []) => {
@@ -75,7 +80,7 @@ describe('piecebuy', () => {
   });
 
   it('is refused by the Worker while the Shop is off, and runs with SHOP_OPEN', async () => {
-    const c = client();
+    const c = client('https://ubcsim.test', { SHOP_OPEN: '0' });
     c.id = (await c.call('POST', '/api/session')).data.account.id;
     await established(c.id);
     const res = await c.call('POST', '/api/econ', { body: { cid: 'shopcid1', acts: [{ n: 1, t: 'piecebuy', id: COMMON, c: 0 }] } });

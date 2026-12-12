@@ -13,7 +13,7 @@ import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
-import { CARS_OPEN, SHOP_OPEN } from '../src/core/flags.js';
+import { CARS_OPEN, shopOpen } from '../src/core/flags.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
@@ -155,7 +155,7 @@ export async function econ(request, env, now = Date.now()) {
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
     const garageWas = garageFact(data.sections?.garage?.keys?.garage);
-    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: SHOP_OPEN || env.SHOP_OPEN === '1' };
+    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: shopOpen(env) };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;

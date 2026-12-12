@@ -5,8 +5,9 @@
 // - Every head-slot base, every legendary extra and every look hat that reaches the top of the head has a HEADWEAR entry.
 // - Under a covering piece no hair vertex sits above the cut (TUCK.tol), and the hair gathered at the cut lies under
 //   the piece's own mesh: a ray straight up and a ray outward (rising a little) from each gathered vertex both hit the headwear.
-// - Under an open piece, and bare-headed, a style is untouched.
+// - Under an open piece, and bare-headed, a style is untouched. Under a sealed piece ({ hide: true }) no hair is built.
 // - A cut is at the piece's lower edge: not below it (a bald band) and not far above it (hair inside the crown).
+// - From straight ahead, no hair style hides more than EYE_HIDE of the front of any eyes-slot base (fringe over frames).
 // node tools/hairhat-check.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,7 +35,7 @@ const THREE = await import('three');
 const { HAIR, HAIR_LIST, HEADWEAR, HEAD_Y, TUCK, coverOf } = await import('../src/player/hairdata.js');
 const { HAIR_BUILD, buildHair } = await import('../src/player/hair.js');
 const { buildBody, DEFAULT_LOOK } = await import('../src/player/look.js');
-const { CATALOG, BASES } = await import('../src/player/cosmeticdata.js');
+const { CATALOG, BASES, PIECE } = await import('../src/player/cosmeticdata.js');
 const { resolveFit, dressFit } = await import('../src/player/garments.js');
 
 assert.deepEqual(Object.keys(HAIR_BUILD).sort(), Object.keys(HAIR).sort(), 'every hair style has a builder and every builder a style');
@@ -110,6 +111,11 @@ for (const [key, src] of sources) {
   if (!rule) { fail.push(key + ' reaches the top of the head and has no HEADWEAR entry (player/hairdata.js): say what it covers, or { open: true }'); continue; }
   mesh.updateMatrixWorld(true);
   const cover = coverOf([key]);
+  if (cover?.hide) {
+    covering++;
+    for (const hair of Object.keys(HAIR)) { pairs++; if (buildHair(hair, cover).length) fail.push(hair + ' under ' + key + ': a sealed piece hides all hair'); }
+    continue;
+  }
   if (cover) {
     covering++;
     const edge = mesh.geometry.boundingBox.min.y - HEAD_Y;
@@ -144,6 +150,36 @@ for (const [key, src] of sources) {
   }
 }
 for (const key of Object.keys(HEADWEAR)) assert.ok(sources.has(key), 'HEADWEAR.' + key + ' names headwear the catalog has');
+
+// Hair over eyewear: from straight ahead, no style's fringe hides more than EYE_HIDE of a frame's front.
+const EYE_HIDE = 0.35, front = new THREE.Vector3(0, 0, -1), tri = new THREE.Triangle(), mid = new THREE.Vector3();
+let eyePairs = 0;
+for (const [base, [slot]] of Object.entries(BASES)) {
+  if (slot !== 'eyes') continue;
+  const id = 'check.eyes.' + base;
+  PIECE[id] = { id, slot, base, pattern: 'solid', c: ['#111111', '#222222'], name: base };
+  const frame = headwearMesh({ fit: { eyes: [id, null, 0, 0] } }), pos = frame.geometry.attributes.position, pts = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    tri.set(new THREE.Vector3().fromBufferAttribute(pos, i), new THREE.Vector3().fromBufferAttribute(pos, i + 1), new THREE.Vector3().fromBufferAttribute(pos, i + 2)).getMidpoint(mid);
+    if (mid.z > 0.13 && Math.abs(mid.x) < 0.11) pts.push(mid.clone());
+  }
+  assert.ok(pts.length >= 4, base + ' has a front to look at');
+  for (const hair of Object.keys(HAIR)) {
+    eyePairs++;
+    const out = [];
+    for (const [g0] of buildHair(hair, null)) out.push(...(g0.index ? g0.toNonIndexed() : g0).attributes.position.array);
+    if (!out.length) continue;
+    const mesh = meshOf(out);
+    mesh.updateMatrixWorld(true);
+    let hidden = 0;
+    for (const p of pts) {
+      ray.set(from.set(p.x + 1.3e-4, p.y + 0.7e-4, p.z + 0.5), front);
+      const hit = ray.intersectObject(mesh)[0];
+      if (hit && hit.distance < 0.5 - 0.001) hidden++;
+    }
+    if (hidden / pts.length > EYE_HIDE) fail.push(hair + ' over ' + base + ': hair hides ' + Math.round((hidden / pts.length) * 100) + '% of the frame from the front (limit ' + EYE_HIDE * 100 + '%)');
+  }
+}
 assert.deepEqual(coverOf([]), null);
 assert.deepEqual(coverOf(['headband', 'visor']), null, 'open pieces cover nothing');
 assert.match(fs.readFileSync(path.join(ROOT, 'src/player/look.js'), 'utf8'), /buildHair\(hair, coverOf\(worn\)\)/, 'buildBody builds hair through the rule');
@@ -151,4 +187,4 @@ if (fail.length) {
   console.error('hairhat-check: ' + fail.length + ' failure(s)\n  ' + fail.join('\n  '));
   process.exit(1);
 }
-console.log('hairhat-check: ' + Object.keys(HAIR).length + ' styles x ' + [...sources.keys()].filter((k) => HEADWEAR[k]).length + ' headwear (' + covering + ' covering), ' + pairs + ' pairs: ok');
+console.log('hairhat-check: ' + Object.keys(HAIR).length + ' styles x ' + [...sources.keys()].filter((k) => HEADWEAR[k]).length + ' headwear (' + covering + ' covering), ' + pairs + ' pairs; ' + eyePairs + ' hair and eyewear pairs: ok');

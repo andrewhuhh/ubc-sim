@@ -7,7 +7,7 @@ import { paintMaterial } from './paint.js';
 import { bodyPaintMaterial, hidePartsMaterial } from './bodypaint.js';
 import { GFX_ATLAS, gfxPixels } from './gfxdata.js';
 /** Effect ids in aWear.w: exotic effects plus the Prismatic chromatic variant. */
-export const WEAR_FX = { reflect: 1, glow: 2, iris: 3, prism: 4 };
+export const WEAR_FX = { reflect: 1, glow: 2, iris: 3, prism: 4, lens: 5 };
 
 export const WEAR_UNIFORMS = { uWearTime: { value: 0 }, uWearGfx: { value: null } };
 
@@ -122,10 +122,10 @@ const FX = [
   '  if ( vWear.w < 1.5 ) totalEmissiveRadiance += vec3( 0.9, 0.95, 1.0 ) * ( pow( ndv, 10.0 ) * 0.9 + fr * fr * 0.7 );',
   '  else if ( vWear.w < 2.5 ) totalEmissiveRadiance += diffuseColor.rgb * ( 1.5 + 0.35 * sin( uWearTime * 2.6 + vBodyRest.y * 6.0 ) );',
   '  else if ( vWear.w < 3.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, wrHsv( fract( fr * 1.6 + vBodyRest.y * 0.8 + vWear.y * 0.01 ), 0.55, wl * 1.15 ), 0.65 );',
-  '  else {',
+  '  else if ( vWear.w < 4.5 ) {',
   '    diffuseColor.rgb = wrHsv( fract( uWearTime * 0.12 + vBodyRest.y * 0.7 + fr * 0.3 ), 0.68, wl );',
   '    totalEmissiveRadiance += diffuseColor.rgb * 0.22;',
-  '  }',
+  '  } else totalEmissiveRadiance += vec3( 0.9, 0.95, 1.0 ) * fr * fr * 0.8;',
   '}',
 ].join('\n');
 

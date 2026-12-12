@@ -48,7 +48,7 @@ export class NavGraph {
       let prev = node(r.p[0], r.p[1]);
       for (let i = 2; i < r.p.length; i += 2) {
         const cur = node(r.p[i], r.p[i + 1]);
-        link(prev, cur, type, r.w);
+        link(prev, cur, type, r.cw || r.w);
         prev = cur;
       }
     }

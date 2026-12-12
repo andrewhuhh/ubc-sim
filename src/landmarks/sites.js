@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { pointInRing } from '../world/physics.js';
 import { colliders, ARCH, POST } from '../world/colliders.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { Merge, T } from './landmarks.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
@@ -152,7 +152,7 @@ export function addSites({ data, group, paint }) {
     colliders.obb(cx, cz, ux, uz, 4, 3, y, y + top + 3, ARCH);
     const ku = (u0 + u1) / 2 + (u1 - u0) * 0.3;
     ITEMS.crane(cx + ku * ux, y, cz + ku * uz, -a);
-    reserve(cx, cz, s.r);
+    reserve(cx, cz, s.r, LANDMARK);
   };
 
   for (const s of data.sites || []) {
@@ -161,7 +161,7 @@ export function addSites({ data, group, paint }) {
     for (const line of s.gen.hoard || []) hoarding(line);
     const item = (kind, x, z, a) => {
       const r = ITEMS[kind]?.(x, footing(x, z, 1.5), z, a);
-      if (r) reserve(x, z, r);
+      if (r) reserve(x, z, r, LANDMARK);
     };
     if (DRESSERS[s.n]) DRESSERS[s.n]({ data, put, mats, M, box, item });
     else for (const [kind, x, z, a] of s.gen.items || []) item(kind, x, z, a);
@@ -173,7 +173,7 @@ export function addSites({ data, group, paint }) {
     put(mats.wood, box(0.08, 1.3, 0.08), T(p.x, y + 0.6, p.z, a));
     put(mats.white, box(0.7, 0.45, 0.03), T(p.x, y + 1.15, p.z, a).multiply(T(0, 0, 0.06)));
     colliders.cyl(p.x, p.z, 0.08, y, y + 1.4, POST);
-    reserve(p.x, p.z, 0.8);
+    reserve(p.x, p.z, 0.8, LANDMARK);
   }
 
   const sos = data.furniture?.sos || [];

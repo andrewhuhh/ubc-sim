@@ -50,7 +50,7 @@ async function player(name, { c = 0, pieces = [], role = null, vars = OPEN } = {
 
 describe('closet pieces on the Marketplace', () => {
   it('is refused while the Shop is closed', async () => {
-    const s = await player('Closed', { pieces: [BEANIE], vars: { MARKET_OPEN: '1' } });
+    const s = await player('Closed', { pieces: [BEANIE], vars: { MARKET_OPEN: '1', SHOP_OPEN: '0' } });
     const r = await s.list(BEANIE.u, FLOOR);
     expect(r.status).toBe(409);
     expect(r.data.error).toBe('closed');

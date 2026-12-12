@@ -4,7 +4,7 @@ import { soft } from '../world/drawn.js';
 import { Acc, rock, swayMaterial, hash } from '../world/beach.js';
 import { heightAt } from '../world/terrain.js';
 import { colliders, POST } from '../world/colliders.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { pointInRing } from '../world/physics.js';
 import { rng } from '../buildings/buildkit.js';
 import { addEmitter } from '../render/emitters.js';
@@ -152,7 +152,7 @@ export class Garden {
   /** Marks a circle as used by this garden; with clear, the rest of the world (trees, stalls) avoids it too. */
   take(x, z, r, clear = true) {
     this.taken.push([x, z, r]);
-    if (clear) reserve(x, z, r);
+    if (clear) reserve(x, z, r, LANDMARK);
   }
 
   stone(geo, m, k = 0.12) {

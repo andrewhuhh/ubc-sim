@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { isClear, clearNear, nearestPath, offRoad } from './clear.js';
-import { treeSpec, SPECIES } from './trees.js';
+import { treeSpec, SPECIES, TRUNK } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { tag } from './props.js';
@@ -341,7 +341,6 @@ export function addFurniture(data, group, paint, extra = []) {
 /** Trunks: deciduous ones thinner than SAPLING m snap under a vehicle, the rest rebound it (world/propdata.js). */
 const SAPLING = 0.28;
 export function addTreeColliders(trees, forest) {
-  const TRUNK = [0.56, 0.31, 0.18, 0.56, 0.7];
   trees.forEach((t, i) => {
     const { sp, s, sy } = treeSpec(t);
     const g = heightAt(t[0], t[1]), r = TRUNK[sp] * s, h = SPECIES[sp].H * sy;
