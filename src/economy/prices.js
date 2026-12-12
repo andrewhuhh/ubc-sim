@@ -4,7 +4,7 @@ import { EVENT_FISH } from '../activities/fishing/eventfish.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
-import { BOXES, INTRO } from '../player/cosmeticdata.js';
+import { BOXES, INTRO, PIECE } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 import { RODS } from '../activities/fishing/roddata.js';
 import { HOUR } from '../core/realtime.js';
@@ -147,9 +147,13 @@ export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : Object
 export const MARKET = { fee: 0.1, ceil: 10, decor: [0.5, 3], print: [500, 20000], kinds: ['catch', 'photo', 'trophy', 'fungi'] };
 /** Whether a backpack item may be listed: a listable kind, priced, not bound, not locked, and not a Compass card (stored cash). */
 export const listable = (e) => MARKET.kinds.includes(e?.k) && !BOUND.has(e.k) && !e.lk && !isCompass(e) && price(e) > 0;
-/** A listing's floor and ceiling in cents, as [lo, hi], for a backpack item or ({ decor: id }) a decor piece; null for neither. */
+/** A listing's floor and ceiling in cents, as [lo, hi], for a backpack item, ({ decor: id }) a decor piece or ({ piece: id }) a closet piece (its Shop price up to MARKET.ceil times it); null for none or a bound piece. */
 export function marketBand(e) {
   if (e?.print) return [...MARKET.print];
+  if (e?.piece) {
+    const p = PIECE[e.piece];
+    return !p || pieceBound(p) ? null : [pieceShopPrice(p), pieceShopPrice(p) * MARKET.ceil];
+  }
   if (e?.decor) {
     const c = decorPrice(e.decor);
     return c == null ? null : [Math.round(c * MARKET.decor[0]), Math.round(c * MARKET.decor[1])];
