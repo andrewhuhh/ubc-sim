@@ -3217,16 +3217,38 @@ const OUTSIDE = {
 };
 
 /**
+ * &mark=<spot key> (activities/quests/spots.js, AGA-531) on hubfront= and interior=: an avatar-sized placeholder for the
+ * NPC that stands there, a 1.8 m capsule as wide as the mascot's suit with a beak toward its face, on a disc of its clear
+ * radius and a ring at its talk radius r; at (x, y, z) in the scene's frame, facing (dx, dz) there.
+ */
+function spotMarker(spot, x, y, z, dx, dz) {
+  const g = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: '#f2b632' }), navy = new THREE.MeshLambertMaterial({ color: '#0c2340' });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.96, 4, 16), gold);
+  body.position.y = 0.9;
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 12).rotateX(Math.PI / 2), navy);
+  beak.position.set(0, 1.45, 0.5);
+  const flat = (geo, mat) => { const m = new THREE.Mesh(geo.rotateX(-Math.PI / 2), mat); m.position.y = 0.03; return m; };
+  g.add(body, beak, flat(new THREE.CircleGeometry(spot.clear, 40), new THREE.MeshBasicMaterial({ color: '#f2b632', transparent: true, opacity: 0.35, depthWrite: false })));
+  g.add(flat(new THREE.RingGeometry(spot.r - 0.06, spot.r + 0.06, 64), new THREE.MeshBasicMaterial({ color: '#0c2340', transparent: true, opacity: 0.55, depthWrite: false })));
+  g.position.set(x, y, z);
+  g.rotation.y = Math.atan2(dx, dz);
+  return g;
+}
+
+/**
  * Hub door stand-ins (?hubfront=<key>@<door>[&view=night]): activities/hubs/hubfront.js, the outside of a hub's door
  * while the hub opens as a realm, on a plain wall standing in for the building's shell, seen from &dist m out (7) at
  * &eye m (1.7), &side m along the wall. &shell=1 (the Nest) stands the landmark's real facade (landmarks/nest.js) round
  * the stand-ins on flat ground at the door level instead, holed at the doors as the game holes it while the hub is
- * shut, with the glass's faux interior on; &hubs=0 shows the landmark as it stands with hubs off (no stand-ins).
+ * shut, with the glass's faux interior on; &hubs=0 shows the landmark as it stands with hubs off (no stand-ins); &mark=<spot>
+ * stands a quest spot's placeholder (spotMarker) on the ground there (&empty=1: not).
+ * &rise=<m> lowers the ground that many metres under the door level and stands the stand-ins' steps down to it
+ * (hubfront.js frontSteps): 0.33, 1.26 and 0.39 at the Nest's doors 0, 1 and 2 on the real terrain.
  */
 async function hubFront(spec) {
   const [key, door = '0'] = spec.split('@');
   const [{ HUBS }, front] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
-  const { frontMaterials, frontTint, hubFronts } = front;
+  const { frontMaterials, frontTint, hubFronts, frontSteps } = front;
   const hub = HUBS[key], d = hub?.doors[+door];
   if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
   const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
@@ -3245,11 +3267,17 @@ async function hubFront(spec) {
     scene.add(wall);
   }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
-  ground.position.set(d.x, hub.y - 0.01, d.z);
+  const rise = Number(q.get('rise')) || 0;
+  ground.position.set(d.x, hub.y - rise - 0.01, d.z);
   const mats = frontMaterials();
   frontTint(mats, night ? 1 : 0);
   scene.add(ground);
-  if (on) scene.add(hubFronts(mats));
+  if (on) scene.add(hubFronts(mats, rise ? frontSteps(() => hub.y - rise) : []));
+  if (q.has('mark')) {
+    const { SPOTS } = await import('../src/activities/quests/spots.js'), sp = SPOTS[q.get('mark')];
+    if (!sp || sp.realm) throw new Error('hubfront: &mark=<an outside spot of activities/quests/spots.js>');
+    if (q.get('empty') !== '1') scene.add(spotMarker(sp, sp.x, hub.y, sp.z, Math.sin(sp.face), Math.cos(sp.face)));
+  }
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h, className: 'shot' });
   Object.assign(out.style, { width: w + 'px', height: h + 'px' });
   const renderer = new THREE.WebGLRenderer({ canvas: out, antialias: true, preserveDrawingBuffer: true });
@@ -3623,9 +3651,24 @@ async function interior(spec) {
     const [i, j, k] = q.get('lift').split(',').map(Number);
     (await import('../src/interiors/lifts.js')).LiftBank.of(room, group, 0).set(i, j, k);
   }
-  const [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0;
+  let [kind, arg = '0'] = view.split(':'), nums = arg.split(',').map(Number), level = nums[kind === 'eye' ? 2 : 0] || 0, marker = null;
+  if (q.has('mark')) {
+    // A quest spot inside a hub realm (activities/quests/spots.js), turned from the realm into the interior's frame; view
+    // mark:<door> looks at it from where a player lands through that hub door (activities/hubs/hubs.js STEP_IN), view
+    // markplan:<span> is the Level 1 plan round it; &empty=1 frames the same view without it (the empty spot).
+    const [{ SPOTS }, { HUBS, HUB }] = await Promise.all([import('../src/activities/quests/spots.js'), import('../src/interiors/hubdata.js')]);
+    const sp = SPOTS[q.get('mark')];
+    if (!sp?.realm || sp.realm !== id) throw new Error('interior: &mark=<a spot of activities/quests/spots.js in ' + id + '>');
+    const [s, t] = room.local(sp.x, sp.z), [fs, ft] = room.local(sp.x + Math.sin(sp.face), sp.z + Math.cos(sp.face)), y = room.ly(room.levels.indexOf(0)) + sp.y - HUB.realmY;
+    if (q.get('empty') !== '1') marker = spotMarker(sp, s, y, t, fs - s, ft - t);
+    if (kind === 'mark') {
+      const d = HUBS[id].doors[nums[0] || 0], [ls, lt] = room.local(d.x - d.nx * 2.5, d.z - d.nz * 2.5);
+      [kind, nums, level] = ['eye', [ls, lt, room.levels.indexOf(0), (Math.atan2(t - lt, s - ls) * 180) / Math.PI, 8], room.levels.indexOf(0)];
+    } else if (kind === 'markplan') [kind, nums, level] = ['zoom', [room.levels.indexOf(0), s, t, nums[0] || 14], room.levels.indexOf(0)];
+  }
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f2ee');
+  if (marker) scene.add(marker);
   if (q.has('view')) {
     // A hub's baked window view (activities/hubs/hubsky.js) round the layout from its bake point, turned from world axes
     // into the interior's frame (&flat: the bare cube map as the background, as it showed before the projection).
@@ -5446,6 +5489,7 @@ try {
   else if (q.has('previews')) stats = await (await import('./capture-previews.js')).previewsShot(frames, stage, SIZE);
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('courier')) stats = await (await import('./capture-courier.js')).courierShot(q.get('courier'), SIZE, stage, frames);
+  else if (q.has('quest')) stats = await (await import('./capture-quest.js')).questShot(q.get('quest'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);

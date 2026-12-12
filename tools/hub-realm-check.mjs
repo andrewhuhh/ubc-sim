@@ -104,6 +104,24 @@ const fail = (why) => {
 };
 const DT = 1 / 60, tick = () => new Promise((r) => setImmediate(r));
 
+// A walker up to a hub door: from `from` m out straight in at 3 m/s for `secs`, stepped as main.js steps the player
+// (physics.resolve, then the ground snap up to a step's height), so a door whose floor stands over the ground outside
+// is reached only up its steps.
+const { heightAt: terrainAt, GROUND: GROUND_Y } = await import('../src/world/terrain.js');
+const { STEP_UP } = await import('../src/world/colliders.js');
+function walkIn(d, from = 6, secs = 3) {
+  const pos = new THREE.Vector3(d.x + d.nx * from, 0, d.z + d.nz * from);
+  pos.y = physics.groundAt(pos.x, pos.z, terrainAt(pos.x, pos.z) + GROUND_Y + 0.3, terrainAt(pos.x, pos.z) + GROUND_Y);
+  for (let t = 0; t < secs; t += DT) {
+    const fromY = pos.y;
+    pos.x -= d.nx * 3 * DT;
+    pos.z -= d.nz * 3 * DT;
+    physics.resolve(pos, 0.36, 1.7);
+    pos.y = physics.groundAt(pos.x, pos.z, fromY + STEP_UP, terrainAt(pos.x, pos.z) + GROUND_Y);
+  }
+  return { pos, out: (pos.x - d.x) * d.nx + (pos.z - d.z) * d.nz };
+}
+
 interiors.shut = (id) => !!hubs.hubOn(id);
 {
   const door = hub.doors[0];
@@ -116,6 +134,7 @@ interiors.shut = (id) => !!hubs.hubOn(id);
   if (FAUX.uFaux.value || interiors.extraCuts.size) fail('player: the Nest\'s glass shows its faux interior or its shell is holed for the stand-ins');
   if (!glass?.meshes.length || glass.fauxes.some((m) => m.parent) || glass.meshes.some((m) => !m.parent)) fail('player: the Nest\'s faux glass is in the scene');
   if (hubs.target()) fail('player: the south door offers the hub realm');
+  if (hub.doors.some((d) => physics.groundAt(d.x + d.nx * 0.6, d.z + d.nz * 0.6, hub.y + 0.5, -1e4) > terrainAt(d.x + d.nx * 0.6, d.z + d.nz * 0.6) + GROUND_Y + 0.05)) fail('player: the stand-ins\' steps stand with the Nest open in place');
   if (sent.length) fail('player: sent ' + JSON.stringify(sent));
 }
 
@@ -124,6 +143,18 @@ hubs.update(DT, 0);
 if (!hubs.on) fail('hubs are not on with ?hubs and the welcome\'s hubs cap');
 if (!interiors.shut(hub.id) || !hubs.fronts.visible) fail('staff: the Nest is not shut in place with its door stand-ins');
 if (!FAUX.uFaux.value || hub.doors.some((d, i) => !interiors.extraCuts.has('hub:nest:' + i))) fail('staff: the Nest\'s glass shows no faux interior or its shell is not holed at every door');
+// Every door is walked up to from the ground outside: up its steps where its floor stands over the ground, to the
+// door's own floor at its plane, where the Enter prompt shows.
+for (const [i, d] of hub.doors.entries()) {
+  const drop = hub.y - terrainAt(d.x + d.nx * 0.7, d.z + d.nz * 0.7) - GROUND_Y, { pos, out } = walkIn(d);
+  const P0 = P.pos.clone();
+  P.pos.copy(pos);
+  const t = hubs.target();
+  P.pos.copy(P0);
+  if (Math.abs(pos.y - hub.y) > 0.1 || out > 0.6) fail('staff: door ' + i + ' (' + drop.toFixed(2) + ' m over the ground) is not walked up to: the walker stops ' + out.toFixed(2) + ' m out at ' + (pos.y - hub.y).toFixed(2) + ' m from its floor');
+  else if (t?.key !== 'hub-in:nest' + i) fail('staff: no Enter prompt for door ' + i + ' at its top step');
+  else console.log('hub door ' + i + ': ' + drop.toFixed(2) + ' m over the ground, walked up to ' + out.toFixed(2) + ' m out on its floor');
+}
 // The cap came after the boot warm (no prime): the glass stays plain until the first hub load compiles the faux glass.
 if (glass.fauxes.some((m) => m.parent)) fail('staff: the faux glass is in the scene before a hub load compiled it');
 // The Nest from 15 m out at its south door, drawn once with the plain glass so the campus round it has its programs.

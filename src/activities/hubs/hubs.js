@@ -5,7 +5,8 @@ import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
 import { QUALITY, TOUCH } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
 import { CUBE, bandAt, viewSize, viewUrl } from './hubviewdata.js';
-import { frontCuts, frontMaterials, frontTint, hubFronts, swapGlass } from './hubfront.js';
+import { frontCuts, frontMaterials, frontSteps, frontTint, hubFronts, stepColliders, swapGlass } from './hubfront.js';
+import { heightAt, GROUND } from '../../world/terrain.js';
 import { HubSeats } from './hubseats.js';
 import { facePoint } from './hubview.js';
 import { hubSky, skyMaterial } from './hubsky.js';
@@ -81,7 +82,8 @@ export class Hubs {
     this.left = null;
     this.fauxReady = false;
     this.mats = frontMaterials();
-    this.fronts = hubFronts(this.mats);
+    this.stoops = frontSteps((x, z) => heightAt(x, z) + GROUND);
+    this.fronts = hubFronts(this.mats, this.stoops);
     this.skyMat = skyMaterial();
     this.shadeMat = shadeMaterial();
     this.sky = hubSky(this.skyMat);
@@ -381,6 +383,7 @@ export class Hubs {
    */
   shut(on) {
     this.fronts.visible = on;
+    stepColliders(this.stoops, on);
     FAUX.uFaux.value = on ? 1 : 0;
     for (const { key, c } of frontCuts()) this.ctx.interiors.cut(key, on ? c : null);
     if (this.fauxReady) swapGlass(this.ctx.glass, on, this.ctx.interiors);

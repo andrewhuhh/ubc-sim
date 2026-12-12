@@ -3,7 +3,7 @@
 // legendary (fishbook catches, by tier and up), spots and rods (player_stats zone:* and rod:* with a catch), race, race:vs,
 // race:win, routes (race courses with a finish), rounds and games (casino rounds and games played, never wins), friends,
 // bus (fares tapped), home (holds a room), study and study:min (rewarded study sessions and their minutes), del, del:ontime,
-// del:mid and del:far (Courier deliveries). Only facts the server raises itself; funnel beacons never count.
+// del:mid and del:far (Courier deliveries), quest:<id> (steps of a quest done, server/quests.js). Only facts the server raises itself; funnel beacons never count.
 
 export const LEVEL_XP = 120;
 export function levelOf(xp) {
@@ -52,6 +52,7 @@ export const COURSES = [
   { id: 'comm120', code: 'COMM 120', name: 'Deliver 25 on time', fact: 'del:ontime', need: 25 },
   { id: 'comm210', code: 'COMM 210', name: 'Deliver 5 across campus', fact: 'del:mid', need: 5 },
   { id: 'comm310', code: 'COMM 310', name: 'Deliver 5 far', fact: 'del:far', need: 5 },
+  { id: 'tbird100', code: 'ASTU 100', name: 'Thunderbird Homecoming', fact: 'quest:homecoming', need: 7, cr: 7, quest: true },
 ];
 
 export const BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
