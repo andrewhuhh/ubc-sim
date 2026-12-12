@@ -24,6 +24,8 @@ const clip = (s, max = ALERTS.textMax) => {
 };
 /** Text safe for the channel: slurs and swears masked, Discord markdown and mentions defused, cut short. */
 export const safe = (s, max) => clip(maskProfanity(String(s ?? '')), max).replace(/([\\*_~`|>#[\]()])/g, '\\$1').replace(/@/g, '@\u200b');
+/** A name the channel may show: first letter and asterisks for a slur or hate refusal, else the usual safe text. The full text stays in the staff-only API. */
+const shownName = (name, rule) => (rule === 'slur' || rule === 'hate' ? [...String(name)][0] + '***' : safe(name, ALERTS.detailMax));
 /** "Name (CODE)", with a name the filter hides cut to its first letter. */
 export const who = (a) => {
   const name = String(a?.name || generatedName(a?.id || a?.code));
@@ -273,7 +275,7 @@ export function staffChatAlert(env, c, text, where) {
 /** The headline and parts of a flag line: the sentence from server/flagtext.js, or the detail as text for a shape it doesn't know. */
 function flagLine(kind, detail) {
   const f = flagText(kind, detail);
-  if (f) return { what: safe(f.what), sig: f.sig, parts: f.parts.map((x) => safe(x, ALERTS.detailMax)) };
+  if (f) return { what: safe(f.what), sig: f.sig, parts: [...f.parts.map((x) => safe(x, ALERTS.detailMax)), ...(f.names || []).map(([label, text, rule]) => label + ' "' + shownName(text, rule) + '"')] };
   const text = detailText(detail);
   return { what: safe(kind), sig: '', parts: [text] };
 }

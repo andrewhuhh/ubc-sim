@@ -171,14 +171,51 @@ describe('chat filter folding', () => {
   });
 });
 
+describe('attempted names in staff reports', () => {
+  it('logs the attempted name with the held name apart on the save, the dry check and the draft save, and answers the player as before', async () => {
+    const c = await guest('Held Name');
+    const answers = [];
+    answers.push(await c.rename('Fuck Synth').then((r) => [r.status, r.data]));
+    answers.push(await c.rename('Shit Synth', true).then((r) => [r.status, r.data]));
+    answers.push(await c.call('PUT', '/api/profile', { body: { name: 'Fuck Synth Two', draft: true } }).then((r) => [r.status, r.data]));
+    for (const a of answers) expect(a).toEqual([400, { error: 'name_blocked' }]);
+    expect(await offences(c.id, 'name_rejected')).toEqual([
+      { rule: 'profanity', text: 'Fuck Synth', assigned: 'Held Name' }, { rule: 'profanity', text: 'Shit Synth', assigned: 'Held Name' }, { rule: 'profanity', text: 'Fuck Synth Two', assigned: 'Held Name' },
+    ]);
+  });
+
+  it('keeps no assigned name for an account that has none yet, and never stores the generated fallback as the attempt', async () => {
+    const c = await guest();
+    await c.rename('Fuck Synth');
+    expect(await offences(c.id, 'name_rejected')).toEqual([{ rule: 'profanity', text: 'Fuck Synth' }]);
+    const fallback = (await c.call('GET', '/api/session')).data?.account?.name ?? null;
+    expect(fallback).toBe(null);
+  });
+
+  it('stores the attempt clipped and cleaned', async () => {
+    const c = await guest();
+    await c.rename('Fuck\u200b  Synth');
+    const [d] = await offences(c.id, 'name_rejected');
+    expect(d.text).toBe('Fuck Synth');
+  });
+
+  it('shows the attempted and assigned names apart in the staff-only offences list', async () => {
+    const c = await guest('Held Name');
+    await c.rename('Adm\u0456n Synth');
+    const r = await worker.fetch(new Request(ORIGIN + '/api/admin/offences?days=1', { headers: ADMIN }), env);
+    const rows = (await r.json()).offences.filter((o) => o.account === c.id);
+    expect(rows.map((o) => [o.kind, o.text, o.assigned])).toEqual(expect.arrayContaining([['name_rejected', 'Adm\u0456n Synth', 'Held Name'], ['name_evasion', 'Adm\u0456n Synth', 'Held Name']]));
+  });
+});
+
 describe('name evasion offences', () => {
   it('records a disguised name as name_evasion and a plain one only as a refusal, on rename and dry check alike', async () => {
     const c = await guest('Ann');
     expect(await c.rename('i h4te h1ndus').then((r) => [r.status, r.data.error])).toEqual([400, 'name_blocked']);
     expect(await liftAutoBan(c.id)).toBe(true);
     expect(await c.rename('fuck', true).then((r) => [r.status, r.data.error])).toEqual([400, 'name_blocked']);
-    expect(await offences(c.id, 'name_rejected')).toEqual([{ rule: 'hate', text: 'i h4te h1ndus' }, { rule: 'profanity', text: 'fuck' }]);
-    expect(await offences(c.id, 'name_evasion')).toEqual([{ v: 1, why: 'normalised', rule: 'hate', where: 'name', text: 'i h4te h1ndus' }]);
+    expect(await offences(c.id, 'name_rejected')).toEqual([{ rule: 'hate', text: 'i h4te h1ndus', assigned: 'Ann' }, { rule: 'profanity', text: 'fuck', assigned: 'Ann' }]);
+    expect(await offences(c.id, 'name_evasion')).toEqual([{ v: 1, why: 'normalised', rule: 'hate', where: 'name', text: 'i h4te h1ndus', assigned: 'Ann' }]);
     expect((await c.call('POST', '/api/session')).data.account.name).toBe('Ann');
   });
 
@@ -197,7 +234,7 @@ describe('name evasion offences', () => {
     await c.rename('shit');
     expect(await offences(c.id, 'name_evasion')).toEqual([]);
     await c.rename('I Hate Jews');
-    expect(await offences(c.id, 'name_evasion')).toEqual([{ v: 1, why: 'retries', rule: 'hate', where: 'name', text: 'I Hate Jews', n: 3, names: ['fuck', 'shit', 'I Hate Jews'] }]);
+    expect(await offences(c.id, 'name_evasion')).toEqual([{ v: 1, why: 'retries', rule: 'hate', where: 'name', text: 'I Hate Jews', assigned: 'Bo', n: 3, names: ['fuck', 'shit', 'I Hate Jews'] }]);
     await c.rename('I Hate Jews');
     expect(await offences(c.id, 'name_evasion')).toHaveLength(1);
     await env.DB.prepare("UPDATE anomalies SET at = at - ? WHERE account_id = ? AND kind = 'name_rejected'").bind(EVASION.window, c.id).run();
