@@ -807,8 +807,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'closed' };
       const p = PIECE[a.id], n = p?.ways?.length || p?.chroma?.length || 0;
       if (!p || !onSale(a.id, now)) return { ok: false, err: 'bad_item' };
-      const c = n && Number.isInteger(a.c) && a.c >= 0 && a.c < n ? a.c : undefined;
-      if (a.c != null && c === undefined) return { ok: false, err: 'bad_item' };
+      if (a.c != null && !(n && Number.isInteger(a.c) && a.c >= 0 && a.c < n)) return { ok: false, err: 'bad_item' };
+      const c = a.c ?? (p.chroma ? 0 : undefined);
       if (s.closet.pieces.some((x) => x.id === a.id && x.c === c)) return { ok: false, err: 'owned' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       const cost = pieceShopPrice(p);

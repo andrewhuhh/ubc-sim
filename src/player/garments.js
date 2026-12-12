@@ -122,7 +122,8 @@ export function resolveFit(fit) {
 /**
  * The builder kit for one piece: add() places a cloth part with the piece's wear attributes. Part options:
  * col (a colour, 'c2' or 'dark'), hem (a hem strip: frays, takes ringer and contrast-hem colours), plain (no pattern),
- * fx (an effect for this part only). Skin parts are drawn only on the body (pieceModel has no skin).
+ * fx (an effect for this part only). Skin parts are drawn only on the body (pieceModel has no skin, and its kit says
+ * so as k.solo: a hood fills its empty head there).
  */
 function kit(av, st, list, skin) {
   const D = av.dims, B = av.B ?? av;
@@ -136,7 +137,7 @@ function kit(av, st, list, skin) {
     list.push([g, av.bones.indexOf(bone), hex, { c2: st.c2, pat: o.hem ? (st.ringer ? PATTERNS.ringer[0] : 0) : o.plain || o.col ? 0 : st.pat, sc: st.sc, w: st.w, s: st.s, hem: !!o.hem, fx }]);
   };
   const flesh = (g, bone) => skin && list.push([g, av.bones.indexOf(bone), skin]);
-  return { D, B, st, add, flesh, list, av, hy: 1.68, front: D.chest * 0.62 };
+  return { D, B, st, add, flesh, list, av, hy: 1.68, front: D.chest * 0.62, solo: !skin };
 }
 
 const side = (D, i) => [i ? 1 : -1, (i ? 1 : -1) * D.sh, (i ? 1 : -1) * D.hip];

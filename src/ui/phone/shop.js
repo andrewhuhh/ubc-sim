@@ -57,13 +57,14 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   const wish = new Set(store.get('shopWish', []));
   const wallet = () => economy().wallet?.cents ?? 0;
   const owns = (id, c) => (economy().closet?.pieces || []).some((x) => x.id === id && x.c === c);
-  const cOf = (p, i) => (p.ways?.length ? i : undefined);
+  const waysOf = (p) => p.ways || (p.src === 'shop' ? p.chroma : null);
+  const cOf = (p, i) => (waysOf(p)?.length ? i : undefined);
   const shot = (p, c) => () => ({ object: pieceModel(p, { c, w: 0, s: 0 }), view: pieceView(p) });
-  const ownedAll = (p) => (p.ways?.length ? p.ways.every((_, i) => owns(p.id, i)) : p.chroma ? (economy().closet?.pieces || []).some((x) => x.id === p.id) : owns(p.id, undefined));
-  const wayName = (p, c) => (c !== undefined && p.ways?.[c] ? p.ways[c][0] : '');
+  const ownedAll = (p) => (waysOf(p)?.length ? waysOf(p).every((_, i) => owns(p.id, i)) : p.chroma ? (economy().closet?.pieces || []).some((x) => x.id === p.id) : owns(p.id, undefined));
+  const wayName = (p, c) => (c !== undefined && waysOf(p)?.[c] ? waysOf(p)[c][0] : '');
 
   const card = (p) => '<button type="button" class="ph-shop-card" data-open="' + p.id + '"><canvas width="144" height="144" data-id="' + p.id + '"></canvas>'
-    + '<b>' + esc(pieceName(p)) + '</b><small>' + (ownedAll(p) ? icon('check', 'xs') + 'Owned' : onSale(p.id, now()) ? money(pieceShopPrice(p)) : p.box in THEME ? '<span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span>' : 'Not on sale') + (p.ways?.length > 1 ? '<em>' + p.ways.length + ' colours</em>' : '') + '</small></button>';
+    + '<b>' + esc(pieceName(p)) + '</b><small>' + (ownedAll(p) ? icon('check', 'xs') + 'Owned' : onSale(p.id, now()) ? money(pieceShopPrice(p)) : p.box in THEME ? '<span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span>' : 'Not on sale') + (waysOf(p)?.length > 1 ? '<em>' + waysOf(p).length + ' colours</em>' : '') + '</small></button>';
   const grid = (list, empty) => (list.length ? '<div class="ph-shop-grid">' + list.map(card).join('') + '</div>'
     : '<div class="ui-empty">' + icon(wished ? 'heart' : 'shirt') + '<b>' + empty + '</b></div>');
   const wishBtn = () => (wish.size ? '<button type="button" class="ph-shop-wishes" data-act="wishes">' + icon('heart', 'xs') + 'Wishlist · ' + wish.size + '</button>' : '');
@@ -94,7 +95,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
 
   const page = (p) => {
     const c = cOf(p, way), sale = onSale(p.id, now()), outfit = bundlesOf(p.id, now())[0];
-    const ways = p.ways?.length > 1 ? '<div class="ph-shop-ways" role="radiogroup">' + p.ways.map(([name, c1, c2], i) => '<button type="button" role="radio" aria-checked="' + (i === way) + '" data-way="' + i + '"' + (i === way ? ' class="on"' : '')
+    const ways = waysOf(p)?.length > 1 ? '<div class="ph-shop-ways" role="radiogroup">' + waysOf(p).map(([name, c1, c2], i) => '<button type="button" role="radio" aria-checked="' + (i === way) + '" data-way="' + i + '"' + (i === way ? ' class="on"' : '')
       + ' style="--c1:' + c1 + ';--c2:' + c2 + '"><i></i>' + esc(name) + '</button>').join('') + '</div>' : '';
     return '<div class="ph-shop ph-shop-page"><div class="ph-shop-hero"><canvas width="288" height="288" data-big="' + p.id + '"></canvas>'
       + '<button type="button" class="ui-btn icon ph-shop-heart" data-act="heart" aria-pressed="' + wish.has(p.id) + '" aria-label="' + (wish.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist') + '">' + icon('heart') + '</button></div>'
