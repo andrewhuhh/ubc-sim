@@ -1,10 +1,11 @@
 // Authored collections (AGA-566): pieces added one drop at a time, never generated, with ids <collection>.<slug> that
 // are frozen once shipped (tools/catalog-check.mjs). Pure data: player/cosmeticdata.js appends them to CATALOG and
 // PIECE and keeps them out of the box POOLS. A piece's band, cat, src and retired belong to Gameplay; base, pattern,
-// gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'held' is in the catalog
-// and priced but sold and dropped by nothing; 'quest' is granted by the server only. ways[i] is a colourway
-// [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant index (a fifth entry swaps the pattern for that
-// colourway). fills lists the other slots a piece covers (a dress fills 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
+// gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'shop' sells in the Shop
+// app (economy/shopdrop.js; Campus does); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
+// is granted by the server only. ways[i] is a colourway [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant
+// index (a fifth entry swaps the pattern for that colourway). fills lists the other slots a piece covers (a dress fills
+// 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
 // entry there draws nothing (the varsity's letter is part of its model).
 const NAVY = '#002145', GOLD = '#f2a900', WHITE = '#f4f2ec', HEATHER = '#9aa3ad', BLACK = '#1d1d1f', FOREST = '#2f5d3a', RED = '#a6192e';
 
@@ -46,7 +47,7 @@ const CAMPUS = [
     parts: { top: ['gown', 'solid', BLACK, GOLD], bottom: ['chinos', 'solid', BLACK, BLACK], shoes: ['boots', 'solid', BLACK, BLACK], extra: ['mortarboard'] } },
   { id: 'campus.prismatic-varsity', band: 5, slot: 'top', name: 'Prismatic Varsity', base: 'varsity', pattern: 'solid', gfx: 'chenille-u',
     c: [NAVY, GOLD], fx: 'iris', src: 'box' },
-].map((p) => ({ box: 'campus', trim: null, fx: null, parts: null, fills: null, gfx: null, ways: null, cut: 'u', cat: 'merch', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'campus', trim: null, fx: null, parts: null, fills: null, gfx: null, ways: null, cut: 'u', cat: 'merch', src: 'shop', retired: false, ...p }));
 
 const HOMECOMING = [
   { id: 'homecoming.scarf', box: 'homecoming', band: 2, slot: 'acc', name: 'Homecoming Scarf', base: 'hcscarf', pattern: 'knit',

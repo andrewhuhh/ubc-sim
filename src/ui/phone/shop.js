@@ -19,7 +19,7 @@ styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/phone/shop.css', document.baseURI).href;
 document.head.append(styles);
 
-const SLOT_NAMES = { all: 'All', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras', outfit: 'Outfit' };
+const SLOT_NAMES = { all: 'All', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras', outfit: 'Outfit' };
 const ERR = { funds: 'Not enough on your meal plan', owned: 'You already own that', full: 'Your closet is full', bagfull: 'Your backpack is full', bad_item: 'That has left the Shop', closed: 'The Shop is closed', offline: 'Can\'t reach the Shop right now' };
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const THEME = Object.fromEntries(THEMES.map((t) => [t.id, t]));
@@ -50,7 +50,7 @@ const frameBeside = (device) => {
  * backpack from anywhere (`boxbuy` with shop 'phone'), to open in Parcels.
  */
 export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, selfie = () => {}, now = Date.now }) {
-  let el = null, phone = null, tab = 'today', slot = 'all', wished = false, open = null, way = 0, busy = false, trying = null, tier = 'style';
+  let el = null, phone = null, tab = 'today', slot = 'all', wished = false, open = null, way = 0, busy = false, trying = null, tier = 'style', warming = false;
   const trail = [];
   const thumbs = new Thumbs({ size: 144 }), big = new Thumbs({ size: 288, cap: 24 });
   const boxSheets = sheets(ITEMS.index);
@@ -69,8 +69,8 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   const wishBtn = () => (wish.size ? '<button type="button" class="ph-shop-wishes" data-act="wishes">' + icon('heart', 'xs') + 'Wishlist · ' + wish.size + '</button>' : '');
 
   const today = () => {
-    const d = todayDrop(now());
-    return '<div class="ph-shop-head"><p class="ph-shop-when">New drop ' + timeLeft(d.ends - now()) + '</p>' + wishBtn() + '</div>' + grid(d.ids.map((id) => PIECE[id]), 'Nothing on today\'s shelf');
+    const d = todayDrop(now()), next = new Set(todayDrop(d.ends).ids), same = d.ids.length === next.size && d.ids.every((id) => next.has(id));
+    return '<div class="ph-shop-head">' + (same ? '<span></span>' : '<p class="ph-shop-when">New drop ' + timeLeft(d.ends - now()) + '</p>') + wishBtn() + '</div>' + grid(d.ids.map((id) => PIECE[id]), 'Nothing on today\'s shelf');
   };
   const cat = () => {
     const all = catalogue(), slots = ['all', ...SLOTS, 'outfit'].filter((s) => s === 'all' || all.some((p) => p.slot === s));
@@ -168,6 +168,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     if (row) strip(row);
     for (const cv of el.querySelectorAll('canvas[data-id]')) {
       const q = PIECE[cv.dataset.id], c = cv.dataset.c ? +cv.dataset.c : q.chroma ? 0 : cOf(q, 0);
+      if (warming) thumbs.prime(q.id + '|' + (c ?? ''), shot(q, c));
       thumbs.want(cv, q.id + '|' + (c ?? ''), shot(q, c));
     }
     for (const cv of el.querySelectorAll('canvas[data-box]')) {
@@ -261,6 +262,20 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           go(b.dataset.open);
         }
       });
+    },
+    /** Draws Today's and the Catalogue's thumbnails now, behind the loader, so the first visit compiles and draws none of them. */
+    warm() {
+      if (!el) return;
+      warming = true;
+      try {
+        for (const t of ['today', 'catalogue']) {
+          tab = t;
+          render();
+        }
+      } finally {
+        warming = false;
+        tab = 'today';
+      }
     },
     onOpen(topic) {
       if (topic === 'boxes') tab = 'boxes';
