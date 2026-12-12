@@ -5,24 +5,26 @@
 // for generated pieces and <box>.<e|x|l>.<slug> for authored ones.
 
 import { THEMES, TIERS, INTRO } from './boxdata.js';
+import { COLLECTIONS, COLLECTION_PIECES, CAST } from './collectiondata.js';
 
-export { THEMES, TIERS, INTRO };
+export { THEMES, TIERS, INTRO, COLLECTIONS, CAST };
 
 export const SLOTS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc'];
 
 export const BASES = {
   tee: ['top', 'Tee'], longsleeve: ['top', 'Longsleeve'], tank: ['top', 'Tank'], polo: ['top', 'Polo'], crewneck: ['top', 'Crewneck'],
   hoodie: ['top', 'Hoodie'], zip: ['top', 'Zip Jacket'], flannel: ['top', 'Flannel'], windbreaker: ['top', 'Windbreaker'], vest: ['top', 'Puffer Vest'],
+  varsity: ['top', 'Varsity Jacket'], halfzip: ['top', 'Half-zip'], gown: ['top', 'Gown'],
   jeans: ['bottom', 'Jeans'], chinos: ['bottom', 'Chinos'], shorts: ['bottom', 'Shorts'], joggers: ['bottom', 'Joggers'], cargo: ['bottom', 'Cargos'], skirt: ['bottom', 'Skirt'], overalls: ['bottom', 'Overalls'],
   sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'],
-  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'],
+  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'], pompom: ['head', 'Pompom Beanie'],
   roundglasses: ['eyes', 'Round Glasses'], squareglasses: ['eyes', 'Square Glasses'], sunglasses: ['eyes', 'Sunglasses'], goggles: ['eyes', 'Goggles'],
   backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'],
-  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'],
+  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'], hcscarf: ['acc', 'Striped Scarf'],
 };
 
 /** Patterns the wear shader draws (index = its id there), with the word they add to a name. */
-export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'] };
+export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'], knit: [10, 'Knit'], fleece: [11, 'Fleece'], sheen: [12, 'Satin'] };
 
 /** Trims: small geometry details on rares and up, with the word they add. Exotic effects (fx) are drawn by the shader. */
 export const TRIMS = { piping: 'Piped', patch: 'Patched', hem: 'Contrast', logo: 'Crest', reflect: 'Reflective' };
@@ -64,7 +66,7 @@ function generate(box) {
 }
 
 /** Every piece, and the pieces of each box by band. */
-export const CATALOG = THEMES.flatMap(generate);
+export const CATALOG = [...THEMES.flatMap(generate), ...COLLECTION_PIECES];
 export const PIECE = Object.fromEntries(CATALOG.map((p) => [p.id, p]));
 /** Pieces of each theme by band (a piece's box is its theme). */
 export const POOLS = Object.fromEntries(THEMES.map((t) => [t.id, BANDS.map((_, i) => CATALOG.filter((p) => p.box === t.id && p.band === i))]));
@@ -73,4 +75,6 @@ export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, 
 export const BOX = Object.fromEntries(BOXES.map((b) => [b.id, b]));
 
 /** A piece's name with its chromatic variant, when it has one. */
-export const pieceName = (p, c) => (p.chroma && Number.isInteger(c) ? p.name + ' · ' + p.chroma[c][0] : p.name);
+export const pieceName = (p, c) => ((p.chroma || p.ways)?.[c] ? p.name + ' · ' + (p.chroma || p.ways)[c][0] : p.name);
+/** Whether a piece shows to players who do not own it: collection pieces only once they are on sale. */
+export const listed = (p) => !p.src || p.src === 'shop';

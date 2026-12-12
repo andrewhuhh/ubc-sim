@@ -1,6 +1,6 @@
 // The wear shader: cloth patterns and exotic effects on cosmetic pieces, chained onto the avatar material after
 // render/bodypaint.js (it reuses its rest position, vBodyRest). Garment parts carry aCol2 (secondary colour), aPat
-// (pattern id from PATTERNS in player/cosmeticdata.js, scale) and aWear (x unused since clothes stopped wearing,
+// (pattern id from PATTERNS in player/cosmeticdata.js, scale; ids 10 and up are materials: knit, fleece, satin sheen, drawn in the first colour) and aWear (x unused since clothes stopped wearing,
 // pattern seed, hem flag, fx); everything else has zeros and skips the whole block, so free looks cost nothing extra.
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
@@ -39,7 +39,10 @@ const FRAG = [
   '    return n < 0.42 ? c2 : n < 0.55 ? c1 * 0.62 : c1;',
   '  } else if ( id < 7.5 ) m = step( length( fract( vec2( u, v ) * 0.6 ) - 0.5 ), 0.22 );',
   '  else if ( id < 8.5 ) m = smoothstep( -0.3, 0.3, sin( length( vec2( u, v ) * 0.35 ) * 4.0 + atan( q.x, q.y ) * 2.0 + wrNoise( q * 0.3 ) * 5.0 ) );',
-  '  else m = hem;',
+  '  else if ( id < 9.5 ) m = hem;',
+  '  else if ( id < 10.5 ) return c1 * ( 0.8 + 0.2 * abs( fract( u * 1.7 ) - 0.5 ) * 2.0 ) * ( 0.94 + 0.06 * step( 0.5, fract( v * 1.7 ) ) );',
+  '  else if ( id < 11.5 ) return c1 * ( 0.9 + 0.2 * wrNoise( q * 2.4 ) );',
+  '  else return c1 * ( 0.9 + 0.38 * pow( abs( sin( u * 0.3 + v * 0.16 ) ), 8.0 ) );',
   '  return mix( c1, c2, clamp( m, 0.0, 1.0 ) );',
   '}',
 ].join('\n');
