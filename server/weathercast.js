@@ -4,6 +4,7 @@
 // only the name and when it ends, nothing of what it does to the fish. The sky_posts table (migration 0050) holds the
 // claim under the id 'weather:<event>', so the cron and every retry post a spell once.
 import { weatherAt } from '../src/core/gametime.js';
+import { claim, release, sent } from './castclaim.js';
 import { escapeDiscord, hookFor, postDiscord } from './discord.js';
 
 const MINUTE = 60e3;
@@ -32,13 +33,12 @@ export async function tickWeathercast(env, now = Date.now()) {
   const w = weatherDue(now);
   if (!w) return 0;
   const id = 'weather:' + w.id;
-  const claim = await env.DB.prepare("INSERT INTO sky_posts (id, start, step, tries) VALUES (?, ?, 'live', 1) ON CONFLICT (id, start, step) DO UPDATE SET tries = tries + 1 WHERE sent_at IS NULL AND tries < ?")
-    .bind(id, w.start, WEATHERCAST.tries).run();
-  if (!claim.meta.changes) return 0;
-  if (!(await postDiscord(env, 'weather', { embeds: [weatherEmbed(w)] }, { ms: WEATHERCAST.sendMs })).ok) return 0;
-  await env.DB.batch([
-    env.DB.prepare("UPDATE sky_posts SET sent_at = ? WHERE id = ? AND start = ? AND step = 'live'").bind(now, id, w.start),
-    env.DB.prepare("DELETE FROM sky_posts WHERE id LIKE 'weather:%' AND start < ?").bind(now - WEATHERCAST.keep),
-  ]);
+  if (!(await claim(env, id, w.start, WEATHERCAST.tries, now))) return 0;
+  if (!(await postDiscord(env, 'weather', { embeds: [weatherEmbed(w)] }, { ms: WEATHERCAST.sendMs })).ok) {
+    await release(env, id, w.start, now);
+    return 0;
+  }
+  await sent(env, id, w.start, now);
+  await env.DB.prepare("DELETE FROM sky_posts WHERE id LIKE 'weather:%' AND start < ?").bind(now - WEATHERCAST.keep).run();
   return 1;
 }

@@ -6,6 +6,7 @@
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { TIERS } from '../src/activities/fishing/fishloot.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { claim, release, sent } from './castclaim.js';
 import { escapeDiscord, hookFor, postDiscord } from './discord.js';
 
 const MINUTE = 60e3;
@@ -31,16 +32,17 @@ export const frenzyDue = (now) => starting(now - FRENZYCAST.late, now).filter((f
  */
 export async function tickFrenzycast(env, now = Date.now()) {
   if (!hookFor(env, 'frenzy') || /^(0|off|false)$/i.test(env[FRENZYCAST.off] || '')) return 0;
-  let sent = 0;
+  let n = 0;
   for (const f of frenzyDue(now)) {
     const id = 'frenzy:' + f.id;
-    const claim = await env.DB.prepare("INSERT INTO sky_posts (id, start, step, tries) VALUES (?, ?, 'live', 1) ON CONFLICT (id, start, step) DO UPDATE SET tries = tries + 1 WHERE sent_at IS NULL AND tries < ?")
-      .bind(id, f.start, FRENZYCAST.tries).run();
-    if (!claim.meta.changes) continue;
-    if (!(await postDiscord(env, 'frenzy', { embeds: [frenzyEmbed(f)] }, { ms: FRENZYCAST.sendMs })).ok) continue;
-    await env.DB.prepare("UPDATE sky_posts SET sent_at = ? WHERE id = ? AND start = ? AND step = 'live'").bind(now, id, f.start).run();
-    sent++;
+    if (!(await claim(env, id, f.start, FRENZYCAST.tries, now))) continue;
+    if (!(await postDiscord(env, 'frenzy', { embeds: [frenzyEmbed(f)] }, { ms: FRENZYCAST.sendMs })).ok) {
+      await release(env, id, f.start, now);
+      continue;
+    }
+    await sent(env, id, f.start, now);
+    n++;
   }
-  if (sent) await env.DB.prepare("DELETE FROM sky_posts WHERE id LIKE 'frenzy:%' AND start < ?").bind(now - FRENZYCAST.keep).run();
-  return sent;
+  if (n) await env.DB.prepare("DELETE FROM sky_posts WHERE id LIKE 'frenzy:%' AND start < ?").bind(now - FRENZYCAST.keep).run();
+  return n;
 }
