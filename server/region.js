@@ -929,7 +929,7 @@ export class Region extends DurableObject {
   }
 
   /**
-   * Every connection of an account in this region: [{ tid, opened (ms it connected), x, z, mode, at (null before the
+   * Every connection of an account in this region: [{ tid, opened (ms it connected), x, y, z, zone (the hub it is inside, server/hubzone.js, or null), mode, at (null before the
    * region placed it), hops: [{ fx, fz, x, z, at }] (its last HOPS accepted announced travels, from where to where) }].
    * An RPC method for Courier (server/courier.js), which binds a job to the connection that picked it up.
    */
@@ -938,9 +938,18 @@ export class Region extends DurableObject {
     for (const o of this.conns.values()) {
       if (!account || o.account !== account) continue;
       const placed = o.pos && o.mv;
-      out.push({ tid: o.tid, opened: o.at || 0, x: placed ? o.pos.x : null, z: placed ? o.pos.z : null, mode: placed ? MODES[o.mv.mode] ?? null : null, at: placed ? o.mv.at : null, hops: o.hops || [] });
+      out.push({ tid: o.tid, opened: o.at || 0, x: placed ? o.pos.x : null, y: placed ? o.pos.y : null, z: placed ? o.pos.z : null, zone: o.zone?.k ?? null, mode: placed ? MODES[o.mv.mode] ?? null : null, at: placed ? o.mv.at : null, hops: o.hops || [] });
     }
     return out;
+  }
+
+  /**
+   * Whether an account has company in a hub: it is inside one (server/hubzone.js) with another member of its party, online,
+   * inside the same hub. An RPC method for quests (server/quests.js 'crew' steps).
+   */
+  crew(account) {
+    const k = this.hubs.of(account), p = this.parties.of.get(account);
+    return !!k && !!p && p.members.some((m) => m.account !== account && !m.off && this.hubs.of(m.account) === k);
   }
 
   /**
